@@ -551,8 +551,9 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     methods: [
       {
         name: 'writeText',
-        signature: 'writeText(text: string): Promise<void>',
-        description: 'Writes the provided text string to the system clipboard.',
+        signature: 'writeText(text: string, options?: ClipboardWriteOptions): Promise<void>',
+        description:
+          'Writes the provided text string to the system clipboard, with optional `{ legacy: true }` fallback to `document.execCommand("copy")` when `navigator.clipboard` is unavailable.',
         returns: 'Promise<void>',
       },
       {
@@ -583,17 +584,23 @@ export class ClipboardComponent {
       importPath: '@angular-helpers/browser-web-apis',
       returnType: 'ClipboardRef',
       description:
-        'Provides reactive clipboard access via signals. Tracks text content, errors, busy state, and API support without manual subscription management.',
+        'Provides reactive clipboard access via signals. Accepts optional `ClipboardOptions` (`copiedDuring` ms reset timer defaulting to `1500`, `legacy` execCommand fallback defaulting to `false`, `read` copy/cut document listener defaulting to `false`, and `injector`). Tracks `text`, `copied`, `error`, `busy`, and `isSupported` without manual subscription management.',
       fields: [
         {
           name: 'text',
           type: 'Signal<string | null>',
-          description: 'Last text successfully read from clipboard.',
+          description: 'Last text successfully read from or written to the clipboard, or null.',
+        },
+        {
+          name: 'copied',
+          type: 'Signal<boolean>',
+          description:
+            'True right after writeText() succeeds, automatically resetting to false after copiedDuring ms (default 1500).',
         },
         {
           name: 'error',
           type: 'Signal<string | null>',
-          description: 'Last error message from read/write attempt.',
+          description: 'Last error message from read/write attempt, or null.',
         },
         {
           name: 'busy',
@@ -603,21 +610,153 @@ export class ClipboardComponent {
         {
           name: 'isSupported',
           type: 'Signal<boolean>',
-          description: 'True when Clipboard API is available.',
+          description:
+            'True when Clipboard API (or legacy fallback in a browser) is available in the current environment.',
+        },
+        {
+          name: 'writeText',
+          type: '(value: string) => Promise<boolean>',
+          description: 'Copies text to the clipboard and triggers the copied feedback timer.',
+        },
+        {
+          name: 'readText',
+          type: '() => Promise<string | null>',
+          description: 'Reads plain text from the clipboard and updates the text signal.',
         },
       ],
-      example: `import { injectClipboard } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectClipboard, type ClipboardOptions } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
-export class CopyButtonComponent {
-  protected cb = injectClipboard();
+@Component({
+  selector: 'app-copy-snippet',
+  template: \`
+    <button (click)="copyValue('npm i @angular-helpers/browser-web-apis')">
+      @if (cb.copied()) {
+        Copied!
+      } @else if (cb.busy()) {
+        Copying...
+      } @else {
+        Copy
+      }
+    </button>
+  \`,
+})
+export class CopySnippetComponent {
+  private readonly options: ClipboardOptions = {
+    copiedDuring: 2000,
+    legacy: true,
+    read: true,
+  };
 
-  // In template: @if (cb.busy()) { 'Copying...' } @else { 'Copy' }
+  protected readonly cb = injectClipboard(this.options);
+
   async copyValue(value: string) {
     await this.cb.writeText(value);
   }
 }`,
     },
+  },
+  {
+    id: 'copy-button-directive',
+    name: 'CopyButtonDirective',
+    apiName: '[copyButton]',
+    description:
+      'Standalone directive (`[copyButton]`, `exportAs: "copyButton"`) that copies text on click, toggles a reactive `copied()` signal and `[data-copied="true"]` host attribute for `copiedDuring` ms, supports optional legacy fallback, and announces copy results to screen readers via `LiveAnnouncerService`.',
+    scope: 'component',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: true,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ (legacy fallback supported)',
+    category: 'storage-io',
+    notes: [
+      'Imported from @angular-helpers/browser-web-apis or @angular-helpers/browser-web-apis/clipboard.',
+      'Selector: [copyButton], exportAs: "copyButton". Sets host attribute [attr.data-copied]="true" while copied() is true.',
+      'Announces copySuccessMessage or copyErrorMessage via LiveAnnouncerService for accessible feedback.',
+      'SSR safe: click handler is a no-op outside browser environments and cleans up reset timers via DestroyRef.',
+    ],
+    inputs: [
+      {
+        name: 'copyText',
+        type: 'string',
+        defaultValue: "''",
+        description: 'Plain text string written to the clipboard when the host element is clicked.',
+      },
+      {
+        name: 'copySuccessMessage',
+        type: 'string',
+        defaultValue: "'Copied to clipboard'",
+        description: 'Message announced via LiveAnnouncerService when copying succeeds.',
+      },
+      {
+        name: 'copyErrorMessage',
+        type: 'string',
+        defaultValue: "'Failed to copy to clipboard'",
+        description: 'Message announced via LiveAnnouncerService when copying fails.',
+      },
+      {
+        name: 'copiedDuring',
+        type: 'number',
+        defaultValue: '1500',
+        description: 'Duration in milliseconds before copied() resets to false.',
+      },
+      {
+        name: 'legacy',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          'Enable document.execCommand("copy") fallback when navigator.clipboard is unavailable.',
+      },
+    ],
+    outputs: [
+      {
+        name: 'copiedChange',
+        type: 'boolean',
+        description:
+          'Emits true immediately after copying succeeds and false when the copiedDuring timer expires.',
+      },
+    ],
+    methods: [
+      {
+        name: 'copied',
+        signature: 'readonly copied: Signal<boolean>',
+        description: 'Readonly signal indicating whether the copy action recently succeeded.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'onClick',
+        signature: 'onClick(): Promise<void>',
+        description:
+          'Host click handler that copies copyText(), updates copied(), emits copiedChange, and announces status.',
+        returns: 'Promise<void>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { CopyButtonDirective } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-install-badge',
+  imports: [CopyButtonDirective],
+  template: \`
+    <button
+      type="button"
+      copyButton
+      #copyBtn="copyButton"
+      [copyText]="installCommand"
+      [copiedDuring]="2000"
+      [legacy]="true"
+      copySuccessMessage="Install command copied"
+      (copiedChange)="onCopiedChange($event)"
+    >
+      {{ copyBtn.copied() ? 'Copied!' : 'Copy command' }}
+    </button>
+  \`,
+})
+export class InstallBadgeComponent {
+  readonly installCommand = 'pnpm add @angular-helpers/browser-web-apis';
+
+  onCopiedChange(copied: boolean): void {
+    console.log('Copied state:', copied);
+  }
+}`,
   },
   {
     id: 'geolocation',
@@ -932,15 +1071,17 @@ export class ShareButtonComponent {
     id: 'web-socket',
     name: 'WebSocketService',
     description:
-      'Manages WebSocket connections with automatic reconnection, heartbeat support, and typed message streams via Observables.',
+      'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     ssrSupport: 'browser-only',
     notes: [
-      'Supports automatic reconnection with configurable retries.',
+      'Supports automatic reconnection with exponential backoff and configurable retries.',
       'Heartbeat keeps idle connections alive.',
+      'Outbound send buffering is enabled by default (useBuffer: true, maxBufferSize: 100, bufferOverflowPolicy: "drop-oldest" | "drop-newest" | "throw") and flushes queued send() / sendRaw() payloads in FIFO order on open.',
+      'Monitor queued outbound payloads reactively with client.bufferedCount: Signal<number>; set useBuffer: false to throw immediately when sending while disconnected.',
     ],
     category: 'network',
     methods: [
@@ -948,7 +1089,7 @@ export class ShareButtonComponent {
         name: 'createClient',
         signature: 'createClient(config: WebSocketClientConfig): WebSocketClient',
         description: `Create a new WebSocket client. The client owns one connection and is the recommended
-surface for all interactions (status signal, request/response, reconnect, etc.).
+surface for all interactions (status signal, request/response, reconnect, send buffering, etc.).
 
 The returned client is automatically disposed when the host injector is destroyed.`,
         returns: 'WebSocketClient',
@@ -967,6 +1108,13 @@ The returned client is automatically disposed when the host injector is destroye
         returns: 'Signal<WebSocketStatusV2>',
       },
       {
+        name: 'client.bufferedCount',
+        signature: 'client.bufferedCount: Signal<number>',
+        description:
+          'Readonly signal exposing the number of outbound payloads currently queued in the send buffer while disconnected.',
+        returns: 'Signal<number>',
+      },
+      {
         name: 'client.messages$',
         signature: 'client.messages$: Observable<WebSocketMessage>',
         description: 'Stream of every parsed incoming WebSocket message.',
@@ -981,13 +1129,15 @@ The returned client is automatically disposed when the host injector is destroye
       {
         name: 'client.send',
         signature: 'client.send<T>(message: WebSocketMessage<T>): void',
-        description: 'Sends a structured JSON message over the active connection.',
+        description:
+          'Sends a structured JSON message over the active connection, or queues it in the outbound send buffer when disconnected (unless useBuffer is false).',
         returns: 'void',
       },
       {
         name: 'client.sendRaw',
-        signature: 'client.sendRaw(data: string): void',
-        description: 'Sends a raw string payload over the active connection.',
+        signature: 'client.sendRaw(data: WebSocketRawPayload): void',
+        description:
+          'Sends a raw string or binary payload (`string | ArrayBuffer | ArrayBufferView<ArrayBuffer> | Blob`) over the active connection, or buffers it when disconnected.',
         returns: 'void',
       },
       {
@@ -1002,7 +1152,7 @@ The returned client is automatically disposed when the host injector is destroye
         name: 'client.close',
         signature: 'client.close(): void',
         description:
-          'Idempotently closes the connection, clears timers, and completes message streams.',
+          'Idempotently closes the connection, clears timers and buffered payloads, and completes message streams.',
         returns: 'void',
       },
       {
@@ -1016,6 +1166,7 @@ The returned client is automatically disposed when the host injector is destroye
 import {
   WebSocketService,
   type WebSocketClientConfig,
+  type WebSocketRawPayload,
 } from '@angular-helpers/browser-web-apis';
 
 @Component({ providers: [WebSocketService] })
@@ -1027,9 +1178,16 @@ export class ChatComponent {
       url: 'wss://api.example.com/ws',
       reconnectInterval: 3000,
       maxReconnectAttempts: 5,
+      useBuffer: true,
+      maxBufferSize: 100,
+      bufferOverflowPolicy: 'drop-oldest',
     };
     const client = this.ws.createClient(config);
-    effect(() => console.log(client.status()));
+    effect(() => {
+      console.log('Status:', client.status().state, 'Queued:', client.bufferedCount());
+    });
+    const binaryFrame: WebSocketRawPayload = new Uint8Array([1, 2, 3, 4]);
+    client.sendRaw(binaryFrame);
     client.messagesByType<string>('chat').subscribe((msg) => console.log(msg));
   }
 }`,

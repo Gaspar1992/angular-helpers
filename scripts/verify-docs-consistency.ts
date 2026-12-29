@@ -31,7 +31,10 @@ import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
 import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/v22/security.data';
 import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/v22/worker-http.data';
-import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/v22/storage.data';
+import {
+  STORAGE_INTERFACES,
+  STORAGE_SERVICES,
+} from '../apps/web/src/app/docs/data/v22/storage.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/v22/openlayers.data';
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/v22/yjs.data';
 import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/v22/testing.data';
@@ -120,12 +123,18 @@ const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
  */
 const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   // Low-level internal utilities re-exported from @angular-helpers/core/utils
-  core: new Set(['isPlatformServer', 'getGlobalWindow', 'detectTransferables']),
+  core: new Set([
+    'isPlatformBrowser',
+    'isPlatformServer',
+    'getGlobalWindow',
+    'detectTransferables',
+  ]),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
   'core/utils': new Set([
     'detectTransferables',
+    'isPlatformBrowser',
     'isPlatformServer',
     'getGlobalWindow',
     'toArrayBuffer',
@@ -152,6 +161,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'createBrowserSignal',
     'injectIsBrowser',
     'BrowserApiBaseService',
+    'BrowserApiError',
     'ConnectionRegistryBaseService',
     'injectGeolocationResource',
     'injectEyeDropper',
@@ -169,7 +179,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectHid',
     'VibrateFeedbackDirective',
     'FullscreenFocusDirective',
-    'CopyButtonDirective',
     'injectIdleBatterySaver',
     'injectBreakpoints',
     'BREAKPOINTS_TAILWIND',
@@ -185,6 +194,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ]),
   'browser-web-apis/common': new Set([
     'BrowserApiBaseService',
+    'BrowserApiError',
     'ConnectionRegistryBaseService',
     'injectPermissionState',
     'warnExperimental',
@@ -194,7 +204,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ]),
   'browser-web-apis/router': new Set(['permissionGuard', 'createPermissionGuard']),
   'browser-web-apis/clipboard': new Set([
-    'CopyButtonDirective',
     'VibrateFeedbackDirective',
     'FullscreenFocusDirective',
     'injectWebShare',
@@ -283,6 +292,8 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'isHtmlSafe',
     'isUrlSafe',
     'ClipboardUnsupportedError',
+    'InvalidJwtError',
+    'RateLimitExceededError',
     'SessionIdleService',
     'SecureMessageService',
     'defaultSecurityConfig',
@@ -303,6 +314,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'WebAuthnService',
   ]),
   'security/auth': new Set([
+    'InvalidJwtError',
     'WebAuthnService',
     'injectJwt',
     'injectWebAuthn',
@@ -327,25 +339,31 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'CspPolicyBuilder',
     'CspService',
   ]),
-  'security/session': new Set(['SessionIdleService', 'injectSessionIdle', 'injectRateLimiter']),
+  'security/session': new Set([
+    'RateLimitExceededError',
+    'SessionIdleService',
+    'injectSessionIdle',
+    'injectRateLimiter',
+  ]),
   // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
   storage: new Set([
+    'DefaultStorageTransport',
+    'InMemoryStorageTransport',
+    'persistedResource',
     'resolveStorageTransport',
     'resolveStorageLogger',
     'detectTransferables',
     'StorageSerializers',
     'applyStorageKeyPrefix',
-    'decodeFromTransport',
-    'encodeForTransport',
-    'isStorageEnvelope',
     'resolveStoragePayload',
     'resolveStoragePayloadSyncOrAsync',
     'shouldEnableCrossTabSync',
-    'StorageMigrationError',
     'toTransportOptions',
   ]),
   'storage/entity-store': new Set(['EntityStore']),
   'storage/transports': new Set([
+    'DefaultStorageTransport',
+    'InMemoryStorageTransport',
     'resolveStorageLogger',
     'isPlaceholderPassphrase',
     'missingCryptoError',
@@ -361,6 +379,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'StorageTransportRouter',
   ]),
   'storage/worker': new Set([
+    'attachStorageWorker',
     'IndexedDBTransport',
     'detectTransferables',
     'encrypt',
@@ -433,10 +452,12 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
     return true;
   }
   // Composable Angular DI provider/feature factories (e.g., provideCamera, withWebCrypto)
-  // Note: core/state's `withStorageSync` is NOT excluded so removing its docs fails CI.
+  // Note: core/state's `withStorageSync` and `withAsyncStorageSync` are NOT excluded so
+  // removing their docs fails CI.
   if (
     (symbolName.startsWith('provide') || symbolName.startsWith('with')) &&
     symbolName !== 'withStorageSync' &&
+    symbolName !== 'withAsyncStorageSync' &&
     symbolName !== 'provideWorkerHttpClient' &&
     symbolName !== 'provideMockService' &&
     symbolName !== 'provideMockRouter' &&
@@ -448,6 +469,11 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
 }
 
+/**
+ * Collects primary API identifiers from ServiceDoc entries (id, name, apiName, fnVersion name,
+ * and structured method names/signatures). Intentionally excludes free-form prose (`notes`,
+ * `description`, `example`) so casual mentions cannot satisfy public export coverage.
+ */
 function collectDocumentedCorpus(docs: ServiceDoc[]): string {
   return docs
     .map((d) =>
@@ -455,12 +481,8 @@ function collectDocumentedCorpus(docs: ServiceDoc[]): string {
         d.id,
         d.name,
         d.apiName ?? '',
-        d.description,
         d.fnVersion?.name ?? '',
-        d.fnVersion?.description ?? '',
         ...(d.methods ?? []).map((m) => `${m.name} ${m.signature}`),
-        ...(d.notes ?? []),
-        d.example ?? '',
       ].join('\n'),
     )
     .join('\n');
@@ -1071,6 +1093,485 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
 }
 
 console.log('✅ Generated package metadata freshness checked\n');
+
+// 11. TypeScript AST verification for documented method signatures, inputs/outputs, and option interface keys
+console.log(
+  '🧬 Checking documented method signatures, component inputs, and option interface keys (AST)...',
+);
+
+function resolveAliasedSymbol(sym: ts.Symbol): ts.Symbol {
+  let resolved = sym;
+  const seen = new Set<ts.Symbol>([resolved]);
+  while (resolved.flags & ts.SymbolFlags.Alias) {
+    const next = checker.getAliasedSymbol(resolved);
+    if (!next || next === resolved || seen.has(next)) break;
+    seen.add(next);
+    resolved = next;
+  }
+  return resolved;
+}
+
+function normalizeTypeText(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([<>,:|()[\]])\s*/g, '$1')
+    .trim();
+}
+
+const exportsByPkg = new Map<string, Map<string, ts.Symbol>>();
+for (const ep of entryPoints) {
+  if (!DOCS_BY_LIBRARY[ep.pkg]) continue;
+  const sf = program.getSourceFile(ep.file);
+  if (!sf) continue;
+  const modSym = checker.getSymbolAtLocation(sf);
+  if (!modSym) continue;
+
+  let pkgMap = exportsByPkg.get(ep.pkg);
+  if (!pkgMap) {
+    pkgMap = new Map<string, ts.Symbol>();
+    exportsByPkg.set(ep.pkg, pkgMap);
+  }
+  for (const exp of checker.getExportsOfModule(modSym)) {
+    const name = exp.getName();
+    if (!pkgMap.has(name)) {
+      pkgMap.set(name, resolveAliasedSymbol(exp));
+    }
+  }
+}
+
+function getSymbolMemberNames(sym: ts.Symbol): Set<string> {
+  const names = new Set<string>();
+  const decl = sym.valueDeclaration ?? sym.declarations?.[0];
+  if (!decl) return names;
+
+  const declaredType = checker.getDeclaredTypeOfSymbol(sym);
+  for (const prop of declaredType.getProperties()) {
+    names.add(prop.getName());
+  }
+  if (names.size === 0) {
+    const valueType = checker.getTypeOfSymbolAtLocation(sym, decl);
+    for (const prop of valueType.getProperties()) {
+      names.add(prop.getName());
+    }
+  }
+  return names;
+}
+
+function getAstInputOutputNames(classSym: ts.Symbol): {
+  inputs: Set<string>;
+  outputs: Set<string>;
+} {
+  const inputs = new Set<string>();
+  const outputs = new Set<string>();
+  for (const decl of classSym.declarations ?? []) {
+    if (!ts.isClassDeclaration(decl)) continue;
+    for (const member of decl.members) {
+      if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
+      const memberName = ts.isIdentifier(member.name)
+        ? member.name.text
+        : ts.isStringLiteral(member.name)
+          ? member.name.text
+          : null;
+      if (!memberName) continue;
+      const initText = member.initializer.getText();
+      if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
+        inputs.add(memberName);
+      } else if (/^output\s*(?:<|\()/.test(initText)) {
+        outputs.add(memberName);
+      }
+    }
+  }
+  return { inputs, outputs };
+}
+
+function getMemberAstSignature(
+  containerSym: ts.Symbol,
+  memberName: string,
+): { paramTypes: string[]; returnType: string } | null {
+  for (const decl of containerSym.declarations ?? []) {
+    if (!ts.isClassDeclaration(decl) && !ts.isInterfaceDeclaration(decl)) continue;
+    for (const member of decl.members) {
+      const nameNode = member.name;
+      if (!nameNode) continue;
+      const name = ts.isIdentifier(nameNode)
+        ? nameNode.text
+        : ts.isStringLiteral(nameNode)
+          ? nameNode.text
+          : null;
+      if (name !== memberName) continue;
+
+      if (ts.isMethodDeclaration(member) || ts.isMethodSignature(member)) {
+        const paramTypes = member.parameters.map((p) =>
+          p.type ? normalizeTypeText(p.type.getText()) : 'unknown',
+        );
+        const returnType = member.type ? normalizeTypeText(member.type.getText()) : 'void';
+        return { paramTypes, returnType };
+      }
+      if (ts.isGetAccessorDeclaration(member)) {
+        const returnType = member.type ? normalizeTypeText(member.type.getText()) : 'unknown';
+        return { paramTypes: [], returnType };
+      }
+      if (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) {
+        if (member.type && ts.isFunctionTypeNode(member.type)) {
+          const paramTypes = member.type.parameters.map((p) =>
+            p.type ? normalizeTypeText(p.type.getText()) : 'unknown',
+          );
+          const returnType = normalizeTypeText(member.type.type.getText());
+          return { paramTypes, returnType };
+        }
+        if (member.type) {
+          return { paramTypes: [], returnType: normalizeTypeText(member.type.getText()) };
+        }
+        const propSym = checker.getSymbolAtLocation(nameNode);
+        if (propSym) {
+          const propType = checker.getTypeOfSymbolAtLocation(propSym, member);
+          return { paramTypes: [], returnType: normalizeTypeText(checker.typeToString(propType)) };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function getFunctionAstSignature(
+  fnSym: ts.Symbol,
+): { paramTypes: string[]; returnType: string } | null {
+  for (const decl of fnSym.declarations ?? []) {
+    if (!ts.isFunctionDeclaration(decl)) continue;
+    const paramTypes = decl.parameters.map((p) =>
+      p.type ? normalizeTypeText(p.type.getText()) : 'unknown',
+    );
+    const returnType = decl.type ? normalizeTypeText(decl.type.getText()) : 'void';
+    return { paramTypes, returnType };
+  }
+  return null;
+}
+
+function parseDocMethodSignature(
+  signature: string,
+): { paramTypes: string[]; returnType: string | null } | null {
+  const trimmed = signature.trim();
+  // Property/getter style: `client.bufferedCount: Signal<number>` or `readonly copied: Signal<boolean>`
+  const parenIdx = trimmed.indexOf('(');
+  const colonIdx = trimmed.indexOf(':');
+  if (parenIdx === -1 || (colonIdx !== -1 && colonIdx < parenIdx)) {
+    if (colonIdx === -1) return null;
+    return {
+      paramTypes: [],
+      returnType: normalizeTypeText(trimmed.slice(colonIdx + 1)),
+    };
+  }
+
+  // Method/function style: strip leading prefix like `client.` or `new `
+  const normalizedDecl = trimmed.replace(/^new\s+/, '').replace(/^[A-Za-z_$][\w$]*\./, '');
+  const wrapped = `interface __DocSig { ${normalizedDecl}; }`;
+  const sf = ts.createSourceFile('doc-sig.ts', wrapped, ts.ScriptTarget.Latest, true);
+  const iface = sf.statements[0];
+  if (!iface || !ts.isInterfaceDeclaration(iface)) return null;
+  const member = iface.members[0];
+  if (!member || !ts.isMethodSignature(member)) return null;
+
+  const paramTypes = member.parameters.map((p) =>
+    p.type ? normalizeTypeText(p.type.getText(sf)) : 'unknown',
+  );
+  const returnType = member.type ? normalizeTypeText(member.type.getText(sf)) : null;
+  return { paramTypes, returnType };
+}
+
+let astChecksCount = 0;
+
+// 10a. Verify STORAGE_INTERFACES property keys against real TypeScript declarations
+const storageExports = exportsByPkg.get('storage') ?? new Map<string, ts.Symbol>();
+for (const [docId, interfaceDocs] of Object.entries(STORAGE_INTERFACES)) {
+  for (const ifaceDoc of interfaceDocs) {
+    const baseName = ifaceDoc.name.replace(/<.*>$/, '').trim();
+    const sym = storageExports.get(baseName);
+    if (!sym) continue;
+    const astMembers = getSymbolMemberNames(sym);
+    for (const prop of ifaceDoc.properties) {
+      if (prop.name === '()') continue;
+      const key = prop.name.replace(/\(\)$/, '').replace(/\?$/, '').trim();
+      astChecksCount++;
+      assert(
+        astMembers.has(key),
+        `Documented property "${prop.name}" on "${ifaceDoc.name}" (storage/${docId}) does not exist in TypeScript source`,
+        'apps/web/src/app/docs/data/storage.data.ts',
+      );
+    }
+  }
+}
+
+// Verify required StorageSignalOptions keys (ttl, version, migrate) are documented
+const storageSignalOptionsDoc = STORAGE_INTERFACES['inject-storage-signal']?.find(
+  (i) => i.name.replace(/<.*>$/, '') === 'StorageSignalOptions',
+);
+const storageSignalOptionsAst = storageExports.get('StorageSignalOptions');
+if (storageSignalOptionsDoc && storageSignalOptionsAst) {
+  const docKeys = new Set(
+    storageSignalOptionsDoc.properties.map((p) => p.name.replace(/\?$/, '').trim()),
+  );
+  const astKeys = getSymbolMemberNames(storageSignalOptionsAst);
+  for (const requiredKey of ['ttl', 'version', 'migrate']) {
+    astChecksCount++;
+    assert(
+      astKeys.has(requiredKey) && docKeys.has(requiredKey),
+      `StorageSignalOptions option key "${requiredKey}" must exist in both source AST and STORAGE_INTERFACES docs`,
+      'apps/web/src/app/docs/data/storage.data.ts',
+    );
+  }
+}
+
+// 11b. Verify ClipboardRef fields and ClipboardOptions keys against AST
+const browserExports = exportsByPkg.get('browser-web-apis') ?? new Map<string, ts.Symbol>();
+const clipboardDoc = BROWSER_WEB_APIS_SERVICES.find((d) => d.id === 'clipboard');
+const clipboardRefSym = browserExports.get('ClipboardRef');
+const clipboardOptionsSym = browserExports.get('ClipboardOptions');
+if (clipboardDoc?.fnVersion && clipboardRefSym) {
+  const astRefMembers = getSymbolMemberNames(clipboardRefSym);
+  for (const field of clipboardDoc.fnVersion.fields) {
+    const key = field.name.replace(/\?$/, '').trim();
+    astChecksCount++;
+    assert(
+      astRefMembers.has(key),
+      `Documented injectClipboard field "${field.name}" does not exist on ClipboardRef in source`,
+      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    );
+  }
+  const docFieldNames = new Set(clipboardDoc.fnVersion.fields.map((f) => f.name.trim()));
+  for (const requiredField of ['text', 'copied', 'error', 'busy', 'isSupported']) {
+    astChecksCount++;
+    assert(
+      astRefMembers.has(requiredField) && docFieldNames.has(requiredField),
+      `ClipboardRef field "${requiredField}" must exist in source AST and injectClipboard docs`,
+      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    );
+  }
+}
+if (clipboardDoc?.fnVersion && clipboardOptionsSym) {
+  const astOptionKeys = getSymbolMemberNames(clipboardOptionsSym);
+  const clipboardFnText = `${clipboardDoc.fnVersion.description}\n${clipboardDoc.fnVersion.example}`;
+  for (const optKey of ['copiedDuring', 'legacy', 'read']) {
+    astChecksCount++;
+    assert(
+      astOptionKeys.has(optKey) && new RegExp(`\\b${optKey}\\b`).test(clipboardFnText),
+      `ClipboardOptions key "${optKey}" must exist in source AST and be documented in injectClipboard`,
+      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    );
+  }
+}
+
+// 10c. Verify WebSocketClient method signatures & WebSocketClientConfig buffering options against AST
+const wsDoc = BROWSER_WEB_APIS_SERVICES.find((d) => d.id === 'web-socket');
+const wsClientSym = browserExports.get('WebSocketClient');
+const wsConfigSym = browserExports.get('WebSocketClientConfig');
+if (wsDoc && wsClientSym) {
+  for (const method of wsDoc.methods) {
+    if (!method.name.startsWith('client.')) continue;
+    const memberName = method.name.slice('client.'.length);
+    const astSig = getMemberAstSignature(wsClientSym, memberName);
+    astChecksCount++;
+    assert(
+      astSig !== null,
+      `Documented WebSocketClient member "${method.name}" does not exist in source`,
+      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    );
+    if (!astSig) continue;
+
+    const docSig = parseDocMethodSignature(method.signature);
+    if (docSig) {
+      assert(
+        docSig.paramTypes.length === astSig.paramTypes.length,
+        `WebSocketClient.${memberName} parameter count mismatch: docs has ${docSig.paramTypes.length}, source has ${astSig.paramTypes.length}`,
+        'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+      );
+      for (let i = 0; i < Math.min(docSig.paramTypes.length, astSig.paramTypes.length); i++) {
+        assert(
+          docSig.paramTypes[i] === astSig.paramTypes[i],
+          `WebSocketClient.${memberName} parameter #${i + 1} type mismatch: docs has "${docSig.paramTypes[i]}", source has "${astSig.paramTypes[i]}"`,
+          'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+        );
+      }
+      if (docSig.returnType) {
+        assert(
+          docSig.returnType === astSig.returnType,
+          `WebSocketClient.${memberName} return type mismatch: docs has "${docSig.returnType}", source has "${astSig.returnType}"`,
+          'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+        );
+      }
+    }
+  }
+}
+if (wsDoc && wsConfigSym) {
+  const astWsConfigKeys = getSymbolMemberNames(wsConfigSym);
+  const wsDocText = `${wsDoc.description}\n${wsDoc.notes.join('\n')}\n${wsDoc.example}`;
+  for (const optKey of ['useBuffer', 'maxBufferSize', 'bufferOverflowPolicy']) {
+    astChecksCount++;
+    assert(
+      astWsConfigKeys.has(optKey) && new RegExp(`\\b${optKey}\\b`).test(wsDocText),
+      `WebSocketClientConfig option "${optKey}" must exist in source AST and be documented on WebSocketService`,
+      'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+    );
+  }
+}
+
+// 10d. Verify withAsyncStorageSync & AsyncStorageSyncRef signatures against AST
+const coreExports = exportsByPkg.get('core') ?? new Map<string, ts.Symbol>();
+const asyncSyncDoc = CORE_SERVICES.find((d) => d.id === 'with-async-storage-sync');
+const asyncSyncFnSym = coreExports.get('withAsyncStorageSync');
+const asyncSyncRefSym = coreExports.get('AsyncStorageSyncRef');
+if (asyncSyncDoc && asyncSyncFnSym && asyncSyncRefSym) {
+  const fnAst = getFunctionAstSignature(asyncSyncFnSym);
+  const fnMethod = asyncSyncDoc.methods.find((m) => m.name === 'withAsyncStorageSync');
+  if (fnAst && fnMethod) {
+    const docSig = parseDocMethodSignature(fnMethod.signature);
+    astChecksCount++;
+    assert(
+      docSig !== null &&
+        docSig.paramTypes.length === fnAst.paramTypes.length &&
+        docSig.returnType === fnAst.returnType,
+      `withAsyncStorageSync signature mismatch against source AST`,
+      'apps/web/src/app/docs/data/core.data.ts',
+    );
+  }
+  for (const refMethodName of ['hydrate', 'persist', 'clear', 'destroy']) {
+    const astSig = getMemberAstSignature(asyncSyncRefSym, refMethodName);
+    const docMethod = asyncSyncDoc.methods.find((m) => m.name === refMethodName);
+    astChecksCount++;
+    assert(
+      astSig !== null && docMethod !== undefined,
+      `AsyncStorageSyncRef.${refMethodName} must exist in source AST and withAsyncStorageSync docs`,
+      'apps/web/src/app/docs/data/core.data.ts',
+    );
+    if (astSig && docMethod) {
+      const docSig = parseDocMethodSignature(docMethod.signature);
+      assert(
+        docSig !== null && docSig.returnType === astSig.returnType,
+        `AsyncStorageSyncRef.${refMethodName} return type mismatch: docs has "${docSig?.returnType ?? 'unknown'}", source has "${astSig.returnType}"`,
+        'apps/web/src/app/docs/data/core.data.ts',
+      );
+    }
+  }
+}
+
+// 10e. Verify storage codec helper function signatures against AST
+const storageSignalDoc = STORAGE_SERVICES.find((d) => d.id === 'inject-storage-signal');
+if (storageSignalDoc) {
+  for (const fnName of ['encodeForTransport', 'decodeFromTransport', 'isStorageEnvelope']) {
+    const fnSym = storageExports.get(fnName);
+    const docMethod = storageSignalDoc.methods.find((m) => m.name === fnName);
+    astChecksCount++;
+    assert(
+      fnSym !== undefined && docMethod !== undefined,
+      `Storage codec helper "${fnName}" must exist in source AST and injectStorageSignal docs`,
+      'apps/web/src/app/docs/data/storage.data.ts',
+    );
+    if (fnSym && docMethod) {
+      const astSig = getFunctionAstSignature(fnSym);
+      const docSig = parseDocMethodSignature(docMethod.signature);
+      if (astSig && docSig) {
+        assert(
+          docSig.paramTypes.length === astSig.paramTypes.length &&
+            docSig.returnType === astSig.returnType,
+          `Storage codec helper "${fnName}" signature mismatch: docs return "${docSig.returnType}", source return "${astSig.returnType}"`,
+          'apps/web/src/app/docs/data/storage.data.ts',
+        );
+      }
+    }
+  }
+}
+
+// 10f. Verify Angular component/directive inputs & outputs against AST
+const componentInputChecks: Array<{
+  pkg: string;
+  docId: string;
+  className: string;
+  file: string;
+}> = [
+  {
+    pkg: 'browser-web-apis',
+    docId: 'copy-button-directive',
+    className: 'CopyButtonDirective',
+    file: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
+  },
+  {
+    pkg: 'openlayers',
+    docId: 'marker',
+    className: 'OlMarkerComponent',
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+  },
+  {
+    pkg: 'openlayers',
+    docId: 'polyline',
+    className: 'OlPolylineComponent',
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+  },
+  {
+    pkg: 'openlayers',
+    docId: 'polygon',
+    className: 'OlPolygonComponent',
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+  },
+  {
+    pkg: 'openlayers',
+    docId: 'circle',
+    className: 'OlCircleComponent',
+    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
+  },
+];
+
+for (const check of componentInputChecks) {
+  const pkgExports = exportsByPkg.get(check.pkg);
+  const classSym = pkgExports?.get(check.className);
+  const doc = DOCS_BY_LIBRARY[check.pkg]?.docs.find((d) => d.id === check.docId);
+  astChecksCount++;
+  assert(
+    classSym !== undefined && doc !== undefined,
+    `Component/directive "${check.className}" (${check.pkg}/${check.docId}) must exist in both source AST and docs`,
+    check.file,
+  );
+  if (!classSym || !doc) continue;
+
+  const { inputs: astInputs, outputs: astOutputs } = getAstInputOutputNames(classSym);
+  const docInputs = new Set((doc.inputs ?? []).map((i) => i.name.trim()));
+  const docOutputs = new Set((doc.outputs ?? []).map((o) => o.name.trim()));
+
+  for (const inputName of astInputs) {
+    astChecksCount++;
+    assert(
+      docInputs.has(inputName),
+      `Input "${inputName}" on ${check.className} is missing from ${check.file}`,
+      check.file,
+    );
+  }
+  for (const inputName of docInputs) {
+    astChecksCount++;
+    assert(
+      astInputs.has(inputName),
+      `Documented input "${inputName}" on ${check.className} does not exist in source AST`,
+      check.file,
+    );
+  }
+  for (const outputName of astOutputs) {
+    astChecksCount++;
+    assert(
+      docOutputs.has(outputName),
+      `Output "${outputName}" on ${check.className} is missing from ${check.file}`,
+      check.file,
+    );
+  }
+  for (const outputName of docOutputs) {
+    astChecksCount++;
+    assert(
+      astOutputs.has(outputName),
+      `Documented output "${outputName}" on ${check.className} does not exist in source AST`,
+      check.file,
+    );
+  }
+}
+
+console.log(
+  `✅ Verified ${astChecksCount} TypeScript AST signature, input, and interface checks\n`,
+);
 
 // Summary
 console.log('='.repeat(50));
