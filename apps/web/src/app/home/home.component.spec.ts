@@ -77,7 +77,7 @@ describe('HomeComponent', () => {
       title: string;
       cmd: string;
       docs: string;
-      demo: string | null;
+      demo: string;
     }> = [
       {
         title: 'geolocation.ts',
@@ -89,7 +89,7 @@ describe('HomeComponent', () => {
         title: 'security.ts',
         cmd: 'pnpm add @angular-helpers/security',
         docs: '/docs/security',
-        demo: '/demo/security',
+        demo: '/demo/security-signal-forms',
       },
       {
         title: 'storage.ts',
@@ -119,19 +119,19 @@ describe('HomeComponent', () => {
         title: 'core.ts',
         cmd: 'pnpm add @angular-helpers/core',
         docs: '/docs/core',
-        demo: null,
+        demo: '/demo/core',
       },
       {
         title: 'testing.ts',
         cmd: 'pnpm add @angular-helpers/testing',
         docs: '/docs/testing',
-        demo: null,
+        demo: '/demo/testing',
       },
       {
         title: 'schematics.ts',
         cmd: 'pnpm add @angular-helpers/schematics',
         docs: '/docs/schematics',
-        demo: null,
+        demo: '/demo/schematics',
       },
     ];
 
@@ -151,11 +151,7 @@ describe('HomeComponent', () => {
       expect(tabButtons[index].textContent?.trim()).toBe(entry.title);
       expect(installCode.textContent?.trim()).toBe(entry.cmd);
       expect(docsLink?.getAttribute('href')).toBe(entry.docs);
-      if (entry.demo) {
-        expect(demoLink?.getAttribute('href')).toBe(entry.demo);
-      } else {
-        expect(demoLink).toBeUndefined();
-      }
+      expect(demoLink?.getAttribute('href')).toBe(entry.demo);
     }
   });
 
@@ -297,6 +293,12 @@ describe('HomeComponent', () => {
 
     const packagesToCheck = [
       {
+        npmPackage: '@angular-helpers/security',
+        tabTitle: 'security.ts',
+        docsHref: '/docs/security',
+        demoHref: '/demo/security-signal-forms',
+      },
+      {
         npmPackage: '@angular-helpers/worker-http',
         tabTitle: 'worker-http.ts',
         docsHref: '/docs/worker-http',
@@ -306,19 +308,19 @@ describe('HomeComponent', () => {
         npmPackage: '@angular-helpers/core',
         tabTitle: 'core.ts',
         docsHref: '/docs/core',
-        demoHref: null,
+        demoHref: '/demo/core',
       },
       {
         npmPackage: '@angular-helpers/testing',
         tabTitle: 'testing.ts',
         docsHref: '/docs/testing',
-        demoHref: null,
+        demoHref: '/demo/testing',
       },
       {
         npmPackage: '@angular-helpers/schematics',
         tabTitle: 'schematics.ts',
         docsHref: '/docs/schematics',
-        demoHref: null,
+        demoHref: '/demo/schematics',
       },
     ];
 
@@ -346,11 +348,7 @@ describe('HomeComponent', () => {
         footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
       ).toBe(pkg.docsHref);
       const demoLink = footerLinks.find((a) => a.textContent?.includes('Try Live Demo'));
-      if (pkg.demoHref) {
-        expect(demoLink?.getAttribute('href')).toBe(pkg.demoHref);
-      } else {
-        expect(demoLink).toBeUndefined();
-      }
+      expect(demoLink?.getAttribute('href')).toBe(pkg.demoHref);
     }
   });
 
@@ -518,6 +516,9 @@ describe('HomeComponent', () => {
     expect(
       footerLinks.find((a) => a.textContent?.includes('View Docs'))?.getAttribute('href'),
     ).toBe('/docs/schematics');
+    expect(
+      footerLinks.find((a) => a.textContent?.includes('Try Live Demo'))?.getAttribute('href'),
+    ).toBe('/demo/schematics');
   });
 
   it('renders a copy-install pill on all 9 package cards synced with PackageManagerService and announces copy feedback', async () => {

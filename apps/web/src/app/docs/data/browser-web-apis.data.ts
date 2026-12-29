@@ -10,6 +10,8 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['inject-battery-resource', 'browser-capability'],
     notes: [
       'Call initialize() before any other method.',
       'Battery API is not available in Safari.',
@@ -128,6 +130,7 @@ export class BatteryComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Battery API is not available in Safari.'],
     category: 'storage-io',
     methods: [],
@@ -189,6 +192,7 @@ export class BatteryResourceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: ['Uses the Network Information API when available, and falls back to navigator.onLine.'],
     category: 'network',
     methods: [],
@@ -275,6 +279,7 @@ export class NetworkResourceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-noop',
     notes: ['Use this service to guard API usage before instantiating other services.'],
     category: 'security',
     methods: [
@@ -336,6 +341,7 @@ export class MyComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires camera permission to be granted by the user.',
       'Must be used in a secure context (HTTPS).',
@@ -535,6 +541,8 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['security/sensitive-clipboard', 'permissions'],
     notes: [
       'Requires clipboard-read / clipboard-write permissions.',
       'Must be called from a user gesture context.',
@@ -620,6 +628,7 @@ export class CopyButtonComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires geolocation permission.',
       'Use watchPosition() Observable — it auto-unsubscribes via DestroyRef.',
@@ -716,6 +725,7 @@ export class MapComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Device labels are only available after permission is granted.'],
     category: 'media-device',
     methods: [
@@ -791,6 +801,7 @@ export class DeviceSelectorComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari has limited support for the Notifications API.',
       'User must explicitly grant permission.',
@@ -838,6 +849,7 @@ export class AlertComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Some permissions are not queryable in all browsers (e.g. clipboard in Firefox).'],
     category: 'security',
     methods: [
@@ -870,6 +882,7 @@ export class PermissionCheckComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✓ · Edge ✓ (mobile focused)',
+    ssrSupport: 'browser-only',
     notes: ['Requires a user gesture to trigger.', 'File sharing support varies by browser.'],
     category: 'system',
     methods: [
@@ -924,6 +937,7 @@ export class ShareButtonComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Supports automatic reconnection with configurable retries.',
       'Heartbeat keeps idle connections alive.',
@@ -1029,6 +1043,7 @@ export class ChatComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Use `storage.local` and `storage.session` namespaces for all read, write, watch, and clear operations.',
       'SecurityError-safe in Safari private mode and sandboxed iframes.',
@@ -1133,6 +1148,8 @@ export class PreferencesComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['core/worker-pool', 'core/is-transferable', 'worker-http/backend'],
     notes: [
       'Worker scripts must be served from the same origin.',
       'Workers are auto-terminated on component destroy via DestroyRef.',
@@ -1279,6 +1296,8 @@ export class ProcessingComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['resize-observer', 'mutation-observer', 'page-visibility'],
     notes: [
       'Automatically disconnects when the component is destroyed via DestroyRef.',
       'Use observeVisibility() for a simple boolean stream.',
@@ -1354,6 +1373,8 @@ export class LazyCardComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['intersection-observer', 'mutation-observer', 'inject-element-bounding'],
     notes: ['Automatically disconnects on component destroy.'],
     category: 'observer',
     methods: [
@@ -1441,6 +1462,7 @@ export class ResponsiveComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Automatically cleans up the event listener on component destroy.',
       'Use watchVisibility() for a simple boolean stream.',
@@ -1523,6 +1545,7 @@ export class VideoComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Channels are closed automatically when the service is destroyed.',
       'Messages sent to a channel are not received by the sender itself.',
@@ -1589,6 +1612,8 @@ export class SyncComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['inject-network-information-resource', 'storage/offline-sync'],
     notes: [
       'Connection type details (type, effectiveType, rtt) are only available in Chrome/Edge.',
       'navigator.onLine is universally available; extended info is optional.',
@@ -1675,6 +1700,7 @@ export class OfflineBannerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ (16.4+) · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires a secure context (HTTPS).',
       'The lock is released automatically when the tab is hidden and re-acquired on visibility.',
@@ -1770,6 +1796,7 @@ export class PresentationComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Orientation locking (lock()) requires fullscreen and is not supported in all browsers.',
       'getSnapshot() always returns a safe default on unsupported browsers.',
@@ -1879,6 +1906,7 @@ export class MobileComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Fullscreen requests must be triggered by a user gesture.',
       'Includes webkit prefix support for Safari.',
@@ -1945,6 +1973,7 @@ export class VideoPlayerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires a secure context (HTTPS).',
@@ -2026,6 +2055,7 @@ export class FileEditorComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (14.1+) · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires a MediaStream from getUserMedia or screen capture.',
       'Call stop() to get the final RecordingResult with the Blob URL.',
@@ -2115,6 +2145,7 @@ export class RecorderComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'EventSource connections are automatically closed on component destroy.',
       'Use disconnect(url) to close a specific connection manually.',
@@ -2181,6 +2212,7 @@ export class LiveFeedComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓ (mobile-focused)',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari does not support the Vibration API.',
       'Most browsers require the device to have a vibration motor.',
@@ -2255,6 +2287,7 @@ export class FeedbackComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Available voices vary by OS and browser.',
       'Voices may load asynchronously — use watchVoices() to react when they are ready.',
@@ -2328,6 +2361,7 @@ export class VoiceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Automatically disconnects when the subscription is closed.',
       'Use with subtree: true to observe deep DOM changes.',
@@ -2394,6 +2428,7 @@ export class DomWatcherComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Use buffered: true to receive entries logged before the observer was created.',
       'Entry types vary by browser — use getSupportedEntryTypes() to check.',
@@ -2477,6 +2512,7 @@ export class MetricsComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires "idle-detection" permission — call requestPermission() first.',
       'Default idle threshold is 60 seconds.',
@@ -2566,6 +2602,7 @@ export class PresenceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Must be triggered by a user gesture.', 'Only available in Chromium-based browsers.'],
     category: 'media-device',
     methods: [
@@ -2606,6 +2643,7 @@ export class ColorPickerComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Supports multiple barcode formats: QR, EAN, UPC, Code 128, etc.',
@@ -2667,6 +2705,7 @@ export class ScannerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'AudioContext is created lazily on first getContext() call.',
       'Context is auto-closed on component destroy.',
@@ -2767,6 +2806,7 @@ export class ToneComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Gamepad data requires active polling — the browser does not push updates.',
       'Use poll() with requestAnimationFrame timing (16ms) for real-time input.',
@@ -2864,6 +2904,7 @@ export class GameInputComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires HTTPS and a user gesture to trigger device discovery.',
@@ -2959,6 +3000,7 @@ export class BleComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires HTTPS and a user gesture.',
@@ -3041,6 +3083,7 @@ export class UsbComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome Android ✓ · Firefox ✗ · Safari ✗ · Edge ✗',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available on Android Chrome.',
       'Requires HTTPS.',
@@ -3096,6 +3139,7 @@ export class NfcComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTPS.',
       'Use canMakePayment() to check if the user has a valid payment method.',
@@ -3150,6 +3194,7 @@ export class CheckoutComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTPS.',
       'PublicKeyCredential (WebAuthn) support varies by browser.',
@@ -3240,6 +3285,7 @@ export class LoginComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Locks are automatically released when the callback completes or rejects.',
       'Use query() for diagnostics only — do not gate critical logic on it.',
@@ -3293,6 +3339,7 @@ export class SyncComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Storage quota estimates are best-effort and may vary between browsers.',
       'Persistent storage requires user permission in some browsers.',
@@ -3353,6 +3400,7 @@ export class StorageComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari does not support Compression Streams API as of 2024.',
       'Always use try/catch when compressing/decompressing.',
@@ -3421,6 +3469,7 @@ export class CompressionComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Edge ✓ · Safari (Experimental) · Firefox (Partial)',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTP/3 & QUIC enabled server.',
       'Supports datagrams (unreliable) and multiplexed streams (reliable).',
@@ -3499,6 +3548,7 @@ export class RealtimeComponent {
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3536,6 +3586,7 @@ motion.watch().subscribe((data) => console.log(data.acceleration));`,
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3573,6 +3624,7 @@ orientation.watch().subscribe((data) => console.log(data.alpha, data.beta, data.
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3611,6 +3663,7 @@ speech.listen({ lang: 'en-US', interimResults: true }).subscribe((res) => consol
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3648,6 +3701,7 @@ const devices = await hid.requestDevice({ filters: [] });`,
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3685,6 +3739,7 @@ const port = await serial.requestPort();`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'system',
+    ssrSupport: 'ssr-noop',
     notes: [
       'Imported from the dedicated @angular-helpers/browser-web-apis/a11y entry point.',
       'SSR-safe: skips DOM manipulation when running outside the browser platform.',
@@ -3732,6 +3787,7 @@ export class SaveStatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Traverses open shadow roots by default (deep: true); pass { deep: false } to stay in the light DOM.',
       'SSR-safe: returns a readonly Signal holding null on the server without attaching listeners.',
@@ -3792,6 +3848,7 @@ export class FocusTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Supports static Elements, ElementRef, and reactive Signal<ElementRef | Element | undefined> targets such as viewChild().',
       'Pass options.ignore with CSS selectors, Elements, ElementRefs, or Signals (e.g., a trigger button) to exclude clicks from firing the handler.',
@@ -3867,6 +3924,7 @@ export class DropdownComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Accepts static Elements, ElementRef, or reactive viewChild() Signal targets.',
       'SSR-safe: returns 0 for all coordinate signals and a no-op update() callback on the server.',
@@ -3945,6 +4003,7 @@ export class MeasuredCardComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Overloaded for WindowEventMap, DocumentEventMap, HTMLElementEventMap, SVGElementEventMap, and custom events.',
       'Re-attaches automatically when a Signal target changes and detaches cleanly on DestroyRef teardown.',
@@ -4008,6 +4067,8 @@ export class ShortcutListenerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-scroll', 'inject-media-query', 'inject-element-bounding'],
     notes: [
       'SSR-safe: returns initialWidth and initialHeight (default 0) on the server without reading window.',
       'Set includeScrollbar: false to measure document.documentElement.clientWidth / clientHeight instead of window.innerWidth / innerHeight.',
@@ -4063,6 +4124,8 @@ export class ViewportSizeComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-size', 'core/pausable'],
     notes: [
       'Accepts either a static string or a reactive Signal<string> (MaybeSignal<string>) and re-subscribes when the query changes.',
       'Pass { controls: true } to receive a MediaQueryRef with isActive, pause(), resume(), stop(), and isSupported.',
@@ -4129,6 +4192,7 @@ export class ResponsiveNavComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Shares a single passive window mousemove listener across consumers and coalesces updates via requestAnimationFrame by default.',
       'Pass { controls: true } to receive a MousePositionRef implementing Pausable (pause/resume/stop).',
@@ -4196,6 +4260,8 @@ export class PointerHudComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-size', 'inject-mouse-position', 'core/pausable'],
     notes: [
       'Shares one passive window scroll listener per Window and avoids change detection storms with rAF coalescing.',
       'Pass { controls: true } for a Pausable WindowScrollRef with pause(), resume(), and stop().',
@@ -4258,6 +4324,7 @@ export class StickyHeaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'system',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Accepts an optional static string or reactive Signal<string> initialTitle.',
       'Pass { restoreOnDestroy: true } to restore the previous document.title when the component is destroyed.',
@@ -4317,6 +4384,8 @@ export class PageTitleComponent {
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'security',
+    ssrSupport: 'ssr-safe',
+    related: ['permissions', 'core/pausable'],
     notes: [
       'Accepts either a static PermissionName or a reactive Signal<PermissionName> and re-queries automatically on change.',
       'Handles Firefox TypeError for unsupported permission descriptors by falling back to a synthetic prompt state.',

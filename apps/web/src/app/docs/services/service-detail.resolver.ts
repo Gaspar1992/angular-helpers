@@ -1,12 +1,12 @@
 import { type ActivatedRouteSnapshot, type ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
 import { AngularVersion, resolveDocsVersion } from '../services/docs-version.service';
-import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from '../config/docs-nav.data';
 import {
   type ServiceDetailConfig,
   type InterfaceDoc,
 } from '../feature/unified-service-detail/unified-service-detail.component';
-import type { ServiceDoc } from '../models/doc-meta.model';
+import type { RelatedApiLink, ServiceDoc } from '../models/doc-meta.model';
 import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';
 
 const BASE_TITLE = 'Angular Helpers';
@@ -174,6 +174,55 @@ function findNavMetadata(section: string, routePath: string) {
   return { lib, navItem: undefined };
 }
 
+function normalizeRelatedRoute(section: string, slug: string): string {
+  const trimmed = slug.trim();
+  if (trimmed.startsWith('/docs/')) {
+    return trimmed;
+  }
+  if (trimmed.includes('/')) {
+    return `/docs/${trimmed.replace(/^\/+/, '')}`;
+  }
+  return `/docs/${section}/${trimmed}`;
+}
+
+function resolveRelatedLinks(
+  section: string,
+  currentRoute: string,
+  relatedSlugs: readonly string[] | undefined,
+  version: AngularVersion,
+): RelatedApiLink[] {
+  if (!relatedSlugs || relatedSlugs.length === 0) {
+    return [];
+  }
+
+  const navByRoute = new Map<string, string>();
+  for (const lib of getNavLibrariesForVersion(version)) {
+    for (const navSection of lib.sections) {
+      for (const item of navSection.items) {
+        navByRoute.set(item.route, item.label);
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+  const links: RelatedApiLink[] = [];
+
+  for (const slug of relatedSlugs) {
+    const route = normalizeRelatedRoute(section, slug);
+    if (route === currentRoute || seen.has(route)) {
+      continue;
+    }
+    const label = navByRoute.get(route);
+    if (!label) {
+      continue;
+    }
+    seen.add(route);
+    links.push({ label, route });
+  }
+
+  return links;
+}
+
 export async function resolveServiceDetailData(
   section: string,
   itemId: string,
@@ -200,6 +249,10 @@ export async function resolveServiceDetailData(
   const item = sectionData.dataSource.find((s) => s.id === itemId);
 
   if (item) {
+    const routePath = `${sectionData.backRoute}/${itemId}`;
+    const { navItem } = findNavMetadata(section, routePath);
+    const relatedLinks = resolveRelatedLinks(section, routePath, item.related, normalizedVersion);
+
     const spotlight = getPackageSpotlightImage(
       section,
       `${item.name} — @angular-helpers/${section} — Angular Helpers`,
@@ -207,7 +260,7 @@ export async function resolveServiceDetailData(
     seo.updateMetadata({
       title: item.name,
       description: item.description,
-      url: `${sectionData.backRoute}/${itemId}`,
+      url: routePath,
       ...spotlight,
     });
 
@@ -219,6 +272,9 @@ export async function resolveServiceDetailData(
         backRoute: sectionData.backRoute,
         backLabel: sectionData.backLabel,
         interfaces: sectionData.interfacesMap?.[itemId],
+        since: navItem?.since,
+        experimental: navItem?.experimental,
+        relatedLinks: relatedLinks.length > 0 ? relatedLinks : undefined,
       },
     };
   }
