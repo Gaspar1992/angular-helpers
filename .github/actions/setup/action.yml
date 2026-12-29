@@ -10,10 +10,6 @@ inputs:
     description: Browser set scope for the Playwright cache key (e.g. chromium, firefox-webkit).
     required: false
     default: 'default'
-  registry-url:
-    description: Optional npm registry URL for setup-node (e.g. https://registry.npmjs.org).
-    required: false
-    default: ''
 
 outputs:
   playwright-cache-hit:
@@ -31,7 +27,6 @@ runs:
       with:
         node-version-file: .nvmrc
         cache: pnpm
-        registry-url: ${{ inputs.registry-url }}
 
     - name: Install dependencies
       shell: bash
