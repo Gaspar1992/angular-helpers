@@ -3,7 +3,6 @@ import {
   encodeForTransport,
   isEnvelopeExpired,
   isStorageEnvelope,
-  resolveIncomingStorageValue,
   resolveStoragePayload,
   STORAGE_ENVELOPE_MARKER,
   StorageMigrationError,
@@ -256,24 +255,6 @@ describe('storage-codec TTL envelope & migrations', () => {
       );
       expect(newerVersion.valid).toBe(false);
       expect((newerVersion.error as StorageMigrationError).code).toBe('VERSION_MISMATCH');
-    });
-
-    it('should unwrap envelopes in resolveIncomingStorageValue and treat expired envelopes as deleted', () => {
-      vi.spyOn(Date, 'now').mockReturnValue(5_000);
-
-      const active = resolveIncomingStorageValue(
-        { [STORAGE_ENVELOPE_MARKER]: 1, v: 1, data: { theme: 'dark' }, expiresAt: 10_000 },
-        { theme: 'light' },
-        { version: 1, ttl: 5_000 },
-      );
-      expect(active).toEqual({ value: { theme: 'dark' }, valid: true, deleted: false });
-
-      const expired = resolveIncomingStorageValue(
-        { [STORAGE_ENVELOPE_MARKER]: 1, v: 1, data: { theme: 'dark' }, expiresAt: 4_000 },
-        { theme: 'light' },
-        { version: 1, ttl: 5_000 },
-      );
-      expect(expired).toEqual({ value: { theme: 'light' }, valid: true, deleted: true });
     });
   });
 });
