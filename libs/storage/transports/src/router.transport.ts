@@ -387,7 +387,7 @@ export class StorageTransportRouter implements StorageTransport {
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
-    if (this.shouldUseBroadcastSync(options?.storageType)) {
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
       this.notifyLocalBroadcastListeners(key, options, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
     }
@@ -401,7 +401,7 @@ export class StorageTransportRouter implements StorageTransport {
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
-    if (this.shouldUseBroadcastSync(options?.storageType)) {
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
       this.notifyLocalBroadcastListeners(key, options, undefined, false);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, options));
     }

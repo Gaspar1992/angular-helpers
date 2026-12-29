@@ -231,6 +231,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'cache-key',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     const cacheCb = vi.fn();
@@ -250,6 +251,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'cache-key',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     unsub();
@@ -277,6 +279,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'cache-hot',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     const unsubs: (() => void)[] = [];
@@ -310,6 +313,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'cache-hot',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
     for (const cb of callbacks) {
       expect(cb).toHaveBeenCalledTimes(2);
@@ -359,6 +363,8 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'idb-hot',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     const unsubs: (() => void)[] = [];
@@ -390,6 +396,8 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'idb-hot',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     // Destroying injector detaches listener and closes BroadcastChannel

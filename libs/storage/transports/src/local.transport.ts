@@ -372,7 +372,7 @@ export class LocalStorageTransport implements StorageTransport {
     }
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.write<T>(key, data, mergedOptions);
-    if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
       this.notifyLocalBroadcastListeners(key, mergedOptions, data, true);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
     }
@@ -387,7 +387,7 @@ export class LocalStorageTransport implements StorageTransport {
     }
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.delete(key, mergedOptions);
-    if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
       this.notifyLocalBroadcastListeners(key, mergedOptions, undefined, false);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, mergedOptions));
     }

@@ -372,6 +372,8 @@ describe('LocalStorageTransport', () => {
       type: 'write',
       key: 'idb-sync',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     const unsubs: (() => void)[] = [];
@@ -402,6 +404,8 @@ describe('LocalStorageTransport', () => {
       type: 'delete',
       key: 'idb-sync',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
     for (const cb of callbacks) {
       expect(cb).toHaveBeenCalledTimes(2);

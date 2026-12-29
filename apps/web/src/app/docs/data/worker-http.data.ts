@@ -609,6 +609,13 @@ export class StreamsPolyfillDemoComponent {
     ],
     methods: [
       {
+        name: 'default',
+        signature: 'default: typeof workerHttpPlugin',
+        description:
+          'Default export alias for workerHttpPlugin to support Angular CLI custom plugin resolution.',
+        returns: 'esbuild Plugin factory',
+      },
+      {
         name: 'workerHttpPlugin',
         signature: 'workerHttpPlugin(options?: WorkerHttpPluginOptions): Plugin',
         description:
