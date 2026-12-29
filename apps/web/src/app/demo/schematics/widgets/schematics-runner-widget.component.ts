@@ -16,6 +16,8 @@ export type SchematicKind = 'ng-add' | 'api-service' | 'signal-store';
 
 export const SCHEMATIC_INITIAL_KIND = new InjectionToken<SchematicKind>('SCHEMATIC_INITIAL_KIND');
 
+let nextWidgetInstanceId = 0;
+
 type ApiPreset =
   | 'custom'
   | 'geolocation'
@@ -55,10 +57,20 @@ function toPascalCase(dasherized: string): string {
   imports: [DemoCardComponent, CodeBlockComponent],
   host: { class: 'block @container' },
   template: `
-    <div class="grid grid-cols-1 @4xl:grid-cols-[360px_1fr] gap-6 items-start">
-      <!-- Options Form Panel -->
-      <app-demo-card [demo]="snippets.schematicOptions" data-testid="schematics-options-card">
-        <div class="flex flex-col gap-4">
+    <app-demo-card [demo]="activeDemo()">
+      <div class="grid grid-cols-1 @4xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] gap-6">
+        <!-- Options Form Panel -->
+        <section
+          class="flex flex-col gap-4 pb-6 border-b border-base-content/10 @4xl:pb-0 @4xl:border-b-0 @4xl:border-r @4xl:pr-6"
+          [attr.aria-labelledby]="optionsHeadingId"
+          data-testid="schematics-options-card"
+        >
+          <h3
+            [id]="optionsHeadingId"
+            class="text-sm font-semibold tracking-tight text-base-content m-0"
+          >
+            Schematic Options
+          </h3>
           @switch (activeSchematic()) {
             @case ('ng-add') {
               <div class="flex flex-col gap-1.5">
@@ -211,16 +223,14 @@ function toPascalCase(dasherized: string): string {
               </label>
             }
           }
-        </div>
-      </app-demo-card>
+        </section>
 
-      <!-- CLI Command & Generated File Preview Panel -->
-      <app-demo-card
-        [demo]="snippets.cliPreview"
-        class="min-w-0"
-        data-testid="schematics-preview-card"
-      >
-        <div class="flex flex-col gap-4 min-w-0">
+        <!-- CLI Command & Generated File Preview Panel -->
+        <section
+          class="flex flex-col gap-4 min-w-0"
+          aria-label="CLI command and generated files"
+          data-testid="schematics-preview-card"
+        >
           <!-- Copyable CLI Command -->
           <div
             class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-base-100/90 border border-primary/25"
@@ -268,21 +278,24 @@ function toPascalCase(dasherized: string): string {
               [filename]="file.path"
             />
           }
-        </div>
-      </app-demo-card>
-    </div>
+        </section>
+      </div>
+    </app-demo-card>
   `,
 })
 export class SchematicsRunnerWidgetComponent {
-  protected readonly snippets = SCHEMATICS_SNIPPETS;
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly injectedSchematic = inject(SCHEMATIC_INITIAL_KIND, { optional: true });
 
   readonly schematic = input<SchematicKind | undefined>(undefined);
 
+  protected readonly optionsHeadingId = `schematics-options-heading-${++nextWidgetInstanceId}`;
+
   protected readonly activeSchematic = computed<SchematicKind>(
     () => this.schematic() ?? this.injectedSchematic ?? 'ng-add',
   );
+
+  protected readonly activeDemo = computed(() => SCHEMATICS_SNIPPETS[this.activeSchematic()]);
 
   protected readonly apiPresets: readonly ApiPreset[] = [
     'geolocation',
