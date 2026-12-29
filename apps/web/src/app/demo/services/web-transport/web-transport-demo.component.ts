@@ -52,7 +52,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
             type="button"
             class="btn btn-primary font-black"
             (click)="connect()"
-            [disabled]="!wt.isSupported() || wt.status() === 'connected' || !inputUrl()"
+            [disabled]="!wt.isSupported() || wt.status() === 'connected' || !inputUrl().trim()"
           >
             Connect
           </button>
@@ -136,13 +136,19 @@ export class WebTransportDemoComponent {
   }
 
   connect(): void {
-    if (!this.inputUrl()) return;
+    const targetUrl = this.inputUrl().trim();
+    if (!targetUrl) return;
     this.lastAction = () => this.connect();
     this.error.set(null);
-    this.activeUrl.set(this.inputUrl());
+    if (this.activeUrl() === targetUrl) {
+      this.wt.resource.reload();
+    } else {
+      this.activeUrl.set(targetUrl);
+    }
   }
 
   disconnect(): void {
+    this.wt.close();
     this.activeUrl.set('');
     this.error.set(null);
   }
