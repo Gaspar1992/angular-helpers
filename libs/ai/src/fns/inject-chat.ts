@@ -1,4 +1,4 @@
-import { assertInInjectionContext, signal } from '@angular/core';
+import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
   AiChatHandle,
   AiChatMessage,
@@ -6,6 +6,7 @@ import type {
   AiChatStatus,
   AiPromptInput,
   AiPromptMessage,
+  AiSession,
 } from '../models/ai.types';
 import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
@@ -42,6 +43,26 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   );
   const status = signal<AiChatStatus>('ready');
   const error = signal<unknown>(null);
+  const contextUsage = signal<number | null>(null);
+  const contextWindow = signal<number | null>(null);
+  const contextUtilization = computed<number | null>(() => {
+    const usage = contextUsage();
+    const windowSize = contextWindow();
+    if (usage === null || windowSize === null || windowSize <= 0) {
+      return null;
+    }
+    return Math.min(1, Math.max(0, usage / windowSize));
+  });
+
+  function syncContextMetrics(session: AiSession | null): void {
+    if (!session) {
+      contextUsage.set(null);
+      contextWindow.set(null);
+      return;
+    }
+    contextUsage.set(typeof session.contextUsage === 'number' ? session.contextUsage : null);
+    contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
+  }
 
   let activeAbortController: AbortController | null = null;
   let hasCleared = false;
@@ -69,6 +90,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   const controller = createAiSessionController('injectChat', options, stop);
 
   function destroy(): void {
+    syncContextMetrics(null);
     controller.destroy();
   }
 
@@ -78,13 +100,15 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     messages.set([]);
     error.set(null);
     status.set('ready');
+    syncContextMetrics(null);
     controller.resetSession();
   }
 
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      await controller.ensureSession(resolveInitialPrompts(messages()));
+      const session = await controller.ensureSession(resolveInitialPrompts(messages()));
+      syncContextMetrics(session);
     } catch (err) {
       error.set(err);
       status.set('error');
@@ -106,6 +130,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
     try {
       const session = await controller.ensureSession(initialPrompts);
+      syncContextMetrics(session);
       if (abortController.signal.aborted) {
         return null;
       }
@@ -139,6 +164,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
             current.map((msg) => (msg.id === assistantId ? updated : msg)),
           );
         }
+        syncContextMetrics(session);
       }
 
       if (abortController.signal.aborted) {
@@ -155,6 +181,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         messages.update((current) => [...current, assistantMessage as AiChatMessage]);
       }
 
+      syncContextMetrics(session);
       status.set('ready');
       return assistantMessage;
     } catch (err) {
@@ -249,6 +276,9 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     availability: controller.availability,
     providerKind: controller.providerKind,
     downloadProgress: controller.downloadProgress,
+    contextUsage: contextUsage.asReadonly(),
+    contextWindow: contextWindow.asReadonly(),
+    contextUtilization,
     prepare,
     sendMessage,
     regenerate,

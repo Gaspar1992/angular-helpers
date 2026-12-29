@@ -834,4 +834,41 @@ describe('injectChat', () => {
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
   });
+
+  it('tracks contextUsage, contextWindow, and contextUtilization across prepare(), sendMessage(), and clear()', async () => {
+    const session = makeMockSession({
+      contextUsage: 100,
+      contextWindow: 1000,
+      promptStreaming: async function* () {
+        yield 'Hello ';
+        (session as { contextUsage?: number }).contextUsage = 250;
+        yield 'world';
+      },
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    expect(chat.contextUsage()).toBeNull();
+    expect(chat.contextWindow()).toBeNull();
+    expect(chat.contextUtilization()).toBeNull();
+
+    await chat.prepare();
+    expect(chat.contextUsage()).toBe(100);
+    expect(chat.contextWindow()).toBe(1000);
+    expect(chat.contextUtilization()).toBeCloseTo(0.1, 4);
+
+    await chat.sendMessage('Hi');
+    expect(chat.contextUsage()).toBe(250);
+    expect(chat.contextWindow()).toBe(1000);
+    expect(chat.contextUtilization()).toBeCloseTo(0.25, 4);
+
+    chat.clear();
+    expect(chat.contextUsage()).toBeNull();
+    expect(chat.contextWindow()).toBeNull();
+    expect(chat.contextUtilization()).toBeNull();
+  });
 });

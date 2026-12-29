@@ -284,6 +284,9 @@ export interface AiChatHandle {
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly downloadProgress: Signal<number | null>;
+  readonly contextUsage: Signal<number | null>;
+  readonly contextWindow: Signal<number | null>;
+  readonly contextUtilization: Signal<number | null>;
   prepare(): Promise<void>;
   sendMessage(input: AiPromptInput): Promise<AiChatMessage | null>;
   regenerate(): Promise<AiChatMessage | null>;
