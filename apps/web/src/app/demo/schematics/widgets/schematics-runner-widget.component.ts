@@ -12,6 +12,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { SCHEMATICS_SNIPPETS } from '../schematics.snippets';
 
 export type SchematicKind = 'ng-add' | 'api-service' | 'signal-store';
 
