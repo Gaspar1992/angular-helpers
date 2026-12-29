@@ -421,6 +421,7 @@ describe('provideStorage', () => {
         type: 'write',
         key: 'sync-key',
         storageType: 'cacheapi',
+        cacheName: 'ah_cache',
       });
       const received: unknown[] = [];
       const unsub = transport.onChange?.('sync-key', (val) => received.push(val), {

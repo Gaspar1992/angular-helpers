@@ -34,6 +34,15 @@ const ALL_STRATEGIES: TransportStrategyOptions = {
   serializers: [WORKER_TOON_SERIALIZER],
 };
 
+interface BroadcastMessage {
+  type?: string;
+  key?: string;
+  storageType?: string;
+  dbName?: string;
+  storeName?: string;
+  cacheName?: string;
+}
+
 interface BroadcastSubscription {
   readonly callback: (value: unknown) => void;
   readonly options?: StorageSignalOptions;
@@ -61,10 +70,7 @@ export class LocalStorageTransport implements StorageTransport {
   private readonly isBrowser: boolean;
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
-    const data = event.data as
-      | { type?: string; key?: string; storageType?: string }
-      | null
-      | undefined;
+    const data = event.data as BroadcastMessage | null | undefined;
     const key = data?.key;
     if (typeof key !== 'string') {
       return;
@@ -75,36 +81,48 @@ export class LocalStorageTransport implements StorageTransport {
       return;
     }
 
-    const matching = Array.from(entries).filter(
-      (entry) =>
-        !data?.storageType || (entry.options?.storageType ?? this.storageType) === data.storageType,
+    const matching = Array.from(entries).filter((entry) =>
+      this.matchesBroadcastMessage(entry.options, data!),
     );
     if (matching.length === 0) {
       return;
     }
 
     if (data?.type === 'write') {
-      const firstEntry = matching[0];
-      this.read<unknown>(key, firstEntry.options)
-        .then((val) => {
-          if (val === undefined) {
-            return;
-          }
-          const activeEntries = this.broadcastListeners.get(key);
-          if (!activeEntries) {
-            return;
-          }
-          for (const entry of matching) {
-            if (activeEntries.has(entry)) {
-              try {
-                entry.callback(val);
-              } catch {
-                // Ignore listener errors so remaining subscribers still receive updates
+      const groups = new Map<string, BroadcastSubscription[]>();
+      for (const entry of matching) {
+        const groupKey = this.getBroadcastGroupKey(entry.options);
+        let list = groups.get(groupKey);
+        if (!list) {
+          list = [];
+          groups.set(groupKey, list);
+        }
+        list.push(entry);
+      }
+
+      for (const group of groups.values()) {
+        const firstEntry = group[0];
+        this.read<unknown>(key, firstEntry.options)
+          .then((val) => {
+            if (val === undefined) {
+              return;
+            }
+            const activeEntries = this.broadcastListeners.get(key);
+            if (!activeEntries) {
+              return;
+            }
+            for (const entry of group) {
+              if (activeEntries.has(entry)) {
+                try {
+                  entry.callback(val);
+                } catch {
+                  // Ignore listener errors so remaining subscribers still receive updates
+                }
               }
             }
-          }
-        })
-        .catch(() => {});
+          })
+          .catch(() => {});
+      }
     } else if (data?.type === 'delete') {
       for (const entry of matching) {
         if (entries.has(entry)) {
@@ -257,6 +275,66 @@ export class LocalStorageTransport implements StorageTransport {
     return transport.read<T>(key, mergedOptions);
   }
 
+  private buildBroadcastMessage(
+    type: 'write' | 'delete',
+    key: string,
+    mergedOptions: StorageSignalOptions,
+  ): BroadcastMessage {
+    const storageType = mergedOptions.storageType ?? this.storageType;
+    if (storageType === 'indexeddb') {
+      return {
+        type,
+        key,
+        storageType,
+        dbName: mergedOptions.dbName ?? this.dbName,
+        storeName: mergedOptions.storeName ?? this.storeName,
+      };
+    }
+    if (storageType === 'cacheapi') {
+      return {
+        type,
+        key,
+        storageType,
+        cacheName: mergedOptions.cacheName ?? this.cacheName,
+      };
+    }
+    return { type, key, storageType };
+  }
+
+  private matchesBroadcastMessage(
+    options: StorageSignalOptions | undefined,
+    data: BroadcastMessage,
+  ): boolean {
+    const entryStorageType = options?.storageType ?? this.storageType;
+    if (data.storageType !== undefined && entryStorageType !== data.storageType) {
+      return false;
+    }
+    if (data.dbName !== undefined && (options?.dbName ?? this.dbName) !== data.dbName) {
+      return false;
+    }
+    if (data.storeName !== undefined && (options?.storeName ?? this.storeName) !== data.storeName) {
+      return false;
+    }
+    if (data.cacheName !== undefined && (options?.cacheName ?? this.cacheName) !== data.cacheName) {
+      return false;
+    }
+    return true;
+  }
+
+  private getBroadcastGroupKey(options?: StorageSignalOptions): string {
+    const storageType = options?.storageType ?? this.storageType;
+    const namespace =
+      storageType === 'indexeddb'
+        ? [options?.dbName ?? this.dbName, options?.storeName ?? this.storeName]
+        : storageType === 'cacheapi'
+          ? [options?.cacheName ?? this.cacheName]
+          : [];
+    const encrypt = (options?.encrypt ?? this.encrypt) ? '1' : '0';
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : '';
+    const passphrase = options?.passphrase ?? null;
+    return JSON.stringify([storageType, namespace, encrypt, serializerName, passphrase]);
+  }
+
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     const mergedOptions = this.mergeOptions(options);
     this.assertPassphraseIfEncrypted(mergedOptions);
@@ -268,11 +346,7 @@ export class LocalStorageTransport implements StorageTransport {
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.write<T>(key, data, mergedOptions);
     if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
-      this.broadcastChannel?.postMessage({
-        type: 'write',
-        key,
-        storageType: mergedOptions.storageType,
-      });
+      this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
     }
   }
 
@@ -286,11 +360,7 @@ export class LocalStorageTransport implements StorageTransport {
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.delete(key, mergedOptions);
     if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
-      this.broadcastChannel?.postMessage({
-        type: 'delete',
-        key,
-        storageType: mergedOptions.storageType,
-      });
+      this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, mergedOptions));
     }
   }
 

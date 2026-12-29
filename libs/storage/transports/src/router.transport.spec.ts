@@ -231,6 +231,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'cache-key',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     const cacheCb = vi.fn();
@@ -239,7 +240,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     for (const listener of channelListeners) {
       listener({
-        data: { type: 'write', key: 'cache-key', storageType: 'cacheapi' },
+        data: { type: 'write', key: 'cache-key', storageType: 'cacheapi', cacheName: 'ah_cache' },
       } as MessageEvent);
     }
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -250,6 +251,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'cache-key',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     unsub();
@@ -277,6 +279,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'cache-hot',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     const unsubs: (() => void)[] = [];
@@ -310,6 +313,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'cache-hot',
       storageType: 'cacheapi',
+      cacheName: 'ah_cache',
     });
 
     for (const listener of channelListeners) {
@@ -355,6 +359,8 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'write',
       key: 'idb-hot',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     const unsubs: (() => void)[] = [];
@@ -386,6 +392,8 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       type: 'delete',
       key: 'idb-hot',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     // Destroying injector detaches listener and closes BroadcastChannel
@@ -441,5 +449,244 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     unsubIdb();
     unsubCache();
+  });
+
+  it('isolates BroadcastChannel sync by dbName, storeName, and cacheName while matching defaults', async () => {
+    const idbData = new Map<string, unknown>([
+      ['ah_db:kv', { ns: 'default' }],
+      ['tenant-a:kv', { ns: 'tenant-a' }],
+      ['ah_db:prefs', { ns: 'prefs' }],
+    ]);
+    vi.spyOn(IndexedDBTransport.prototype, 'write').mockResolvedValue(undefined);
+    vi.spyOn(IndexedDBTransport.prototype, 'delete').mockResolvedValue(undefined);
+    const idbReadSpy = vi
+      .spyOn(IndexedDBTransport.prototype, 'read')
+      .mockImplementation(async (_key, opts) => {
+        const db = opts?.dbName ?? 'ah_db';
+        const store = opts?.storeName ?? 'kv';
+        return idbData.get(`${db}:${store}`);
+      });
+
+    const cacheStores = new Map<string, Map<string, Response>>();
+    vi.stubGlobal('caches', {
+      open: vi.fn(async (cacheName: string) => {
+        let store = cacheStores.get(cacheName);
+        if (!store) {
+          store = new Map();
+          cacheStores.set(cacheName, store);
+        }
+        return {
+          match: vi.fn(async (url: string) => store.get(url)?.clone()),
+          put: vi.fn(async (url: string, res: Response) => {
+            store.set(url, res.clone());
+          }),
+          delete: vi.fn(async (url: string) => store.delete(url)),
+        };
+      }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB(), withCacheApi())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+
+    await transport.write(
+      'shared',
+      { ns: 'tenant-a' },
+      { storageType: 'indexeddb', dbName: 'tenant-a', storeName: 'kv' },
+    );
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'shared',
+      storageType: 'indexeddb',
+      dbName: 'tenant-a',
+      storeName: 'kv',
+    });
+
+    await transport.write(
+      'shared',
+      { ns: 'cache-v2' },
+      { storageType: 'cacheapi', cacheName: 'v2-cache' },
+    );
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'shared',
+      storageType: 'cacheapi',
+      cacheName: 'v2-cache',
+    });
+
+    const defaultIdbCb = vi.fn();
+    const explicitDefaultIdbCb = vi.fn();
+    const tenantACb = vi.fn();
+    const prefsStoreCb = vi.fn();
+    const defaultCacheCb = vi.fn();
+    const v2CacheCb = vi.fn();
+
+    const unsubs = [
+      transport.onChange('shared', defaultIdbCb, { storageType: 'indexeddb' }),
+      transport.onChange('shared', explicitDefaultIdbCb, {
+        storageType: 'indexeddb',
+        dbName: 'ah_db',
+        storeName: 'kv',
+      }),
+      transport.onChange('shared', tenantACb, {
+        storageType: 'indexeddb',
+        dbName: 'tenant-a',
+      }),
+      transport.onChange('shared', prefsStoreCb, {
+        storageType: 'indexeddb',
+        storeName: 'prefs',
+      }),
+      transport.onChange('shared', defaultCacheCb, { storageType: 'cacheapi' }),
+      transport.onChange('shared', v2CacheCb, {
+        storageType: 'cacheapi',
+        cacheName: 'v2-cache',
+      }),
+    ];
+
+    idbReadSpy.mockClear();
+
+    // Default IndexedDB write notifies both implicit and explicit default listeners with 1 read
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'write',
+          key: 'shared',
+          storageType: 'indexeddb',
+          dbName: 'ah_db',
+          storeName: 'kv',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(idbReadSpy).toHaveBeenCalledTimes(1);
+    expect(defaultIdbCb).toHaveBeenCalledWith({ ns: 'default' });
+    expect(explicitDefaultIdbCb).toHaveBeenCalledWith({ ns: 'default' });
+    expect(tenantACb).not.toHaveBeenCalled();
+    expect(prefsStoreCb).not.toHaveBeenCalled();
+    expect(defaultCacheCb).not.toHaveBeenCalled();
+    expect(v2CacheCb).not.toHaveBeenCalled();
+
+    // Custom dbName delete only notifies tenantA listener
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'delete',
+          key: 'shared',
+          storageType: 'indexeddb',
+          dbName: 'tenant-a',
+          storeName: 'kv',
+        },
+      } as MessageEvent);
+    }
+    expect(tenantACb).toHaveBeenCalledWith(undefined);
+    expect(defaultIdbCb).toHaveBeenCalledTimes(1);
+    expect(prefsStoreCb).not.toHaveBeenCalled();
+
+    // Custom cacheName write only notifies v2Cache listener
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'write',
+          key: 'shared',
+          storageType: 'cacheapi',
+          cacheName: 'v2-cache',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(v2CacheCb).toHaveBeenCalledWith({ ns: 'cache-v2' });
+    expect(defaultCacheCb).not.toHaveBeenCalled();
+
+    unsubs.forEach((u) => u());
+  });
+
+  it('groups BroadcastChannel write reads by encrypt, serializer, and passphrase options', async () => {
+    const idbReadSpy = vi
+      .spyOn(IndexedDBTransport.prototype, 'read')
+      .mockImplementation(async (_key, opts) => ({
+        encrypted: Boolean(opts?.encrypt),
+        serializer: opts?.serializer ?? 'json',
+        passphrase: opts?.passphrase ?? null,
+      }));
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    // Stub assertCapabilities so we can test grouping across encrypt/serializer/passphrase without configuring crypto/toon
+    vi.spyOn(
+      transport as unknown as { assertCapabilities: () => void },
+      'assertCapabilities',
+    ).mockImplementation(() => {});
+
+    const plainCb1 = vi.fn();
+    const plainCb2 = vi.fn();
+    const toonCb = vi.fn();
+    const encPass1Cb = vi.fn();
+    const encPass2Cb = vi.fn();
+
+    const unsubs = [
+      transport.onChange('mixed-key', plainCb1, { storageType: 'indexeddb' }),
+      transport.onChange('mixed-key', plainCb2, { storageType: 'indexeddb' }),
+      transport.onChange('mixed-key', toonCb, { storageType: 'indexeddb', serializer: 'toon' }),
+      transport.onChange('mixed-key', encPass1Cb, {
+        storageType: 'indexeddb',
+        encrypt: true,
+        passphrase: 'p1',
+      }),
+      transport.onChange('mixed-key', encPass2Cb, {
+        storageType: 'indexeddb',
+        encrypt: true,
+        passphrase: 'p2',
+      }),
+    ];
+
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'write',
+          key: 'mixed-key',
+          storageType: 'indexeddb',
+          dbName: 'ah_db',
+          storeName: 'kv',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 4 distinct decode groups (plainCb1 & plainCb2 share 1 coalesced read)
+    expect(idbReadSpy).toHaveBeenCalledTimes(4);
+    expect(plainCb1).toHaveBeenCalledWith({
+      encrypted: false,
+      serializer: 'json',
+      passphrase: null,
+    });
+    expect(plainCb2).toHaveBeenCalledWith({
+      encrypted: false,
+      serializer: 'json',
+      passphrase: null,
+    });
+    expect(toonCb).toHaveBeenCalledWith({
+      encrypted: false,
+      serializer: 'toon',
+      passphrase: null,
+    });
+    expect(encPass1Cb).toHaveBeenCalledWith({
+      encrypted: true,
+      serializer: 'json',
+      passphrase: 'p1',
+    });
+    expect(encPass2Cb).toHaveBeenCalledWith({
+      encrypted: true,
+      serializer: 'json',
+      passphrase: 'p2',
+    });
+
+    unsubs.forEach((u) => u());
   });
 });

@@ -9,6 +9,15 @@ import {
 } from '@angular-helpers/storage/worker';
 import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
 
+const DEFAULT_DB_NAME = 'ah_db';
+const DEFAULT_STORE_NAME = 'kv';
+const DEFAULT_CACHE_NAME = 'ah_cache';
+
+interface WorkerChangeSubscription {
+  readonly callback: (value: any) => void;
+  readonly options?: StorageSignalOptions;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -25,7 +34,7 @@ export class WorkerStorageTransport implements StorageTransport {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  private readonly changeCallbacks = new Map<string, Set<(value: any) => void>>();
+  private readonly changeCallbacks = new Map<string, Set<WorkerChangeSubscription>>();
 
   constructor() {
     try {
@@ -106,7 +115,11 @@ export class WorkerStorageTransport implements StorageTransport {
       } else if (type === 'change' && key) {
         const callbacks = this.changeCallbacks.get(key);
         if (callbacks) {
-          callbacks.forEach((cb) => cb(payload));
+          for (const entry of Array.from(callbacks)) {
+            if (callbacks.has(entry) && this.matchesChangeEvent(entry.options, event.data)) {
+              entry.callback(payload);
+            }
+          }
         }
       } else if (type === 'error' && requestId) {
         const pending = this.pendingRequests.get(requestId);
@@ -192,19 +205,61 @@ export class WorkerStorageTransport implements StorageTransport {
     );
   }
 
+  private matchesChangeEvent(
+    options: StorageSignalOptions | undefined,
+    event: WorkerStorageResponse,
+  ): boolean {
+    if (event.storageType !== undefined) {
+      const entryStorageType = options?.storageType ?? 'indexeddb';
+      if (entryStorageType !== event.storageType) {
+        return false;
+      }
+    } else {
+      if (
+        (event.dbName !== undefined || event.storeName !== undefined) &&
+        options?.storageType === 'cacheapi'
+      ) {
+        return false;
+      }
+      if (event.cacheName !== undefined && options?.storageType === 'indexeddb') {
+        return false;
+      }
+    }
+    if (event.dbName !== undefined && (options?.dbName ?? DEFAULT_DB_NAME) !== event.dbName) {
+      return false;
+    }
+    if (
+      event.storeName !== undefined &&
+      (options?.storeName ?? DEFAULT_STORE_NAME) !== event.storeName
+    ) {
+      return false;
+    }
+    if (
+      event.cacheName !== undefined &&
+      (options?.cacheName ?? DEFAULT_CACHE_NAME) !== event.cacheName
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   onChange<T>(
     key: string,
     callback: (value: T | undefined) => void,
-    _options?: StorageSignalOptions,
+    options?: StorageSignalOptions,
   ): () => void {
+    const entry: WorkerChangeSubscription = {
+      callback,
+      options,
+    };
     if (!this.changeCallbacks.has(key)) {
       this.changeCallbacks.set(key, new Set());
     }
-    this.changeCallbacks.get(key)!.add(callback);
+    this.changeCallbacks.get(key)!.add(entry);
     return () => {
       const set = this.changeCallbacks.get(key);
       if (set) {
-        set.delete(callback);
+        set.delete(entry);
         if (set.size === 0) {
           this.changeCallbacks.delete(key);
         }

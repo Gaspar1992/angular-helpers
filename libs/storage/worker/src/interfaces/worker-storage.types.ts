@@ -19,4 +19,8 @@ export interface WorkerStorageResponse {
   key?: string;
   payload?: any;
   error?: string;
+  storageType?: StorageSignalOptions['storageType'];
+  dbName?: string;
+  storeName?: string;
+  cacheName?: string;
 }
