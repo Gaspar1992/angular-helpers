@@ -1,6 +1,10 @@
 export interface DemoProviderConfig {
   readonly importFrom: string;
   readonly imports: readonly string[];
+  readonly extraImports?: readonly {
+    readonly importFrom: string;
+    readonly imports: readonly string[];
+  }[];
   readonly expression: string;
 }
 
@@ -78,6 +82,216 @@ const ECHO_WORKER_SOURCE = `/// <reference lib="webworker" />
 addEventListener('message', ({ data }) => {
   postMessage({ id: data?.id, payload: data?.payload ?? data });
 });
+`;
+
+const AI_FALLBACK_PROVIDER_PATH = 'src/app/ai-demo-fallback.provider.ts';
+const AI_FALLBACK_PROVIDER_IMPORT = './app/ai-demo-fallback.provider';
+
+const AI_DEMO_FALLBACK_PROVIDER_SOURCE = `import {
+  promptInputToText,
+  type AiAvailability,
+  type AiPromptInput,
+  type AiPromptOptions,
+  type AiProvider,
+  type AiSession,
+  type AiSessionOptions,
+  type DeepPartial,
+} from '@angular-helpers/ai';
+
+const TOKEN_DELAY_MS = 28;
+const STRUCTURED_DELAY_MS = 120;
+const CONTEXT_WINDOW = 4096;
+
+function createAbortError(signal?: AbortSignal): Error {
+  return signal?.reason instanceof Error
+    ? signal.reason
+    : new Error('The simulated AI request was aborted.');
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError(signal));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError(signal));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function estimateTokens(input: AiPromptInput): number {
+  const text = typeof input === 'string' ? input : JSON.stringify(input);
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function buildReply(input: AiPromptInput): string {
+  const text = promptInputToText(input).trim();
+  if (/signal/i.test(text)) {
+    return [
+      '• Angular signals track reactive dependencies automatically with fine-grained updates.',
+      '• Combine @angular-helpers/ai with zoneless change detection for smooth token streaming.',
+    ].join('\\n');
+  }
+  return [
+    \`• Simulated response for "\${text || 'your prompt'}": @angular-helpers/ai streams tokens directly into Angular signals.\`,
+    '• Native Chrome Prompt API (window.LanguageModel) is prioritized automatically whenever available.',
+  ].join('\\n');
+}
+
+function buildStructured(input: AiPromptInput, schema: object): Record<string, unknown> {
+  const text = promptInputToText(input).trim();
+  const properties = (schema as { properties?: Record<string, unknown> }).properties ?? {};
+  const keys = new Set(Object.keys(properties));
+
+  if (keys.has('highlights')) {
+    return {
+      title: text.length > 0 && text.length <= 72 ? text : 'Angular Signals & Zoneless Summary',
+      highlights: [
+        'Fine-grained reactivity without Zone.js overhead',
+        'Progressive streaming into Angular signals',
+        'Automatic fallback when window.LanguageModel is unavailable',
+      ],
+    };
+  }
+
+  if (keys.has('sentiment') && keys.has('confidence')) {
+    return {
+      sentiment: /slow|bug|error|fail/i.test(text) ? 'negative' : 'positive',
+      confidence: 0.92,
+      summary: text ? \`Analyzed: \${text.slice(0, 64)}\` : 'Positive developer feedback.',
+      keyPhrases: ['signal-first', 'streaming', 'fallback-ready'],
+    };
+  }
+
+  return {
+    title: text.length > 0 && text.length <= 72 ? text : 'Migrate @angular-helpers/ai demo',
+    priority: 'high',
+    assignee: 'Frontend Team',
+    tags: ['signals', 'w3c-prompt-api', 'streaming'],
+    completed: false,
+  };
+}
+
+/**
+ * Deterministic client-side fallback AiProvider bundled into StackBlitz demos
+ * so @angular-helpers/ai playgrounds work across Chrome, Firefox, and Safari
+ * without API keys or Chrome Prompt API flags.
+ */
+export function createDemoFallbackProvider(): AiProvider {
+  return {
+    kind: 'fallback',
+    async availability(): Promise<AiAvailability> {
+      return 'available';
+    },
+    async createSession(
+      sessionOptions: AiSessionOptions,
+      onDownloadProgress?: (percent: number) => void,
+    ): Promise<AiSession> {
+      if (sessionOptions.signal?.aborted) {
+        throw createAbortError(sessionOptions.signal);
+      }
+      onDownloadProgress?.(100);
+
+      let destroyed = false;
+      let usage = 128;
+      const overflowListeners = new Set<() => void>();
+
+      const recordTokens = (delta: number) => {
+        usage = Math.min(CONTEXT_WINDOW, usage + delta);
+        if (usage >= CONTEXT_WINDOW) {
+          overflowListeners.forEach((listener) => listener());
+        }
+      };
+
+      const ensureActive = (signal?: AbortSignal) => {
+        if (destroyed) {
+          throw new Error('Simulated AI session has been destroyed.');
+        }
+        if (signal?.aborted) {
+          throw createAbortError(signal);
+        }
+      };
+
+      return {
+        get contextUsage(): number {
+          return usage;
+        },
+        get contextWindow(): number {
+          return CONTEXT_WINDOW;
+        },
+        async prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {
+          ensureActive(options?.signal);
+          const reply = buildReply(input);
+          await wait(TOKEN_DELAY_MS, options?.signal);
+          ensureActive(options?.signal);
+          recordTokens(estimateTokens(input) + estimateTokens(reply));
+          return reply;
+        },
+        async *promptStreaming(
+          input: AiPromptInput,
+          options?: AiPromptOptions,
+        ): AsyncIterable<string> {
+          ensureActive(options?.signal);
+          const reply = buildReply(input);
+          const chunks = reply.match(/\\S+\\s*|\\n/g) ?? [reply];
+          recordTokens(estimateTokens(input));
+          for (const chunk of chunks) {
+            await wait(TOKEN_DELAY_MS, options?.signal);
+            ensureActive(options?.signal);
+            recordTokens(estimateTokens(chunk));
+            yield chunk;
+          }
+        },
+        async promptStructured<T>(
+          input: AiPromptInput,
+          responseConstraint: object,
+          options?: AiPromptOptions,
+        ): Promise<T> {
+          ensureActive(options?.signal);
+          await wait(STRUCTURED_DELAY_MS, options?.signal);
+          ensureActive(options?.signal);
+          const result = buildStructured(input, responseConstraint);
+          recordTokens(estimateTokens(input) + estimateTokens(JSON.stringify(result)));
+          return result as T;
+        },
+        async *promptStructuredStreaming<T>(
+          input: AiPromptInput,
+          responseConstraint: object,
+          options?: AiPromptOptions,
+        ): AsyncIterable<DeepPartial<T>> {
+          ensureActive(options?.signal);
+          const full = buildStructured(input, responseConstraint);
+          const partial: Record<string, unknown> = {};
+          recordTokens(estimateTokens(input));
+          for (const [key, value] of Object.entries(full)) {
+            await wait(STRUCTURED_DELAY_MS, options?.signal);
+            ensureActive(options?.signal);
+            partial[key] = value;
+            recordTokens(estimateTokens(JSON.stringify(value)));
+            yield { ...partial } as DeepPartial<T>;
+          }
+        },
+        async measureContextUsage(input: AiPromptInput): Promise<number> {
+          return estimateTokens(input);
+        },
+        onContextOverflow(listener: () => void): () => void {
+          overflowListeners.add(listener);
+          return () => overflowListeners.delete(listener);
+        },
+        destroy(): void {
+          destroyed = true;
+          overflowListeners.clear();
+        },
+      };
+    },
+  };
+}
 `;
 
 function resolveRootPackageName(packageName: string): string {
@@ -234,16 +448,23 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
   const providerExpressions: string[] = [];
   const seenExpressions = new Set<string>();
 
+  const addImportSymbols = (importFrom: string, symbols: readonly string[]): void => {
+    const existing = providerImports.get(importFrom) ?? new Set<string>();
+    for (const symbol of symbols) {
+      existing.add(symbol);
+    }
+    providerImports.set(importFrom, existing);
+  };
+
   const addProvider = (provider: DemoProviderConfig): void => {
     if (seenExpressions.has(provider.expression)) {
       return;
     }
     seenExpressions.add(provider.expression);
-    const existing = providerImports.get(provider.importFrom) ?? new Set<string>();
-    for (const symbol of provider.imports) {
-      existing.add(symbol);
+    addImportSymbols(provider.importFrom, provider.imports);
+    for (const extra of provider.extraImports ?? []) {
+      addImportSymbols(extra.importFrom, extra.imports);
     }
-    providerImports.set(provider.importFrom, existing);
     providerExpressions.push(provider.expression);
   };
 
@@ -269,6 +490,13 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
       imports: ['provideRouter'],
       expression: 'provideRouter([])',
     });
+  }
+
+  const referencesDemoFallback = providerExpressions.some((expr) =>
+    expr.includes('createDemoFallbackProvider'),
+  );
+  if (referencesDemoFallback) {
+    addImportSymbols(AI_FALLBACK_PROVIDER_IMPORT, ['createDemoFallbackProvider']);
   }
 
   const importLines = Array.from(providerImports.entries()).map(
@@ -411,6 +639,13 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
 
   if (options.tsCode.includes('./echo.worker') && !files['src/app/echo.worker.ts']) {
     files['src/app/echo.worker.ts'] = ECHO_WORKER_SOURCE;
+  }
+
+  if (
+    (rootPackageName === '@angular-helpers/ai' || referencesDemoFallback) &&
+    !files[AI_FALLBACK_PROVIDER_PATH]
+  ) {
+    files[AI_FALLBACK_PROVIDER_PATH] = AI_DEMO_FALLBACK_PROVIDER_SOURCE;
   }
 
   return {
