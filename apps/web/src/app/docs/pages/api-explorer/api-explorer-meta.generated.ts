@@ -1492,7 +1492,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via AiToolRegistry or explicit descriptors inside Angular DI.',
     fnName: null,
     apiName: 'LanguageModel / Agent Tool Loop',
-    ssrSupport: null,
+    ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
   },
   {
