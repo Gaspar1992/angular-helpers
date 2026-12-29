@@ -30,20 +30,192 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-On Angular 22+, opt into WebMCP tool bridging from `@angular-helpers/ai/webmcp`:
+## Core Primitives
+
+### `injectLanguageModel`
+
+Stream responses from the browser built-in Prompt API or a configured fallback provider with reactive signals (`availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, `error`, `contextUsage`, `contextWindow`, `contextOverflow`):
+
+```typescript
+import { Component } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-ai-summarizer',
+  template: `
+    <p>Status: {{ model.availability() }} ({{ model.providerKind() }})</p>
+    <button type="button" (click)="summarize()" [disabled]="model.isGenerating()">Summarize</button>
+    @if (model.text()) {
+      <pre>{{ model.text() }}</pre>
+    }
+  `,
+})
+export class AiSummarizerComponent {
+  readonly model = injectLanguageModel({
+    systemPrompt: 'Summarize the provided text in 2 concise bullet points.',
+    tools: 'registered',
+  });
+
+  async summarize(): Promise<void> {
+    await this.model.promptStreaming('Angular signals provide fine-grained reactivity...');
+  }
+}
+```
+
+### `injectChat`
+
+Multi-turn streaming chat with message history, status signals, and context window utilization tracking (`contextUsage`, `contextWindow`, `contextUtilization`):
+
+```typescript
+import { Component } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-ai-chat',
+  template: `
+    @for (msg of chat.messages(); track msg.id) {
+      <p>
+        <strong>{{ msg.role }}:</strong> {{ msg.content }}
+      </p>
+    }
+    <button type="button" (click)="send()" [disabled]="chat.status() === 'streaming'">Send</button>
+  `,
+})
+export class AiChatComponent {
+  readonly chat = injectChat({
+    systemPrompt: 'You are a concise Angular assistant.',
+  });
+
+  async send(): Promise<void> {
+    await this.chat.sendMessage('Explain Angular signals in one sentence.');
+  }
+}
+```
+
+### `injectStructuredObject`
+
+Infer TypeScript output types directly from a `const` JSON Schema without external schema libraries:
+
+```typescript
+import { Component } from '@angular/core';
+import { injectStructuredObject } from '@angular-helpers/ai';
+
+const SUMMARY_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    highlights: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['title', 'highlights'],
+} as const;
+
+@Component({
+  selector: 'app-ai-structured',
+  template: `
+    <button type="button" (click)="extract()" [disabled]="result.isLoading()">Extract</button>
+    @if (result.object(); as data) {
+      <h3>{{ data.title }}</h3>
+    }
+  `,
+})
+export class AiStructuredComponent {
+  readonly result = injectStructuredObject({ schema: SUMMARY_SCHEMA });
+
+  async extract(): Promise<void> {
+    await this.result.submit('Summarize Angular signals and zoneless change detection.');
+  }
+}
+```
+
+### `withFallbackProvider`
+
+Route Firefox, Safari, and SSR traffic to a custom `HttpClient` cloud provider while forwarding `responseConstraint` for structured output:
+
+```typescript
+import { inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import {
+  provideAi,
+  promptInputToText,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  type AiPromptInput,
+  type AiProvider,
+  type AiSession,
+} from '@angular-helpers/ai';
+
+function createCloudProvider(): AiProvider {
+  const http = inject(HttpClient);
+  return {
+    kind: 'fallback',
+    availability: async () => 'available',
+    createSession: async (): Promise<AiSession> => {
+      const prompt = (input: AiPromptInput): Promise<string> =>
+        firstValueFrom(
+          http.post('/api/ai', { prompt: promptInputToText(input) }, { responseType: 'text' }),
+        );
+
+      return {
+        prompt,
+        async *promptStreaming(input: AiPromptInput) {
+          yield await prompt(input);
+        },
+        promptStructured: <T>(input: AiPromptInput, responseConstraint: object): Promise<T> =>
+          firstValueFrom(
+            http.post<T>('/api/ai/structured', {
+              prompt: promptInputToText(input),
+              responseConstraint,
+            }),
+          ),
+        destroy: () => undefined,
+      };
+    },
+  };
+}
+
+export const appConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withFallbackProvider(createCloudProvider))],
+};
+```
+
+### Angular 22 WebMCP (`@angular-helpers/ai/webmcp`)
+
+On Angular 22+, opt into WebMCP tool bridging and expose reactive component signals as outbound browser agent tools:
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
-import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+import { exposeSignalAsTool, withWebMcpBridge } from '@angular-helpers/ai/webmcp';
 
 export const appConfig: ApplicationConfig = {
   providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withWebMcpBridge())],
 };
+
+@Component({
+  selector: 'app-dashboard-filters',
+  template: '<p>Active region: {{ region() }}</p>',
+})
+export class DashboardFiltersComponent {
+  readonly region = signal<'us' | 'eu' | 'apac'>('eu');
+
+  constructor() {
+    exposeSignalAsTool({
+      name: 'get_active_region',
+      description: 'Returns the currently selected dashboard region filter',
+      source: this.region,
+    });
+  }
+}
 ```
 
 ## Interactive Documentation & Demo
 
 - **[AI Package Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)**
 - **[AI Live Demo](https://gaspar1992.github.io/angular-helpers/demo/ai)**
-- **[Design Proposal](../../docs/design-proposals/ai-package-prompt-api-webmcp.md)**
+- **[Design Proposal](https://github.com/Gaspar1992/angular-helpers/blob/main/docs/design-proposals/ai-package-prompt-api-webmcp.md)**
+
+## License
+
+MIT
