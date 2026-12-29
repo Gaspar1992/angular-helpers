@@ -2,7 +2,8 @@
 // Do not edit manually - run: pnpm run generate:metadata
 
 export const GENERATED_METADATA = {
-  version: '22.14.0-next.0',
+  version: '22.13.0',
+  nextVersion: '22.14.0-next.0',
   browserWebApis: {
     serviceCount: 47,
     injectFnCount: 50,

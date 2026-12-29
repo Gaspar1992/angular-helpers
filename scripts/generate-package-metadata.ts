@@ -27,6 +27,7 @@ export interface PackageMetadata {
   injectFunctions: string[];
   experimentalServices: string[];
   version: string;
+  nextVersion: string | null;
 }
 
 export const PACKAGE_METADATA_REL_PATH = 'apps/web/src/app/core/config/packages.generated.ts';
@@ -70,9 +71,35 @@ function compareSemverDesc(a: ParsedSemver, b: ParsedSemver): number {
   return 0;
 }
 
-function getWorkspaceReleaseVersion(libsDir: string): string {
+function getLatestStableGitTagVersion(): string | null {
+  try {
+    const raw = execFileSync('git', ['tag', '--list', '@angular-helpers/*'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const stableVersions: ParsedSemver[] = [];
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      const idx = trimmed.lastIndexOf('@');
+      if (idx === -1) continue;
+      const parsed = parseSemver(trimmed.slice(idx + 1));
+      if (parsed && !parsed.isPrerelease && parsed.major >= 20) {
+        stableVersions.push(parsed);
+      }
+    }
+    stableVersions.sort(compareSemverDesc);
+    return stableVersions[0]?.raw ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function getWorkspaceReleaseVersions(libsDir: string): {
+  version: string;
+  nextVersion: string | null;
+} {
   if (!fs.existsSync(libsDir)) {
-    return 'unknown';
+    return { version: 'unknown', nextVersion: null };
   }
 
   const versions: ParsedSemver[] = [];
@@ -98,7 +125,25 @@ function getWorkspaceReleaseVersion(libsDir: string): string {
   }
 
   versions.sort(compareSemverDesc);
-  return versions[0]?.raw ?? 'unknown';
+  const highestStablePkg = versions.find((v) => !v.isPrerelease && v.major >= 20);
+  const highestPrerelease = versions.find((v) => v.isPrerelease && v.major >= 20);
+
+  let version = highestStablePkg?.raw ?? getLatestStableGitTagVersion();
+  if (!version) {
+    if (highestPrerelease) {
+      version = `${highestPrerelease.major}.${Math.max(0, highestPrerelease.minor - 1)}.0`;
+    } else {
+      version = versions[0]?.raw ?? 'unknown';
+    }
+  }
+
+  const stableParsed = parseSemver(version);
+  const nextVersion =
+    highestPrerelease && (!stableParsed || compareSemverDesc(highestPrerelease, stableParsed) < 0)
+      ? highestPrerelease.raw
+      : null;
+
+  return { version, nextVersion };
 }
 
 function resolveAliasedSymbol(checker: ts.TypeChecker, sym: ts.Symbol): ts.Symbol {
@@ -201,7 +246,7 @@ export function buildPackageMetadata(
     .sort();
   const injectFunctions = [...injectFunctionSet].sort();
 
-  const version = getWorkspaceReleaseVersion(libsDir);
+  const { version, nextVersion } = getWorkspaceReleaseVersions(libsDir);
 
   return {
     serviceCount: services.length + experimentalServices.length,
@@ -211,6 +256,7 @@ export function buildPackageMetadata(
     injectFunctions,
     experimentalServices,
     version,
+    nextVersion,
   };
 }
 
@@ -220,6 +266,7 @@ function renderPackageMetadataModule(metadata: PackageMetadata): string {
 
 export const GENERATED_METADATA = {
   version: '${metadata.version}',
+  nextVersion: ${metadata.nextVersion ? `'${metadata.nextVersion}'` : 'null'},
   browserWebApis: {
     serviceCount: ${metadata.serviceCount},
     injectFnCount: ${metadata.injectFnCount},
