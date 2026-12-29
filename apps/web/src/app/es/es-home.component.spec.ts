@@ -175,7 +175,7 @@ describe('EsHomeComponent', () => {
     const cardCmds = Array.from(
       host.querySelectorAll<HTMLElement>('[data-testid="es-package-install-cmd"]'),
     );
-    expect(cardCmds).toHaveLength(9);
+    expect(cardCmds).toHaveLength(ES_PACKAGES.length);
     for (const [index, pkg] of ES_PACKAGES.entries()) {
       expect(cardCmds[index].textContent?.trim()).toBe(`npm install ${pkg.npmPackage}`);
     }

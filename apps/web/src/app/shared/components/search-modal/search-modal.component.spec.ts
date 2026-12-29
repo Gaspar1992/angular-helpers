@@ -972,7 +972,7 @@ describe('SearchModalComponent', () => {
     const quickJumpLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(quickJumpLinks.length).toBe(7);
+    expect(quickJumpLinks.length).toBe(8);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 });

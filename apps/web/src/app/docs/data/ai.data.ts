@@ -482,6 +482,20 @@ const status = await provider.availability();`,
           'Maps raw browser capability strings to the canonical `AiAvailability` union, defaulting unknown values to `"unavailable"`.',
         returns: 'AiAvailability',
       },
+      {
+        name: 'normalizeAiSamplingMode',
+        signature: 'normalizeAiSamplingMode(mode: AiSamplingMode): AiSamplingPreset',
+        description:
+          'Normalizes a W3C sampling mode string or numeric configuration into a canonical `AiSamplingPreset`.',
+        returns: 'AiSamplingPreset',
+      },
+      {
+        name: 'promptInputToText',
+        signature: 'promptInputToText(input: AiPromptInput): string',
+        description:
+          'Flattens a plain string or multimodal `AiPromptInput` message list into its concatenated text representation.',
+        returns: 'string',
+      },
     ],
     example: `import { normalizeAiAvailability } from '@angular-helpers/ai';
 

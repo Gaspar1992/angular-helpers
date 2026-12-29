@@ -401,7 +401,7 @@ describe('ApiExplorerComponent', () => {
     expect(pkgGroup.classList.contains('sm:flex-wrap')).toBe(true);
 
     const chipButtons = Array.from(pkgGroup.querySelectorAll('button'));
-    expect(chipButtons.length).toBe(10);
+    expect(chipButtons.length).toBe(11);
     expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
 
     const allBtn = el.querySelector('[data-testid="api-pkg-all"]') as HTMLButtonElement;
