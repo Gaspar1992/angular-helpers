@@ -2,19 +2,17 @@ import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, PLATFORM_ID, assertInInjectionContext, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
-  AiAvailabilityOptions,
   AiPromptInput,
   AiProvider,
   AiProviderKind,
   AiSession,
-  AiSessionOptions,
-  AnyAiToolDescriptor,
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
 } from '../models/ai.types';
 import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { buildAvailabilityOptions, buildSessionOptions } from '../utils/ai-session-options';
 
 interface HandleDependencies {
   readonly options: LanguageModelOptions;
@@ -27,58 +25,6 @@ interface HandleDependencies {
   readonly initialSession?: AiSession | null;
   readonly initialAvailability?: AiAvailability;
   readonly initialProviderKind?: AiProviderKind;
-}
-
-function buildAvailabilityOptions(
-  options: LanguageModelOptions,
-): AiAvailabilityOptions | undefined {
-  if (
-    options.samplingMode === undefined &&
-    options.expectedInputs === undefined &&
-    options.expectedOutputs === undefined
-  ) {
-    return undefined;
-  }
-
-  return {
-    ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
-    ...(options.expectedInputs !== undefined ? { expectedInputs: options.expectedInputs } : {}),
-    ...(options.expectedOutputs !== undefined ? { expectedOutputs: options.expectedOutputs } : {}),
-  };
-}
-
-function resolveSessionTools(
-  options: LanguageModelOptions,
-  toolRegistry: AiToolRegistry | null,
-): readonly AnyAiToolDescriptor[] | undefined {
-  if (options.tools === 'registered') {
-    if (!toolRegistry) {
-      return [];
-    }
-    return toolRegistry.tools().map((tool) => ({
-      ...tool,
-      execute: (args: never, client?: unknown) => toolRegistry.execute(tool.name, args, client),
-    }));
-  }
-
-  return options.tools;
-}
-
-function buildSessionOptions(
-  options: LanguageModelOptions,
-  toolRegistry: AiToolRegistry | null,
-  signal?: AbortSignal,
-): AiSessionOptions {
-  const resolvedTools = resolveSessionTools(options, toolRegistry);
-  return {
-    ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-    ...(options.initialPrompts ? { initialPrompts: options.initialPrompts } : {}),
-    ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
-    ...(options.expectedInputs ? { expectedInputs: options.expectedInputs } : {}),
-    ...(options.expectedOutputs ? { expectedOutputs: options.expectedOutputs } : {}),
-    ...(resolvedTools ? { tools: resolvedTools } : {}),
-    ...(signal ? { signal } : {}),
-  };
 }
 
 function createAbortError(signal: AbortSignal): unknown {
@@ -205,7 +151,11 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     controller?: AbortController,
   ): Promise<AiSession> {
     return provider.createSession(
-      buildSessionOptions(options, toolRegistry, controller?.signal),
+      buildSessionOptions(
+        options,
+        toolRegistry,
+        controller?.signal ? { signal: controller.signal } : undefined,
+      ),
       (percent) => {
         if (destroyed || controller?.signal.aborted) {
           return;
@@ -323,7 +273,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
   }
 
-  async function prompt(input: string): Promise<string> {
+  async function prompt(input: AiPromptInput): Promise<string> {
     if (destroyed) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
@@ -362,7 +312,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
   }
 
-  async function promptStreaming(input: string): Promise<string> {
+  async function promptStreaming(input: AiPromptInput): Promise<string> {
     if (destroyed) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
@@ -407,7 +357,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   }
 
   async function promptStructured<T = never, const Schema extends object = object>(
-    input: string,
+    input: AiPromptInput,
     responseConstraint: Schema,
   ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T> {
     if (destroyed) {

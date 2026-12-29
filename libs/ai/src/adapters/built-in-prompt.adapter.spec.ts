@@ -1,10 +1,14 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AnyAiToolDescriptor } from '../models/ai.types';
+import type { AiPromptInput, AiSamplingPreset, AnyAiToolDescriptor } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { defineAiTool } from '../utils/define-ai-tool';
-import { createBuiltInPromptProvider, normalizeAiAvailability } from './built-in-prompt.adapter';
+import {
+  createBuiltInPromptProvider,
+  normalizeAiAvailability,
+  normalizeAiSamplingMode,
+} from './built-in-prompt.adapter';
 
 @Injectable({ providedIn: 'root' })
 class PricingService {
@@ -37,6 +41,56 @@ describe('normalizeAiAvailability', () => {
     expect(normalizeAiAvailability('unavailable')).toBe('unavailable');
     expect(normalizeAiAvailability('no')).toBe('unavailable');
     expect(normalizeAiAvailability('something-else')).toBe('unavailable');
+  });
+});
+
+describe('normalizeAiSamplingMode', () => {
+  it('passes all seven W3C LanguageModelSamplingMode presets through unchanged', () => {
+    const presets: readonly AiSamplingPreset[] = [
+      'most-predictable',
+      'predictable',
+      'slightly-predictable',
+      'balanced',
+      'slightly-creative',
+      'creative',
+      'most-creative',
+    ];
+
+    for (const preset of presets) {
+      expect(normalizeAiSamplingMode(preset)).toBe(preset);
+    }
+  });
+
+  it('maps legacy string and object sampling configurations to the closest W3C preset', () => {
+    expect(normalizeAiSamplingMode('default')).toBe('balanced');
+    expect(normalizeAiSamplingMode('greedy')).toBe('most-predictable');
+    expect(normalizeAiSamplingMode({ mode: 'greedy' })).toBe('most-predictable');
+    expect(normalizeAiSamplingMode({ mode: 'default' })).toBe('balanced');
+    expect(normalizeAiSamplingMode({})).toBe('balanced');
+
+    expect(normalizeAiSamplingMode({ temperature: 0 })).toBe('most-predictable');
+    expect(normalizeAiSamplingMode({ temperature: 0.2 })).toBe('predictable');
+    expect(normalizeAiSamplingMode({ temperature: 0.5 })).toBe('slightly-predictable');
+    expect(normalizeAiSamplingMode({ temperature: 0.7 })).toBe('balanced');
+    expect(normalizeAiSamplingMode({ temperature: 1.0 })).toBe('slightly-creative');
+    expect(normalizeAiSamplingMode({ temperature: 1.2 })).toBe('creative');
+    expect(normalizeAiSamplingMode({ temperature: 1.5 })).toBe('most-creative');
+
+    expect(normalizeAiSamplingMode({ topK: 1 })).toBe('most-predictable');
+    expect(normalizeAiSamplingMode({ topK: 3 })).toBe('predictable');
+    expect(normalizeAiSamplingMode({ topK: 6 })).toBe('slightly-predictable');
+    expect(normalizeAiSamplingMode({ topK: 16 })).toBe('balanced');
+    expect(normalizeAiSamplingMode({ topK: 32 })).toBe('slightly-creative');
+    expect(normalizeAiSamplingMode({ topK: 64 })).toBe('creative');
+    expect(normalizeAiSamplingMode({ topK: 100 })).toBe('most-creative');
+
+    expect(normalizeAiSamplingMode({ topP: 0.05 })).toBe('most-predictable');
+    expect(normalizeAiSamplingMode({ topP: 0.3 })).toBe('predictable');
+    expect(normalizeAiSamplingMode({ topP: 0.55 })).toBe('slightly-predictable');
+    expect(normalizeAiSamplingMode({ topP: 0.75 })).toBe('balanced');
+    expect(normalizeAiSamplingMode({ topP: 0.88 })).toBe('slightly-creative');
+    expect(normalizeAiSamplingMode({ topP: 0.94 })).toBe('creative');
+    expect(normalizeAiSamplingMode({ topP: 0.99 })).toBe('most-creative');
   });
 });
 
@@ -253,7 +307,7 @@ describe('createBuiltInPromptProvider', () => {
       provider.availability({ samplingMode, expectedInputs, expectedOutputs }),
     ).resolves.toBe('available');
     expect(availabilitySpy).toHaveBeenCalledWith({
-      samplingMode,
+      samplingMode: 'balanced',
       expectedInputs,
       expectedOutputs,
     });
@@ -276,7 +330,7 @@ describe('createBuiltInPromptProvider', () => {
           { role: 'user', content: 'Hello' },
           { role: 'assistant', content: 'Hi there' },
         ],
-        samplingMode,
+        samplingMode: 'balanced',
         expectedInputs,
         expectedOutputs,
       }),
@@ -544,5 +598,160 @@ describe('createBuiltInPromptProvider', () => {
       signal: controller.signal,
     });
     expect(results).toEqual([{ title: 'Fallback', count: 1 }]);
+  });
+
+  it('skips unchanged snapshots, runs at most 1 strict JSON.parse at stream end, and throws on malformed output', async () => {
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    try {
+      const promptStreamingSpy = vi
+        .fn()
+        .mockImplementationOnce(async function* () {
+          yield '{"title":"Ang';
+          yield '",';
+          yield '"cou';
+          yield 'nt":';
+          yield '42';
+          yield '}  ';
+        })
+        .mockImplementationOnce(async function* () {
+          yield '```json\n';
+          yield '{"title":"Fenced"}';
+          yield '\n```';
+        });
+
+      setGlobalLanguageModel({
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          prompt: vi.fn(),
+          promptStreaming: promptStreamingSpy,
+          destroy: vi.fn(),
+        }),
+      });
+
+      const provider = createBuiltInPromptProvider('browser');
+      const session = await provider.createSession({});
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' }, count: { type: 'number' } },
+      } as const;
+
+      const results: Array<Record<string, unknown>> = [];
+      for await (const item of session.promptStructuredStreaming!<Record<string, unknown>>(
+        'Extract',
+        schema,
+      )) {
+        results.push(item);
+      }
+
+      // Only yields when the partial snapshot actually changes, with immutable snapshots.
+      expect(results).toEqual([{ title: 'Ang' }, { title: 'Ang', count: 42 }]);
+      expect(results[0]).not.toBe(results[1]);
+      // Exactly 1 strict JSON.parse call at stream completion.
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      parseSpy.mockClear();
+      const fencedResults: unknown[] = [];
+      await expect(async () => {
+        for await (const item of session.promptStructuredStreaming!('Extract fenced', schema)) {
+          fencedResults.push(item);
+        }
+      }).rejects.toThrow(SyntaxError);
+      expect(fencedResults).toEqual([]);
+      // Zero retries during streaming; only the single final strict validation throws.
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
+
+  it('forwards multimodal AiPromptInput (image, audio, assistant prefix) and W3C samplingMode presets to native API', async () => {
+    const availabilitySpy = vi.fn().mockResolvedValue('available');
+    const promptSpy = vi
+      .fn()
+      .mockResolvedValueOnce('A red square')
+      .mockResolvedValueOnce('{"label":"square"}');
+    const promptStreamingSpy = vi
+      .fn()
+      .mockImplementationOnce(async function* () {
+        yield 'Transcribed ';
+        yield 'audio';
+      })
+      .mockImplementationOnce(async function* () {
+        yield '{"label":"sq';
+        yield 'uare"}';
+      });
+    const createSpy = vi.fn().mockResolvedValue({
+      prompt: promptSpy,
+      promptStreaming: promptStreamingSpy,
+      destroy: vi.fn(),
+    });
+
+    setGlobalLanguageModel({
+      availability: availabilitySpy,
+      create: createSpy,
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const expectedInputs = [{ type: 'image' as const }, { type: 'audio' as const }];
+
+    await expect(
+      provider.availability({ samplingMode: 'predictable', expectedInputs }),
+    ).resolves.toBe('available');
+    expect(availabilitySpy).toHaveBeenCalledWith({
+      samplingMode: 'predictable',
+      expectedInputs,
+    });
+
+    const session = await provider.createSession({
+      samplingMode: 'predictable',
+      expectedInputs,
+    });
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        samplingMode: 'predictable',
+        expectedInputs,
+      }),
+    );
+
+    const imageBytes = new Uint8Array([137, 80, 78, 71]);
+    const audioBlob = new Blob(['RIFF'], { type: 'audio/wav' });
+    const multimodalPrompt: AiPromptInput = [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Describe the image and audio' },
+          { type: 'image', value: imageBytes },
+          { type: 'audio', value: audioBlob },
+        ],
+      },
+      { role: 'assistant', content: '{', prefix: true },
+    ];
+
+    await expect(session.prompt(multimodalPrompt)).resolves.toBe('A red square');
+    expect(promptSpy).toHaveBeenNthCalledWith(1, multimodalPrompt, undefined);
+
+    const streamedChunks: string[] = [];
+    for await (const chunk of session.promptStreaming(multimodalPrompt)) {
+      streamedChunks.push(chunk);
+    }
+    expect(streamedChunks).toEqual(['Transcribed ', 'audio']);
+    expect(promptStreamingSpy).toHaveBeenNthCalledWith(1, multimodalPrompt, undefined);
+
+    const schema = { type: 'object', properties: { label: { type: 'string' } } } as const;
+    await expect(session.promptStructured(multimodalPrompt, schema)).resolves.toEqual({
+      label: 'square',
+    });
+    expect(promptSpy).toHaveBeenNthCalledWith(2, multimodalPrompt, { responseConstraint: schema });
+
+    const partials: unknown[] = [];
+    if (session.promptStructuredStreaming) {
+      for await (const item of session.promptStructuredStreaming(multimodalPrompt, schema)) {
+        partials.push(item);
+      }
+    }
+    expect(promptStreamingSpy).toHaveBeenNthCalledWith(2, multimodalPrompt, {
+      responseConstraint: schema,
+    });
+    expect(partials).toEqual([{ label: 'sq' }, { label: 'square' }]);
   });
 });

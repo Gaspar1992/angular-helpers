@@ -1,5 +1,6 @@
 import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
+  AiPromptInput,
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
@@ -69,7 +70,7 @@ export function injectStructuredObject<const Schema extends object>(
     }
   }
 
-  async function submit(input: string): Promise<Output | undefined> {
+  async function submit(input: AiPromptInput): Promise<Output | undefined> {
     error.set(null);
     activeAbortController?.abort();
     const abortController = new AbortController();

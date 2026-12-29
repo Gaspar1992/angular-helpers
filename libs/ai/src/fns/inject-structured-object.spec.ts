@@ -1,9 +1,23 @@
-import { PLATFORM_ID } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { AiProvider, AiSession, DeepPartial } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import type { AiProvider, AiSession, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectStructuredObject } from './inject-structured-object';
+
+@Injectable({ providedIn: 'root' })
+class RecipePantryService {
+  getServings(dish: string): number {
+    return dish === 'Pasta' ? 4 : 1;
+  }
+}
 
 const RECIPE_SCHEMA = {
   type: 'object',
@@ -273,5 +287,282 @@ describe('injectStructuredObject', () => {
     structured.destroy();
     await expect(structured.prepare()).rejects.toThrow(/destroyed/);
     expect(structured.status()).toBe('error');
+  });
+
+  it('forwards expectedInputs, expectedOutputs, samplingMode, and initialPrompts to availability() and createSession()', async () => {
+    const session = makeMockSession();
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const initialPrompts = [{ role: 'user' as const, content: 'Use metric units' }];
+    const expectedInputs = [{ type: 'image' as const }, { type: 'audio' as const }];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        systemPrompt: 'Recipe extractor',
+        initialPrompts,
+        samplingMode: 'most-predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+    );
+
+    await structured.prepare();
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode: 'most-predictable',
+      expectedInputs,
+      expectedOutputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        systemPrompt: 'Recipe extractor',
+        initialPrompts,
+        samplingMode: 'most-predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('accepts multimodal AiPromptInput in submit() for both streaming and non-streaming sessions', async () => {
+    const imageBytes = new Uint8Array([10, 20, 30]);
+    const multimodalInput = [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'text' as const, value: 'Extract recipe from photo' },
+          { type: 'image' as const, value: imageBytes },
+        ],
+      },
+    ];
+
+    const streamingSpy = vi.fn().mockImplementation(async function* () {
+      yield { title: 'Tacos', servings: 3 };
+    });
+    const streamingSession = makeMockSession({ promptStructuredStreaming: streamingSpy });
+    const streamingProvider = makeMockProvider('fallback', 'available', streamingSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => streamingProvider))],
+    });
+
+    const streamingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    const streamingResult = await streamingStructured.submit(multimodalInput);
+    expect(streamingResult).toEqual({ title: 'Tacos', servings: 3 });
+    expect(streamingSpy).toHaveBeenCalledWith(
+      multimodalInput,
+      RECIPE_SCHEMA,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    TestBed.resetTestingModule();
+
+    const promptStructuredSpy = vi.fn().mockResolvedValue({ title: 'Soup', servings: 2 });
+    const nonStreamingSession = makeMockSession({ promptStructured: promptStructuredSpy });
+    const nonStreamingProvider = makeMockProvider('fallback', 'available', nonStreamingSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => nonStreamingProvider))],
+    });
+
+    const nonStreamingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    const nonStreamingResult = await nonStreamingStructured.submit(multimodalInput);
+    expect(nonStreamingResult).toEqual({ title: 'Soup', servings: 2 });
+    expect(promptStructuredSpy).toHaveBeenCalledWith(
+      multimodalInput,
+      RECIPE_SCHEMA,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it('executes registered tools calling inject() through AiToolRegistry.execute() without NG0203', async () => {
+    interface NativeTool {
+      name: string;
+      execute: (args: unknown) => Promise<unknown> | unknown;
+    }
+
+    let registeredNativeTools: NativeTool[] = [];
+
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockImplementation(async (opts: { tools?: NativeTool[] }) => {
+          registeredNativeTools = opts.tools ?? [];
+          return {
+            prompt: vi.fn().mockImplementation(async () => {
+              const pantryTool = registeredNativeTools.find((t) => t.name === 'lookup_servings');
+              const servings = await pantryTool?.execute({ dish: 'Pasta' });
+              return JSON.stringify({ title: 'Pasta', servings });
+            }),
+            destroy: vi.fn(),
+          };
+        }),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const lookupServingsTool = defineAiTool({
+      name: 'lookup_servings',
+      description: 'Looks up default servings for a dish',
+      inputSchema: {
+        type: 'object',
+        properties: { dish: { type: 'string' } },
+        required: ['dish'],
+      } as const,
+      execute: ({ dish }) => inject(RecipePantryService).getServings(dish),
+    }) as unknown as AnyAiToolDescriptor;
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withBuiltInPrompt(), withToolRegistry([lookupServingsTool]))],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const executeSpy = vi.spyOn(registry, 'execute');
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA, tools: 'registered' }),
+    );
+    const result = await structured.submit('Make pasta');
+
+    expect(result).toEqual({ title: 'Pasta', servings: 4 });
+    expect(executeSpy).toHaveBeenCalledWith('lookup_servings', { dish: 'Pasta' }, undefined);
+  });
+
+  it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
+    const session = makeMockSession();
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const samplingMode = 'greedy' as const;
+    const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+    const initialPrompts = [{ role: 'user' as const, content: 'Always use metric units' }];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        samplingMode,
+        expectedInputs,
+        expectedOutputs,
+        initialPrompts,
+      }),
+    );
+
+    await structured.prepare();
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode,
+      expectedInputs,
+      expectedOutputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        samplingMode,
+        expectedInputs,
+        expectedOutputs,
+        initialPrompts,
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('deduplicates overlapping cold-start prepare() and submit() calls without leaking sessions', async () => {
+    let releaseAvailability!: (status: 'available') => void;
+    const availabilityGate = new Promise<'available'>((resolve) => {
+      releaseAvailability = resolve;
+    });
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    const preparePromise = structured.prepare();
+    const submitPromise = structured.submit('Make pasta');
+
+    releaseAvailability('available');
+    await Promise.resolve();
+    await Promise.resolve();
+    releaseSession();
+
+    const [, result] = await Promise.all([preparePromise, submitPromise]);
+    expect(result).toEqual({ title: 'Pasta', servings: 4, tags: ['quick'] });
+    expect(fallback.availability).toHaveBeenCalledTimes(1);
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+    expect(createdSessions).toHaveLength(1);
+
+    structured.destroy();
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('destroys late-resolving session when destroy() is called during cold-start creation', async () => {
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: AiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const session = makeMockSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    const preparePromise = structured.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fallback.createSession).toHaveBeenCalledTimes(1);
+
+    structured.destroy();
+    releaseSession();
+
+    await expect(preparePromise).rejects.toThrow(/injectStructuredObject/);
+    expect(createdSessions).toHaveLength(1);
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
   });
 });

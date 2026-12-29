@@ -1,0 +1,404 @@
+import { PLATFORM_ID } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import type { AiAvailability, AiProvider, AiSession } from '../models/ai.types';
+import { provideAi, withFallbackProvider } from '../providers/ai.providers';
+import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { createAiSessionController } from './ai-session-controller';
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeTrackedSession(): AiSession & { destroyed: boolean } {
+  const session: AiSession & { destroyed: boolean } = {
+    destroyed: false,
+    prompt: vi.fn().mockResolvedValue('ok'),
+    promptStreaming: vi.fn().mockImplementation(async function* () {
+      yield 'ok';
+    }),
+    promptStructured: vi.fn().mockResolvedValue({ ok: true }),
+    destroy: vi.fn(() => {
+      session.destroyed = true;
+    }),
+  };
+  return session;
+}
+
+describe('createAiSessionController', () => {
+  it.each([2, 4, 8])(
+    'deduplicates passive probe and %i concurrent ensureSession() calls into 1 probe, 1 session, and 0 leaks',
+    async (concurrency) => {
+      const availabilityGate = createDeferred<AiAvailability>();
+      const sessionGate = createDeferred<AiSession>();
+      const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn(() => availabilityGate.promise),
+        createSession: vi.fn(async () => {
+          const session = makeTrackedSession();
+          createdSessions.push(session);
+          await sessionGate.promise;
+          return session;
+        }),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('testCaller', {}),
+      );
+
+      // Start K concurrent cold-start ensureSession() calls while passive resolveProvider() is in flight
+      const calls = Array.from({ length: concurrency }, () => controller.ensureSession());
+
+      availabilityGate.resolve('available');
+      // Wait for createSession to be invoked after availability resolves
+      await Promise.resolve();
+      await Promise.resolve();
+
+      sessionGate.resolve(createdSessions[0]);
+      const sessions = await Promise.all(calls);
+
+      expect(provider.availability).toHaveBeenCalledTimes(1);
+      expect(provider.createSession).toHaveBeenCalledTimes(1);
+      expect(createdSessions).toHaveLength(1);
+      for (const s of sessions) {
+        expect(s).toBe(createdSessions[0]);
+      }
+      expect(controller.availability()).toBe('available');
+      expect(controller.providerKind()).toBe('fallback');
+
+      controller.destroy();
+      const leaked = createdSessions.filter((s) => !s.destroyed);
+      expect(leaked).toHaveLength(0);
+      expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('guards post-await signal updates when destroy() is called during resolveProvider()', async () => {
+    const builtInGate = createDeferred<AiAvailability>();
+    const builtIn: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn(() => builtInGate.promise),
+      createSession: vi.fn(),
+    };
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtIn },
+        { provide: AI_FALLBACK_PROVIDER, useValue: fallback },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('testCaller', {}),
+    );
+
+    controller.destroy();
+    builtInGate.resolve('unavailable');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(controller.availability()).toBe('unavailable');
+    expect(controller.providerKind()).toBe('none');
+    expect(fallback.availability).not.toHaveBeenCalled();
+  });
+
+  it('destroys late session, ignores stale progress, and preserves newer creation across resetSession()', async () => {
+    const firstSessionGate = createDeferred<void>();
+    const secondSessionGate = createDeferred<void>();
+    const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+    const progressCallbacks: Array<(percent: number) => void> = [];
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession: vi.fn(async (_opts, onProgress) => {
+        const idx = createdSessions.length;
+        const session = makeTrackedSession();
+        createdSessions.push(session);
+        if (onProgress) {
+          progressCallbacks.push(onProgress);
+        }
+        if (idx === 0) {
+          await firstSessionGate.promise;
+        } else {
+          await secondSessionGate.promise;
+        }
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('myCaller', {}),
+    );
+
+    const firstCall = controller.ensureSession();
+    // Flush availability microtasks so first createSession is in flight
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+
+    // Reset mid-flight, then immediately start a second creation before the first resolves
+    controller.resetSession();
+    const secondCallA = controller.ensureSession();
+    const secondCallB = controller.ensureSession();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(provider.createSession).toHaveBeenCalledTimes(2);
+
+    // Late progress callback from stale creation #1 must be ignored
+    progressCallbacks[0]?.(42);
+    expect(controller.downloadProgress()).toBeNull();
+
+    // Resolving stale creation #1 must destroy session #1, reject firstCall with callerName,
+    // and NOT clear pendingSession for creation #2
+    firstSessionGate.resolve();
+    await expect(firstCall).rejects.toThrow(/myCaller/);
+    expect(createdSessions[0].destroyed).toBe(true);
+    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+
+    // Concurrent caller joining while creation #2 is still in flight must reuse creation #2
+    const secondCallC = controller.ensureSession();
+    expect(provider.createSession).toHaveBeenCalledTimes(2);
+
+    // Progress callback from active creation #2 updates signals
+    progressCallbacks[1]?.(80);
+    expect(controller.downloadProgress()).toBe(80);
+    expect(controller.availability()).toBe('downloading');
+
+    secondSessionGate.resolve();
+    const [sA, sB, sC] = await Promise.all([secondCallA, secondCallB, secondCallC]);
+    expect(sA).toBe(createdSessions[1]);
+    expect(sB).toBe(createdSessions[1]);
+    expect(sC).toBe(createdSessions[1]);
+    expect(controller.availability()).toBe('available');
+
+    controller.destroy();
+    expect(createdSessions.filter((s) => !s.destroyed)).toHaveLength(0);
+  });
+
+  it('destroys late session and ignores stale progress when destroy() is called mid-flight', async () => {
+    const sessionGate = createDeferred<void>();
+    const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+    let capturedProgress: ((percent: number) => void) | undefined;
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession: vi.fn(async (_opts, onProgress) => {
+        capturedProgress = onProgress;
+        const session = makeTrackedSession();
+        createdSessions.push(session);
+        await sessionGate.promise;
+        return session;
+      }),
+    };
+
+    const onDestroySpy = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('destroyCaller', {}, onDestroySpy),
+    );
+
+    const pending = controller.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+
+    controller.destroy();
+    expect(controller.isDestroyed()).toBe(true);
+    expect(onDestroySpy).toHaveBeenCalledTimes(1);
+
+    capturedProgress?.(75);
+    expect(controller.downloadProgress()).toBeNull();
+
+    sessionGate.resolve();
+    await expect(pending).rejects.toThrow(/destroyCaller/);
+    expect(createdSessions[0].destroyed).toBe(true);
+  });
+
+  it('aborts before createSession when resetSession() or destroy() happens while resolveProvider() is pending', async () => {
+    const availabilityGate = createDeferred<AiAvailability>();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('earlyResetCaller', {}),
+    );
+
+    const pending = controller.ensureSession();
+    controller.resetSession();
+    availabilityGate.resolve('available');
+
+    await expect(pending).rejects.toThrow(/earlyResetCaller/);
+    expect(provider.createSession).not.toHaveBeenCalled();
+  });
+
+  it('recovers cleanly after transient availability() and createSession() failures', async () => {
+    let availabilityAttempts = 0;
+    let createAttempts = 0;
+    const session = makeTrackedSession();
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(async () => {
+        availabilityAttempts += 1;
+        if (availabilityAttempts === 1) {
+          throw new Error('Transient probe error');
+        }
+        return 'available';
+      }),
+      createSession: vi.fn(async () => {
+        createAttempts += 1;
+        if (createAttempts === 1) {
+          throw new Error('Transient create error');
+        }
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('retryCaller', {}),
+    );
+
+    // First attempt fails during availability probe
+    await expect(controller.ensureSession()).rejects.toThrow(/Transient probe error/);
+
+    // Second attempt succeeds probe, fails during createSession
+    await expect(controller.ensureSession()).rejects.toThrow(/Transient create error/);
+
+    // Third attempt succeeds cleanly
+    const resolved = await controller.ensureSession();
+    expect(resolved).toBe(session);
+    expect(provider.availability).toHaveBeenCalledTimes(2);
+    expect(provider.createSession).toHaveBeenCalledTimes(2);
+
+    controller.destroy();
+    expect(session.destroyed).toBe(true);
+  });
+
+  it('stays unavailable during SSR and resolves registered tools in browser', async () => {
+    const session = makeTrackedSession();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(session),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideAi(withFallbackProvider(() => provider)),
+      ],
+    });
+
+    const ssrController = TestBed.runInInjectionContext(() =>
+      createAiSessionController('ssrCaller', {}),
+    );
+    expect(ssrController.availability()).toBe('unavailable');
+    expect(ssrController.providerKind()).toBe('none');
+    await expect(ssrController.ensureSession()).rejects.toThrow(/No AI provider/);
+    expect(provider.availability).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider)), AiToolRegistry],
+    });
+
+    const browserController = TestBed.runInInjectionContext(() =>
+      createAiSessionController('toolsCaller', { tools: 'registered' }),
+    );
+    const created = await browserController.ensureSession();
+    expect(created).toBe(session);
+    expect(provider.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ tools: [] }),
+      expect.any(Function),
+    );
+  });
+
+  it('prefers built-in provider when available and handles unavailable providers cleanly', async () => {
+    const builtInSession = makeTrackedSession();
+    const builtIn: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(builtInSession),
+    };
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: builtIn },
+        { provide: AI_FALLBACK_PROVIDER, useValue: fallback },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('builtInCaller', {}),
+    );
+    const session = await controller.ensureSession();
+    expect(session).toBe(builtInSession);
+    expect(controller.providerKind()).toBe('built-in');
+    expect(fallback.availability).not.toHaveBeenCalled();
+
+    // Calling destroy() twice is a safe no-op
+    controller.destroy();
+    controller.destroy();
+    expect(builtInSession.destroy).toHaveBeenCalledTimes(1);
+
+    // No providers configured at all
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const emptyController = TestBed.runInInjectionContext(() =>
+      createAiSessionController('emptyCaller', {}),
+    );
+    await expect(emptyController.ensureSession()).rejects.toThrow(/No AI provider/);
+    expect(emptyController.availability()).toBe('unavailable');
+    expect(emptyController.providerKind()).toBe('none');
+  });
+});

@@ -1,6 +1,18 @@
 import { assertInInjectionContext, signal } from '@angular/core';
-import type { AiChatHandle, AiChatMessage, AiChatOptions, AiChatStatus } from '../models/ai.types';
+import type {
+  AiChatHandle,
+  AiChatMessage,
+  AiChatOptions,
+  AiChatStatus,
+  AiPromptInput,
+  AiPromptMessage,
+} from '../models/ai.types';
 import { createAiSessionController } from '../utils/ai-session-controller';
+import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
+
+function toPromptMessages(chatMessages: readonly AiChatMessage[]): readonly AiPromptMessage[] {
+  return chatMessages.map(({ role, content }) => ({ role, content }));
+}
 
 let fallbackIdCounter = 0;
 
@@ -32,6 +44,16 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   const error = signal<unknown>(null);
 
   let activeAbortController: AbortController | null = null;
+  let hasCleared = false;
+
+  function resolveInitialPrompts(
+    priorMessages: readonly AiChatMessage[],
+  ): readonly AiPromptMessage[] | undefined {
+    if (priorMessages.length > 0) {
+      return toPromptMessages(priorMessages);
+    }
+    return hasCleared ? [] : undefined;
+  }
 
   function stop(): void {
     if (activeAbortController) {
@@ -52,6 +74,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   function clear(): void {
     stop();
+    hasCleared = true;
     messages.set([]);
     error.set(null);
     status.set('ready');
@@ -61,7 +84,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      await controller.ensureSession();
+      await controller.ensureSession(resolveInitialPrompts(messages()));
     } catch (err) {
       error.set(err);
       status.set('error');
@@ -69,7 +92,10 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
-  async function streamAssistantTurn(promptInput: string): Promise<AiChatMessage | null> {
+  async function streamAssistantTurn(
+    promptInput: AiPromptInput,
+    initialPrompts?: readonly AiPromptMessage[],
+  ): Promise<AiChatMessage | null> {
     error.set(null);
     activeAbortController?.abort();
     const abortController = new AbortController();
@@ -79,7 +105,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     let assistantMessage: AiChatMessage | null = null;
 
     try {
-      const session = await controller.ensureSession();
+      const session = await controller.ensureSession(initialPrompts);
       if (abortController.signal.aborted) {
         return null;
       }
@@ -148,7 +174,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
-  async function sendMessage(content: string): Promise<AiChatMessage | null> {
+  async function sendMessage(input: AiPromptInput): Promise<AiChatMessage | null> {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectChat: handle has been destroyed.');
       error.set(destroyedError);
@@ -156,15 +182,18 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       throw destroyedError;
     }
 
+    const priorMessages = messages();
+    const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
       id: generateId(),
       role: 'user',
-      content,
+      content: promptInputToText(input),
+      ...(parts ? { parts } : {}),
       createdAt: new Date(),
     };
     messages.update((current) => [...current, userMessage]);
 
-    return streamAssistantTurn(content);
+    return streamAssistantTurn(input, resolveInitialPrompts(priorMessages));
   }
 
   async function regenerate(): Promise<AiChatMessage | null> {
@@ -186,19 +215,31 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       messages.set(trimmed);
     }
 
-    let lastUserMessage: AiChatMessage | undefined;
+    let lastUserIndex = -1;
     for (let i = trimmed.length - 1; i >= 0; i--) {
       if (trimmed[i].role === 'user') {
-        lastUserMessage = trimmed[i];
+        lastUserIndex = i;
         break;
       }
     }
 
-    if (!lastUserMessage) {
+    if (lastUserIndex === -1) {
       return null;
     }
 
-    return streamAssistantTurn(lastUserMessage.content);
+    const lastUserMessage = trimmed[lastUserIndex];
+    const priorMessages = trimmed.slice(0, lastUserIndex);
+
+    activeAbortController?.abort();
+    activeAbortController = null;
+    controller.resetSession();
+
+    const replayInput: AiPromptInput =
+      lastUserMessage.parts && lastUserMessage.parts.length > 0
+        ? [{ role: 'user', content: lastUserMessage.parts }]
+        : lastUserMessage.content;
+
+    return streamAssistantTurn(replayInput, resolveInitialPrompts(priorMessages));
   }
 
   return {

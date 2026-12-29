@@ -8,13 +8,14 @@ import type {
   AiPromptOptions,
   AiProvider,
   AiSamplingMode,
+  AiSamplingPreset,
   AiSession,
   AiSessionOptions,
   AnyAiToolDescriptor,
   DeepPartial,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { parsePartialJson } from '../utils/parse-partial-json';
+import { createPartialJsonStreamParser } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
   readonly loaded?: number;
@@ -41,11 +42,11 @@ interface NativeLanguageModelSession {
   readonly inputUsage?: number;
   readonly inputQuota?: number;
   prompt(
-    input: string,
+    input: AiPromptInput,
     options?: { signal?: AbortSignal; responseConstraint?: object },
   ): Promise<string>;
   promptStreaming?(
-    input: string,
+    input: AiPromptInput,
     options?: { signal?: AbortSignal; responseConstraint?: object },
   ): AsyncIterable<string>;
   measureContextUsage?(input: AiPromptInput, options?: { signal?: AbortSignal }): Promise<number>;
@@ -57,10 +58,16 @@ interface NativeLanguageModelSession {
   destroy?(): void;
 }
 
+interface NativeLanguageModelAvailabilityOptions {
+  samplingMode?: AiSamplingPreset;
+  expectedInputs?: readonly AiExpectedModality[];
+  expectedOutputs?: readonly AiExpectedModality[];
+}
+
 interface NativeLanguageModelCreateOptions {
   systemPrompt?: string;
   initialPrompts?: readonly AiPromptMessage[];
-  samplingMode?: AiSamplingMode;
+  samplingMode?: AiSamplingPreset;
   expectedInputs?: readonly AiExpectedModality[];
   expectedOutputs?: readonly AiExpectedModality[];
   tools?: readonly NativeLanguageModelTool[];
@@ -69,7 +76,7 @@ interface NativeLanguageModelCreateOptions {
 }
 
 interface NativeLanguageModelApi {
-  availability?(options?: AiAvailabilityOptions): Promise<string>;
+  availability?(options?: NativeLanguageModelAvailabilityOptions): Promise<string>;
   capabilities?(): Promise<{ available?: string }>;
   create(options: NativeLanguageModelCreateOptions): Promise<NativeLanguageModelSession>;
 }
@@ -126,21 +133,116 @@ function resolveNativeLanguageModel(platformId: object): ResolvedNativeLanguageM
   return null;
 }
 
-function buildAvailabilityOptions(
+const W3C_SAMPLING_PRESETS: ReadonlySet<AiSamplingPreset> = new Set<AiSamplingPreset>([
+  'most-predictable',
+  'predictable',
+  'slightly-predictable',
+  'balanced',
+  'slightly-creative',
+  'creative',
+  'most-creative',
+]);
+
+/**
+ * Normalizes both W3C `LanguageModelSamplingMode` presets and deprecated legacy
+ * `AiSamplingMode` values (`'default'`, `'greedy'`, or `{ mode, topK, topP, temperature }`)
+ * into a W3C `AiSamplingPreset` string before forwarding to `window.LanguageModel`.
+ */
+export function normalizeAiSamplingMode(mode: AiSamplingMode): AiSamplingPreset {
+  if (typeof mode === 'string') {
+    if (W3C_SAMPLING_PRESETS.has(mode as AiSamplingPreset)) {
+      return mode as AiSamplingPreset;
+    }
+    if (mode === 'greedy') {
+      return 'most-predictable';
+    }
+    return 'balanced';
+  }
+
+  if (mode.mode === 'greedy') {
+    return 'most-predictable';
+  }
+
+  if (typeof mode.temperature === 'number' && Number.isFinite(mode.temperature)) {
+    if (mode.temperature <= 0) {
+      return 'most-predictable';
+    }
+    if (mode.temperature <= 0.3) {
+      return 'predictable';
+    }
+    if (mode.temperature <= 0.55) {
+      return 'slightly-predictable';
+    }
+    if (mode.temperature <= 0.85) {
+      return 'balanced';
+    }
+    if (mode.temperature <= 1.05) {
+      return 'slightly-creative';
+    }
+    if (mode.temperature <= 1.3) {
+      return 'creative';
+    }
+    return 'most-creative';
+  }
+
+  if (typeof mode.topK === 'number' && Number.isFinite(mode.topK)) {
+    if (mode.topK <= 1) {
+      return 'most-predictable';
+    }
+    if (mode.topK <= 3) {
+      return 'predictable';
+    }
+    if (mode.topK <= 8) {
+      return 'slightly-predictable';
+    }
+    if (mode.topK <= 20) {
+      return 'balanced';
+    }
+    if (mode.topK <= 40) {
+      return 'slightly-creative';
+    }
+    if (mode.topK <= 80) {
+      return 'creative';
+    }
+    return 'most-creative';
+  }
+
+  if (typeof mode.topP === 'number' && Number.isFinite(mode.topP)) {
+    if (mode.topP <= 0.1) {
+      return 'most-predictable';
+    }
+    if (mode.topP <= 0.35) {
+      return 'predictable';
+    }
+    if (mode.topP <= 0.6) {
+      return 'slightly-predictable';
+    }
+    if (mode.topP <= 0.8) {
+      return 'balanced';
+    }
+    if (mode.topP <= 0.9) {
+      return 'slightly-creative';
+    }
+    if (mode.topP <= 0.95) {
+      return 'creative';
+    }
+    return 'most-creative';
+  }
+
+  return 'balanced';
+}
+
+function buildNativeAvailabilityOptions(
   options?: AiAvailabilityOptions,
-): AiAvailabilityOptions | undefined {
+): NativeLanguageModelAvailabilityOptions | undefined {
   if (!options) {
     return undefined;
   }
 
-  const normalized: {
-    samplingMode?: AiSamplingMode;
-    expectedInputs?: readonly AiExpectedModality[];
-    expectedOutputs?: readonly AiExpectedModality[];
-  } = {};
+  const normalized: NativeLanguageModelAvailabilityOptions = {};
 
   if (options.samplingMode !== undefined) {
-    normalized.samplingMode = options.samplingMode;
+    normalized.samplingMode = normalizeAiSamplingMode(options.samplingMode);
   }
   if (options.expectedInputs !== undefined) {
     normalized.expectedInputs = options.expectedInputs;
@@ -236,14 +338,14 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       return undefined;
     },
 
-    prompt(input: string, promptOptions?: AiPromptOptions): Promise<string> {
+    prompt(input: AiPromptInput, promptOptions?: AiPromptOptions): Promise<string> {
       return nativeSession.prompt(
         input,
         promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
       );
     },
 
-    promptStreaming(input: string, promptOptions?: AiPromptOptions): AsyncIterable<string> {
+    promptStreaming(input: AiPromptInput, promptOptions?: AiPromptOptions): AsyncIterable<string> {
       if (typeof nativeSession.promptStreaming === 'function') {
         return nativeSession.promptStreaming(
           input,
@@ -261,7 +363,7 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
     },
 
     async promptStructured<T>(
-      input: string,
+      input: AiPromptInput,
       responseConstraint: object,
       promptOptions?: AiPromptOptions,
     ): Promise<T> {
@@ -273,7 +375,7 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
     },
 
     promptStructuredStreaming<T>(
-      input: string,
+      input: AiPromptInput,
       responseConstraint: object,
       promptOptions?: AiPromptOptions,
     ): AsyncIterable<DeepPartial<T>> {
@@ -293,17 +395,20 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
           });
 
-          let buffer = '';
-          let lastYieldedRaw: string | null = null;
+          const chunks: string[] = [];
+          const parser = createPartialJsonStreamParser<DeepPartial<T>>();
+          let lastYielded: DeepPartial<T> | undefined;
+          let hasYielded = false;
 
           for await (const chunk of stream) {
             if (promptOptions?.signal?.aborted) {
               return;
             }
-            buffer += chunk;
-            const partial = parsePartialJson<DeepPartial<T>>(buffer);
-            if (partial !== undefined) {
-              lastYieldedRaw = buffer.trim();
+            chunks.push(chunk);
+            const partial = parser.push(chunk);
+            if (partial !== undefined && (!hasYielded || !Object.is(partial, lastYielded))) {
+              lastYielded = partial;
+              hasYielded = true;
               yield partial;
             }
           }
@@ -312,12 +417,13 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             return;
           }
 
-          const trimmed = buffer.trim();
-          if (trimmed && trimmed !== lastYieldedRaw) {
-            yield JSON.parse(trimmed) as DeepPartial<T>;
-          } else if (trimmed) {
+          const trimmed = chunks.join('').trim();
+          if (trimmed) {
             // Validate the final accumulated payload is strict, valid JSON.
-            JSON.parse(trimmed);
+            const finalValue = JSON.parse(trimmed) as DeepPartial<T>;
+            if (!hasYielded) {
+              yield finalValue;
+            }
           }
         },
       };
@@ -395,7 +501,7 @@ export function createBuiltInPromptProvider(
       }
 
       const { api } = resolved;
-      const availabilityOpts = buildAvailabilityOptions(options);
+      const availabilityOpts = buildNativeAvailabilityOptions(options);
       try {
         if (typeof api.availability === 'function') {
           return normalizeAiAvailability(
@@ -424,7 +530,9 @@ export function createBuiltInPromptProvider(
       const { api, generation } = resolved;
       const nativeTools = mapToolsToNative(options.tools, toolRegistry);
       const createOptions: NativeLanguageModelCreateOptions = {
-        ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
+        ...(options.samplingMode !== undefined
+          ? { samplingMode: normalizeAiSamplingMode(options.samplingMode) }
+          : {}),
         ...(options.expectedInputs ? { expectedInputs: options.expectedInputs } : {}),
         ...(options.expectedOutputs ? { expectedOutputs: options.expectedOutputs } : {}),
         ...(nativeTools ? { tools: nativeTools } : {}),
