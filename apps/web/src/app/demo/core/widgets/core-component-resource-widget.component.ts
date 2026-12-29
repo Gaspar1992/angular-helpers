@@ -140,6 +140,9 @@ class WidgetLoadErrorComponent {
   imports: [DemoCardComponent],
   template: `
     <app-demo-card [demo]="snippet" data-testid="core-component-resource-card">
+      <ng-container demo-badges>
+        <span class="badge badge-sm badge-warning font-mono">NEXT</span>
+      </ng-container>
       <div class="space-y-4">
         <div class="flex flex-wrap items-center gap-2">
           @for (item of widgetKeys; track item.key) {
