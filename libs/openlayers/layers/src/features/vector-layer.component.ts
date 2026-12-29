@@ -257,10 +257,10 @@ export class OlVectorLayerComponent {
       if (currentFeatures === undefined && config.url) {
         return;
       }
-      if (this.layerService.getLayer(this.id())) {
-        this.layerService.updateFeatures(this.id(), currentFeatures);
+      this.layerService.updateFeatures(this.id(), currentFeatures);
 
-        // Fit to layer reactively if autoFit is active
+      // Fit to layer reactively if autoFit is active
+      if (this.layerService.getLayer(this.id())) {
         const autoFitActive = config.autoFit;
         if (autoFitActive) {
           const parsedOptions = typeof autoFitActive === 'object' ? autoFitActive : undefined;
@@ -279,14 +279,12 @@ export class OlVectorLayerComponent {
         return;
       }
 
-      if (this.layerService.getLayer(this.id())) {
-        this.layerService.updateVectorLayerConfig(this.id(), {
-          url,
-          format,
-          coordinateProjection,
-          features: untracked(() => this.combinedFeatures()),
-        });
-      }
+      this.layerService.updateVectorLayerConfig(this.id(), {
+        url,
+        format,
+        coordinateProjection,
+        features: untracked(() => this.combinedFeatures()),
+      });
     });
 
     effect(() => {

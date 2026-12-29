@@ -687,7 +687,6 @@ describe('Declarative Vector Feature Components', () => {
       expect(instance.events[2].e.feature.id).toBe('p1');
       expect(instance.events[3].e.feature.id).toBe('l1');
       expect(instance.events[4].e.feature.id).toBe('c1');
-
       destroy();
     });
 
@@ -904,6 +903,132 @@ describe('Declarative Vector Feature Components', () => {
       instance.isDraggable.set(false);
       await flush(appRef, componentRef.changeDetectorRef);
       expect(interactions).toHaveLength(0);
+      destroy();
+    });
+  });
+
+  describe('pre-ready deferred map initialization', () => {
+    let currentMap: OLMap | null;
+    let readyCallbacks: Array<(m: OLMap) => void>;
+
+    beforeEach(() => {
+      currentMap = null;
+      readyCallbacks = [];
+      mapServiceMock = {
+        getMap: vi.fn(() => currentMap),
+        onReady: vi.fn((cb: (m: OLMap) => void) => {
+          if (currentMap) {
+            cb(currentMap);
+          } else {
+            readyCallbacks.push(cb);
+          }
+        }),
+      };
+    });
+
+    const markMapReady = () => {
+      currentMap = mockMap;
+      const callbacks = readyCallbacks.splice(0);
+      for (const cb of callbacks) {
+        cb(mockMap);
+      }
+    };
+
+    it('preserves async [features] updates before map readiness and fits extent on ready when [autoFit]="true"', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent],
+        template: `<ol-vector-layer id="async-autofit" [features]="features()" [autoFit]="true" />`,
+      })
+      class AsyncAutoFitHost {
+        features = signal<Feature[]>([]);
+      }
+
+      const { instance, layerService, appRef, componentRef, destroy } =
+        await mountHost(AsyncAutoFitHost);
+
+      expect(layerService.getLayer('async-autofit')).toBeUndefined();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      instance.features.set([
+        { id: 'f1', geometry: { type: 'Point', coordinates: [-3.7038, 40.4168] } },
+        { id: 'f2', geometry: { type: 'Point', coordinates: [2.1734, 41.3851] } },
+      ]);
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      expect(layerService.getLayer('async-autofit')).toBeUndefined();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      markMapReady();
+
+      const layer = layerService.getLayer('async-autofit') as VectorLayer;
+      expect(layer).toBeInstanceOf(VectorLayer);
+      const source = layer.getSource() as VectorSource;
+      expect(source.getFeatures()).toHaveLength(2);
+      expect(source.getFeatureById('f1')).not.toBeNull();
+      expect(source.getFeatureById('f2')).not.toBeNull();
+      expect(fitSpy).toHaveBeenCalledOnce();
+
+      destroy();
+    });
+
+    it('preserves projected <ol-marker>, <ol-circle>, and <ol-cluster> updates made before map readiness', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlClusterComponent, OlMarkerComponent, OlCircleComponent],
+        template: `
+          <ol-vector-layer id="deferred-declarative">
+            <ol-cluster [distance]="clusterDistance()" [minDistance]="clusterMinDistance()" />
+            @for (pin of pins(); track pin.id) {
+              <ol-marker [id]="pin.id" [position]="pin.coords" [label]="pin.label" />
+            }
+            <ol-circle id="c-deferred" [center]="circleCenter()" [radius]="circleRadius()" />
+          </ol-vector-layer>
+        `,
+      })
+      class DeferredDeclarativeHost {
+        clusterDistance = signal(40);
+        clusterMinDistance = signal(20);
+        pins = signal([{ id: 'pin-1', coords: [0, 0] as Coordinate, label: 'Initial' }]);
+        circleCenter = signal<Coordinate>([1, 1]);
+        circleRadius = signal(1000);
+      }
+
+      const { instance, layerService, appRef, componentRef, destroy } =
+        await mountHost(DeferredDeclarativeHost);
+
+      expect(layerService.getLayer('deferred-declarative')).toBeUndefined();
+
+      instance.clusterDistance.set(75);
+      instance.clusterMinDistance.set(30);
+      instance.pins.set([
+        { id: 'pin-1', coords: [5, 5] as Coordinate, label: 'Moved' },
+        { id: 'pin-2', coords: [6, 6] as Coordinate, label: 'Added' },
+      ]);
+      instance.circleRadius.set(3500);
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      markMapReady();
+
+      const layer = layerService.getLayer('deferred-declarative') as VectorLayer;
+      const clusterSource = layer.getSource() as ClusterSource;
+      expect(clusterSource).toBeInstanceOf(ClusterSource);
+      expect(clusterSource.getDistance()).toBe(75);
+      expect(clusterSource.getMinDistance()).toBe(30);
+
+      const underlyingSource = clusterSource.getSource() as VectorSource;
+      expect(underlyingSource.getFeatures()).toHaveLength(3);
+      expect(underlyingSource.getFeatureById('pin-2')).not.toBeNull();
+
+      const movedPin = underlyingSource.getFeatureById('pin-1');
+      expect(movedPin).not.toBeNull();
+      const movedPinCoords = (movedPin!.getGeometry() as Point).getCoordinates();
+      const expectedMoved = fromLonLat([5, 5]);
+      expect(movedPinCoords[0]).toBeCloseTo(expectedMoved[0], 4);
+      expect(movedPinCoords[1]).toBeCloseTo(expectedMoved[1], 4);
+
+      const circleFeature = underlyingSource.getFeatureById('c-deferred');
+      expect(circleFeature).not.toBeNull();
+      const circleGeom = circleFeature!.getGeometry() as CircleGeom;
+      expect(circleGeom.getRadius()).toBe(3500);
 
       destroy();
     });
