@@ -6,9 +6,9 @@ import {
   type Injector,
   PLATFORM_ID,
   runInInjectionContext,
-  untracked,
 } from '@angular/core';
 import { isPlainRecord } from './deep-signal';
+import { getState } from './get-state';
 import { patchState } from './patch-state';
 import { STATE_SOURCE, type WritableStateSource } from './signal-state';
 
@@ -302,7 +302,7 @@ function createStorageSync<T extends object>(
   let isAsyncMode = forceAsync || isLikelyAsyncStorage(storage);
   let lastSerialized: string | null = null;
   let hydrationToken = 0;
-  let lastSeenState = untracked(state[STATE_SOURCE]);
+  let lastSeenState = getState(state);
 
   const destroyRef = executeInContext(() => inject(DestroyRef, { optional: true }));
   destroyRef?.onDestroy(() => {
@@ -347,7 +347,7 @@ function createStorageSync<T extends object>(
     if (destroyed || token !== hydrationToken) {
       return false;
     }
-    if (!Object.is(untracked(state[STATE_SOURCE]), stateBeforeHydrate)) {
+    if (!Object.is(getState(state), stateBeforeHydrate)) {
       return false;
     }
 
@@ -357,7 +357,7 @@ function createStorageSync<T extends object>(
     }
 
     patchState(state, parsed);
-    lastSeenState = untracked(state[STATE_SOURCE]);
+    lastSeenState = getState(state);
     return true;
   };
 
@@ -372,7 +372,7 @@ function createStorageSync<T extends object>(
     }
 
     const token = ++hydrationToken;
-    const stateBeforeHydrate = untracked(state[STATE_SOURCE]);
+    const stateBeforeHydrate = getState(state);
 
     if (isStorageTransport(backend)) {
       isAsyncMode = true;
@@ -477,8 +477,7 @@ function createStorageSync<T extends object>(
     }
   };
 
-  const persist = (): boolean | Promise<boolean> =>
-    writeState(untracked(state[STATE_SOURCE]), true);
+  const persist = (): boolean | Promise<boolean> => writeState(getState(state), true);
 
   const clear = (): void | Promise<void> => {
     const backend = resolveStorageBackend(storage, onError, 'clear');
@@ -532,7 +531,7 @@ function createStorageSync<T extends object>(
 
   void hydrate();
 
-  lastSeenState = untracked(state[STATE_SOURCE]);
+  lastSeenState = getState(state);
 
   const effectRef = executeInContext(() =>
     effect(

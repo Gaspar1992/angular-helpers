@@ -12,16 +12,16 @@ describe('<%= classify(name) %>Store', () => {
   it('should be created with initial empty state', () => {
     expect(store).toBeTruthy();
     expect(store.state()).toEqual({
+      callState: 'idle',
       items: [],
       selectedId: null,
-      loading: false,
-      error: null,
     });
     expect(store.items()).toEqual([]);
     expect(store.count()).toBe(0);
     expect(store.isEmpty()).toBe(true);
     expect(store.selectedItem()).toBeNull();
     expect(store.loading()).toBe(false);
+    expect(store.loaded()).toBe(false);
     expect(store.hasError()).toBe(false);
   });
 
