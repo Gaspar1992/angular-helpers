@@ -45,7 +45,7 @@
     "build:schematics": "node ../../scripts/schematics/build-schematics.mjs yjs",
     "clean": "node ../../scripts/clean.js",
     "test": "vitest run --root ../.. libs/yjs",
-    "lint": "eslint ."
+    "lint": "eslint --max-warnings=0 ."
   },
   "dependencies": {
     "tslib": "catalog:"
