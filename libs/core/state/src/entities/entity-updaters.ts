@@ -87,7 +87,9 @@ function applyEntityUpdate<Entity extends object>(
   if (Object.is(nextId, id)) {
     draft.nextEntityMap[id] = updated;
   } else {
-    delete draft.nextEntityMap[id];
+    if (toEntityKey(nextId) !== toEntityKey(id)) {
+      delete draft.nextEntityMap[id];
+    }
     draft.nextEntityMap[nextId] = updated;
     draft.nextIds = replaceIdInList(draft.nextIds ?? draft.sourceIds, id, nextId);
   }
@@ -157,29 +159,35 @@ function isEntityUpdateArray<Entity>(
   return Array.isArray(update);
 }
 
+function toEntityKey(id: EntityId): string {
+  return String(id);
+}
+
 function replaceIdInList(ids: EntityId[], previousId: EntityId, nextId: EntityId): EntityId[] {
+  const previousKey = toEntityKey(previousId);
+  const nextKey = toEntityKey(nextId);
   const nextIds: EntityId[] = [];
   let insertedNextId = false;
+  let changed = false;
 
   for (const existingId of ids) {
-    if (Object.is(existingId, previousId)) {
+    const existingKey = toEntityKey(existingId);
+    if (existingKey === previousKey || existingKey === nextKey) {
       if (!insertedNextId) {
         nextIds.push(nextId);
         insertedNextId = true;
-      }
-      continue;
-    }
-    if (Object.is(existingId, nextId)) {
-      if (!insertedNextId) {
-        nextIds.push(nextId);
-        insertedNextId = true;
+        if (!Object.is(existingId, nextId)) {
+          changed = true;
+        }
+      } else {
+        changed = true;
       }
       continue;
     }
     nextIds.push(existingId);
   }
 
-  return nextIds;
+  return changed ? nextIds : ids;
 }
 
 /**
@@ -585,12 +593,13 @@ export function removeEntity<Entity, Collection extends string>(
       return {};
     }
 
+    const keyToRemove = toEntityKey(id);
     const nextEntityMap: EntityMap<Entity> = { ...entityMap };
-    delete nextEntityMap[id];
+    delete nextEntityMap[keyToRemove];
 
     return {
       [entityMapKey]: nextEntityMap,
-      [idsKey]: ids.filter((existingId) => !Object.is(existingId, id)),
+      [idsKey]: ids.filter((existingId) => toEntityKey(existingId) !== keyToRemove),
     };
   };
 }
@@ -625,34 +634,34 @@ export function removeEntities<Entity, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const idsToRemove = new Set<EntityId>();
+    const keysToRemove = new Set<string>();
 
     if (typeof idsOrPredicate === 'function') {
       for (const id of ids) {
         if (hasOwn(entityMap, id) && idsOrPredicate(entityMap[id])) {
-          idsToRemove.add(id);
+          keysToRemove.add(toEntityKey(id));
         }
       }
     } else {
       for (const id of idsOrPredicate) {
         if (hasOwn(entityMap, id)) {
-          idsToRemove.add(id);
+          keysToRemove.add(toEntityKey(id));
         }
       }
     }
 
-    if (idsToRemove.size === 0) {
+    if (keysToRemove.size === 0) {
       return {};
     }
 
     const nextEntityMap: EntityMap<Entity> = { ...entityMap };
-    for (const id of idsToRemove) {
-      delete nextEntityMap[id];
+    for (const key of keysToRemove) {
+      delete nextEntityMap[key];
     }
 
     return {
       [entityMapKey]: nextEntityMap,
-      [idsKey]: ids.filter((existingId) => !idsToRemove.has(existingId)),
+      [idsKey]: ids.filter((existingId) => !keysToRemove.has(toEntityKey(existingId))),
     };
   };
 }
