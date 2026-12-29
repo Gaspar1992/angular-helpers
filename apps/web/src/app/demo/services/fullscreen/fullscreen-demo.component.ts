@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
@@ -8,6 +8,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-fullscreen-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [FullscreenService],
   imports: [DemoCardComponent, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },

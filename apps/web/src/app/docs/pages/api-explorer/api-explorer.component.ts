@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   PLATFORM_ID,
@@ -28,6 +29,7 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
 
 @Component({
   selector: 'app-api-explorer',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     <div class="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300">

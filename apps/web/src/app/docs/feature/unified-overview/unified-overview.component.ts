@@ -1,4 +1,12 @@
-import { Component, DestroyRef, computed, effect, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
@@ -40,6 +48,7 @@ export interface OverviewConfig {
 
 @Component({
   selector: 'app-unified-overview',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     CodeBlockComponent,

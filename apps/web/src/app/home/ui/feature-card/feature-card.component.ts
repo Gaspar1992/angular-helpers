@@ -1,8 +1,9 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { Feature } from '../../models/feature.model';
 
 @Component({
   selector: 'app-feature-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="demo-card demo-card-interactive flex flex-col gap-5 p-7 h-full group">
       <div

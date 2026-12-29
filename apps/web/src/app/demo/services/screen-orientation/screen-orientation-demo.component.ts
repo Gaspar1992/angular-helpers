@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   ScreenOrientationService,
@@ -15,6 +15,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
 
 @Component({
   selector: 'app-screen-orientation-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ScreenOrientationService],
   imports: [
     DemoCardComponent,

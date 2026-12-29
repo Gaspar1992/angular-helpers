@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { SignalFormsValidatorsCardComponent } from './cards/signal-forms-validators-card.component';
 
 @Component({
   selector: 'app-security-signal-forms-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoHeroComponent, SignalFormsValidatorsCardComponent],
   host: { class: 'demo-surface' },
   template: `

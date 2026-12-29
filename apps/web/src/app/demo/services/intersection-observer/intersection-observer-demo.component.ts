@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   type OnDestroy,
@@ -21,6 +22,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-intersection-observer-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [IntersectionObserverService],
   imports: [
     DemoCardComponent,

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   computed,
@@ -23,6 +24,7 @@ interface SwitcherOption {
 
 @Component({
   selector: 'app-package-switcher',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PackageIconComponent, PopupDismissDirective],
   template: `
     <div

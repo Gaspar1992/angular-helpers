@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
@@ -8,6 +8,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-speech-synthesis-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [SpeechSynthesisService],
   imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent],
   host: { class: 'demo-surface' },
@@ -88,7 +89,7 @@ export class SpeechSynthesisDemoComponent implements OnDestroy {
   readonly voices = signal<SpeechSynthesisVoice[]>([]);
   readonly speaking = signal(false);
   readonly error = signal<NormalizedApiError | null>(null);
-  selectedVoiceIndex = 0;
+  readonly selectedVoiceIndex = signal(0);
 
   constructor() {
     if (this.supported) {
@@ -108,7 +109,7 @@ export class SpeechSynthesisDemoComponent implements OnDestroy {
   speak(): void {
     if (!this.supported || !this.text().trim()) return;
     this.error.set(null);
-    const voice = this.voices()[this.selectedVoiceIndex];
+    const voice = this.voices()[this.selectedVoiceIndex()];
     this.speaking.set(true);
     try {
       this.svc.speak(this.text(), { voice }).subscribe({

@@ -1,4 +1,12 @@
-import { afterNextRender, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  afterNextRender,
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 import { extractErrorMessage } from '../../shared/demo-async-action';
@@ -132,6 +140,7 @@ export class StorageSyncState {
 
 @Component({
   selector: 'app-storage-sync-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, FormRoot, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

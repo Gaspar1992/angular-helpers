@@ -1,4 +1,12 @@
-import { Component, computed, effect, input, type OnDestroy, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  type OnDestroy,
+  signal,
+} from '@angular/core';
 import { FormField, form } from '@angular/forms/signals';
 import { serializeData } from '@angular-helpers/storage/worker';
 import { extractErrorMessage } from '../../shared/demo-async-action';
@@ -133,6 +141,7 @@ export class StorageToonState {
 
 @Component({
   selector: 'app-storage-toon-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

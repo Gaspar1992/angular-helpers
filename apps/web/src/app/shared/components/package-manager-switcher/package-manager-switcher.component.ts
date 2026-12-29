@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   computed,
@@ -27,6 +28,7 @@ export interface PackageInstallOption {
 
 @Component({
   selector: 'app-package-manager-switcher',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RovingFocusDirective, ScrollableRegionDirective],
   host: {
     class: 'block @container w-full min-w-0 max-w-full',

@@ -1,4 +1,11 @@
-import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { AnalyticsService } from '../core/services/analytics.service';
@@ -16,6 +23,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 
 @Component({
   selector: 'app-es-home',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PackageIconComponent,

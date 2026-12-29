@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   DOCUMENT,
   DestroyRef,
@@ -40,6 +41,7 @@ function formatReleaseTag(version: string): string {
 
 @Component({
   selector: 'app-nav',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     RouterLinkActive,
@@ -50,7 +52,6 @@ function formatReleaseTag(version: string): string {
   ],
   host: {
     '(document:keydown.escape)': 'onEscapeKey()',
-    '(window:resize)': 'onWindowResize()',
   },
   template: `
     <header
@@ -449,17 +450,29 @@ export class AppNavComponent {
       }
     });
 
-    if (isPlatformBrowser(this.platformId) && typeof window.matchMedia === 'function') {
-      const desktopQuery = window.matchMedia(`(min-width: ${DESKTOP_NAV_BREAKPOINT_PX}px)`);
-      const handleBreakpointChange = (event: MediaQueryListEvent) => {
-        if (event.matches) {
-          this.mobileMenuOpen.set(false);
-        }
-      };
-      desktopQuery.addEventListener('change', handleBreakpointChange);
-      this.destroyRef.onDestroy(() => {
-        desktopQuery.removeEventListener('change', handleBreakpointChange);
-      });
+    if (isPlatformBrowser(this.platformId)) {
+      if (typeof window.matchMedia === 'function') {
+        const desktopQuery = window.matchMedia(`(min-width: ${DESKTOP_NAV_BREAKPOINT_PX}px)`);
+        const handleBreakpointChange = (event: MediaQueryListEvent) => {
+          if (event.matches) {
+            this.mobileMenuOpen.set(false);
+          }
+        };
+        desktopQuery.addEventListener('change', handleBreakpointChange);
+        this.destroyRef.onDestroy(() => {
+          desktopQuery.removeEventListener('change', handleBreakpointChange);
+        });
+      } else {
+        const handleResizeFallback = () => {
+          if (window.innerWidth >= DESKTOP_NAV_BREAKPOINT_PX && this.mobileMenuOpen()) {
+            this.mobileMenuOpen.set(false);
+          }
+        };
+        window.addEventListener('resize', handleResizeFallback, { passive: true });
+        this.destroyRef.onDestroy(() => {
+          window.removeEventListener('resize', handleResizeFallback);
+        });
+      }
     }
   }
 
@@ -493,15 +506,5 @@ export class AppNavComponent {
 
   protected onEscapeKey(): void {
     this.closeMobileMenu(true);
-  }
-
-  protected onWindowResize(): void {
-    if (
-      isPlatformBrowser(this.platformId) &&
-      window.innerWidth >= DESKTOP_NAV_BREAKPOINT_PX &&
-      this.mobileMenuOpen()
-    ) {
-      this.mobileMenuOpen.set(false);
-    }
   }
 }

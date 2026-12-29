@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { JwtService } from '@angular-helpers/security';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -71,6 +71,7 @@ const JWT_PRESETS: readonly JwtPreset[] = [
 
 @Component({
   selector: 'app-security-jwt-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DemoCardComponent, DemoFieldComponent],
   host: { class: 'demo-surface block' },
   template: `

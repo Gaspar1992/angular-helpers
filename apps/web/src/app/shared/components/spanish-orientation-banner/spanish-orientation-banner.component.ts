@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   GlobalBannerCoordinatorService,
@@ -10,6 +10,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
 
 @Component({
   selector: 'app-spanish-orientation-banner',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @if (visible()) {

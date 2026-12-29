@@ -1,4 +1,13 @@
-import { Component, DestroyRef, input, output, inject, computed, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  input,
+  output,
+  inject,
+  computed,
+  signal,
+} from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
@@ -26,6 +35,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
 @Component({
   selector: 'app-code-block',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
   template: `
     <div class="code-block-wrapper">

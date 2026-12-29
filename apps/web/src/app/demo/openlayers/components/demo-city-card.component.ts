@@ -1,7 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 @Component({
   selector: 'app-demo-city-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="surface-elevated rounded-2xl p-5 min-w-[200px] text-sm">
       <div class="flex items-center gap-3 mb-3 pb-3 border-b border-base-content/5">

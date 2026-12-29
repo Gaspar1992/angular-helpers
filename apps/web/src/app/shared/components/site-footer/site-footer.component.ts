@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { LocaleService } from '../../../core/services/locale.service';
@@ -7,6 +7,7 @@ export type SiteFooterVariant = 'default' | 'compact';
 
 @Component({
   selector: 'app-site-footer',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, NgOptimizedImage],
   template: `
     <footer

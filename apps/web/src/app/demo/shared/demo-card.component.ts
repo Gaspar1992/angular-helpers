@@ -1,4 +1,12 @@
-import { Component, InjectionToken, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  InjectionToken,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
@@ -30,6 +38,7 @@ let nextCardInstanceId = 0;
 
 @Component({
   selector: 'app-demo-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, CodeBlockComponent, RovingFocusDirective],
   template: `
     <article

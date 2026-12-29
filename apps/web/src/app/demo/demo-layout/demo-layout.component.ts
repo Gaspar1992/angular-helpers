@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   Injector,
@@ -93,6 +94,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
 @Component({
   selector: 'app-demo-layout',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
     RouterLink,
