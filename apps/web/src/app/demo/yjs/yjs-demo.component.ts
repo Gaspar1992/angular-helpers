@@ -1,4 +1,5 @@
 import { YjsDocService } from '@angular-helpers/yjs';
+import { injectNetworkInformation } from '@angular-helpers/browser-web-apis/sensors';
 import {
   ChangeDetectionStrategy,
   afterNextRender,
@@ -54,6 +55,32 @@ export { YJS_HYDRATION_TIMEOUT_MS };
           { label: 'IndexedDB', tone: 'info' },
         ]"
       />
+
+      <!-- Live Connectivity Status (composed with @angular-helpers/browser-web-apis/sensors) -->
+      <div
+        class="mb-4 flex flex-wrap items-center gap-2 text-xs"
+        data-testid="yjs-network-status"
+        role="status"
+        aria-live="polite"
+      >
+        <span
+          class="badge badge-sm font-semibold"
+          [class.badge-success]="network.online()"
+          [class.badge-warning]="!network.online()"
+        >
+          {{ network.online() ? 'Online' : 'Offline' }}
+        </span>
+        @if (network.effectiveType(); as eff) {
+          <span class="badge badge-sm badge-outline font-mono">{{ eff }}</span>
+        }
+        <span class="text-text-muted">
+          {{
+            network.online()
+              ? 'Live CRDT sync active with IndexedDB backup'
+              : 'Offline edits queued locally in IndexedDB'
+          }}
+        </span>
+      </div>
 
       <!-- Main Interactive Panel Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -141,6 +168,7 @@ export { YJS_HYDRATION_TIMEOUT_MS };
   `,
 })
 export class YjsDemoComponent {
+  protected readonly network = injectNetworkInformation();
   protected readonly yjs = inject(YjsDocService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly deepLink = inject(DemoDeepLinkService);
