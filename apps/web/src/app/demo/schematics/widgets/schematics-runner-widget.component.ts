@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   InjectionToken,
   computed,
   inject,
@@ -8,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SCHEMATICS_SNIPPETS } from '../schematics.snippets';
@@ -233,12 +235,14 @@ function toPascalCase(dasherized: string): string {
             </code>
             <button
               type="button"
-              class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-xs font-bold text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+              class="shrink-0 px-3 py-1 rounded-lg bg-base-200 hover:bg-base-300 border border-border-control text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
               [class.text-success]="copied()"
+              [class.text-error]="copyFailed()"
+              [class.text-base-content]="!copied() && !copyFailed()"
               data-testid="schematics-copy-command"
               (click)="copyCliCommand()"
             >
-              {{ copied() ? 'Copied' : 'Copy' }}
+              {{ copied() ? 'Copied' : copyFailed() ? 'Copy failed' : 'Copy' }}
             </button>
           </div>
 
@@ -275,8 +279,12 @@ function toPascalCase(dasherized: string): string {
 })
 export class SchematicsRunnerWidgetComponent {
   protected readonly snippets = SCHEMATICS_SNIPPETS;
+  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 1800 });
+  private readonly destroyRef = inject(DestroyRef);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly injectedSchematic = inject(SCHEMATIC_INITIAL_KIND, { optional: true });
+  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private isDestroyed = false;
 
   readonly schematic = input<SchematicKind | undefined>(undefined);
 
@@ -299,7 +307,15 @@ export class SchematicsRunnerWidgetComponent {
     source: this.activeSchematic,
     computation: () => 0,
   });
-  protected readonly copied = signal(false);
+  protected readonly copyFailed = signal(false);
+  protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.isDestroyed = true;
+      this.clearFailureResetTimer();
+    });
+  }
 
   // ng-add options
   protected readonly ngAddProject = signal('');
@@ -493,14 +509,38 @@ describe('${className}', () => {
   });
 
   protected copyCliCommand(): void {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+    if (!this.clipboard.isSupported()) {
       return;
     }
     const cmd = this.cliCommand();
-    void navigator.clipboard.writeText(cmd).then(() => {
-      this.copied.set(true);
-      this.liveAnnouncer.announce('Angular CLI schematic command copied to clipboard');
-      setTimeout(() => this.copied.set(false), 1800);
+    void this.clipboard.writeText(cmd).then((ok) => {
+      if (this.isDestroyed) {
+        return;
+      }
+      if (ok) {
+        this.clearFailureResetTimer();
+        this.copyFailed.set(false);
+        this.liveAnnouncer.announce('Angular CLI schematic command copied to clipboard');
+        return;
+      }
+      this.showCopyFailure();
+      this.liveAnnouncer.announce('Failed to copy Angular CLI schematic command to clipboard');
     });
+  }
+
+  private showCopyFailure(): void {
+    this.clearFailureResetTimer();
+    this.copyFailed.set(true);
+    this.failureResetTimer = setTimeout(() => {
+      this.copyFailed.set(false);
+      this.failureResetTimer = null;
+    }, 1800);
+  }
+
+  private clearFailureResetTimer(): void {
+    if (this.failureResetTimer !== null) {
+      clearTimeout(this.failureResetTimer);
+      this.failureResetTimer = null;
+    }
   }
 }

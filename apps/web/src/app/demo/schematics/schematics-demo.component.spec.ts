@@ -203,20 +203,38 @@ describe('SchematicsDemoComponent', () => {
     ) as HTMLButtonElement;
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
 
     expect(writeText).toHaveBeenCalledWith('ng add @angular-helpers/schematics');
     expect(announceMock).toHaveBeenCalledWith('Angular CLI schematic command copied to clipboard');
     expect(copyBtn.textContent?.trim()).toBe('Copied');
 
-    vi.advanceTimersByTime(1900);
+    // Rapid second click extends timer instead of resetting early
+    vi.advanceTimersByTime(1000);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(1000);
+    fixture.detectChanges();
+    expect(copyBtn.textContent?.trim()).toBe('Copied');
+
+    vi.advanceTimersByTime(800);
     fixture.detectChanges();
     expect(copyBtn.textContent?.trim()).toBe('Copy');
   });
 
-  it('handles missing clipboard API and roving focus tab index selection safely', () => {
+  it('shows Copy failed and announces failure when CLI command copy rejects, clearing prior copied state and timers on destroy', async () => {
+    vi.useFakeTimers();
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Clipboard denied'));
     Object.defineProperty(navigator, 'clipboard', {
-      value: undefined,
+      value: { writeText },
       configurable: true,
     });
 
@@ -227,21 +245,82 @@ describe('SchematicsDemoComponent', () => {
     const copyBtn = host.querySelector(
       '[data-testid="schematics-copy-command"]',
     ) as HTMLButtonElement;
-    expect(() => copyBtn.click()).not.toThrow();
 
-    const component = fixture.componentInstance as unknown as {
-      selectSchematicByIndex: (index: number) => void;
-    };
-    component.selectSchematicByIndex(1);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
-    expect(
-      host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
-    ).toContain('api-service');
+    expect(copyBtn.textContent?.trim()).toBe('Copied');
 
-    component.selectSchematicByIndex(99);
+    vi.advanceTimersByTime(500);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
     fixture.detectChanges();
-    expect(
-      host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
-    ).toContain('api-service');
+
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
+    expect(announceMock).toHaveBeenCalledWith(
+      'Failed to copy Angular CLI schematic command to clipboard',
+    );
+
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+  });
+
+  it('falls back to legacy execCommand when navigator.clipboard is missing and handles roving focus tab selection safely', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(SchematicsDemoComponent);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      const copyBtn = host.querySelector(
+        '[data-testid="schematics-copy-command"]',
+      ) as HTMLButtonElement;
+      expect(() => copyBtn.click()).not.toThrow();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(copyBtn.textContent?.trim()).toBe('Copied');
+      expect(announceMock).toHaveBeenCalledWith(
+        'Angular CLI schematic command copied to clipboard',
+      );
+
+      const component = fixture.componentInstance as unknown as {
+        selectSchematicByIndex: (index: number) => void;
+      };
+      component.selectSchematicByIndex(1);
+      fixture.detectChanges();
+      expect(
+        host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
+      ).toContain('api-service');
+
+      component.selectSchematicByIndex(99);
+      fixture.detectChanges();
+      expect(
+        host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
+      ).toContain('api-service');
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 });
