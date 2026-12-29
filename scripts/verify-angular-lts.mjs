@@ -400,8 +400,11 @@ import { yjsSignal, YjsDocService } from '@angular-helpers/yjs';
 import {
   AiToolRegistry,
   defineAiTool,
+  exposeSignalAsTool,
   injectLanguageModel,
   provideAi,
+  provideAiTools,
+  registerAiTool,
   withBuiltInPrompt,
   withToolRegistry,
 } from '@angular-helpers/ai';
@@ -608,13 +611,65 @@ describe('Angular ${major} LTS compatibility', () => {
     });
   });
 
+  it('supports @angular-helpers/ai core tool lifecycle helpers on Angular ${major}', async () => {
+    const routeTool = defineAiTool({
+      name: 'route_ping',
+      description: 'Route-scoped ping tool',
+      execute: () => 'route-pong',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideAi(withToolRegistry()),
+        provideAiTools([routeTool]),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const counter = signal(7);
+
+    TestBed.runInInjectionContext(() => {
+      registerAiTool(
+        defineAiTool({
+          name: 'scoped_echo',
+          description: 'Scoped echo tool',
+          inputSchema: {
+            type: 'object',
+            properties: { text: { type: 'string' } },
+            required: ['text'],
+          } as const,
+          execute: ({ text }) => text,
+        }),
+      );
+
+      exposeSignalAsTool({
+        name: 'get_counter',
+        description: 'Returns the counter snapshot',
+        source: counter,
+      });
+    });
+
+    expect(registry.has('route_ping')).toBe(true);
+    expect(registry.has('scoped_echo')).toBe(true);
+    expect(registry.has('get_counter')).toBe(true);
+    await expect(registry.execute('route_ping', {})).resolves.toBe('route-pong');
+    await expect(registry.execute('scoped_echo', { text: 'ok' })).resolves.toBe('ok');
+    await expect(registry.execute('get_counter', {})).resolves.toBe(7);
+
+    TestBed.resetTestingModule();
+    expect(registry.has('route_ping')).toBe(false);
+    expect(registry.has('scoped_echo')).toBe(false);
+    expect(registry.has('get_counter')).toBe(false);
+  });
+
   ${
     major >= 22
       ? `it('supports @angular-helpers/ai/webmcp on Angular ${major}', async () => {
     const {
-      exposeSignalAsTool,
+      exposeSignalAsTool: webMcpExposeSignalAsTool,
       injectWebMcpSupport,
-      provideAiTools,
+      provideAiTools: webMcpProvideAiTools,
       withWebMcpBridge,
     } = await import('@angular-helpers/ai/webmcp');
     const statusTool = defineAiTool({
@@ -631,7 +686,7 @@ describe('Angular ${major} LTS compatibility', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideAi(withToolRegistry(), withWebMcpBridge()),
-        provideAiTools([statusTool]),
+        webMcpProvideAiTools([statusTool]),
       ],
     });
 
@@ -639,7 +694,7 @@ describe('Angular ${major} LTS compatibility', () => {
       const support = injectWebMcpSupport();
       expect(support.isSupported()).toBe(false);
       expect(support.registeredTools()).toContain('status');
-      expect(typeof exposeSignalAsTool).toBe('function');
+      expect(typeof webMcpExposeSignalAsTool).toBe('function');
     });
   });`
       : `it('keeps @angular-helpers/ai/webmcp unloaded on Angular ${major}', () => {

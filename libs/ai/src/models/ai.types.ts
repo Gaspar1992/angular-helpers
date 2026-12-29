@@ -100,6 +100,14 @@ export interface AnyAiToolDescriptor {
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
+/** Options for `exposeSignalAsTool()`. */
+export interface ExposeSignalAsToolOptions<T> {
+  readonly name: string;
+  readonly description: string;
+  readonly source: Signal<T>;
+  readonly outputSchema?: object;
+}
+
 /** Message role supported by W3C Prompt API `initialPrompts`, `prompt()`, and `append()`. */
 export type AiPromptRole = 'system' | 'user' | 'assistant';
 
