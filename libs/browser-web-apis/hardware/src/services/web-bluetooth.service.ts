@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
+import { runSafeTeardown } from '../utils/hardware-primitive.util';
 
 export type BluetoothServiceUUID = string | number;
 export type BluetoothCharacteristicUUID = string | number;
@@ -287,11 +288,7 @@ export class WebBluetoothService extends BrowserApiBaseService {
       return () => {
         isSubscribed = false;
         characteristic.removeEventListener('characteristicvaluechanged', handler);
-        try {
-          void characteristic.stopNotifications();
-        } catch {
-          // Ignore error during cleanup
-        }
+        runSafeTeardown(() => characteristic.stopNotifications());
       };
     });
   }
