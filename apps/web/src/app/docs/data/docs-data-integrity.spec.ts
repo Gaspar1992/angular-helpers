@@ -256,6 +256,28 @@ describe('Docs data integrity', () => {
     expect(V21_AI_SERVICES.some((s) => s.id === 'inject-language-model')).toBe(true);
   });
 
+  it('v22/ai defines ssrSupport, related links, and multi-file guides without leaking webmcp guides into v21', () => {
+    for (const service of AI_SERVICES) {
+      expect(service.ssrSupport, `Missing ssrSupport on ai/${service.id}`).toBeDefined();
+      expect(
+        service.related?.length ?? 0,
+        `Missing related slugs on ai/${service.id}`,
+      ).toBeGreaterThan(0);
+    }
+
+    const multiFileGuides = AI_SERVICES.flatMap((service) => service.guides ?? []).filter(
+      (guide) => (guide.files?.length ?? 0) >= 2,
+    );
+    expect(multiFileGuides.length).toBeGreaterThanOrEqual(5);
+
+    const v21GuideContents = V21_AI_SERVICES.flatMap((service) => service.guides ?? []).flatMap(
+      (guide) => guide.files?.map((f) => f.content) ?? [],
+    );
+    expect(v21GuideContents.some((content) => content.includes('@angular-helpers/ai/webmcp'))).toBe(
+      false,
+    );
+  });
+
   describe('AI docs snippet TypeScript compilation', () => {
     function typecheckSnippets(snippets: ReadonlyArray<{ id: string; code: string }>): string[] {
       const repoRoot = getRepoRoot();

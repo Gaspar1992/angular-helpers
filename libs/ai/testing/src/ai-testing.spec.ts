@@ -1,0 +1,640 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import {
+  injectChat,
+  injectLanguageModel,
+  injectStructuredObject,
+  provideAi,
+  withFallbackProvider,
+} from '@angular-helpers/ai';
+import {
+  AiTestingController,
+  createMockAiProvider,
+  createMockAiSession,
+  provideAiTesting,
+} from './index';
+
+const RECIPE_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    servings: { type: 'number' },
+  },
+  required: ['title', 'servings'],
+} as const;
+
+async function flushMicrotasks(count = 4): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+describe('@angular-helpers/ai/testing', () => {
+  describe('provideAiTesting() & AiTestingController', () => {
+    it('registers fallback provider by default and flushes prompt() deterministically', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(lm.providerKind()).toBe('fallback');
+      expect(lm.availability()).toBe('available');
+
+      const pending = lm.prompt('Hello Angular');
+      await flushMicrotasks();
+
+      const req = controller.expectOne('Hello Angular');
+      expect(req.method).toBe('prompt');
+      expect(req.input).toBe('Hello Angular');
+      expect(req.aborted).toBe(false);
+      expect(req.settled).toBe(false);
+
+      req.flush('Hello back!');
+      expect(req.settled).toBe(true);
+
+      const reply = await pending;
+      expect(reply).toBe('Hello back!');
+      expect(lm.text()).toBe('Hello back!');
+
+      controller.verify();
+    });
+
+    it('registers built-in provider when providerKind is "built-in" without window.LanguageModel', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ providerKind: 'built-in', availability: 'available' })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(lm.providerKind()).toBe('built-in');
+      expect(lm.availability()).toBe('available');
+
+      const pending = lm.prompt('Built-in test');
+      await flushMicrotasks();
+
+      controller.expectOne({ method: 'prompt', input: /Built-in/ }).flush('Built-in reply');
+      expect(await pending).toBe('Built-in reply');
+      controller.verify();
+    });
+
+    it('drives promptStreaming() with incremental emitChunk() and complete()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const chat = TestBed.runInInjectionContext(() => injectChat());
+      await flushMicrotasks();
+
+      const pending = chat.sendMessage('Stream please');
+      await flushMicrotasks();
+
+      const req = controller.expectOne({ method: 'promptStreaming', input: 'Stream please' });
+      expect(chat.status()).toBe('submitted');
+
+      req.emitChunk('Hello ');
+      await flushMicrotasks();
+      expect(chat.status()).toBe('streaming');
+      expect(chat.messages()[1]?.content).toBe('Hello ');
+
+      req.emitChunk('world!');
+      await flushMicrotasks();
+      expect(chat.messages()[1]?.content).toBe('Hello world!');
+
+      req.complete();
+      const result = await pending;
+      expect(result?.content).toBe('Hello world!');
+      expect(chat.status()).toBe('ready');
+
+      controller.verify();
+    });
+
+    it('supports flush() directly on promptStreaming() requests', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      const pending = lm.promptStreaming('Quick stream');
+      await flushMicrotasks();
+
+      const req = controller.expectOne('Quick stream');
+      req.flush('One-shot stream');
+
+      expect(await pending).toBe('One-shot stream');
+      expect(lm.text()).toBe('One-shot stream');
+      controller.verify();
+    });
+
+    it('tracks AbortSignal cancellation mid-stream via req.aborted and settles cleanly', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const chat = TestBed.runInInjectionContext(() => injectChat());
+      await flushMicrotasks();
+
+      const pending = chat.sendMessage('Long response');
+      await flushMicrotasks();
+
+      const req = controller.expectOne('Long response');
+      req.emitChunk('Partial ');
+      await flushMicrotasks();
+      expect(chat.status()).toBe('streaming');
+      expect(req.aborted).toBe(false);
+
+      chat.stop();
+      expect(req.aborted).toBe(true);
+      expect(req.settled).toBe(true);
+
+      const result = await pending;
+      expect(result?.content).toBe('Partial ');
+      expect(chat.status()).toBe('ready');
+      expect(chat.error()).toBeNull();
+
+      // Aborted requests are settled, so verify() passes cleanly.
+      controller.verify();
+    });
+
+    it('drives promptStructuredStreaming() with emitPartial() and flushStructured()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const structured = TestBed.runInInjectionContext(() =>
+        injectStructuredObject({ schema: RECIPE_SCHEMA }),
+      );
+      await flushMicrotasks();
+
+      const pending = structured.submit('Make pasta');
+      await flushMicrotasks();
+
+      const req = controller.expectOne({
+        method: 'promptStructuredStreaming',
+        input: 'Make pasta',
+        schema: RECIPE_SCHEMA,
+      });
+
+      req.emitPartial({ title: 'Pas' });
+      await flushMicrotasks();
+      expect(structured.status()).toBe('streaming');
+      expect(structured.object()).toEqual({ title: 'Pas' });
+
+      req.flushStructured({ title: 'Pasta', servings: 4 });
+      const finalValue = await pending;
+      expect(finalValue).toEqual({ title: 'Pasta', servings: 4 });
+      expect(structured.status()).toBe('ready');
+
+      controller.verify();
+    });
+
+    it('drives promptStructured() when supportsStructuredStreaming is false', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ supportsStructuredStreaming: false })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const structured = TestBed.runInInjectionContext(() =>
+        injectStructuredObject({ schema: RECIPE_SCHEMA }),
+      );
+      await flushMicrotasks();
+
+      const pending = structured.submit('Make salad');
+      await flushMicrotasks();
+
+      const req = controller.expectOne({ method: 'promptStructured', input: 'Make salad' });
+      req.flushStructured({ title: 'Salad', servings: 2 });
+
+      const finalValue = await pending;
+      expect(finalValue).toEqual({ title: 'Salad', servings: 2 });
+      controller.verify();
+    });
+
+    it('injects errors cleanly for both promise and streaming requests', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      const promptPromise = lm.prompt('fail prompt');
+      await flushMicrotasks();
+      controller.expectOne('fail prompt').error(new Error('Prompt failed'));
+      await expect(promptPromise).rejects.toThrow('Prompt failed');
+      expect(lm.error()).toBeInstanceOf(Error);
+
+      const streamPromise = lm.promptStreaming('fail stream');
+      await flushMicrotasks();
+      const streamReq = controller.expectOne('fail stream');
+      streamReq.emitChunk('Before error');
+      await flushMicrotasks();
+      streamReq.error('Stream exploded');
+      await expect(streamPromise).rejects.toThrow('Stream exploded');
+
+      controller.verify();
+    });
+
+    it('supports measureContextUsage(), append(), setContextUsage(), and triggerContextOverflow()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ contextUsage: 100, contextWindow: 1000 })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await lm.prepare();
+
+      expect(lm.contextUsage()).toBe(100);
+      expect(lm.contextWindow()).toBe(1000);
+      expect(lm.contextOverflow()).toBe(false);
+
+      const measurePromise = lm.measureContextUsage('count me');
+      await flushMicrotasks();
+      controller.expectOne({ method: 'measureContextUsage', input: 'count me' }).flush(25);
+      expect(await measurePromise).toBe(25);
+
+      const appendPromise = lm.append('context message');
+      await flushMicrotasks();
+      controller.setContextUsage(250, 1000);
+      controller.expectOne({ method: 'append', input: 'context message' }).complete();
+      await appendPromise;
+      expect(lm.contextUsage()).toBe(250);
+
+      controller.triggerContextOverflow();
+      expect(lm.contextOverflow()).toBe(true);
+
+      controller.verify();
+    });
+
+    it('supports setAvailability() and emitDownloadProgress() with immediate and deferred sessions', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ availability: 'downloadable', deferSessionCreation: true })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(lm.availability()).toBe('downloadable');
+
+      const preparing = lm.prepare();
+      await flushMicrotasks();
+
+      controller.emitDownloadProgress(50);
+      expect(lm.downloadProgress()).toBe(50);
+      expect(lm.availability()).toBe('downloading');
+
+      controller.emitDownloadProgress(100);
+      await preparing;
+      expect(lm.downloadProgress()).toBe(100);
+      expect(lm.availability()).toBe('available');
+
+      // setAvailability() updates subsequent probes on new handles.
+      controller.setAvailability('unavailable');
+      const secondLm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+      expect(secondLm.availability()).toBe('unavailable');
+      expect(secondLm.providerKind()).toBe('none');
+
+      controller.verify();
+    });
+
+    it('supports match() predicates, expectNone(), and fails verify() on unmatched or unfulfilled requests', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await lm.prepare();
+
+      controller.expectNone();
+
+      const p1 = lm.prompt('First prompt');
+      await flushMicrotasks();
+
+      // Unmatched request fails verify()
+      expect(() => controller.verify()).toThrow(/unmatched request/i);
+      expect(() => controller.expectNone('First prompt')).toThrow(/Expected zero/);
+      expect(() => controller.expectOne('Does not exist')).toThrow(/Expected one/);
+
+      // Matching without flushing still fails verify() as unfulfilled
+      const matched = controller.match((req) => req.promptText.startsWith('First'));
+      expect(matched).toHaveLength(1);
+      expect(() => controller.verify()).toThrow(/unfulfilled request/i);
+
+      // Flushing settles the request and verify() passes
+      matched[0].flush('Done');
+      expect(await p1).toBe('Done');
+      controller.verify();
+    });
+
+    it('throws helpful errors for invalid request method operations or double-settling', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await lm.prepare();
+
+      const p1 = lm.prompt('Hello');
+      await flushMicrotasks();
+      const req = controller.expectOne('Hello');
+
+      expect(() => req.emitChunk('bad')).toThrow(/promptStreaming/);
+      expect(() => req.emitPartial({})).toThrow(/promptStructuredStreaming/);
+      expect(() => req.flushStructured({})).toThrow(/structured requests/);
+      expect(() => req.complete()).toThrow(/streaming or append/);
+
+      req.flush('ok');
+      expect(await p1).toBe('ok');
+      expect(() => req.flush('twice')).toThrow(/already settled/);
+
+      const p2 = lm.promptStructured('JSON', RECIPE_SCHEMA);
+      await flushMicrotasks();
+      const structuredReq = controller.expectOne({ method: 'promptStructured' });
+      expect(() => structuredReq.flush('nope')).toThrow(/flushStructured/);
+      structuredReq.flushStructured({ title: 'Soup', servings: 1 });
+      await p2;
+
+      controller.verify();
+    });
+
+    it('handles pre-aborted signals, non-streaming aborts, early iterator break, queued chunks/errors, and append flush', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const provider = controller.createTestingProvider();
+      const session = await provider.createSession({});
+
+      // Pre-aborted signal rejects immediately and does not leave an unmatched request
+      const preAborted = new AbortController();
+      preAborted.abort(new Error('Already aborted'));
+      await expect(session.prompt('never', { signal: preAborted.signal })).rejects.toThrow(
+        'Already aborted',
+      );
+      controller.expectNone();
+
+      // Aborting an in-flight non-streaming prompt rejects with abort error
+      const inflightAbort = new AbortController();
+      const pendingPrompt = session.prompt('cancel me', { signal: inflightAbort.signal });
+      const promptReq = controller.expectOne('cancel me');
+      inflightAbort.abort();
+      expect(promptReq.aborted).toBe(true);
+      await expect(pendingPrompt).rejects.toThrow(/abort/i);
+
+      // Queued chunk before consumer reads + early break triggers iterator return()
+      const stream = session.promptStreaming('early break');
+      const streamReq = controller.expectOne('early break');
+      streamReq.emitChunk('first');
+      streamReq.emitChunk('second');
+      const received: string[] = [];
+      for await (const chunk of stream) {
+        received.push(chunk);
+        break;
+      }
+      expect(received).toEqual(['first']);
+      expect(streamReq.settled).toBe(true);
+
+      // Stream error queued before consumer reads
+      const errStream = session.promptStreaming('queued error');
+      const errReq = controller.expectOne('queued error');
+      errReq.error('boom before read');
+      await expect(async () => {
+        for await (const _chunk of errStream) {
+          // should reject on first next()
+        }
+      }).rejects.toThrow('boom before read');
+
+      // flush() on append() and empty flush() on prompt() / promptStreaming()
+      const appendPending = session.append('extra');
+      controller.expectOne({ method: 'append', input: 'extra' }).flush();
+      await appendPending;
+
+      const emptyPrompt = session.prompt('empty');
+      controller.expectOne('empty').flush();
+      expect(await emptyPrompt).toBe('');
+
+      const emptyStream = session.promptStreaming('empty stream');
+      controller.expectOne('empty stream').flush();
+      const emptyChunks: string[] = [];
+      for await (const c of emptyStream) {
+        emptyChunks.push(c);
+      }
+      expect(emptyChunks).toEqual([]);
+
+      session.destroy();
+      controller.verify();
+    });
+
+    it('supports all matcher forms, custom descriptions, queued/active download progress, flushSession(), and clone()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ availability: 'downloadable', deferSessionCreation: true })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      // Queue download progress before session creation, then explicitly flushSession()
+      controller.emitDownloadProgress(15);
+      const preparing = lm.prepare();
+      await flushMicrotasks();
+      expect(lm.downloadProgress()).toBe(15);
+      controller.flushSession();
+      await preparing;
+
+      // Active session receives subsequent download progress updates and usage-only updates
+      controller.emitDownloadProgress(80);
+      expect(lm.downloadProgress()).toBe(80);
+      controller.setContextUsage(333);
+
+      // Clone creates a new active session wired to the same controller
+      const clonedLm = await lm.clone();
+      expect(clonedLm.contextUsage()).toBe(333);
+      const clonedPending = clonedLm.prompt('Cloned hello');
+      await flushMicrotasks();
+
+      // Matcher edge cases & error descriptions
+      expect(() => controller.expectOne(/DoesNotMatch/)).toThrow(/prompt matching/);
+      expect(() => controller.expectOne(() => false)).toThrow(/predicate matcher/);
+      expect(() =>
+        controller.expectOne({ method: 'promptStreaming', input: /Nope/, schema: RECIPE_SCHEMA }),
+      ).toThrow(/method=promptStreaming, input=\/Nope\/, schema=<object>/);
+      expect(() => controller.expectOne({ method: 'prompt', input: 'Wrong' })).toThrow(
+        /input=Wrong/,
+      );
+      expect(() => controller.expectOne({ method: 'prompt', input: /Wrong/ })).toThrow(
+        /input=\/Wrong\//,
+      );
+      expect(() => controller.expectOne({ method: 'prompt', schema: RECIPE_SCHEMA })).toThrow(
+        /schema=<object>/,
+      );
+      expect(() => controller.expectOne('missing', 'custom prompt desc')).toThrow(
+        /custom prompt desc/,
+      );
+      expect(() => controller.expectNone({}, 'custom empty matcher')).toThrow(
+        /custom empty matcher/,
+      );
+      expect(() => controller.expectNone()).toThrow(/any AI request/);
+
+      controller.expectOne(/Cloned/).flush('Cloned reply');
+      expect(await clonedPending).toBe('Cloned reply');
+
+      clonedLm.destroy();
+      controller.verify();
+    });
+  });
+
+  describe('createMockAiSession() & createMockAiProvider() (runner-agnostic)', () => {
+    it('tracks calls, destruction, and dynamic availability without Vitest/Jest spies', async () => {
+      const session = createMockAiSession({
+        promptResponse: (input) => `Echo: ${String(input)}`,
+        streamChunks: ['Chunk 1 ', 'Chunk 2'],
+        structuredResponse: { title: 'Tacos', servings: 3 },
+        contextUsage: 42,
+        contextWindow: 2048,
+      });
+
+      const provider = createMockAiProvider({
+        kind: 'fallback',
+        availability: 'downloadable',
+        session,
+        downloadProgressSteps: [35, 100],
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel({ systemPrompt: 'Chef' }));
+      await flushMicrotasks();
+
+      expect(lm.availability()).toBe('downloadable');
+      expect(provider.availabilityCalls).toHaveLength(1);
+      expect(provider.createSessionCalls).toHaveLength(0);
+
+      await lm.prepare();
+      expect(provider.createSessionCalls).toHaveLength(1);
+      expect(provider.createSessionCalls[0].systemPrompt).toBe('Chef');
+      expect(lm.downloadProgress()).toBe(100);
+      expect(lm.contextUsage()).toBe(42);
+      expect(lm.contextWindow()).toBe(2048);
+
+      expect(await lm.prompt('Hi')).toBe('Echo: Hi');
+      expect(await lm.promptStreaming('Stream')).toBe('Chunk 1 Chunk 2');
+      expect(await lm.promptStructured('Recipe', RECIPE_SCHEMA)).toEqual({
+        title: 'Tacos',
+        servings: 3,
+      });
+
+      expect(session.calls.map((c) => c.method)).toEqual([
+        'prompt',
+        'promptStreaming',
+        'promptStructured',
+      ]);
+
+      expect(session.destroyed).toBe(false);
+      expect(session.destroyCount).toBe(0);
+      lm.destroy();
+      expect(session.destroyed).toBe(true);
+      expect(session.destroyCount).toBe(1);
+
+      provider.setAvailability('unavailable');
+      expect(await provider.availability()).toBe('unavailable');
+    });
+
+    it('supports default options, callback factories, and optional session method overrides', async () => {
+      // Default zero-arg helpers
+      const defaultProvider = createMockAiProvider();
+      expect(defaultProvider.kind).toBe('fallback');
+      expect(await defaultProvider.availability()).toBe('available');
+      const defaultSession = await defaultProvider.createSession({});
+      expect(await defaultSession.prompt('test')).toBe('Mock reply');
+      expect(await defaultSession.promptStructured('test', RECIPE_SCHEMA)).toEqual({ ok: true });
+
+      // Function factories and structured streaming partials
+      let overflowTriggered = false;
+      const factorySession = createMockAiSession({
+        streamChunks: async function* (input) {
+          yield `Stream: ${String(input)}`;
+        },
+        structuredResponse: (input) => ({ title: String(input), servings: 5 }),
+        structuredStreamPartials: [{ title: 'Par' }, { title: 'Pasta', servings: 2 }],
+        measureContextUsage: async () => 77,
+        append: async () => undefined,
+        onContextOverflow: (cb) => {
+          overflowTriggered = true;
+          cb();
+          return () => undefined;
+        },
+        clone: async () => createMockAiSession(),
+      });
+
+      const chunks: string[] = [];
+      for await (const c of factorySession.promptStreaming('hi')) {
+        chunks.push(c);
+      }
+      expect(chunks).toEqual(['Stream: hi']);
+      expect(await factorySession.promptStructured('Soup', RECIPE_SCHEMA)).toEqual({
+        title: 'Soup',
+        servings: 5,
+      });
+
+      const partials: unknown[] = [];
+      for await (const p of factorySession.promptStructuredStreaming?.('Pasta', RECIPE_SCHEMA) ??
+        []) {
+        partials.push(p);
+      }
+      expect(partials).toEqual([{ title: 'Par' }, { title: 'Pasta', servings: 2 }]);
+      expect(await factorySession.measureContextUsage?.('x')).toBe(77);
+      await factorySession.append?.('y');
+      let cbFired = false;
+      factorySession.onContextOverflow?.(() => {
+        cbFired = true;
+      });
+      expect(overflowTriggered).toBe(true);
+      expect(cbFired).toBe(true);
+      const cloned = await factorySession.clone?.();
+      expect(cloned).toBeDefined();
+
+      // Function structuredStreamPartials + provider function availability & session factory
+      const dynamicSession = createMockAiSession({
+        structuredStreamPartials: async function* () {
+          yield { title: 'Dynamic' };
+        },
+      });
+      const dynPartials: unknown[] = [];
+      for await (const p of dynamicSession.promptStructuredStreaming?.('x', RECIPE_SCHEMA) ?? []) {
+        dynPartials.push(p);
+      }
+      expect(dynPartials).toEqual([{ title: 'Dynamic' }]);
+
+      const fnProvider = createMockAiProvider({
+        availability: async () => 'downloading',
+        session: () => dynamicSession,
+      });
+      expect(await fnProvider.availability()).toBe('downloading');
+      expect(await fnProvider.createSession({})).toBe(dynamicSession);
+
+      const overrideProvider = createMockAiProvider({
+        createSession: async () => factorySession,
+      });
+      expect(await overrideProvider.createSession({})).toBe(factorySession);
+    });
+  });
+});
