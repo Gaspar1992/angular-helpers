@@ -1,7 +1,7 @@
-import { DOCUMENT } from '@angular/core';
+import { Component, DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { EsHomeComponent } from './es-home.component';
@@ -15,20 +15,32 @@ vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   };
 });
 
+@Component({ template: '' })
+class DummyRouteComponent {}
+
 describe('EsHomeComponent', () => {
+  let writeTextMock: ReturnType<typeof vi.fn>;
+  let announceMock: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
+    writeTextMock = vi.fn().mockResolvedValue(true);
+    announceMock = vi.fn();
     vi.mocked(injectClipboard).mockReturnValue({
-      writeText: vi.fn().mockResolvedValue(true),
+      writeText: writeTextMock,
     } as never);
 
     TestBed.configureTestingModule({
       imports: [EsHomeComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+        ]),
         {
           provide: LiveAnnouncerService,
-          useValue: { announce: vi.fn(), clear: vi.fn() },
+          useValue: { announce: announceMock, clear: vi.fn() },
         },
       ],
     });
@@ -38,6 +50,7 @@ describe('EsHomeComponent', () => {
     vi.clearAllMocks();
     TestBed.resetTestingModule();
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('sets Spanish SEO metadata including lang="es", og:locale="es_ES", canonical /es, and hreflang links', () => {
@@ -78,18 +91,27 @@ describe('EsHomeComponent', () => {
     ]);
   });
 
-  it('renders all 9 packages with Spanish copy, @angular-helpers/core/forms, share actions, and /blog + rss.xml links', () => {
+  it('renders all 9 packages with synced install commands, copy buttons, Spanish copy, @angular-helpers/core/forms, share actions, and /blog + rss-es.xml links', () => {
     const fixture = TestBed.createComponent(EsHomeComponent);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const heroHeader = host.querySelector('header');
+    expect(heroHeader?.textContent).toContain('Angular 20–22 · Zoneless');
+    expect(heroHeader?.textContent).not.toContain('Ver versión en inglés (EN)');
+
     const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
     expect(cards).toHaveLength(9);
 
     for (const pkg of ES_PACKAGES) {
       const card = cards.find((el) => el.textContent?.includes(pkg.npmPackage));
       expect(card, `Expected card for ${pkg.npmPackage}`).toBeTruthy();
-      expect(card?.textContent).toContain(pkg.installCmd);
+      expect(
+        card?.querySelector('[data-testid="es-package-install-cmd"]')?.textContent?.trim(),
+      ).toBe(`pnpm add ${pkg.npmPackage}`);
+      expect(card?.querySelector('[data-testid="es-package-copy-btn"]')?.textContent?.trim()).toBe(
+        'Copiar',
+      );
       expect(card?.querySelector(`a[href="${pkg.docsLink}"]`)).not.toBeNull();
       if (pkg.demoLink) {
         expect(card?.querySelector(`a[href="${pkg.demoLink}"]`)).not.toBeNull();
@@ -107,33 +129,19 @@ describe('EsHomeComponent', () => {
     const englishSwitchLinks = Array.from(
       host.querySelectorAll<HTMLAnchorElement>('a[href="/"][hreflang="en"]'),
     );
-    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(2);
-
-    const spanishCopyEnglishLink = englishSwitchLinks.find((a) =>
-      a.textContent?.includes('Ver versión en inglés'),
-    );
-    expect(spanishCopyEnglishLink).toBeTruthy();
-    expect(spanishCopyEnglishLink?.getAttribute('lang')).toBeNull();
-
-    const englishHomeLink = englishSwitchLinks.find(
-      (a) => a.textContent?.trim() === 'English Home',
-    );
-    expect(englishHomeLink).toBeTruthy();
-    expect(englishHomeLink?.getAttribute('lang')).toBe('en');
+    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(1);
 
     const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
     expect(switcherRoot?.getAttribute('lang')).toBe('en');
 
     const footer = host.querySelector<HTMLElement>('app-site-footer footer');
     expect(footer?.getAttribute('lang')).toBe('en');
-    const footerEsLink = footer?.querySelector<HTMLAnchorElement>('a[href="/es"]');
-    expect(footerEsLink?.getAttribute('lang')).toBe('es');
 
     const mainEl = host.querySelector('main');
-    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog"]');
+    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog?lang=es"]');
     expect(blogLinks?.length ?? 0).toBeGreaterThanOrEqual(2);
 
-    const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
     expect(rssLink).not.toBeNull();
 
     const shareLinkedIn = mainEl?.querySelector<HTMLAnchorElement>(
@@ -145,6 +153,47 @@ describe('EsHomeComponent', () => {
       encodeURIComponent('https://gaspar1992.github.io/angular-helpers/es'),
     );
     expect(shareCopy?.textContent?.trim()).toBe('Copiar enlace');
+  });
+
+  it('updates all 9 package cards live when switching package managers in the hero and copies the active command', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    const fixture = TestBed.createComponent(EsHomeComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('app-package-manager-switcher button[role="tab"]'),
+    );
+    const npmTab = tabs.find((tab) => tab.textContent?.trim() === 'npm');
+    expect(npmTab).toBeTruthy();
+
+    npmTab!.click();
+    fixture.detectChanges();
+
+    const cardCmds = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-testid="es-package-install-cmd"]'),
+    );
+    expect(cardCmds).toHaveLength(9);
+    for (const [index, pkg] of ES_PACKAGES.entries()) {
+      expect(cardCmds[index].textContent?.trim()).toBe(`npm install ${pkg.npmPackage}`);
+    }
+
+    const firstCopyBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="es-package-copy-btn"]',
+    );
+    expect(firstCopyBtn).not.toBeNull();
+    firstCopyBtn!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith(`npm install ${ES_PACKAGES[0].npmPackage}`);
+    expect(firstCopyBtn?.textContent?.trim()).toBe('Copiado');
+    expect(announceMock).toHaveBeenCalledWith(
+      'Comando de instalación de npm copiado al portapapeles',
+    );
   });
 
   it('updates the interactive quick-start switcher when selecting another package', () => {

@@ -1,16 +1,18 @@
 import { Component, input, inject, computed } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
+import type { AngularVersion } from '../../models/angular-version.model';
+import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
 
 @Component({
   selector: 'app-docs-page-header',
-  imports: [ShareActionsComponent],
+  imports: [RouterLink, ShareActionsComponent],
   template: `
     <header class="docs-page-header">
-      <div class="header-top flex flex-col sm:flex-row sm:items-start sm:justify-between">
-        <div class="header-title-group min-w-0 w-full sm:w-auto sm:flex-1">
-          <h1 class="docs-page-title">
+      <div class="header-top">
+        <div class="header-title-group min-w-0 w-full">
+          <h1 [class]="'docs-page-title' + (titleMono() ? ' title-mono' : '')">
             {{ title() }}
           </h1>
 
@@ -33,6 +35,52 @@ import { DocsHistoryService } from '../../services/docs-history.service';
             }
           }
         </div>
+      </div>
+
+      <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
+
+      <div class="header-meta-bar flex flex-wrap items-center justify-between gap-3 mt-5">
+        @if (hasMetaBadges()) {
+          <div class="header-meta flex flex-wrap items-center gap-2.5">
+            @if (scopeLabel(); as label) {
+              <span
+                class="badge badge-primary scope-badge select-none"
+                [class.font-mono]="scope() === 'root'"
+              >
+                {{ label }}
+              </span>
+            }
+            @if (sinceLabel(); as sinceText) {
+              <span
+                class="badge badge-secondary metadata-badge font-mono select-none"
+                data-testid="since-badge"
+              >
+                {{ sinceText }}
+              </span>
+            }
+            @if (experimental()) {
+              <span
+                class="badge badge-warning metadata-badge font-mono select-none"
+                data-testid="experimental-badge"
+              >
+                Experimental
+              </span>
+            }
+            @if (ssrBadge(); as ssr) {
+              <span
+                class="badge metadata-badge font-mono select-none"
+                [class]="ssr.badgeClass"
+                [title]="ssr.title"
+                data-testid="ssr-badge"
+              >
+                {{ ssr.label }}
+              </span>
+            }
+            @if (requiresSecureContext()) {
+              <span class="badge badge-warning font-mono select-none">🔒 Requires HTTPS</span>
+            }
+          </div>
+        }
 
         <div class="header-actions sm:ms-auto">
           @if (showShareActions()) {
@@ -46,6 +94,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           }
 
           <button
+            type="button"
             class="btn btn-ghost btn-circle bookmark-btn"
             (click)="toggleBookmark()"
             [attr.aria-label]="isBookmarked() ? 'Remove from bookmarks' : 'Add to bookmarks'"
@@ -64,23 +113,28 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           </button>
         </div>
       </div>
-
-      <p class="docs-page-lead" [innerHTML]="formattedLead()"></p>
-
-      @if (scopeLabel() || requiresSecureContext()) {
-        <div class="header-meta flex flex-wrap gap-3 mt-6">
-          @if (scopeLabel(); as label) {
-            <span
-              class="badge badge-primary scope-badge select-none"
-              [class.font-mono]="scope() === 'root'"
+      @if (relatedLinks().length > 0) {
+        <nav
+          aria-label="Related APIs"
+          class="related-apis flex flex-wrap items-center gap-2 mt-4"
+          data-testid="related-apis"
+        >
+          <span
+            class="text-[11px] font-mono font-semibold uppercase tracking-wider text-text-muted mr-1"
+          >
+            Related APIs
+          </span>
+          @for (item of relatedLinks(); track item.route) {
+            <a
+              [routerLink]="item.route"
+              [queryParams]="versionQueryParams()"
+              class="related-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-base-200/70 hover:bg-base-200 border border-border-subtle hover:border-primary/40 text-xs font-mono font-medium text-base-content hover:text-primary no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
-              {{ label }}
-            </span>
+              <span>{{ item.label }}</span>
+              <span aria-hidden="true" class="text-text-muted">→</span>
+            </a>
           }
-          @if (requiresSecureContext()) {
-            <span class="badge badge-warning font-mono select-none">🔒 Requires HTTPS</span>
-          }
-        </div>
+        </nav>
       }
     </header>
   `,
@@ -94,7 +148,6 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         border-bottom: 1px solid var(--ah-border-subtle);
 
         .header-top {
-          gap: var(--spacing-3);
           width: 100%;
         }
 
@@ -110,7 +163,9 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           min-width: 0;
           max-width: 100%;
           overflow-wrap: break-word;
-          line-height: 1.2;
+          line-height: 1.15;
+          font-weight: 800;
+          letter-spacing: -0.025em;
           font-size: var(--ah-fs-h1);
           background: linear-gradient(
             to right,
@@ -122,6 +177,10 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           background-clip: text;
           color: transparent;
           -webkit-text-fill-color: transparent;
+
+          @media (min-width: 1024px) {
+            overflow-wrap: normal;
+          }
 
           @media (forced-colors: active) {
             background: none;
@@ -138,7 +197,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           flex-shrink: 0;
         }
 
-        .scope-badge {
+        .scope-badge,
+        .metadata-badge {
           text-transform: none;
           letter-spacing: 0.02em;
         }
@@ -149,8 +209,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 40px;
-          height: 40px;
+          width: 36px;
+          height: 36px;
           border-radius: 9999px;
           background: transparent;
           border: none;
@@ -162,8 +222,8 @@ import { DocsHistoryService } from '../../services/docs-history.service';
         }
 
         .star-icon {
-          width: var(--spacing-6);
-          height: var(--spacing-6);
+          width: var(--spacing-5);
+          height: var(--spacing-5);
           fill: none;
           stroke: currentColor;
           stroke-width: 2;
@@ -190,6 +250,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 })
 export class DocsPageHeaderComponent {
   readonly title = input.required<string>();
+  readonly titleMono = input(false);
   readonly badge = input<string>();
   readonly badgeVariant = input<'npm' | 'import'>('npm');
   readonly badgeHref = input<string>();
@@ -197,6 +258,11 @@ export class DocsPageHeaderComponent {
   readonly lead = input.required<string>();
   readonly scope = input<string>();
   readonly requiresSecureContext = input(false);
+  readonly since = input<AngularVersion | string>();
+  readonly experimental = input(false);
+  readonly ssrSupport = input<SsrSupport>();
+  readonly relatedLinks = input<readonly RelatedApiLink[]>([]);
+  readonly versionQueryParams = input<Record<string, string> | null>(null);
   readonly showShareActions = input(false);
   readonly shareUrl = input<string>();
 
@@ -205,6 +271,52 @@ export class DocsPageHeaderComponent {
 
   protected readonly formattedLead = computed(() =>
     this.lead().replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>'),
+  );
+
+  protected readonly sinceLabel = computed<string | null>(() => {
+    const raw = this.since()?.trim();
+    if (!raw) {
+      return null;
+    }
+    return `Since Angular ${raw}`;
+  });
+
+  protected readonly ssrBadge = computed<{
+    label: string;
+    badgeClass: string;
+    title: string;
+  } | null>(() => {
+    switch (this.ssrSupport()) {
+      case 'ssr-safe':
+        return {
+          label: 'SSR Safe',
+          badgeClass: 'badge-success',
+          title: 'Runs safely on both server (SSR) and browser',
+        };
+      case 'ssr-noop':
+        return {
+          label: 'SSR No-op',
+          badgeClass: 'badge-warning',
+          title: 'Safe to inject on server; no-ops during SSR',
+        };
+      case 'browser-only':
+        return {
+          label: 'Browser Only',
+          badgeClass: 'badge-error',
+          title: 'Requires a browser runtime environment',
+        };
+      default:
+        return null;
+    }
+  });
+
+  protected readonly hasMetaBadges = computed(
+    () =>
+      Boolean(this.scopeLabel()) ||
+      this.requiresSecureContext() ||
+      Boolean(this.sinceLabel()) ||
+      this.experimental() ||
+      Boolean(this.ssrBadge()),
   );
 
   protected readonly scopeLabel = computed<string | null>(() => {

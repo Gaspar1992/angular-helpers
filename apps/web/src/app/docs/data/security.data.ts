@@ -10,6 +10,8 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'ssr-noop',
+    related: ['regex-security-builder', 'core/worker-pool'],
     notes: [
       'Use safeMode: true in production to block dangerous patterns.',
       'Always handle timeout: true in the result to detect potential attacks.',
@@ -30,9 +32,13 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
         returns: 'Promise<RegexSecurityResult>',
       },
     ],
-    example: `import { RegexSecurityService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RegexSecurityService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-regex-security-demo',
+  template: \`<section><h2>RegexSecurityService</h2></section>\`,
+})
 export class ValidationComponent {
   private regexSecurity = inject(RegexSecurityService);
 
@@ -192,6 +198,8 @@ export class SecureValidatorComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['regex-security', 'security-validators'],
     notes: [
       'Obtain an instance via RegexSecurityService.builder() — the static builder() method is on the service.',
       'Call build() to get { pattern, options, security }, or execute() to run it directly.',
@@ -291,9 +299,13 @@ export class SecureValidatorComponent {
         returns: 'Promise<RegexTestResult>',
       },
     ],
-    example: `import { RegexSecurityService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RegexSecurityService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-regex-security-builder-demo',
+  template: \`<section><h2>RegexSecurityBuilder</h2></section>\`,
+})
 export class PatternComponent {
   private regexSecurity = inject(RegexSecurityService);
 
@@ -321,6 +333,8 @@ export class PatternComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['secure-storage', 'worker-http/crypto'],
     notes: [
       'Requires a secure context (HTTPS).',
       'All crypto operations are async and return Promises.',
@@ -419,9 +433,14 @@ export class PatternComponent {
         returns: 'Promise<CryptoKey>',
       },
     ],
-    example: `import { WebCryptoService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { WebCryptoService } from '@angular-helpers/security';
 
-@Component({ providers: [WebCryptoService] })
+@Component({
+  selector: 'app-web-crypto-demo',
+  providers: [WebCryptoService],
+  template: \`<section><h2>WebCryptoService</h2></section>\`,
+})
 export class CryptoComponent {
   private crypto = inject(WebCryptoService);
 
@@ -436,7 +455,11 @@ export class CryptoComponent {
     return { ciphertext, iv, key: exportedKey };
   }
 
-  async decryptMessage(ciphertext: ArrayBuffer, iv: Uint8Array, jwk: JsonWebKey): Promise<string> {
+  async decryptMessage(
+    ciphertext: ArrayBuffer,
+    iv: Uint8Array<ArrayBuffer>,
+    jwk: JsonWebKey,
+  ): Promise<string> {
     const key = await this.crypto.importAesKey(jwk);
     return this.crypto.decryptAes(key, ciphertext, iv);
   }
@@ -457,6 +480,8 @@ export class CryptoComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API',
+    ssrSupport: 'browser-only',
+    related: ['web-crypto', 'storage/inject-storage-signal'],
     notes: [
       'Requires a secure context (HTTPS) for Web Crypto API.',
       'Ephemeral mode (default): data is lost when the page reloads.',
@@ -508,9 +533,13 @@ When called without arguments, clears the entire storage target.`,
         returns: 'void',
       },
     ],
-    example: `import { SecureStorageService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { SecureStorageService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-secure-storage-demo',
+  template: \`<section><h2>SecureStorageService</h2></section>\`,
+})
 export class UserSettingsComponent {
   private storage = inject(SecureStorageService);
 
@@ -548,6 +577,8 @@ export class UserSettingsComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers with DOMParser support',
+    ssrSupport: 'browser-only',
+    related: ['security-validators', 'signal-forms-validators'],
     notes: [
       'Always configure a proper CSP alongside using this service.',
       'sanitizeHtml uses DOMParser, not innerHTML assignment, to prevent script execution.',
@@ -600,9 +631,13 @@ Does NOT use \`eval\` or \`Function\` — uses JSON.parse only.`,
         returns: 'unknown | null',
       },
     ],
-    example: `import { InputSanitizerService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { InputSanitizerService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-input-sanitizer-demo',
+  template: \`<section><h2>InputSanitizerService</h2></section>\`,
+})
 export class CommentComponent {
   private sanitizer = inject(InputSanitizerService);
 
@@ -640,6 +675,8 @@ export class CommentComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers (pure TypeScript, no external deps)',
+    ssrSupport: 'ssr-safe',
+    related: ['hibp', 'security-validators', 'signal-forms-validators'],
     notes: [
       'Score thresholds: <28 bits=0, <36=1, <50=2, <70=3, >=70=4',
       'Entropy penalties applied for sequences (abc, 123), repetitions (aaa), and keyboard walks (qwerty).',
@@ -654,9 +691,13 @@ Never throws — returns score 0 for empty or null-like input.`,
         returns: 'PasswordStrengthResult',
       },
     ],
-    example: `import { PasswordStrengthService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { PasswordStrengthService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-password-strength-demo',
+  template: \`<section><h2>PasswordStrengthService</h2></section>\`,
+})
 export class RegistrationComponent {
   private passwordStrength = inject(PasswordStrengthService);
 
@@ -684,6 +725,8 @@ export class RegistrationComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers (pure TypeScript, no external deps)',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'web-crypto'],
     notes: [
       'NEVER use for authorization decisions — verify signatures server-side.',
       'decode() throws InvalidJwtError for malformed tokens; isExpired() returns true on malformed input (fail-secure).',
@@ -718,9 +761,13 @@ or the token is malformed.`,
         returns: 'T | null',
       },
     ],
-    example: `import { JwtService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { JwtService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-jwt-demo',
+  template: \`<section><h2>JwtService</h2></section>\`,
+})
 export class SessionGuard {
   private jwt = inject(JwtService);
 
@@ -745,6 +792,8 @@ export class SessionGuard {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API and fetch',
+    ssrSupport: 'browser-only',
+    related: ['password-strength', 'security-validators'],
     notes: [
       'Complements PasswordStrengthService — entropy says "is it strong?", HIBP says "is it already leaked?".',
       'Returns { leaked: false, error: "network" } on failures — never throws, never blocks form submission.',
@@ -767,9 +816,13 @@ unsupported environments return \`{ leaked: false, error: 'unsupported' }\`.`,
         returns: 'Promise<HibpResult>',
       },
     ],
-    example: `import { HibpService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { HibpService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-hibp-demo',
+  template: \`<section><h2>HibpService</h2></section>\`,
+})
 export class RegistrationComponent {
   private hibp = inject(HibpService);
 
@@ -789,6 +842,8 @@ export class RegistrationComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['jwt', 'rate-limiter'],
     notes: [
       'Default header is X-CSRF-Token to avoid collisions with Angular HttpClientXsrfModule (X-XSRF-TOKEN).',
       'Token lifecycle (create, rotate, clear) is the application responsibility — typically issued by the backend at login.',
@@ -829,25 +884,25 @@ automatically — call  to save it.`,
         returns: 'void',
       },
     ],
-    example: `import { provideSecurity, withCsrf, CsrfService, withCsrfHeader } from '@angular-helpers/security';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { CsrfService } from '@angular-helpers/security';
 
-bootstrapApplication(App, {
-  providers: [
-    provideSecurity(withCsrf()),
-    provideHttpClient(
-      withInterceptors([
-        // Same-origin by default; opt in to trusted cross-origin APIs via allowedOrigins:
-        withCsrfHeader({ allowedOrigins: ['https://api.example.com'] }),
-      ]),
-    ),
-  ],
-});
+@Component({
+  selector: 'app-csrf-demo',
+  template: \`
+    <button (click)="saveToken()">Store CSRF Token</button>
+    <p>Current token: {{ token() ?? 'none' }}</p>
+  \`,
+})
+export class CsrfDemoComponent {
+  private readonly csrf = inject(CsrfService);
+  protected readonly token = signal<string | null>(this.csrf.getToken());
 
-// After login
-const csrf = inject(CsrfService);
-csrf.storeToken(response.csrfToken);
-// Subsequent same-origin (or allowlisted) POST/PUT/PATCH/DELETE requests carry X-CSRF-Token.`,
+  saveToken(): void {
+    this.csrf.storeToken('demo-csrf-token');
+    this.token.set(this.csrf.getToken());
+  }
+}`,
   },
   {
     id: 'rate-limiter',
@@ -858,6 +913,8 @@ csrf.storeToken(response.csrfToken);
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'core/throttled-signal'],
     notes: [
       "Use to protect the user's own backend from accidental bursts (typeahead, button mashing, retries).",
       'Unknown keys are fail-open: canExecute returns signal(true), consume is a no-op.',
@@ -901,9 +958,13 @@ For undeclared keys, returns \`signal(Infinity)\`.`,
         returns: 'Promise<void>',
       },
     ],
-    example: `import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-rate-limiter-demo',
+  template: \`<section><h2>RateLimiterService</h2></section>\`,
+})
 export class SearchComponent {
   private rateLimiter = inject(RateLimiterService);
 
@@ -939,6 +1000,8 @@ export class SearchComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'Browsers with navigator.clipboard (modern Chromium, Firefox, Safari)',
+    ssrSupport: 'browser-only',
+    related: ['browser-web-apis/clipboard', 'web-crypto'],
     notes: [
       'Default clearAfterMs is 15 seconds; set 0 to disable auto-clear.',
       'Read permission may be required to verify the clipboard before clearing — on denial, the clear is skipped.',
@@ -978,9 +1041,13 @@ export class SearchComponent {
         returns: 'Promise<void>',
       },
     ],
-    example: `import { SensitiveClipboardService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { SensitiveClipboardService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-sensitive-clipboard-demo',
+  template: \`<section><h2>SensitiveClipboardService</h2></section>\`,
+})
 export class ApiKeyPanel {
   private sensitiveClipboard = inject(SensitiveClipboardService);
 
@@ -998,6 +1065,8 @@ export class ApiKeyPanel {
     importPath: '@angular-helpers/security/forms',
     requiresSecureContext: false,
     browserSupport: 'All browsers (DOMParser required for safeHtml)',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-forms-validators', 'input-sanitizer', 'password-strength'],
     notes: [
       'Install @angular/forms. The main @angular-helpers/security entry has zero runtime dependency on @angular/forms.',
       'Validators are pure factory functions — no provider registration required.',
@@ -1040,10 +1109,14 @@ export class ApiKeyPanel {
         returns: 'ValidatorFn',
       },
     ],
-    example: `import { FormControl, FormGroup, Validators } from '@angular/forms';
+    example: `import { Component } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 
-@Component({...})
+@Component({
+  selector: 'app-security-validators-demo',
+  template: \`<section><h2>SecurityValidators (Reactive Forms)</h2></section>\`,
+})
 export class SignupFormComponent {
   form = new FormGroup({
     password: new FormControl('', [
@@ -1064,6 +1137,8 @@ export class SignupFormComponent {
     importPath: '@angular-helpers/security/signal-forms',
     requiresSecureContext: false,
     browserSupport: 'Angular v21+ (Signal Forms API)',
+    ssrSupport: 'ssr-safe',
+    related: ['security-validators', 'password-strength', 'input-sanitizer'],
     notes: [
       'Install @angular/forms v21+. The main @angular-helpers/security entry has zero dependency on @angular/forms.',
       'Rule functions are idiomatic: form(model, (p) => { strongPassword(p.password); }).',
@@ -1111,7 +1186,7 @@ export class SignupFormComponent {
         returns: 'void',
       },
     ],
-    example: `import { signal } from '@angular/core';
+    example: `import { Component, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import {
   strongPassword,
@@ -1120,7 +1195,10 @@ import {
   safeUrl,
 } from '@angular-helpers/security/signal-forms';
 
-@Component({...})
+@Component({
+  selector: 'app-signal-forms-validators-demo',
+  template: \`<section><h2>Signal Forms validators</h2></section>\`,
+})
 export class SignupSignalFormsComponent {
   model = signal({ email: '', password: '', bio: '', homepage: '' });
 

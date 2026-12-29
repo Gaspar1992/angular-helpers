@@ -420,6 +420,72 @@ Body content.`),
       }),
     );
   });
+
+  it('resolves core-forms spotlight image for core-forms-reactive-signal-bridges while preserving core package CTA metadata', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms'
+publishedAt: '2026-12-25'
+package: 'core'
+spotlightImage: 'core-forms'
+tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless']
+excerpt: Bridge reactive forms to Angular Signals.
+---
+
+Body content.`;
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of(md))
+        .mockReturnValueOnce(of('# Article Body\n\nSome content.')),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.post.meta.package).toBe('core');
+      expect(result.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+
+    const fallbackResult = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(fallbackResult.status).toBe('found');
+    if (fallbackResult.status === 'found') {
+      expect(fallbackResult.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+  });
 });
 
 describe('parseFrontmatter', () => {
@@ -476,6 +542,28 @@ Body content`;
     const { meta } = parseFrontmatter(raw);
     expect(meta.tags).toEqual(['release', 'angular', 'browser-web-apis']);
     expect(meta.package).toBe('browser-web-apis');
+  });
+
+  it('parses frontmatter ending at EOF with CRLF endings, trimmed quoted scalars, and field aliases', () => {
+    const raw = [
+      '---',
+      "title: '  EOF Article  '",
+      'date: " 2026-07-01 "',
+      "description: ' Summary text '",
+      "package: ' @angular-helpers/security '",
+      'tags: [security, angular]',
+      '---',
+    ].join('\r\n');
+
+    const { meta, body } = parseFrontmatter(raw);
+    expect(body).toBe('');
+    expect(meta).toEqual({
+      title: 'EOF Article',
+      publishedAt: '2026-07-01',
+      excerpt: 'Summary text',
+      package: '@angular-helpers/security',
+      tags: ['security', 'angular'],
+    });
   });
 });
 
@@ -912,5 +1000,69 @@ Read the [documentation](/docs) and [previous post](/blog/openlayers-phase2).
     const htmlStr = result.status === 'found' ? String(result.post.html) : '';
     expect(htmlStr).toContain('href="/angular-helpers/docs"');
     expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
+  });
+
+  it('sets locale es_ES and BlogPosting inLanguage es for Spanish posts and defaults to en_US/en', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+
+    const esMd = `---
+title: Guía de Signals en Angular
+publishedAt: 2026-12-25
+lang: es
+tags: [core, signals]
+excerpt: Resumen en español.
+---
+
+# Guía de Signals en Angular
+
+Contenido técnico en español.
+`;
+    const enMd = `---
+title: English Signals Guide
+publishedAt: 2026-12-25
+tags: [core, signals]
+excerpt: English summary.
+---
+
+# English Signals Guide
+
+English content.
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(esMd)).mockReturnValueOnce(of(enMd)),
+    } as unknown as HttpClient;
+
+    const esRes = await firstValueFrom(fetchBlogPost('guia-signals-es', http, sanitizer, seo));
+    expect(esRes.status).toBe('found');
+    if (esRes.status === 'found') {
+      expect(esRes.post.meta.lang).toBe('es');
+    }
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'es_ES',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          inLanguage: 'es',
+        }),
+      }),
+    );
+
+    const enRes = await firstValueFrom(
+      fetchBlogPost('english-signals-guide', http, sanitizer, seo),
+    );
+    expect(enRes.status).toBe('found');
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'en_US',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          inLanguage: 'en',
+        }),
+      }),
+    );
   });
 });

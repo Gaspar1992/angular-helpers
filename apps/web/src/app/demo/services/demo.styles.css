@@ -190,11 +190,6 @@
         transform: scale(0.98);
       }
 
-      .btn:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-      }
-
       .btn-primary {
         background-color: var(--svc-primary);
         color: var(--color-primary-content, var(--ah-bg-main));
@@ -239,6 +234,14 @@
         background-color: color-mix(in oklab, var(--ah-error) 22%, transparent);
         border-color: var(--ah-error);
         color: var(--ah-error);
+      }
+
+      .btn:is(:disabled, .btn-disabled, [disabled], [aria-disabled='true']) {
+        cursor: not-allowed;
+        color: var(--ah-btn-disabled-text);
+        background-color: var(--ah-btn-disabled-bg);
+        border-color: var(--ah-btn-disabled-border);
+        box-shadow: none;
       }
 
       /* Small Variants */

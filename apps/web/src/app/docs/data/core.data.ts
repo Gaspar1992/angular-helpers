@@ -10,6 +10,8 @@ export const CORE_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['assert-injector', 'create-injection-token', 'worker-pool'],
     notes: [
       'MUST be called within an injection context (constructor, factory, or inject-phase function).',
       'Falls back to typeof window/document checks when called outside DI (useful in unit tests).',
@@ -44,6 +46,8 @@ export class PlatformAwareComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + Web Workers + Node.js',
     category: 'workers',
+    ssrSupport: 'ssr-safe',
+    related: ['worker-pool', 'storage/worker-transport', 'worker-http/serializer'],
     notes: [
       'Supported Transferable types: ArrayBuffer, MessagePort, ImageBitmap, OffscreenCanvas, ReadableStream, WritableStream, TransformStream.',
       `Typed-array views (Uint8Array, etc.) are NOT Transferable — pass \`.buffer\` explicitly if needed.`,
@@ -51,20 +55,33 @@ export class PlatformAwareComponent {
       'Each global is guarded with typeof so the predicate is safe in environments where some globals are missing.',
     ],
     methods: [],
-    example: `import { isTransferable } from '@angular-helpers/core';
+    example: `import { Component, signal } from '@angular/core';
+import { isTransferable } from '@angular-helpers/core';
 
 function buildTransferList(payload: unknown): Transferable[] {
   if (!payload || typeof payload !== 'object') return [];
-
-  return Object.values(payload as Record<string, unknown>)
-    .filter(isTransferable);
+  return Object.values(payload as Record<string, unknown>).filter(isTransferable);
 }
 
-// Usage
-const buffer = new ArrayBuffer(1024);
-console.log(isTransferable(buffer));   // true
-console.log(isTransferable('hello'));  // false
-console.log(isTransferable(42));       // false`,
+@Component({
+  selector: 'app-is-transferable-demo',
+  template: \`
+    <button (click)="inspect()">Check Transferables</button>
+    <p>Found {{ count() }} transferable object(s)</p>
+  \`,
+})
+export class IsTransferableDemoComponent {
+  protected readonly count = signal(0);
+
+  inspect(): void {
+    const transferables = buildTransferList({
+      buffer: new ArrayBuffer(1024),
+      label: 'hello',
+      size: 42,
+    });
+    this.count.set(transferables.length);
+  }
+}`,
   },
   {
     id: 'worker-pool',
@@ -75,6 +92,13 @@ console.log(isTransferable(42));       // false`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with Web Worker support',
     category: 'workers',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'is-transferable',
+      'inject-platform',
+      'browser-web-apis/web-worker',
+      'security/regex-security',
+    ],
     notes: [
       'No-ops on server (SSR): returns a pool that immediately rejects all jobs.',
       'Pool size defaults to navigator.hardwareConcurrency (capped at 4) or falls back to 1.',
@@ -96,18 +120,25 @@ console.log(isTransferable(42));       // false`,
         returns: 'void',
       },
     ],
-    example: `import { Injectable } from '@angular/core';
+    example: `import { Component, signal } from '@angular/core';
 import { injectWorkerPool } from '@angular-helpers/core';
 
-@Injectable({ providedIn: 'root' })
-export class MyWorkerService {
-  private readonly pool = injectWorkerPool(
-    () => new Worker(new URL('./my.worker', import.meta.url), { type: 'module' }),
-    { poolSize: 4 }
-  );
+@Component({
+  selector: 'app-worker-pool-demo',
+  template: \`
+    <button (click)="runTask()">Run in Worker Pool</button>
+    <p>Result: {{ output() }}</p>
+  \`,
+})
+export class WorkerPoolDemoComponent {
+  private readonly pool = injectWorkerPool(new URL('./echo.worker', import.meta.url), {
+    defaultTimeout: 5000,
+  });
+  protected readonly output = signal('Idle');
 
-  processData(input: string): Promise<string> {
-    return this.pool.run<string, string>(input);
+  async runTask(): Promise<void> {
+    const res = await this.pool.execute<string>('echo', 'hello from main thread');
+    this.output.set(String(res));
   }
 }`,
     guides: [
@@ -165,6 +196,8 @@ export class HighPerformanceComputeService {
     requiresSecureContext: false,
     browserSupport: 'All environments (Angular 22+)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-platform', 'assert-injector'],
     notes: [
       'Injects the optional ERROR_BOUNDARY token if present, otherwise delegates to ErrorHandler.',
       'Enables declarative error bubbling from async tasks, background workers, and signal resources into template @boundary blocks.',
@@ -200,6 +233,8 @@ export class DataLoaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['create-injection-token', 'inject-platform'],
     notes: [
       'Calls Angular assertInInjectionContext(fn) when no explicit injector is passed, preserving accurate error messages naming your helper.',
       'Accepts an optional runner callback and returns its result executed inside runInInjectionContext(assertedInjector, runner).',
@@ -223,14 +258,29 @@ export class DataLoaderComponent {
         returns: 'T',
       },
     ],
-    example: `import { inject, Injector } from '@angular/core';
+    example: `import { Component, InjectionToken, Injector, inject } from '@angular/core';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-export function injectFeatureFlag(key: string, options?: InjectorOptions): boolean {
+const FEATURE_BETA = new InjectionToken<boolean>('FEATURE_BETA', {
+  factory: () => true,
+});
+
+export function injectFeatureFlag(
+  token: InjectionToken<boolean>,
+  options?: InjectorOptions,
+): boolean {
   return assertInjector(injectFeatureFlag, options?.injector, () => {
     const injector = inject(Injector);
-    return Boolean(injector.get(key, false));
+    return injector.get(token, false);
   });
+}
+
+@Component({
+  selector: 'app-assert-injector-demo',
+  template: \`<p>Beta enabled: {{ betaEnabled }}</p>\`,
+})
+export class AssertInjectorDemoComponent {
+  protected readonly betaEnabled = injectFeatureFlag(FEATURE_BETA);
 }`,
   },
   {
@@ -243,6 +293,8 @@ export function injectFeatureFlag(key: string, options?: InjectorOptions): boole
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['assert-injector', 'inject-platform'],
     notes: [
       'Root-provided by default (isRoot: true) unless multi: true or isRoot: false is configured.',
       'The generated injectFn accepts standard Angular InjectOptions (optional, self, skipSelf, host) plus an explicit { injector } option.',
@@ -291,6 +343,8 @@ export class StatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['throttled-signal', 'previous-signal', 'derived-async'],
     notes: [
       'SSR safe: on the server, returns a computed() mirror of the source signal immediately without scheduling timers.',
       'Accepts either a static number or a reactive Signal<number> for timeMs.',
@@ -332,6 +386,8 @@ export class SearchInputComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['debounced-signal', 'timer-signal', 'pausable'],
     notes: [
       'Both leading and trailing default to true; configure { leading: false } or { trailing: false } as needed.',
       'SSR safe: on the server, returns a computed() mirror of the source signal without scheduling timers.',
@@ -370,6 +426,8 @@ export class ScrollTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['throttled-signal', 'debounced-signal', 'pausable'],
     notes: [
       'SSR safe: returns a readonly signal stuck at 0 on the server without scheduling setTimeout or setInterval.',
       'Omit interval (or pass 0) for a one-shot delayed timer that emits 1 once after delay ms.',
@@ -407,6 +465,8 @@ export class ElapsedTicksComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['history-signal', 'debounced-signal', 'select-signal'],
     notes: [
       'Returns undefined until the source signal changes, unless { initialValue } is provided.',
       'Supports custom { equal } comparators to ignore redundant consecutive updates.',
@@ -448,6 +508,8 @@ export class CounterDiffComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-method', 'mutation-signal', 'signal-state'],
     notes: [
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server for browser-only side effects.',
       'Accepts plain values, Signal<Input>, and multi-signal computation getter functions () => Input tracked inside effect().',
@@ -501,6 +563,8 @@ export class AnalyticsTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-mutation-signal', 'derived-async', 'signal-method'],
     notes: [
       'Superseded in-flight requests and requests settling after DestroyRef teardown or reset() are automatically aborted and ignored.',
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip execution on the server and resolve undefined.',
@@ -564,6 +628,8 @@ export class SaveProfileComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['previous-signal', 'signal-state', 'yjs/inject-yjs-undo-manager'],
     notes: [
       'Default maxSize is 100 entries for both undo and redo stacks.',
       'Exposes readonly value, canUndo, canRedo, undoSize, and redoSize signals.',
@@ -630,6 +696,8 @@ export class DraftEditorComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'previous-signal', 'derived-async'],
     notes: [
       'Pure computed() wrapper — requires no injection context and is fully zoneless and SSR safe.',
       'Accepts either a single Signal<T> or a non-empty tuple of signals with strongly typed projector arguments.',
@@ -680,6 +748,8 @@ export class UserSummaryComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['patch-state', 'with-storage-sync', 'select-signal'],
     notes: [
       'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
       'Every nested plain-object property is lazily exposed as a fine-grained readonly Signal (e.g. state.pagination.page()).',
@@ -695,24 +765,26 @@ export class UserSummaryComponent {
         returns: 'SignalState<T>',
       },
     ],
-    example: `import { Injectable } from '@angular/core';
-import { signalState, patchState } from '@angular-helpers/core/state';
+    example: `import { Component } from '@angular/core';
+import { patchState, signalState } from '@angular-helpers/core/state';
 
 interface FilterState {
   query: string;
   pagination: { page: number; pageSize: number };
 }
 
-@Injectable({ providedIn: 'root' })
-export class FilterStore {
-  readonly state = signalState<FilterState>({
+@Component({
+  selector: 'app-signal-state-demo',
+  template: \`
+    <p>Query: {{ state.query() || '(empty)' }} (page {{ state.pagination.page() }})</p>
+    <button (click)="setQuery('angular')">Filter "angular"</button>
+  \`,
+})
+export class SignalStateDemoComponent {
+  protected readonly state = signalState<FilterState>({
     query: '',
     pagination: { page: 1, pageSize: 25 },
   });
-
-  // Fine-grained nested signal reads:
-  // this.state.query()
-  // this.state.pagination.page()
 
   setQuery(query: string): void {
     patchState(this.state, { query }, (s) => ({
@@ -731,6 +803,8 @@ export class FilterStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'with-storage-sync'],
     notes: [
       'Imported from @angular-helpers/core/state.',
       'Accepts any sequence of Partial<T> objects and (state: T) => Partial<T> updater functions.',
@@ -811,16 +885,27 @@ export class FilterStore {
         returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
       },
     ],
-    example: `import { signalState, patchState } from '@angular-helpers/core/state';
+    example: `import { Component } from '@angular/core';
+import { patchState, signalState } from '@angular-helpers/core/state';
 
-const counterState = signalState({ count: 0, label: 'Clicks' });
+@Component({
+  selector: 'app-patch-state-demo',
+  template: \`
+    <p>{{ counterState.label() }}: {{ counterState.count() }}</p>
+    <button (click)="increment()">Increment</button>
+  \`,
+})
+export class PatchStateDemoComponent {
+  protected readonly counterState = signalState({ count: 0, label: 'Clicks' });
 
-// Combine static partial patches and functional updaters atomically
-patchState(
-  counterState,
-  { label: 'Total Clicks' },
-  (state) => ({ count: state.count + 1 }),
-);`,
+  increment(): void {
+    patchState(
+      this.counterState,
+      { label: 'Total Clicks' },
+      (state) => ({ count: state.count + 1 }),
+    );
+  }
+}`,
   },
   {
     id: 'with-storage-sync',
@@ -832,9 +917,12 @@ patchState(
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'patch-state', 'storage/inject-storage-signal'],
     notes: [
       'Imported from @angular-helpers/core/state (along with withAsyncStorageSync and deepMergeState).',
-      'Defaults to globalThis.localStorage in browser environments; accepts any { getItem, setItem, removeItem? } adapter or lazy factory.',
+      'Defaults to globalThis.localStorage in browser environments; accepts any synchronous StateStorageAdapter ({ getItem, setItem, removeItem? }) or lazy factory.',
+      'For AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories, use withAsyncStorageSync instead (the async overload on withStorageSync is deprecated).',
       'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned with isHydrated() permanently false.',
       'Supports versioned schema migrations (version, migrate — sync or async in withAsyncStorageSync), treating legacy unversioned payloads as version 0 and reporting migration issues via onError(error, "migrate").',
       'Supports custom merge(persistedState, currentState) or the exported deepMergeState helper to preserve nested default properties during hydration.',
@@ -905,7 +993,7 @@ export class PreferencesStore {
     migrate: (persisted, fromVersion) => {
       const legacy = persisted as { darkMode?: boolean };
       return fromVersion === 0
-        ? { theme: legacy.darkMode ? 'dark' : 'light' }
+        ? { theme: legacy.darkMode ? ('dark' as const) : ('light' as const) }
         : (persisted as Partial<ReturnType<typeof this.state>>);
     },
     merge: deepMergeState,
@@ -919,8 +1007,107 @@ export class PreferencesStore {
 
   toggleTheme(): void {
     patchState(this.state, (s) => ({
-      theme: s.theme === 'light' ? 'dark' : 'light',
+      theme: s.theme === 'light' ? ('dark' as const) : ('light' as const),
     }));
+  }
+}`,
+  },
+  {
+    id: 'with-async-storage-sync',
+    name: 'withAsyncStorageSync',
+    description:
+      'Hydrates a `SignalState` from an `AsyncStateStorageAdapter`, `StateStorageTransport`, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    notes: [
+      'Imported from @angular-helpers/core/state.',
+      'Accepts AsyncStorageSyncOptions<T> with a required storage property supporting AsyncStateStorageAdapter ({ getItem, setItem, removeItem? } returning Promises), StateStorageTransport ({ read, write, delete? }), or a lazy factory returning either.',
+      'Always returns an AsyncStorageSyncRef whose hydrate(), persist(), and clear() methods return Promises — including under SSR and when adapters return null or throw synchronously in the browser.',
+      'SSR no-op behavior: when running on the server, lazy storage factories are never invoked, storage is never touched, and a no-op AsyncStorageSyncRef (hydrate/persist resolve to false, clear resolves to void, destroy is a no-op, isHydrated() permanently false) is returned.',
+      'Supports versioned schema migrations (version, sync or async migrate), custom merge(persistedState, currentState) / deepMergeState, skipHydration, onRehydrateStorage lifecycle hooks, select, custom serialize/deserialize, onError(error, operation), and explicit injector options.',
+    ],
+    methods: [
+      {
+        name: 'withAsyncStorageSync',
+        signature:
+          'withAsyncStorageSync<T extends object>(state: WritableStateSource<T>, options: AsyncStorageSyncOptions<T>): AsyncStorageSyncRef',
+        description:
+          'Connects a SignalState to an asynchronous storage adapter, StateStorageTransport, or lazy async factory with deterministic Promise semantics.',
+        returns: 'AsyncStorageSyncRef',
+      },
+      {
+        name: 'isHydrated',
+        signature: 'isHydrated: Signal<boolean>',
+        description:
+          'Readonly signal indicating whether initial async hydration has settled. Starts as false, flips to true after hydration completes, and remains false under SSR or when skipHydration is true until hydrate() resolves.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): Promise<boolean>',
+        description:
+          'Re-hydrates the SignalState from async storage. Resolves to true if a valid plain-object payload was loaded, or false under SSR / error / stale hydration.',
+        returns: 'Promise<boolean>',
+      },
+      {
+        name: 'persist',
+        signature: 'persist(): Promise<boolean>',
+        description:
+          'Persists the current state to async storage immediately. Resolves to true if the write succeeded, or false under SSR / error.',
+        returns: 'Promise<boolean>',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): Promise<void>',
+        description:
+          'Removes the persisted key from async storage via removeItem() or delete() when implemented by the adapter/transport.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description:
+          'Stops the automatic persistence effect and cancels any pending async hydration updates.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Injectable } from '@angular/core';
+import {
+  signalState,
+  patchState,
+  withAsyncStorageSync,
+  type AsyncStateStorageAdapter,
+} from '@angular-helpers/core/state';
+
+@Injectable({ providedIn: 'root' })
+export class PreferencesStore {
+  private readonly asyncStorage: AsyncStateStorageAdapter = {
+    async getItem(key) {
+      return localStorage.getItem(key);
+    },
+    async setItem(key, value) {
+      localStorage.setItem(key, value);
+    },
+    async removeItem(key) {
+      localStorage.removeItem(key);
+    },
+  };
+
+  readonly state = signalState({ theme: 'light' as 'light' | 'dark', pageSize: 25 });
+
+  readonly sync = withAsyncStorageSync(this.state, {
+    key: 'app:preferences',
+    storage: () => this.asyncStorage,
+    select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
+    onError: (err, op) => console.warn(\`Async storage sync \${op} failed:\`, err),
+  });
+
+  async reset(): Promise<void> {
+    await this.sync.clear();
+    patchState(this.state, { theme: 'light', pageSize: 25 });
   }
 }`,
   },
@@ -934,6 +1121,8 @@ export class PreferencesStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-status-signal', 'control-state-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
@@ -973,6 +1162,8 @@ export class SearchInputComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-state-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.status and tracks VALID, INVALID, PENDING, and DISABLED transitions.',
@@ -1010,6 +1201,8 @@ export class EmailStatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-status-signal', 'control-events-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Uses a single AbstractControl.events subscription with computed() derived flags.',
@@ -1050,6 +1243,8 @@ export class SignupSummaryComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['control-value-signal', 'control-status-signal', 'control-state-signal'],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes to undefined and updates on every ControlEvent emitted by AbstractControl.events.',
@@ -1088,6 +1283,8 @@ export class EventWatcherComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-route-data', 'linked-query-param'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously from ActivatedRoute.snapshot.params and updates reactively on ActivatedRoute.params emissions.',
@@ -1125,6 +1322,8 @@ export class ProductDetailComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['linked-query-param', 'inject-params', 'inject-fragment'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously from ActivatedRoute.snapshot.queryParams and tracks subsequent query string changes.',
@@ -1162,6 +1361,8 @@ export class CatalogComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-params', 'inject-query-params', 'inject-navigation-end'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes from ActivatedRoute.snapshot.data and stays synchronized with route resolvers.',
@@ -1198,6 +1399,8 @@ export class PageHeaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-params', 'inject-navigation-end'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Returns Signal<string | null> by default, or Signal<T> when defaultValue is supplied.',
@@ -1234,6 +1437,8 @@ export class TocComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-params', 'inject-query-params', 'inject-route-data'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency).',
       'Initializes synchronously with a synthetic NavigationEnd(0, router.url, router.url) when Router has an active URL.',
@@ -1271,6 +1476,8 @@ export class BreadcrumbComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-query-params', 'inject-params', 'debounced-signal'],
     notes: [
       'Imported from @angular-helpers/core/router (optional @angular/router peer dependency, zero RxJS imports).',
       'Synchronous writes to multiple linkedQueryParam signals in the same tick coalesce into one Router.navigate call.',
@@ -1351,6 +1558,8 @@ export class CatalogComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-method', 'rx-mutation-signal', 'rx-derived-async'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Runs on both browser and server (SSR) platforms by default; pass { browserOnly: true } to skip subscriptions and effect scheduling on the server.',
@@ -1374,15 +1583,21 @@ export class CatalogComponent {
         returns: 'void',
       },
     ],
-    example: `import { Injectable, inject, signal } from '@angular/core';
+    example: `import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, distinctUntilChanged, pipe, switchMap, tap } from 'rxjs';
 import { rxMethod } from '@angular-helpers/core/rxjs-interop';
 
-@Injectable({ providedIn: 'root' })
-export class SearchStore {
+@Component({
+  selector: 'app-rx-method-demo',
+  template: \`
+    <button (click)="search('angular')">Search "angular"</button>
+    <p>Results: {{ results().length }}</p>
+  \`,
+})
+export class RxMethodDemoComponent {
   private readonly http = inject(HttpClient);
-  readonly results = signal<string[]>([]);
+  protected readonly results = signal<string[]>([]);
 
   readonly search = rxMethod<string>(
     pipe(
@@ -1404,6 +1619,8 @@ export class SearchStore {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['mutation-signal', 'rx-method', 'rx-derived-async'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Calling mutate() while a request is in flight, calling reset(), or destroying the owning DestroyRef unsubscribes from the active Observable and aborts the active AbortSignal.',
@@ -1455,6 +1672,12 @@ export class SaveProfileComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'timer-signal',
+      'browser-web-apis/inject-media-query',
+      'browser-web-apis/inject-window-scroll',
+    ],
     notes: [
       'Used across @angular-helpers/browser-web-apis primitives (such as injectMediaQuery, injectMousePosition, injectWindowScroll, injectDocumentTitle, and injectPermissionState) to provide a consistent Pausable contract.',
       'pause(), resume(), and stop() are idempotent; once stop() or DestroyRef teardown runs, subsequent resume() calls are safe no-ops.',
@@ -1519,12 +1742,27 @@ export class SaveProfileComponent {
           description: 'Permanently stops and disposes the subscription.',
         },
       ],
-      example: `const poller = createPausable({
-  onStart: () => {
-    const id = setInterval(() => console.log('tick'), 1000);
-    return () => clearInterval(id);
-  },
-});`,
+      example: `import { Component, signal } from '@angular/core';
+import { createPausable } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-pausable-fn-demo',
+  template: \`
+    <p>Ticks: {{ ticks() }} ({{ poller.isActive() ? 'active' : 'paused' }})</p>
+    <button (click)="poller.isActive() ? poller.pause() : poller.resume()">
+      {{ poller.isActive() ? 'Pause' : 'Resume' }}
+    </button>
+  \`,
+})
+export class PausableFnDemoComponent {
+  protected readonly ticks = signal(0);
+  protected readonly poller = createPausable({
+    onStart: () => {
+      const id = setInterval(() => this.ticks.update((n) => n + 1), 1000);
+      return () => clearInterval(id);
+    },
+  });
+}`,
     },
     example: `import { Component, signal } from '@angular/core';
 import { createPausable, injectPlatform } from '@angular-helpers/core';
@@ -1561,6 +1799,8 @@ export class HeartbeatComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['rx-derived-async', 'mutation-signal', 'debounced-signal'],
     notes: [
       'Zero RxJS dependency — keeps the root @angular-helpers/core bundle tree-shakable for non-RxJS apps.',
       'Aborts in-flight AbortSignal instances automatically when tracked signals change or DestroyRef tears down, ignoring late settlements from stale runs.',
@@ -1613,6 +1853,8 @@ export class SearchResultsComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['derived-async', 'rx-method', 'rx-mutation-signal'],
     notes: [
       'Imported from @angular-helpers/core/rxjs-interop (optional rxjs peer dependency).',
       'Supports switch (default), concat, merge, and exhaust flattening strategies via the behavior option.',

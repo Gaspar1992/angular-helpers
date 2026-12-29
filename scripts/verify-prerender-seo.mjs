@@ -1,8 +1,9 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
-import { parseDemoRoutes } from './generate-feeds.mjs';
+import { NON_INDEXABLE_ROUTES, parseDemoRoutes } from './generate-feeds.mjs';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
@@ -18,6 +19,16 @@ const demoConfigPath = path.join(
   'demo.config.ts',
 );
 const blogContentDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'blog');
+const spotlightImageConfigPath = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'src',
+  'app',
+  'core',
+  'config',
+  'spotlight-image.config.ts',
+);
 const indexHtmlPath = path.join(rootDir, 'apps', 'web', 'src', 'index.html');
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
@@ -82,6 +93,8 @@ const DOC_PACKAGES = [
 const VALID_PACKAGE_NAMES = new Set(DOC_PACKAGES);
 const SPOTLIGHT_SLUGS = CARDS.map((card) => card.slug);
 const VALID_SPOTLIGHT_SLUGS = new Set(SPOTLIGHT_SLUGS);
+// Intentionally staged/unpublished package cards excluded from published spotlight parity checks.
+const UNPUBLISHED_SPOTLIGHT_SLUGS = new Set(['ai']);
 
 const GENERIC_DOCS_TITLES = new Set([
   'Utility — Angular Helpers',
@@ -455,306 +468,516 @@ function verifyBlogMarkdownFrontmatter() {
       resolvedPkg,
       spotlightImage: resolvedSpotlightImage,
       tags: fm.tags,
+      lang: fm.lang ?? 'en',
     });
   }
 
   return metaBySlug;
 }
 
-const defaultKeywords = fs.existsSync(indexHtmlPath)
-  ? getMetaContent(fs.readFileSync(indexHtmlPath, 'utf8'), 'name', 'keywords')
-  : null;
-const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
-
-verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
-verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
-verifyOgCardAsset(publicOgCardEsPath, 'apps/web/public/og-card-es.png');
-verifyOgCardAsset(distOgCardEsPath, 'dist/angular-helpers/browser/og-card-es.png');
-for (const slug of SPOTLIGHT_SLUGS) {
-  verifyOgCardAsset(
-    path.join(publicSpotlightsDir, `${slug}.png`),
-    `apps/web/public/assets/social/spotlights/${slug}.png`,
-    SPOTLIGHT_WIDTH,
-    SPOTLIGHT_HEIGHT,
+function parseFeatureSpotlightSlugs(source) {
+  const match = source.match(
+    /const\s+FEATURE_SPOTLIGHT_SLUGS\s*=\s*new\s+Set\s*\(\s*\[([\s\S]*?)\]\s*\)/,
   );
-  verifyOgCardAsset(
-    path.join(distSpotlightsDir, `${slug}.png`),
-    `dist/angular-helpers/browser/assets/social/spotlights/${slug}.png`,
-    SPOTLIGHT_WIDTH,
-    SPOTLIGHT_HEIGHT,
-  );
+  if (!match) return null;
+  const cleaned = match[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const slugs = new Set();
+  for (const itemMatch of cleaned.matchAll(/['"]([^'"]+)['"]/g)) {
+    const slug = itemMatch[1].trim();
+    if (slug) slugs.add(slug);
+  }
+  return slugs;
 }
-verifyLegacyBrowserApisRedirect(
-  publicLegacyBrowserApisRedirectPath,
-  'apps/web/public/demo/browser-web-apis/index.html',
-);
 
-if (!fs.existsSync(browserDir)) {
-  fail(`Prerendered browser output directory not found: ${browserDir}`);
-} else {
+function verifySpotlightCardParity(blogMetaBySlug) {
+  if (!fs.existsSync(spotlightImageConfigPath)) {
+    fail(`Spotlight image config not found: ${spotlightImageConfigPath}`);
+    return;
+  }
+
+  const configSource = fs.readFileSync(spotlightImageConfigPath, 'utf8');
+  const featureSpotlightSlugs = parseFeatureSpotlightSlugs(configSource);
+  if (!featureSpotlightSlugs) {
+    fail(
+      'Could not parse FEATURE_SPOTLIGHT_SLUGS from apps/web/src/app/core/config/spotlight-image.config.ts',
+    );
+    return;
+  }
+
+  const referencedBlogSpotlights = new Set();
+  for (const meta of blogMetaBySlug.values()) {
+    if (meta.spotlightImage) {
+      referencedBlogSpotlights.add(meta.spotlightImage);
+    }
+  }
+
+  for (const slug of SPOTLIGHT_SLUGS) {
+    if (UNPUBLISHED_SPOTLIGHT_SLUGS.has(slug) || VALID_PACKAGE_NAMES.has(slug)) {
+      continue;
+    }
+    if (!featureSpotlightSlugs.has(slug)) {
+      fail(
+        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is missing from FEATURE_SPOTLIGHT_SLUGS in apps/web/src/app/core/config/spotlight-image.config.ts`,
+      );
+    }
+    if (!referencedBlogSpotlights.has(slug)) {
+      fail(
+        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is not referenced by any blog post frontmatter spotlightImage`,
+      );
+    }
+  }
+
+  for (const slug of featureSpotlightSlugs) {
+    if (!VALID_SPOTLIGHT_SLUGS.has(slug)) {
+      fail(
+        `FEATURE_SPOTLIGHT_SLUGS entry "${slug}" in apps/web/src/app/core/config/spotlight-image.config.ts has no matching card in scripts/generate-social-code-cards.mjs`,
+      );
+    }
+  }
+}
+
+export function extractSitemapRoutes(sitemapXml, baseUrl = BASE_URL) {
+  const routes = [];
+  const locPattern = /<loc>([^<]+)<\/loc>/gi;
+  for (const match of sitemapXml.matchAll(locPattern)) {
+    const loc = match[1].trim();
+    if (!loc.startsWith(baseUrl)) {
+      routes.push(loc);
+      continue;
+    }
+    const suffix = loc.slice(baseUrl.length);
+    const normalized = suffix === '' || suffix === '/' ? '/' : suffix.replace(/\/+$/, '');
+    routes.push(normalized);
+  }
+  return routes;
+}
+
+function routeToHtmlPath(distBrowserDir, routePath) {
+  if (routePath === '/') {
+    return path.join(distBrowserDir, 'index.html');
+  }
+  return path.join(distBrowserDir, ...routePath.replace(/^\//, '').split('/'), 'index.html');
+}
+
+export function verifySitemapParity({
+  sitemapXml,
+  expectedRoutes,
+  distBrowserDir,
+  label = 'sitemap.xml',
+  baseUrl = BASE_URL,
+}) {
+  const localErrors = [];
+  const actualRoutes = extractSitemapRoutes(sitemapXml, baseUrl);
+  const actualSet = new Set(actualRoutes);
+  const expectedSet = new Set(expectedRoutes);
+
+  for (const route of expectedRoutes) {
+    if (!actualSet.has(route)) {
+      localErrors.push(`[${label}] missing expected prerendered route "${route}"`);
+    }
+    if (distBrowserDir) {
+      const htmlPath = routeToHtmlPath(distBrowserDir, route);
+      if (!fs.existsSync(htmlPath)) {
+        localErrors.push(
+          `[${label}] expected route "${route}" has no prerendered HTML at ${htmlPath}`,
+        );
+      }
+    }
+  }
+
+  for (const route of actualRoutes) {
+    if (NON_INDEXABLE_ROUTES.has(route)) {
+      localErrors.push(`[${label}] contains non-indexable route "${route}"`);
+      continue;
+    }
+    if (!expectedSet.has(route)) {
+      localErrors.push(`[${label}] contains unexpected or stale route "${route}"`);
+    }
+  }
+
+  return localErrors;
+}
+
+export function extractLlmsDocsRoutes(llmsContent, baseUrl = BASE_URL) {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const prefix = `${normalizedBase}/docs`;
+  const lowerContent = llmsContent.toLowerCase();
+  const lowerPrefix = prefix.toLowerCase();
+  const routes = new Set();
+
+  let searchFrom = 0;
+  while (searchFrom < lowerContent.length) {
+    const idx = lowerContent.indexOf(lowerPrefix, searchFrom);
+    if (idx === -1) break;
+
+    const routeStart = idx + normalizedBase.length;
+    const remainder = llmsContent.slice(routeStart);
+    const routeMatch = /^\/docs(?:\/[a-z0-9-]+)*/i.exec(remainder);
+    if (routeMatch) {
+      routes.add(routeMatch[0].replace(/\/+$/, ''));
+      searchFrom = routeStart + routeMatch[0].length;
+    } else {
+      searchFrom = idx + prefix.length;
+    }
+  }
+
+  return [...routes].sort();
+}
+
+export function verifyLlmsLinks({
+  llmsContent,
+  distBrowserDir,
+  label = 'llms.txt',
+  baseUrl = BASE_URL,
+}) {
+  const localErrors = [];
+  const docsRoutes = extractLlmsDocsRoutes(llmsContent, baseUrl);
+  const allowedStaticDocsSegments = new Set(['getting-started', 'api']);
+
+  for (const route of docsRoutes) {
+    const htmlPath = routeToHtmlPath(distBrowserDir, route);
+    if (!fs.existsSync(htmlPath)) {
+      localErrors.push(
+        `[${label}] links to "${route}" which has no prerendered page at ${htmlPath}`,
+      );
+    }
+
+    const parts = route.split('/').filter(Boolean);
+    if (parts[0] === 'docs' && parts.length >= 2) {
+      const segment = parts[1];
+      if (!VALID_PACKAGE_NAMES.has(segment) && !allowedStaticDocsSegments.has(segment)) {
+        localErrors.push(
+          `[${label}] links to unpublished or unknown docs route "${route}" (not in PUBLISHED_PACKAGES)`,
+        );
+      }
+    }
+  }
+
+  return localErrors;
+}
+
+function runVerification() {
+  const defaultKeywords = fs.existsSync(indexHtmlPath)
+    ? getMetaContent(fs.readFileSync(indexHtmlPath, 'utf8'), 'name', 'keywords')
+    : null;
+  const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
+  verifySpotlightCardParity(blogFrontmatterBySlug);
+
+  verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
+  verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
+  verifyOgCardAsset(publicOgCardEsPath, 'apps/web/public/og-card-es.png');
+  verifyOgCardAsset(distOgCardEsPath, 'dist/angular-helpers/browser/og-card-es.png');
+  for (const slug of SPOTLIGHT_SLUGS) {
+    verifyOgCardAsset(
+      path.join(publicSpotlightsDir, `${slug}.png`),
+      `apps/web/public/assets/social/spotlights/${slug}.png`,
+      SPOTLIGHT_WIDTH,
+      SPOTLIGHT_HEIGHT,
+    );
+    verifyOgCardAsset(
+      path.join(distSpotlightsDir, `${slug}.png`),
+      `dist/angular-helpers/browser/assets/social/spotlights/${slug}.png`,
+      SPOTLIGHT_WIDTH,
+      SPOTLIGHT_HEIGHT,
+    );
+  }
   verifyLegacyBrowserApisRedirect(
-    distLegacyBrowserApisRedirectPath,
-    '/demo/browser-web-apis/index.html',
+    publicLegacyBrowserApisRedirectPath,
+    'apps/web/public/demo/browser-web-apis/index.html',
   );
 
-  const demoRoutes = parseDemoRoutes(fs.readFileSync(demoConfigPath, 'utf8'));
-  if (demoRoutes.length === 0) {
-    fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
-  }
-
-  const homeHreflangs = {
-    en: BASE_URL,
-    es: `${BASE_URL}/es`,
-    'x-default': BASE_URL,
-  };
-
-  const genericRoutes = [
-    [
-      '/',
-      path.join(browserDir, 'index.html'),
-      { expectedLang: 'en', expectedLocale: 'en_US', expectedHreflangs: homeHreflangs },
-    ],
-    [
-      '/es',
-      path.join(browserDir, 'es', 'index.html'),
-      {
-        expectedLang: 'es',
-        expectedLocale: 'es_ES',
-        expectedHreflangs: homeHreflangs,
-        expectedImage: ES_IMAGE_SPEC,
-      },
-    ],
-    ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
-    ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],
-    ['/demo', path.join(browserDir, 'demo', 'index.html'), { expectedLang: 'en' }],
-  ];
-
-  for (const [routePath, htmlPath, routeOptions] of genericRoutes) {
-    verifyRouteHtml(routePath, htmlPath, {
-      expectedImage: DEFAULT_IMAGE_SPEC,
-      ...routeOptions,
-    });
-  }
-
-  for (const pkg of DOC_PACKAGES) {
-    const routePath = `/docs/${pkg}`;
-    const htmlPath = path.join(browserDir, 'docs', pkg, 'index.html');
-    const html = verifyRouteHtml(routePath, htmlPath, {
-      expectedImage: getExpectedImageSpec(pkg),
-    });
-    if (!html) continue;
-
-    const rawTitle = getTitle(html);
-    const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
-    const rawOgTitle = getMetaContent(html, 'property', 'og:title');
-    const decodedOgTitle = rawOgTitle ? decodeHtmlEntities(rawOgTitle) : null;
-    const expectedTitle = `@angular-helpers/${pkg} — Angular Helpers`;
-
-    if (decodedTitle === `${pkg} — Angular Helpers` || decodedTitle !== expectedTitle) {
-      fail(`[${routePath}] <title> is "${decodedTitle}", expected "${expectedTitle}"`);
-    }
-    if (decodedOgTitle !== expectedTitle) {
-      fail(`[${routePath}] og:title is "${decodedOgTitle}", expected "${expectedTitle}"`);
-    }
-    if (!html.includes('data-testid="share-linkedin"')) {
-      fail(`[${routePath}] missing data-testid="share-linkedin" in prerendered HTML`);
-    }
-    if (!html.includes('utm_campaign%3Ddocs-share') && !html.includes('utm_campaign=docs-share')) {
-      fail(`[${routePath}] LinkedIn share link is missing utm_campaign=docs-share`);
-    }
-  }
-
-  for (const routePath of demoRoutes) {
-    const htmlPath = path.join(
-      browserDir,
-      ...routePath.replace(/^\//, '').split('/'),
-      'index.html',
+  if (!fs.existsSync(browserDir)) {
+    fail(`Prerendered browser output directory not found: ${browserDir}`);
+  } else {
+    verifyLegacyBrowserApisRedirect(
+      distLegacyBrowserApisRedirectPath,
+      '/demo/browser-web-apis/index.html',
     );
-    const demoPkg = resolveDemoPackageSlug(routePath);
-    if (!demoPkg) {
-      fail(`[${routePath}] could not map demo route to a package spotlight image`);
-      continue;
-    }
-    verifyRouteHtml(routePath, htmlPath, {
-      expectedImage: getExpectedImageSpec(demoPkg),
-    });
-  }
 
-  const checkedIndexCount = genericRoutes.length + DOC_PACKAGES.length + demoRoutes.length;
-
-  let docsDetailCount = 0;
-  for (const pkg of DOC_PACKAGES) {
-    const pkgDir = path.join(browserDir, 'docs', pkg);
-    const detailSlugs = fs.existsSync(pkgDir)
-      ? fs
-          .readdirSync(pkgDir, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory())
-          .map((entry) => entry.name)
-          .sort()
-      : [];
-
-    if (detailSlugs.length === 0) {
-      fail(`No prerendered docs detail pages found under dist/angular-helpers/browser/docs/${pkg}`);
-      continue;
+    const demoRoutes = parseDemoRoutes(fs.readFileSync(demoConfigPath, 'utf8'));
+    if (demoRoutes.length === 0) {
+      fail('No PUBLIC_DEMO_SECTIONS routes found in apps/web/src/app/demo/config/demo.config.ts');
     }
 
-    for (const slug of detailSlugs) {
-      const routePath = `/docs/${pkg}/${slug}`;
-      const htmlPath = path.join(pkgDir, slug, 'index.html');
-      if (fs.existsSync(htmlPath)) {
-        const previewHtml = fs.readFileSync(htmlPath, 'utf8');
-        if (/<meta\b[^>]*\bhttp-equiv=["']refresh["']/i.test(previewHtml)) {
-          continue;
-        }
-      }
+    const homeHreflangs = {
+      en: BASE_URL,
+      es: `${BASE_URL}/es`,
+      'x-default': BASE_URL,
+    };
 
+    const genericRoutes = [
+      [
+        '/',
+        path.join(browserDir, 'index.html'),
+        { expectedLang: 'en', expectedLocale: 'en_US', expectedHreflangs: homeHreflangs },
+      ],
+      [
+        '/es',
+        path.join(browserDir, 'es', 'index.html'),
+        {
+          expectedLang: 'es',
+          expectedLocale: 'es_ES',
+          expectedHreflangs: homeHreflangs,
+          expectedImage: ES_IMAGE_SPEC,
+        },
+      ],
+      ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
+      ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],
+      ['/demo', path.join(browserDir, 'demo', 'index.html'), { expectedLang: 'en' }],
+    ];
+
+    for (const [routePath, htmlPath, routeOptions] of genericRoutes) {
+      verifyRouteHtml(routePath, htmlPath, {
+        expectedImage: DEFAULT_IMAGE_SPEC,
+        ...routeOptions,
+      });
+    }
+
+    for (const pkg of DOC_PACKAGES) {
+      const routePath = `/docs/${pkg}`;
+      const htmlPath = path.join(browserDir, 'docs', pkg, 'index.html');
       const html = verifyRouteHtml(routePath, htmlPath, {
         expectedImage: getExpectedImageSpec(pkg),
       });
       if (!html) continue;
 
-      docsDetailCount++;
       const rawTitle = getTitle(html);
       const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
       const rawOgTitle = getMetaContent(html, 'property', 'og:title');
       const decodedOgTitle = rawOgTitle ? decodeHtmlEntities(rawOgTitle) : null;
+      const expectedTitle = `@angular-helpers/${pkg} — Angular Helpers`;
 
-      if (!decodedTitle || GENERIC_DOCS_TITLES.has(decodedTitle)) {
-        fail(`[${routePath}] <title> is "${decodedTitle}", expected a specific API title`);
+      if (decodedTitle === `${pkg} — Angular Helpers` || decodedTitle !== expectedTitle) {
+        fail(`[${routePath}] <title> is "${decodedTitle}", expected "${expectedTitle}"`);
       }
-      if (decodedTitle && decodedOgTitle && decodedTitle !== decodedOgTitle) {
-        fail(
-          `[${routePath}] <title> "${decodedTitle}" does not match og:title "${decodedOgTitle}"`,
-        );
+      if (decodedOgTitle !== expectedTitle) {
+        fail(`[${routePath}] og:title is "${decodedOgTitle}", expected "${expectedTitle}"`);
+      }
+      if (!html.includes('data-testid="share-linkedin"')) {
+        fail(`[${routePath}] missing data-testid="share-linkedin" in prerendered HTML`);
+      }
+      if (
+        !html.includes('utm_campaign%3Ddocs-share') &&
+        !html.includes('utm_campaign=docs-share')
+      ) {
+        fail(`[${routePath}] LinkedIn share link is missing utm_campaign=docs-share`);
       }
     }
-  }
 
-  const blogDir = path.join(browserDir, 'blog');
-  const blogSlugs = fs.existsSync(blogDir)
-    ? fs
-        .readdirSync(blogDir, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort()
-    : [];
-
-  if (blogSlugs.length === 0) {
-    fail('No prerendered blog post directories found under dist/angular-helpers/browser/blog');
-  }
-
-  for (const requiredSlug of REQUIRED_BLOG_TITLES.keys()) {
-    if (!blogSlugs.includes(requiredSlug)) {
-      fail(`Required blog post slug "${requiredSlug}" was not prerendered`);
-    }
-  }
-
-  for (const slug of blogSlugs) {
-    const routePath = `/blog/${slug}`;
-    const fmInfo = blogFrontmatterBySlug.get(slug);
-    const expectedSpotlightSlug =
-      fmInfo?.spotlightImage ?? (fmInfo && !fmInfo.optedOut ? fmInfo.resolvedPkg : null);
-    const expectedBlogImage = expectedSpotlightSlug
-      ? getExpectedImageSpec(expectedSpotlightSlug)
-      : DEFAULT_IMAGE_SPEC;
-    const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
-      expectedImage: expectedBlogImage,
-    });
-    if (!html) continue;
-
-    const rawTitle = getTitle(html);
-    const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
-    if (!decodedTitle || decodedTitle === 'Article — Angular Helpers') {
-      fail(`[${routePath}] <title> is "${decodedTitle}", expected the article title`);
-    }
-
-    const expectedPrefix = REQUIRED_BLOG_TITLES.get(slug);
-    if (expectedPrefix && (!decodedTitle || !decodedTitle.includes(expectedPrefix))) {
-      fail(`[${routePath}] <title> "${decodedTitle}" does not contain "${expectedPrefix}"`);
-    }
-
-    const keywords = getMetaContent(html, 'name', 'keywords');
-    if (!keywords || !keywords.trim()) {
-      fail(`[${routePath}] missing non-empty <meta name="keywords">`);
-    } else if (defaultKeywords && keywords.trim() === defaultKeywords.trim()) {
-      fail(`[${routePath}] <meta name="keywords"> still uses site-wide default keywords`);
-    }
-
-    const hasTagPill =
-      /data-purpose="article-tags"[\s\S]*?<a\b[^>]*>/.test(html) ||
-      /class="[^"]*\bbadge\b[^"]*\bbadge-primary\b[^"]*"/.test(html);
-    if (!hasTagPill) {
-      fail(
-        `[${routePath}] missing header tag pill (data-purpose="article-tags" link) in prerendered HTML`,
+    for (const routePath of demoRoutes) {
+      const htmlPath = path.join(
+        browserDir,
+        ...routePath.replace(/^\//, '').split('/'),
+        'index.html',
       );
+      const demoPkg = resolveDemoPackageSlug(routePath);
+      if (!demoPkg) {
+        fail(`[${routePath}] could not map demo route to a package spotlight image`);
+        continue;
+      }
+      verifyRouteHtml(routePath, htmlPath, {
+        expectedImage: getExpectedImageSpec(demoPkg),
+      });
     }
 
-    const hasPackageSwitcher = html.includes('<app-package-manager-switcher');
-    if (!fmInfo) {
-      fail(`[${routePath}] no source markdown found under apps/web/public/content/blog/${slug}.md`);
-    } else if (fmInfo.optedOut) {
-      if (hasPackageSwitcher) {
+    const checkedIndexCount = genericRoutes.length + DOC_PACKAGES.length + demoRoutes.length;
+
+    let docsDetailCount = 0;
+    for (const pkg of DOC_PACKAGES) {
+      const pkgDir = path.join(browserDir, 'docs', pkg);
+      const detailSlugs = fs.existsSync(pkgDir)
+        ? fs
+            .readdirSync(pkgDir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort()
+        : [];
+
+      if (detailSlugs.length === 0) {
         fail(
-          `[${routePath}] opted out with package: none but still rendered <app-package-manager-switcher>`,
+          `No prerendered docs detail pages found under dist/angular-helpers/browser/docs/${pkg}`,
         );
+        continue;
       }
-      if (!html.includes('Explore Angular Helpers')) {
-        fail(`[${routePath}] opted out with package: none but missing generic Explore CTA`);
+
+      for (const slug of detailSlugs) {
+        const routePath = `/docs/${pkg}/${slug}`;
+        const htmlPath = path.join(pkgDir, slug, 'index.html');
+        if (fs.existsSync(htmlPath)) {
+          const previewHtml = fs.readFileSync(htmlPath, 'utf8');
+          if (/<meta\b[^>]*\bhttp-equiv=["']refresh["']/i.test(previewHtml)) {
+            continue;
+          }
+        }
+
+        const html = verifyRouteHtml(routePath, htmlPath, {
+          expectedImage: getExpectedImageSpec(pkg),
+        });
+        if (!html) continue;
+
+        docsDetailCount++;
+        const rawTitle = getTitle(html);
+        const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
+        const rawOgTitle = getMetaContent(html, 'property', 'og:title');
+        const decodedOgTitle = rawOgTitle ? decodeHtmlEntities(rawOgTitle) : null;
+
+        if (!decodedTitle || GENERIC_DOCS_TITLES.has(decodedTitle)) {
+          fail(`[${routePath}] <title> is "${decodedTitle}", expected a specific API title`);
+        }
+        if (decodedTitle && decodedOgTitle && decodedTitle !== decodedOgTitle) {
+          fail(
+            `[${routePath}] <title> "${decodedTitle}" does not match og:title "${decodedOgTitle}"`,
+          );
+        }
       }
-    } else if (!hasPackageSwitcher) {
-      fail(
-        `[${routePath}] missing <app-package-manager-switcher> CTA for package "${fmInfo.resolvedPkg ?? 'unknown'}"`,
-      );
     }
 
-    const publishedTime = getMetaContent(html, 'property', 'article:published_time');
-    const author = getMetaContent(html, 'property', 'article:author');
-    const articleTags = getAllMetaContents(html, 'property', 'article:tag');
-    const jsonLd = getRouteJsonLd(html);
+    const blogDir = path.join(browserDir, 'blog');
+    const blogSlugs = fs.existsSync(blogDir)
+      ? fs
+          .readdirSync(blogDir, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name)
+          .sort()
+      : [];
 
-    if (!publishedTime || !publishedTime.trim()) {
-      fail(`[${routePath}] article:published_time is missing or empty`);
+    if (blogSlugs.length === 0) {
+      fail('No prerendered blog post directories found under dist/angular-helpers/browser/blog');
     }
-    if (!author || !author.trim()) {
-      fail(`[${routePath}] article:author is missing or empty`);
-    }
-    if (articleTags.length === 0) {
-      fail(`[${routePath}] expected at least one article:tag meta tag`);
-    }
-    if (!jsonLd || jsonLd.__parseError) {
-      fail(`[${routePath}] route-scoped BlogPosting JSON-LD script is missing or invalid JSON`);
-    } else {
-      if (jsonLd['@type'] !== 'BlogPosting') {
-        fail(`[${routePath}] route JSON-LD @type is "${jsonLd['@type']}", expected "BlogPosting"`);
+
+    for (const requiredSlug of REQUIRED_BLOG_TITLES.keys()) {
+      if (!blogSlugs.includes(requiredSlug)) {
+        fail(`Required blog post slug "${requiredSlug}" was not prerendered`);
       }
-      if (!jsonLd.headline) {
-        fail(`[${routePath}] BlogPosting JSON-LD is missing headline`);
+    }
+
+    for (const slug of blogSlugs) {
+      const routePath = `/blog/${slug}`;
+      const fmInfo = blogFrontmatterBySlug.get(slug);
+      const expectedSpotlightSlug =
+        fmInfo?.spotlightImage ?? (fmInfo && !fmInfo.optedOut ? fmInfo.resolvedPkg : null);
+      const expectedBlogImage = expectedSpotlightSlug
+        ? getExpectedImageSpec(expectedSpotlightSlug)
+        : DEFAULT_IMAGE_SPEC;
+      const expectedBlogLang = fmInfo?.lang === 'es' ? 'es' : 'en';
+      const expectedBlogLocale = expectedBlogLang === 'es' ? 'es_ES' : 'en_US';
+      const html = verifyRouteHtml(routePath, path.join(blogDir, slug, 'index.html'), {
+        expectedImage: expectedBlogImage,
+        expectedLang: expectedBlogLang,
+        expectedLocale: expectedBlogLocale,
+      });
+      if (!html) continue;
+
+      const rawTitle = getTitle(html);
+      const decodedTitle = rawTitle ? decodeHtmlEntities(rawTitle) : null;
+      if (!decodedTitle || decodedTitle === 'Article — Angular Helpers') {
+        fail(`[${routePath}] <title> is "${decodedTitle}", expected the article title`);
       }
-      const expectedUrl = `${BASE_URL}${routePath}`;
-      if (jsonLd.url !== expectedUrl) {
+
+      const expectedPrefix = REQUIRED_BLOG_TITLES.get(slug);
+      if (expectedPrefix && (!decodedTitle || !decodedTitle.includes(expectedPrefix))) {
+        fail(`[${routePath}] <title> "${decodedTitle}" does not contain "${expectedPrefix}"`);
+      }
+
+      const keywords = getMetaContent(html, 'name', 'keywords');
+      if (!keywords || !keywords.trim()) {
+        fail(`[${routePath}] missing non-empty <meta name="keywords">`);
+      } else if (defaultKeywords && keywords.trim() === defaultKeywords.trim()) {
+        fail(`[${routePath}] <meta name="keywords"> still uses site-wide default keywords`);
+      }
+
+      const hasTagPill =
+        /data-purpose="article-tags"[\s\S]*?<a\b[^>]*>/.test(html) ||
+        /class="[^"]*\bbadge\b[^"]*\bbadge-primary\b[^"]*"/.test(html);
+      if (!hasTagPill) {
         fail(
-          `[${routePath}] BlogPosting JSON-LD url is "${jsonLd.url}", expected "${expectedUrl}"`,
+          `[${routePath}] missing header tag pill (data-purpose="article-tags" link) in prerendered HTML`,
         );
       }
-      if (jsonLd.image !== expectedBlogImage.url) {
+
+      const hasPackageSwitcher = html.includes('<app-package-manager-switcher');
+      if (!fmInfo) {
         fail(
-          `[${routePath}] BlogPosting JSON-LD image is "${jsonLd.image}", expected "${expectedBlogImage.url}"`,
+          `[${routePath}] no source markdown found under apps/web/public/content/blog/${slug}.md`,
+        );
+      } else if (fmInfo.optedOut) {
+        if (hasPackageSwitcher) {
+          fail(
+            `[${routePath}] opted out with package: none but still rendered <app-package-manager-switcher>`,
+          );
+        }
+        if (!html.includes('Explore Angular Helpers')) {
+          fail(`[${routePath}] opted out with package: none but missing generic Explore CTA`);
+        }
+      } else if (!hasPackageSwitcher) {
+        fail(
+          `[${routePath}] missing <app-package-manager-switcher> CTA for package "${fmInfo.resolvedPkg ?? 'unknown'}"`,
         );
       }
+
+      const publishedTime = getMetaContent(html, 'property', 'article:published_time');
+      const author = getMetaContent(html, 'property', 'article:author');
+      const articleTags = getAllMetaContents(html, 'property', 'article:tag');
+      const jsonLd = getRouteJsonLd(html);
+
+      if (!publishedTime || !publishedTime.trim()) {
+        fail(`[${routePath}] article:published_time is missing or empty`);
+      }
+      if (!author || !author.trim()) {
+        fail(`[${routePath}] article:author is missing or empty`);
+      }
+      if (articleTags.length === 0) {
+        fail(`[${routePath}] expected at least one article:tag meta tag`);
+      }
+      if (!jsonLd || jsonLd.__parseError) {
+        fail(`[${routePath}] route-scoped BlogPosting JSON-LD script is missing or invalid JSON`);
+      } else {
+        if (jsonLd['@type'] !== 'BlogPosting') {
+          fail(
+            `[${routePath}] route JSON-LD @type is "${jsonLd['@type']}", expected "BlogPosting"`,
+          );
+        }
+        if (!jsonLd.headline) {
+          fail(`[${routePath}] BlogPosting JSON-LD is missing headline`);
+        }
+        const expectedUrl = `${BASE_URL}${routePath}`;
+        if (jsonLd.url !== expectedUrl) {
+          fail(
+            `[${routePath}] BlogPosting JSON-LD url is "${jsonLd.url}", expected "${expectedUrl}"`,
+          );
+        }
+        if (jsonLd.image !== expectedBlogImage.url) {
+          fail(
+            `[${routePath}] BlogPosting JSON-LD image is "${jsonLd.image}", expected "${expectedBlogImage.url}"`,
+          );
+        }
+        if (jsonLd.inLanguage !== expectedBlogLang) {
+          fail(
+            `[${routePath}] BlogPosting JSON-LD inLanguage is "${jsonLd.inLanguage}", expected "${expectedBlogLang}"`,
+          );
+        }
+      }
     }
+
+    console.log(
+      `Checked ${checkedIndexCount} core/docs/blog/demo index routes, ${docsDetailCount} docs detail routes, and ${blogSlugs.length} blog post routes.`,
+    );
   }
 
-  console.log(
-    `Checked ${checkedIndexCount} core/docs/blog/demo index routes, ${docsDetailCount} docs detail routes, and ${blogSlugs.length} blog post routes.`,
-  );
+  if (errors.length > 0) {
+    console.error(`\nPrerender SEO verification failed with ${errors.length} error(s):`);
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+
+  console.log('Prerender SEO metadata verification passed.');
 }
 
-if (errors.length > 0) {
-  console.error(`\nPrerender SEO verification failed with ${errors.length} error(s):`);
-  for (const err of errors) {
-    console.error(`  - ${err}`);
-  }
-  process.exit(1);
-}
+const isDirectRun =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
-console.log('Prerender SEO metadata verification passed.');
+if (isDirectRun) {
+  runVerification();
+}

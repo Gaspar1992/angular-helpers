@@ -161,6 +161,12 @@
     &:active {
       transform: scale(0.95);
     }
+
+    &.copy-failed {
+      color: var(--color-error);
+      border-color: color-mix(in oklab, var(--color-error) 40%, transparent);
+      background-color: color-mix(in oklab, var(--color-error) 12%, transparent);
+    }
   }
 
   & pre {

@@ -36,9 +36,13 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
         returns: 'Promise<RegexSecurityResult>',
       },
     ],
-    example: `import { RegexSecurityService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RegexSecurityService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-regex-security-demo',
+  template: \`<section><h2>RegexSecurityService</h2></section>\`,
+})
 export class ValidationComponent {
   private regexSecurity = inject(RegexSecurityService);
 
@@ -298,9 +302,13 @@ export class SecureValidatorComponent {
         returns: 'Promise<RegexTestResult>',
       },
     ],
-    example: `import { RegexSecurityService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RegexSecurityService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-regex-security-builder-demo',
+  template: \`<section><h2>RegexSecurityBuilder</h2></section>\`,
+})
 export class PatternComponent {
   private regexSecurity = inject(RegexSecurityService);
 
@@ -426,9 +434,14 @@ export class PatternComponent {
         returns: 'Promise<CryptoKey>',
       },
     ],
-    example: `import { WebCryptoService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { WebCryptoService } from '@angular-helpers/security';
 
-@Component({ providers: [WebCryptoService] })
+@Component({
+  selector: 'app-web-crypto-demo',
+  providers: [WebCryptoService],
+  template: \`<section><h2>WebCryptoService</h2></section>\`,
+})
 export class CryptoComponent {
   private crypto = inject(WebCryptoService);
 
@@ -515,9 +528,13 @@ When called without arguments, clears the entire storage target.`,
         returns: 'void',
       },
     ],
-    example: `import { SecureStorageService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { SecureStorageService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-secure-storage-demo',
+  template: \`<section><h2>SecureStorageService</h2></section>\`,
+})
 export class UserSettingsComponent {
   private storage = inject(SecureStorageService);
 
@@ -598,9 +615,13 @@ Does NOT use \`eval\` or \`Function\` — uses JSON.parse only.`,
         returns: 'unknown | null',
       },
     ],
-    example: `import { InputSanitizerService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { InputSanitizerService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-input-sanitizer-demo',
+  template: \`<section><h2>InputSanitizerService</h2></section>\`,
+})
 export class CommentComponent {
   private sanitizer = inject(InputSanitizerService);
 
@@ -652,9 +673,13 @@ Never throws — returns score 0 for empty or null-like input.`,
         returns: 'PasswordStrengthResult',
       },
     ],
-    example: `import { PasswordStrengthService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { PasswordStrengthService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-password-strength-demo',
+  template: \`<section><h2>PasswordStrengthService</h2></section>\`,
+})
 export class RegistrationComponent {
   private passwordStrength = inject(PasswordStrengthService);
 
@@ -716,9 +741,13 @@ or the token is malformed.`,
         returns: 'T | null',
       },
     ],
-    example: `import { JwtService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { JwtService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-jwt-demo',
+  template: \`<section><h2>JwtService</h2></section>\`,
+})
 export class SessionGuard {
   private jwt = inject(JwtService);
 
@@ -765,9 +794,13 @@ unsupported environments return \`{ leaked: false, error: 'unsupported' }\`.`,
         returns: 'Promise<HibpResult>',
       },
     ],
-    example: `import { HibpService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { HibpService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-hibp-demo',
+  template: \`<section><h2>HibpService</h2></section>\`,
+})
 export class RegistrationComponent {
   private hibp = inject(HibpService);
 
@@ -893,9 +926,13 @@ For undeclared keys, returns \`signal(Infinity)\`.`,
         returns: 'void',
       },
     ],
-    example: `import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { RateLimiterService, RateLimitExceededError } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-rate-limiter-demo',
+  template: \`<section><h2>RateLimiterService</h2></section>\`,
+})
 export class SearchComponent {
   private rateLimiter = inject(RateLimiterService);
 
@@ -970,9 +1007,13 @@ export class SearchComponent {
         returns: 'Promise<void>',
       },
     ],
-    example: `import { SensitiveClipboardService } from '@angular-helpers/security';
+    example: `import { Component, inject } from '@angular/core';
+import { SensitiveClipboardService } from '@angular-helpers/security';
 
-@Component({...})
+@Component({
+  selector: 'app-sensitive-clipboard-demo',
+  template: \`<section><h2>SensitiveClipboardService</h2></section>\`,
+})
 export class ApiKeyPanel {
   private sensitiveClipboard = inject(SensitiveClipboardService);
 
@@ -1032,10 +1073,14 @@ export class ApiKeyPanel {
         returns: 'ValidatorFn',
       },
     ],
-    example: `import { FormControl, FormGroup, Validators } from '@angular/forms';
+    example: `import { Component } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { SecurityValidators } from '@angular-helpers/security/forms';
 
-@Component({...})
+@Component({
+  selector: 'app-security-validators-demo',
+  template: \`<section><h2>SecurityValidators (Reactive Forms)</h2></section>\`,
+})
 export class SignupFormComponent {
   form = new FormGroup({
     password: new FormControl('', [
@@ -1103,7 +1148,7 @@ export class SignupFormComponent {
         returns: 'void',
       },
     ],
-    example: `import { signal } from '@angular/core';
+    example: `import { Component, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import {
   strongPassword,
@@ -1112,7 +1157,10 @@ import {
   safeUrl,
 } from '@angular-helpers/security/signal-forms';
 
-@Component({...})
+@Component({
+  selector: 'app-signal-forms-validators-demo',
+  template: \`<section><h2>Signal Forms validators</h2></section>\`,
+})
 export class SignupSignalFormsComponent {
   model = signal({ email: '', password: '', bio: '', homepage: '' });
 

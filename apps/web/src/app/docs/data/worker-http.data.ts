@@ -10,6 +10,8 @@ export const WORKER_HTTP_ENTRIES: ServiceDoc[] = [
     importPath: '@angular-helpers/worker-http/transport',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'browser-only',
+    related: ['backend', 'serializer', 'interceptors'],
     notes: [
       'Round-robin pool for parallel request handling',
       'Request cancellation via AbortController in the worker',
@@ -65,6 +67,8 @@ transport.terminate();`,
     importPath: '@angular-helpers/worker-http/interceptors',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'browser-only',
+    related: ['backend', 'transport', 'crypto'],
     notes: [
       'Interceptors run left-to-right in the order provided',
       'Each interceptor can modify the request before passing to next()',
@@ -171,6 +175,8 @@ createWorkerPipeline([
     importPath: '@angular-helpers/worker-http/serializer',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'browser-only',
+    related: ['transport', 'core/is-transferable'],
     notes: [
       'structuredCloneSerializer is the default — zero overhead',
       'createSerovalSerializer supports Date, Map, Set, BigInt, circular refs',
@@ -212,26 +218,32 @@ createWorkerPipeline([
         returns: 'T',
       },
     ],
-    example: `import {
-  structuredCloneSerializer,
-  createSerovalSerializer,
+    example: `import { Component, signal } from '@angular/core';
+import {
   createAutoSerializer,
+  createSerovalSerializer,
 } from '@angular-helpers/worker-http/serializer';
 
-// Option 1: Structured clone (default, zero overhead)
-const simple = structuredCloneSerializer;
+@Component({
+  selector: 'app-worker-serializer-demo',
+  template: \`
+    <button (click)="roundTrip()">Run Serialization Demo</button>
+    <p>{{ summary() }}</p>
+  \`,
+})
+export class WorkerSerializerDemoComponent {
+  protected readonly summary = signal('Click to test Seroval & Auto serializers');
 
-// Option 2: Seroval for full type fidelity
-const seroval = await createSerovalSerializer();
-const payload = seroval.serialize({ date: new Date(), tags: new Set(['a']) });
-const original = seroval.deserialize(payload);
-// original.date instanceof Date → true
-
-// Option 3: Auto-detect (recommended for mixed payloads)
-const auto = await createAutoSerializer({ transferThreshold: 102400 });
-// Simple objects → structured clone
-// Objects with Date/Map/Set → seroval
-// Large payloads → ArrayBuffer transfer`,
+  async roundTrip(): Promise<void> {
+    const seroval = await createSerovalSerializer();
+    const payload = seroval.serialize({ createdAt: new Date(), tags: new Set(['a', 'b']) });
+    const restored = seroval.deserialize(payload) as { createdAt: Date; tags: Set<string> };
+    const auto = await createAutoSerializer({ transferThreshold: 102400 });
+    this.summary.set(
+      \`Date preserved: \${restored.createdAt instanceof Date}, tags: \${restored.tags.size}, auto ready: \${Boolean(auto)}\`,
+    );
+  }
+}`,
   },
   {
     id: 'backend',
@@ -242,6 +254,8 @@ const auto = await createAutoSerializer({ transferThreshold: 102400 });
     importPath: '@angular-helpers/worker-http/backend',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support. Falls back to FetchBackend in SSR.',
+    ssrSupport: 'ssr-safe',
+    related: ['worker-http-resource', 'transport', 'interceptors'],
     notes: [
       'provideWorkerHttpClient() replaces provideHttpClient() — do not use both',
       'WorkerHttpClient wraps HttpClient with an optional { worker } routing field',
@@ -417,6 +431,8 @@ export const appConfig: ApplicationConfig = {
     importPath: '@angular-helpers/worker-http/crypto',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API',
+    ssrSupport: 'browser-only',
+    related: ['interceptors', 'security/web-crypto'],
     notes: [
       'Requires secure context (HTTPS or localhost)',
       'HMAC keys are imported once and reused for performance',
@@ -473,31 +489,45 @@ export const appConfig: ApplicationConfig = {
         returns: 'Promise<ArrayBuffer>',
       },
     ],
-    example: `import {
-  createHmacSigner,
+    example: `import { Component, signal } from '@angular/core';
+import {
   createAesEncryptor,
   createContentHasher,
+  createHmacSigner,
 } from '@angular-helpers/worker-http/crypto';
 
-// HMAC Signing
-const signer = await createHmacSigner({
-  keyMaterial: new TextEncoder().encode('my-secret-key'),
-  algorithm: 'SHA-256',
-});
-const signature = await signer.sign('GET:/api/users:');
-const valid = await signer.verify('GET:/api/users:', signature);
+@Component({
+  selector: 'app-worker-crypto-demo',
+  template: \`
+    <button (click)="runCrypto()">Sign, Encrypt & Hash</button>
+    <p>{{ status() }}</p>
+  \`,
+})
+export class WorkerCryptoDemoComponent {
+  protected readonly status = signal('Ready');
 
-// AES Encryption
-const encryptor = await createAesEncryptor({
-  keyMaterial: new TextEncoder().encode('32-byte-secret-key-for-aes-256!!'),
-  algorithm: 'AES-GCM',
-});
-const { ciphertext, iv } = await encryptor.encrypt('sensitive data');
-const decrypted = await encryptor.decrypt({ ciphertext, iv });
+  async runCrypto(): Promise<void> {
+    const signer = await createHmacSigner({
+      keyMaterial: new TextEncoder().encode('my-secret-key'),
+      algorithm: 'SHA-256',
+    });
+    const signature = await signer.sign('GET:/api/users:');
+    const valid = await signer.verify('GET:/api/users:', signature);
 
-// Content Hashing
-const hasher = createContentHasher('SHA-256');
-const hash = await hasher.hash('data to hash');`,
+    const encryptor = await createAesEncryptor({
+      keyMaterial: new TextEncoder().encode('32-byte-secret-key-for-aes-256!!'),
+      algorithm: 'AES-GCM',
+    });
+    const encrypted = await encryptor.encrypt('sensitive data');
+    const decrypted = await encryptor.decrypt(encrypted);
+
+    const hasher = createContentHasher('SHA-256');
+    const hash = await hasher.hash('data to hash');
+    this.status.set(
+      \`HMAC valid: \${valid}, decrypted bytes: \${decrypted.byteLength}, hash bytes: \${hash.byteLength}\`,
+    );
+  }
+}`,
   },
   {
     id: 'streams-polyfill',
@@ -508,6 +538,8 @@ const hash = await hasher.hash('data to hash');`,
     importPath: '@angular-helpers/worker-http/streams-polyfill',
     requiresSecureContext: false,
     browserSupport: 'Safari 16-17 (other browsers use native streams)',
+    ssrSupport: 'browser-only',
+    related: ['transport', 'realtime'],
     notes: [
       'Ponyfill (not polyfill) — does not modify global scope',
       'Lazy-loaded — only downloads when Safari 16-17 is detected',
@@ -530,25 +562,35 @@ const hash = await hasher.hash('data to hash');`,
         returns: 'Promise<{ ReadableStream, TransformStream, WritableStream }>',
       },
     ],
-    example: `import { needsPolyfill, ponyfillStreams } from '@angular-helpers/worker-http/streams-polyfill';
+    example: `import { Component, signal } from '@angular/core';
+import { needsPolyfill, ponyfillStreams } from '@angular-helpers/worker-http/streams-polyfill';
 
-// Check if ponyfill is needed
-if (needsPolyfill()) {
-  console.log('Safari 16-17 detected — loading ponyfill');
-  const streams = await ponyfillStreams();
-  // Use ponyfilled streams
-  const rs = new streams.ReadableStream({
-    start(controller) { controller.close(); }
-  });
-} else {
-  console.log('Native transferable streams supported');
-}
+@Component({
+  selector: 'app-streams-polyfill-demo',
+  template: \`
+    <p>Polyfill needed: {{ polyfillRequired }}</p>
+    <button (click)="checkStreams()">Test Streams</button>
+    <p>{{ result() }}</p>
+  \`,
+})
+export class StreamsPolyfillDemoComponent {
+  protected readonly polyfillRequired = needsPolyfill();
+  protected readonly result = signal('Idle');
 
-// Or let the transport auto-detect
-const transport = createWorkerTransport({
-  workerUrl: new URL('./worker.ts', import.meta.url),
-  safariPolyfill: true, // Auto-injects when needed
-});`,
+  async checkStreams(): Promise<void> {
+    if (this.polyfillRequired) {
+      const streams = await ponyfillStreams();
+      const rs = new streams.ReadableStream({
+        start(controller) {
+          controller.close();
+        },
+      });
+      this.result.set(\`Loaded ponyfill ReadableStream (\${Boolean(rs)})\`);
+    } else {
+      this.result.set('Native transferable streams supported');
+    }
+  }
+}`,
   },
   {
     id: 'esbuild-plugin',
@@ -602,6 +644,8 @@ export default {
     importPath: '@angular-helpers/worker-http/realtime',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'browser-only',
+    related: ['backend', 'browser-web-apis/web-socket', 'browser-web-apis/server-sent-events'],
     notes: [
       'WorkerWebSocketClient and WorkerSseClient run off-main-thread',
       'Supports automated heartbeats and exponential backoff reconnection with jitter',
@@ -710,6 +754,8 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
     importPath: '@angular-helpers/worker-http/backend',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with Web Workers support + SSR fallback',
+    ssrSupport: 'ssr-safe',
+    related: ['backend', 'storage/storage-resource'],
     notes: [
       'Imported from @angular-helpers/worker-http/backend and requires provideWorkerHttpClient() in application providers.',
       'Accepts either a static URL string or a reactive factory returning a URL string, WorkerHttpResourceRequest, or undefined (keeping the resource idle).',

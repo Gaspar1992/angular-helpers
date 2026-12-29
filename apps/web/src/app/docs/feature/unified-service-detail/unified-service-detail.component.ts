@@ -39,8 +39,10 @@ import { NotFoundComponent } from '../../../shared/components/not-found/not-foun
 import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
 import {
   StackBlitzService,
+  isRunnableComponentSnippet,
   type StackBlitzDemoOptions,
 } from '../../../demo/shared/stackblitz.service';
+import { resolveDocStackBlitzProviders } from '../../utils/stackblitz-providers';
 import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../services/docs-demo-registry';
 import {
   DocsMarkdownService,
@@ -57,6 +59,7 @@ import {
   OUTPUTS_COLUMNS,
   type GuideDoc,
   type GuideFile,
+  type RelatedApiLink,
 } from '../../../docs/models/doc-meta.model';
 
 export interface InterfaceDoc {
@@ -80,6 +83,9 @@ export interface ServiceDetailConfig {
   backRoute: string;
   backLabel: string;
   interfaces?: InterfaceDoc[];
+  since?: AngularVersion;
+  experimental?: boolean;
+  relatedLinks?: readonly RelatedApiLink[];
 }
 
 const INTERFACE_COLUMNS = [
@@ -177,6 +183,11 @@ const INTERFACE_COLUMNS = [
                 [lead]="s.description"
                 [scope]="s.scope"
                 [requiresSecureContext]="s.requiresSecureContext ?? false"
+                [since]="resolvedConfig()?.since"
+                [experimental]="resolvedConfig()?.experimental ?? false"
+                [ssrSupport]="s.ssrSupport"
+                [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
+                [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [shareUrl]="shareUrl()"
               />
@@ -317,8 +328,8 @@ const INTERFACE_COLUMNS = [
                         id="inputs"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
-                        <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                         <span>Inputs</span>
+                        <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                       </h2>
                       <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
                     }
@@ -328,8 +339,8 @@ const INTERFACE_COLUMNS = [
                         id="outputs"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
-                        <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                         <span>Outputs</span>
+                        <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                       </h2>
                       <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
                     }
@@ -339,11 +350,11 @@ const INTERFACE_COLUMNS = [
                         [id]="methodsHeadingId()"
                         class="scroll-mt-20 lg:scroll-mt-4 text-xl font-black text-base-content mt-16 mb-6 tracking-tight flex items-center gap-2 group"
                       >
+                        <span>{{ methodsHeadingLabel() }}</span>
                         <app-docs-heading-anchor
                           [fragment]="methodsHeadingId()"
                           [label]="methodsHeadingLabel()"
                         />
-                        <span>{{ methodsHeadingLabel() }}</span>
                       </h2>
                       <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
                     }
@@ -355,8 +366,8 @@ const INTERFACE_COLUMNS = [
                             [id]="iface.id"
                             class="scroll-mt-20 lg:scroll-mt-4 text-lg font-black text-base-content mb-3 tracking-tight flex items-center gap-2 group"
                           >
-                            <app-docs-heading-anchor [fragment]="iface.id" [label]="iface.name" />
                             <span>{{ iface.name }}</span>
+                            <app-docs-heading-anchor [fragment]="iface.id" [label]="iface.name" />
                           </h3>
                           <p
                             class="text-base text-base-content/70 mb-6 font-medium leading-relaxed"
@@ -978,12 +989,14 @@ export class UnifiedServiceDetailComponent {
     if (!s || !packageName || !this.isRunnableComponentSnippet(tsCode)) {
       return null;
     }
+    const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
     return {
       title: s.name,
       description: s.description,
       packageName,
       tsCode,
       htmlCode: '',
+      ...(providers.length > 0 ? { providers } : {}),
     };
   }
 
@@ -1014,12 +1027,14 @@ export class UnifiedServiceDetailComponent {
         }
       }
 
+      const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), primaryTsFile.content);
       return {
         title: `${s.name} — ${guide.title}`,
         description: guide.description,
         packageName,
         tsCode: primaryTsFile.content,
         htmlCode: primaryHtmlFile?.content ?? '',
+        ...(providers.length > 0 ? { providers } : {}),
         ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
       };
     }
@@ -1029,17 +1044,19 @@ export class UnifiedServiceDetailComponent {
       return null;
     }
 
+    const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
     return {
       title: `${s.name} — ${guide.title}`,
       description: guide.description,
       packageName,
       tsCode,
       htmlCode: '',
+      ...(providers.length > 0 ? { providers } : {}),
     };
   }
 
   private isRunnableComponentSnippet(code: string): boolean {
-    return /@Component\s*\(/.test(code);
+    return isRunnableComponentSnippet(code);
   }
 
   private isTypeScriptFile(file: GuideFile): boolean {
