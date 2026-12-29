@@ -754,6 +754,7 @@ export class UserSummaryComponent {
       'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
       'Every nested plain-object property is lazily exposed as a fine-grained readonly Signal (e.g. state.pagination.page()).',
       'Keeps state readonly to direct callers; mutate only through patchState(state, ...) or synchronize with withStorageSync(state, ...).',
+      'Pairs with getState(state) for untracked snapshots, watchState(state, listener, options?) for reactive effect-based watching, and withDevtools(state, options) for Redux DevTools inspection.',
       'Requires no injection context and is fully zoneless and SSR safe.',
     ],
     methods: [
@@ -763,6 +764,29 @@ export class UserSummaryComponent {
         description:
           'Creates a deeply reactive readonly SignalState container from an initial plain state object.',
         returns: 'SignalState<T>',
+      },
+      {
+        name: 'getState',
+        signature: 'getState<T extends object>(state: WritableStateSource<T>): T',
+        description:
+          'Returns an untracked snapshot of the current state without registering a reactive dependency.',
+        returns: 'T',
+      },
+      {
+        name: 'watchState',
+        signature:
+          'watchState<T extends object>(state: WritableStateSource<T>, callback: (state: T) => void, options?: WatchStateOptions): WatchStateRef',
+        description:
+          'Observes state updates via an Angular effect() with automatic DestroyRef cleanup and a manual destroy() handle.',
+        returns: 'WatchStateRef',
+      },
+      {
+        name: 'withDevtools',
+        signature:
+          'withDevtools<T extends object>(state: WritableStateSource<T>, options: DevtoolsOptions<T>): DevtoolsRef',
+        description:
+          'Connects a WritableStateSource to the browser Redux DevTools extension with time-travel support and SSR no-op safety.',
+        returns: 'DevtoolsRef',
       },
     ],
     example: `import { Component } from '@angular/core';
@@ -811,6 +835,7 @@ export class SignalStateDemoComponent {
       'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
       'Multiple updaters are folded sequentially within a single atomic signal update.',
       'Pairs with normalized entity helpers (initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
+      'Pairs with async call-state helpers (initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
     ],
     methods: [
       {
@@ -883,6 +908,29 @@ export class SignalStateDemoComponent {
         description:
           'Derived computed() signal helpers reading the ordered entity array, total count, and single-item lookup.',
         returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
+      },
+      {
+        name: 'initialCallState',
+        signature: 'initialCallState<E = string>(): CallStateSlice<E>',
+        description:
+          "Creates an initial call-state slice ({ callState: 'idle' }) for tracking async operation status.",
+        returns: 'CallStateSlice<E>',
+      },
+      {
+        name: 'setPending / setFulfilled / setError / resetCallState',
+        signature:
+          'setPending() | setFulfilled() | setError<E>(error: E) | resetCallState(): PartialStateUpdater<CallStateSlice<E>>',
+        description:
+          'Pure PartialStateUpdater helpers transitioning callState between idle, pending, fulfilled, and error.',
+        returns: 'PartialStateUpdater<CallStateSlice<E>>',
+      },
+      {
+        name: 'selectIsPending / selectIsFulfilled / selectCallStateError / selectHasError',
+        signature:
+          'selectIsPending(state) | selectIsFulfilled(state) | selectCallStateError(state) | selectHasError(state)',
+        description:
+          'Fine-grained computed() selectors reading pending, fulfilled, error payload, and error presence from callState.',
+        returns: 'Signal<boolean> | Signal<E | null>',
       },
     ],
     example: `import { Component } from '@angular/core';

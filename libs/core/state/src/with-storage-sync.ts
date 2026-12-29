@@ -8,9 +8,9 @@ import {
   runInInjectionContext,
   signal,
   type Signal,
-  untracked,
 } from '@angular/core';
 import { isPlainRecord } from './deep-signal';
+import { getState } from './get-state';
 import { patchState } from './patch-state';
 import { STATE_SOURCE, type WritableStateSource } from './signal-state';
 
@@ -495,7 +495,7 @@ function createStorageSync<T extends object>(
   let lastSerialized: string | null = null;
   let lastPersistedPayload: Partial<T> | null = null;
   let hydrationToken = 0;
-  let lastSeenState = untracked(state[STATE_SOURCE]);
+  let lastSeenState = getState(state);
   const hydratedSignal = signal(false);
 
   const destroyRef = executeInContext(() => inject(DestroyRef, { optional: true }));
@@ -546,7 +546,7 @@ function createStorageSync<T extends object>(
     if (destroyed || token !== hydrationToken) {
       return { applied: false, stale: true };
     }
-    if (!Object.is(untracked(state[STATE_SOURCE]), stateBeforeHydrate)) {
+    if (!Object.is(getState(state), stateBeforeHydrate)) {
       return { applied: false, stale: false };
     }
 
@@ -570,7 +570,7 @@ function createStorageSync<T extends object>(
       patchState(state, hydratedPayload as Partial<T>);
     }
 
-    lastSeenState = untracked(state[STATE_SOURCE]);
+    lastSeenState = getState(state);
     lastSerialized = null;
     try {
       lastPersistedPayload = select ? select(lastSeenState) : lastSeenState;
@@ -695,7 +695,7 @@ function createStorageSync<T extends object>(
       if (error !== undefined) {
         postRehydrationCallback?.(undefined, error);
       } else {
-        postRehydrationCallback?.(untracked(state[STATE_SOURCE]), undefined);
+        postRehydrationCallback?.(getState(state), undefined);
       }
       return applied;
     };
@@ -703,7 +703,7 @@ function createStorageSync<T extends object>(
     if (destroyed || token !== hydrationToken) {
       return false;
     }
-    if (!Object.is(untracked(state[STATE_SOURCE]), stateBeforeHydrate)) {
+    if (!Object.is(getState(state), stateBeforeHydrate)) {
       return finishHydration(false);
     }
 
@@ -756,7 +756,7 @@ function createStorageSync<T extends object>(
       if (destroyed || token !== hydrationToken) {
         return false;
       }
-      if (!Object.is(untracked(state[STATE_SOURCE]), stateBeforeHydrate)) {
+      if (!Object.is(getState(state), stateBeforeHydrate)) {
         return finishHydration(false);
       }
       if (!isPlainRecord(migratedValue)) {
@@ -773,7 +773,7 @@ function createStorageSync<T extends object>(
         return finishHydration(false, committed.error);
       }
 
-      const writeResult = writeState(untracked(state[STATE_SOURCE]), true);
+      const writeResult = writeState(getState(state), true);
       if (isPromiseLike<boolean>(writeResult)) {
         return Promise.resolve(writeResult).then(() => finishHydration(true));
       }
@@ -817,7 +817,7 @@ function createStorageSync<T extends object>(
     }
 
     const token = ++hydrationToken;
-    const stateBeforeHydrate = untracked(state[STATE_SOURCE]);
+    const stateBeforeHydrate = getState(state);
     hydratedSignal.set(false);
     const postRehydrationCallback = onRehydrateStorage?.(stateBeforeHydrate);
 
@@ -832,7 +832,7 @@ function createStorageSync<T extends object>(
         if (failed) {
           postRehydrationCallback?.(undefined, backendError);
         } else {
-          postRehydrationCallback?.(untracked(state[STATE_SOURCE]), undefined);
+          postRehydrationCallback?.(getState(state), undefined);
         }
       }
       return isAsyncMode ? Promise.resolve(false) : false;
@@ -899,8 +899,7 @@ function createStorageSync<T extends object>(
     }
   };
 
-  const persist = (): boolean | Promise<boolean> =>
-    writeState(untracked(state[STATE_SOURCE]), true);
+  const persist = (): boolean | Promise<boolean> => writeState(getState(state), true);
 
   const clear = (): void | Promise<void> => {
     const { backend } = resolveStorageBackend(storage, onError, 'clear');
@@ -959,7 +958,7 @@ function createStorageSync<T extends object>(
     void hydrate();
   }
 
-  lastSeenState = untracked(state[STATE_SOURCE]);
+  lastSeenState = getState(state);
 
   const effectRef = executeInContext(() =>
     effect(

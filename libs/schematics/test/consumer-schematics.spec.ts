@@ -596,11 +596,18 @@ describe('signal-store schematic', () => {
     expect(logs.some((line) => line.includes('@angular-helpers/core'))).toBe(true);
 
     const storeContent = result.readContent(storePath);
-    expect(storeContent).toContain(
-      "import { patchState, signalState } from '@angular-helpers/core/state';",
-    );
+    expect(storeContent).toContain("from '@angular-helpers/core/state';");
+    expect(storeContent).toContain('initialCallState');
+    expect(storeContent).toContain('selectIsPending');
+    expect(storeContent).toContain('selectIsFulfilled');
+    expect(storeContent).toContain('selectCallStateError');
+    expect(storeContent).toContain('selectHasError');
+    expect(storeContent).toContain('setPending');
+    expect(storeContent).toContain('setFulfilled');
+    expect(storeContent).toContain('setError');
+    expect(storeContent).toContain('resetCallState');
     expect(storeContent).toContain('export interface TodosItem');
-    expect(storeContent).toContain('export interface TodosState');
+    expect(storeContent).toContain('export interface TodosState extends CallStateSlice');
     expect(storeContent).toContain("providedIn: 'root'");
     expect(storeContent).toContain('export class TodosStore');
     expect(storeContent).toContain('signalState<TodosState>(initialState)');
