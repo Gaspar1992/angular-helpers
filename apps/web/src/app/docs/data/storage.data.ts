@@ -17,6 +17,8 @@ export const STORAGE_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers (WebCrypto + CacheAPI / IndexedDB / WebStorage)',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['storage-resource', 'local-transport', 'core/with-storage-sync'],
     notes: [
       'Returns a WritableSignal emitting the data directly (no more .data access needed).',
       'Exposes .loading() and .error() read-only sub-signals for state monitoring.',
@@ -162,6 +164,8 @@ export class OfflineSettingsComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-storage-signal', 'offline-sync', 'core/signal-state'],
     notes: [
       'Enforces immutability by applying Object.freeze on all stored entities (Freeze-on-Write).',
       'Exposes reactive derived signals: list(), ids(), size(), and entities().',
@@ -374,6 +378,8 @@ export class ProductListComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['worker-transport', 'storage-transport', 'inject-storage-signal'],
     notes: [
       'Implements the StorageTransport interface using a Strategy router pattern.',
       'Use composable tree-shakable feature helpers with provideStorage(...): withWebStorage(), withIndexedDB(), withCacheApi(), withWorker(), withCrypto(), and withToon().',
@@ -434,6 +440,8 @@ attachStorageWorker();`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers supporting window.onLine and IndexedDB',
     category: 'storage-io',
+    ssrSupport: 'browser-only',
+    related: ['inject-entity-store', 'storage-resource', 'browser-web-apis/network-information'],
     notes: [
       'Uses Angular Signals (isOnline and pendingSyncsCount) to expose reactive network and queue state.',
       'Listens to native window "online" and "offline" events to automatically trigger synchronization.',
@@ -478,6 +486,8 @@ export class OfflineStatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
     category: 'storage-io',
+    ssrSupport: 'browser-only',
+    related: ['local-transport', 'storage-transport', 'core/is-transferable'],
     notes: [
       'Automatically used by LocalStorageTransport when a worker factory is provided.',
       'Supports zero-copy transfer for large ArrayBuffer payloads.',
@@ -519,6 +529,8 @@ const transport = new WorkerStorageTransport(() => new Worker(new URL('./app.wor
     requiresSecureContext: false,
     browserSupport: 'N/A (Interface)',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['local-transport', 'worker-transport'],
     notes: [
       'Define custom storage logic by implementing this interface.',
       'Core interface for WebStorage, IndexedDB, and CacheAPI specialized transports.',
@@ -568,6 +580,8 @@ export class MyCustomTransport implements StorageTransport {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (TransferState & in-memory fallback)',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-storage-resource', 'inject-storage-signal', 'offline-sync'],
     notes: [
       'Also exported under the persistedResource alias (persistedResource === storageResource).',
       'Set transferState: true to serialize server-resolved loader values into Angular TransferState during SSR and hydrate them on the client without re-running loader, then persist them to the active storage transport.',
@@ -649,6 +663,8 @@ export class UserProfileComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'storage-io',
+    ssrSupport: 'ssr-safe',
+    related: ['storage-resource', 'inject-storage-signal'],
     notes: [
       'Accepts either a static string key or a reactive Signal<string> key that reloads automatically when the key changes.',
       'Exposes the underlying Angular ResourceRef via .resource along with .set(), .update(), and .writeError() signals.',
