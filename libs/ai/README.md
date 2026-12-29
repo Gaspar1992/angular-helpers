@@ -241,6 +241,17 @@ Full multi-file TypeScript and HTML recipes are available in the interactive doc
 - **Angular 22 WebMCP Tool & Signal Exposure**: Share `AiToolRegistry` tools and signal snapshots with browser agents via `@angular-helpers/ai/webmcp` — see [`withWebMcpBridge` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-web-mcp-bridge).
 - **Deterministic Unit Testing with a Mock `AiProvider`**: Test components with `TestBed` and `withFallbackProvider()` without browser model downloads or network calls — see [`injectLanguageModel` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-language-model).
 
+## Providers (`@angular-helpers/ai/providers`)
+
+Zero-dependency, tree-shakable secondary entry point built on an Abstract Factory + Protocol Driver architecture:
+
+- `createAiProvider(driver, config)` & `defineAiProviderDriver(driver)` — build custom wire protocol providers while inheriting multi-turn history, streaming (`sse`, `ndjson`, `json`, `text`), abort rollback, partial JSON parsing, token usage tracking, HTTP errors, and SSR safety.
+- `createOpenAiCompatibleProvider` (`openAiWireDriver`) — OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, and Ollama `/v1`.
+- `createGeminiProvider` (`geminiWireDriver`) — Google Gemini native REST (`:streamGenerateContent?alt=sse`).
+- `createAnthropicProvider` (`anthropicWireDriver`) — Anthropic Messages API (`/v1/messages`).
+- `createOllamaProvider` (`ollamaWireDriver`) — local Ollama native `/api/chat` NDJSON with optional `/api/tags` availability probe.
+- `createHttpProxyProvider` (`httpProxyWireDriver`) — generic BFF proxy adapter (recommended for production browser apps).
+
 ## Interactive Documentation & Demo
 
 - **[AI Package Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)**

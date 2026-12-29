@@ -57,7 +57,7 @@ describe('docs-nav.data versioning', () => {
     expect(allLabels).toContain('Realtime Clients');
   });
 
-  it('should return 8 libraries and 93 total items with zero yjs, testing, or webmcp routes for v21', () => {
+  it('should return 8 libraries and 96 total items with zero yjs, testing, or webmcp routes for v21', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
@@ -66,7 +66,7 @@ describe('docs-nav.data versioning', () => {
     expect(ids).toContain('ai');
     expect(ids).not.toContain('yjs');
     expect(ids).not.toContain('testing');
-    expect(allItems.length).toBe(93);
+    expect(allItems.length).toBe(96);
     expect(
       allItems.some(
         (item) =>
