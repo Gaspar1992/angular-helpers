@@ -88,11 +88,11 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   ai: {
     title: 'Utilidades de IA',
     description:
-      'Utilidades de IA nativas del navegador para Angular 20–22: Prompt API con proveedores de respaldo conectables, registro tipado de herramientas y puente WebMCP para Angular 22.',
+      'Primitivas reactivas con Signals para la W3C Prompt API en el navegador (window.LanguageModel), proveedores fallback componibles y puente WebMCP para Angular 22.',
     highlights: [
-      'injectLanguageModel(): handle basado en Signals para Prompt API y fallbacks',
-      'provideAi() con withBuiltInPrompt(), withFallbackProvider() y withToolRegistry()',
-      '@angular-helpers/ai/webmcp: exposeSignalAsTool(), registerAiTool() y withWebMcpBridge()',
+      'injectChat e injectStructuredObject: streaming de tokens y JSON parcial tipado',
+      'injectLanguageModel: detección de disponibilidad y ventana de contexto',
+      'provideAi(withBuiltInPrompt(), withFallbackProvider(), withToolRegistry())',
     ],
     tags: ['Prompt API', 'WebMCP', 'Signals'],
   },

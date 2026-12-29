@@ -176,7 +176,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     highlightsLabel: 'AI capabilities',
     installCmd: 'ng add @angular-helpers/ai',
     docsLink: '/docs/ai',
-    demoLink: null,
+    demoLink: '/demo/ai',
     badge: 'NEW',
     tags: ['Prompt API', 'WebMCP', 'Signals'],
     promise: 'lightweight',

@@ -101,7 +101,7 @@ describe('EsHomeComponent', () => {
     expect(heroHeader?.textContent).not.toContain('Ver versión en inglés (EN)');
 
     const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
-    expect(cards).toHaveLength(10);
+    expect(cards).toHaveLength(ES_PACKAGES.length);
 
     for (const pkg of ES_PACKAGES) {
       const card = cards.find((el) => el.textContent?.includes(pkg.npmPackage));

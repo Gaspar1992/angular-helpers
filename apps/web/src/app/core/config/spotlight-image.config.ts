@@ -13,6 +13,7 @@ const PACKAGE_SPOTLIGHT_SLUGS = new Set([
   'storage',
   'openlayers',
   'yjs',
+  'ai',
   'testing',
   'schematics',
   'ai',
