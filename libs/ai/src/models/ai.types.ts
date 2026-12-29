@@ -75,17 +75,44 @@ export interface AnyAiToolDescriptor {
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
-/** Message role supported by W3C Prompt API `initialPrompts` and `append()`. */
+/** Message role supported by W3C Prompt API `initialPrompts`, `prompt()`, and `append()`. */
 export type AiPromptRole = 'system' | 'user' | 'assistant';
+
+/** Text content part in a multimodal `AiPromptMessage`. */
+export interface AiPromptTextPart {
+  readonly type: 'text';
+  readonly value: string;
+}
+
+/** Image value accepted by the W3C Prompt API. */
+export type AiPromptImageValue = ImageBitmapSource | BufferSource;
+
+/** Image content part in a multimodal `AiPromptMessage`. */
+export interface AiPromptImagePart {
+  readonly type: 'image';
+  readonly value: AiPromptImageValue;
+}
+
+/** Audio value accepted by the W3C Prompt API. */
+export type AiPromptAudioValue = Blob | AudioBuffer | BufferSource;
+
+/** Audio content part in a multimodal `AiPromptMessage`. */
+export interface AiPromptAudioPart {
+  readonly type: 'audio';
+  readonly value: AiPromptAudioValue;
+}
+
+/** Multimodal content part aligned with the W3C Prompt API `LanguageModelMessageContent`. */
+export type AiPromptContentPart = AiPromptTextPart | AiPromptImagePart | AiPromptAudioPart;
 
 /** Conversation message entry aligned with the W3C Prompt API explainer. */
 export interface AiPromptMessage {
   readonly role: AiPromptRole;
-  readonly content: string;
+  readonly content: string | readonly AiPromptContentPart[];
   readonly prefix?: boolean;
 }
 
-/** Input accepted by `measureContextUsage()` and `append()`. */
+/** Input accepted by prompt methods, `measureContextUsage()`, and `append()`. */
 export type AiPromptInput = string | AiPromptMessage | readonly AiPromptMessage[];
 
 /** Modality type supported by `expectedInputs` and `expectedOutputs`. */
@@ -97,16 +124,34 @@ export interface AiExpectedModality {
   readonly languages?: readonly string[];
 }
 
-/** Sampling configuration aligned with the W3C Prompt API explainer. */
-export type AiSamplingMode =
-  | 'default'
-  | 'greedy'
-  | {
-      readonly mode?: 'default' | 'greedy' | 'top-k' | 'top-p';
-      readonly topK?: number;
-      readonly topP?: number;
-      readonly temperature?: number;
-    };
+/** W3C Prompt API `LanguageModelSamplingMode` preset strings. */
+export type AiSamplingPreset =
+  | 'most-predictable'
+  | 'predictable'
+  | 'slightly-predictable'
+  | 'balanced'
+  | 'slightly-creative'
+  | 'creative'
+  | 'most-creative';
+
+/**
+ * Legacy object-based sampling configuration.
+ * @deprecated Prefer W3C `AiSamplingPreset` string literals (e.g. `'balanced'`, `'predictable'`).
+ */
+export interface AiLegacySamplingConfig {
+  readonly mode?: 'default' | 'greedy' | 'top-k' | 'top-p';
+  readonly topK?: number;
+  readonly topP?: number;
+  readonly temperature?: number;
+}
+
+/**
+ * Sampling configuration aligned with the W3C Prompt API `LanguageModelSamplingMode`.
+ * Accepts the seven standard W3C preset strings as well as deprecated legacy values
+ * (`'default'`, `'greedy'`, or raw `topK`/`topP`/`temperature` objects), which the
+ * built-in adapter maps to the closest W3C preset.
+ */
+export type AiSamplingMode = AiSamplingPreset | 'default' | 'greedy' | AiLegacySamplingConfig;
 
 /** Optional capability query options passed to `AiProvider.availability()`. */
 export interface AiAvailabilityOptions {
@@ -145,10 +190,10 @@ export type DeepPartial<T> = T extends readonly (infer U)[]
 export interface AiSession {
   readonly contextUsage?: number;
   readonly contextWindow?: number;
-  prompt(input: string, options?: AiPromptOptions): Promise<string>;
-  promptStreaming(input: string, options?: AiPromptOptions): AsyncIterable<string>;
+  prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string>;
+  promptStreaming(input: AiPromptInput, options?: AiPromptOptions): AsyncIterable<string>;
   promptStructured<T>(
-    input: string,
+    input: AiPromptInput,
     responseConstraint: object,
     options?: AiPromptOptions,
   ): Promise<T>;
@@ -157,7 +202,7 @@ export interface AiSession {
   onContextOverflow?(listener: () => void): () => void;
   clone?(options?: AiPromptOptions): Promise<AiSession>;
   promptStructuredStreaming?<T>(
-    input: string,
+    input: AiPromptInput,
     responseConstraint: object,
     options?: AiPromptOptions,
   ): AsyncIterable<DeepPartial<T>>;
@@ -196,10 +241,10 @@ export interface LanguageModelHandle {
   readonly contextWindow: Signal<number | null>;
   readonly contextOverflow: Signal<boolean>;
   prepare(): Promise<void>;
-  prompt(input: string): Promise<string>;
-  promptStreaming(input: string): Promise<string>;
+  prompt(input: AiPromptInput): Promise<string>;
+  promptStreaming(input: AiPromptInput): Promise<string>;
   promptStructured<T = never, const Schema extends object = object>(
-    input: string,
+    input: AiPromptInput,
     responseConstraint: Schema,
   ): Promise<[T] extends [never] ? InferJsonSchema<Schema> : T>;
   measureContextUsage(input: AiPromptInput): Promise<number | null>;
@@ -221,6 +266,7 @@ export interface AiChatMessage {
   readonly id: string;
   readonly role: AiChatRole;
   readonly content: string;
+  readonly parts?: readonly AiPromptContentPart[];
   readonly createdAt: Date;
 }
 
@@ -239,7 +285,7 @@ export interface AiChatHandle {
   readonly providerKind: Signal<AiProviderKind>;
   readonly downloadProgress: Signal<number | null>;
   prepare(): Promise<void>;
-  sendMessage(content: string): Promise<AiChatMessage | null>;
+  sendMessage(input: AiPromptInput): Promise<AiChatMessage | null>;
   regenerate(): Promise<AiChatMessage | null>;
   stop(): void;
   clear(): void;
@@ -264,7 +310,7 @@ export interface AiStructuredObjectHandle<T> {
   readonly providerKind: Signal<AiProviderKind>;
   readonly downloadProgress: Signal<number | null>;
   prepare(): Promise<void>;
-  submit(input: string): Promise<T | undefined>;
+  submit(input: AiPromptInput): Promise<T | undefined>;
   stop(): void;
   clear(): void;
   destroy(): void;

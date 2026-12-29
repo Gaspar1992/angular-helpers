@@ -9,14 +9,22 @@ export type {
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
+  AiLegacySamplingConfig,
   AiModalityType,
+  AiPromptAudioPart,
+  AiPromptAudioValue,
+  AiPromptContentPart,
+  AiPromptImagePart,
+  AiPromptImageValue,
   AiPromptInput,
   AiPromptMessage,
   AiPromptOptions,
   AiPromptRole,
+  AiPromptTextPart,
   AiProvider,
   AiProviderKind,
   AiSamplingMode,
+  AiSamplingPreset,
   AiSession,
   AiSessionOptions,
   AiStructuredObjectHandle,
@@ -31,10 +39,12 @@ export type {
 } from './models/ai.types';
 
 export { defineAiTool } from './utils/define-ai-tool';
+export { promptInputToText } from './utils/prompt-input';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
   createBuiltInPromptProvider,
   normalizeAiAvailability,
+  normalizeAiSamplingMode,
 } from './adapters/built-in-prompt.adapter';
 export {
   AI_BUILT_IN_PROVIDER,
