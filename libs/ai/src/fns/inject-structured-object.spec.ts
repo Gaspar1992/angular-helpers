@@ -11,6 +11,8 @@ import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
   withToolRegistry,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
@@ -543,5 +545,99 @@ describe('injectStructuredObject', () => {
     await expect(preparePromise).rejects.toThrow(/injectStructuredObject/);
     expect(createdSessions).toHaveLength(1);
     expect(createdSessions[0].destroyCount).toBe(1);
+  });
+
+  it('targets a named provider and model, fails over on createSession() error, and re-probes on clear()', async () => {
+    const cloudSession = createMockAiSession({
+      structuredResponse: { title: 'Cloud Soup', servings: 2 },
+    });
+    const cloudProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: cloudSession,
+    });
+    const localProvider = createMockAiProvider({
+      kind: 'built-in',
+      availability: 'available',
+      session: createMockAiSession(),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('local', () => localProvider),
+          withProvider('cloud', () => cloudProvider),
+        ),
+      ],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        provider: 'cloud',
+        model: 'gpt-4o-mini',
+      }),
+    );
+
+    const result = await structured.submit('Extract recipe');
+    expect(result).toEqual({ title: 'Cloud Soup', servings: 2 });
+    expect(structured.providerKind()).toBe('fallback');
+    expect(structured.activeProviderId?.()).toBe('cloud');
+    expect(localProvider.availabilityCalls).toHaveLength(0);
+    expect(cloudProvider.createSessionCalls[0]).toEqual(
+      expect.objectContaining({ model: 'gpt-4o-mini' }),
+    );
+
+    // Failover + clear() re-probe
+    TestBed.resetTestingModule();
+    let localAvailable: 'available' | 'unavailable' = 'available';
+    let localFails = true;
+    const recoveredLocalSession = createMockAiSession({
+      structuredResponse: { title: 'Local Pasta', servings: 4 },
+    });
+    const flakyLocal: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn(async () => localAvailable),
+      createSession: vi.fn(async () => {
+        if (localFails) {
+          throw new Error('Local GPU error');
+        }
+        return recoveredLocalSession;
+      }),
+    };
+    const fallbackCloud = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: cloudSession,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('local', () => flakyLocal),
+          withProvider('cloud', () => fallbackCloud),
+          withRoutingPolicy('built-in-first'),
+        ),
+      ],
+    });
+
+    const resilient = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+    const failedOverResult = await resilient.submit('First recipe');
+    expect(failedOverResult).toEqual({ title: 'Cloud Soup', servings: 2 });
+    expect(resilient.providerKind()).toBe('fallback');
+    expect(resilient.activeProviderId?.()).toBe('cloud');
+
+    localFails = false;
+    localAvailable = 'available';
+    resilient.clear();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(resilient.providerKind()).toBe('built-in');
+    expect(resilient.activeProviderId?.()).toBe('local');
+    const recoveredResult = await resilient.submit('Second recipe');
+    expect(recoveredResult).toEqual({ title: 'Local Pasta', servings: 4 });
   });
 });

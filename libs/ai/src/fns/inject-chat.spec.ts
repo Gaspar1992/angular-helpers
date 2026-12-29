@@ -16,6 +16,8 @@ import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
   withToolRegistry,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
@@ -845,5 +847,64 @@ describe('injectChat', () => {
     expect(chat.contextUsage()).toBeNull();
     expect(chat.contextWindow()).toBeNull();
     expect(chat.contextUtilization()).toBeNull();
+  });
+
+  it('supports named multi-provider routing, model forwarding, createSession failover, and clear() re-probing', async () => {
+    let primaryStatus: 'available' | 'unavailable' = 'unavailable';
+    const primarySession = createMockAiSession({
+      streamChunks: ['Primary chat reply'],
+    });
+    const backupSession = createMockAiSession({
+      streamChunks: ['Backup chat reply'],
+    });
+
+    const primaryProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(async () => primaryStatus),
+      createSession: vi.fn().mockResolvedValue(primarySession),
+    };
+    const failingPrimary: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(new Error('Device busy')),
+    };
+    const backupProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(backupSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('local', () => failingPrimary),
+          withProvider('cloud-primary', () => primaryProvider),
+          withProvider('cloud-backup', () => backupProvider),
+          withRoutingPolicy(['local', 'cloud-primary', 'cloud-backup']),
+        ),
+      ],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ model: 'gpt-4o-mini' }));
+
+    const firstReply = await chat.sendMessage('Hello');
+    expect(firstReply?.content).toBe('Backup chat reply');
+    expect(chat.providerKind()).toBe('fallback');
+    expect(chat.activeProviderId?.()).toBe('cloud-backup');
+    expect(backupProvider.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gpt-4o-mini' }),
+      expect.any(Function),
+    );
+
+    // Primary cloud comes online; clear() clears activeProvider and re-probes
+    primaryStatus = 'available';
+    (failingPrimary.availability as ReturnType<typeof vi.fn>).mockResolvedValue('unavailable');
+    chat.clear();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(chat.activeProviderId?.()).toBe('cloud-primary');
+    const secondReply = await chat.sendMessage('After clear');
+    expect(secondReply?.content).toBe('Primary chat reply');
   });
 });

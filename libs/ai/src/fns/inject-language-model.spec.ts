@@ -13,6 +13,8 @@ import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
   withToolRegistry,
 } from '../providers/ai.providers';
 import { defineAiTool } from '../utils/define-ai-tool';
@@ -1034,5 +1036,102 @@ describe('injectLanguageModel', () => {
         expectedInputs,
       }),
     );
+  });
+
+  it('routes to named providers with routing policies, forwards model, and preserves activeProviderId on clone()', async () => {
+    const cloudSession = createMockAiSession({ promptResponse: 'From cloud' });
+    const builtInSession = createMockAiSession({ promptResponse: 'From built-in' });
+    const cloudProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: cloudSession,
+    });
+
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        create: vi.fn().mockResolvedValue(builtInSession),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withBuiltInPrompt(),
+          withProvider('cloud', () => cloudProvider),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel({ model: 'gpt-4o-mini' }));
+    const reply = await lm.prompt('Hello');
+    expect(reply).toBe('From cloud');
+    expect(lm.providerKind()).toBe('fallback');
+    expect(lm.activeProviderId?.()).toBe('cloud');
+    expect(cloudProvider.createSessionCalls[0]).toEqual(
+      expect.objectContaining({ model: 'gpt-4o-mini' }),
+    );
+
+    const cloned = await lm.clone();
+    expect(cloned.activeProviderId?.()).toBe('cloud');
+    expect(cloned.providerKind()).toBe('fallback');
+  });
+
+  it('automatically fails over when built-in createSession() throws and re-probes on reset()', async () => {
+    let builtInStatus: AiAvailability = 'available';
+    let builtInShouldFail = true;
+
+    const builtInSession = createMockAiSession({ promptResponse: 'Local reply' });
+    const cloudSession = createMockAiSession({ promptResponse: 'Cloud reply' });
+    const cloudProvider = createMockAiProvider({
+      kind: 'fallback',
+      availability: 'available',
+      session: cloudSession,
+    });
+
+    Object.defineProperty(globalThis, 'LanguageModel', {
+      value: {
+        availability: vi.fn(async () => builtInStatus),
+        create: vi.fn(async () => {
+          if (builtInShouldFail) {
+            throw new Error('User gesture required');
+          }
+          return builtInSession;
+        }),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withBuiltInPrompt(),
+          withProvider('cloud', () => cloudProvider),
+        ),
+      ],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+    const reply1 = await lm.prompt('First try');
+    expect(reply1).toBe('Cloud reply');
+    expect(lm.providerKind()).toBe('fallback');
+    expect(lm.activeProviderId?.()).toBe('cloud');
+
+    // Now built-in recovers; reset() should clear activeProvider and re-probe
+    builtInShouldFail = false;
+    builtInStatus = 'available';
+    lm.reset();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(lm.providerKind()).toBe('built-in');
+    expect(lm.activeProviderId?.()).toBe('built-in');
+
+    const reply2 = await lm.prompt('Second try');
+    expect(reply2).toBe('Local reply');
   });
 });

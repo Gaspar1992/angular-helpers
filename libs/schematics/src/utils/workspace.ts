@@ -18,10 +18,21 @@ export interface PackageDependency {
   type: DependencyType;
 }
 
+export interface AdditionalImportSpec {
+  importPath: string;
+  importSymbols: string[];
+}
+
+export interface AdditionalImportRuleSpec {
+  importPath: string | ((targetFilePath: string) => string);
+  importSymbols: string[];
+}
+
 export interface AddProviderOptions {
   project?: string;
   importPath: string;
   importSymbols: string[];
+  additionalImports?: AdditionalImportSpec[];
   providerExpression: string;
   alreadyConfiguredToken: string;
 }
@@ -30,6 +41,7 @@ export interface AddRootProviderRuleOptions {
   project?: string;
   importPath: string;
   importSymbols: string[];
+  additionalImports?: AdditionalImportRuleSpec[];
   providerExpression: string | ((targetFilePath: string) => string);
   alreadyConfiguredToken: string;
 }
@@ -310,6 +322,9 @@ export function addProviderToAppConfig(
   }
 
   content = addNamedImport(content, options.importPath, options.importSymbols);
+  for (const extraImport of options.additionalImports ?? []) {
+    content = addNamedImport(content, extraImport.importPath, extraImport.importSymbols);
+  }
   content = insertProviderExpression(content, options.providerExpression);
 
   tree.overwrite(configPath, content);
@@ -730,14 +745,33 @@ export function addRootProviderRule(options: AddRootProviderRuleOptions): Rule {
           options.providerExpression,
           targetFilePath,
         );
-        const uniqueSymbols = [...new Set(options.importSymbols)];
+        const resolvedImportSpecs: AdditionalImportSpec[] = [
+          { importPath: options.importPath, importSymbols: options.importSymbols },
+          ...(options.additionalImports ?? []).map((spec) => ({
+            importPath:
+              typeof spec.importPath === 'function'
+                ? spec.importPath(targetFilePath)
+                : spec.importPath,
+            importSymbols: spec.importSymbols,
+          })),
+        ];
+
+        const symbolToImportPath = new Map<string, string>();
+        for (const spec of resolvedImportSpecs) {
+          for (const symbol of spec.importSymbols) {
+            if (!symbolToImportPath.has(symbol)) {
+              symbolToImportPath.set(symbol, spec.importPath);
+            }
+          }
+        }
+        const uniqueSymbols = [...symbolToImportPath.keys()];
         const symbolsByLengthDesc = [...uniqueSymbols].sort((a, b) => b.length - a.length);
 
         context.logger.info(`Updated ${targetFilePath} with ${options.alreadyConfiguredToken}.`);
         return addRootProvider(projectName, ({ code, external }) => {
           const placeholders = new Map<string, string>();
-          for (const symbol of uniqueSymbols) {
-            placeholders.set(symbol, external(symbol, options.importPath));
+          for (const [symbol, importPath] of symbolToImportPath.entries()) {
+            placeholders.set(symbol, external(symbol, importPath));
           }
 
           let expressionWithPlaceholders = resolvedExpression;
@@ -756,14 +790,25 @@ export function addRootProviderRule(options: AddRootProviderRuleOptions): Rule {
     }
 
     const fallbackConfigPath = findAppConfigPath(tree, options.project);
+    const resolvedTargetPath = fallbackConfigPath ?? 'src/app/app.config.ts';
     const resolvedExpression = resolveProviderExpression(
       options.providerExpression,
-      fallbackConfigPath ?? 'src/app/app.config.ts',
+      resolvedTargetPath,
+    );
+    const resolvedAdditionalImports: AdditionalImportSpec[] = (options.additionalImports ?? []).map(
+      (spec) => ({
+        importPath:
+          typeof spec.importPath === 'function'
+            ? spec.importPath(resolvedTargetPath)
+            : spec.importPath,
+        importSymbols: spec.importSymbols,
+      }),
     );
     addProviderToAppConfig(tree, context, {
       project: options.project,
       importPath: options.importPath,
       importSymbols: options.importSymbols,
+      additionalImports: resolvedAdditionalImports,
       providerExpression: resolvedExpression,
       alreadyConfiguredToken: options.alreadyConfiguredToken,
     });

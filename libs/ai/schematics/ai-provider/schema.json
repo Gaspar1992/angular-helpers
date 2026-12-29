@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "SchematicsAngularHelpersAiProvider",
+  "title": "@angular-helpers/ai ai-provider generator options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the custom AI provider adapter to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the AI provider?"
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The directory path where the AI provider should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

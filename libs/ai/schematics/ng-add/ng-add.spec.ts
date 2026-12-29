@@ -270,4 +270,149 @@ describe('@angular-helpers/ai ng-add schematic', () => {
       expect(secondRun.readContent(expectedFile)).toBe(afterFirst);
     },
   );
+
+  it('scaffolds fallback-ai.provider.ts and wires withFallbackProvider() idempotently', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const firstRun = await runner.runSchematic(
+      'ng-add',
+      { features: ['built-in-prompt', 'fallback-provider'], skipInstall: true },
+      tree,
+    );
+
+    const stubPath = 'src/app/ai/fallback-ai.provider.ts';
+    expect(firstRun.exists(stubPath)).toBe(true);
+    const stubContent = firstRun.readContent(stubPath);
+    expect(stubContent).toContain('export function createFallbackAiProvider(): AiProvider');
+    expect(stubContent).toContain("kind: 'fallback'");
+
+    const appConfig = firstRun.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';",
+    );
+    expect(appConfig).toContain(
+      "import { createFallbackAiProvider } from './ai/fallback-ai.provider';",
+    );
+    expect(appConfig).toContain(
+      'provideAi(withBuiltInPrompt(), withFallbackProvider(() => createFallbackAiProvider()))',
+    );
+
+    // Customize the generated stub and verify a second run does not overwrite it
+    const customizedStub = `${stubContent}\n// custom user modification\n`;
+    firstRun.overwrite(stubPath, customizedStub);
+
+    const secondRun = await runner.runSchematic(
+      'ng-add',
+      { features: ['built-in-prompt', 'fallback-provider'], skipInstall: true },
+      firstRun,
+    );
+    expect(secondRun.readContent(stubPath)).toBe(customizedStub);
+    expect(secondRun.readContent('src/app/app.config.ts')).toBe(appConfig);
+  });
+
+  it('wires fallback-provider relative import correctly for inline-main topology', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createFullWorkspaceTree('inline-main');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      { features: ['fallback-provider'], skipInstall: true },
+      tree,
+    );
+
+    expect(resultTree.exists('src/app/ai/fallback-ai.provider.ts')).toBe(true);
+    const mainTs = resultTree.readContent('src/main.ts');
+    expect(mainTs).toContain(
+      "import { createFallbackAiProvider } from './app/ai/fallback-ai.provider';",
+    );
+    expect(mainTs).toContain('withFallbackProvider(() => createFallbackAiProvider())');
+  });
+
+  it.each(['^22.0.0', '22.1.0-next.0'])(
+    'wires withWebMcpBridge() after withToolRegistry() on Angular %s',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = createWorkspaceTree(true, angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const resultTree = await runner.runSchematic(
+        'ng-add',
+        { features: ['webmcp', 'built-in-prompt', 'tool-registry'], skipInstall: true },
+        tree,
+      );
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const appConfig = resultTree.readContent('src/app/app.config.ts');
+      expect(appConfig).toContain(
+        "import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';",
+      );
+      expect(appConfig).toContain("import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';");
+      expect(appConfig).toContain(
+        'provideAi(withBuiltInPrompt(), withToolRegistry(), withWebMcpBridge())',
+      );
+    },
+  );
+
+  it.each(['^20.0.0', '^21.0.0'])(
+    'skips withWebMcpBridge() and logs Angular 22 guidance on Angular %s',
+    async (angularVersion) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = createWorkspaceTree(true, angularVersion);
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const resultTree = await runner.runSchematic(
+        'ng-add',
+        { features: ['built-in-prompt', 'tool-registry', 'webmcp'], skipInstall: true },
+        tree,
+      );
+
+      const appConfig = resultTree.readContent('src/app/app.config.ts');
+      expect(appConfig).not.toContain('@angular-helpers/ai/webmcp');
+      expect(appConfig).not.toContain('withWebMcpBridge');
+      expect(appConfig).toContain('provideAi(withBuiltInPrompt(), withToolRegistry())');
+      expect(
+        logs.some((line) => line.includes('Angular 22') && line.includes('withWebMcpBridge')),
+      ).toBe(true);
+    },
+  );
+
+  it('wires all four features together on Angular 22', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createFullWorkspaceTree('app-config');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: ['built-in-prompt', 'tool-registry', 'fallback-provider', 'webmcp'],
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(resultTree.exists('src/app/ai/fallback-ai.provider.ts')).toBe(true);
+    expect(appConfig).toContain('@angular-helpers/ai/webmcp');
+    expect(appConfig).toContain('./ai/fallback-ai.provider');
+    expect(appConfig).toContain(
+      'provideAi(withBuiltInPrompt(), withFallbackProvider(() => createFallbackAiProvider()), withToolRegistry(), withWebMcpBridge())',
+    );
+  });
+
+  it('logs updated post-install guidance referencing injectLanguageModel, injectChat, injectStructuredObject, and withFallbackProvider', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(entry.message));
+
+    await runner.runSchematic('ng-add', { skipInstall: true }, tree);
+
+    const combined = logs.join('\n');
+    expect(combined).toContain('injectLanguageModel()');
+    expect(combined).toContain('injectChat()');
+    expect(combined).toContain('injectStructuredObject()');
+    expect(combined).toContain('withFallbackProvider()');
+  });
 });

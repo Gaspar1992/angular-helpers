@@ -2,6 +2,7 @@ import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsService } from '../../core/services/analytics.service';
+import { AI_SNIPPETS } from '../ai/ai.snippets';
 import {
   StackBlitzService,
   isRunnableComponentSnippet,
@@ -365,5 +366,82 @@ export class RouterDemoComponent {
     expect(mainTs).toContain("import { provideHttpClient } from '@angular/common/http';");
     expect(mainTs.match(/provideRouter\(\[\]\)/g)?.length).toBe(1);
     expect(mainTs).toContain('providers: [provideRouter([]), provideHttpClient()]');
+    expect(payload.files['src/app/ai-demo-fallback.provider.ts']).toBeUndefined();
+  });
+
+  it('emits ai-demo-fallback.provider.ts and wires extraImports for @angular-helpers/ai and @angular-helpers/ai/webmcp payloads', () => {
+    const webMcpPayload = service.buildPayload({
+      title: 'Register AI Tool',
+      packageName: '@angular-helpers/ai/webmcp',
+      providers: [
+        {
+          importFrom: '@angular-helpers/ai',
+          imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+          extraImports: [
+            {
+              importFrom: '@angular-helpers/ai/webmcp',
+              imports: ['withWebMcpBridge'],
+            },
+            {
+              importFrom: './app/ai-demo-fallback.provider',
+              imports: ['createDemoFallbackProvider'],
+            },
+          ],
+          expression:
+            'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withWebMcpBridge())',
+        },
+      ],
+      tsCode: `import { Component } from '@angular/core';
+@Component({ selector: 'app-ai-tool', template: '<p>ok</p>' })
+export class AiToolDemoComponent {}`,
+      htmlCode: '',
+    });
+
+    expect(webMcpPayload.dependencies['@angular-helpers/ai']).toBe('latest');
+    expect(webMcpPayload.dependencies['@angular-helpers/ai/webmcp']).toBeUndefined();
+    expect(webMcpPayload.files['src/app/ai-demo-fallback.provider.ts']).toContain(
+      'export function createDemoFallbackProvider(): AiProvider',
+    );
+    const mainTs = webMcpPayload.files['src/main.ts'];
+    expect(mainTs).toContain(
+      "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+    );
+    expect(mainTs).toContain("import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';");
+    expect(mainTs).toContain(
+      "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
+    );
+    expect(mainTs).toContain(
+      'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withWebMcpBridge())]',
+    );
+  });
+
+  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 3 /demo/ai snippets', () => {
+    const snippets = Object.values(AI_SNIPPETS);
+    expect(snippets).toHaveLength(3);
+
+    for (const snippet of snippets) {
+      const payload = service.buildPayload({
+        title: snippet.title,
+        description: snippet.description,
+        packageName: snippet.packageName,
+        tsCode: snippet.tsCode,
+        htmlCode: snippet.htmlCode,
+        providers: snippet.providers,
+      });
+
+      const mainTs = payload.files['src/main.ts'];
+      expect(mainTs).toContain(
+        "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+      );
+      expect(mainTs).toContain(
+        "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
+      );
+      expect(mainTs).toContain(
+        'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
+      );
+      expect(payload.files['src/app/ai-demo-fallback.provider.ts']).toContain(
+        'export function createDemoFallbackProvider(): AiProvider',
+      );
+    }
   });
 });
