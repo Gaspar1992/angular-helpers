@@ -1,5 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
-import { type AiChatMessage, injectChat } from '@angular-helpers/ai';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  SecurityContext,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
+import { marked } from 'marked';
+import { type AiChatMessage, defineAiTool, injectChat } from '@angular-helpers/ai';
+import {
+  exposeSignalAsTool,
+  injectWebMcpSupport,
+  registerAiTool,
+} from '@angular-helpers/ai/webmcp';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -47,13 +64,135 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, ScrollableRegionDirective],
   host: { class: 'block' },
+  styles: [
+    `
+      :host ::ng-deep .ai-markdown :where(p) {
+        margin: 0 0 0.5rem;
+      }
+      :host ::ng-deep .ai-markdown :where(p:last-child) {
+        margin-bottom: 0;
+      }
+      :host ::ng-deep .ai-markdown :where(h1, h2, h3, h4) {
+        margin: 0.75rem 0 0.35rem;
+        font-weight: 700;
+        color: var(--color-base-content);
+      }
+      :host ::ng-deep .ai-markdown :where(ul, ol) {
+        margin: 0.35rem 0 0.5rem;
+        padding-left: 1.25rem;
+      }
+      :host ::ng-deep .ai-markdown :where(ul) {
+        list-style-type: disc;
+      }
+      :host ::ng-deep .ai-markdown :where(ol) {
+        list-style-type: decimal;
+      }
+      :host ::ng-deep .ai-markdown :where(li) {
+        margin: 0.2rem 0;
+      }
+      :host ::ng-deep .ai-markdown :where(blockquote) {
+        margin: 0.5rem 0;
+        padding: 0.35rem 0.75rem;
+        border-left: 3px solid color-mix(in oklch, var(--color-primary) 60%, transparent);
+        background: color-mix(in oklch, var(--color-base-content) 4%, transparent);
+        border-radius: 0 0.375rem 0.375rem 0;
+      }
+      :host ::ng-deep .ai-markdown :where(code) {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.8125rem;
+        padding: 0.125rem 0.375rem;
+        border-radius: 0.375rem;
+        background: color-mix(in oklch, var(--color-base-content) 10%, transparent);
+        color: var(--color-base-content);
+      }
+      :host ::ng-deep .ai-markdown :where(pre) {
+        overflow-x: auto;
+        padding: 0.75rem 0.875rem;
+        margin: 0.625rem 0;
+        border-radius: 0.625rem;
+        background: color-mix(in oklch, var(--color-base-content) 8%, var(--color-base-100));
+        border: 1px solid color-mix(in oklch, var(--color-base-content) 14%, transparent);
+        font-size: 0.8125rem;
+        line-height: 1.55;
+      }
+      :host ::ng-deep .ai-markdown :where(pre code) {
+        padding: 0;
+        background: transparent;
+        white-space: pre;
+      }
+      :host ::ng-deep .ai-markdown :where(strong) {
+        font-weight: 700;
+        color: var(--color-base-content);
+      }
+    `,
+  ],
   template: `
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
         <span class="badge badge-sm badge-primary font-mono">INJECTCHAT</span>
+        <span class="badge badge-sm badge-warning font-mono">NEXT</span>
       </ng-container>
 
       <div class="space-y-4" data-testid="ai-streaming-chat-widget">
+        <!-- Antigravity-style Model & Context Window Status Bar -->
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-base-content/10 bg-base-200/50 px-3 py-2 text-xs"
+          data-testid="ai-chat-status-bar"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            <span
+              class="w-2 h-2 rounded-full shrink-0"
+              [class.bg-success]="chat.availability() === 'available'"
+              [class.bg-warning]="
+                chat.availability() === 'downloadable' || chat.availability() === 'downloading'
+              "
+              [class.bg-base-content]="chat.availability() === 'unavailable'"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="font-semibold text-base-content truncate"
+              data-testid="ai-chat-model-label"
+            >
+              {{ modelLabel() }}
+            </span>
+            <span class="badge badge-xs badge-outline font-mono">{{ chat.availability() }}</span>
+            <span
+              class="badge badge-xs font-mono"
+              [class.badge-accent]="webMcp.isSupported()"
+              [class.badge-ghost]="!webMcp.isSupported()"
+              data-testid="ai-chat-webmcp-badge"
+            >
+              WebMCP: {{ webMcp.registeredTools().length }} tools
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2" data-testid="ai-chat-context-meter">
+            @if (contextPercent(); as pct) {
+              <span class="font-mono text-base-content/80">
+                {{ chat.contextUsage() }} / {{ chat.contextWindow() }} tok ({{ pct }}%)
+              </span>
+              <div
+                class="w-20 h-1.5 rounded-full bg-base-content/15 overflow-hidden"
+                role="progressbar"
+                aria-label="Context window utilization"
+                [attr.aria-valuenow]="pct"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div
+                  class="h-full rounded-full transition-all duration-200"
+                  [class.bg-primary]="pct < 75"
+                  [class.bg-warning]="pct >= 75 && pct < 90"
+                  [class.bg-error]="pct >= 90"
+                  [style.width.%]="pct"
+                ></div>
+              </div>
+            } @else {
+              <span class="font-mono text-base-content/60">Context: idle</span>
+            }
+          </div>
+        </div>
+
         <!-- Quick Prompt Presets -->
         <div
           class="flex flex-wrap items-center gap-1.5"
@@ -76,11 +215,13 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
 
         <!-- Conversation Thread -->
         <div
-          class="space-y-3 min-h-[160px] max-h-[340px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
+          #chatScrollContainer
+          class="space-y-3 min-h-[160px] max-h-[420px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
           [appScrollableRegion]="'Streaming chat conversation'"
           aria-live="polite"
           aria-relevant="additions text"
           data-testid="ai-chat-messages"
+          (scroll)="onMessagesScroll()"
         >
           @if (chat.messages().length === 0) {
             <p class="text-xs text-base-content/60 text-center py-8 m-0">
@@ -100,7 +241,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
               } @else {
                 <div class="flex justify-start">
                   <div
-                    class="max-w-[92%] rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
+                    class="max-w-[92%] min-w-0 overflow-hidden rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
                     data-testid="ai-chat-assistant-message"
                   >
                     <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
@@ -111,9 +252,11 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                       ></span>
                       <span>{{ assistantLabel() }}</span>
                     </div>
-                    <p class="m-0 leading-relaxed whitespace-pre-wrap text-base-content/90">
-                      {{ msg.content }}
-                    </p>
+                    <div
+                      class="ai-markdown leading-relaxed text-base-content/90"
+                      data-testid="ai-chat-assistant-markdown"
+                      [innerHTML]="renderMarkdown(msg.content)"
+                    ></div>
                   </div>
                 </div>
               }
@@ -178,6 +321,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
   `,
 })
 export class AiStreamingChatWidgetComponent {
+  private readonly sanitizer = inject(DomSanitizer);
   protected readonly demo = AI_SNIPPETS.streamingChat;
   protected readonly presets = CHAT_PROMPT_PRESETS;
 
@@ -186,10 +330,87 @@ export class AiStreamingChatWidgetComponent {
     initialMessages: INITIAL_CHAT_MESSAGES,
   });
 
+  readonly webMcp = injectWebMcpSupport();
+  private readonly chatScrollContainer =
+    viewChild<ElementRef<HTMLDivElement>>('chatScrollContainer');
+  private readonly stickToBottom = signal(true);
+
+  private readonly chatContextSnapshot = computed(() => ({
+    status: this.chat.status(),
+    providerKind: this.chat.providerKind(),
+    messageCount: this.chat.messages().length,
+    contextUsage: this.chat.contextUsage(),
+    contextWindow: this.chat.contextWindow(),
+  }));
+
+  constructor() {
+    exposeSignalAsTool({
+      name: 'get_chat_context',
+      description: 'Returns the current chat status, message count, and context window usage.',
+      source: this.chatContextSnapshot,
+    });
+
+    registerAiTool(
+      defineAiTool({
+        name: 'send_chat_prompt',
+        description: 'Sends a prompt to the streaming AI chat widget.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            prompt: { type: 'string', description: 'Prompt text to send.' },
+          },
+          required: ['prompt'],
+        } as const,
+        execute: async (input) => {
+          const prompt = typeof input?.prompt === 'string' ? input.prompt.trim() : '';
+          if (prompt) {
+            await this.send(prompt);
+          }
+          return { ok: Boolean(prompt), messageCount: this.chat.messages().length };
+        },
+      }),
+    );
+
+    registerAiTool(
+      defineAiTool({
+        name: 'clear_chat',
+        description: 'Clears the active AI chat conversation and resets context metrics.',
+        inputSchema: {
+          type: 'object',
+          properties: {},
+        } as const,
+        execute: () => {
+          this.chat.clear();
+          return { cleared: true };
+        },
+      }),
+    );
+
+    effect(() => {
+      this.chat.messages();
+      this.chat.status();
+      if (!this.stickToBottom()) {
+        return;
+      }
+      this.scheduleScrollToBottom();
+    });
+  }
+
   protected readonly promptDraft = signal('');
   protected readonly isBusy = computed(
     () => this.chat.status() === 'submitted' || this.chat.status() === 'streaming',
   );
+  protected readonly modelLabel = computed(() =>
+    this.chat.providerKind() === 'built-in'
+      ? 'Built-in Prompt API'
+      : this.chat.providerKind() === 'fallback'
+        ? 'Fallback Provider (Stream)'
+        : 'AI Model (Initializing)',
+  );
+  protected readonly contextPercent = computed<number | null>(() => {
+    const ratio = this.chat.contextUtilization();
+    return ratio === null ? null : Math.round(ratio * 100);
+  });
   protected readonly assistantLabel = computed(() =>
     this.chat.providerKind() === 'built-in'
       ? 'Assistant (Built-in Prompt API)'
@@ -200,6 +421,36 @@ export class AiStreamingChatWidgetComponent {
     if (!err) return null;
     return err instanceof Error ? err.message : String(err);
   });
+
+  renderMarkdown(content: string): string {
+    const rawHtml = marked.parse(content, {
+      async: false,
+      gfm: true,
+      breaks: true,
+    }) as string;
+    return this.sanitizer.sanitize(SecurityContext.HTML, rawHtml) ?? '';
+  }
+
+  protected onMessagesScroll(): void {
+    const el = this.chatScrollContainer()?.nativeElement;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    this.stickToBottom.set(distanceFromBottom <= 32);
+  }
+
+  private scheduleScrollToBottom(): void {
+    const scroll = () => {
+      const el = this.chatScrollContainer()?.nativeElement;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(scroll);
+    } else {
+      scroll();
+    }
+  }
 
   protected onPromptInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
@@ -227,6 +478,7 @@ export class AiStreamingChatWidgetComponent {
   }
 
   private async send(prompt: string): Promise<void> {
+    this.stickToBottom.set(true);
     try {
       await this.chat.sendMessage(prompt);
     } catch {

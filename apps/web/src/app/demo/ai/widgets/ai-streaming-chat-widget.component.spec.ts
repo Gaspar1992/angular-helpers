@@ -74,4 +74,72 @@ describe('AiStreamingChatWidgetComponent', () => {
     expect(fixture.componentInstance.chat.status()).toBe('ready');
     fixture.destroy();
   });
+
+  it('renders sanitized Markdown in assistant messages and shows live model/context bar', () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="ai-chat-status-bar"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="ai-chat-context-meter"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="ai-chat-webmcp-badge"]')?.textContent).toContain(
+      '3 tools',
+    );
+
+    const markdownEl = host.querySelector('[data-testid="ai-chat-assistant-markdown"]');
+    expect(markdownEl?.querySelector('code')?.textContent).toBe('input()');
+
+    // Untrusted script tags must be stripped by DomSanitizer.
+    const sanitized = fixture.componentInstance.renderMarkdown(
+      'Hello `world` <script>alert(1)</script>',
+    );
+    expect(sanitized).toContain('<code>world</code>');
+    expect(sanitized).not.toContain('<script');
+
+    fixture.destroy();
+  });
+
+  it('auto-scrolls while sticky at bottom, pauses when scrolled up, and re-engages near bottom', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+
+    const container = fixture.nativeElement.querySelector(
+      '[data-testid="ai-chat-messages"]',
+    ) as HTMLDivElement;
+
+    Object.defineProperty(container, 'scrollHeight', { value: 500, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 200, configurable: true });
+
+    // Initial state: sticky at bottom -> scrollTop follows scrollHeight.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(container.scrollTop).toBe(500);
+
+    // User scrolls up away from bottom -> pauses auto-scroll.
+    container.scrollTop = 0;
+    container.dispatchEvent(new Event('scroll'));
+    fixture.componentInstance.chat.clear();
+    fixture.detectChanges();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(container.scrollTop).toBe(0);
+
+    // User scrolls back near bottom -> re-engages sticky auto-scroll.
+    container.scrollTop = 290;
+    container.dispatchEvent(new Event('scroll'));
+    await fixture.componentInstance.chat.sendMessage('Back to bottom');
+    fixture.detectChanges();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(container.scrollTop).toBe(500);
+
+    fixture.destroy();
+  });
 });
