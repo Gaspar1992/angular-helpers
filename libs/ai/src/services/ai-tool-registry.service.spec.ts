@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject } from '@angular/core';
+import { Injectable, Injector, inject, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
@@ -143,5 +143,23 @@ describe('AiToolRegistry', () => {
       'found:angular',
     );
     expect(executeSpy).toHaveBeenCalledWith({ query: 'angular' }, undefined);
+  });
+
+  it('preserves caller runInInjectionContext across async schema validation when no injector was captured at registration', async () => {
+    const tool = defineAiTool({
+      name: 'caller_di_multiply',
+      description: 'Uses caller injection context after schema validation',
+      inputSchema: {
+        type: 'object',
+        properties: { value: { type: 'number' } },
+        required: ['value'],
+      } as const,
+      execute: ({ value }) => value * inject(MultiplierService).factor,
+    }) as unknown as AnyAiToolDescriptor;
+
+    registry.register(tool);
+    await expect(
+      runInInjectionContext(injector, () => registry.execute('caller_di_multiply', { value: 4 })),
+    ).resolves.toBe(12);
   });
 });

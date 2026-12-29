@@ -1,4 +1,11 @@
-import { Injectable, Injector, computed, runInInjectionContext, signal } from '@angular/core';
+import {
+  Injectable,
+  Injector,
+  computed,
+  inject,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
 import { validateAiSchema } from '../utils/ai-schema';
 
@@ -13,6 +20,14 @@ interface RegisteredToolEntry {
  */
 @Injectable({ providedIn: 'root' })
 export class AiToolRegistry {
+  private readonly defaultInjector = (() => {
+    try {
+      return inject(Injector);
+    } catch {
+      return undefined;
+    }
+  })();
+
   private readonly entries = signal<ReadonlyMap<string, RegisteredToolEntry>>(new Map());
 
   /** Readonly snapshot of all currently registered tool descriptors. */
@@ -62,12 +77,22 @@ export class AiToolRegistry {
       throw new Error(`AiToolRegistry: unknown tool "${name}".`);
     }
 
+    const activeInjector =
+      entry.injector ??
+      (() => {
+        try {
+          return inject(Injector);
+        } catch {
+          return this.defaultInjector;
+        }
+      })();
+
     const validatedArgs = entry.descriptor.inputSchema
       ? await validateAiSchema(entry.descriptor.inputSchema, args)
       : args;
 
     const invoke = () => entry.descriptor.execute(validatedArgs as never, client);
-    return entry.injector ? await runInInjectionContext(entry.injector, invoke) : await invoke();
+    return activeInjector ? await runInInjectionContext(activeInjector, invoke) : await invoke();
   }
 
   /** Removes all registered tools. */
