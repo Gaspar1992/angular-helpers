@@ -2,17 +2,86 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
 import {
   extractPackageEntries,
   formatReleaseNotes,
   parseGitLogOutput,
   sortSemverTagsDesc,
 } from './lib/release-notes.mjs';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
-const PACKAGES = PUBLISHED_PACKAGES;
+/**
+ * Discovers all non-private `@angular-helpers/*` packages and orders them topologically
+ * by internal `@angular-helpers/*` entries in `dependencies`, with deterministic
+ * alphabetical tie-breaking.
+ *
+ * @param {string} [rootDir]
+ * @returns {string[]}
+ */
+export function getPublishPackages(rootDir) {
+  const { all } = discoverWorkspacePackages(rootDir);
+  if (all.length === 0) {
+    return [];
+  }
+
+  const nameToSlug = new Map(all.map((pkg) => [pkg.name, pkg.slug]));
+  const inDegree = new Map(all.map((pkg) => [pkg.slug, 0]));
+  const dependents = new Map(all.map((pkg) => [pkg.slug, []]));
+
+  for (const pkg of all) {
+    const pkgJson = JSON.parse(fs.readFileSync(pkg.manifestPath, 'utf8'));
+    const deps =
+      pkgJson.dependencies && typeof pkgJson.dependencies === 'object'
+        ? Object.keys(pkgJson.dependencies)
+        : [];
+    const internalDepSlugs = new Set();
+
+    for (const depName of deps) {
+      const depSlug = nameToSlug.get(depName);
+      if (depSlug && depSlug !== pkg.slug) {
+        internalDepSlugs.add(depSlug);
+      }
+    }
+
+    inDegree.set(pkg.slug, internalDepSlugs.size);
+    for (const depSlug of internalDepSlugs) {
+      dependents.get(depSlug).push(pkg.slug);
+    }
+  }
+
+  const ready = all
+    .filter((pkg) => inDegree.get(pkg.slug) === 0)
+    .map((pkg) => pkg.slug)
+    .sort((a, b) => a.localeCompare(b));
+
+  const ordered = [];
+  while (ready.length > 0) {
+    const slug = ready.shift();
+    ordered.push(slug);
+
+    for (const dependentSlug of dependents.get(slug)) {
+      const nextDegree = inDegree.get(dependentSlug) - 1;
+      inDegree.set(dependentSlug, nextDegree);
+      if (nextDegree === 0) {
+        ready.push(dependentSlug);
+        ready.sort((a, b) => a.localeCompare(b));
+      }
+    }
+  }
+
+  if (ordered.length !== all.length) {
+    const remaining = all
+      .map((pkg) => pkg.slug)
+      .filter((slug) => !ordered.includes(slug))
+      .sort((a, b) => a.localeCompare(b));
+    throw new Error(
+      `Circular internal workspace dependency detected among packages: ${remaining.join(', ')}`,
+    );
+  }
+
+  return ordered;
+}
 
 const targetPkg = process.env.TARGET_PACKAGE || 'all';
 const isDryRun = process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run');
@@ -120,15 +189,16 @@ function writeGithubOutput(name, value) {
 }
 
 async function main() {
+  const packages = getPublishPackages();
   console.log(`📦 Publish check started. Target: ${targetPkg} | Dry run: ${isDryRun}`);
 
-  if (targetPkg !== 'all' && !PACKAGES.includes(targetPkg)) {
+  if (targetPkg !== 'all' && !packages.includes(targetPkg)) {
     throw new Error(
-      `Invalid TARGET_PACKAGE "${targetPkg}". Allowed values: all, ${PACKAGES.join(', ')}`,
+      `Invalid TARGET_PACKAGE "${targetPkg}". Allowed values: all, ${packages.join(', ')}`,
     );
   }
 
-  const packagesToProcess = targetPkg === 'all' ? PACKAGES : [targetPkg];
+  const packagesToProcess = targetPkg === 'all' ? packages : [targetPkg];
   const publishedPackages = [];
 
   for (const pkg of packagesToProcess) {
@@ -277,10 +347,7 @@ async function main() {
   writeGithubOutput('published_packages', publishedPackages.join(','));
 }
 
-const isDirectRun =
-  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-
-if (isDirectRun) {
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   main().catch((err) => {
     console.error('Fatal error during publish execution:', err);
     process.exit(1);

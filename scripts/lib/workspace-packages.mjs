@@ -73,8 +73,90 @@ export function discoverWorkspacePackages(rootDir = DEFAULT_WORKSPACE_ROOT) {
 }
 
 /**
- * Verifies that package-linting and Angular LTS verification scripts cover every non-private
- * `@angular-helpers/*` library discovered under `libs/`.
+ * Parses `workflow_dispatch.inputs.package.options` from `.github/workflows/release.yml`
+ * using lightweight indentation-aware line parsing (no third-party YAML dependency).
+ *
+ * @param {string} [rootDir]
+ * @returns {string[]}
+ */
+export function parseReleaseWorkflowPackageOptions(rootDir = DEFAULT_WORKSPACE_ROOT) {
+  const workflowPath = path.join(rootDir, '.github', 'workflows', 'release.yml');
+  if (!fs.existsSync(workflowPath)) {
+    return [];
+  }
+
+  const lines = fs.readFileSync(workflowPath, 'utf8').split(/\r?\n/);
+  let workflowDispatchIndent = -1;
+  let inputsIndent = -1;
+  let packageIndent = -1;
+  let optionsIndent = -1;
+  const options = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) {
+      continue;
+    }
+
+    const indent = rawLine.length - rawLine.trimStart().length;
+
+    if (optionsIndent !== -1) {
+      if (indent <= optionsIndent) {
+        break;
+      }
+      const itemMatch = /^-\s+(['"]?)([^'"#\s]+)\1(?:\s+#.*)?$/.exec(trimmed);
+      if (itemMatch) {
+        options.push(itemMatch[2]);
+      }
+      continue;
+    }
+
+    if (packageIndent !== -1 && indent <= packageIndent) {
+      packageIndent = -1;
+    }
+    if (inputsIndent !== -1 && indent <= inputsIndent) {
+      inputsIndent = -1;
+      packageIndent = -1;
+    }
+    if (workflowDispatchIndent !== -1 && indent <= workflowDispatchIndent) {
+      workflowDispatchIndent = -1;
+      inputsIndent = -1;
+      packageIndent = -1;
+    }
+
+    if (workflowDispatchIndent === -1) {
+      if (/^workflow_dispatch:\s*(?:#.*)?$/.test(trimmed)) {
+        workflowDispatchIndent = indent;
+      }
+      continue;
+    }
+
+    if (inputsIndent === -1) {
+      if (/^inputs:\s*(?:#.*)?$/.test(trimmed)) {
+        inputsIndent = indent;
+      }
+      continue;
+    }
+
+    if (packageIndent === -1) {
+      if (/^package:\s*(?:#.*)?$/.test(trimmed)) {
+        packageIndent = indent;
+      }
+      continue;
+    }
+
+    if (/^options:\s*(?:#.*)?$/.test(trimmed)) {
+      optionsIndent = indent;
+    }
+  }
+
+  return options;
+}
+
+/**
+ * Verifies that package-linting, Angular LTS verification, release publishing, and
+ * release workflow dispatch options cover every non-private `@angular-helpers/*`
+ * library discovered under `libs/`.
  *
  * @param {string} rootDir
  * @param {{
@@ -82,6 +164,8 @@ export function discoverWorkspacePackages(rootDir = DEFAULT_WORKSPACE_ROOT) {
  *   lintHasSchematics: boolean;
  *   ltsSlugs: readonly string[];
  *   ltsSchematicsPackageNames: readonly string[];
+ *   publishSlugs: readonly string[];
+ *   releaseWorkflowOptions: readonly string[];
  * }} actual
  */
 export function assertWorkspacePackageParity(rootDir, actual) {
@@ -115,6 +199,29 @@ export function assertWorkspacePackageParity(rootDir, actual) {
   if (missingFromNgAdd.length > 0) {
     errors.push(
       `scripts/verify-angular-lts.mjs ng-add checks are missing schematics package(s): ${missingFromNgAdd.join(', ')}`,
+    );
+  }
+
+  const publishSet = new Set(actual.publishSlugs);
+  const missingFromPublish = expected.allSlugs.filter((slug) => !publishSet.has(slug));
+  if (missingFromPublish.length > 0) {
+    errors.push(
+      `scripts/publish-packages.mjs is missing workspace package(s): ${missingFromPublish.join(', ')}`,
+    );
+  }
+
+  const releaseOptionsSet = new Set(actual.releaseWorkflowOptions);
+  if (!releaseOptionsSet.has('all')) {
+    errors.push(
+      '.github/workflows/release.yml workflow_dispatch.inputs.package.options is missing "all"',
+    );
+  }
+  const missingFromReleaseWorkflow = expected.allSlugs.filter(
+    (slug) => !releaseOptionsSet.has(slug),
+  );
+  if (missingFromReleaseWorkflow.length > 0) {
+    errors.push(
+      `.github/workflows/release.yml workflow_dispatch.inputs.package.options is missing workspace package(s): ${missingFromReleaseWorkflow.join(', ')}`,
     );
   }
 

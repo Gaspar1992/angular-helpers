@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import {
   assertWorkspacePackageParity,
   discoverWorkspacePackages,
+  parseReleaseWorkflowPackageOptions,
 } from './lib/workspace-packages.mjs';
 import { getLintPackages } from './lint-packages.mjs';
+import { getPublishPackages } from './publish-packages.mjs';
 import {
   ENTRY_POINT_MIN_ANGULAR_MAJOR,
   buildBrowserSubentriesSpec,
@@ -30,6 +32,29 @@ function writeManifest(rootDir, slug, manifest) {
   const manifestPath = path.join(rootDir, 'libs', slug, 'package.json');
   fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+}
+
+function writeReleaseWorkflow(rootDir, options) {
+  const workflowPath = path.join(rootDir, '.github', 'workflows', 'release.yml');
+  fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+  const optionLines = options.map((opt) => `          - ${opt}`).join('\n');
+  const content = [
+    'name: Release',
+    'on:',
+    '  workflow_dispatch:',
+    '    inputs:',
+    '      package:',
+    "        description: 'Package to release'",
+    '        required: true',
+    "        default: 'all'",
+    '        type: choice',
+    '        options:',
+    optionLines,
+    '      dry_run:',
+    '        type: boolean',
+    '',
+  ].join('\n');
+  fs.writeFileSync(workflowPath, content, 'utf8');
 }
 
 afterEach(() => {
@@ -61,10 +86,12 @@ describe('workspace package discovery and CI parity', () => {
     );
   });
 
-  it('keeps lint-packages.mjs and verify-angular-lts.mjs in parity with libs/*/package.json', () => {
+  it('keeps lint, LTS, release publishing, and release workflow options in parity with libs/*/package.json', () => {
     const lintPackages = getLintPackages(REPO_ROOT);
     const ltsPackages = getLtsPackages(REPO_ROOT);
     const ltsSchematicsPackages = getSchematicsCompatPackages(REPO_ROOT);
+    const publishPackages = getPublishPackages(REPO_ROOT);
+    const releaseWorkflowOptions = parseReleaseWorkflowPackageOptions(REPO_ROOT);
 
     assert.doesNotThrow(() => {
       assertWorkspacePackageParity(REPO_ROOT, {
@@ -72,8 +99,24 @@ describe('workspace package discovery and CI parity', () => {
         lintHasSchematics: lintPackages.hasSchematics,
         ltsSlugs: ltsPackages,
         ltsSchematicsPackageNames: ltsSchematicsPackages,
+        publishSlugs: publishPackages,
+        releaseWorkflowOptions,
       });
     });
+
+    assert.ok(publishPackages.includes('ai'), 'Expected publish packages to include ai');
+    assert.ok(
+      releaseWorkflowOptions.includes('ai'),
+      'Expected release workflow dispatch options to include ai',
+    );
+    const coreIdx = publishPackages.indexOf('core');
+    assert.ok(coreIdx !== -1, 'Expected publish packages to include core');
+    for (const dependent of ['browser-web-apis', 'security', 'storage', 'testing', 'worker-http']) {
+      assert.ok(
+        coreIdx < publishPackages.indexOf(dependent),
+        `Expected core to be published before ${dependent}`,
+      );
+    }
 
     const schematicsSpec = buildSchematicsCompatSpec(22, ltsSchematicsPackages);
     for (const pkgName of ltsSchematicsPackages) {
@@ -93,6 +136,9 @@ describe('workspace package discovery and CI parity', () => {
     writeManifest(workspaceDir, 'synthetic-feature', {
       name: '@angular-helpers/synthetic-feature',
       schematics: './schematics/collection.json',
+      dependencies: {
+        '@angular-helpers/core': '^22.0.0',
+      },
     });
     writeManifest(workspaceDir, 'schematics', {
       name: '@angular-helpers/schematics',
@@ -118,6 +164,7 @@ describe('workspace package discovery and CI parity', () => {
     const lintPackages = getLintPackages(workspaceDir);
     const ltsPackages = getLtsPackages(workspaceDir);
     const ltsSchematicsPackages = getSchematicsCompatPackages(workspaceDir);
+    const publishPackages = getPublishPackages(workspaceDir);
 
     assert.deepEqual(lintPackages.apfPackages, ['core', 'synthetic-feature']);
     assert.equal(lintPackages.hasSchematics, true);
@@ -127,6 +174,53 @@ describe('workspace package discovery and CI parity', () => {
       '@angular-helpers/schematics',
       '@angular-helpers/synthetic-feature',
     ]);
+    assert.deepEqual(publishPackages, ['core', 'schematics', 'synthetic-feature']);
+  });
+
+  it('orders publish packages topologically with deterministic alphabetical tie-breaking', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'alpha-consumer', {
+      name: '@angular-helpers/alpha-consumer',
+      dependencies: {
+        '@angular-helpers/mid-layer': '^1.0.0',
+      },
+    });
+    writeManifest(workspaceDir, 'mid-layer', {
+      name: '@angular-helpers/mid-layer',
+      dependencies: {
+        '@angular-helpers/zeta-base': '^1.0.0',
+      },
+    });
+    writeManifest(workspaceDir, 'zeta-base', {
+      name: '@angular-helpers/zeta-base',
+    });
+    writeManifest(workspaceDir, 'beta-independent', {
+      name: '@angular-helpers/beta-independent',
+    });
+
+    assert.deepEqual(getPublishPackages(workspaceDir), [
+      'beta-independent',
+      'zeta-base',
+      'mid-layer',
+      'alpha-consumer',
+    ]);
+  });
+
+  it('throws when a circular internal workspace dependency exists', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'pkg-a', {
+      name: '@angular-helpers/pkg-a',
+      dependencies: { '@angular-helpers/pkg-b': '^1.0.0' },
+    });
+    writeManifest(workspaceDir, 'pkg-b', {
+      name: '@angular-helpers/pkg-b',
+      dependencies: { '@angular-helpers/pkg-a': '^1.0.0' },
+    });
+
+    assert.throws(
+      () => getPublishPackages(workspaceDir),
+      /Circular internal workspace dependency detected among packages: pkg-a, pkg-b/,
+    );
   });
 
   it('fails parity validation when a synthetic non-private library under libs/ is omitted', () => {
@@ -143,6 +237,10 @@ describe('workspace package discovery and CI parity', () => {
       name: '@angular-helpers/missing-lib',
       schematics: './schematics/collection.json',
     });
+    writeReleaseWorkflow(workspaceDir, ['all', 'core', 'schematics']);
+
+    const parsedOptions = parseReleaseWorkflowPackageOptions(workspaceDir);
+    assert.deepEqual(parsedOptions, ['all', 'core', 'schematics']);
 
     assert.throws(
       () =>
@@ -151,6 +249,8 @@ describe('workspace package discovery and CI parity', () => {
           lintHasSchematics: true,
           ltsSlugs: ['core', 'schematics'],
           ltsSchematicsPackageNames: ['@angular-helpers/core', '@angular-helpers/schematics'],
+          publishSlugs: ['core', 'schematics'],
+          releaseWorkflowOptions: parsedOptions,
         }),
       (error) => {
         assert.match(
@@ -164,6 +264,14 @@ describe('workspace package discovery and CI parity', () => {
         assert.match(
           error.message,
           /scripts\/verify-angular-lts\.mjs ng-add checks are missing schematics package\(s\): @angular-helpers\/missing-lib/,
+        );
+        assert.match(
+          error.message,
+          /scripts\/publish-packages\.mjs is missing workspace package\(s\): missing-lib/,
+        );
+        assert.match(
+          error.message,
+          /\.github\/workflows\/release\.yml workflow_dispatch\.inputs\.package\.options is missing workspace package\(s\): missing-lib/,
         );
         return true;
       },
