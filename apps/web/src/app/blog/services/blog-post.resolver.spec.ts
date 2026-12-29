@@ -420,6 +420,72 @@ Body content.`),
       }),
     );
   });
+
+  it('resolves core-forms spotlight image for core-forms-reactive-signal-bridges while preserving core package CTA metadata', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+    const md = `---
+title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms'
+publishedAt: '2026-12-25'
+package: 'core'
+spotlightImage: 'core-forms'
+tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless']
+excerpt: Bridge reactive forms to Angular Signals.
+---
+
+Body content.`;
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of(md))
+        .mockReturnValueOnce(of('# Article Body\n\nSome content.')),
+    } as unknown as HttpClient;
+
+    const result = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(result.status).toBe('found');
+    if (result.status === 'found') {
+      expect(result.post.meta.package).toBe('core');
+      expect(result.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+
+    const fallbackResult = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(fallbackResult.status).toBe('found');
+    if (fallbackResult.status === 'found') {
+      expect(fallbackResult.post.meta.spotlightImage).toBe('core-forms');
+    }
+
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        image: '/assets/social/spotlights/core-forms.png',
+        imageWidth: '2400',
+        imageHeight: '1350',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          image:
+            'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+        }),
+      }),
+    );
+  });
 });
 
 describe('parseFrontmatter', () => {
