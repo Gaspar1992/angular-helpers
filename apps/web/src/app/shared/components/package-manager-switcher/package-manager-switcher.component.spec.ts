@@ -8,7 +8,10 @@ import {
 } from './package-manager-switcher.component';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { AnalyticsService } from '../../../core/services/analytics.service';
-import { PackageManagerService } from '../../../core/services/package-manager.service';
+import {
+  PackageManagerService,
+  type PackageManager,
+} from '../../../core/services/package-manager.service';
 
 describe('PackageManagerSwitcherComponent', () => {
   let announceMock: ReturnType<typeof vi.fn>;
@@ -416,5 +419,127 @@ describe('PackageManagerSwitcherComponent', () => {
       'Comando de instalación de pnpm copiado al portapapeles',
     );
     window.sessionStorage.clear();
+  });
+
+  describe('SSR hydration class cleanup', () => {
+    function createFixtureWithSsrTabClasses(options: {
+      persistedPm: PackageManager;
+      compact?: boolean;
+      embedded?: boolean;
+    }) {
+      localStorage.setItem('ah-preferred-pm', options.persistedPm);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [PackageManagerSwitcherComponent],
+        providers: [
+          PackageManagerService,
+          {
+            provide: LiveAnnouncerService,
+            useValue: { announce: announceMock, clear: vi.fn() },
+          },
+        ],
+      });
+
+      const originalCreateElement = document.createElement.bind(document);
+      let createdButtonIndex = 0;
+      const createElementSpy = vi
+        .spyOn(document, 'createElement')
+        .mockImplementation((tagName: string, elementOptions?: ElementCreationOptions) => {
+          const el = originalCreateElement(tagName, elementOptions);
+          if (tagName.toLowerCase() === 'button' && createdButtonIndex < 5) {
+            // Simulate SSR-rendered classes where 'pnpm' (index 1) was active on the server
+            if (createdButtonIndex === 1) {
+              el.classList.add('font-bold', 'bg-primary', 'text-primary-content');
+            } else {
+              el.classList.add(
+                options.compact ? 'font-medium' : 'font-bold',
+                'text-base-content/60',
+                'hover:text-base-content',
+              );
+            }
+            createdButtonIndex++;
+          }
+          return el;
+        });
+
+      try {
+        const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+        fixture.componentRef.setInput('pkg', '@angular-helpers/storage');
+        if (options.compact !== undefined) {
+          fixture.componentRef.setInput('compact', options.compact);
+        }
+        if (options.embedded !== undefined) {
+          fixture.componentRef.setInput('embedded', options.embedded);
+        }
+        fixture.detectChanges();
+        return fixture;
+      } finally {
+        createElementSpy.mockRestore();
+      }
+    }
+
+    it.each<PackageManager>(['ng add', 'npm', 'yarn', 'bun'])(
+      'clears stale SSR active classes from pnpm when %s is persisted in localStorage',
+      (persistedPm) => {
+        const fixture = createFixtureWithSsrTabClasses({ persistedPm });
+        const tabs = Array.from(
+          fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+        ) as HTMLButtonElement[];
+
+        const activeTabs = tabs.filter((tab) => tab.classList.contains('bg-primary'));
+        expect(activeTabs.map((tab) => tab.textContent?.trim())).toEqual([persistedPm]);
+
+        for (const tab of tabs) {
+          const isActive = tab.textContent?.trim() === persistedPm;
+          expect(tab.classList.contains('bg-primary')).toBe(isActive);
+          expect(tab.classList.contains('text-primary-content')).toBe(isActive);
+          expect(tab.classList.contains('text-base-content/60')).toBe(!isActive);
+          expect(tab.classList.contains('hover:text-base-content')).toBe(!isActive);
+          expect(tab.classList.contains('font-bold')).toBe(true);
+          expect(tab.classList.contains('font-medium')).toBe(false);
+        }
+      },
+    );
+
+    it('switches inactive pnpm tab cleanly from SSR font-bold to font-medium in compact mode', () => {
+      const fixture = createFixtureWithSsrTabClasses({ persistedPm: 'npm', compact: true });
+      const tabs = Array.from(
+        fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+      ) as HTMLButtonElement[];
+
+      const pnpmTab = tabs.find((tab) => tab.textContent?.trim() === 'pnpm')!;
+      const npmTab = tabs.find((tab) => tab.textContent?.trim() === 'npm')!;
+
+      expect(npmTab.classList.contains('bg-primary')).toBe(true);
+      expect(npmTab.classList.contains('text-primary-content')).toBe(true);
+      expect(npmTab.classList.contains('font-bold')).toBe(true);
+      expect(npmTab.classList.contains('font-medium')).toBe(false);
+      expect(npmTab.classList.contains('text-base-content/60')).toBe(false);
+      expect(npmTab.classList.contains('hover:text-base-content')).toBe(false);
+
+      expect(pnpmTab.classList.contains('bg-primary')).toBe(false);
+      expect(pnpmTab.classList.contains('text-primary-content')).toBe(false);
+      expect(pnpmTab.classList.contains('font-bold')).toBe(false);
+      expect(pnpmTab.classList.contains('font-medium')).toBe(true);
+      expect(pnpmTab.classList.contains('text-base-content/60')).toBe(true);
+      expect(pnpmTab.classList.contains('hover:text-base-content')).toBe(true);
+    });
+
+    it('keeps font-bold on all tabs in embedded mode while leaving active styles only on the persisted tab', () => {
+      const fixture = createFixtureWithSsrTabClasses({ persistedPm: 'bun', embedded: true });
+      const tabs = Array.from(
+        fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+      ) as HTMLButtonElement[];
+
+      for (const tab of tabs) {
+        const isActive = tab.textContent?.trim() === 'bun';
+        expect(tab.classList.contains('bg-primary')).toBe(isActive);
+        expect(tab.classList.contains('text-primary-content')).toBe(isActive);
+        expect(tab.classList.contains('text-base-content/60')).toBe(!isActive);
+        expect(tab.classList.contains('hover:text-base-content')).toBe(!isActive);
+        expect(tab.classList.contains('font-bold')).toBe(true);
+        expect(tab.classList.contains('font-medium')).toBe(false);
+      }
+    });
   });
 });
