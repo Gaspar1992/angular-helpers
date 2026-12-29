@@ -20,6 +20,10 @@ import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/brow
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
+import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/security.data';
+import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/storage.data';
+import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
+import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 
 const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
@@ -57,12 +61,37 @@ const COVERED_DOC_EXAMPLES: ReadonlyArray<{
   {
     pkg: 'core',
     docs: CORE_SERVICES,
-    ids: ['pausable'],
+    ids: [
+      'inject-platform',
+      'is-transferable',
+      'worker-pool',
+      'assert-injector',
+      'signal-state',
+      'patch-state',
+      'with-storage-sync',
+      'rx-method',
+      'pausable',
+      'debounced-signal',
+      'throttled-signal',
+      'timer-signal',
+      'previous-signal',
+      'history-signal',
+      'inject-params',
+      'inject-query-params',
+      'linked-query-param',
+    ],
   },
   {
     pkg: 'browser-web-apis',
     docs: BROWSER_WEB_APIS_SERVICES,
     ids: [
+      'inject-battery-resource',
+      'inject-network-information-resource',
+      'device-motion',
+      'device-orientation',
+      'speech-recognition',
+      'web-hid',
+      'web-serial',
       'inject-active-element',
       'inject-click-outside',
       'inject-element-bounding',
@@ -74,6 +103,37 @@ const COVERED_DOC_EXAMPLES: ReadonlyArray<{
       'inject-document-title',
       'inject-permission-state',
     ],
+  },
+  {
+    pkg: 'security',
+    docs: SECURITY_SERVICES,
+    ids: [
+      'web-crypto',
+      'secure-storage',
+      'input-sanitizer',
+      'password-strength',
+      'jwt',
+      'hibp',
+      'csrf',
+      'sensitive-clipboard',
+      'security-validators',
+      'signal-forms-validators',
+    ],
+  },
+  {
+    pkg: 'storage',
+    docs: STORAGE_SERVICES,
+    ids: ['storage-transport'],
+  },
+  {
+    pkg: 'worker-http',
+    docs: WORKER_HTTP_ENTRIES,
+    ids: ['serializer', 'crypto', 'streams-polyfill'],
+  },
+  {
+    pkg: 'yjs',
+    docs: YJS_SERVICES,
+    ids: ['yjs-signal', 'inject-yjs-undo-manager', 'yjs-provider'],
   },
 ];
 

@@ -55,20 +55,33 @@ export class PlatformAwareComponent {
       'Each global is guarded with typeof so the predicate is safe in environments where some globals are missing.',
     ],
     methods: [],
-    example: `import { isTransferable } from '@angular-helpers/core';
+    example: `import { Component, signal } from '@angular/core';
+import { isTransferable } from '@angular-helpers/core';
 
 function buildTransferList(payload: unknown): Transferable[] {
   if (!payload || typeof payload !== 'object') return [];
-
-  return Object.values(payload as Record<string, unknown>)
-    .filter(isTransferable);
+  return Object.values(payload as Record<string, unknown>).filter(isTransferable);
 }
 
-// Usage
-const buffer = new ArrayBuffer(1024);
-console.log(isTransferable(buffer));   // true
-console.log(isTransferable('hello'));  // false
-console.log(isTransferable(42));       // false`,
+@Component({
+  selector: 'app-is-transferable-demo',
+  template: \`
+    <button (click)="inspect()">Check Transferables</button>
+    <p>Found {{ count() }} transferable object(s)</p>
+  \`,
+})
+export class IsTransferableDemoComponent {
+  protected readonly count = signal(0);
+
+  inspect(): void {
+    const transferables = buildTransferList({
+      buffer: new ArrayBuffer(1024),
+      label: 'hello',
+      size: 42,
+    });
+    this.count.set(transferables.length);
+  }
+}`,
   },
   {
     id: 'worker-pool',
@@ -107,18 +120,25 @@ console.log(isTransferable(42));       // false`,
         returns: 'void',
       },
     ],
-    example: `import { Injectable } from '@angular/core';
+    example: `import { Component, signal } from '@angular/core';
 import { injectWorkerPool } from '@angular-helpers/core';
 
-@Injectable({ providedIn: 'root' })
-export class MyWorkerService {
-  private readonly pool = injectWorkerPool(
-    () => new Worker(new URL('./my.worker', import.meta.url), { type: 'module' }),
-    { poolSize: 4 }
-  );
+@Component({
+  selector: 'app-worker-pool-demo',
+  template: \`
+    <button (click)="runTask()">Run in Worker Pool</button>
+    <p>Result: {{ output() }}</p>
+  \`,
+})
+export class WorkerPoolDemoComponent {
+  private readonly pool = injectWorkerPool(new URL('./echo.worker', import.meta.url), {
+    defaultTimeout: 5000,
+  });
+  protected readonly output = signal('Idle');
 
-  processData(input: string): Promise<string> {
-    return this.pool.run<string, string>(input);
+  async runTask(): Promise<void> {
+    const res = await this.pool.execute<string>('echo', 'hello from main thread');
+    this.output.set(String(res));
   }
 }`,
     guides: [
@@ -238,14 +258,29 @@ export class DataLoaderComponent {
         returns: 'T',
       },
     ],
-    example: `import { inject, Injector } from '@angular/core';
+    example: `import { Component, InjectionToken, Injector, inject } from '@angular/core';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-export function injectFeatureFlag(key: string, options?: InjectorOptions): boolean {
+const FEATURE_BETA = new InjectionToken<boolean>('FEATURE_BETA', {
+  factory: () => true,
+});
+
+export function injectFeatureFlag(
+  token: InjectionToken<boolean>,
+  options?: InjectorOptions,
+): boolean {
   return assertInjector(injectFeatureFlag, options?.injector, () => {
     const injector = inject(Injector);
-    return Boolean(injector.get(key, false));
+    return injector.get(token, false);
   });
+}
+
+@Component({
+  selector: 'app-assert-injector-demo',
+  template: \`<p>Beta enabled: {{ betaEnabled }}</p>\`,
+})
+export class AssertInjectorDemoComponent {
+  protected readonly betaEnabled = injectFeatureFlag(FEATURE_BETA);
 }`,
   },
   {
@@ -730,24 +765,26 @@ export class UserSummaryComponent {
         returns: 'SignalState<T>',
       },
     ],
-    example: `import { Injectable } from '@angular/core';
-import { signalState, patchState } from '@angular-helpers/core/state';
+    example: `import { Component } from '@angular/core';
+import { patchState, signalState } from '@angular-helpers/core/state';
 
 interface FilterState {
   query: string;
   pagination: { page: number; pageSize: number };
 }
 
-@Injectable({ providedIn: 'root' })
-export class FilterStore {
-  readonly state = signalState<FilterState>({
+@Component({
+  selector: 'app-signal-state-demo',
+  template: \`
+    <p>Query: {{ state.query() || '(empty)' }} (page {{ state.pagination.page() }})</p>
+    <button (click)="setQuery('angular')">Filter "angular"</button>
+  \`,
+})
+export class SignalStateDemoComponent {
+  protected readonly state = signalState<FilterState>({
     query: '',
     pagination: { page: 1, pageSize: 25 },
   });
-
-  // Fine-grained nested signal reads:
-  // this.state.query()
-  // this.state.pagination.page()
 
   setQuery(query: string): void {
     patchState(this.state, { query }, (s) => ({
@@ -848,16 +885,27 @@ export class FilterStore {
         returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
       },
     ],
-    example: `import { signalState, patchState } from '@angular-helpers/core/state';
+    example: `import { Component } from '@angular/core';
+import { patchState, signalState } from '@angular-helpers/core/state';
 
-const counterState = signalState({ count: 0, label: 'Clicks' });
+@Component({
+  selector: 'app-patch-state-demo',
+  template: \`
+    <p>{{ counterState.label() }}: {{ counterState.count() }}</p>
+    <button (click)="increment()">Increment</button>
+  \`,
+})
+export class PatchStateDemoComponent {
+  protected readonly counterState = signalState({ count: 0, label: 'Clicks' });
 
-// Combine static partial patches and functional updaters atomically
-patchState(
-  counterState,
-  { label: 'Total Clicks' },
-  (state) => ({ count: state.count + 1 }),
-);`,
+  increment(): void {
+    patchState(
+      this.counterState,
+      { label: 'Total Clicks' },
+      (state) => ({ count: state.count + 1 }),
+    );
+  }
+}`,
   },
   {
     id: 'with-storage-sync',
@@ -907,14 +955,23 @@ patchState(
         returns: 'void',
       },
     ],
-    example: `import { Injectable } from '@angular/core';
-import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+    example: `import { Component } from '@angular/core';
+import { patchState, signalState, withStorageSync } from '@angular-helpers/core/state';
 
-@Injectable({ providedIn: 'root' })
-export class PreferencesStore {
-  readonly state = signalState({ theme: 'light' as 'light' | 'dark', pageSize: 25 });
+@Component({
+  selector: 'app-storage-sync-demo',
+  template: \`
+    <p>Theme: {{ state.theme() }} · Page size: {{ state.pageSize() }}</p>
+    <button (click)="toggleTheme()">Toggle Theme</button>
+  \`,
+})
+export class StorageSyncDemoComponent {
+  protected readonly state = signalState({
+    theme: 'light' as 'light' | 'dark',
+    pageSize: 25,
+  });
 
-  readonly sync = withStorageSync(this.state, {
+  protected readonly sync = withStorageSync(this.state, {
     key: 'app:preferences',
     select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
     onError: (err, op) => console.warn(\`Storage sync \${op} failed:\`, err),
@@ -922,7 +979,7 @@ export class PreferencesStore {
 
   toggleTheme(): void {
     patchState(this.state, (s) => ({
-      theme: s.theme === 'light' ? 'dark' : 'light',
+      theme: s.theme === 'light' ? ('dark' as const) : ('light' as const),
     }));
   }
 }`,
@@ -1491,15 +1548,21 @@ export class CatalogComponent {
         returns: 'void',
       },
     ],
-    example: `import { Injectable, inject, signal } from '@angular/core';
+    example: `import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, distinctUntilChanged, pipe, switchMap, tap } from 'rxjs';
 import { rxMethod } from '@angular-helpers/core/rxjs-interop';
 
-@Injectable({ providedIn: 'root' })
-export class SearchStore {
+@Component({
+  selector: 'app-rx-method-demo',
+  template: \`
+    <button (click)="search('angular')">Search "angular"</button>
+    <p>Results: {{ results().length }}</p>
+  \`,
+})
+export class RxMethodDemoComponent {
   private readonly http = inject(HttpClient);
-  readonly results = signal<string[]>([]);
+  protected readonly results = signal<string[]>([]);
 
   readonly search = rxMethod<string>(
     pipe(
@@ -1644,12 +1707,27 @@ export class SaveProfileComponent {
           description: 'Permanently stops and disposes the subscription.',
         },
       ],
-      example: `const poller = createPausable({
-  onStart: () => {
-    const id = setInterval(() => console.log('tick'), 1000);
-    return () => clearInterval(id);
-  },
-});`,
+      example: `import { Component, signal } from '@angular/core';
+import { createPausable } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-pausable-fn-demo',
+  template: \`
+    <p>Ticks: {{ ticks() }} ({{ poller.isActive() ? 'active' : 'paused' }})</p>
+    <button (click)="poller.isActive() ? poller.pause() : poller.resume()">
+      {{ poller.isActive() ? 'Pause' : 'Resume' }}
+    </button>
+  \`,
+})
+export class PausableFnDemoComponent {
+  protected readonly ticks = signal(0);
+  protected readonly poller = createPausable({
+    onStart: () => {
+      const id = setInterval(() => this.ticks.update((n) => n + 1), 1000);
+      return () => clearInterval(id);
+    },
+  });
+}`,
     },
     example: `import { Component, signal } from '@angular/core';
 import { createPausable, injectPlatform } from '@angular-helpers/core';
