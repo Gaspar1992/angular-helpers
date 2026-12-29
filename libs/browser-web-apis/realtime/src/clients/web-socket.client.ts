@@ -55,6 +55,7 @@ export class WebSocketClient {
   private readonly sendBuffer: WebSocketSendBuffer<WebSocketRawPayload>;
   private readonly useBuffer: boolean;
   private disposed = false;
+  private unregisterDestroy: (() => void) | null = null;
 
   constructor(
     private readonly config: WebSocketClientConfig,
@@ -104,7 +105,7 @@ export class WebSocketClient {
       },
     });
     if (destroyRef) {
-      destroyRef.onDestroy(() => this.close());
+      this.unregisterDestroy = destroyRef.onDestroy(() => this.close());
     }
     this.openSocket();
   }
@@ -177,6 +178,9 @@ export class WebSocketClient {
   close(): void {
     if (this.disposed) return;
     this.disposed = true;
+    const unregisterDestroy = this.unregisterDestroy;
+    this.unregisterDestroy = null;
+    unregisterDestroy?.();
     this.reconnectController.dispose();
     this.heartbeat.dispose();
     this.sendBuffer.clear();
@@ -216,13 +220,16 @@ export class WebSocketClient {
 
   private attachHandlers(): void {
     if (!this.socket) return;
+    const socket = this.socket;
 
-    this.socket.onopen = () => {
-      if (this.disposed) return;
+    socket.onopen = () => {
+      if (this.disposed || this.socket !== socket) return;
       this.reconnectController.reset();
       this.updateStatus({ state: 'open', error: null, reconnectAttempts: 0 });
       this.flushSendBuffer();
-      this.heartbeat.start();
+      if (!this.disposed && this.socket === socket && socket.readyState === WebSocket.OPEN) {
+        this.heartbeat.start();
+      }
     };
 
     this.socket.onclose = (event) => {
@@ -249,12 +256,17 @@ export class WebSocketClient {
   private flushSendBuffer(): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
     const socket = this.socket;
-    this.sendBuffer.flush((payload) => {
-      if (socket.readyState !== WebSocket.OPEN) {
-        throw new Error('WebSocket is not connected');
-      }
-      socket.send(payload);
-    });
+    try {
+      this.sendBuffer.flush((payload) => {
+        if (socket.readyState !== WebSocket.OPEN) {
+          throw new Error('WebSocket is not connected');
+        }
+        socket.send(payload);
+      });
+    } catch (error) {
+      this.logger.warn('[websocket] Failed to flush send buffer');
+      this.logger.error('[websocket] flush error', error);
+    }
   }
 
   private handleIncoming(raw: unknown): void {
