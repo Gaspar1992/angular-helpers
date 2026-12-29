@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { workerHttpPlugin } from './plugin';
+import defaultWorkerHttpPlugin, { workerHttpPlugin as namedWorkerHttpPlugin } from './index';
 import type { PluginBuild } from 'esbuild';
 
 describe('workerHttpPlugin', () => {
@@ -152,5 +153,14 @@ createWorkerPipeline([]);`,
     expect(result).toBeDefined();
     expect(result.contents).toContain("import './src/interceptors/auth.interceptor.ts';");
     expect(result.contents).not.toContain('import interceptor_');
+  });
+
+  it('should export workerHttpPlugin as both default and named export from index', () => {
+    expect(defaultWorkerHttpPlugin).toBe(workerHttpPlugin);
+    expect(namedWorkerHttpPlugin).toBe(workerHttpPlugin);
+
+    const plugin = defaultWorkerHttpPlugin({ autoDiscover: true });
+    expect(plugin.name).toBe('worker-http');
+    expect(typeof plugin.setup).toBe('function');
   });
 });

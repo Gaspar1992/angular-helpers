@@ -24,7 +24,7 @@ describe('worker-http ng-add schematic', () => {
       projects: {
         app: {
           architect: {
-            build: { options: {} },
+            build: { builder: '@angular/build:application', options: {} },
             test: { options: {} },
           },
         },
@@ -217,9 +217,107 @@ describe('worker-http ng-add schematic', () => {
     expect(angularJson.projects.app.architect.test).toBeUndefined();
   });
 
-  it('is idempotent when run a second time', async () => {
+  it('skips options.plugins and logs a warning for standard Angular builders when installEsbuildPlugin is true', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
     const tree = createWorkspaceTree();
+    const logs: string[] = [];
+    runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+    const resultTree = await runner.runSchematic('ng-add', { installEsbuildPlugin: true }, tree);
+    const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+
+    expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+      'tsconfig.worker.json',
+    );
+    expect(angularJson.projects.app.architect.build.options.plugins).toBeUndefined();
+    expect(
+      logs.some(
+        (line) =>
+          line.startsWith('warn:') &&
+          line.includes('@angular/build:application') &&
+          line.includes('@angular-builders/custom-esbuild:application'),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['missing builder', { options: {} }, 'unspecified builder'],
+    ['unknown builder', { builder: '@custom/unknown:build', options: {} }, '@custom/unknown:build'],
+  ] as const)(
+    'skips options.plugins and warns cleanly when %s is configured with installEsbuildPlugin',
+    async (_label, buildTarget, expectedWarningFragment) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0', {
+        projects: {
+          app: {
+            architect: {
+              build: buildTarget,
+              test: { options: {} },
+            },
+          },
+        },
+      });
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const resultTree = await runner.runSchematic('ng-add', { installEsbuildPlugin: true }, tree);
+      const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+
+      expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+        'tsconfig.worker.json',
+      );
+      expect(angularJson.projects.app.architect.build.options.plugins).toBeUndefined();
+      expect(
+        logs.some((line) => line.startsWith('warn:') && line.includes(expectedWarningFragment)),
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    '@angular-builders/custom-esbuild:application',
+    '@angular-builders/custom-esbuild:browser',
+  ])(
+    'registers esbuild plugin in angular.json for supported custom builder %s',
+    async (builder) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0', {
+        projects: {
+          app: {
+            architect: {
+              build: { builder, options: {} },
+              test: { options: {} },
+            },
+          },
+        },
+      });
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const resultTree = await runner.runSchematic('ng-add', { installEsbuildPlugin: true }, tree);
+      const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+
+      expect(angularJson.projects.app.architect.build.options.plugins).toEqual([
+        {
+          path: '@angular-helpers/worker-http/esbuild-plugin',
+          options: { autoDiscover: true },
+        },
+      ]);
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it('is idempotent when run a second time', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0', {
+      projects: {
+        app: {
+          architect: {
+            build: { builder: '@angular-builders/custom-esbuild:application', options: {} },
+            test: { options: {} },
+          },
+        },
+      },
+    });
 
     const firstRun = await runner.runSchematic('ng-add', { installEsbuildPlugin: true }, tree);
     const configAfterFirst = firstRun.readContent('src/app/app.config.ts');
