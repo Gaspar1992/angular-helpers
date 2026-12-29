@@ -1,5 +1,8 @@
 import { Injectable } from '@angular/core';
 import { base64UrlToBytes } from '@angular-helpers/core/utils';
+import { claimsExpiresIn, isClaimsExpired } from './jwt-claims.internal';
+
+const SHARED_TEXT_DECODER = new TextDecoder();
 
 /**
  * Thrown when a string is not a well-formed JWT (wrong number of segments,
@@ -102,9 +105,7 @@ export class JwtService {
       return true;
     }
 
-    if (typeof payload.exp !== 'number') return true;
-    const expiresAtMs = payload.exp * 1000;
-    return expiresAtMs <= Date.now() - leewaySeconds * 1000;
+    return isClaimsExpired(payload, leewaySeconds, Date.now());
   }
 
   /**
@@ -119,8 +120,7 @@ export class JwtService {
       return -1;
     }
 
-    if (typeof payload.exp !== 'number') return 0;
-    return payload.exp * 1000 - Date.now();
+    return claimsExpiresIn(payload, Date.now());
   }
 
   /**
@@ -140,5 +140,5 @@ export class JwtService {
 }
 
 function base64UrlDecode(input: string): string {
-  return new TextDecoder().decode(base64UrlToBytes(input));
+  return SHARED_TEXT_DECODER.decode(base64UrlToBytes(input));
 }

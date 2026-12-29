@@ -431,7 +431,7 @@ describe('websocket-protocol', () => {
       expect(onSizeChange).toHaveBeenCalledWith(0);
     });
 
-    it('updates size when flush callback throws midway', () => {
+    it('retains the failing item and remaining items in order when flush callback throws midway', () => {
       const onSizeChange = vi.fn();
       const buffer = new WebSocketSendBuffer<string>({ onSizeChange });
       buffer.enqueue('a');
@@ -445,9 +445,44 @@ describe('websocket-protocol', () => {
         }),
       ).toThrow('socket closed');
 
-      expect(buffer.size).toBe(1);
-      expect(onSizeChange).toHaveBeenCalledWith(1);
-      expect(buffer.drain()).toEqual(['c']);
+      expect(buffer.size).toBe(2);
+      expect(onSizeChange).toHaveBeenCalledTimes(1);
+      expect(onSizeChange).toHaveBeenCalledWith(2);
+      expect(buffer.drain()).toEqual(['b', 'c']);
+    });
+
+    it('keeps all items and skips onSizeChange when flush throws on the first item', () => {
+      const onSizeChange = vi.fn();
+      const buffer = new WebSocketSendBuffer<string>({ onSizeChange });
+      buffer.enqueue('a');
+      buffer.enqueue('b');
+      onSizeChange.mockClear();
+
+      expect(() =>
+        buffer.flush(() => {
+          throw new Error('socket closed');
+        }),
+      ).toThrow('socket closed');
+
+      expect(buffer.size).toBe(2);
+      expect(onSizeChange).not.toHaveBeenCalled();
+      expect(buffer.drain()).toEqual(['a', 'b']);
+    });
+
+    it('handles buffer clear during flush callback safely', () => {
+      const buffer = new WebSocketSendBuffer<string>();
+      buffer.enqueue('a');
+      buffer.enqueue('b');
+
+      const sent: string[] = [];
+      const flushed = buffer.flush((item) => {
+        sent.push(item);
+        buffer.clear();
+      });
+
+      expect(flushed).toBe(1);
+      expect(sent).toEqual(['a']);
+      expect(buffer.size).toBe(0);
     });
   });
 });

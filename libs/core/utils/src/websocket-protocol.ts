@@ -453,8 +453,11 @@ export class WebSocketSendBuffer<T = WebSocketRawPayload> {
 
     try {
       while (this.queue.length > 0) {
-        const payload = this.queue.shift()!;
+        const payload = this.queue[0];
         send(payload);
+        if (this.queue.length > 0 && this.queue[0] === payload) {
+          this.queue.shift();
+        }
         flushed += 1;
       }
     } finally {
