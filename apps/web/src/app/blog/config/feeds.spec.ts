@@ -135,7 +135,8 @@ describe('generate-feeds.mjs', () => {
     );
     const parsedDemoRoutes = feeds.parseDemoRoutes(demoConfigSource);
     expect(parsedDemoRoutes).toEqual(expectedDemoRoutes);
-    expect(parsedDemoRoutes).toHaveLength(12);
+    expect(parsedDemoRoutes).toHaveLength(13);
+    expect(parsedDemoRoutes).toContain('/demo/ai');
     expect(parsedDemoRoutes).not.toContain('/demo/browser-web-apis');
     expect(parsedDemoRoutes).not.toContain('/demo/library-services');
   });

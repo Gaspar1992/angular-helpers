@@ -43,12 +43,13 @@ describe('DEMO_REGISTRY automated validation', () => {
     stackBlitz = TestBed.inject(StackBlitzService);
   });
 
-  it('registers all 61 showcase demos across all nine suites with unique IDs and zero validation issues', async () => {
-    expect(DEMO_REGISTRY.length).toBe(61);
+  it('registers all 63 showcase demos across all ten suites with unique IDs and zero validation issues', async () => {
+    expect(DEMO_REGISTRY.length).toBe(63);
 
     const registeredPackages = new Set(DEMO_REGISTRY.map((d) => d.packageName));
     expect(registeredPackages).toEqual(
       new Set([
+        '@angular-helpers/ai',
         '@angular-helpers/browser-web-apis',
         '@angular-helpers/core',
         '@angular-helpers/openlayers',
