@@ -1445,7 +1445,8 @@ describe('UnifiedServiceDetailComponent', () => {
               {
                 name: 'comp.ts',
                 language: 'ts',
-                content: '@Component({ template: "" }) export class Comp {}',
+                content:
+                  "import { Component } from '@angular/core';\n@Component({ selector: 'app-comp', template: '' }) export class Comp {}",
               },
               { name: 'comp.html', language: 'html', content: '<div>Hello</div>' },
             ],
