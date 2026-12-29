@@ -9,8 +9,33 @@ export type AiAvailability = 'unavailable' | 'downloadable' | 'downloading' | 'a
 /** Active provider backing an AI handle. */
 export type AiProviderKind = 'built-in' | 'fallback' | 'none';
 
+/**
+ * Routing policy controlling how registered AI providers are prioritized and failed over.
+ * - `'built-in-first'`: Prefer built-in browser Prompt API providers before fallbacks (default).
+ * - `'ready-first'`: Prefer any `'available'` provider before `'downloading'` or `'downloadable'` providers.
+ * - `'fallback-first'`: Prefer fallback/cloud providers before built-in browser providers.
+ * - `readonly string[]`: Explicit ordered list of registered provider IDs.
+ */
+export type AiRoutingPolicy =
+  | 'built-in-first'
+  | 'ready-first'
+  | 'fallback-first'
+  | readonly string[];
+
+/** Named provider entry registered via `AI_PROVIDERS` (`multi: true`) and `withProvider()`. */
+export interface AiRegisteredProvider {
+  readonly id: string;
+  readonly provider: AiProvider;
+}
+
 /** Discriminator for `provideAi()` feature providers. */
-export type AiFeatureKind = 'built-in-prompt' | 'fallback-provider' | 'tool-registry' | 'webmcp';
+export type AiFeatureKind =
+  | 'built-in-prompt'
+  | 'fallback-provider'
+  | 'provider'
+  | 'routing-policy'
+  | 'tool-registry'
+  | 'webmcp';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -158,6 +183,9 @@ export interface AiAvailabilityOptions {
   readonly samplingMode?: AiSamplingMode;
   readonly expectedInputs?: readonly AiExpectedModality[];
   readonly expectedOutputs?: readonly AiExpectedModality[];
+  readonly provider?: string;
+  readonly model?: string;
+  readonly routingPolicy?: AiRoutingPolicy;
 }
 
 /** Options for creating an `AiSession`. */
@@ -169,6 +197,9 @@ export interface AiSessionOptions {
   readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
   readonly signal?: AbortSignal;
+  readonly provider?: string;
+  readonly model?: string;
+  readonly routingPolicy?: AiRoutingPolicy;
 }
 
 /** Options for an individual prompt call. */
@@ -227,12 +258,16 @@ export interface LanguageModelOptions {
   readonly expectedInputs?: readonly AiExpectedModality[];
   readonly expectedOutputs?: readonly AiExpectedModality[];
   readonly tools?: 'registered' | readonly AnyAiToolDescriptor[];
+  readonly provider?: string;
+  readonly model?: string;
+  readonly routingPolicy?: AiRoutingPolicy;
 }
 
 /** Signal-first handle returned by `injectLanguageModel()`. */
 export interface LanguageModelHandle {
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly isGenerating: Signal<boolean>;
   readonly text: Signal<string>;
@@ -283,6 +318,7 @@ export interface AiChatHandle {
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
@@ -311,6 +347,7 @@ export interface AiStructuredObjectHandle<T> {
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
