@@ -8,6 +8,7 @@ import {
   type WorkerStorageResponse,
 } from '@angular-helpers/storage/worker';
 import { SECURE_STORAGE_PASSPHRASE, STORAGE_WORKER_FACTORY } from './storage.tokens';
+import { cloneStorageValue } from './clone-storage-value';
 
 @Injectable({
   providedIn: 'root',
@@ -104,10 +105,7 @@ export class WorkerStorageTransport implements StorageTransport {
           }
         }
       } else if (type === 'change' && key) {
-        const callbacks = this.changeCallbacks.get(key);
-        if (callbacks) {
-          callbacks.forEach((cb) => cb(payload));
-        }
+        this.notifyChangeListeners(key, payload);
       } else if (type === 'error' && requestId) {
         const pending = this.pendingRequests.get(requestId);
         if (pending) {
@@ -179,6 +177,8 @@ export class WorkerStorageTransport implements StorageTransport {
       ...this.sanitizeWorkerOptions(options),
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
+    }).then(() => {
+      this.notifyChangeListeners(key, data);
     });
   }
 
@@ -189,7 +189,26 @@ export class WorkerStorageTransport implements StorageTransport {
       key,
       undefined,
       options ? this.sanitizeWorkerOptions(options) : undefined,
-    );
+    ).then(() => {
+      this.notifyChangeListeners(key, undefined);
+    });
+  }
+
+  private notifyChangeListeners(key: string, payload: unknown): void {
+    const callbacks = this.changeCallbacks.get(key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    for (const cb of Array.from(callbacks)) {
+      if (callbacks.has(cb)) {
+        try {
+          cb(cloneStorageValue(payload));
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
   }
 
   onChange<T>(

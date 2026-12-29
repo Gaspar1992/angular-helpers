@@ -22,6 +22,7 @@ import { WebStorageTransport } from './web-storage.transport';
 import { CacheApiTransport } from './cache-api.transport';
 import { WorkerStorageTransport } from './worker.transport';
 import { InMemoryStorageTransport } from './in-memory.transport';
+import { cloneStorageValue } from './clone-storage-value';
 
 const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
   name: 'toon',
@@ -94,10 +95,13 @@ export class LocalStorageTransport implements StorageTransport {
           if (!activeEntries) {
             return;
           }
-          for (const entry of matching) {
+          const activeMatching = matching.filter((entry) => activeEntries.has(entry));
+          const lastIndex = activeMatching.length - 1;
+          for (let i = 0; i < activeMatching.length; i++) {
+            const entry = activeMatching[i];
             if (activeEntries.has(entry)) {
               try {
-                entry.callback(val);
+                entry.callback(i < lastIndex ? cloneStorageValue(val) : val);
               } catch {
                 // Ignore listener errors so remaining subscribers still receive updates
               }
@@ -175,12 +179,38 @@ export class LocalStorageTransport implements StorageTransport {
     this.broadcastChannel?.close();
   }
 
-  private shouldUseBroadcastSync(storageType?: string): boolean {
-    if (!this.isBrowser || this.workerTransport || !this.broadcastChannel) {
+  private shouldUseAsyncChangeSync(storageType?: string): boolean {
+    if (!this.isBrowser || this.workerTransport) {
       return false;
     }
     const targetType = storageType ?? this.storageType;
     return targetType === 'indexeddb' || targetType === 'cacheapi';
+  }
+
+  private notifyLocalBroadcastListeners(
+    key: string,
+    storageType: string | undefined,
+    value: unknown,
+    isWrite: boolean,
+  ): void {
+    const entries = this.broadcastListeners.get(key);
+    if (!entries || entries.size === 0) {
+      return;
+    }
+
+    const targetType = storageType ?? this.storageType;
+    const matching = Array.from(entries).filter(
+      (entry) => (entry.options?.storageType ?? this.storageType) === targetType,
+    );
+    for (const entry of matching) {
+      if (entries.has(entry)) {
+        try {
+          entry.callback(isWrite ? cloneStorageValue(value) : undefined);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
   }
 
   private subscribeBroadcast<T>(
@@ -189,9 +219,6 @@ export class LocalStorageTransport implements StorageTransport {
     options?: StorageSignalOptions,
   ): () => void {
     const channel = this.broadcastChannel;
-    if (!channel) {
-      return () => {};
-    }
 
     const entry: BroadcastSubscription = {
       callback: callback as (value: unknown) => void,
@@ -204,7 +231,7 @@ export class LocalStorageTransport implements StorageTransport {
     }
     entries.add(entry);
 
-    if (!this.broadcastListenerAttached) {
+    if (channel && !this.broadcastListenerAttached) {
       channel.addEventListener('message', this.handleBroadcastMessage);
       this.broadcastListenerAttached = true;
     }
@@ -217,7 +244,7 @@ export class LocalStorageTransport implements StorageTransport {
           this.broadcastListeners.delete(key);
         }
       }
-      if (this.broadcastListeners.size === 0 && this.broadcastListenerAttached) {
+      if (channel && this.broadcastListeners.size === 0 && this.broadcastListenerAttached) {
         channel.removeEventListener('message', this.handleBroadcastMessage);
         this.broadcastListenerAttached = false;
       }
@@ -267,7 +294,8 @@ export class LocalStorageTransport implements StorageTransport {
     }
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.write<T>(key, data, mergedOptions);
-    if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      this.notifyLocalBroadcastListeners(key, mergedOptions.storageType, data, true);
       this.broadcastChannel?.postMessage({
         type: 'write',
         key,
@@ -285,7 +313,8 @@ export class LocalStorageTransport implements StorageTransport {
     }
     const transport = this.resolveTransport(mergedOptions.storageType);
     await transport.delete(key, mergedOptions);
-    if (this.shouldUseBroadcastSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      this.notifyLocalBroadcastListeners(key, mergedOptions.storageType, undefined, false);
       this.broadcastChannel?.postMessage({
         type: 'delete',
         key,
@@ -310,7 +339,7 @@ export class LocalStorageTransport implements StorageTransport {
       if (transport.onChange) {
         unsubs.push(transport.onChange(key, callback, mergedOptions));
       }
-      if (this.shouldUseBroadcastSync(storageType)) {
+      if (this.shouldUseAsyncChangeSync(storageType)) {
         unsubs.push(this.subscribeBroadcast(key, callback, mergedOptions));
       }
     }

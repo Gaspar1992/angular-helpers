@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { cloneJsonValue } from './clone-storage-value';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -162,7 +163,7 @@ export class InMemoryStorageTransport implements StorageTransport {
     }
 
     if (!serializerName || serializerName === 'json') {
-      return this.cloneJsonValue(value);
+      return cloneJsonValue(value);
     }
 
     try {
@@ -175,40 +176,6 @@ export class InMemoryStorageTransport implements StorageTransport {
         'InMemoryStorageTransport',
       );
     }
-  }
-
-  private cloneJsonValue<T>(value: T): T {
-    if (value === null || typeof value !== 'object') {
-      return value;
-    }
-
-    if (Array.isArray(value)) {
-      const length = value.length;
-      const clonedArray: unknown[] = [];
-      for (let i = 0; i < length; i++) {
-        clonedArray.push(this.cloneJsonValue(value[i]));
-      }
-      return clonedArray as T;
-    }
-
-    const source = value as Record<string, unknown>;
-    const clonedObject: Record<string, unknown> = {};
-    const keys = Object.keys(source);
-    for (let i = 0; i < keys.length; i++) {
-      const prop = keys[i];
-      const clonedProp = this.cloneJsonValue(source[prop]);
-      if (prop === '__proto__') {
-        Object.defineProperty(clonedObject, prop, {
-          value: clonedProp,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      } else {
-        clonedObject[prop] = clonedProp;
-      }
-    }
-    return clonedObject as T;
   }
 
   async delete(key: string, _options?: StorageSignalOptions): Promise<void> {

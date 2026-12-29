@@ -1276,7 +1276,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
       warnSpy.mockRestore();
     });
 
-    it('should honor crossTabSync: false and disable crossTabSync on non-browser SSR or session storage by default', () => {
+    it('should honor crossTabSync: false, enable onChange for session storage by default, and disable on non-browser SSR', () => {
       const mockTransport: StorageTransport = {
         read: vi.fn().mockResolvedValue([]),
         write: vi.fn().mockResolvedValue(undefined),
@@ -1299,18 +1299,19 @@ describe('EntityStore Hardening & Ergonomics', () => {
       );
       expect(mockTransport.onChange).not.toHaveBeenCalled();
 
-      // 2. Session storage defaults to disabled
+      // 2. Session storage defaults to enabled for same-tab synchronization
       TestBed.runInInjectionContext(
         () =>
           new EntityStore<string, User>({
             idKey: 'id',
-            persistKey: 'session_no_sync',
+            persistKey: 'session_sync',
             storageOptions: { storageType: 'session' },
           }),
       );
-      expect(mockTransport.onChange).not.toHaveBeenCalled();
+      expect(mockTransport.onChange).toHaveBeenCalledTimes(1);
 
       // 3. SSR disables crossTabSync
+      (mockTransport.onChange as ReturnType<typeof vi.fn>).mockClear();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [

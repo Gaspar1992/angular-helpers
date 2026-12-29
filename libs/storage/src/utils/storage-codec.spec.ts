@@ -4,6 +4,7 @@ import {
   isEnvelopeExpired,
   isStorageEnvelope,
   resolveStoragePayload,
+  shouldEnableCrossTabSync,
   STORAGE_ENVELOPE_MARKER,
   StorageMigrationError,
   toTransportOptions,
@@ -255,6 +256,27 @@ describe('storage-codec TTL envelope & migrations', () => {
       );
       expect(newerVersion.valid).toBe(false);
       expect((newerVersion.error as StorageMigrationError).code).toBe('VERSION_MISMATCH');
+    });
+  });
+
+  describe('shouldEnableCrossTabSync', () => {
+    it('should default to true for all storage types in browser and respect crossTabSync: false and SSR', () => {
+      const storageTypes = [
+        undefined,
+        'local',
+        'session',
+        'indexeddb',
+        'cacheapi',
+        'memory',
+      ] as const;
+
+      for (const storageType of storageTypes) {
+        expect(shouldEnableCrossTabSync(storageType, undefined, true)).toBe(true);
+        expect(shouldEnableCrossTabSync(storageType, true, true)).toBe(true);
+        expect(shouldEnableCrossTabSync(storageType, false, true)).toBe(false);
+        expect(shouldEnableCrossTabSync(storageType, undefined, false)).toBe(false);
+        expect(shouldEnableCrossTabSync(storageType, true, false)).toBe(false);
+      }
     });
   });
 });

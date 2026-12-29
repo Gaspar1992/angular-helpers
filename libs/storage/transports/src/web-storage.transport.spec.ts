@@ -8,6 +8,7 @@ import {
   WINDOW,
 } from '@angular-helpers/core';
 import { WebStorageTransport } from './web-storage.transport';
+import { DefaultStorageTransport } from './default.transport';
 import { STORAGE_CRYPTO, STORAGE_SERIALIZERS } from './storage.tokens';
 import { encrypt, decrypt, serializeData, deserializeData } from '@angular-helpers/storage/worker';
 
@@ -451,6 +452,121 @@ describe('WebStorageTransport', () => {
 
       unsubThrowing();
       unsubHealthy();
+    });
+  });
+
+  it('should notify same-tab listeners on write and delete, isolate local vs session storage, isolate errors, and clone payloads per listener', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      const receivedLocal1: Array<{ nested: { count: number } } | undefined> = [];
+      const receivedLocal2: Array<{ nested: { count: number } } | undefined> = [];
+      const throwingLocal = vi.fn(() => {
+        throw new Error('local subscriber boom');
+      });
+      const sessionCb = vi.fn();
+
+      const unsub1 = transport.onChange<{ nested: { count: number } }>(
+        'same_tab_key',
+        (val) => {
+          if (val) {
+            val.nested.count = 999;
+          }
+          receivedLocal1.push(val);
+        },
+        { storageType: 'local' },
+      );
+      const unsubThrow = transport.onChange('same_tab_key', throwingLocal, {
+        storageType: 'local',
+      });
+      const unsub2 = transport.onChange<{ nested: { count: number } }>(
+        'same_tab_key',
+        (val) => receivedLocal2.push(val),
+        { storageType: 'local' },
+      );
+      const unsubSession = transport.onChange('same_tab_key', sessionCb, {
+        storageType: 'session',
+      });
+
+      const sourcePayload = { nested: { count: 1 } };
+      await transport.write('same_tab_key', sourcePayload, { storageType: 'local' });
+
+      expect(throwingLocal).toHaveBeenCalledTimes(1);
+      expect(receivedLocal1).toHaveLength(1);
+      expect(receivedLocal2).toEqual([{ nested: { count: 1 } }]);
+      expect(sourcePayload.nested.count).toBe(1);
+      expect(sessionCb).not.toHaveBeenCalled();
+
+      // Session write must only notify session listeners
+      await transport.write('same_tab_key', { nested: { count: 2 } }, { storageType: 'session' });
+      expect(sessionCb).toHaveBeenCalledTimes(1);
+      expect(sessionCb).toHaveBeenCalledWith({ nested: { count: 2 } });
+      expect(receivedLocal2).toHaveLength(1);
+
+      // Delete notifies matching area only
+      await transport.delete('same_tab_key', { storageType: 'local' });
+      expect(receivedLocal2).toEqual([{ nested: { count: 1 } }, undefined]);
+      expect(sessionCb).toHaveBeenCalledTimes(1);
+
+      await transport.delete('same_tab_key', { storageType: 'session' });
+      expect(sessionCb).toHaveBeenCalledTimes(2);
+      expect(sessionCb).toHaveBeenLastCalledWith(undefined);
+
+      unsub1();
+      unsubThrow();
+      unsub2();
+      unsubSession();
+    });
+  });
+
+  it('should notify same-tab listeners on write and delete in DefaultStorageTransport with storageArea isolation, error isolation, and payload cloning', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new DefaultStorageTransport();
+      const receivedLocal1: Array<{ items: number[] } | undefined> = [];
+      const receivedLocal2: Array<{ items: number[] } | undefined> = [];
+      const throwingCb = vi.fn(() => {
+        throw new Error('default listener boom');
+      });
+      const sessionCb = vi.fn();
+
+      const unsub1 = transport.onChange<{ items: number[] }>(
+        'default_same_tab',
+        (val) => {
+          if (val) {
+            val.items.push(999);
+          }
+          receivedLocal1.push(val);
+        },
+        { storageType: 'local' },
+      );
+      const unsubThrow = transport.onChange('default_same_tab', throwingCb, {
+        storageType: 'local',
+      });
+      const unsub2 = transport.onChange<{ items: number[] }>(
+        'default_same_tab',
+        (val) => receivedLocal2.push(val),
+        { storageType: 'local' },
+      );
+      const unsubSession = transport.onChange('default_same_tab', sessionCb, {
+        storageType: 'session',
+      });
+
+      await transport.write('default_same_tab', { items: [1, 2] }, { storageType: 'local' });
+      expect(throwingCb).toHaveBeenCalledTimes(1);
+      expect(receivedLocal2).toEqual([{ items: [1, 2] }]);
+      expect(sessionCb).not.toHaveBeenCalled();
+
+      await transport.write('default_same_tab', { items: [3] }, { storageType: 'session' });
+      expect(sessionCb).toHaveBeenCalledWith({ items: [3] });
+      expect(receivedLocal2).toHaveLength(1);
+
+      await transport.delete('default_same_tab', { storageType: 'local' });
+      expect(receivedLocal2).toEqual([{ items: [1, 2] }, undefined]);
+      expect(sessionCb).toHaveBeenCalledTimes(1);
+
+      unsub1();
+      unsubThrow();
+      unsub2();
+      unsubSession();
     });
   });
 });
