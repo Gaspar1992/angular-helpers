@@ -17,7 +17,7 @@
       "default": ["built-in-prompt", "tool-registry"],
       "items": {
         "type": "string",
-        "enum": ["built-in-prompt", "tool-registry"]
+        "enum": ["built-in-prompt", "tool-registry", "fallback-provider", "webmcp"]
       },
       "x-prompt": {
         "message": "Which tree-shakable AI features would you like to enable?",
@@ -31,6 +31,14 @@
           {
             "value": "tool-registry",
             "label": "withToolRegistry() — DI-scoped AiToolRegistry for typed AI tools"
+          },
+          {
+            "value": "fallback-provider",
+            "label": "withFallbackProvider() — Scaffold a custom fallback AiProvider stub for non-Chromium browsers"
+          },
+          {
+            "value": "webmcp",
+            "label": "withWebMcpBridge() — Angular 22+ WebMCP tool bridging (@angular-helpers/ai/webmcp)"
           }
         ]
       }

@@ -16,7 +16,28 @@ ng add @angular-helpers/ai
 Select the tree-shakable features you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
 
 ```bash
-ng add @angular-helpers/ai --features=built-in-prompt
+ng add @angular-helpers/ai --features=built-in-prompt,fallback-provider
+```
+
+Available `--features` values:
+
+- `built-in-prompt` — `withBuiltInPrompt()` (default)
+- `tool-registry` — `withToolRegistry()` (default)
+- `fallback-provider` — scaffolds `src/app/ai/fallback-ai.provider.ts` and wires `withFallbackProvider(() => createFallbackAiProvider())`
+- `webmcp` — on Angular 22+, imports `withWebMcpBridge` from `@angular-helpers/ai/webmcp` and places `withWebMcpBridge()` after `withToolRegistry()` (safely skipped with guidance on Angular 20–21)
+
+## Code Generators
+
+Scaffold a typed `defineAiTool(...)` module and unit test:
+
+```bash
+ng generate @angular-helpers/ai:ai-tool search-docs
+```
+
+Scaffold a custom fallback `AiProvider` adapter and unit test:
+
+```bash
+ng generate @angular-helpers/ai:ai-provider openai
 ```
 
 ## Quick Start

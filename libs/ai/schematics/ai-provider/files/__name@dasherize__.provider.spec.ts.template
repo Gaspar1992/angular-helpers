@@ -1,0 +1,18 @@
+import { create<%= classify(name) %>AiProvider } from './<%= dasherize(name) %>.provider';
+
+describe('create<%= classify(name) %>AiProvider', () => {
+  it('exposes fallback kind and available status', async () => {
+    const provider = create<%= classify(name) %>AiProvider();
+    expect(provider.kind).toBe('fallback');
+    await expect(provider.availability()).resolves.toBe('available');
+  });
+
+  it('creates and destroys a session', async () => {
+    const provider = create<%= classify(name) %>AiProvider({ endpoint: '/api/ai/test' });
+    const session = await provider.createSession({ systemPrompt: 'You are helpful.' });
+    expect(typeof session.prompt).toBe('function');
+    expect(typeof session.promptStreaming).toBe('function');
+    expect(typeof session.promptStructured).toBe('function');
+    expect(() => session.destroy()).not.toThrow();
+  });
+});
