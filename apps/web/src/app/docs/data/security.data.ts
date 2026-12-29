@@ -10,6 +10,8 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers with Web Workers support',
+    ssrSupport: 'ssr-noop',
+    related: ['regex-security-builder', 'core/worker-pool'],
     notes: [
       'Use safeMode: true in production to block dangerous patterns.',
       'Always handle timeout: true in the result to detect potential attacks.',
@@ -192,6 +194,8 @@ export class SecureValidatorComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['regex-security', 'security-validators'],
     notes: [
       'Obtain an instance via RegexSecurityService.builder() — the static builder() method is on the service.',
       'Call build() to get { pattern, options, security }, or execute() to run it directly.',
@@ -321,6 +325,8 @@ export class PatternComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['secure-storage', 'worker-http/crypto'],
     notes: [
       'Requires a secure context (HTTPS).',
       'All crypto operations are async and return Promises.',
@@ -457,6 +463,8 @@ export class CryptoComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API',
+    ssrSupport: 'browser-only',
+    related: ['web-crypto', 'storage/inject-storage-signal'],
     notes: [
       'Requires a secure context (HTTPS) for Web Crypto API.',
       'Ephemeral mode (default): data is lost when the page reloads.',
@@ -548,6 +556,8 @@ export class UserSettingsComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers with DOMParser support',
+    ssrSupport: 'browser-only',
+    related: ['security-validators', 'signal-forms-validators'],
     notes: [
       'Always configure a proper CSP alongside using this service.',
       'sanitizeHtml uses DOMParser, not innerHTML assignment, to prevent script execution.',
@@ -640,6 +650,8 @@ export class CommentComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers (pure TypeScript, no external deps)',
+    ssrSupport: 'ssr-safe',
+    related: ['hibp', 'security-validators', 'signal-forms-validators'],
     notes: [
       'Score thresholds: <28 bits=0, <36=1, <50=2, <70=3, >=70=4',
       'Entropy penalties applied for sequences (abc, 123), repetitions (aaa), and keyboard walks (qwerty).',
@@ -684,6 +696,8 @@ export class RegistrationComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All browsers (pure TypeScript, no external deps)',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'web-crypto'],
     notes: [
       'NEVER use for authorization decisions — verify signatures server-side.',
       'decode() throws InvalidJwtError for malformed tokens; isExpired() returns true on malformed input (fail-secure).',
@@ -745,6 +759,8 @@ export class SessionGuard {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'All modern browsers with Web Crypto API and fetch',
+    ssrSupport: 'browser-only',
+    related: ['password-strength', 'security-validators'],
     notes: [
       'Complements PasswordStrengthService — entropy says "is it strong?", HIBP says "is it already leaked?".',
       'Returns { leaked: false, error: "network" } on failures — never throws, never blocks form submission.',
@@ -789,6 +805,8 @@ export class RegistrationComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['jwt', 'rate-limiter'],
     notes: [
       'Default header is X-CSRF-Token to avoid collisions with Angular HttpClientXsrfModule (X-XSRF-TOKEN).',
       'Token lifecycle (create, rotate, clear) is the application responsibility — typically issued by the backend at login.',
@@ -858,6 +876,8 @@ csrf.storeToken(response.csrfToken);
     importPath: '@angular-helpers/security',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'core/throttled-signal'],
     notes: [
       "Use to protect the user's own backend from accidental bursts (typeahead, button mashing, retries).",
       'Unknown keys are fail-open: canExecute returns signal(true), consume is a no-op.',
@@ -939,6 +959,8 @@ export class SearchComponent {
     importPath: '@angular-helpers/security',
     requiresSecureContext: true,
     browserSupport: 'Browsers with navigator.clipboard (modern Chromium, Firefox, Safari)',
+    ssrSupport: 'browser-only',
+    related: ['browser-web-apis/clipboard', 'web-crypto'],
     notes: [
       'Default clearAfterMs is 15 seconds; set 0 to disable auto-clear.',
       'Read permission may be required to verify the clipboard before clearing — on denial, the clear is skipped.',
@@ -998,6 +1020,8 @@ export class ApiKeyPanel {
     importPath: '@angular-helpers/security/forms',
     requiresSecureContext: false,
     browserSupport: 'All browsers (DOMParser required for safeHtml)',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-forms-validators', 'input-sanitizer', 'password-strength'],
     notes: [
       'Install @angular/forms. The main @angular-helpers/security entry has zero runtime dependency on @angular/forms.',
       'Validators are pure factory functions — no provider registration required.',
@@ -1064,6 +1088,8 @@ export class SignupFormComponent {
     importPath: '@angular-helpers/security/signal-forms',
     requiresSecureContext: false,
     browserSupport: 'Angular v21+ (Signal Forms API)',
+    ssrSupport: 'ssr-safe',
+    related: ['security-validators', 'password-strength', 'input-sanitizer'],
     notes: [
       'Install @angular/forms v21+. The main @angular-helpers/security entry has zero dependency on @angular/forms.',
       'Rule functions are idiomatic: form(model, (p) => { strongPassword(p.password); }).',
