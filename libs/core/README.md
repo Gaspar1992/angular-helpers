@@ -141,7 +141,12 @@ For structured component or service state without adding a separate state manage
 
 ```typescript
 import { Injectable } from '@angular/core';
-import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+import {
+  deepMergeState,
+  patchState,
+  signalState,
+  withStorageSync,
+} from '@angular-helpers/core/state';
 
 interface FilterState {
   query: string;
@@ -160,8 +165,20 @@ export class FilterStore {
 
   readonly sync = withStorageSync(this.state, {
     key: 'app:filters',
+    version: 2,
+    migrate: (persisted, fromVersion) => {
+      const data = persisted as Partial<FilterState> & { search?: string };
+      return fromVersion < 2 ? { ...data, query: data.search ?? data.query ?? '' } : data;
+    },
+    merge: deepMergeState, // preserves nested defaults like pagination.pageSize
+    onRehydrateStorage: () => (_state, error) => {
+      if (error) console.warn('Hydration failed:', error);
+    },
     // Accepts any minimal { getItem, setItem, removeItem? } adapter (defaults to localStorage in browser; no-op under SSR)
   });
+
+  // Reactive Signal<boolean> for gating UI until sync/async hydration settles
+  readonly isHydrated = this.sync.isHydrated;
 
   setQuery(query: string): void {
     patchState(this.state, { query }, (s) => ({
@@ -170,6 +187,8 @@ export class FilterStore {
   }
 }
 ```
+
+Both `withStorageSync` and `withAsyncStorageSync` support `version` + `migrate` (sync or async in `withAsyncStorageSync`, treating legacy unversioned payloads as version `0`), custom `merge` (including the tree-shakable `deepMergeState` helper), `skipHydration` for deferred manual hydration, `onRehydrateStorage`, `'migrate'` error reporting via `onError`, and a readonly `isHydrated: Signal<boolean>` signal (always `false` under SSR).
 
 ### Normalized Entity Collections
 

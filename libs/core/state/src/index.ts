@@ -6,14 +6,17 @@ export {
   type WritableStateSource,
 } from './signal-state';
 export { patchState, type PartialStateUpdater, type StateUpdater } from './patch-state';
+export { deepMergeState } from './deep-merge-state';
 export {
   withAsyncStorageSync,
   withStorageSync,
   type AsyncStateStorageAdapter,
   type AsyncStorageSyncOptions,
   type AsyncStorageSyncRef,
+  type RehydrateStorageListener,
   type StateStorageAdapter,
   type StateStorageTransport,
+  type StorageSyncOperation,
   type StorageSyncOptions,
   type StorageSyncRef,
 } from './with-storage-sync';

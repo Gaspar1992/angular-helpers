@@ -833,52 +833,89 @@ patchState(
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
     notes: [
-      'Imported from @angular-helpers/core/state.',
+      'Imported from @angular-helpers/core/state (along with withAsyncStorageSync and deepMergeState).',
       'Defaults to globalThis.localStorage in browser environments; accepts any { getItem, setItem, removeItem? } adapter or lazy factory.',
-      'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned.',
-      'Supports select (persist a subset of state), custom serialize/deserialize, onError, and explicit injector options.',
+      'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned with isHydrated() permanently false.',
+      'Supports versioned schema migrations (version, migrate — sync or async in withAsyncStorageSync), treating legacy unversioned payloads as version 0 and reporting migration issues via onError(error, "migrate").',
+      'Supports custom merge(persistedState, currentState) or the exported deepMergeState helper to preserve nested default properties during hydration.',
+      'Supports select (persist a subset of state), custom serialize/deserialize, skipHydration, onRehydrateStorage lifecycle hooks, onError, and explicit injector options.',
     ],
     methods: [
       {
-        name: 'hydrate',
-        signature: 'hydrate(): boolean',
+        name: 'isHydrated',
+        signature: 'isHydrated: Signal<boolean>',
         description:
-          'Re-hydrates the SignalState from storage. Returns true if a valid plain-object payload was loaded.',
-        returns: 'boolean',
+          'Readonly signal indicating whether hydration has settled. Starts as false, flips to true after sync or async hydration completes, and remains false under SSR or when skipHydration is true until hydrate() runs.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): boolean | Promise<boolean>',
+        description:
+          'Re-hydrates the SignalState from storage, running version migrations and custom merge when configured. Returns true (or resolves to true) if a valid plain-object payload was loaded.',
+        returns: 'boolean | Promise<boolean>',
       },
       {
         name: 'persist',
-        signature: 'persist(): boolean',
+        signature: 'persist(): boolean | Promise<boolean>',
         description:
-          'Persists the current state to storage immediately. Returns true if the write succeeded.',
-        returns: 'boolean',
+          'Persists the current state to storage immediately. Returns true (or resolves to true) if the write succeeded.',
+        returns: 'boolean | Promise<boolean>',
       },
       {
         name: 'clear',
-        signature: 'clear(): void',
+        signature: 'clear(): void | Promise<void>',
         description:
-          'Removes the persisted key from storage if the configured adapter implements removeItem.',
-        returns: 'void',
+          'Removes the persisted key from storage if the configured adapter implements removeItem (or delete on StateStorageTransport).',
+        returns: 'void | Promise<void>',
       },
       {
         name: 'destroy',
         signature: 'destroy(): void',
-        description: 'Stops the automatic persistence effect.',
+        description:
+          'Stops the automatic persistence effect and cancels pending hydration updates.',
         returns: 'void',
+      },
+      {
+        name: 'deepMergeState',
+        signature: 'deepMergeState<T extends object>(persistedState: unknown, currentState: T): T',
+        description:
+          'Tree-shakable deep merge helper that recursively combines nested plain-object fields from persistedState with currentState defaults.',
+        returns: 'T',
       },
     ],
     example: `import { Injectable } from '@angular/core';
-import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
+import {
+  deepMergeState,
+  patchState,
+  signalState,
+  withStorageSync,
+} from '@angular-helpers/core/state';
 
 @Injectable({ providedIn: 'root' })
 export class PreferencesStore {
-  readonly state = signalState({ theme: 'light' as 'light' | 'dark', pageSize: 25 });
+  readonly state = signalState({
+    theme: 'light' as 'light' | 'dark',
+    layout: { sidebarOpen: true, pageSize: 25 },
+  });
 
   readonly sync = withStorageSync(this.state, {
     key: 'app:preferences',
-    select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
+    version: 2,
+    migrate: (persisted, fromVersion) => {
+      const legacy = persisted as { darkMode?: boolean };
+      return fromVersion === 0
+        ? { theme: legacy.darkMode ? 'dark' : 'light' }
+        : (persisted as Partial<ReturnType<typeof this.state>>);
+    },
+    merge: deepMergeState,
+    onRehydrateStorage: () => (_state, err) => {
+      if (err) console.warn('Rehydration failed:', err);
+    },
     onError: (err, op) => console.warn(\`Storage sync \${op} failed:\`, err),
   });
+
+  readonly isHydrated = this.sync.isHydrated;
 
   toggleTheme(): void {
     patchState(this.state, (s) => ({
