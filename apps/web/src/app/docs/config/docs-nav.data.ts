@@ -753,6 +753,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'withFallbackProvider', route: '/docs/ai/with-fallback-provider', hasFn: true },
           { label: 'withToolRegistry', route: '/docs/ai/with-tool-registry', hasFn: true },
           { label: 'injectLanguageModel', route: '/docs/ai/inject-language-model', hasFn: true },
+          { label: 'injectChat', route: '/docs/ai/inject-chat', hasFn: true },
+          {
+            label: 'injectStructuredObject',
+            route: '/docs/ai/inject-structured-object',
+            hasFn: true,
+          },
           { label: 'AiToolRegistry', route: '/docs/ai/ai-tool-registry' },
           { label: 'defineAiTool', route: '/docs/ai/define-ai-tool', hasFn: true },
           {

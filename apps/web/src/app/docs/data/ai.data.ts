@@ -214,6 +214,106 @@ export class AiSummarizerComponent {
     ],
   },
   {
+    id: 'inject-chat',
+    name: 'injectChat',
+    apiName: 'LanguageModel / Chat',
+    description:
+      'Signal-first multi-turn streaming chat primitive backed by either the browser built-in Prompt API or a configured fallback provider.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'injectChat',
+        signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
+        description:
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+        returns: 'AiChatHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-ai-chat',
+  template: \`
+    @for (msg of chat.messages(); track msg.id) {
+      <p><strong>{{ msg.role }}:</strong> {{ msg.content }}</p>
+    }
+    <button (click)="send()" [disabled]="chat.status() === 'streaming'">Send</button>
+  \`,
+})
+export class AiChatComponent {
+  readonly chat = injectChat({
+    systemPrompt: 'You are a concise Angular assistant.',
+  });
+
+  async send(): Promise<void> {
+    await this.chat.sendMessage('Explain Angular signals in one sentence.');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
+    requiresSecureContext: true,
+    notes: [
+      'Must be called in an Angular injection context; automatically aborts active streams and destroys the session via `DestroyRef`.',
+      'Sessions are never auto-created in the constructor or an `effect()` — call `prepare()` or `sendMessage()` from a user interaction.',
+    ],
+  },
+  {
+    id: 'inject-structured-object',
+    name: 'injectStructuredObject',
+    apiName: 'LanguageModel / Structured JSON',
+    description:
+      'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference from a `const` JSON Schema.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'injectStructuredObject',
+        signature:
+          'injectStructuredObject<const Schema extends object>(options: AiStructuredObjectOptions<Schema>): AiStructuredObjectHandle<InferJsonSchema<Schema>>',
+        description:
+          'Creates a reactive structured-output handle exposing `object`, `isLoading`, `status`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `prepare()`, `submit()`, `stop()`, `clear()`, and `destroy()`.',
+        returns: 'AiStructuredObjectHandle<InferJsonSchema<Schema>>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectStructuredObject } from '@angular-helpers/ai';
+
+const SUMMARY_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    highlights: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['title', 'highlights'],
+} as const;
+
+@Component({
+  selector: 'app-ai-structured',
+  template: \`
+    <button (click)="extract()" [disabled]="result.isLoading()">Extract</button>
+    @if (result.object(); as data) {
+      <h3>{{ data.title }}</h3>
+    }
+  \`,
+})
+export class AiStructuredComponent {
+  readonly result = injectStructuredObject({ schema: SUMMARY_SCHEMA });
+
+  async extract(): Promise<void> {
+    await this.result.submit('Summarize Angular signals and zoneless change detection.');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
+    requiresSecureContext: true,
+    notes: [
+      'Streams progressive `DeepPartial<Output>` updates when the active session supports `promptStructuredStreaming`, falling back seamlessly to `promptStructured` otherwise.',
+      'Must be called in an Angular injection context; automatically cleans up via `DestroyRef`.',
+    ],
+  },
+  {
     id: 'ai-tool-registry',
     name: 'AiToolRegistry',
     apiName: 'AiToolRegistry',
