@@ -43,8 +43,8 @@ describe('DEMO_REGISTRY automated validation', () => {
     stackBlitz = TestBed.inject(StackBlitzService);
   });
 
-  it('registers all 63 showcase demos across all ten suites with unique IDs and zero validation issues', async () => {
-    expect(DEMO_REGISTRY.length).toBe(63);
+  it('registers all 64 showcase demos across all ten suites with unique IDs and zero validation issues', async () => {
+    expect(DEMO_REGISTRY.length).toBe(64);
 
     const registeredPackages = new Set(DEMO_REGISTRY.map((d) => d.packageName));
     expect(registeredPackages).toEqual(

@@ -18,6 +18,16 @@ const demoConfigPath = path.join(
   'demo.config.ts',
 );
 const blogContentDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'blog');
+const spotlightImageConfigPath = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'src',
+  'app',
+  'core',
+  'config',
+  'spotlight-image.config.ts',
+);
 const indexHtmlPath = path.join(rootDir, 'apps', 'web', 'src', 'index.html');
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
@@ -82,6 +92,8 @@ const DOC_PACKAGES = [
 const VALID_PACKAGE_NAMES = new Set(DOC_PACKAGES);
 const SPOTLIGHT_SLUGS = CARDS.map((card) => card.slug);
 const VALID_SPOTLIGHT_SLUGS = new Set(SPOTLIGHT_SLUGS);
+// Intentionally staged/unpublished package cards excluded from published spotlight parity checks.
+const UNPUBLISHED_SPOTLIGHT_SLUGS = new Set(['ai']);
 
 const GENERIC_DOCS_TITLES = new Set([
   'Utility — Angular Helpers',
@@ -462,10 +474,72 @@ function verifyBlogMarkdownFrontmatter() {
   return metaBySlug;
 }
 
+function parseFeatureSpotlightSlugs(source) {
+  const match = source.match(
+    /const\s+FEATURE_SPOTLIGHT_SLUGS\s*=\s*new\s+Set\s*\(\s*\[([\s\S]*?)\]\s*\)/,
+  );
+  if (!match) return null;
+  const cleaned = match[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const slugs = new Set();
+  for (const itemMatch of cleaned.matchAll(/['"]([^'"]+)['"]/g)) {
+    const slug = itemMatch[1].trim();
+    if (slug) slugs.add(slug);
+  }
+  return slugs;
+}
+
+function verifySpotlightCardParity(blogMetaBySlug) {
+  if (!fs.existsSync(spotlightImageConfigPath)) {
+    fail(`Spotlight image config not found: ${spotlightImageConfigPath}`);
+    return;
+  }
+
+  const configSource = fs.readFileSync(spotlightImageConfigPath, 'utf8');
+  const featureSpotlightSlugs = parseFeatureSpotlightSlugs(configSource);
+  if (!featureSpotlightSlugs) {
+    fail(
+      'Could not parse FEATURE_SPOTLIGHT_SLUGS from apps/web/src/app/core/config/spotlight-image.config.ts',
+    );
+    return;
+  }
+
+  const referencedBlogSpotlights = new Set();
+  for (const meta of blogMetaBySlug.values()) {
+    if (meta.spotlightImage) {
+      referencedBlogSpotlights.add(meta.spotlightImage);
+    }
+  }
+
+  for (const slug of SPOTLIGHT_SLUGS) {
+    if (UNPUBLISHED_SPOTLIGHT_SLUGS.has(slug) || VALID_PACKAGE_NAMES.has(slug)) {
+      continue;
+    }
+    if (!featureSpotlightSlugs.has(slug)) {
+      fail(
+        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is missing from FEATURE_SPOTLIGHT_SLUGS in apps/web/src/app/core/config/spotlight-image.config.ts`,
+      );
+    }
+    if (!referencedBlogSpotlights.has(slug)) {
+      fail(
+        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is not referenced by any blog post frontmatter spotlightImage`,
+      );
+    }
+  }
+
+  for (const slug of featureSpotlightSlugs) {
+    if (!VALID_SPOTLIGHT_SLUGS.has(slug)) {
+      fail(
+        `FEATURE_SPOTLIGHT_SLUGS entry "${slug}" in apps/web/src/app/core/config/spotlight-image.config.ts has no matching card in scripts/generate-social-code-cards.mjs`,
+      );
+    }
+  }
+}
+
 const defaultKeywords = fs.existsSync(indexHtmlPath)
   ? getMetaContent(fs.readFileSync(indexHtmlPath, 'utf8'), 'name', 'keywords')
   : null;
 const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
+verifySpotlightCardParity(blogFrontmatterBySlug);
 
 verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
 verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');

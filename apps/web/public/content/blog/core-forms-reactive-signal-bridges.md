@@ -3,6 +3,7 @@ title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/
 publishedAt: '2026-12-25'
 tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless']
 package: 'core'
+spotlightImage: 'core-forms'
 excerpt: 'Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.'
 ---
 

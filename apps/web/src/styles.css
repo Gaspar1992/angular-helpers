@@ -231,7 +231,11 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     cursor: pointer;
 
     &:disabled {
-      @apply opacity-30 cursor-not-allowed scale-100!;
+      @apply cursor-not-allowed scale-100!;
+    }
+
+    &:not(.btn):disabled {
+      @apply opacity-30;
     }
   }
 }
@@ -400,6 +404,11 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       font-size: 0.55rem;
       gap: 0.25rem;
     }
+  }
+
+  code.badge {
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   [data-theme='angular-helpers-light'] .badge,
@@ -803,6 +812,28 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     ) {
       --btn-border: var(--ah-border-control);
       border-color: var(--ah-border-control);
+    }
+  }
+
+  @layer daisyui {
+    .btn:is(:disabled, .btn-disabled, [disabled], [aria-disabled='true']) {
+      cursor: not-allowed;
+      color: var(--ah-btn-disabled-text);
+      --btn-fg: var(--ah-btn-disabled-text);
+      --btn-bg: transparent;
+      --btn-border: transparent;
+      background-image: none;
+      box-shadow: none;
+    }
+
+    .btn:is(:disabled, .btn-disabled, [disabled], [aria-disabled='true']):not(
+        .btn-link,
+        .btn-ghost
+      ) {
+      --btn-bg: var(--ah-btn-disabled-bg);
+      --btn-border: var(--ah-btn-disabled-border);
+      background-color: var(--ah-btn-disabled-bg);
+      border-color: var(--ah-btn-disabled-border);
     }
   }
 
