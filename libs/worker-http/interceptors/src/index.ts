@@ -6,6 +6,25 @@ export {
 } from './configurable-pipeline';
 export { attachRequestLoop } from './worker-message-loop';
 export { attachPortLoop } from './worker-port-loop';
+export {
+  createWorkerCacheRegistry,
+  getWorkerCacheRegistry,
+  runWithCacheRegistry,
+  invalidateWorkerCaches,
+  compileCacheInvalidationFilter,
+  matchesCacheInvalidationFilter,
+  extractCacheTags,
+} from './worker-cache-registry';
+export type {
+  WorkerCacheRegistry,
+  CacheInvalidationHandler,
+  CacheEntryMatchMetadata,
+  CompiledCacheInvalidationFilter,
+} from './worker-cache-registry';
+export type {
+  CacheInvalidationFilter,
+  CacheInvalidationResult,
+} from '@angular-helpers/worker-http/transport';
 export { retryInterceptor } from './retry-interceptor';
 export { cacheInterceptor } from './cache-interceptor';
 export { hmacSigningInterceptor } from './hmac-signing-interceptor';

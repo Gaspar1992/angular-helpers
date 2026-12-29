@@ -1,9 +1,11 @@
 import { detectTransferables } from '@angular-helpers/worker-http/transport';
+import type { CacheInvalidationFilter } from '@angular-helpers/worker-http/transport';
 import {
   needsPolyfill,
   serializeStreamToPort,
 } from '@angular-helpers/worker-http/streams-polyfill';
 
+import { getWorkerCacheRegistry, type WorkerCacheRegistry } from './worker-cache-registry';
 import type { ProgressEventCallback, RequestHandler } from './worker-fetch-executor';
 
 const STRING_TRANSFER_THRESHOLD_BYTES = 102_400;
@@ -24,7 +26,11 @@ function getTextDecoder(): TextDecoder | undefined {
 /**
  * Common loop logic for handling requests/cancellation on a port.
  */
-export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): () => void {
+export function attachPortLoop(
+  port: MessagePort | any,
+  chain: RequestHandler,
+  cacheRegistry: WorkerCacheRegistry = getWorkerCacheRegistry(),
+): () => void {
   const controllers = new Map<string, AbortController>();
 
   let responseBuffer: any[] = [];
@@ -119,6 +125,29 @@ export function attachPortLoop(port: MessagePort | any, chain: RequestHandler): 
     if (type === 'cancel') {
       controllers.get(requestId)?.abort();
       controllers.delete(requestId);
+      return;
+    }
+
+    if (type === 'cache-invalidate') {
+      try {
+        const filter = (payload ?? {}) as CacheInvalidationFilter;
+        const evicted = await cacheRegistry.invalidate(filter);
+        port.postMessage({
+          type: 'cache-invalidate-ack',
+          requestId,
+          result: { evicted },
+        });
+      } catch (error: any) {
+        port.postMessage({
+          type: 'error',
+          requestId,
+          error: {
+            message: error?.message ?? String(error),
+            name: error?.name ?? 'UnknownError',
+            stack: error?.stack,
+          },
+        });
+      }
       return;
     }
 
