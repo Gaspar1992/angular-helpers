@@ -113,6 +113,8 @@ export function parseBlogPosts(sourceCode) {
     const excerpt = getStringLiteral(getPropertyInitializer(element, 'excerpt')) ?? '';
     const spotlightImageRaw = getStringLiteral(getPropertyInitializer(element, 'spotlightImage'));
     const spotlightImage = spotlightImageRaw?.trim() || undefined;
+    const rawLang = getStringLiteral(getPropertyInitializer(element, 'lang'));
+    const lang = rawLang === 'es' ? 'es' : 'en';
     const tagsNode = getPropertyInitializer(element, 'tags');
     const tags = [];
 
@@ -132,6 +134,7 @@ export function parseBlogPosts(sourceCode) {
         publishedAt,
         tags,
         excerpt,
+        lang,
         ...(spotlightImage ? { spotlightImage } : {}),
       });
     }
@@ -451,12 +454,34 @@ export function generateSitemapXml(posts, docsRoutes, demoRoutes = [], baseUrl =
 
 /**
  * Generates a valid RSS 2.0 feed with Media RSS tags ordered by publishedAt descending.
+ * Defaults to English posts (`lang !== 'es'`); pass `{ lang: 'es' }` for the Spanish feed.
  */
-export function generateRssXml(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
-  const sortedPosts = sortPostsDescending(posts);
+export function generateRssXml(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDir = {}) {
+  const options =
+    typeof optionsOrPublicDir === 'string' ? { publicDir: optionsOrPublicDir } : optionsOrPublicDir;
+  const publicDir = options.publicDir ?? PUBLIC_DIR;
+  const targetLang = options.lang === 'es' ? 'es' : 'en';
+  const filteredPosts = posts.filter((post) =>
+    targetLang === 'es' ? post.lang === 'es' : post.lang !== 'es',
+  );
+  const sortedPosts = sortPostsDescending(filteredPosts);
   const latestDate = sortedPosts[0]?.publishedAt;
   const lastBuildDate = latestDate ? toRfc2822Date(latestDate) : new Date(0).toUTCString();
   const channelImageUrl = `${baseUrl}${DEFAULT_OG_IMAGE_PATH}`;
+
+  const channelTitle =
+    options.title ??
+    (targetLang === 'es' ? 'Angular Helpers Blog (Español)' : 'Angular Helpers Blog');
+  const channelLink =
+    options.link ?? (targetLang === 'es' ? `${baseUrl}/blog?lang=es` : `${baseUrl}/blog`);
+  const channelDescription =
+    options.description ??
+    (targetLang === 'es'
+      ? 'Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.'
+      : 'Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.');
+  const channelLanguage = options.language ?? (targetLang === 'es' ? 'es' : 'en-us');
+  const selfHref =
+    options.selfHref ?? (targetLang === 'es' ? `${baseUrl}/rss-es.xml` : `${baseUrl}/rss.xml`);
 
   const itemsXml = sortedPosts
     .map((post) => {
@@ -486,24 +511,32 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLI
     })
     .join('\n');
 
+  const itemsBlock = itemsXml ? `\n${itemsXml}` : '';
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
-    <title>Angular Helpers Blog</title>
-    <link>${escapeXml(`${baseUrl}/blog`)}</link>
-    <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
-    <language>en-us</language>
+    <title>${escapeXml(channelTitle)}</title>
+    <link>${escapeXml(channelLink)}</link>
+    <description>${escapeXml(channelDescription)}</description>
+    <language>${escapeXml(channelLanguage)}</language>
     <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
-    <atom:link href="${escapeXml(`${baseUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />
+    <atom:link href="${escapeXml(selfHref)}" rel="self" type="application/rss+xml" />
     <image>
       <url>${escapeXml(channelImageUrl)}</url>
-      <title>Angular Helpers Blog</title>
-      <link>${escapeXml(`${baseUrl}/blog`)}</link>
-    </image>
-${itemsXml}
+      <title>${escapeXml(channelTitle)}</title>
+      <link>${escapeXml(channelLink)}</link>
+    </image>${itemsBlock}
   </channel>
 </rss>
 `;
+}
+
+/**
+ * Generates the Spanish RSS 2.0 feed (`rss-es.xml`) scoped to posts with `lang: 'es'`.
+ */
+export function generateSpanishRssXml(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
+  return generateRssXml(posts, baseUrl, { lang: 'es', publicDir });
 }
 
 /**
@@ -559,18 +592,22 @@ export function generateFeeds() {
   const demoConfigSource = fs.readFileSync(DEMO_CONFIG_PATH, 'utf8');
 
   const posts = parseBlogPosts(postsSource);
+  const englishPosts = posts.filter((post) => post.lang !== 'es');
+  const spanishPosts = posts.filter((post) => post.lang === 'es');
   const docsRoutes = parseDocsRoutes(docsNavSource);
   const demoRoutes = parseDemoRoutes(demoConfigSource);
 
   const sitemapXml = generateSitemapXml(posts, docsRoutes, demoRoutes);
   const rssXml = generateRssXml(posts);
+  const rssEsXml = generateSpanishRssXml(posts);
   const jsonFeed = generateJsonFeed(posts);
 
   const sitemapPath = path.resolve(PUBLIC_DIR, 'sitemap.xml');
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
+  const rssEsPath = path.resolve(PUBLIC_DIR, 'rss-es.xml');
   const jsonFeedPath = path.resolve(PUBLIC_DIR, 'feed.json');
 
-  console.log('🗺️  Generating sitemap.xml, rss.xml, and feed.json...');
+  console.log('🗺️  Generating sitemap.xml, rss.xml, rss-es.xml, and feed.json...');
   if (writeFileIfChanged(sitemapPath, sitemapXml)) {
     console.log(
       `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
@@ -580,9 +617,15 @@ export function generateFeeds() {
   }
 
   if (writeFileIfChanged(rssPath, rssXml)) {
-    console.log(`✅ Generated ${rssPath} (${posts.length} RSS items)`);
+    console.log(`✅ Generated ${rssPath} (${englishPosts.length} English RSS items)`);
   } else {
     console.log(`✅ ${rssPath} is already up to date`);
+  }
+
+  if (writeFileIfChanged(rssEsPath, rssEsXml)) {
+    console.log(`✅ Generated ${rssEsPath} (${spanishPosts.length} Spanish RSS items)`);
+  } else {
+    console.log(`✅ ${rssEsPath} is already up to date`);
   }
 
   if (writeFileIfChanged(jsonFeedPath, jsonFeed)) {

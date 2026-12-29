@@ -6,12 +6,18 @@ export const BLOG_POST_PACKAGE_OPT_OUT = 'none' as const;
 
 type BlogPostPackage = (string & {}) | typeof BLOG_POST_PACKAGE_OPT_OUT;
 
+export type BlogPostLang = 'en' | 'es';
+
 export interface BlogPost {
   slug: string;
   title: string;
   publishedAt: string;
   tags: string[];
   excerpt: string;
+  /**
+   * Optional BCP-47 language code for the article. Omitted values default to `'en'`.
+   */
+  lang?: BlogPostLang;
   readingTimeMinutes?: number;
   /**
    * Primary `@angular-helpers/*` package for this post, or `'none'` to explicitly

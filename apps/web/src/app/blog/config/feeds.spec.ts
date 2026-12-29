@@ -48,14 +48,19 @@ interface JsonFeedDocument {
 interface FeedsModule {
   escapeXml: (value: string) => string;
   generateJsonFeed: (posts: readonly unknown[], baseUrl?: string, publicDir?: string) => string;
-  generateRssXml: (posts: readonly unknown[], baseUrl?: string, publicDir?: string) => string;
+  generateRssXml: (
+    posts: readonly unknown[],
+    baseUrl?: string,
+    options?: { lang?: 'en' | 'es'; publicDir?: string } | string,
+  ) => string;
+  generateSpanishRssXml: (posts: readonly unknown[], baseUrl?: string) => string;
   generateSitemapXml: (
     posts: readonly unknown[],
     docsRoutes: { overviewRoutes: string[]; detailRoutes: string[] },
     demoRoutes?: readonly string[],
     baseUrl?: string,
   ) => string;
-  parseBlogPosts: (sourceCode: string) => ParsedBlogPost[];
+  parseBlogPosts: (sourceCode: string) => Array<ParsedBlogPost & { lang: 'en' | 'es' }>;
   parseDemoRoutes: (sourceCode: string) => string[];
   parseDocsRoutes: (sourceCode: string) => { overviewRoutes: string[]; detailRoutes: string[] };
   resolvePostImage: (post: unknown, publicDir?: string) => ResolvedPostImage;
@@ -93,6 +98,10 @@ describe('generate-feeds.mjs', () => {
     const parsedPosts = feeds.parseBlogPosts(postsSource);
     expect(parsedPosts.length).toBe(BLOG_POSTS.length);
     expect(parsedPosts.length).toBeGreaterThanOrEqual(28);
+    expect(parsedPosts.filter((post) => post.lang === 'es').length).toBeGreaterThanOrEqual(3);
+    expect(parsedPosts.filter((post) => post.lang === 'en').length).toBe(
+      BLOG_POSTS.filter((post) => (post.lang ?? 'en') === 'en').length,
+    );
 
     const postsWithSpotlight = BLOG_POSTS.filter((p) => Boolean(p.spotlightImage));
     expect(postsWithSpotlight.length).toBeGreaterThanOrEqual(4);
@@ -397,7 +406,7 @@ describe('generate-feeds.mjs', () => {
     const jsonFeed = JSON.parse(feeds.generateJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
 
     const itemBlocks = rss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-    expect(itemBlocks).toHaveLength(BLOG_POSTS.length);
+    expect(itemBlocks).toHaveLength(BLOG_POSTS.filter((p) => (p.lang ?? 'en') !== 'es').length);
     expect(jsonFeed.items).toHaveLength(BLOG_POSTS.length);
 
     for (const block of itemBlocks) {
@@ -422,5 +431,55 @@ describe('generate-feeds.mjs', () => {
       const relPath = item.image.replace('https://gaspar1992.github.io/angular-helpers/', '');
       expect(existsSync(resolve(publicDir, relPath))).toBe(true);
     }
+  });
+
+  it('defaults omitted lang to en and separates English rss.xml from Spanish rss-es.xml', () => {
+    const mixedPosts = [
+      {
+        slug: 'en-default-post',
+        title: 'English Default Post',
+        publishedAt: '2026-12-20',
+        tags: ['angular'],
+        excerpt: 'English post without explicit lang.',
+      },
+      {
+        slug: 'en-explicit-post',
+        title: 'English Explicit Post',
+        publishedAt: '2026-12-22',
+        lang: 'en',
+        tags: ['signals'],
+        excerpt: 'English post with explicit lang.',
+      },
+      {
+        slug: 'es-flagship-post',
+        title: 'Artículo en Español',
+        publishedAt: '2026-12-25',
+        lang: 'es',
+        tags: ['angular', 'signals'],
+        excerpt: 'Resumen técnico en español.',
+      },
+    ];
+
+    const enRss = feeds.generateRssXml(mixedPosts);
+    expect(enRss).toContain('<language>en-us</language>');
+    expect(enRss).toContain(
+      '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />',
+    );
+    expect(enRss).toContain('en-default-post');
+    expect(enRss).toContain('en-explicit-post');
+    expect(enRss).not.toContain('es-flagship-post');
+
+    const esRss = feeds.generateSpanishRssXml(mixedPosts);
+    expect(esRss).toContain('<title>Angular Helpers Blog (Español)</title>');
+    expect(esRss).toContain(
+      '<link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>',
+    );
+    expect(esRss).toContain('<language>es</language>');
+    expect(esRss).toContain(
+      '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />',
+    );
+    expect(esRss).toContain('es-flagship-post');
+    expect(esRss).not.toContain('en-default-post');
+    expect(esRss).not.toContain('en-explicit-post');
   });
 });

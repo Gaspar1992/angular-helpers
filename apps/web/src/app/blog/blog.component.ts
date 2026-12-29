@@ -23,6 +23,37 @@ export { BLOG_TOPICS, type BlogTopic };
 
 const MAX_VISIBLE_TAGS = 4;
 
+const CHIP_BASE_CLASS =
+  'inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const CHIP_ACTIVE_CLASS = `${CHIP_BASE_CLASS} bg-primary text-primary-content border-primary font-bold`;
+const CHIP_INACTIVE_CLASS = `${CHIP_BASE_CLASS} bg-base-200 text-base-content border-border-subtle hover:border-primary font-medium`;
+const CHIP_COUNT_ACTIVE_CLASS = 'font-mono text-[11px] tabular-nums opacity-80';
+const CHIP_COUNT_INACTIVE_CLASS = 'font-mono text-[11px] tabular-nums text-text-muted';
+
+export type BlogLanguageFilter = 'all' | 'en' | 'es';
+
+export interface BlogLanguageOption {
+  readonly label: string;
+  readonly value: BlogLanguageFilter;
+  readonly count: number;
+}
+
+export function normalizeLanguage(raw: string | null): BlogLanguageFilter {
+  if (!raw) return 'all';
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'en' || normalized === 'es' ? normalized : 'all';
+}
+
+function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
+  const spanishCount = BLOG_POSTS.filter((post) => post.lang === 'es').length;
+  const englishCount = BLOG_POSTS.length - spanishCount;
+  return [
+    { label: 'All', value: 'all', count: BLOG_POSTS.length },
+    { label: 'EN', value: 'en', count: englishCount },
+    { label: 'ES', value: 'es', count: spanishCount },
+  ];
+}
+
 @Component({
   selector: 'app-blog',
   imports: [RouterLink, SiteFooterComponent, RovingFocusDirective],
@@ -145,14 +176,49 @@ const MAX_VISIBLE_TAGS = 4;
               />
             </div>
 
-            <p
-              class="text-xs sm:text-sm text-text-muted font-medium shrink-0 m-0"
-              role="status"
-              aria-live="polite"
-            >
-              Showing {{ filteredPosts().length }}
-              {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
-            </p>
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+              <div
+                role="group"
+                aria-label="Filter articles by language"
+                appRovingFocus="horizontal"
+                itemSelector="button"
+                [manageTabindex]="true"
+                (activeIndexChange)="selectLanguage(languages[$event].value)"
+                class="inline-flex items-center gap-1.5"
+              >
+                @for (lang of languages; track lang.value) {
+                  <button
+                    type="button"
+                    [attr.data-lang]="lang.value"
+                    [attr.aria-pressed]="selectedLanguage() === lang.value"
+                    [attr.tabindex]="selectedLanguage() === lang.value ? 0 : -1"
+                    (click)="selectLanguage(lang.value)"
+                    [attr.class]="
+                      selectedLanguage() === lang.value ? chipActiveClass : chipInactiveClass
+                    "
+                  >
+                    <span>{{ lang.label }}</span>
+                    <span
+                      [attr.class]="
+                        selectedLanguage() === lang.value
+                          ? chipCountActiveClass
+                          : chipCountInactiveClass
+                      "
+                      >{{ lang.count }}</span
+                    >
+                  </button>
+                }
+              </div>
+
+              <p
+                class="text-xs sm:text-sm text-text-muted font-medium shrink-0 m-0"
+                role="status"
+                aria-live="polite"
+              >
+                Showing {{ filteredPosts().length }}
+                {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
+              </p>
+            </div>
           </div>
 
           <div class="relative -mx-1 sm:mx-0">
@@ -360,7 +426,12 @@ export class BlogComponent {
 
   protected readonly posts = BLOG_POSTS;
   protected readonly topics = BLOG_TOPICS;
+  protected readonly languages = buildBlogLanguageOptions();
   protected readonly maxVisibleTags = MAX_VISIBLE_TAGS;
+  protected readonly chipActiveClass = CHIP_ACTIVE_CLASS;
+  protected readonly chipInactiveClass = CHIP_INACTIVE_CLASS;
+  protected readonly chipCountActiveClass = CHIP_COUNT_ACTIVE_CLASS;
+  protected readonly chipCountInactiveClass = CHIP_COUNT_INACTIVE_CLASS;
   protected readonly canScrollLeft = signal(false);
   protected readonly canScrollRight = signal(false);
 
@@ -368,15 +439,26 @@ export class BlogComponent {
   readonly selectedTopic = signal<BlogTopic>(
     normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
   );
+  readonly selectedLanguage = signal<BlogLanguageFilter>(
+    normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
+  );
   readonly isUnfiltered = computed(
-    () => this.selectedTopic() === 'all' && this.searchQuery().trim() === '',
+    () =>
+      this.selectedTopic() === 'all' &&
+      this.selectedLanguage() === 'all' &&
+      this.searchQuery().trim() === '',
   );
 
   readonly filteredPosts = computed(() => {
     const topic = this.selectedTopic();
+    const lang = this.selectedLanguage();
     const query = this.searchQuery().trim().toLowerCase();
 
     return this.posts.filter((post) => {
+      const postLang = post.lang ?? 'en';
+      const matchesLanguage = lang === 'all' || postLang === lang;
+      if (!matchesLanguage) return false;
+
       const matchesTopic = topic === 'all' || post.tags.some((tag) => tag.toLowerCase() === topic);
       if (!matchesTopic) return false;
 
@@ -402,12 +484,16 @@ export class BlogComponent {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const q = params.get('q') ?? '';
       const topic = normalizeTopic(params.get('topic'));
+      const lang = normalizeLanguage(params.get('lang'));
       if (this.searchQuery() !== q) {
         this.searchQuery.set(q);
       }
       if (this.selectedTopic() !== topic) {
         this.selectedTopic.set(topic);
         this.scrollTopicIntoView(topic);
+      }
+      if (this.selectedLanguage() !== lang) {
+        this.selectedLanguage.set(lang);
       }
     });
 
@@ -446,9 +532,21 @@ export class BlogComponent {
     );
   }
 
+  protected selectLanguage(lang: BlogLanguageFilter): void {
+    this.selectedLanguage.set(lang);
+    this.syncQueryParams();
+    const count = this.filteredPosts().length;
+    const langLabel =
+      lang === 'all' ? 'All languages' : lang === 'es' ? 'Spanish (ES)' : 'English (EN)';
+    this.liveAnnouncer.announce(
+      `Filtered by ${langLabel}. Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
+    );
+  }
+
   protected clearFilters(): void {
     this.searchQuery.set('');
     this.selectedTopic.set('all');
+    this.selectedLanguage.set('all');
     this.syncQueryParams();
     this.scrollTopicIntoView('all');
     this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
@@ -500,11 +598,13 @@ export class BlogComponent {
   private syncQueryParams(): void {
     const q = this.searchQuery().trim();
     const topic = this.selectedTopic();
+    const lang = this.selectedLanguage();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         q: q || null,
         topic: topic === 'all' ? null : topic,
+        lang: lang === 'all' ? null : lang,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

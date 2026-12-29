@@ -23,6 +23,49 @@ export const BLOG_POSTS: readonly BlogPost[] = [
       'Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.',
   },
   {
+    slug: 'core-forms-reactive-signal-bridges-es',
+    title: 'Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms',
+    publishedAt: '2026-12-25',
+    lang: 'es',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
+    excerpt:
+      'Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.',
+  },
+  {
+    slug: 'core-router-signal-primitives-es',
+    title: 'Enrutamiento en Angular orientado a Signals con @angular-helpers/core/router',
+    publishedAt: '2026-12-25',
+    lang: 'es',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless'],
+    spotlightImage: 'core-router',
+    excerpt:
+      'Reemplaza las suscripciones a ActivatedRoute por primitivas reactivas, síncronas y seguras para SSR de @angular-helpers/core/router: injectParams(), injectQueryParams(), injectRouteData(), injectFragment() e injectNavigationEnd().',
+  },
+  {
+    slug: 'browser-web-apis-primitivas-signals-es',
+    title:
+      'APIs del navegador orientadas a Signals en Angular con @angular-helpers/browser-web-apis',
+    publishedAt: '2026-12-24',
+    lang: 'es',
+    readingTimeMinutes: 3,
+    tags: ['browser-web-apis', 'angular', 'signals', 'clipboard', 'geolocation'],
+    excerpt:
+      'Usa primitivas inject* seguras para SSR y zoneless en @angular-helpers/browser-web-apis para portapapeles, geolocalización, batería y Wake Lock con limpieza automática vía DestroyRef.',
+  },
+  {
+    slug: 'core-rxjs-interop-rx-method-y-mutation-signal-es',
+    title: 'Integrando Signals y RxJS con claridad usando @angular-helpers/core/rxjs-interop',
+    publishedAt: '2026-12-24',
+    lang: 'es',
+    readingTimeMinutes: 3,
+    tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless'],
+    spotlightImage: 'core-rxjs-interop',
+    excerpt:
+      'Usa rxMethod() y rxMutationSignal() de @angular-helpers/core/rxjs-interop para combinar Angular Signals con switchMap, debounceTime y cancelación automática de peticiones.',
+  },
+  {
     slug: 'core-router-signal-primitives',
     title: 'Signal-First Angular Routing with @angular-helpers/core/router',
     publishedAt: '2026-12-24',

@@ -1001,4 +1001,68 @@ Read the [documentation](/docs) and [previous post](/blog/openlayers-phase2).
     expect(htmlStr).toContain('href="/angular-helpers/docs"');
     expect(htmlStr).toContain('href="/angular-helpers/blog/openlayers-phase2"');
   });
+
+  it('sets locale es_ES and BlogPosting inLanguage es for Spanish posts and defaults to en_US/en', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+
+    const esMd = `---
+title: Guía de Signals en Angular
+publishedAt: 2026-12-25
+lang: es
+tags: [core, signals]
+excerpt: Resumen en español.
+---
+
+# Guía de Signals en Angular
+
+Contenido técnico en español.
+`;
+    const enMd = `---
+title: English Signals Guide
+publishedAt: 2026-12-25
+tags: [core, signals]
+excerpt: English summary.
+---
+
+# English Signals Guide
+
+English content.
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(esMd)).mockReturnValueOnce(of(enMd)),
+    } as unknown as HttpClient;
+
+    const esRes = await firstValueFrom(fetchBlogPost('guia-signals-es', http, sanitizer, seo));
+    expect(esRes.status).toBe('found');
+    if (esRes.status === 'found') {
+      expect(esRes.post.meta.lang).toBe('es');
+    }
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'es_ES',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          inLanguage: 'es',
+        }),
+      }),
+    );
+
+    const enRes = await firstValueFrom(
+      fetchBlogPost('english-signals-guide', http, sanitizer, seo),
+    );
+    expect(enRes.status).toBe('found');
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'en_US',
+        jsonLd: expect.objectContaining({
+          '@type': 'BlogPosting',
+          inLanguage: 'en',
+        }),
+      }),
+    );
+  });
 });
