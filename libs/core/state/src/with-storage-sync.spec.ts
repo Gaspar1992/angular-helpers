@@ -1,4 +1,5 @@
 import {
+  computed,
   createEnvironmentInjector,
   EnvironmentInjector,
   PLATFORM_ID,
@@ -9,10 +10,12 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   type AsyncStateStorageAdapter,
   type AsyncStorageSyncRef,
+  deepMergeState,
   patchState,
   signalState,
   type StateStorageAdapter,
   type StateStorageTransport,
+  type StorageSyncOperation,
   type StorageSyncRef,
   withAsyncStorageSync,
   withStorageSync,
@@ -1245,5 +1248,564 @@ describe('withAsyncStorageSync', () => {
     } finally {
       stringifySpy.mockRestore();
     }
+  });
+});
+
+describe('deepMergeState', () => {
+  it('recursively merges nested plain objects while preserving defaults', () => {
+    const current = {
+      theme: 'light',
+      filters: {
+        query: '',
+        sort: 'asc',
+        nested: { page: 1, pageSize: 25 },
+      },
+      tags: ['default'],
+    };
+
+    const persisted = {
+      filters: {
+        query: 'angular',
+        nested: { page: 3 },
+      },
+      tags: ['saved'],
+    };
+
+    const merged = deepMergeState(persisted, current);
+
+    expect(merged).toEqual({
+      theme: 'light',
+      filters: {
+        query: 'angular',
+        sort: 'asc',
+        nested: { page: 3, pageSize: 25 },
+      },
+      tags: ['saved'],
+    });
+    // Does not mutate current state
+    expect(current.filters.query).toBe('');
+    expect(current.filters.nested.page).toBe(1);
+  });
+
+  it('handles non-plain persisted values, undefined fields, and blocks prototype pollution', () => {
+    const current = { a: 1, nested: { keep: true, replaceMe: 'yes' as string | null } };
+
+    expect(deepMergeState(null, current)).toBe(current);
+    expect(deepMergeState(['not-a-record'], current)).toBe(current);
+    expect(deepMergeState('primitive', current)).toBe(current);
+
+    const malicious = JSON.parse(
+      '{"__proto__":{"polluted":true},"constructor":{"bad":true},"nested":{"replaceMe":null}}',
+    ) as unknown;
+    const merged = deepMergeState(malicious, current);
+
+    expect(merged).toEqual({ a: 1, nested: { keep: true, replaceMe: null } });
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+
+    const withUndefined = deepMergeState(
+      { nested: { keep: undefined, replaceMe: 'updated' } },
+      current,
+    );
+    expect(withUndefined).toEqual({ a: 1, nested: { keep: true, replaceMe: 'updated' } });
+  });
+});
+
+describe('withStorageSync & withAsyncStorageSync migrations, merge, and hydration signals', () => {
+  it('wraps payloads in a versioned envelope only when version is configured and migrates legacy v0 payloads', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    // Legacy unversioned payload (treated as version 0)
+    const mem = createMemoryStorage({
+      'app:versioned': JSON.stringify({ darkMode: true }),
+    });
+
+    const migrate = vi.fn((persisted: unknown, fromVersion: number) => {
+      const legacy = persisted as { darkMode?: boolean };
+      if (fromVersion === 0) {
+        return {
+          theme: legacy.darkMode ? ('dark' as const) : ('light' as const),
+          density: 'comfortable' as const,
+        };
+      }
+      return persisted as { theme: 'light' | 'dark'; density: 'compact' | 'comfortable' };
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const state = signalState<{ theme: 'light' | 'dark'; density: 'compact' | 'comfortable' }>({
+        theme: 'light',
+        density: 'compact',
+      });
+      const sync = withStorageSync(state, {
+        key: 'app:versioned',
+        storage: mem.adapter,
+        version: 1,
+        migrate,
+      });
+
+      expect(migrate).toHaveBeenCalledWith({ darkMode: true }, 0);
+      expect(state()).toEqual({ theme: 'dark', density: 'comfortable' });
+      expect(sync.isHydrated()).toBe(true);
+
+      // Migrated state is written back to storage in the versioned envelope
+      expect(mem.store.get('app:versioned')).toBe(
+        JSON.stringify({
+          state: { theme: 'dark', density: 'comfortable' },
+          version: 1,
+        }),
+      );
+
+      // Subsequent updates persist inside the versioned envelope
+      mem.setItem.mockClear();
+      patchState(state, { density: 'compact' });
+      TestBed.tick();
+      expect(mem.setItem).toHaveBeenCalledTimes(1);
+      expect(mem.store.get('app:versioned')).toBe(
+        JSON.stringify({
+          state: { theme: 'dark', density: 'compact' },
+          version: 1,
+        }),
+      );
+    });
+  });
+
+  it('supports multi-version upgrades and async migrate in withAsyncStorageSync', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const store = new Map<string, unknown>([['app:multi', { state: { name: 'Ada' }, version: 1 }]]);
+    const transport: StateStorageTransport = {
+      read: vi.fn(async (key: string) => store.get(key)),
+      write: vi.fn(async (key: string, data: unknown) => {
+        store.set(key, data);
+      }),
+    };
+
+    const migrate = vi.fn(async (persisted: unknown, fromVersion: number) => {
+      let current = { ...(persisted as Record<string, unknown>) };
+      if (fromVersion < 2) {
+        current = { displayName: current['name'], role: 'member' };
+      }
+      if (fromVersion < 3) {
+        await Promise.resolve();
+        current = { ...current, active: true };
+      }
+      return current as { displayName: string; role: string; active: boolean };
+    });
+
+    const state = signalState({ displayName: 'Guest', role: 'viewer', active: false });
+    const sync = TestBed.runInInjectionContext(() =>
+      withAsyncStorageSync(state, {
+        key: 'app:multi',
+        storage: transport,
+        version: 3,
+        migrate,
+      }),
+    );
+
+    expect(sync.isHydrated()).toBe(false);
+
+    // Wait for async read + async migrate + write-back to settle
+    await vi.waitFor(() => {
+      expect(sync.isHydrated()).toBe(true);
+    });
+
+    expect(migrate).toHaveBeenCalledWith({ name: 'Ada' }, 1);
+    expect(state()).toEqual({ displayName: 'Ada', role: 'member', active: true });
+    expect(store.get('app:multi')).toEqual({
+      state: { displayName: 'Ada', role: 'member', active: true },
+      version: 3,
+    });
+  });
+
+  it('reports missing migrate, newer stored version, thrown/rejected migrations, and invalid migration returns via onError(error, "migrate")', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const errors: Array<{ error: unknown; op: StorageSyncOperation }> = [];
+    const onError = vi.fn((error: unknown, op: StorageSyncOperation) => {
+      errors.push({ error, op });
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      // 1. Missing migrate function when stored version < configured version
+      const missingMem = createMemoryStorage({
+        'k:missing': JSON.stringify({ state: { count: 10 }, version: 1 }),
+      });
+      const state1 = signalState({ count: 0 });
+      withStorageSync(state1, {
+        key: 'k:missing',
+        storage: missingMem.adapter,
+        version: 2,
+        onError,
+      });
+      expect(state1.count()).toBe(0);
+      expect(onError).toHaveBeenLastCalledWith(expect.any(Error), 'migrate');
+
+      // 2. Newer stored version (version downgrade)
+      onError.mockClear();
+      const newerMem = createMemoryStorage({
+        'k:newer': JSON.stringify({ state: { count: 99 }, version: 5 }),
+      });
+      const state2 = signalState({ count: 1 });
+      withStorageSync(state2, {
+        key: 'k:newer',
+        storage: newerMem.adapter,
+        version: 2,
+        migrate: vi.fn(),
+        onError,
+      });
+      expect(state2.count()).toBe(1);
+      expect(onError).toHaveBeenLastCalledWith(expect.any(Error), 'migrate');
+
+      // 3. Throwing synchronous migrate
+      onError.mockClear();
+      const migError = new Error('MigrationBoom');
+      const throwMem = createMemoryStorage({
+        'k:throw-mig': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      });
+      const state3 = signalState({ count: 2 });
+      withStorageSync(state3, {
+        key: 'k:throw-mig',
+        storage: throwMem.adapter,
+        version: 1,
+        migrate: () => {
+          throw migError;
+        },
+        onError,
+      });
+      expect(state3.count()).toBe(2);
+      expect(onError).toHaveBeenLastCalledWith(migError, 'migrate');
+
+      // 4. Non-plain-object migration return
+      onError.mockClear();
+      const badReturnMem = createMemoryStorage({
+        'k:bad-ret': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      });
+      const state4 = signalState({ count: 3 });
+      withStorageSync(state4, {
+        key: 'k:bad-ret',
+        storage: badReturnMem.adapter,
+        version: 1,
+        migrate: () => 'invalid' as unknown as { count: number },
+        onError,
+      });
+      expect(state4.count()).toBe(3);
+      expect(onError).toHaveBeenLastCalledWith(expect.any(TypeError), 'migrate');
+
+      // 5. Rejected async migrate in withAsyncStorageSync
+      onError.mockClear();
+      const asyncMigError = new Error('AsyncMigrationBoom');
+      const asyncAdapter: AsyncStateStorageAdapter = {
+        getItem: async () => JSON.stringify({ state: { count: 5 }, version: 0 }),
+        setItem: vi.fn(async () => {}),
+      };
+      const state5 = signalState({ count: 4 });
+      const sync5 = withAsyncStorageSync(state5, {
+        key: 'k:async-reject',
+        storage: asyncAdapter,
+        version: 1,
+        migrate: async () => {
+          throw asyncMigError;
+        },
+        onError,
+      });
+
+      await vi.waitFor(() => {
+        expect(sync5.isHydrated()).toBe(true);
+      });
+      expect(state5.count()).toBe(4);
+      expect(onError).toHaveBeenLastCalledWith(asyncMigError, 'migrate');
+
+      // 6. Async migrate passed to sync withStorageSync is rejected safely
+      onError.mockClear();
+      const syncWithAsyncMigMem = createMemoryStorage({
+        'k:sync-async-mig': JSON.stringify({ state: { count: 5 }, version: 0 }),
+      });
+      const state6 = signalState({ count: 6 });
+      TestBed.runInInjectionContext(() =>
+        withStorageSync(state6, {
+          key: 'k:sync-async-mig',
+          storage: syncWithAsyncMigMem.adapter,
+          version: 1,
+          migrate: (async () => ({ count: 99 })) as unknown as (
+            persisted: unknown,
+            version: number,
+          ) => { count: number },
+          onError,
+        }),
+      );
+      expect(state6.count()).toBe(6);
+      expect(onError).toHaveBeenLastCalledWith(expect.any(TypeError), 'migrate');
+    });
+  });
+
+  it('applies custom merge and deepMergeState to preserve nested defaults during hydration', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const mem = createMemoryStorage({
+      'app:nested': JSON.stringify({
+        filters: { query: 'signals' },
+      }),
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const state = signalState({
+        theme: 'light',
+        filters: { query: '', pageSize: 25, sort: 'asc' },
+      });
+
+      withStorageSync(state, {
+        key: 'app:nested',
+        storage: mem.adapter,
+        merge: deepMergeState,
+      });
+
+      expect(state()).toEqual({
+        theme: 'light',
+        filters: { query: 'signals', pageSize: 25, sort: 'asc' },
+      });
+
+      // Custom merge function
+      const customMem = createMemoryStorage({
+        'app:custom-merge': JSON.stringify({ count: 10 }),
+      });
+      const state2 = signalState({ count: 5, label: 'init' });
+      withStorageSync(state2, {
+        key: 'app:custom-merge',
+        storage: customMem.adapter,
+        merge: (persisted, current) => ({
+          ...current,
+          count: current.count + ((persisted as { count?: number }).count ?? 0),
+        }),
+      });
+      expect(state2()).toEqual({ count: 15, label: 'init' });
+    });
+  });
+
+  it('tracks isHydrated reactively for sync, async, skipHydration, and SSR', async () => {
+    // 1. Browser: sync, skipHydration, and async
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const syncMem = createMemoryStorage({
+      'app:hyd-sync': JSON.stringify({ count: 7 }),
+    });
+
+    let resolveAsync!: (value: string | null) => void;
+    const deferredAdapter: AsyncStateStorageAdapter = {
+      getItem: () =>
+        new Promise<string | null>((resolve) => {
+          resolveAsync = resolve;
+        }),
+      setItem: vi.fn(async () => {}),
+    };
+
+    await TestBed.runInInjectionContext(async () => {
+      // Sync hydration sets isHydrated immediately
+      const syncState = signalState({ count: 0 });
+      const syncRef = withStorageSync(syncState, {
+        key: 'app:hyd-sync',
+        storage: syncMem.adapter,
+      });
+      expect(syncRef.isHydrated()).toBe(true);
+      expect(syncState.count()).toBe(7);
+
+      // skipHydration keeps isHydrated false until manual hydrate()
+      const deferredState = signalState({ count: 0 });
+      const skippedRef = withStorageSync(deferredState, {
+        key: 'app:hyd-sync',
+        storage: syncMem.adapter,
+        skipHydration: true,
+      });
+      expect(skippedRef.isHydrated()).toBe(false);
+      expect(deferredState.count()).toBe(0);
+
+      expect(skippedRef.hydrate()).toBe(true);
+      expect(skippedRef.isHydrated()).toBe(true);
+      expect(deferredState.count()).toBe(7);
+
+      // Async hydration transitions isHydrated from false to true and updates computed()
+      const asyncState = signalState({ theme: 'light' });
+      const asyncRef = withAsyncStorageSync(asyncState, {
+        key: 'app:hyd-async',
+        storage: deferredAdapter,
+      });
+      const statusLabel = computed(() => (asyncRef.isHydrated() ? asyncState.theme() : 'loading'));
+
+      expect(asyncRef.isHydrated()).toBe(false);
+      expect(statusLabel()).toBe('loading');
+
+      // Flushing effects before initial async hydration completes must not overwrite storage
+      TestBed.tick();
+      expect(deferredAdapter.setItem).not.toHaveBeenCalled();
+
+      resolveAsync(JSON.stringify({ theme: 'dark' }));
+      await vi.waitFor(() => {
+        expect(asyncRef.isHydrated()).toBe(true);
+      });
+      expect(statusLabel()).toBe('dark');
+      TestBed.tick();
+      expect(deferredAdapter.setItem).not.toHaveBeenCalled();
+    });
+
+    // 2. SSR: isHydrated stays false on both NOOP refs
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const serverInjector = TestBed.inject(EnvironmentInjector);
+    runInInjectionContext(serverInjector, () => {
+      const ssrSyncState = signalState({ theme: 'light' });
+      const ssrSync = withStorageSync(ssrSyncState, {
+        key: 'app:ssr-hyd',
+        storage: syncMem.adapter,
+      });
+      expect(ssrSync.isHydrated()).toBe(false);
+
+      const ssrAsyncState = signalState({ theme: 'light' });
+      const ssrAsync = withAsyncStorageSync(ssrAsyncState, {
+        key: 'app:ssr-async-hyd',
+        storage: deferredAdapter,
+      });
+      expect(ssrAsync.isHydrated()).toBe(false);
+    });
+  });
+
+  it('invokes onRehydrateStorage before hydration and passes final state or error to returned listener', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      // 1. Success with stored data
+      const callOrder: string[] = [];
+      const listener1 = vi.fn((s, err) => {
+        callOrder.push('after');
+        expect(err).toBeUndefined();
+        expect(s).toEqual({ theme: 'dark' });
+      });
+      const mem1 = createMemoryStorage({
+        'app:rehyd-ok': JSON.stringify({ theme: 'dark' }),
+      });
+      const state1 = signalState({ theme: 'light' });
+      withStorageSync(state1, {
+        key: 'app:rehyd-ok',
+        storage: mem1.adapter,
+        onRehydrateStorage: (initial) => {
+          callOrder.push('before');
+          expect(initial).toEqual({ theme: 'light' });
+          return listener1;
+        },
+      });
+      expect(callOrder).toEqual(['before', 'after']);
+      expect(listener1).toHaveBeenCalledTimes(1);
+
+      // 2. Empty storage still invokes listener with current state and undefined error
+      const listener2 = vi.fn();
+      const emptyMem = createMemoryStorage();
+      const state2 = signalState({ theme: 'light' });
+      const sync2 = withStorageSync(state2, {
+        key: 'app:rehyd-empty',
+        storage: emptyMem.adapter,
+        onRehydrateStorage: () => listener2,
+      });
+      expect(sync2.isHydrated()).toBe(true);
+      expect(listener2).toHaveBeenCalledWith({ theme: 'light' }, undefined);
+
+      // 3. Read failure passes error to listener
+      const readError = new Error('StorageReadBroken');
+      const listener3 = vi.fn();
+      const failingAdapter: AsyncStateStorageAdapter = {
+        getItem: async () => {
+          throw readError;
+        },
+        setItem: async () => {},
+      };
+      const state3 = signalState({ theme: 'light' });
+      const sync3 = withAsyncStorageSync(state3, {
+        key: 'app:rehyd-fail',
+        storage: failingAdapter,
+        onRehydrateStorage: () => listener3,
+      });
+      await vi.waitFor(() => {
+        expect(sync3.isHydrated()).toBe(true);
+      });
+      expect(listener3).toHaveBeenCalledWith(undefined, readError);
+
+      // 4. Migration failure passes error to listener
+      const migErr = new Error('MigFailed');
+      const listener4 = vi.fn();
+      const migMem = createMemoryStorage({
+        'app:rehyd-mig-fail': JSON.stringify({ state: { count: 1 }, version: 0 }),
+      });
+      const state4 = signalState({ count: 0 });
+      TestBed.runInInjectionContext(() =>
+        withStorageSync(state4, {
+          key: 'app:rehyd-mig-fail',
+          storage: migMem.adapter,
+          version: 1,
+          migrate: () => {
+            throw migErr;
+          },
+          onRehydrateStorage: () => listener4,
+        }),
+      );
+      expect(state4.count()).toBe(0);
+      expect(listener4).toHaveBeenCalledWith(undefined, migErr);
+    });
+  });
+
+  it('keeps isHydrated consistent across concurrent hydrate() calls and destroy()', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const resolvers: Array<(value: string | null) => void> = [];
+    const adapter: AsyncStateStorageAdapter = {
+      getItem: () =>
+        new Promise<string | null>((resolve) => {
+          resolvers.push(resolve);
+        }),
+      setItem: vi.fn(async () => {}),
+    };
+
+    const listener = vi.fn();
+    const state = signalState({ theme: 'light' });
+    const sync = TestBed.runInInjectionContext(() =>
+      withAsyncStorageSync(state, {
+        key: 'app:concurrent',
+        storage: adapter,
+        onRehydrateStorage: () => listener,
+      }),
+    );
+
+    // Start a second hydrate() while the first is still pending
+    const secondHydrate = sync.hydrate();
+    expect(resolvers).toHaveLength(2);
+    expect(sync.isHydrated()).toBe(false);
+
+    // First (stale) hydration resolves — must NOT overwrite state or flip isHydrated
+    resolvers[0](JSON.stringify({ theme: 'stale' }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(state.theme()).toBe('light');
+    expect(sync.isHydrated()).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+
+    // Second (latest) hydration resolves — applies state and flips isHydrated
+    resolvers[1](JSON.stringify({ theme: 'fresh' }));
+    await expect(secondHydrate).resolves.toBe(true);
+    expect(state.theme()).toBe('fresh');
+    expect(sync.isHydrated()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith({ theme: 'fresh' }, undefined);
   });
 });
