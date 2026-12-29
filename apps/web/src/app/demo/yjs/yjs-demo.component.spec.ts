@@ -151,6 +151,7 @@ describe('YjsDemoComponent', () => {
     const awarenessWidget = fixture.debugElement.query(By.directive(YjsAwarenessWidgetComponent))
       .componentInstance as YjsAwarenessWidgetComponent;
     awarenessWidget.simulateRemoteUserJoin();
+    awarenessWidget.presence.flush();
     fixture.detectChanges();
     const remoteUsers = awarenessWidget.presence.remoteUsers();
     expect(remoteUsers.length).toBe(1);
@@ -159,6 +160,7 @@ describe('YjsDemoComponent', () => {
     expect(clearIntervalSpy).toHaveBeenCalledWith(simulatedIntervalId);
 
     awarenessWidget.removeSimulatedUser(remoteUsers[0].clientID);
+    awarenessWidget.presence.flush();
     fixture.detectChanges();
 
     // Exercise BroadcastChannel message handlers and verify reactive textLength snapshot

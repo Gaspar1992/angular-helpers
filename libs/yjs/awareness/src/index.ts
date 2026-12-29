@@ -1,6 +1,11 @@
 import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import type { YjsBatchingMode } from '@angular-helpers/yjs';
 import type { Awareness } from 'y-protocols/awareness';
+
+const DEFAULT_THROTTLE_MS = 100;
+const MIN_THROTTLE_MS = 16;
+const MAX_THROTTLE_MS = 1000;
 
 export interface AwarenessUser<TState = Record<string, any>> {
   clientID: number;
@@ -18,6 +23,19 @@ export interface YjsAwarenessOptions {
    * Whether to automatically re-announce local presence state when the browser tab regains visibility (default: true).
    */
   autoResyncOnVisibility?: boolean;
+
+  /**
+   * Outbound presence throttle interval in milliseconds (default: 100).
+   * Positive values are clamped to 16–1000 ms; pass 0 to disable throttling and send updates synchronously.
+   */
+  throttleMs?: number;
+
+  /**
+   * Inbound signal update batching strategy to coalesce rapid awareness events.
+   * Defaults to 'animationFrame' when requestAnimationFrame is available, otherwise 'microtask'.
+   * Pass 'none' for synchronous signal updates.
+   */
+  batching?: YjsBatchingMode;
 }
 
 export interface YjsAwarenessRef<TState extends Record<string, any> = Record<string, any>> {
@@ -31,12 +49,24 @@ export interface YjsAwarenessRef<TState extends Record<string, any> = Record<str
   setLocalState(state: TState | null): void;
   /** Update specific fields in the local awareness state */
   patchLocalState(patch: Partial<TState>): void;
+  /** Immediately send any queued outbound state and apply any queued inbound peer updates */
+  flush(): void;
 }
 
 interface AwarenessChange {
   added: number[];
   updated: number[];
   removed: number[];
+}
+
+function resolveThrottleMs(throttleMs?: number): number {
+  if (throttleMs === undefined || typeof throttleMs !== 'number' || !Number.isFinite(throttleMs)) {
+    return DEFAULT_THROTTLE_MS;
+  }
+  if (throttleMs <= 0) {
+    return 0;
+  }
+  return Math.min(MAX_THROTTLE_MS, Math.max(MIN_THROTTLE_MS, throttleMs));
 }
 
 function hasOwnKeys(state: Record<string, unknown> | null | undefined): boolean {
@@ -80,10 +110,17 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
         const current = localStateSig() ?? ({} as TState);
         localStateSig.set({ ...current, ...patch });
       },
+      flush() {
+        // Inert ref allocates no timers and performs no awareness calls.
+      },
     };
   }
 
   const autoResync = options?.autoResyncOnVisibility !== false;
+  const throttleMs = resolveThrottleMs(options?.throttleMs);
+  const batching: YjsBatchingMode =
+    options?.batching ??
+    (typeof requestAnimationFrame !== 'undefined' ? 'animationFrame' : 'microtask');
 
   if (initialLocalState !== undefined) {
     awareness.setLocalState(initialLocalState);
@@ -112,19 +149,90 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     }
   });
 
-  const localStateSig = signal<TState | null>((awareness.getLocalState() as TState | null) ?? null);
+  let latestLocalState: TState | null = (awareness.getLocalState() as TState | null) ?? null;
+  const localStateSig = signal<TState | null>(latestLocalState);
   const usersSig = signal<AwarenessUser<TState>[]>(Array.from(peers.values()));
   const remoteUsersSig = signal<AwarenessUser<TState>[]>(buildRemoteUsers());
 
-  const handleUpdate = (changes: AwarenessChange) => {
+  let destroyed = false;
+
+  // Outbound leading-plus-trailing throttle state
+  let outboundTimerId: ReturnType<typeof setTimeout> | null = null;
+  let pendingOutboundState: TState | null = null;
+  let hasPendingOutbound = false;
+
+  // Inbound batching state
+  const pendingClientIds = new Set<number>();
+  let isInboundBatchPending = false;
+  let rafId: number | null = null;
+  let inboundTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  let microtaskToken = 0;
+
+  const clearOutboundTimer = () => {
+    if (outboundTimerId !== null) {
+      clearTimeout(outboundTimerId);
+      outboundTimerId = null;
+    }
+  };
+
+  const cancelInboundSchedule = () => {
+    microtaskToken++;
+    isInboundBatchPending = false;
+    if (inboundTimeoutId !== null) {
+      clearTimeout(inboundTimeoutId);
+      inboundTimeoutId = null;
+    }
+    if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const sendOutboundWithCooldown = (state: TState | null) => {
+    awareness.setLocalState(state);
+    outboundTimerId = setTimeout(() => {
+      outboundTimerId = null;
+      if (destroyed) {
+        return;
+      }
+      if (hasPendingOutbound) {
+        const nextState = pendingOutboundState;
+        pendingOutboundState = null;
+        hasPendingOutbound = false;
+        sendOutboundWithCooldown(nextState);
+      }
+    }, throttleMs);
+  };
+
+  const scheduleOutbound = (state: TState) => {
+    if (throttleMs === 0) {
+      awareness.setLocalState(state);
+      return;
+    }
+    if (outboundTimerId === null) {
+      sendOutboundWithCooldown(state);
+    } else {
+      pendingOutboundState = state;
+      hasPendingOutbound = true;
+    }
+  };
+
+  const flushInbound = () => {
+    if (destroyed || pendingClientIds.size === 0) {
+      return;
+    }
+
+    const clientIds = Array.from(pendingClientIds);
+    pendingClientIds.clear();
+
     const states = awareness.getStates();
     let localChanged = false;
     let remoteChanged = false;
     let usersChanged = false;
 
-    const reconcileClient = (clientID: number) => {
-      const state = states.get(clientID);
+    for (const clientID of clientIds) {
       const isLocal = clientID === localId;
+      const state = isLocal && hasPendingOutbound ? latestLocalState : states.get(clientID);
 
       if (hasOwnKeys(state)) {
         peers.set(clientID, {
@@ -149,16 +257,6 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
           remoteChanged = true;
         }
       }
-    };
-
-    for (const clientID of changes.added) {
-      reconcileClient(clientID);
-    }
-    for (const clientID of changes.updated) {
-      reconcileClient(clientID);
-    }
-    for (const clientID of changes.removed) {
-      reconcileClient(clientID);
     }
 
     if (usersChanged) {
@@ -168,17 +266,93 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
       remoteUsersSig.set(buildRemoteUsers());
     }
     if (localChanged) {
-      localStateSig.set((awareness.getLocalState() as TState | null) ?? null);
+      const nextLocal = hasPendingOutbound
+        ? latestLocalState
+        : ((awareness.getLocalState() as TState | null) ?? null);
+      if (!hasPendingOutbound) {
+        latestLocalState = nextLocal;
+      }
+      localStateSig.set(nextLocal);
     }
+  };
+
+  const scheduleInboundReconcile = () => {
+    if (destroyed) {
+      return;
+    }
+    if (batching === 'none') {
+      flushInbound();
+    } else if (batching === 'animationFrame' && typeof requestAnimationFrame !== 'undefined') {
+      if (!isInboundBatchPending) {
+        isInboundBatchPending = true;
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          isInboundBatchPending = false;
+          flushInbound();
+        });
+      }
+    } else if (batching === 'microtask' || batching === 'animationFrame') {
+      if (!isInboundBatchPending) {
+        isInboundBatchPending = true;
+        const token = microtaskToken;
+        queueMicrotask(() => {
+          if (token !== microtaskToken) {
+            return;
+          }
+          isInboundBatchPending = false;
+          flushInbound();
+        });
+      }
+    } else if (typeof batching === 'number' && batching > 0) {
+      if (inboundTimeoutId !== null) {
+        clearTimeout(inboundTimeoutId);
+      }
+      inboundTimeoutId = setTimeout(() => {
+        inboundTimeoutId = null;
+        flushInbound();
+      }, batching);
+    } else {
+      flushInbound();
+    }
+  };
+
+  const handleUpdate = (changes: AwarenessChange) => {
+    if (destroyed) {
+      return;
+    }
+    for (const clientID of changes.added) {
+      pendingClientIds.add(clientID);
+    }
+    for (const clientID of changes.updated) {
+      pendingClientIds.add(clientID);
+    }
+    for (const clientID of changes.removed) {
+      pendingClientIds.add(clientID);
+    }
+    if (pendingClientIds.size === 0) {
+      return;
+    }
+    scheduleInboundReconcile();
   };
 
   awareness.on('change', handleUpdate);
 
   const handleVisibilityChange = () => {
+    if (destroyed) {
+      return;
+    }
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      const current = awareness.getLocalState();
-      if (current) {
-        awareness.setLocalState(current);
+      clearOutboundTimer();
+      if (hasPendingOutbound) {
+        const nextState = pendingOutboundState;
+        pendingOutboundState = null;
+        hasPendingOutbound = false;
+        awareness.setLocalState(nextState);
+      } else {
+        const current = awareness.getLocalState();
+        if (current) {
+          awareness.setLocalState(current);
+        }
       }
     }
   };
@@ -188,6 +362,12 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   }
 
   destroyRef.onDestroy(() => {
+    destroyed = true;
+    clearOutboundTimer();
+    pendingOutboundState = null;
+    hasPendingOutbound = false;
+    cancelInboundSchedule();
+    pendingClientIds.clear();
     if (autoResync && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }
@@ -202,12 +382,43 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     users: usersSig.asReadonly(),
     remoteUsers: remoteUsersSig.asReadonly(),
     setLocalState(state: TState | null) {
-      awareness.setLocalState(state);
+      if (destroyed) {
+        return;
+      }
+      latestLocalState = state;
+      localStateSig.set(state);
+      if (state === null) {
+        clearOutboundTimer();
+        pendingOutboundState = null;
+        hasPendingOutbound = false;
+        awareness.setLocalState(null);
+        return;
+      }
+      scheduleOutbound(state);
     },
     patchLocalState(patch: Partial<TState>) {
-      const current = (awareness.getLocalState() as TState | null) ?? ({} as TState);
+      if (destroyed) {
+        return;
+      }
+      const current = latestLocalState ?? ({} as TState);
       const updated = { ...current, ...patch };
-      awareness.setLocalState(updated);
+      latestLocalState = updated;
+      localStateSig.set(updated);
+      scheduleOutbound(updated);
+    },
+    flush() {
+      if (destroyed) {
+        return;
+      }
+      clearOutboundTimer();
+      if (hasPendingOutbound) {
+        const nextState = pendingOutboundState;
+        pendingOutboundState = null;
+        hasPendingOutbound = false;
+        awareness.setLocalState(nextState);
+      }
+      cancelInboundSchedule();
+      flushInbound();
     },
   };
 }
