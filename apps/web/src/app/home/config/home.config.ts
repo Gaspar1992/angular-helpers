@@ -91,7 +91,7 @@ export class MapComponent {
     npmPackage: '@angular-helpers/security',
     installCmd: 'pnpm add @angular-helpers/security',
     docsLink: '/docs/security',
-    demoLink: '/demo/security',
+    demoLink: '/demo/security-signal-forms',
     raw: `import { Component, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { strongPassword, hibpPassword, safeHtml } from '@angular-helpers/security/signal-forms';
@@ -292,6 +292,7 @@ const users$ = transport.execute({
     npmPackage: '@angular-helpers/core',
     installCmd: 'pnpm add @angular-helpers/core',
     docsLink: '/docs/core',
+    demoLink: '/demo/core',
     raw: `import { Component } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 
@@ -328,6 +329,7 @@ export class PlatformAwareComponent {
     npmPackage: '@angular-helpers/testing',
     installCmd: 'pnpm add @angular-helpers/testing',
     docsLink: '/docs/testing',
+    demoLink: '/demo/testing',
     raw: `import { Component, Injectable, input } from '@angular/core';
 import { it, expect } from 'vitest';
 import { render, provideMockService } from '@angular-helpers/testing';
@@ -390,6 +392,7 @@ it<span class="c-punc">(</span><span class="c-str">'renders user card with typed
     npmPackage: '@angular-helpers/schematics',
     installCmd: 'pnpm add @angular-helpers/schematics',
     docsLink: '/docs/schematics',
+    demoLink: '/demo/schematics',
     raw: `// 1. Install & wire provideBrowserWebApis() in app.config.ts
 // $ ng add @angular-helpers/schematics
 

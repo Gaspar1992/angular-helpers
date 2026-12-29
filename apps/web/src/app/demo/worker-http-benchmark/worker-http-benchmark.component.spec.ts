@@ -224,4 +224,26 @@ describe('WorkerHttpBenchmarkComponent', () => {
     fixture.destroy();
     expect(runnerMocks.dispose).toHaveBeenCalled();
   });
+
+  it('renders case-sensitive API names with docs-inline-code and Reset results as an outlined button', () => {
+    const { fixture } = setup(async (scenario, mode) => makeResult(scenario.id, mode));
+    const el = fixture.nativeElement as HTMLElement;
+
+    const inlineCodeElements = Array.from(el.querySelectorAll('code.docs-inline-code'));
+    expect(inlineCodeElements.map((node) => node.textContent?.trim())).toEqual([
+      'longtask',
+      'requestAnimationFrame',
+    ]);
+    for (const node of inlineCodeElements) {
+      expect(node.classList.contains('badge')).toBe(false);
+    }
+
+    const resetBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Reset results'),
+    ) as HTMLButtonElement;
+    expect(resetBtn).toBeTruthy();
+    expect(resetBtn.classList.contains('btn-outline')).toBe(true);
+    expect(resetBtn.classList.contains('btn-sm')).toBe(true);
+    expect(resetBtn.classList.contains('btn-ghost')).toBe(false);
+  });
 });

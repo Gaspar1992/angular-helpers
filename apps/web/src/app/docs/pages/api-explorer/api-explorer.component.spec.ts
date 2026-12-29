@@ -167,6 +167,7 @@ describe('ApiExplorerComponent', () => {
           pkg: 'core,browser-web-apis',
           fn: '1',
           exp: null,
+          ssr: null,
           sort: null,
         },
         queryParamsHandling: 'merge',
@@ -267,6 +268,7 @@ describe('ApiExplorerComponent', () => {
           pkg: null,
           fn: null,
           exp: null,
+          ssr: null,
           sort: null,
         },
         queryParamsHandling: 'merge',
@@ -349,5 +351,83 @@ describe('ApiExplorerComponent', () => {
       ).map((e) => e.id);
       expect(actualIds).toEqual(expectedIds);
     }
+  });
+
+  it('renders package filter chips as a mobile horizontal scroll strip with per-package API counts', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const pkgGroup = el.querySelector('[aria-label="Filter APIs by package"]') as HTMLElement;
+    expect(pkgGroup).toBeTruthy();
+    expect(pkgGroup.classList.contains('flex-nowrap')).toBe(true);
+    expect(pkgGroup.classList.contains('overflow-x-auto')).toBe(true);
+    expect(pkgGroup.classList.contains('no-scrollbar')).toBe(true);
+    expect(pkgGroup.classList.contains('sm:flex-wrap')).toBe(true);
+
+    const chipButtons = Array.from(pkgGroup.querySelectorAll('button'));
+    expect(chipButtons.length).toBe(10);
+    expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
+
+    const allBtn = el.querySelector('[data-testid="api-pkg-all"]') as HTMLButtonElement;
+    expect(allBtn.textContent).toContain(String(totalV22Apis));
+
+    for (const pkg of fixture.componentInstance.packageOptions()) {
+      const btn = el.querySelector(`[data-testid="api-pkg-${pkg.id}"]`) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      expect(btn.textContent).toContain(pkg.label);
+      expect(btn.textContent).toContain(String(pkg.count));
+    }
+  });
+
+  it('hydrates ?ssr=1 from URL, toggles SSR filter, updates URL, and renders SSR card badges', () => {
+    setup({ ssr: '1' }, AngularVersion.v22);
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.ssrOnly()).toBe(true);
+    expect(cmp.hasActiveFilters()).toBe(true);
+
+    const ssrBtn = el.querySelector('[data-testid="api-toggle-ssr"]') as HTMLButtonElement;
+    expect(ssrBtn).toBeTruthy();
+    expect(ssrBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const entries = cmp.filteredEntries();
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.length).toBeLessThan(totalV22Apis);
+    expect(entries.every((e) => e.ssrSupport === 'ssr-safe')).toBe(true);
+    expect(el.querySelectorAll('[data-testid="api-card-ssr-badge"]').length).toBe(entries.length);
+
+    // Toggle SSR off
+    navigateSpy.mockClear();
+    ssrBtn.click();
+    fixture.detectChanges();
+
+    expect(cmp.ssrOnly()).toBe(false);
+    expect(ssrBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(cmp.filteredEntries().length).toBe(totalV22Apis);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ssr: null }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Toggle SSR back on and verify ?ssr=1 sync and reset
+    ssrBtn.click();
+    fixture.detectChanges();
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ ssr: '1' }),
+      }),
+    );
+
+    const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+    expect(cmp.ssrOnly()).toBe(false);
+    expect(cmp.hasActiveFilters()).toBe(false);
   });
 });
