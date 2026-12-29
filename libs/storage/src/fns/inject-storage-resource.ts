@@ -40,16 +40,25 @@ export function injectStorageResource<T>(
     const res = resource<T | undefined, string>({
       params: () =>
         applyStorageKeyPrefix(typeof key === 'function' ? key() : key, resolvedOptions.prefix),
-      loader: async ({ params: currentKey }) => {
+      loader: async ({ params: currentKey, abortSignal }) => {
+        writeErrorSignal.set(null);
         const raw = await transport.read<unknown>(currentKey, transportOptions);
+        if (abortSignal?.aborted) {
+          return defaultValue;
+        }
         if (raw !== undefined) {
           const result = await resolveStoragePayload(raw, defaultValue, resolvedOptions, {
             key: currentKey,
             tag: 'injectStorageResource',
           });
+          if (abortSignal?.aborted) {
+            return defaultValue;
+          }
           if (result.expired) {
             writeErrorSignal.set(null);
-            await transport.delete(currentKey, transportOptions);
+            await transport.delete(currentKey, transportOptions).catch((err) => {
+              logger.warn(`[injectStorageResource] Error deleting expired key: ${currentKey}`, err);
+            });
             return defaultValue;
           }
           if (!result.valid) {
@@ -60,22 +69,36 @@ export function injectStorageResource<T>(
               );
             logger.warn(failureError.message);
             if (result.schemaDrift) {
-              await transport.write(
-                currentKey,
-                encodeForTransport(defaultValue, resolvedOptions.serializer, resolvedOptions),
-                transportOptions,
-              );
+              await transport
+                .write(
+                  currentKey,
+                  encodeForTransport(defaultValue, resolvedOptions.serializer, resolvedOptions),
+                  transportOptions,
+                )
+                .catch((err) => {
+                  logger.warn(
+                    `[injectStorageResource] Error repairing drifted key: ${currentKey}`,
+                    err,
+                  );
+                });
             } else {
               writeErrorSignal.set(failureError);
             }
             return defaultValue;
           }
           if (result.migrated) {
-            await transport.write(
-              currentKey,
-              encodeForTransport(result.value, resolvedOptions.serializer, resolvedOptions),
-              transportOptions,
-            );
+            await transport
+              .write(
+                currentKey,
+                encodeForTransport(result.value, resolvedOptions.serializer, resolvedOptions),
+                transportOptions,
+              )
+              .catch((err) => {
+                logger.warn(
+                  `[injectStorageResource] Error persisting migrated key: ${currentKey}`,
+                  err,
+                );
+              });
           }
           return result.value;
         }
