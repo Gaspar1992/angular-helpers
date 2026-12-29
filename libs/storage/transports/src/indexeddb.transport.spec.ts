@@ -194,15 +194,15 @@ describe('IndexedDBTransport', () => {
 
   describe('Connection & Caching', () => {
     it('should open cold connections without an explicit version argument', async () => {
-      await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
 
       expect(openCalls).toEqual([{ name: 'test-db', version: undefined }]);
       expect(mockIndexedDB.open).toHaveBeenCalledWith('test-db');
     });
 
     it('should reject version downgrades with VersionError in the mock', async () => {
-      await (transport as any).openDB('versioned-db', 'store_a');
-      await (transport as any).openDB('versioned-db', 'store_b');
+      await transport.write('k1', 'v1', { dbName: 'versioned-db', storeName: 'store_a' });
+      await transport.write('k2', 'v2', { dbName: 'versioned-db', storeName: 'store_b' });
 
       await expect(
         new Promise((resolve, reject) => {
@@ -214,40 +214,39 @@ describe('IndexedDBTransport', () => {
     });
 
     it('should cache connection promise and not call indexedDB.open again', async () => {
-      const db1Promise = (transport as any).openDB('test-db', 'store-name');
-      const db2Promise = (transport as any).openDB('test-db', 'store-name');
+      await Promise.all([
+        transport.write('k1', 'v1', { dbName: 'test-db', storeName: 'store-name' }),
+        transport.write('k2', 'v2', { dbName: 'test-db', storeName: 'store-name' }),
+      ]);
 
-      const db1 = await db1Promise;
-      const db2 = await db2Promise;
-
-      expect(db1).toBe(lastOpenedDb);
-      expect(db2).toBe(lastOpenedDb);
       expect(openCount).toBe(1);
+      expect(lastOpenedDb.transaction).toHaveBeenCalledTimes(2);
     });
 
     it('should create object store on upgrade if it does not exist', async () => {
-      const db = await (transport as any).openDB('new-db', 'new-store');
+      await transport.write('k', 'v', { dbName: 'new-db', storeName: 'new-store' });
 
-      expect(db.createObjectStore).toHaveBeenCalledWith('new-store');
-      expect(db.objectStoreNames.contains('new-store')).toBe(true);
+      expect(lastOpenedDb.createObjectStore).toHaveBeenCalledWith('new-store');
+      expect(lastOpenedDb.objectStoreNames.contains('new-store')).toBe(true);
     });
 
     it('should evict from cache on connection error', async () => {
       nextOpenError = new Error('Connection failed');
 
-      await expect((transport as any).openDB('test-db', 'store-name')).rejects.toThrow(
-        'Connection failed',
-      );
+      await expect(
+        transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' }),
+      ).rejects.toThrow('Connection failed');
       expect(openCount).toBe(1);
 
       nextOpenError = null;
-      const db = await (transport as any).openDB('test-db', 'store-name');
-      expect(db).toBe(lastOpenedDb);
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBeNull();
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache and close db when onversionchange is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onversionchange) {
@@ -256,26 +255,28 @@ describe('IndexedDBTransport', () => {
 
       expect(db1.close).toHaveBeenCalled();
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache when onclose is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onclose) {
         db1.onclose();
       }
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
 
     it('should evict from cache and close db when onerror is triggered', async () => {
-      const db1 = await (transport as any).openDB('test-db', 'store-name');
+      await transport.write('k', 'v', { dbName: 'test-db', storeName: 'store-name' });
+      const db1 = lastOpenedDb;
       expect(openCount).toBe(1);
 
       if (db1.onerror) {
@@ -284,8 +285,8 @@ describe('IndexedDBTransport', () => {
 
       expect(db1.close).toHaveBeenCalled();
 
-      const db2 = await (transport as any).openDB('test-db', 'store-name');
-      expect(db2).toBe(lastOpenedDb);
+      await transport.read('k', { dbName: 'test-db', storeName: 'store-name' });
+      expect(lastOpenedDb).not.toBe(db1);
       expect(openCount).toBe(2);
     });
   });

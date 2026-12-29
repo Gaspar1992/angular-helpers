@@ -103,10 +103,6 @@ export class IndexedDBTransport implements StorageTransport {
     return await this.openRequest(dbName, storeName, nextVersion);
   }
 
-  private openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
-    return this.enqueue(dbName, () => this.openDBInternal(dbName, storeName));
-  }
-
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     if (typeof indexedDB === 'undefined') return undefined;
 
