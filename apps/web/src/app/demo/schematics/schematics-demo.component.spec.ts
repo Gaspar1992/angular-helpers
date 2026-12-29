@@ -30,8 +30,14 @@ describe('SchematicsDemoComponent', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
-    expect(host.querySelectorAll('app-demo-card').length).toBe(2);
+    expect(host.querySelectorAll('app-demo-card').length).toBe(1);
     expect(host.querySelectorAll('section.demo-card').length).toBe(0);
+    expect(
+      host.querySelector('app-demo-card [data-testid="schematics-options-card"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('app-demo-card [data-testid="schematics-preview-card"]'),
+    ).not.toBeNull();
 
     const cmd = host.querySelector('[data-testid="schematics-cli-command"]') as HTMLElement;
     expect(cmd.textContent?.trim()).toBe('ng add @angular-helpers/schematics');
@@ -243,5 +249,67 @@ describe('SchematicsDemoComponent', () => {
     expect(
       host.querySelector('[data-testid="schematics-cli-command"]')?.textContent?.trim(),
     ).toContain('api-service');
+  });
+
+  it('shows authentic @angular-helpers/schematics snippets for each schematic without injectPlatform', async () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const getViewTab = (label: string): HTMLButtonElement =>
+      Array.from(host.querySelectorAll('app-demo-card [role="tab"]')).find(
+        (btn) => btn.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+
+    const scenarios: ReadonlyArray<{
+      tabTestId: string;
+      expectedTs: string;
+      expectedHtml: string;
+      expectedTsFilename: string;
+    }> = [
+      {
+        tabTestId: 'schematics-tab-ng-add',
+        expectedTs: 'ng add @angular-helpers/schematics',
+        expectedHtml: 'cliCommand()',
+        expectedTsFilename: 'schematics-ng-add.component.ts',
+      },
+      {
+        tabTestId: 'schematics-tab-api-service',
+        expectedTs: 'ng generate @angular-helpers/schematics:api-service',
+        expectedHtml: 'apiPreset()',
+        expectedTsFilename: 'schematics-api-service.component.ts',
+      },
+      {
+        tabTestId: 'schematics-tab-signal-store',
+        expectedTs: 'ng generate @angular-helpers/schematics:signal-store',
+        expectedHtml: 'entityName()',
+        expectedTsFilename: 'schematics-signal-store.component.ts',
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      (host.querySelector(`[data-testid="${scenario.tabTestId}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      getViewTab('TypeScript').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const tsPanel = host.querySelector('app-demo-card [id$="-panel-ts"]') as HTMLElement;
+      expect(tsPanel.textContent).toContain(scenario.expectedTs);
+      expect(tsPanel.textContent).toContain(scenario.expectedTsFilename);
+      expect(tsPanel.textContent).not.toContain('injectPlatform');
+      expect(tsPanel.textContent).not.toContain('@angular-helpers/core');
+
+      getViewTab('HTML').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const htmlPanel = host.querySelector('app-demo-card [id$="-panel-html"]') as HTMLElement;
+      expect(htmlPanel.textContent).toContain(scenario.expectedHtml);
+      expect(htmlPanel.textContent).not.toContain('injectPlatform');
+    }
   });
 });
