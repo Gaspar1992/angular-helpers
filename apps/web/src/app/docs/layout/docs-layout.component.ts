@@ -69,7 +69,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
   ],
   template: `
     <div
-      class="flex min-h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
+      class="relative flex min-h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))] lg:overflow-hidden bg-base-100 text-base-content font-sans selection:bg-primary/30"
     >
       <!-- Unified Documentation Sidebar -->
       <aside
@@ -81,7 +81,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar scroll-pt-[calc(var(--ah-docs-sidebar-sticky-height,109px)+0.75rem)] scroll-pb-4 transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto lg:overscroll-contain no-scrollbar scroll-pt-[calc(var(--ah-docs-sidebar-sticky-height,109px)+0.75rem)] scroll-pb-4 transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
         [style.--ah-docs-sidebar-sticky-height.px]="sidebarStickyHeight()"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
@@ -659,7 +659,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
         <main
           #mainContent
           id="main-content"
-          class="flex-1 flex flex-col lg:overflow-y-auto no-scrollbar lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
+          class="relative flex-1 flex flex-col lg:overflow-y-auto lg:overscroll-contain no-scrollbar lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
           tabindex="-1"
         >
           <div class="w-full flex-1 p-6 sm:p-10 lg:p-12 pb-12 sm:pb-14 lg:pb-16">

@@ -807,6 +807,7 @@ describe('DocsLayoutComponent', () => {
 
     // Outer wrapper uses natural document flow below lg and dynamic header-offset height on lg+
     const outerWrapper = el.firstElementChild as HTMLElement;
+    expect(outerWrapper.className).toContain('relative');
     expect(outerWrapper.className).toContain(
       'min-h-[calc(100dvh-var(--app-header-offset,var(--ah-nav-height,56px)))]',
     );
@@ -844,10 +845,17 @@ describe('DocsLayoutComponent', () => {
     expect(liveDemoLink?.className).toContain('inline-flex');
     expect(liveDemoLink?.className).not.toContain('hidden');
 
-    // Main content scrolls on document below lg and internally on lg+
+    // Sidebar contains scroll chaining on lg+
+    const aside = el.querySelector('aside') as HTMLElement;
+    expect(aside).toBeTruthy();
+    expect(aside.className).toContain('lg:overscroll-contain');
+
+    // Main content scrolls on document below lg and internally on lg+ while containing absolute descendants
     const main = el.querySelector('main#main-content') as HTMLElement;
     expect(main).toBeTruthy();
+    expect(main.className).toContain('relative');
     expect(main.className).toContain('lg:overflow-y-auto');
+    expect(main.className).toContain('lg:overscroll-contain');
     expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
   });
 
