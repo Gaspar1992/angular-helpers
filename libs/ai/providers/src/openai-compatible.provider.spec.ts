@@ -82,7 +82,7 @@ describe('createOpenAiCompatibleProvider', () => {
 
     const provider = createOpenAiCompatibleProvider({
       model: 'llama3.2',
-      baseUrl: 'http://localhost:11434/v1/',
+      baseUrl: 'http://localhost:11434/v1///',
       apiKey: async () => 'dev-token',
       headers: async () => ({ 'X-Custom': 'yes' }),
       fetch: fetchMock,

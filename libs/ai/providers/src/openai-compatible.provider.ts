@@ -22,8 +22,16 @@ import { parseSseStream } from './stream-parsers';
 
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function resolveCompletionsUrl(baseUrl?: string): string {
-  const trimmed = (baseUrl ?? DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+  const trimmed = stripTrailingSlashes((baseUrl ?? DEFAULT_OPENAI_BASE_URL).trim());
   if (trimmed.endsWith('/chat/completions')) {
     return trimmed;
   }
