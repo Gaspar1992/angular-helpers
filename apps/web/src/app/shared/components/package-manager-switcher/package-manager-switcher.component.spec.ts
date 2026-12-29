@@ -1,4 +1,6 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   PackageManagerSwitcherComponent,
@@ -350,5 +352,69 @@ describe('PackageManagerSwitcherComponent', () => {
       package_manager: 'pnpm',
       source: 'package-manager-switcher',
     });
+  });
+
+  it('renders Spanish copy button, ARIA labels, and live announcement on /es', async () => {
+    @Component({ template: '' })
+    class DummyRouteComponent {}
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    TestBed.resetTestingModule();
+    window.sessionStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [PackageManagerSwitcherComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+        ]),
+        PackageManagerService,
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    fixture.componentRef.setInput('pkg', '@angular-helpers/browser-web-apis');
+    fixture.componentRef.setInput('packages', [
+      { label: 'APIs del navegador', npmPackage: '@angular-helpers/browser-web-apis' },
+      { label: 'Seguridad', npmPackage: '@angular-helpers/security' },
+    ]);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[role="tablist"][aria-label="Gestor de paquetes"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('select[aria-label="Seleccionar paquete"]'),
+    ).not.toBeNull();
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      'button[aria-label="Copiar comando de instalación"]',
+    ) as HTMLButtonElement | null;
+    expect(copyBtn).not.toBeNull();
+    expect(copyBtn?.textContent?.trim()).toBe('Copiar');
+
+    copyBtn!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(copyBtn?.textContent?.trim()).toBe('Copiado');
+    expect(copyBtn?.getAttribute('aria-label')).toBe('Comando de instalación copiado');
+    expect(announceMock).toHaveBeenCalledWith(
+      'Comando de instalación de pnpm copiado al portapapeles',
+    );
+    window.sessionStorage.clear();
   });
 });
