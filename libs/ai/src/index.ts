@@ -45,6 +45,7 @@ export type {
   AiToolTurnInput,
   AnyAiToolDescriptor,
   DeepPartial,
+  ExposeSignalAsToolOptions,
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
@@ -52,6 +53,11 @@ export type {
 
 export { defineAiTool } from './utils/define-ai-tool';
 export { promptInputToText } from './utils/prompt-input';
+export {
+  createPartialJsonStreamParser,
+  parsePartialJson,
+  type PartialJsonStreamParser,
+} from './utils/parse-partial-json';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
   createBuiltInPromptProvider,
@@ -74,3 +80,4 @@ export { injectLanguageModel } from './fns/inject-language-model';
 export { injectChat } from './fns/inject-chat';
 export { injectStructuredObject } from './fns/inject-structured-object';
 export { injectAiAgent } from './fns/inject-ai-agent';
+export { exposeSignalAsTool, provideAiTools, registerAiTool } from './fns/tool-lifecycle';
