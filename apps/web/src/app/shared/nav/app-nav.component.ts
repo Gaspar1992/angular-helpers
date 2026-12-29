@@ -188,37 +188,20 @@ function formatReleaseTag(version: string): string {
           "
           (click)="toggleMobileMenu()"
         >
-          @if (mobileMenuOpen()) {
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 18 18 6M6 6l12 12" />
-            </svg>
-          } @else {
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-          }
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
         </button>
       </div>
     </header>
@@ -227,7 +210,7 @@ function formatReleaseTag(version: string): string {
     @if (mobileMenuOpen()) {
       <!-- design-token-allow: modal-scrim -->
       <div
-        class="sm:hidden fixed inset-0 top-[56px] z-[105] bg-black/55 backdrop-blur-[2px]"
+        class="sm:hidden fixed inset-0 z-[105] bg-black/55 backdrop-blur-[2px]"
         aria-hidden="true"
         data-dialog-backdrop
         (click)="closeMobileMenu(true)"
@@ -241,9 +224,9 @@ function formatReleaseTag(version: string): string {
         aria-modal="true"
         [attr.aria-label]="locale.messages().nav.mobileNavAriaLabel"
         [appDialogFocusTrap]="mobileMenuOpen()"
-        class="sm:hidden fixed top-[56px] left-0 right-0 z-[110] bg-bg-elevated/95 backdrop-blur-xl border-b border-border shadow-2xl"
+        class="sm:hidden fixed top-0 left-0 right-0 z-[110] max-h-dvh overflow-y-auto bg-bg-elevated/95 backdrop-blur-xl border-b border-border shadow-2xl"
       >
-        <div class="flex items-center justify-between px-5 py-2 border-b border-border-subtle">
+        <div class="flex items-center justify-between h-[56px] px-4 border-b border-border-subtle">
           <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">
             {{ locale.messages().nav.mobileNavHeading }}
           </span>
@@ -251,7 +234,7 @@ function formatReleaseTag(version: string): string {
             #mobileMenuClose
             type="button"
             [attr.aria-label]="locale.messages().nav.closeMobileNavAriaLabel"
-            class="min-w-11 min-h-11 w-11 h-11 -mr-2 rounded-lg flex items-center justify-center text-base-content/75 hover:text-base-content hover:bg-base-content/[0.06] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+            class="min-w-11 min-h-11 w-11 h-11 rounded-lg border border-border bg-base-content/[0.04] hover:bg-base-content/[0.08] flex items-center justify-center text-base-content transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
             (click)="closeMobileMenu(true)"
           >
             <svg

@@ -138,11 +138,34 @@ describe('AppNavComponent', () => {
     expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
     expect(menuBtn.getAttribute('aria-controls')).toBe('mobile-nav-panel');
     expect(menuBtn.getAttribute('aria-label')).toBe('Close navigation menu');
+    expect(menuBtn.querySelector('svg path')?.getAttribute('d')).toBe('M4 7h16M4 12h16M4 17h16');
+
+    const backdrop = fixture.nativeElement.querySelector('[data-dialog-backdrop]') as HTMLElement;
+    expect(backdrop).toBeTruthy();
+    expect(backdrop.classList.contains('inset-0')).toBe(true);
+    expect(backdrop.classList.contains('top-[56px]')).toBe(false);
 
     const panel = fixture.nativeElement.querySelector('#mobile-nav-panel') as HTMLElement;
     expect(panel).toBeTruthy();
     expect(panel.getAttribute('lang')).toBe('en');
     expect(panel.getAttribute('aria-label')).toBe('Mobile navigation');
+    expect(panel.classList.contains('top-0')).toBe(true);
+    expect(panel.classList.contains('top-[56px]')).toBe(false);
+    expect(panel.classList.contains('max-h-dvh')).toBe(true);
+    expect(panel.classList.contains('overflow-y-auto')).toBe(true);
+
+    const drawerHeader = panel.firstElementChild as HTMLElement;
+    expect(drawerHeader.classList.contains('h-[56px]')).toBe(true);
+    expect(drawerHeader.classList.contains('px-4')).toBe(true);
+
+    const drawerCloseBtn = panel.querySelector(
+      'button[aria-label="Close mobile navigation"]',
+    ) as HTMLButtonElement;
+    expect(drawerCloseBtn).toBeTruthy();
+    expect(drawerCloseBtn.classList.contains('w-11')).toBe(true);
+    expect(drawerCloseBtn.classList.contains('h-11')).toBe(true);
+    expect(drawerCloseBtn.classList.contains('border')).toBe(true);
+    expect(drawerCloseBtn.classList.contains('border-border')).toBe(true);
 
     const mobileLinks = Array.from(panel.querySelectorAll('a')) as HTMLAnchorElement[];
     expect(mobileLinks.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -373,11 +396,21 @@ describe('AppNavComponent', () => {
 
     expect(backdrop).toBeTruthy();
     expect(backdrop.hasAttribute('inert')).toBe(false);
+    expect(backdrop.classList.contains('inset-0')).toBe(true);
+    expect(backdrop.classList.contains('top-[56px]')).toBe(false);
     expect(dialog.getAttribute('role')).toBe('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.classList.contains('top-0')).toBe(true);
+    expect(dialog.classList.contains('top-[56px]')).toBe(false);
+    expect(dialog.classList.contains('max-h-dvh')).toBe(true);
+    expect(dialog.classList.contains('overflow-y-auto')).toBe(true);
     expect(header.hasAttribute('inert')).toBe(true);
     expect(main.hasAttribute('inert')).toBe(true);
     expect(closeBtn).toBeTruthy();
+    const activeCloseButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('button[aria-label^="Close"]'),
+    ).filter((btn) => !(btn as HTMLElement).closest('[inert]'));
+    expect(activeCloseButtons).toEqual([closeBtn]);
     expect(document.activeElement).toBe(closeBtn);
 
     // Shift+Tab from first focusable wraps to the last focusable inside the dialog
