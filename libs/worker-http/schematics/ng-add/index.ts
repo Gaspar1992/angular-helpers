@@ -14,6 +14,10 @@ import type { Schema } from './schema';
 
 const PACKAGE_NAME = '@angular-helpers/worker-http';
 const WORKER_TSCONFIG_PATH = 'tsconfig.worker.json';
+const SUPPORTED_ESBUILD_PLUGIN_BUILDERS = new Set([
+  '@angular-builders/custom-esbuild:application',
+  '@angular-builders/custom-esbuild:browser',
+]);
 
 function computeRelativeWorkerSpec(workerPath: string, targetFilePath: string): string {
   const normalizedWorker = workerPath.replace(/^\/+/, '').replace(/\.ts$/, '');
@@ -49,7 +53,7 @@ function buildWorkerProviderExpression(workerPath: string, targetFilePath: strin
  * 2. Copies http-api.worker.ts template to workerPath
  * 3. Creates tsconfig.worker.json without polluting root tsconfig.json and registers webWorkerTsConfig in angular.json
  * 4. Adds provideWorkerHttpClient() to the application root
- * 5. Optionally configures esbuild plugin in angular.json
+ * 5. Optionally configures esbuild plugin in angular.json for supported custom esbuild builders
  * 6. Schedules package installation
  */
 export function ngAdd(options: Schema = {}): Rule {
@@ -78,7 +82,7 @@ export function ngAdd(options: Schema = {}): Rule {
     (tree: Tree, context: SchematicContext) => {
       const project = options.project ?? getDefaultProject(tree);
       if (project) {
-        updateAngularJson(tree, project, Boolean(options.installEsbuildPlugin));
+        updateAngularJson(tree, context, project, Boolean(options.installEsbuildPlugin));
       }
 
       schedulePackageInstall(context, options.skipInstall, PACKAGE_NAME);
@@ -146,7 +150,12 @@ function updateTsConfig(tree: Tree): void {
   writeJson(tree, WORKER_TSCONFIG_PATH, workerTsConfig);
 }
 
-function updateAngularJson(tree: Tree, projectName: string, installEsbuildPlugin: boolean): void {
+function updateAngularJson(
+  tree: Tree,
+  context: SchematicContext,
+  projectName: string,
+  installEsbuildPlugin: boolean,
+): void {
   const angularJson = readJson<AngularJson>(tree, 'angular.json');
   const architect = angularJson?.projects?.[projectName]?.architect;
   if (!angularJson || !architect) {
@@ -163,17 +172,26 @@ function updateAngularJson(tree: Tree, projectName: string, installEsbuildPlugin
     }
 
     if (installEsbuildPlugin) {
-      const plugins = buildOptions.plugins ?? [];
-      const pluginConfig = {
-        path: '@angular-helpers/worker-http/esbuild-plugin',
-        options: {
-          autoDiscover: true,
-        },
-      };
+      const builder = architect.build.builder;
+      if (builder && SUPPORTED_ESBUILD_PLUGIN_BUILDERS.has(builder)) {
+        const plugins = buildOptions.plugins ?? [];
+        const pluginConfig = {
+          path: '@angular-helpers/worker-http/esbuild-plugin',
+          options: {
+            autoDiscover: true,
+          },
+        };
 
-      if (!plugins.some((p) => p.path === pluginConfig.path)) {
-        buildOptions.plugins = [...plugins, pluginConfig];
-        modified = true;
+        if (!plugins.some((p) => p.path === pluginConfig.path)) {
+          buildOptions.plugins = [...plugins, pluginConfig];
+          modified = true;
+        }
+      } else {
+        const builderLabel = builder ? `"${builder}"` : 'an unspecified builder';
+        context.logger.warn(
+          `Skipping esbuild plugin registration in angular.json: project "${projectName}" uses ${builderLabel}, which does not support architect.build.options.plugins. ` +
+            `Switch to a supported custom esbuild builder (${[...SUPPORTED_ESBUILD_PLUGIN_BUILDERS].join(' or ')}) or configure workerHttpPlugin manually in your custom esbuild config.`,
+        );
       }
     }
   }

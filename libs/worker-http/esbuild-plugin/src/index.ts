@@ -5,19 +5,22 @@
  *
  * @example
  * ```typescript
- * // angular.json custom webpack config
+ * // esbuild.config.mjs (or custom esbuild builder plugin entry)
  * import { workerHttpPlugin } from '@angular-helpers/worker-http/esbuild-plugin';
  *
  * export default {
  *   plugins: [
  *     workerHttpPlugin({
  *       interceptors: ['./src/interceptors/auth.ts'],
- *       autoDiscover: true
- *     })
- *   ]
+ *       autoDiscover: true,
+ *     }),
+ *   ],
  * };
  * ```
  */
 
-export { workerHttpPlugin } from './plugin';
+import { workerHttpPlugin } from './plugin';
+
+export { workerHttpPlugin };
 export type { WorkerHttpPluginOptions } from './plugin';
+export default workerHttpPlugin;
