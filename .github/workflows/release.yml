@@ -22,6 +22,7 @@ on:
           - testing
           - yjs
           - schematics
+          - ai
       dry_run:
         description: 'Dry run (simulate without publishing)'
         required: false
