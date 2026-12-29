@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 GitHub Discussions
+    url: https://github.com/Gaspar1992/angular-helpers/discussions
+    about: Ask questions (Q&A), share what you've built (Show and Tell), or discuss ideas with the community.
+  - name: 📖 Documentation & Interactive Demos
+    url: https://gaspar1992.github.io/angular-helpers/
+    about: Browse guides, API references, interactive demos, and blog articles for Angular Helpers.
