@@ -23,6 +23,9 @@ export interface UserEvent {
   hover(target: HTMLElement): Promise<void>;
   unhover(target: HTMLElement): Promise<void>;
   upload(target: HTMLElement, fileOrFiles: File | File[]): Promise<void>;
+  copy(): Promise<DataTransfer | undefined>;
+  cut(): Promise<DataTransfer | undefined>;
+  paste(clipboardData?: DataTransfer | string): Promise<void>;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -32,6 +35,14 @@ interface KeyDescriptor {
   key: string;
   code: string;
 }
+
+type KeyAction = 'press' | 'hold' | 'release';
+
+interface KeyToken extends KeyDescriptor {
+  action: KeyAction;
+}
+
+type ModifierFlags = Pick<KeyboardEventInit, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
 const SPECIAL_KEYS: Record<string, KeyDescriptor> = {
   Enter: { key: 'Enter', code: 'Enter' },
@@ -48,6 +59,19 @@ const SPECIAL_KEYS: Record<string, KeyDescriptor> = {
   ArrowRight: { key: 'ArrowRight', code: 'ArrowRight' },
   Home: { key: 'Home', code: 'Home' },
   End: { key: 'End', code: 'End' },
+  Control: { key: 'Control', code: 'ControlLeft' },
+  Ctrl: { key: 'Control', code: 'ControlLeft' },
+  ControlLeft: { key: 'Control', code: 'ControlLeft' },
+  ControlRight: { key: 'Control', code: 'ControlRight' },
+  Meta: { key: 'Meta', code: 'MetaLeft' },
+  MetaLeft: { key: 'Meta', code: 'MetaLeft' },
+  MetaRight: { key: 'Meta', code: 'MetaRight' },
+  Shift: { key: 'Shift', code: 'ShiftLeft' },
+  ShiftLeft: { key: 'Shift', code: 'ShiftLeft' },
+  ShiftRight: { key: 'Shift', code: 'ShiftRight' },
+  Alt: { key: 'Alt', code: 'AltLeft' },
+  AltLeft: { key: 'Alt', code: 'AltLeft' },
+  AltRight: { key: 'Alt', code: 'AltRight' },
 };
 
 function syncChangeDetection(fixture?: ComponentFixture<unknown>): void {
@@ -146,25 +170,44 @@ function isEditableTextControl(el: Element): el is HTMLInputElement | HTMLTextAr
   return el instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(el.type);
 }
 
-function tokenizeKeyboardInput(text: string): KeyDescriptor[] {
-  const tokens: KeyDescriptor[] = [];
+function resolveKeyDescriptor(keyName: string): KeyDescriptor {
+  const special = SPECIAL_KEYS[keyName];
+  if (special) {
+    return special;
+  }
+  if (keyName.length === 1) {
+    return { key: keyName, code: keyName === ' ' ? 'Space' : `Key${keyName.toUpperCase()}` };
+  }
+  return { key: keyName, code: keyName };
+}
+
+function tokenizeKeyboardInput(text: string): KeyToken[] {
+  const tokens: KeyToken[] = [];
   let i = 0;
 
   while (i < text.length) {
     if (text[i] === '{') {
       if (text[i + 1] === '{') {
-        tokens.push({ key: '{', code: 'BracketLeft' });
+        tokens.push({ key: '{', code: 'BracketLeft', action: 'press' });
         i += 2;
         continue;
       }
       const closeIndex = text.indexOf('}', i + 1);
       if (closeIndex !== -1) {
-        const keyName = text.slice(i + 1, closeIndex);
-        const special = SPECIAL_KEYS[keyName];
-        if (special) {
-          tokens.push(special);
-        } else if (keyName.length > 0) {
-          tokens.push({ key: keyName, code: keyName });
+        const raw = text.slice(i + 1, closeIndex);
+        let action: KeyAction = 'press';
+        let keyName = raw;
+
+        if (raw.length > 1 && raw.startsWith('/')) {
+          action = 'release';
+          keyName = raw.slice(1);
+        } else if (raw.length > 1 && raw.endsWith('>')) {
+          action = 'hold';
+          keyName = raw.slice(0, -1);
+        }
+
+        if (keyName.length > 0) {
+          tokens.push({ ...resolveKeyDescriptor(keyName), action });
         }
         i = closeIndex + 1;
         continue;
@@ -172,7 +215,11 @@ function tokenizeKeyboardInput(text: string): KeyDescriptor[] {
     }
 
     const ch = text[i];
-    tokens.push({ key: ch, code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}` });
+    tokens.push({
+      key: ch,
+      code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}`,
+      action: 'press',
+    });
     i += 1;
   }
 
@@ -269,6 +316,95 @@ function resolveFileInput(target: HTMLElement): HTMLInputElement {
   throw new Error('upload() target must be an <input type="file"> or its associated <label>.');
 }
 
+function createPlainTextDataTransfer(initialText = ''): DataTransfer {
+  if (typeof DataTransfer === 'function') {
+    const dt = new DataTransfer();
+    if (initialText) {
+      dt.setData('text/plain', initialText);
+    }
+    return dt;
+  }
+
+  const store = new Map<string, string>();
+  if (initialText) {
+    store.set('text/plain', initialText);
+  }
+
+  const normalizeFormat = (format: string): string => {
+    const lower = format.toLowerCase();
+    return lower === 'text' ? 'text/plain' : lower;
+  };
+
+  const dt = {
+    dropEffect: 'none' as DataTransfer['dropEffect'],
+    effectAllowed: 'uninitialized' as DataTransfer['effectAllowed'],
+    files: createFileList([]),
+    items: [] as unknown as DataTransferItemList,
+    get types(): readonly string[] {
+      return Array.from(store.keys());
+    },
+    getData(format: string): string {
+      return store.get(normalizeFormat(format)) ?? '';
+    },
+    setData(format: string, data: string): void {
+      store.set(normalizeFormat(format), String(data));
+    },
+    clearData(format?: string): void {
+      if (format === undefined) {
+        store.clear();
+        return;
+      }
+      store.delete(normalizeFormat(format));
+    },
+  };
+
+  return dt as unknown as DataTransfer;
+}
+
+function createClipboardEvent(
+  type: 'copy' | 'cut' | 'paste',
+  clipboardData: DataTransfer,
+): ClipboardEvent {
+  if (typeof ClipboardEvent === 'function') {
+    try {
+      const event = new ClipboardEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      });
+      if (event.clipboardData) {
+        return event;
+      }
+    } catch {
+      // Fall back to Event with defined clipboardData when native constructor rejects fallback DataTransfer.
+    }
+  }
+
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', {
+    value: clipboardData,
+    configurable: true,
+  });
+  return event as ClipboardEvent;
+}
+
+function getSelectedText(target: HTMLElement, doc: Document): string {
+  if (isEditableTextControl(target)) {
+    const start = target.selectionStart ?? 0;
+    const end = target.selectionEnd ?? start;
+    return start < end ? target.value.slice(start, end) : '';
+  }
+  return doc.getSelection?.()?.toString() ?? '';
+}
+
+function setSelectionCaret(target: HTMLInputElement | HTMLTextAreaElement, position: number): void {
+  try {
+    target.setSelectionRange(position, position);
+  } catch {
+    // Some input types (e.g. email, number) do not support setSelectionRange.
+  }
+}
+
 /**
  * Creates a native user-interaction helper that dispatches realistic focus, pointer,
  * keyboard, input, and change events, skips disabled controls, and runs Angular change
@@ -279,6 +415,21 @@ function resolveFileInput(target: HTMLElement): HTMLInputElement {
  */
 export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent {
   let lastHovered: HTMLElement | null = null;
+  const heldKeys = new Set<string>();
+  let clipboardBuffer = '';
+
+  const getModifierFlags = (activeKey?: string): ModifierFlags => ({
+    ctrlKey: heldKeys.has('Control') || activeKey === 'Control',
+    metaKey: heldKeys.has('Meta') || activeKey === 'Meta',
+    shiftKey: heldKeys.has('Shift') || activeKey === 'Shift',
+    altKey: heldKeys.has('Alt') || activeKey === 'Alt',
+  });
+
+  const getActiveTarget = (): { doc: Document; target: HTMLElement } => {
+    const doc = fixture?.nativeElement?.ownerDocument ?? document;
+    const target = doc.activeElement instanceof HTMLElement ? doc.activeElement : doc.body;
+    return { doc, target };
+  };
 
   const moveFocusByTab = (options?: UserEventTabOptions): void => {
     const doc = fixture?.nativeElement?.ownerDocument ?? document;
@@ -286,12 +437,14 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       options?.focusTrap ?? (fixture?.nativeElement as Element) ?? doc.body;
     const focusables = getFocusableElements(container);
     const active = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
-    const shiftKey = Boolean(options?.shift);
+    const modifiers = getModifierFlags();
+    const shiftKey = Boolean(options?.shift || modifiers.shiftKey);
 
     const keyTarget = active ?? container;
     const keyDown = new KeyboardEvent('keydown', {
       key: 'Tab',
       code: 'Tab',
+      ...modifiers,
       shiftKey,
       bubbles: true,
       cancelable: true,
@@ -317,6 +470,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       new KeyboardEvent('keyup', {
         key: 'Tab',
         code: 'Tab',
+        ...modifiers,
         shiftKey,
         bubbles: true,
       }),
@@ -333,7 +487,23 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         return;
       }
 
-      if (token.key === 'Tab') {
+      if (token.action === 'release') {
+        if (!heldKeys.has(token.key)) {
+          continue;
+        }
+        heldKeys.delete(token.key);
+        target.dispatchEvent(
+          new KeyboardEvent('keyup', {
+            key: token.key,
+            code: token.code,
+            ...getModifierFlags(),
+            bubbles: true,
+          }),
+        );
+        continue;
+      }
+
+      if (token.key === 'Tab' && token.action === 'press') {
         moveFocusByTab();
         if (doc.activeElement instanceof HTMLElement) {
           target = doc.activeElement;
@@ -341,15 +511,25 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         continue;
       }
 
+      if (token.action === 'hold') {
+        heldKeys.add(token.key);
+      }
+
+      const keyDownModifiers = getModifierFlags(token.key);
       const keyDown = new KeyboardEvent('keydown', {
         key: token.key,
         code: token.code,
+        ...keyDownModifiers,
         bubbles: true,
         cancelable: true,
       });
       target.dispatchEvent(keyDown);
 
-      if (!keyDown.defaultPrevented) {
+      const hasCommandModifier = Boolean(
+        keyDownModifiers.ctrlKey || keyDownModifiers.metaKey || keyDownModifiers.altKey,
+      );
+
+      if (!keyDown.defaultPrevented && !hasCommandModifier) {
         if (isEditableTextControl(target) && !target.readOnly) {
           if (token.key === 'Backspace') {
             if (target.value.length > 0) {
@@ -380,13 +560,16 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         }
       }
 
-      target.dispatchEvent(
-        new KeyboardEvent('keyup', {
-          key: token.key,
-          code: token.code,
-          bubbles: true,
-        }),
-      );
+      if (token.action === 'press') {
+        target.dispatchEvent(
+          new KeyboardEvent('keyup', {
+            key: token.key,
+            code: token.code,
+            ...getModifierFlags(),
+            bubbles: true,
+          }),
+        );
+      }
     }
   };
 
@@ -578,6 +761,88 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       });
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      syncChangeDetection(fixture);
+    },
+
+    async copy(): Promise<DataTransfer | undefined> {
+      const { doc, target } = getActiveTarget();
+      if (isDisabledControl(target)) {
+        return undefined;
+      }
+
+      const selectedText = getSelectedText(target, doc);
+      const clipboardData = createPlainTextDataTransfer(selectedText);
+      const event = createClipboardEvent('copy', clipboardData);
+      target.dispatchEvent(event);
+
+      if (!event.defaultPrevented) {
+        clipboardBuffer = clipboardData.getData('text/plain') || clipboardData.getData('text');
+      }
+
+      syncChangeDetection(fixture);
+      return event.defaultPrevented ? undefined : clipboardData;
+    },
+
+    async cut(): Promise<DataTransfer | undefined> {
+      const { doc, target } = getActiveTarget();
+      if (isDisabledControl(target)) {
+        return undefined;
+      }
+
+      const selectedText = getSelectedText(target, doc);
+      const clipboardData = createPlainTextDataTransfer(selectedText);
+      const event = createClipboardEvent('cut', clipboardData);
+      target.dispatchEvent(event);
+
+      if (!event.defaultPrevented) {
+        const editable = isEditableTextControl(target);
+        if (!editable || !target.readOnly) {
+          clipboardBuffer = clipboardData.getData('text/plain') || clipboardData.getData('text');
+        }
+        if (editable && !target.readOnly) {
+          const start = target.selectionStart ?? 0;
+          const end = target.selectionEnd ?? start;
+          if (start < end) {
+            target.value = `${target.value.slice(0, start)}${target.value.slice(end)}`;
+            setSelectionCaret(target, start);
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }
+      }
+
+      syncChangeDetection(fixture);
+      return event.defaultPrevented ? undefined : clipboardData;
+    },
+
+    async paste(clipboardData?: DataTransfer | string): Promise<void> {
+      const { target } = getActiveTarget();
+      if (isDisabledControl(target)) {
+        return;
+      }
+
+      let dt: DataTransfer;
+      if (typeof clipboardData === 'string') {
+        dt = createPlainTextDataTransfer(clipboardData);
+      } else if (clipboardData) {
+        dt = clipboardData;
+      } else {
+        dt = createPlainTextDataTransfer(clipboardBuffer);
+      }
+
+      const event = createClipboardEvent('paste', dt);
+      target.dispatchEvent(event);
+
+      if (!event.defaultPrevented && isEditableTextControl(target) && !target.readOnly) {
+        const pastedText = dt.getData('text/plain') || dt.getData('text');
+        const start = target.selectionStart ?? target.value.length;
+        const end = target.selectionEnd ?? start;
+        if (pastedText.length > 0 || start < end) {
+          target.value = `${target.value.slice(0, start)}${pastedText}${target.value.slice(end)}`;
+          setSelectionCaret(target, start + pastedText.length);
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+
       syncChangeDetection(fixture);
     },
   };
