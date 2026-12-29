@@ -1,7 +1,10 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  PLATFORM_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -15,6 +18,8 @@ import {
   normalizePermissionState,
   queryApiPermission,
 } from './api-error-normalizer';
+
+type ApiSupportState = 'checking' | 'supported' | 'unsupported';
 
 @Component({
   selector: 'app-api-support-banner',
@@ -31,10 +36,16 @@ import {
       }
 
       <div class="api-banner-meta">
-        @if (supported()) {
-          <span class="api-pill api-pill--supported">SUPPORTED</span>
-        } @else {
-          <span class="api-pill api-pill--unsupported">UNSUPPORTED</span>
+        @switch (supportState()) {
+          @case ('supported') {
+            <span class="api-pill api-pill--supported">SUPPORTED</span>
+          }
+          @case ('unsupported') {
+            <span class="api-pill api-pill--unsupported">UNSUPPORTED</span>
+          }
+          @default {
+            <span class="api-pill api-pill--checking">CHECKING</span>
+          }
         }
 
         @if (effectivePermission(); as perm) {
@@ -82,7 +93,7 @@ import {
       <p class="api-banner-desc">{{ description() }}</p>
     }
 
-    @if (!supported()) {
+    @if (supportState() === 'unsupported') {
       <div class="api-panel api-panel--unsupported" role="status">
         <svg
           class="api-panel-icon api-panel-icon--warn"
@@ -220,6 +231,12 @@ import {
         text-transform: uppercase;
         line-height: 1.2;
         border: 1px solid transparent;
+      }
+
+      .api-pill--checking {
+        background-color: color-mix(in oklab, var(--ah-text-main) 8%, transparent);
+        border-color: var(--ah-border);
+        color: var(--ah-text-secondary);
       }
 
       .api-pill--supported {
@@ -401,6 +418,8 @@ import {
 })
 export class ApiSupportBannerComponent {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly hydrated = signal(false);
   private permissionCleanup: (() => void) | null = null;
   private destroyed = false;
 
@@ -408,7 +427,7 @@ export class ApiSupportBannerComponent {
   readonly icon = input<string>('');
   readonly titleId = input<string>('');
   readonly description = input<string>('');
-  readonly supported = input.required<boolean>();
+  readonly supported = input.required<boolean | null>();
   readonly mdnUrl = input.required<string>();
   readonly permissionName = input<string | null>(null);
   readonly permissionOverride = input<PermissionState | NotificationPermission | null>(null);
@@ -425,6 +444,17 @@ export class ApiSupportBannerComponent {
 
   private readonly queriedPermission = signal<ApiPermissionState | null>(null);
   private readonly deniedDismissed = signal(false);
+
+  readonly supportState = computed<ApiSupportState>(() => {
+    if (!this.isBrowser || !this.hydrated()) {
+      return 'checking';
+    }
+    const isSupported = this.supported();
+    if (isSupported === null) {
+      return 'checking';
+    }
+    return isSupported ? 'supported' : 'unsupported';
+  });
 
   readonly effectivePermission = computed<ApiPermissionState | null>(() => {
     const override = normalizePermissionState(this.permissionOverride());
@@ -469,6 +499,10 @@ export class ApiSupportBannerComponent {
   });
 
   constructor() {
+    afterNextRender(() => {
+      this.hydrated.set(true);
+    });
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.cleanupPermission();
@@ -477,7 +511,7 @@ export class ApiSupportBannerComponent {
     effect(() => {
       const name = this.permissionName();
       const isSupported = this.supported();
-      if (!name || !isSupported) {
+      if (!this.isBrowser || !name || !isSupported) {
         this.cleanupPermission();
         this.queriedPermission.set(null);
         return;

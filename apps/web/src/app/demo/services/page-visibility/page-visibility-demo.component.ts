@@ -148,7 +148,7 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   private readonly svc = inject(PageVisibilityService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = signal(false);
+  readonly supported = signal<boolean | null>(null);
   readonly apiMode = signal<DemoApiMode>('Service');
   readonly pageVisible = signal(true);
   readonly visibilityState = signal<string>('visible');
