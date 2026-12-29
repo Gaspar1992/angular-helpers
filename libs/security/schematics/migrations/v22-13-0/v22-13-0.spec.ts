@@ -75,4 +75,72 @@ export { CsrfService };
     const secondRun = await runner.runSchematic('migration-v22-13-0', {}, firstRun);
     expect(secondRun.readContent('src/app/auth.ts')).toBe(firstContent);
   });
+
+  it('preserves declaration-level import type when relocating type-only imports', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/security', migrationsPath);
+    const tree = Tree.empty();
+    tree.create(
+      'src/app/types.ts',
+      `import type { SecurityConfig, CsrfConfig, HashAlgorithm } from '@angular-helpers/security';
+
+export type AppSecurity = {
+  root: SecurityConfig;
+  csrf: CsrfConfig;
+  hash: HashAlgorithm;
+};
+`,
+    );
+
+    const resultTree = await runner.runSchematic('migration-v22-13-0', {}, tree);
+    const updated = resultTree.readContent('src/app/types.ts');
+
+    expect(updated).toContain("import type { SecurityConfig } from '@angular-helpers/security';");
+    expect(updated).toContain("import type { CsrfConfig } from '@angular-helpers/security/auth';");
+    expect(updated).toContain(
+      "import type { HashAlgorithm } from '@angular-helpers/security/crypto';",
+    );
+  });
+
+  it('downgrades declaration-level import type when merging relocated value imports into an existing target import', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/security', migrationsPath);
+    const tree = Tree.empty();
+    tree.create(
+      'src/app/auth-merge.ts',
+      `import type { CsrfConfig, JwtService } from '@angular-helpers/security/auth';
+import { CsrfService, JwtService } from '@angular-helpers/security';
+
+export type Cfg = CsrfConfig;
+export { CsrfService, JwtService };
+`,
+    );
+
+    const resultTree = await runner.runSchematic('migration-v22-13-0', {}, tree);
+    const updated = resultTree.readContent('src/app/auth-merge.ts');
+
+    expect(updated).toContain(
+      "import { type CsrfConfig, JwtService, CsrfService } from '@angular-helpers/security/auth';",
+    );
+    expect(updated).not.toContain("from '@angular-helpers/security';");
+  });
+
+  it('preserves declaration-level import type when merging relocated type-only imports into an existing type-only target import', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/security', migrationsPath);
+    const tree = Tree.empty();
+    tree.create(
+      'src/app/auth-type-merge.ts',
+      `import type { CsrfConfig } from '@angular-helpers/security/auth';
+import type { JwtStandardClaims } from '@angular-helpers/security';
+
+export type AuthTypes = { csrf: CsrfConfig; jwt: JwtStandardClaims };
+`,
+    );
+
+    const resultTree = await runner.runSchematic('migration-v22-13-0', {}, tree);
+    const updated = resultTree.readContent('src/app/auth-type-merge.ts');
+
+    expect(updated).toContain(
+      "import type { CsrfConfig, JwtStandardClaims } from '@angular-helpers/security/auth';",
+    );
+    expect(updated).not.toContain("from '@angular-helpers/security';");
+  });
 });

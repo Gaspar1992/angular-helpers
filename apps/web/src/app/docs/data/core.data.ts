@@ -754,6 +754,7 @@ export class UserSummaryComponent {
       'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
       'Every nested plain-object property is lazily exposed as a fine-grained readonly Signal (e.g. state.pagination.page()).',
       'Keeps state readonly to direct callers; mutate only through patchState(state, ...) or synchronize with withStorageSync(state, ...).',
+      'Pairs with getState(state) for untracked snapshots, watchState(state, listener, options?) for reactive effect-based watching, and withDevtools(state, options) for Redux DevTools inspection.',
       'Requires no injection context and is fully zoneless and SSR safe.',
     ],
     methods: [
@@ -763,6 +764,29 @@ export class UserSummaryComponent {
         description:
           'Creates a deeply reactive readonly SignalState container from an initial plain state object.',
         returns: 'SignalState<T>',
+      },
+      {
+        name: 'getState',
+        signature: 'getState<T extends object>(state: WritableStateSource<T>): T',
+        description:
+          'Returns an untracked snapshot of the current state without registering a reactive dependency.',
+        returns: 'T',
+      },
+      {
+        name: 'watchState',
+        signature:
+          'watchState<T extends object>(state: WritableStateSource<T>, callback: (state: T) => void, options?: WatchStateOptions): WatchStateRef',
+        description:
+          'Observes state updates via an Angular effect() with automatic DestroyRef cleanup and a manual destroy() handle.',
+        returns: 'WatchStateRef',
+      },
+      {
+        name: 'withDevtools',
+        signature:
+          'withDevtools<T extends object>(state: WritableStateSource<T>, options: DevtoolsOptions<T>): DevtoolsRef',
+        description:
+          'Connects a WritableStateSource to the browser Redux DevTools extension with time-travel support and SSR no-op safety.',
+        returns: 'DevtoolsRef',
       },
     ],
     example: `import { Component } from '@angular/core';
@@ -811,6 +835,7 @@ export class SignalStateDemoComponent {
       'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
       'Multiple updaters are folded sequentially within a single atomic signal update.',
       'Pairs with normalized entity helpers (initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
+      'Pairs with async call-state helpers (initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
     ],
     methods: [
       {
@@ -884,6 +909,29 @@ export class SignalStateDemoComponent {
           'Derived computed() signal helpers reading the ordered entity array, total count, and single-item lookup.',
         returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
       },
+      {
+        name: 'initialCallState',
+        signature: 'initialCallState<E = string>(): CallStateSlice<E>',
+        description:
+          "Creates an initial call-state slice ({ callState: 'idle' }) for tracking async operation status.",
+        returns: 'CallStateSlice<E>',
+      },
+      {
+        name: 'setPending / setFulfilled / setError / resetCallState',
+        signature:
+          'setPending() | setFulfilled() | setError<E>(error: E) | resetCallState(): PartialStateUpdater<CallStateSlice<E>>',
+        description:
+          'Pure PartialStateUpdater helpers transitioning callState between idle, pending, fulfilled, and error.',
+        returns: 'PartialStateUpdater<CallStateSlice<E>>',
+      },
+      {
+        name: 'selectIsPending / selectIsFulfilled / selectCallStateError / selectHasError',
+        signature:
+          'selectIsPending(state) | selectIsFulfilled(state) | selectCallStateError(state) | selectHasError(state)',
+        description:
+          'Fine-grained computed() selectors reading pending, fulfilled, error payload, and error presence from callState.',
+        returns: 'Signal<boolean> | Signal<E | null>',
+      },
     ],
     example: `import { Component } from '@angular/core';
 import { patchState, signalState } from '@angular-helpers/core/state';
@@ -920,62 +968,96 @@ export class PatchStateDemoComponent {
     ssrSupport: 'ssr-safe',
     related: ['signal-state', 'patch-state', 'storage/inject-storage-signal'],
     notes: [
-      'Imported from @angular-helpers/core/state.',
+      'Imported from @angular-helpers/core/state (along with withAsyncStorageSync and deepMergeState).',
       'Defaults to globalThis.localStorage in browser environments; accepts any synchronous StateStorageAdapter ({ getItem, setItem, removeItem? }) or lazy factory.',
       'For AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories, use withAsyncStorageSync instead (the async overload on withStorageSync is deprecated).',
-      'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned.',
-      'Supports select (persist a subset of state), custom serialize/deserialize, onError, and explicit injector options.',
+      'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned with isHydrated() permanently false.',
+      'Supports versioned schema migrations (version, migrate — sync or async in withAsyncStorageSync), treating legacy unversioned payloads as version 0 and reporting migration issues via onError(error, "migrate").',
+      'Supports custom merge(persistedState, currentState) or the exported deepMergeState helper to preserve nested default properties during hydration.',
+      'Supports select (persist a subset of state), custom serialize/deserialize, skipHydration, onRehydrateStorage lifecycle hooks, onError, and explicit injector options.',
     ],
     methods: [
       {
-        name: 'hydrate',
-        signature: 'hydrate(): boolean',
+        name: 'isHydrated',
+        signature: 'isHydrated: Signal<boolean>',
         description:
-          'Re-hydrates the SignalState from storage. Returns true if a valid plain-object payload was loaded.',
-        returns: 'boolean',
+          'Readonly signal indicating whether hydration has settled. Starts as false, flips to true after sync or async hydration completes, and remains false under SSR or when skipHydration is true until hydrate() runs.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): boolean | Promise<boolean>',
+        description:
+          'Re-hydrates the SignalState from storage, running version migrations and custom merge when configured. Returns true (or resolves to true) if a valid plain-object payload was loaded.',
+        returns: 'boolean | Promise<boolean>',
       },
       {
         name: 'persist',
-        signature: 'persist(): boolean',
+        signature: 'persist(): boolean | Promise<boolean>',
         description:
-          'Persists the current state to storage immediately. Returns true if the write succeeded.',
-        returns: 'boolean',
+          'Persists the current state to storage immediately. Returns true (or resolves to true) if the write succeeded.',
+        returns: 'boolean | Promise<boolean>',
       },
       {
         name: 'clear',
-        signature: 'clear(): void',
+        signature: 'clear(): void | Promise<void>',
         description:
-          'Removes the persisted key from storage if the configured adapter implements removeItem.',
-        returns: 'void',
+          'Removes the persisted key from storage if the configured adapter implements removeItem (or delete on StateStorageTransport).',
+        returns: 'void | Promise<void>',
       },
       {
         name: 'destroy',
         signature: 'destroy(): void',
-        description: 'Stops the automatic persistence effect.',
+        description:
+          'Stops the automatic persistence effect and cancels pending hydration updates.',
         returns: 'void',
+      },
+      {
+        name: 'deepMergeState',
+        signature: 'deepMergeState<T extends object>(persistedState: unknown, currentState: T): T',
+        description:
+          'Tree-shakable deep merge helper that recursively combines nested plain-object fields from persistedState with currentState defaults.',
+        returns: 'T',
       },
     ],
     example: `import { Component } from '@angular/core';
-import { patchState, signalState, withStorageSync } from '@angular-helpers/core/state';
+import {
+  deepMergeState,
+  patchState,
+  signalState,
+  withStorageSync,
+} from '@angular-helpers/core/state';
 
 @Component({
   selector: 'app-storage-sync-demo',
   template: \`
-    <p>Theme: {{ state.theme() }} · Page size: {{ state.pageSize() }}</p>
+    <p>Theme: {{ state.theme() }} · Page size: {{ state.layout.pageSize() }}</p>
     <button (click)="toggleTheme()">Toggle Theme</button>
   \`,
 })
 export class StorageSyncDemoComponent {
   protected readonly state = signalState({
     theme: 'light' as 'light' | 'dark',
-    pageSize: 25,
+    layout: { sidebarOpen: true, pageSize: 25 },
   });
 
   protected readonly sync = withStorageSync(this.state, {
     key: 'app:preferences',
-    select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
+    version: 2,
+    migrate: (persisted, fromVersion) => {
+      const legacy = persisted as { darkMode?: boolean };
+      return fromVersion === 0
+        ? { theme: legacy.darkMode ? ('dark' as const) : ('light' as const) }
+        : (persisted as Partial<ReturnType<typeof this.state>>);
+    },
+    merge: deepMergeState,
+    onRehydrateStorage: () => (_state, err) => {
+      if (err) console.warn('Rehydration failed:', err);
+    },
     onError: (err, op) => console.warn(\`Storage sync \${op} failed:\`, err),
   });
+
+  readonly isHydrated = this.sync.isHydrated;
 
   toggleTheme(): void {
     patchState(this.state, (s) => ({

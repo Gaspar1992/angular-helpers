@@ -20,6 +20,110 @@ import {
 
 type RawEntityState<Entity> = Record<string, EntityMap<Entity> | EntityId[]>;
 
+interface EntityMutationDraft<Entity> {
+  readonly sourceMap: EntityMap<Entity>;
+  readonly sourceIds: EntityId[];
+  nextEntityMap: EntityMap<Entity> | null;
+  nextIds: EntityId[] | null;
+}
+
+function createMutationDraft<Entity>(
+  sourceMap: EntityMap<Entity>,
+  sourceIds: EntityId[],
+): EntityMutationDraft<Entity> {
+  return {
+    sourceMap,
+    sourceIds,
+    nextEntityMap: null,
+    nextIds: null,
+  };
+}
+
+function toEntityPatch<Entity>(
+  draft: EntityMutationDraft<Entity>,
+  entityMapKey: string,
+  idsKey: string,
+): RawEntityState<Entity> {
+  if (!draft.nextEntityMap) {
+    return {};
+  }
+
+  if (draft.nextIds) {
+    return {
+      [entityMapKey]: draft.nextEntityMap,
+      [idsKey]: draft.nextIds,
+    };
+  }
+
+  return {
+    [entityMapKey]: draft.nextEntityMap,
+  };
+}
+
+function applyEntityUpdate<Entity extends object>(
+  draft: EntityMutationDraft<Entity>,
+  id: EntityId,
+  changesInput: EntityUpdate<Entity>['changes'],
+  customSelectId?: SelectEntityId<Entity>,
+): void {
+  const currentMap = draft.nextEntityMap ?? draft.sourceMap;
+  if (!hasOwn(currentMap, id)) {
+    return;
+  }
+
+  const current = currentMap[id];
+  const changes = typeof changesInput === 'function' ? changesInput(current) : changesInput;
+  if (!changes || !hasEntityChanges(current, changes)) {
+    return;
+  }
+
+  const updated = { ...current, ...changes };
+  const nextId = resolveUpdatedId(updated, id, customSelectId);
+
+  if (!draft.nextEntityMap) {
+    draft.nextEntityMap = { ...draft.sourceMap };
+  }
+
+  if (Object.is(nextId, id)) {
+    draft.nextEntityMap[id] = updated;
+  } else {
+    if (toEntityKey(nextId) !== toEntityKey(id)) {
+      delete draft.nextEntityMap[id];
+    }
+    draft.nextEntityMap[nextId] = updated;
+    draft.nextIds = replaceIdInList(draft.nextIds ?? draft.sourceIds, id, nextId);
+  }
+}
+
+function applyEntityUpsert<Entity extends object>(
+  draft: EntityMutationDraft<Entity>,
+  entity: Entity,
+  selectId: SelectEntityId<Entity>,
+): void {
+  const id = selectId(entity);
+  const currentMap = draft.nextEntityMap ?? draft.sourceMap;
+
+  if (hasOwn(currentMap, id)) {
+    const existing = currentMap[id];
+    if (Object.is(existing, entity) || !hasEntityChanges(existing, entity)) {
+      return;
+    }
+    if (!draft.nextEntityMap) {
+      draft.nextEntityMap = { ...draft.sourceMap };
+    }
+    draft.nextEntityMap[id] = { ...existing, ...entity };
+  } else {
+    if (!draft.nextEntityMap) {
+      draft.nextEntityMap = { ...draft.sourceMap };
+    }
+    if (!draft.nextIds) {
+      draft.nextIds = [...draft.sourceIds];
+    }
+    draft.nextEntityMap[id] = entity;
+    draft.nextIds.push(id);
+  }
+}
+
 function readEntitySlice<Entity>(
   state: object,
   entityMapKey: string,
@@ -55,29 +159,35 @@ function isEntityUpdateArray<Entity>(
   return Array.isArray(update);
 }
 
+function toEntityKey(id: EntityId): string {
+  return String(id);
+}
+
 function replaceIdInList(ids: EntityId[], previousId: EntityId, nextId: EntityId): EntityId[] {
+  const previousKey = toEntityKey(previousId);
+  const nextKey = toEntityKey(nextId);
   const nextIds: EntityId[] = [];
   let insertedNextId = false;
+  let changed = false;
 
   for (const existingId of ids) {
-    if (Object.is(existingId, previousId)) {
+    const existingKey = toEntityKey(existingId);
+    if (existingKey === previousKey || existingKey === nextKey) {
       if (!insertedNextId) {
         nextIds.push(nextId);
         insertedNextId = true;
-      }
-      continue;
-    }
-    if (Object.is(existingId, nextId)) {
-      if (!insertedNextId) {
-        nextIds.push(nextId);
-        insertedNextId = true;
+        if (!Object.is(existingId, nextId)) {
+          changed = true;
+        }
+      } else {
+        changed = true;
       }
       continue;
     }
     nextIds.push(existingId);
   }
 
-  return nextIds;
+  return changed ? nextIds : ids;
 }
 
 /**
@@ -322,35 +432,9 @@ export function updateEntity<Entity extends object, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const { id } = update;
-
-    if (!hasOwn(entityMap, id)) {
-      return {};
-    }
-
-    const current = entityMap[id];
-    const changes = typeof update.changes === 'function' ? update.changes(current) : update.changes;
-    if (!changes || !hasEntityChanges(current, changes)) {
-      return {};
-    }
-
-    const updated = { ...current, ...changes };
-    const nextId = resolveUpdatedId(updated, id, customSelectId);
-
-    if (Object.is(nextId, id)) {
-      return {
-        [entityMapKey]: { ...entityMap, [id]: updated },
-      };
-    }
-
-    const nextEntityMap: EntityMap<Entity> = { ...entityMap };
-    delete nextEntityMap[id];
-    nextEntityMap[nextId] = updated;
-
-    return {
-      [entityMapKey]: nextEntityMap,
-      [idsKey]: replaceIdInList(ids, id, nextId),
-    };
+    const draft = createMutationDraft(entityMap, ids);
+    applyEntityUpdate(draft, update.id, update.changes, customSelectId);
+    return toEntityPatch(draft, entityMapKey, idsKey);
   };
 }
 
@@ -377,44 +461,15 @@ export function updateEntities<Entity extends object, Collection extends string>
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    let nextEntityMap: EntityMap<Entity> | null = null;
-    let nextIds: EntityId[] | null = null;
-
-    const applyUpdate = (id: EntityId, changesInput: EntityUpdate<Entity>['changes']): void => {
-      const currentMap = nextEntityMap ?? entityMap;
-      if (!hasOwn(currentMap, id)) {
-        return;
-      }
-
-      const current = currentMap[id];
-      const changes = typeof changesInput === 'function' ? changesInput(current) : changesInput;
-      if (!changes || !hasEntityChanges(current, changes)) {
-        return;
-      }
-
-      const updated = { ...current, ...changes };
-      const nextId = resolveUpdatedId(updated, id, customSelectId);
-
-      if (!nextEntityMap) {
-        nextEntityMap = { ...entityMap };
-      }
-
-      if (Object.is(nextId, id)) {
-        nextEntityMap[id] = updated;
-      } else {
-        delete nextEntityMap[id];
-        nextEntityMap[nextId] = updated;
-        nextIds = replaceIdInList(nextIds ?? ids, id, nextId);
-      }
-    };
+    const draft = createMutationDraft(entityMap, ids);
 
     if (isEntityUpdateArray(update)) {
       for (const item of update) {
-        applyUpdate(item.id, item.changes);
+        applyEntityUpdate(draft, item.id, item.changes, customSelectId);
       }
     } else if ('ids' in update) {
       for (const id of update.ids) {
-        applyUpdate(id, update.changes);
+        applyEntityUpdate(draft, id, update.changes, customSelectId);
       }
     } else {
       for (const id of ids) {
@@ -422,25 +477,12 @@ export function updateEntities<Entity extends object, Collection extends string>
           continue;
         }
         if (update.predicate(entityMap[id])) {
-          applyUpdate(id, update.changes);
+          applyEntityUpdate(draft, id, update.changes, customSelectId);
         }
       }
     }
 
-    if (!nextEntityMap) {
-      return {};
-    }
-
-    if (nextIds) {
-      return {
-        [entityMapKey]: nextEntityMap,
-        [idsKey]: nextIds,
-      };
-    }
-
-    return {
-      [entityMapKey]: nextEntityMap,
-    };
+    return toEntityPatch(draft, entityMapKey, idsKey);
   };
 }
 
@@ -475,22 +517,9 @@ export function upsertEntity<Entity extends object, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const id = selectId(entity);
-
-    if (hasOwn(entityMap, id)) {
-      const existing = entityMap[id];
-      if (Object.is(existing, entity) || !hasEntityChanges(existing, entity)) {
-        return {};
-      }
-      return {
-        [entityMapKey]: { ...entityMap, [id]: { ...existing, ...entity } },
-      };
-    }
-
-    return {
-      [entityMapKey]: { ...entityMap, [id]: entity },
-      [idsKey]: [...ids, id],
-    };
+    const draft = createMutationDraft(entityMap, ids);
+    applyEntityUpsert(draft, entity, selectId);
+    return toEntityPatch(draft, entityMapKey, idsKey);
   };
 }
 
@@ -528,48 +557,13 @@ export function upsertEntities<Entity extends object, Collection extends string>
     }
 
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    let nextEntityMap: EntityMap<Entity> | null = null;
-    let nextIds: EntityId[] | null = null;
+    const draft = createMutationDraft(entityMap, ids);
 
     for (const entity of entities) {
-      const id = selectId(entity);
-      const currentMap = nextEntityMap ?? entityMap;
-
-      if (hasOwn(currentMap, id)) {
-        const existing = currentMap[id];
-        if (Object.is(existing, entity) || !hasEntityChanges(existing, entity)) {
-          continue;
-        }
-        if (!nextEntityMap) {
-          nextEntityMap = { ...entityMap };
-        }
-        nextEntityMap[id] = { ...existing, ...entity };
-      } else {
-        if (!nextEntityMap) {
-          nextEntityMap = { ...entityMap };
-        }
-        if (!nextIds) {
-          nextIds = [...ids];
-        }
-        nextEntityMap[id] = entity;
-        nextIds.push(id);
-      }
+      applyEntityUpsert(draft, entity, selectId);
     }
 
-    if (!nextEntityMap) {
-      return {};
-    }
-
-    if (nextIds) {
-      return {
-        [entityMapKey]: nextEntityMap,
-        [idsKey]: nextIds,
-      };
-    }
-
-    return {
-      [entityMapKey]: nextEntityMap,
-    };
+    return toEntityPatch(draft, entityMapKey, idsKey);
   };
 }
 
@@ -599,12 +593,13 @@ export function removeEntity<Entity, Collection extends string>(
       return {};
     }
 
+    const keyToRemove = toEntityKey(id);
     const nextEntityMap: EntityMap<Entity> = { ...entityMap };
-    delete nextEntityMap[id];
+    delete nextEntityMap[keyToRemove];
 
     return {
       [entityMapKey]: nextEntityMap,
-      [idsKey]: ids.filter((existingId) => !Object.is(existingId, id)),
+      [idsKey]: ids.filter((existingId) => toEntityKey(existingId) !== keyToRemove),
     };
   };
 }
@@ -639,34 +634,34 @@ export function removeEntities<Entity, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const idsToRemove = new Set<EntityId>();
+    const keysToRemove = new Set<string>();
 
     if (typeof idsOrPredicate === 'function') {
       for (const id of ids) {
         if (hasOwn(entityMap, id) && idsOrPredicate(entityMap[id])) {
-          idsToRemove.add(id);
+          keysToRemove.add(toEntityKey(id));
         }
       }
     } else {
       for (const id of idsOrPredicate) {
         if (hasOwn(entityMap, id)) {
-          idsToRemove.add(id);
+          keysToRemove.add(toEntityKey(id));
         }
       }
     }
 
-    if (idsToRemove.size === 0) {
+    if (keysToRemove.size === 0) {
       return {};
     }
 
     const nextEntityMap: EntityMap<Entity> = { ...entityMap };
-    for (const id of idsToRemove) {
-      delete nextEntityMap[id];
+    for (const key of keysToRemove) {
+      delete nextEntityMap[key];
     }
 
     return {
       [entityMapKey]: nextEntityMap,
-      [idsKey]: ids.filter((existingId) => !idsToRemove.has(existingId)),
+      [idsKey]: ids.filter((existingId) => !keysToRemove.has(toEntityKey(existingId))),
     };
   };
 }
