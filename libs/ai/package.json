@@ -9,6 +9,7 @@
   "keywords": [
     "angular",
     "ai",
+    "providers",
     "prompt-api",
     "language-model",
     "tasks",
@@ -36,6 +37,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./providers": "./providers/src/index.ts",
     "./tasks": "./tasks/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },

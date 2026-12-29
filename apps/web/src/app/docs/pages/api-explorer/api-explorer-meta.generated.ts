@@ -1622,6 +1622,33 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai/webmcp',
   },
   {
+    route: '/docs/ai/create-ai-provider',
+    description:
+      'Abstract Factory that turns any AiWireDriver<TConfig> (built-in or custom via defineAiProviderDriver()) into a full @angular-helpers/ai AiProvider with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
+    fnName: null,
+    apiName: 'AI Providers / Abstract Factory',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai/providers',
+  },
+  {
+    route: '/docs/ai/builtin-ai-providers',
+    description:
+      'Ready-to-use provider factories built on createAiProvider(): createOpenAiCompatibleProvider, createGeminiProvider, createAnthropicProvider, createOllamaProvider, and createHttpProxyProvider (plus their exported *WireDriver objects, AiProviderHttpError, createAiSessionHistory, and parseWireStream).',
+    fnName: null,
+    apiName: 'AI Providers / Drivers',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai/providers',
+  },
+  {
+    route: '/docs/ai/parse-partial-json',
+    description:
+      'Linear-time incremental JSON parser utilities used by injectStructuredObject() and @angular-helpers/ai/providers to yield immutable partial snapshots during token streaming.',
+    fnName: null,
+    apiName: 'Streaming JSON Parser',
+    ssrSupport: null,
+    importPath: '@angular-helpers/ai',
+  },
+  {
     route: '/docs/testing/render',
     description:
       'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',
