@@ -1456,6 +1456,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Renders a standalone Angular component with real routing configured via provideRouter() and provideLocationMocks(), initial route navigation, and a change-detecting navigate() helper.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing/router',
   },
   {
     route: '/docs/testing/mock-router',
