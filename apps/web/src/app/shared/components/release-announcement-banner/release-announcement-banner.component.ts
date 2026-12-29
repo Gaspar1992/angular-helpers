@@ -16,6 +16,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   template: `
     @if (visible()) {
       <aside
+        [attr.lang]="locale.messages().footer.languageHreflang === 'es' ? 'en' : 'es'"
         [attr.aria-label]="locale.messages().releaseBanner.asideAriaLabel"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >

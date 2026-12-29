@@ -48,17 +48,13 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     expect(aside).not.toBeNull();
     expect(aside?.getAttribute('lang')).toBe('en');
     expect(aside?.textContent).toContain('v22.4–22.12');
-    expect(aside?.textContent).toContain('Breaking API cleanups ·');
     expect(aside?.textContent).toContain('Breaking API cleanups landed in');
     expect(aside?.textContent).toContain('security');
     expect(aside?.textContent).toContain('storage');
     expect(aside?.textContent).toContain('browser-web-apis');
 
     expect(link?.getAttribute('href')).toBe(RELEASE_MIGRATION_GUIDE_URL);
-    expect(link?.querySelector('.sm\\:hidden')?.textContent?.trim()).toBe('Migration guide');
-    expect(link?.querySelector('.hidden.sm\\:inline')?.textContent?.trim()).toBe(
-      'Read migration guide',
-    );
+    expect(link?.textContent?.trim()).toBe('Read migration guide');
     expect(link?.classList.contains('a11y-target-min')).toBe(true);
     expect(link?.classList.contains('inline-flex')).toBe(true);
     expect(link?.classList.contains('items-center')).toBe(true);

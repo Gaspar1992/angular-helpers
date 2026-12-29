@@ -97,7 +97,7 @@ describe('BlogComponent', () => {
       el.querySelectorAll<HTMLButtonElement>('[role="group"] button[data-topic]'),
     );
     const topicValues = new Set(topicButtons.map((btn) => btn.getAttribute('data-topic')));
-    for (const expected of ['all', 'signals', 'release', 'yjs', 'testing']) {
+    for (const expected of ['all', 'signals', 'ssr', 'yjs', 'testing']) {
       expect(topicValues.has(expected)).toBe(true);
     }
 

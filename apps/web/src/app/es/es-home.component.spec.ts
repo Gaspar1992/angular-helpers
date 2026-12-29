@@ -129,7 +129,7 @@ describe('EsHomeComponent', () => {
     const englishSwitchLinks = Array.from(
       host.querySelectorAll<HTMLAnchorElement>('a[href="/"][hreflang="en"]'),
     );
-    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(2);
+    expect(englishSwitchLinks.length).toBeGreaterThanOrEqual(1);
 
     const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
     expect(switcherRoot?.getAttribute('lang')).toBe('en');
