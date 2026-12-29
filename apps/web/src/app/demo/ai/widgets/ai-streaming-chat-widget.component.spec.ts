@@ -1,16 +1,23 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { provideAiDemo } from '../ai-demo-fallback.provider';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
 import { AiStreamingChatWidgetComponent } from './ai-streaming-chat-widget.component';
+
+async function flushMicrotasks(count = 4): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await Promise.resolve();
+  }
+}
 
 describe('AiStreamingChatWidgetComponent', () => {
   it('renders seeded conversation, streams a new prompt, and clears messages', async () => {
     TestBed.configureTestingModule({
       imports: [AiStreamingChatWidgetComponent],
-      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 })],
+      providers: [provideRouter([]), provideAiTesting({ contextUsage: 148, contextWindow: 4096 })],
     });
 
+    const controller = TestBed.inject(AiTestingController);
     const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -31,6 +38,17 @@ describe('AiStreamingChatWidgetComponent', () => {
     fixture.detectChanges();
 
     sendBtn!.click();
+    await flushMicrotasks();
+
+    const req = controller.expectOne('How does provideAi() fallback work?');
+    req.emitChunk('Progressive ');
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.chat.status()).toBe('streaming');
+
+    req.emitChunk('enhancement via fallback routing.');
+    req.complete();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -45,17 +63,20 @@ describe('AiStreamingChatWidgetComponent', () => {
     expect(host.querySelectorAll('[data-testid="ai-chat-user-message"]').length).toBe(0);
     expect(host.textContent).toContain('Conversation cleared');
 
+    controller.verify();
     fixture.destroy();
   });
 
   it('supports mid-stream cancellation via Stop button', async () => {
     TestBed.configureTestingModule({
       imports: [AiStreamingChatWidgetComponent],
-      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 30 })],
+      providers: [provideRouter([]), provideAiTesting()],
     });
 
+    const controller = TestBed.inject(AiTestingController);
     const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
     fixture.detectChanges();
+    await flushMicrotasks();
 
     const host = fixture.nativeElement as HTMLElement;
     const presetButtons = host.querySelectorAll<HTMLButtonElement>(
@@ -64,23 +85,34 @@ describe('AiStreamingChatWidgetComponent', () => {
     expect(presetButtons.length).toBeGreaterThan(0);
 
     presetButtons[0].click();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const req = controller.expectOne({ method: 'promptStreaming' });
+    req.emitChunk('Partial chunk ');
+    await flushMicrotasks();
     fixture.detectChanges();
 
     const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-stop-btn"]');
     expect(stopBtn).toBeTruthy();
+    expect(stopBtn!.disabled).toBe(false);
     stopBtn!.click();
     fixture.detectChanges();
 
+    expect(req.aborted).toBe(true);
     expect(fixture.componentInstance.chat.status()).toBe('ready');
+
+    controller.verify();
     fixture.destroy();
   });
 
   it('renders sanitized Markdown in assistant messages and shows live model/context bar', () => {
     TestBed.configureTestingModule({
       imports: [AiStreamingChatWidgetComponent],
-      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 })],
+      providers: [provideRouter([]), provideAiTesting()],
     });
 
+    const controller = TestBed.inject(AiTestingController);
     const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
     fixture.detectChanges();
 
@@ -101,17 +133,20 @@ describe('AiStreamingChatWidgetComponent', () => {
     expect(sanitized).toContain('<code>world</code>');
     expect(sanitized).not.toContain('<script');
 
+    controller.verify();
     fixture.destroy();
   });
 
   it('auto-scrolls while sticky at bottom, pauses when scrolled up, and re-engages near bottom', async () => {
     TestBed.configureTestingModule({
       imports: [AiStreamingChatWidgetComponent],
-      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 })],
+      providers: [provideRouter([]), provideAiTesting()],
     });
 
+    const controller = TestBed.inject(AiTestingController);
     const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
     fixture.detectChanges();
+    await flushMicrotasks();
 
     const container = fixture.nativeElement.querySelector(
       '[data-testid="ai-chat-messages"]',
@@ -135,11 +170,15 @@ describe('AiStreamingChatWidgetComponent', () => {
     // User scrolls back near bottom -> re-engages sticky auto-scroll.
     container.scrollTop = 290;
     container.dispatchEvent(new Event('scroll'));
-    await fixture.componentInstance.chat.sendMessage('Back to bottom');
+    const sendPromise = fixture.componentInstance.chat.sendMessage('Back to bottom');
+    await flushMicrotasks();
+    controller.expectOne('Back to bottom').flush('Scrolled reply');
+    await sendPromise;
     fixture.detectChanges();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(container.scrollTop).toBe(500);
 
+    controller.verify();
     fixture.destroy();
   });
 });

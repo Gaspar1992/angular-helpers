@@ -5,6 +5,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 ## Compatibility
 
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
+- `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness)
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
 ## Installation
