@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiSupportBannerComponent } from './api-support-banner.component';
@@ -29,7 +29,7 @@ import { type NormalizedApiError, normalizeApiError } from './api-error-normaliz
   `,
 })
 class BannerHostComponent {
-  readonly supported = signal(true);
+  readonly supported = signal<boolean | null>(true);
   readonly permissionName = signal<string | null>('geolocation');
   readonly permissionOverride = signal<PermissionState | NotificationPermission | null>(null);
   readonly error = signal<NormalizedApiError | null>(null);
@@ -54,6 +54,45 @@ describe('ApiSupportBannerComponent', () => {
       Reflect.deleteProperty(navigator, 'permissions');
     }
     vi.restoreAllMocks();
+  });
+
+  it('renders neutral CHECKING pill and suppresses unsupported panel during server rendering', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const fixture = TestBed.createComponent(BannerHostComponent);
+    fixture.componentInstance.supported.set(false);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.api-pill--checking')?.textContent?.trim()).toBe('CHECKING');
+    expect(el.querySelector('.api-pill--unsupported')).toBeNull();
+    expect(el.querySelector('.api-pill--supported')).toBeNull();
+    expect(el.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('starts in checking state before afterNextRender and while supported is null', () => {
+    const fixture = TestBed.createComponent(BannerHostComponent);
+    const banner = fixture.debugElement.children[0].componentInstance as ApiSupportBannerComponent;
+    fixture.componentInstance.supported.set(false);
+    expect(banner.supportState()).toBe('checking');
+
+    fixture.componentInstance.supported.set(null);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(banner.supportState()).toBe('checking');
+    expect(el.querySelector('.api-pill--checking')?.textContent?.trim()).toBe('CHECKING');
+    expect(el.querySelector('[role="status"]')).toBeNull();
+
+    // Once the client check resolves to true, transitions to SUPPORTED
+    fixture.componentInstance.supported.set(true);
+    fixture.detectChanges();
+    expect(banner.supportState()).toBe('supported');
+    expect(el.querySelector('.api-pill--supported')?.textContent?.trim()).toBe('SUPPORTED');
+    expect(el.querySelector('.api-pill--checking')).toBeNull();
   });
 
   it('renders supported pill, MDN link, and live permission state from navigator.permissions.query', async () => {

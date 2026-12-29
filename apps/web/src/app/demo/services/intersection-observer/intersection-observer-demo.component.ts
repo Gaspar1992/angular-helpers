@@ -153,7 +153,7 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = signal(false);
+  readonly supported = signal<boolean | null>(null);
   readonly intersectBoxRef = viewChild<ElementRef>('intersectBox');
   readonly intersectScrollRef = viewChild<ElementRef>('intersectScroll');
   readonly isIntersecting = signal(false);

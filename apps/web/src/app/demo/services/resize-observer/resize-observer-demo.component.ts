@@ -177,7 +177,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
   private readonly svc = inject(ResizeObserverService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = signal(false);
+  readonly supported = signal<boolean | null>(null);
   readonly resizeBoxRef = viewChild<ElementRef>('resizeBox');
   readonly width = signal(0);
   readonly height = signal(0);

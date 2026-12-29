@@ -161,7 +161,7 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 
-  readonly supported = signal(false);
+  readonly supported = signal<boolean | null>(null);
   readonly apiMode = signal<DemoApiMode>('Service');
   readonly networkInfo = signal<NetworkInformation>({
     online: true,
