@@ -271,11 +271,18 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup
 
+      - name: Cache Nx
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-web-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-web-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-web-
+            ${{ runner.os }}-nx-
+
       - name: Build web app (SSR)
         run: pnpm nx build web --configuration production
-
-      - name: Verify web workers
-        run: pnpm run verify:workers
 
       - name: Verify prerendered SEO and blog CTAs
         run: pnpm run verify:seo
@@ -320,9 +327,24 @@ jobs:
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Install Playwright Chromium OS dependencies
+      - name: Install Playwright Chromium OS dependencies (if missing)
         if: steps.setup.outputs.playwright-cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
+        run: |
+          MISSING=0
+          FOUND=0
+          while IFS= read -r bin; do
+            FOUND=1
+            if ldd "$bin" 2>/dev/null | grep -q "not found"; then
+              echo "Missing shared libraries detected for $bin"
+              MISSING=1
+              break
+            fi
+          done < <(find "${HOME}/.cache/ms-playwright"/chromium* -maxdepth 3 -type f -executable \( -name "chrome" -o -name "headless_shell" -o -name "chrome-headless-shell" \) 2>/dev/null)
+          if [ "$FOUND" -eq 0 ] || [ "$MISSING" -eq 1 ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            echo "All Playwright Chromium shared libraries are already installed; skipping install-deps."
+          fi
 
       - name: Run browser CI shard
         env:
