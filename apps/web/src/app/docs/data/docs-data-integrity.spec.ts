@@ -170,6 +170,7 @@ describe('Docs data integrity', () => {
     ]);
 
     const diProviderDatasets = [
+      { label: 'v22/ai', services: AI_SERVICES },
       { label: 'v22/browser-web-apis', services: BROWSER_WEB_APIS_SERVICES },
       { label: 'v22/openlayers', services: OPENLAYERS_SERVICES },
       { label: 'v22/security', services: SECURITY_SERVICES },
@@ -185,8 +186,14 @@ describe('Docs data integrity', () => {
     const missingProviders: string[] = [];
 
     for (const { label, services } of diProviderDatasets) {
+      const isAiDataset = label === 'v22/ai';
       for (const service of services) {
-        if (service.scope !== 'provided' || PURE_DOM_SIGNAL_IDS.has(service.id)) {
+        const requiresDi = isAiDataset
+          ? service.scope === 'provided' ||
+            service.scope === 'injection-context' ||
+            service.scope === 'root'
+          : service.scope === 'provided';
+        if (!requiresDi || PURE_DOM_SIGNAL_IDS.has(service.id)) {
           continue;
         }
         const variants = [
@@ -213,6 +220,27 @@ describe('Docs data integrity', () => {
           const hasBootstrap = payload.files['src/main.ts'].includes('providers: [');
           if (!hasLocal && !hasBootstrap) {
             missingProviders.push(`${label} :: ${service.id} (${variant})`);
+          }
+          if (isAiDataset) {
+            const hasProvideAi =
+              payload.files['src/main.ts'].includes('provideAi(') ||
+              payload.files['src/app/app.component.ts'].includes('provideAi(');
+            if (!hasProvideAi) {
+              missingProviders.push(`${label} :: ${service.id} (${variant}) [missing provideAi]`);
+            }
+            if (!payload.files['src/app/ai-demo-fallback.provider.ts']) {
+              missingProviders.push(
+                `${label} :: ${service.id} (${variant}) [missing ai-demo-fallback.provider.ts]`,
+              );
+            }
+            if (
+              service.importPath === '@angular-helpers/ai/webmcp' &&
+              !payload.files['src/main.ts'].includes('withWebMcpBridge()')
+            ) {
+              missingProviders.push(
+                `${label} :: ${service.id} (${variant}) [missing withWebMcpBridge]`,
+              );
+            }
           }
         }
       }
