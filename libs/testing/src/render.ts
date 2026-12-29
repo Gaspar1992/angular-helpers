@@ -1,5 +1,8 @@
 import {
   Component,
+  Directive,
+  inject,
+  isSignal,
   reflectComponentType,
   signal,
   type EnvironmentProviders,
@@ -148,6 +151,8 @@ function applyComponentOverrides<T>(componentType: Type<T>, options: RenderOptio
 }
 
 const HOST_INPUTS_SIGNAL = '__ahRenderInputs__';
+const HOST_INPUT_VALUE_FN = '__ahRenderInputValue__';
+const BRIDGE_DIRECTIVE_ATTR = 'data-ah-render-bridge';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -186,10 +191,6 @@ function bindUnboundTemplateInputs(
   selector: string,
   inputBindings: ReadonlyArray<{ propName: string; templateName: string }>,
 ): string {
-  if (inputBindings.length === 0) {
-    return template;
-  }
-
   let updatedTemplate = template;
   const selectorParts = selector
     .split(',')
@@ -228,10 +229,13 @@ function bindUnboundTemplateInputs(
         }
 
         const missingBindings: string[] = [];
+        if (!existingBindings.has(BRIDGE_DIRECTIVE_ATTR)) {
+          missingBindings.push(BRIDGE_DIRECTIVE_ATTR);
+        }
         for (const { propName, templateName } of inputBindings) {
           if (!existingBindings.has(templateName)) {
             const escapedKey = escapeSingleQuotedLiteral(propName);
-            missingBindings.push(`[${templateName}]="${HOST_INPUTS_SIGNAL}()['${escapedKey}']"`);
+            missingBindings.push(`[${templateName}]="${HOST_INPUT_VALUE_FN}('${escapedKey}')"`);
           }
         }
 
@@ -247,6 +251,25 @@ function bindUnboundTemplateInputs(
   }
 
   return updatedTemplate;
+}
+
+function subscribeOutputs<T>(
+  componentInstance: T,
+  outputs: ComponentOutputs<T>,
+  outputSubs: OutputRefSubscription[],
+): void {
+  for (const key of Object.keys(outputs) as Array<keyof T>) {
+    const outputProp = componentInstance[key] as
+      | { subscribe?: (cb: (event: unknown) => void) => OutputRefSubscription | void }
+      | undefined;
+    const callback = outputs[key] as ((event: unknown) => void) | undefined;
+    if (outputProp && typeof outputProp.subscribe === 'function' && callback) {
+      const sub = outputProp.subscribe(callback);
+      if (sub && typeof sub.unsubscribe === 'function') {
+        outputSubs.push(sub);
+      }
+    }
+  }
 }
 
 export class RenderResult<T> implements BoundQueries {
@@ -540,34 +563,37 @@ export async function render<T>(
   let fixture: ComponentFixture<unknown>;
   let componentInstance: T;
   let updateTemplateInputs: ((inputs: ComponentInputs<T>) => void) | undefined;
+  const outputSubs: OutputRefSubscription[] = [];
+  let outputsAttached = false;
 
   if (options.template) {
     const metadata = reflectComponentType(componentType);
     const inputKeyToPropName = new Map<string, string>();
     const initialBridgedInputs: Record<string, unknown> = {};
+    const defaultInputValues: Record<string, unknown> = {};
     const templateInputBindings: Array<{ propName: string; templateName: string }> = [];
 
     if (metadata) {
+      const addedProps = new Set<string>();
       for (const inputMeta of metadata.inputs) {
         inputKeyToPropName.set(inputMeta.propName, inputMeta.propName);
         inputKeyToPropName.set(inputMeta.templateName, inputMeta.propName);
+        if (!addedProps.has(inputMeta.propName)) {
+          addedProps.add(inputMeta.propName);
+          templateInputBindings.push({
+            propName: inputMeta.propName,
+            templateName: inputMeta.templateName,
+          });
+        }
       }
 
       if (options.inputs) {
-        const addedProps = new Set<string>();
         for (const [key, val] of Object.entries(options.inputs)) {
           const matchedInput = metadata.inputs.find(
             (inputMeta) => inputMeta.propName === key || inputMeta.templateName === key,
           );
           if (matchedInput) {
             initialBridgedInputs[matchedInput.propName] = val;
-            if (!addedProps.has(matchedInput.propName)) {
-              addedProps.add(matchedInput.propName);
-              templateInputBindings.push({
-                propName: matchedInput.propName,
-                templateName: matchedInput.templateName,
-              });
-            }
           }
         }
       }
@@ -580,13 +606,49 @@ export async function render<T>(
       ? bindUnboundTemplateInputs(options.template, metadata.selector, templateInputBindings)
       : options.template;
 
+    class TemplateBridgeDirective {
+      constructor() {
+        const instance = inject(componentType, { self: true, optional: true });
+        if (!instance) {
+          return;
+        }
+
+        for (const { propName } of templateInputBindings) {
+          if (!Object.prototype.hasOwnProperty.call(defaultInputValues, propName)) {
+            try {
+              const rawValue = (instance as Record<string, unknown>)[propName];
+              defaultInputValues[propName] = isSignal(rawValue) ? rawValue() : rawValue;
+            } catch {
+              // Guard against unset input.required() signals or throwing getters during seeding
+            }
+          }
+        }
+
+        if (options.outputs && !outputsAttached) {
+          outputsAttached = true;
+          subscribeOutputs(instance, options.outputs, outputSubs);
+        }
+      }
+    }
+    const BridgeDirectiveType = Directive({
+      selector: `[${BRIDGE_DIRECTIVE_ATTR}]`,
+    })(TemplateBridgeDirective) as Type<unknown>;
+
     // Generate a dynamic HostComponent to allow testing <ng-content> projections natively
     class DynamicHostComponent {
       readonly [HOST_INPUTS_SIGNAL] = hostInputsSignal;
+
+      [HOST_INPUT_VALUE_FN](propName: string): unknown {
+        const inputs = this[HOST_INPUTS_SIGNAL]();
+        if (Object.prototype.hasOwnProperty.call(inputs, propName)) {
+          return inputs[propName];
+        }
+        return defaultInputValues[propName];
+      }
     }
     const decorator = Component({
       template: resolvedTemplate,
-      imports: [componentType, ...(options.imports || [])],
+      imports: [componentType, BridgeDirectiveType, ...(options.imports || [])],
     });
     const HostType = decorator(DynamicHostComponent) as Type<unknown>;
 
@@ -647,20 +709,8 @@ export async function render<T>(
   }
 
   // Support for output binding (compatible with EventEmitter and Signal output())
-  const outputSubs: OutputRefSubscription[] = [];
-  if (options.outputs) {
-    for (const key of Object.keys(options.outputs) as Array<keyof T>) {
-      const outputProp = componentInstance[key] as
-        | { subscribe?: (cb: (event: unknown) => void) => OutputRefSubscription | void }
-        | undefined;
-      const callback = options.outputs[key] as ((event: unknown) => void) | undefined;
-      if (outputProp && typeof outputProp.subscribe === 'function' && callback) {
-        const sub = outputProp.subscribe(callback);
-        if (sub && typeof sub.unsubscribe === 'function') {
-          outputSubs.push(sub);
-        }
-      }
-    }
+  if (options.outputs && !outputsAttached) {
+    subscribeOutputs(componentInstance, options.outputs, outputSubs);
   }
 
   if (outputSubs.length > 0) {

@@ -1,4 +1,15 @@
-import { Component, EventEmitter, Input, Output, input, output, signal } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  afterNextRender,
+  effect,
+  input,
+  output,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { render } from './render';
 import { vi } from 'vitest';
 
@@ -149,6 +160,138 @@ describe('render', () => {
     expect(result.component.data()).toBe(42);
     expect(result.component.subtitle()).toBe('rerendered-alias');
     expect(result.getByTestId('subtitle').textContent).toBe('rerendered-alias');
+  });
+
+  it('should preserve defaults for omitted inputs in template mode and allow rerender() to update them including undefined', async () => {
+    @Component({
+      selector: 'app-omitted-inputs',
+      template:
+        '<p data-testid="count">{{ count() }}</p><p data-testid="label">{{ label }}</p><p data-testid="alias">{{ subtitle() ?? "empty" }}</p><p data-testid="required">{{ requiredTitle() }}</p>',
+    })
+    class OmittedInputsComponent {
+      readonly count = input(7);
+      @Input() label: string | undefined = 'default-label';
+      readonly subtitle = input<string | undefined>('default-subtitle', { alias: 'subTitle' });
+      readonly requiredTitle = input.required<string>();
+    }
+
+    const result = await render(OmittedInputsComponent, {
+      template: '<app-omitted-inputs></app-omitted-inputs>',
+      inputs: { requiredTitle: 'must-have' },
+    });
+
+    expect(result.component.count()).toBe(7);
+    expect(result.component.label).toBe('default-label');
+    expect(result.component.subtitle()).toBe('default-subtitle');
+    expect(result.component.requiredTitle()).toBe('must-have');
+    expect(result.getByTestId('count').textContent).toBe('7');
+    expect(result.getByTestId('label').textContent).toBe('default-label');
+    expect(result.getByTestId('alias').textContent).toBe('default-subtitle');
+    expect(result.getByTestId('required').textContent).toBe('must-have');
+
+    await result.rerender({ count: 99, label: 'updated-label', subtitle: 'updated-subtitle' });
+
+    expect(result.component.count()).toBe(99);
+    expect(result.component.label).toBe('updated-label');
+    expect(result.component.subtitle()).toBe('updated-subtitle');
+    expect(result.getByTestId('count').textContent).toBe('99');
+    expect(result.getByTestId('label').textContent).toBe('updated-label');
+    expect(result.getByTestId('alias').textContent).toBe('updated-subtitle');
+
+    await result.rerender({ label: undefined, subtitle: undefined });
+
+    expect(result.component.label).toBeUndefined();
+    expect(result.component.subtitle()).toBeUndefined();
+    expect(result.getByTestId('alias').textContent).toBe('empty');
+  });
+
+  it('should capture options.outputs emitted during ngOnInit, effect(), and afterNextRender() in direct templates without duplicate subscriptions', async () => {
+    @Component({
+      selector: 'app-startup-outputs',
+      template: '<p data-testid="ready">{{ label() }}</p>',
+    })
+    class StartupOutputsComponent implements OnInit {
+      readonly label = input('initial');
+      readonly lifecycle = output<string>();
+      @Output() legacyInit = new EventEmitter<string>();
+
+      constructor() {
+        effect(() => {
+          this.lifecycle.emit(`effect:${this.label()}`);
+        });
+
+        afterNextRender(() => {
+          this.lifecycle.emit('afterNextRender');
+        });
+      }
+
+      ngOnInit(): void {
+        this.lifecycle.emit('ngOnInit');
+        this.legacyInit.emit('legacy-ngOnInit');
+      }
+    }
+
+    const lifecycleSpy = vi.fn();
+    const legacySpy = vi.fn();
+
+    const result = await render(StartupOutputsComponent, {
+      template: '<app-startup-outputs />',
+      outputs: {
+        lifecycle: lifecycleSpy,
+        legacyInit: legacySpy,
+      },
+    });
+
+    expect(lifecycleSpy).toHaveBeenCalledWith('ngOnInit');
+    expect(lifecycleSpy).toHaveBeenCalledWith('effect:initial');
+    expect(lifecycleSpy).toHaveBeenCalledWith('afterNextRender');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(3);
+    expect(legacySpy).toHaveBeenCalledTimes(1);
+    expect(legacySpy).toHaveBeenCalledWith('legacy-ngOnInit');
+
+    // Verify no duplicate subscription fires on subsequent emissions
+    result.component.lifecycle.emit('manual');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(4);
+    expect(lifecycleSpy).toHaveBeenLastCalledWith('manual');
+  });
+
+  it('should capture startup options.outputs emitted inside @if host templates', async () => {
+    @Component({
+      selector: 'app-conditional-startup-outputs',
+      template: '<span>conditional</span>',
+    })
+    class ConditionalStartupOutputsComponent implements OnInit {
+      readonly lifecycle = output<string>();
+
+      constructor() {
+        effect(() => {
+          this.lifecycle.emit('effect');
+        });
+
+        afterNextRender(() => {
+          this.lifecycle.emit('afterNextRender');
+        });
+      }
+
+      ngOnInit(): void {
+        this.lifecycle.emit('ngOnInit');
+      }
+    }
+
+    const lifecycleSpy = vi.fn();
+
+    await render(ConditionalStartupOutputsComponent, {
+      template: '@if (show) { <app-conditional-startup-outputs /> }',
+      hostProperties: { show: true },
+      outputs: {
+        lifecycle: lifecycleSpy,
+      },
+    });
+
+    expect(lifecycleSpy).toHaveBeenCalledWith('ngOnInit');
+    expect(lifecycleSpy).toHaveBeenCalledWith('effect');
+    expect(lifecycleSpy).toHaveBeenCalledWith('afterNextRender');
+    expect(lifecycleSpy).toHaveBeenCalledTimes(3);
   });
 
   it('should throw errors when elements are not found', async () => {
