@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SearchModalComponent } from './search-modal.component';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -32,6 +32,35 @@ describe('SearchModalComponent', () => {
 
   let announceSpy: ReturnType<typeof vi.fn>;
   let closeSpy: ReturnType<typeof vi.fn>;
+  const originalResizeObserver = globalThis.ResizeObserver;
+
+  function mockHorizontalScrollMetrics(
+    el: HTMLElement,
+    metrics: { clientWidth: number; scrollWidth: number; scrollLeft: number },
+  ): void {
+    Object.defineProperty(el, 'clientWidth', {
+      configurable: true,
+      value: metrics.clientWidth,
+    });
+    Object.defineProperty(el, 'scrollWidth', {
+      configurable: true,
+      value: metrics.scrollWidth,
+    });
+    Object.defineProperty(el, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: metrics.scrollLeft,
+    });
+  }
+
+  afterEach(() => {
+    if (originalResizeObserver === undefined) {
+      delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+    } else {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     isOpen.set(true);
@@ -974,5 +1003,275 @@ describe('SearchModalComponent', () => {
     );
     expect(quickJumpLinks.length).toBe(8);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
+  });
+
+  it('shows horizontal scroll buttons and conditional fades only on overflowing filter strips', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryStrip = el.querySelector<HTMLElement>('[data-testid="search-category-filters"]')!;
+    const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
+
+    // Neither strip overflows initially
+    mockHorizontalScrollMetrics(categoryStrip, {
+      clientWidth: 600,
+      scrollWidth: 460,
+      scrollLeft: 0,
+    });
+    mockHorizontalScrollMetrics(packageStrip, {
+      clientWidth: 600,
+      scrollWidth: 520,
+      scrollLeft: 0,
+    });
+    categoryStrip.dispatchEvent(new Event('scroll'));
+    packageStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-category-scroll-right"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-category-fade-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-category-fade-right"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-package-scroll-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeNull();
+
+    // Only package strip overflows (matching desktop layout)
+    mockHorizontalScrollMetrics(packageStrip, {
+      clientWidth: 560,
+      scrollWidth: 1175,
+      scrollLeft: 0,
+    });
+    packageStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-category-scroll-right"]')).toBeNull();
+
+    const pkgLeft = el.querySelector<HTMLButtonElement>(
+      '[data-testid="search-package-scroll-left"]',
+    )!;
+    const pkgRight = el.querySelector<HTMLButtonElement>(
+      '[data-testid="search-package-scroll-right"]',
+    )!;
+    expect(pkgLeft).toBeTruthy();
+    expect(pkgRight).toBeTruthy();
+    expect(pkgLeft.getAttribute('aria-label')).toBe('Scroll package filters left');
+    expect(pkgRight.getAttribute('aria-label')).toBe('Scroll package filters right');
+    expect(pkgLeft.className).toContain('focus-visible:outline-2');
+    expect(pkgRight.className).toContain('focus-visible:outline-2');
+    expect(packageStrip.contains(pkgLeft)).toBe(false);
+    expect(packageStrip.contains(pkgRight)).toBe(false);
+
+    // At start: left disabled, right enabled, right fade only
+    expect(pkgLeft.disabled).toBe(true);
+    expect(pkgRight.disabled).toBe(false);
+    expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeNull();
+    expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeTruthy();
+
+    // Mid-scroll: both buttons enabled, both fades visible
+    packageStrip.scrollLeft = 240;
+    packageStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(pkgLeft.disabled).toBe(false);
+    expect(pkgRight.disabled).toBe(false);
+    expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeTruthy();
+
+    // At end boundary: left enabled, right disabled, left fade only
+    packageStrip.scrollLeft = 615;
+    packageStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(pkgLeft.disabled).toBe(false);
+    expect(pkgRight.disabled).toBe(true);
+    expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeNull();
+  });
+
+  it('scrolls overflowing filter strips with scrollBy and falls back to scrollLeft when unavailable', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryStrip = el.querySelector<HTMLElement>('[data-testid="search-category-filters"]')!;
+    const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
+
+    // Test scrollBy on package strip
+    mockHorizontalScrollMetrics(packageStrip, {
+      clientWidth: 300,
+      scrollWidth: 900,
+      scrollLeft: 0,
+    });
+    const scrollBySpy = vi.fn((options?: ScrollToOptions) => {
+      const delta = options?.left ?? 0;
+      const maxScrollLeft = packageStrip.scrollWidth - packageStrip.clientWidth;
+      packageStrip.scrollLeft = Math.max(
+        0,
+        Math.min(maxScrollLeft, packageStrip.scrollLeft + delta),
+      );
+    });
+    packageStrip.scrollBy = scrollBySpy as unknown as typeof packageStrip.scrollBy;
+    packageStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const pkgLeft = el.querySelector<HTMLButtonElement>(
+      '[data-testid="search-package-scroll-left"]',
+    )!;
+    const pkgRight = el.querySelector<HTMLButtonElement>(
+      '[data-testid="search-package-scroll-right"]',
+    )!;
+
+    // step = max(120, round(300 * 0.7)) = 210
+    pkgRight.click();
+    fixture.detectChanges();
+
+    expect(scrollBySpy).toHaveBeenCalledWith({ left: 210, behavior: 'smooth' });
+    expect(packageStrip.scrollLeft).toBe(210);
+    expect(pkgLeft.disabled).toBe(false);
+    expect(fixture.componentInstance.selectedPackage()).toBe('all');
+
+    pkgLeft.click();
+    fixture.detectChanges();
+
+    expect(scrollBySpy).toHaveBeenLastCalledWith({ left: -210, behavior: 'smooth' });
+    expect(packageStrip.scrollLeft).toBe(0);
+    expect(pkgLeft.disabled).toBe(true);
+
+    // Test scrollLeft fallback on category strip when scrollBy is unavailable
+    mockHorizontalScrollMetrics(categoryStrip, {
+      clientWidth: 150,
+      scrollWidth: 450,
+      scrollLeft: 0,
+    });
+    Object.defineProperty(categoryStrip, 'scrollBy', { configurable: true, value: undefined });
+    categoryStrip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const catRight = el.querySelector<HTMLButtonElement>(
+      '[data-testid="search-category-scroll-right"]',
+    )!;
+    expect(catRight.getAttribute('aria-label')).toBe('Scroll category filters right');
+    catRight.click();
+    fixture.detectChanges();
+
+    // step = max(120, round(150 * 0.7)) = 120
+    expect(categoryStrip.scrollLeft).toBe(120);
+    expect(fixture.componentInstance.selectedCategory()).toBe('all');
+  });
+
+  it('observes filter strips with ResizeObserver, reacts to version/query changes, and handles missing ResizeObserver', () => {
+    const instances: Array<{
+      callback: ResizeObserverCallback;
+      observed: Element[];
+      disconnect: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockResizeObserver {
+      private readonly record: {
+        callback: ResizeObserverCallback;
+        observed: Element[];
+        disconnect: ReturnType<typeof vi.fn>;
+      };
+
+      constructor(cb: ResizeObserverCallback) {
+        this.record = { callback: cb, observed: [], disconnect: vi.fn() };
+        instances.push(this.record);
+      }
+
+      observe(target: Element): void {
+        this.record.observed.push(target);
+      }
+
+      unobserve(): void {
+        // no-op
+      }
+
+      disconnect(): void {
+        this.record.disconnect();
+      }
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryStrip = el.querySelector<HTMLElement>('[data-testid="search-category-filters"]')!;
+    const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
+    const observer = instances.find(
+      (entry) => entry.observed.includes(categoryStrip) && entry.observed.includes(packageStrip),
+    );
+    expect(observer).toBeTruthy();
+
+    // ResizeObserver triggers overflow detection
+    mockHorizontalScrollMetrics(packageStrip, {
+      clientWidth: 320,
+      scrollWidth: 960,
+      scrollLeft: 0,
+    });
+    observer!.callback([], {} as ResizeObserver);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeTruthy();
+
+    // Switching docs version recomputes overflow state
+    const versionService = TestBed.inject(DocsVersionService);
+    mockHorizontalScrollMetrics(packageStrip, {
+      clientWidth: 600,
+      scrollWidth: 500,
+      scrollLeft: 0,
+    });
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
+
+    // Clearing query disconnects the active observer and hides filter strips; re-entering re-observes
+    const activeObserver = instances[instances.length - 1];
+    expect(activeObserver.disconnect).not.toHaveBeenCalled();
+    query.set('');
+    fixture.detectChanges();
+    expect(activeObserver.disconnect).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-testid="search-package-filters"]')).toBeNull();
+
+    const countBeforeReenter = instances.length;
+    query.set('storage');
+    fixture.detectChanges();
+    expect(instances.length).toBeGreaterThan(countBeforeReenter);
+
+    fixture.destroy();
+    expect(instances[instances.length - 1].disconnect).toHaveBeenCalled();
+
+    // Safe when ResizeObserver is unavailable
+    delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+    const fallbackFixture = TestBed.createComponent(SearchModalComponent);
+    expect(() => fallbackFixture.detectChanges()).not.toThrow();
+    fallbackFixture.destroy();
+  });
+
+  it('scrolls filter chips into view when focused or selected', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const categoryChip = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[data-testid="search-category-filters"] button'),
+    ).find((b) => b.textContent?.trim() === 'Demos')!;
+    const packageChip = el.querySelector<HTMLButtonElement>('[data-testid="search-pkg-storage"]')!;
+
+    const catScrollSpy = vi.fn();
+    const pkgScrollSpy = vi.fn();
+    categoryChip.scrollIntoView = catScrollSpy;
+    packageChip.scrollIntoView = pkgScrollSpy;
+
+    categoryChip.dispatchEvent(new FocusEvent('focus'));
+    expect(catScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+    packageChip.click();
+    fixture.detectChanges();
+    expect(pkgScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    expect(fixture.componentInstance.selectedPackage()).toBe('storage');
   });
 });
