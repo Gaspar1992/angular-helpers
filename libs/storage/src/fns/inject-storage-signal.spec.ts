@@ -772,7 +772,7 @@ describe('injectStorageSignal', () => {
       });
     });
 
-    it('should enable crossTabSync by default only for local in browser, allow opt-out, and validate/merge/reset onChange values', async () => {
+    it('should enable onChange sync by default for all storage types in browser, allow opt-out, and validate/merge/reset onChange values', async () => {
       let changeHandler: ((val: unknown) => void) | null = null;
       mockTransport.onChange = vi.fn().mockImplementation((_key, cb) => {
         changeHandler = cb;
@@ -780,7 +780,7 @@ describe('injectStorageSignal', () => {
       });
 
       await TestBed.runInInjectionContext(async () => {
-        // Default local -> crossTabSync enabled
+        // Default local -> onChange sync enabled
         const sig = injectStorageSignal(
           'auto-sync',
           { theme: 'light', fontSize: 14 },
@@ -814,10 +814,12 @@ describe('injectStorageSignal', () => {
         injectStorageSignal('opt-out', 'v', { storageType: 'local', crossTabSync: false });
         expect(mockTransport.onChange).not.toHaveBeenCalled();
 
-        // Non-local ('session' and 'memory') do not subscribe by default
+        // Non-local ('session', 'memory', 'indexeddb', 'cacheapi') also subscribe by default in browser
         injectStorageSignal('session-key', 'v', { storageType: 'session' });
         injectStorageSignal('memory-key', 'v', { storageType: 'memory' });
-        expect(mockTransport.onChange).not.toHaveBeenCalled();
+        injectStorageSignal('idb-key', 'v', { storageType: 'indexeddb' });
+        injectStorageSignal('cache-key', 'v', { storageType: 'cacheapi' });
+        expect(mockTransport.onChange).toHaveBeenCalledTimes(4);
       });
 
       // SSR must not subscribe to window storage events even for storageType: 'local'
@@ -891,13 +893,14 @@ describe('injectStorageSignal', () => {
         );
         await new Promise((r) => setTimeout(r, 10));
 
-        // Write an encrypted TOON payload to get the exact ciphertext
+        // Write an encrypted TOON payload under a scratch key to get the exact ciphertext
+        // without triggering same-tab notification on 'secure-prefs' before testing StorageEvent
         await transport.write(
-          'secure-prefs',
+          'secure-prefs-fixture',
           { role: 'admin' },
           { storageType: 'local', serializer: 'toon', encrypt: true },
         );
-        const encryptedCiphertext = localStore['secure-prefs'];
+        const encryptedCiphertext = localStore['secure-prefs-fixture'];
         expect(encryptedCiphertext).toBeDefined();
 
         // Dispatch a sessionStorage event for the same key -> MUST be ignored
@@ -1307,6 +1310,132 @@ describe('injectStorageSignal', () => {
           );
         });
       }
+    });
+  });
+
+  describe('same-tab multi-consumer synchronization', () => {
+    it('should synchronize two injectStorageSignal consumers on set, update, remove, and reset across local, session, and memory storage', async () => {
+      const localStore: Record<string, string> = {};
+      const sessionStore: Record<string, string> = {};
+      const mockWindow = new EventTarget();
+      const createStorage = (backing: Record<string, string>) =>
+        ({
+          getItem: (k: string) => backing[k] ?? null,
+          setItem: (k: string, v: string) => {
+            backing[k] = v;
+          },
+          removeItem: (k: string) => {
+            delete backing[k];
+          },
+          clear: () => {
+            for (const k of Object.keys(backing)) delete backing[k];
+          },
+        }) as unknown as Storage;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: WINDOW, useValue: mockWindow },
+          { provide: LOCAL_STORAGE, useValue: createStorage(localStore) },
+          { provide: SESSION_STORAGE, useValue: createStorage(sessionStore) },
+          provideStorage(withWebStorage()),
+        ],
+      });
+
+      for (const storageType of ['local', 'session', 'memory'] as const) {
+        await TestBed.runInInjectionContext(async () => {
+          const key = `same-tab-sig-${storageType}`;
+          const sigA = injectStorageSignal(key, { count: 0 }, { storageType });
+          const sigB = injectStorageSignal(key, { count: 0 }, { storageType });
+          const optedOut = injectStorageSignal(
+            key,
+            { count: 0 },
+            { storageType, crossTabSync: false },
+          );
+
+          await new Promise((r) => setTimeout(r, 10));
+
+          sigA.set({ count: 1 });
+          await vi.waitFor(() => {
+            expect(sigB()).toEqual({ count: 1 });
+          });
+          expect(optedOut()).toEqual({ count: 0 });
+
+          sigB.update((curr) => ({ count: curr.count + 4 }));
+          await vi.waitFor(() => {
+            expect(sigA()).toEqual({ count: 5 });
+          });
+
+          await sigA.remove();
+          await vi.waitFor(() => {
+            expect(sigB()).toEqual({ count: 0 });
+          });
+
+          sigB.set({ count: 9 });
+          await vi.waitFor(() => {
+            expect(sigA()).toEqual({ count: 9 });
+          });
+
+          await sigB.reset();
+          await vi.waitFor(() => {
+            expect(sigA()).toEqual({ count: 0 });
+          });
+        });
+      }
+    });
+
+    it('should not cause feedback loops when migrating or expiring payloads with multiple same-tab consumers', async () => {
+      const localStore: Record<string, string> = {};
+      const mockWindow = new EventTarget();
+      const mockLocalStorage = {
+        getItem: (k: string) => localStore[k] ?? null,
+        setItem: vi.fn((k: string, v: string) => {
+          localStore[k] = v;
+        }),
+        removeItem: vi.fn((k: string) => {
+          delete localStore[k];
+        }),
+        clear: vi.fn(),
+      } as unknown as Storage;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: WINDOW, useValue: mockWindow },
+          { provide: LOCAL_STORAGE, useValue: mockLocalStorage },
+          { provide: SESSION_STORAGE, useValue: mockLocalStorage },
+          provideStorage(withWebStorage()),
+        ],
+      });
+
+      const migrate = vi.fn((raw: unknown) => ({
+        displayName: (raw as { username: string }).username,
+      }));
+      localStore['mig-same-tab'] = JSON.stringify({ username: 'alice' });
+
+      await TestBed.runInInjectionContext(async () => {
+        const sigA = injectStorageSignal(
+          'mig-same-tab',
+          { displayName: 'guest' },
+          { version: 2, migrate },
+        );
+        const sigB = injectStorageSignal(
+          'mig-same-tab',
+          { displayName: 'guest' },
+          { version: 2, migrate },
+        );
+
+        await vi.waitFor(() => {
+          expect(sigA()).toEqual({ displayName: 'alice' });
+          expect(sigB()).toEqual({ displayName: 'alice' });
+        });
+        await new Promise((r) => setTimeout(r, 20));
+
+        // Must terminate without repeated migration writes
+        expect(
+          (mockLocalStorage.setItem as ReturnType<typeof vi.fn>).mock.calls.length,
+        ).toBeLessThanOrEqual(2);
+      });
     });
   });
 });

@@ -216,11 +216,12 @@ export function applyMergeDefaults<T>(
 }
 
 /**
- * Determines whether cross-tab synchronization should be active.
- * Enabled by default only for `storageType: 'local'` in browser environments.
+ * Determines whether storage change synchronization (same-tab and cross-tab) should be active.
+ * Enabled by default for all storage types in browser environments unless explicitly disabled
+ * with `crossTabSync: false`.
  */
 export function shouldEnableCrossTabSync(
-  storageType: WorkerStorageSignalOptions['storageType'],
+  _storageType: WorkerStorageSignalOptions['storageType'],
   crossTabSync: boolean | undefined,
   isBrowser: boolean,
 ): boolean {
@@ -230,7 +231,7 @@ export function shouldEnableCrossTabSync(
   if (crossTabSync !== undefined) {
     return crossTabSync;
   }
-  return (storageType ?? 'local') === 'local';
+  return true;
 }
 
 /**

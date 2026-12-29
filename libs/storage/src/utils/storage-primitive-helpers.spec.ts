@@ -80,7 +80,13 @@ describe('storage-primitive-helpers', () => {
           { transport: customTransport, ssrInMemory: true },
         );
         expect(ctx.transport).toBe(customTransport);
-        expect(ctx.crossTabEnabled).toBe(false);
+        expect(ctx.crossTabEnabled).toBe(true);
+
+        const optedOut = resolveStorageContext(
+          { storageType: 'session', crossTabSync: false },
+          { transport: customTransport, ssrInMemory: true },
+        );
+        expect(optedOut.crossTabEnabled).toBe(false);
       });
 
       TestBed.resetTestingModule();

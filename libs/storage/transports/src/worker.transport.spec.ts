@@ -304,4 +304,59 @@ describe('WorkerStorageTransport', () => {
     } as MessageEvent);
     await expect(writePromise).resolves.toBeUndefined();
   });
+
+  it('should notify same-tab onChange callbacks after write and delete resolve, isolate errors, clone payloads, and skip on failure', async () => {
+    const received1: Array<{ count: number } | undefined> = [];
+    const received2: Array<{ count: number } | undefined> = [];
+    const throwingCb = vi.fn(() => {
+      throw new Error('worker subscriber failure');
+    });
+
+    const unsub1 = transport.onChange<{ count: number }>('worker_same_tab', (val) => {
+      if (val) {
+        val.count = 999;
+      }
+      received1.push(val);
+    });
+    const unsubThrow = transport.onChange('worker_same_tab', throwingCb);
+    const unsub2 = transport.onChange<{ count: number }>('worker_same_tab', (val) =>
+      received2.push(val),
+    );
+
+    // Notified only after write resolves
+    const payload = { count: 10 };
+    const writePromise = transport.write('worker_same_tab', payload);
+    expect(received2).toHaveLength(0);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await writePromise;
+
+    expect(throwingCb).toHaveBeenCalledTimes(1);
+    expect(received2).toEqual([{ count: 10 }]);
+    expect(payload.count).toBe(10);
+
+    // Rejected write must NOT notify listeners
+    const failedWrite = transport.write('worker_same_tab', { count: 20 });
+    mockWorker.onmessage({
+      data: { type: 'error', requestId: lastMessageSent.requestId, error: 'Write failed' },
+    } as MessageEvent);
+    await expect(failedWrite).rejects.toThrow('Write failed');
+    expect(received2).toHaveLength(1);
+
+    // Delete notifies with undefined after resolving
+    const deletePromise = transport.delete('worker_same_tab');
+    expect(received2).toHaveLength(1);
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await deletePromise;
+
+    expect(received2).toEqual([{ count: 10 }, undefined]);
+
+    unsub1();
+    unsubThrow();
+    unsub2();
+  });
 });

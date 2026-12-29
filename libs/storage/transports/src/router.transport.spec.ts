@@ -303,7 +303,7 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       expect(cb).toHaveBeenCalledWith({ cached: true });
     }
 
-    // Delete broadcasts and notifies all K subscribers with undefined and 0 reads
+    // Delete broadcasts and notifies local subscribers immediately, then remote subscribers with 0 reads
     mockCache.match.mockClear();
     await transport.delete('cache-hot', { storageType: 'cacheapi' });
     expect(postMessage).toHaveBeenCalledWith({
@@ -311,13 +311,17 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
       key: 'cache-hot',
       storageType: 'cacheapi',
     });
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenLastCalledWith(undefined);
+    }
 
     for (const listener of channelListeners) {
       listener({ data: { type: 'delete', key: 'cache-hot' } } as MessageEvent);
     }
     expect(mockCache.match).not.toHaveBeenCalled();
     for (const cb of callbacks) {
-      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenCalledTimes(3);
       expect(cb).toHaveBeenLastCalledWith(undefined);
     }
 
@@ -440,6 +444,80 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     expect(cacheCb).toHaveBeenCalledTimes(1);
 
     unsubIdb();
+    unsubCache();
+  });
+
+  it('notifies same-tab subscribers on write and delete for indexeddb and cacheapi with storageType isolation and payload cloning', async () => {
+    vi.spyOn(IndexedDBTransport.prototype, 'write').mockResolvedValue(undefined);
+    vi.spyOn(IndexedDBTransport.prototype, 'delete').mockResolvedValue(undefined);
+    const cacheStore = new Map<string, Response>();
+    const mockCache = {
+      match: vi.fn(async (url: string) => cacheStore.get(url)?.clone()),
+      put: vi.fn(async (url: string, res: Response) => {
+        cacheStore.set(url, res.clone());
+      }),
+      delete: vi.fn(async (url: string) => cacheStore.delete(url)),
+    };
+    vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue(mockCache) });
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB(), withCacheApi())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const idbReceived1: Array<{ nested: { v: number } } | undefined> = [];
+    const idbReceived2: Array<{ nested: { v: number } } | undefined> = [];
+    const throwingIdb = vi.fn(() => {
+      throw new Error('idb listener error');
+    });
+    const cacheCb = vi.fn();
+
+    const unsubIdb1 = transport.onChange<{ nested: { v: number } }>(
+      'same-tab-shared',
+      (val) => {
+        if (val) {
+          val.nested.v = 999;
+        }
+        idbReceived1.push(val);
+      },
+      { storageType: 'indexeddb' },
+    );
+    const unsubIdbThrow = transport.onChange('same-tab-shared', throwingIdb, {
+      storageType: 'indexeddb',
+    });
+    const unsubIdb2 = transport.onChange<{ nested: { v: number } }>(
+      'same-tab-shared',
+      (val) => idbReceived2.push(val),
+      { storageType: 'indexeddb' },
+    );
+    const unsubCache = transport.onChange('same-tab-shared', cacheCb, {
+      storageType: 'cacheapi',
+    });
+
+    const payload = { nested: { v: 1 } };
+    await transport.write('same-tab-shared', payload, { storageType: 'indexeddb' });
+
+    expect(throwingIdb).toHaveBeenCalledTimes(1);
+    expect(idbReceived2).toEqual([{ nested: { v: 1 } }]);
+    expect(payload.nested.v).toBe(1);
+    expect(cacheCb).not.toHaveBeenCalled();
+
+    await transport.write('same-tab-shared', { nested: { v: 2 } }, { storageType: 'cacheapi' });
+    expect(cacheCb).toHaveBeenCalledTimes(1);
+    expect(cacheCb).toHaveBeenCalledWith({ nested: { v: 2 } });
+    expect(idbReceived2).toHaveLength(1);
+
+    await transport.delete('same-tab-shared', { storageType: 'indexeddb' });
+    expect(idbReceived2).toEqual([{ nested: { v: 1 } }, undefined]);
+    expect(cacheCb).toHaveBeenCalledTimes(1);
+
+    await transport.delete('same-tab-shared', { storageType: 'cacheapi' });
+    expect(cacheCb).toHaveBeenCalledTimes(2);
+    expect(cacheCb).toHaveBeenLastCalledWith(undefined);
+
+    unsubIdb1();
+    unsubIdbThrow();
+    unsubIdb2();
     unsubCache();
   });
 });

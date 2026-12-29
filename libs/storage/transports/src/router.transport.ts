@@ -1,6 +1,7 @@
 import { DestroyRef, inject } from '@angular/core';
 import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import {
   findSerializer,
@@ -80,10 +81,13 @@ export class StorageTransportRouter implements StorageTransport {
           if (!activeEntries) {
             return;
           }
-          for (const entry of matching) {
+          const activeMatching = matching.filter((entry) => activeEntries.has(entry));
+          const lastIndex = activeMatching.length - 1;
+          for (let i = 0; i < activeMatching.length; i++) {
+            const entry = activeMatching[i];
             if (activeEntries.has(entry)) {
               try {
-                entry.callback(val);
+                entry.callback(i < lastIndex ? cloneStorageValue(val) : val);
               } catch {
                 // Ignore listener errors so remaining subscribers still receive updates
               }
@@ -157,8 +161,8 @@ export class StorageTransportRouter implements StorageTransport {
     return this.workerTypes.has(targetType);
   }
 
-  private shouldUseBroadcastSync(storageType?: string): boolean {
-    if (!this.isBrowser || !this.broadcastChannel) {
+  private shouldUseAsyncChangeSync(storageType?: string): boolean {
+    if (!this.isBrowser) {
       return false;
     }
     const targetType = (storageType ?? 'local') as StorageBackendType;
@@ -168,15 +172,37 @@ export class StorageTransportRouter implements StorageTransport {
     return targetType === 'indexeddb' || targetType === 'cacheapi';
   }
 
+  private notifyLocalBroadcastListeners(
+    key: string,
+    storageType: string,
+    value: unknown,
+    isWrite: boolean,
+  ): void {
+    const entries = this.broadcastListeners.get(key);
+    if (!entries || entries.size === 0) {
+      return;
+    }
+
+    const matching = Array.from(entries).filter(
+      (entry) => (entry.options?.storageType ?? 'local') === storageType,
+    );
+    for (const entry of matching) {
+      if (entries.has(entry)) {
+        try {
+          entry.callback(isWrite ? cloneStorageValue(value) : undefined);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
+  }
+
   private subscribeBroadcast<T>(
     key: string,
     callback: (value: T) => void,
     options?: StorageSignalOptions,
   ): () => void {
     const channel = this.broadcastChannel;
-    if (!channel) {
-      return () => {};
-    }
 
     const entry: BroadcastSubscription = {
       callback: callback as (value: unknown) => void,
@@ -189,7 +215,7 @@ export class StorageTransportRouter implements StorageTransport {
     }
     entries.add(entry);
 
-    if (!this.broadcastListenerAttached) {
+    if (channel && !this.broadcastListenerAttached) {
       channel.addEventListener('message', this.handleBroadcastMessage);
       this.broadcastListenerAttached = true;
     }
@@ -202,7 +228,7 @@ export class StorageTransportRouter implements StorageTransport {
           this.broadcastListeners.delete(key);
         }
       }
-      if (this.broadcastListeners.size === 0 && this.broadcastListenerAttached) {
+      if (channel && this.broadcastListeners.size === 0 && this.broadcastListenerAttached) {
         channel.removeEventListener('message', this.handleBroadcastMessage);
         this.broadcastListenerAttached = false;
       }
@@ -272,7 +298,8 @@ export class StorageTransportRouter implements StorageTransport {
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.write<T>(key, data, options);
-    if (this.shouldUseBroadcastSync(options?.storageType)) {
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      this.notifyLocalBroadcastListeners(key, storageType, data, true);
       this.broadcastChannel?.postMessage({ type: 'write', key, storageType });
     }
   }
@@ -287,7 +314,8 @@ export class StorageTransportRouter implements StorageTransport {
 
     const transport = this.resolveTransport(options?.storageType);
     await transport.delete(key, options);
-    if (this.shouldUseBroadcastSync(options?.storageType)) {
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      this.notifyLocalBroadcastListeners(key, storageType, undefined, false);
       this.broadcastChannel?.postMessage({ type: 'delete', key, storageType });
     }
   }
@@ -308,7 +336,7 @@ export class StorageTransportRouter implements StorageTransport {
       if (transport.onChange) {
         unsubs.push(transport.onChange(key, callback, options));
       }
-      if (this.shouldUseBroadcastSync(options?.storageType)) {
+      if (this.shouldUseAsyncChangeSync(options?.storageType)) {
         unsubs.push(this.subscribeBroadcast(key, callback, options));
       }
     }

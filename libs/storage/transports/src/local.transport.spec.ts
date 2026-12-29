@@ -403,12 +403,16 @@ describe('LocalStorageTransport', () => {
       key: 'idb-sync',
       storageType: 'indexeddb',
     });
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenLastCalledWith(undefined);
+    }
 
     for (const listener of channelListeners) {
       listener({ data: { type: 'delete', key: 'idb-sync' } } as MessageEvent);
     }
     for (const cb of callbacks) {
-      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenCalledTimes(3);
       expect(cb).toHaveBeenLastCalledWith(undefined);
     }
 
@@ -417,5 +421,39 @@ describe('LocalStorageTransport', () => {
 
     TestBed.resetTestingModule();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('should notify same-tab subscribers on write and delete for indexeddb with payload cloning', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'write').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'delete').mockResolvedValue(undefined);
+
+    const received1: Array<{ count: number } | undefined> = [];
+    const received2: Array<{ count: number } | undefined> = [];
+    const unsub1 = transport.onChange<{ count: number }>(
+      'local-idb-same-tab',
+      (val) => {
+        if (val) val.count = 999;
+        received1.push(val);
+      },
+      { storageType: 'indexeddb' },
+    );
+    const unsub2 = transport.onChange<{ count: number }>(
+      'local-idb-same-tab',
+      (val) => received2.push(val),
+      { storageType: 'indexeddb' },
+    );
+
+    await transport.write('local-idb-same-tab', { count: 7 }, { storageType: 'indexeddb' });
+    expect(received2).toEqual([{ count: 7 }]);
+
+    await transport.delete('local-idb-same-tab', { storageType: 'indexeddb' });
+    expect(received2).toEqual([{ count: 7 }, undefined]);
+
+    unsub1();
+    unsub2();
   });
 });

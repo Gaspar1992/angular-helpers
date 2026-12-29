@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { DestroyRef, Injector, PLATFORM_ID, signal } from '@angular/core';
+import { LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import { injectStorageResource } from './inject-storage-resource';
 import { StorageTransport } from '../services/storage-transport';
 import { STORAGE_LOGGER, STORAGE_TRANSPORT } from '../tokens/storage.tokens';
 import { StorageSerializers } from '../utils/storage-serializers';
 import { DefaultStorageTransport } from '@angular-helpers/storage/transports';
+import { provideStorage } from '../providers';
+import { withWebStorage } from '../features';
 
 describe('injectStorageResource', () => {
   let mockTransport: StorageTransport & { onChange?: any };
@@ -477,6 +480,81 @@ describe('injectStorageResource', () => {
         });
       } finally {
         warnSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('same-tab multi-consumer synchronization', () => {
+    it('should synchronize two injectStorageResource instances on set, update, remove, and reset and honor crossTabSync: false', async () => {
+      const localStore: Record<string, string> = {};
+      const sessionStore: Record<string, string> = {};
+      const mockWindow = new EventTarget();
+      const createStorage = (backing: Record<string, string>) =>
+        ({
+          getItem: (k: string) => backing[k] ?? null,
+          setItem: (k: string, v: string) => {
+            backing[k] = v;
+          },
+          removeItem: (k: string) => {
+            delete backing[k];
+          },
+          clear: () => {
+            for (const k of Object.keys(backing)) delete backing[k];
+          },
+        }) as unknown as Storage;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: WINDOW, useValue: mockWindow },
+          { provide: LOCAL_STORAGE, useValue: createStorage(localStore) },
+          { provide: SESSION_STORAGE, useValue: createStorage(sessionStore) },
+          provideStorage(withWebStorage()),
+        ],
+      });
+
+      for (const storageType of ['local', 'session'] as const) {
+        await TestBed.runInInjectionContext(async () => {
+          const key = `isr-same-tab-${storageType}`;
+          const resA = injectStorageResource(key, { count: 0 }, { storageType });
+          const resB = injectStorageResource(key, { count: 0 }, { storageType });
+          const optedOut = injectStorageResource(
+            key,
+            { count: 0 },
+            { storageType, crossTabSync: false },
+          );
+
+          await vi.waitFor(() => {
+            expect(resA.resource.value()).toEqual({ count: 0 });
+            expect(resB.resource.value()).toEqual({ count: 0 });
+          });
+
+          resA.set({ count: 3 });
+          await vi.waitFor(() => {
+            expect(resB.resource.value()).toEqual({ count: 3 });
+          });
+          expect(optedOut.resource.value()).toEqual({ count: 0 });
+
+          resB.update((curr) => ({ count: (curr?.count ?? 0) + 7 }));
+          await vi.waitFor(() => {
+            expect(resA.resource.value()).toEqual({ count: 10 });
+          });
+
+          await resA.remove();
+          await vi.waitFor(() => {
+            expect(resB.resource.value()).toEqual({ count: 0 });
+          });
+
+          resB.set({ count: 12 });
+          await vi.waitFor(() => {
+            expect(resA.resource.value()).toEqual({ count: 12 });
+          });
+
+          await resB.reset();
+          await vi.waitFor(() => {
+            expect(resA.resource.value()).toEqual({ count: 0 });
+          });
+        });
       }
     });
   });
