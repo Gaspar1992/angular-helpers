@@ -218,6 +218,7 @@ export default defineConfig({
       '@angular-helpers/yjs/indexeddb': here('./libs/yjs/indexeddb/src/index.ts'),
       '@angular-helpers/yjs/awareness': here('./libs/yjs/awareness/src/index.ts'),
       '@angular-helpers/yjs': here('./libs/yjs/src/index.ts'),
+      '@angular-helpers/ai/providers': here('./libs/ai/providers/src/index.ts'),
       '@angular-helpers/ai/testing': here('./libs/ai/testing/src/index.ts'),
       '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
       '@angular-helpers/ai': here('./libs/ai/src/index.ts'),

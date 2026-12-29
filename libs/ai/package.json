@@ -9,6 +9,7 @@
   "keywords": [
     "angular",
     "ai",
+    "providers",
     "prompt-api",
     "language-model",
     "webmcp",
@@ -30,6 +31,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./providers": "./providers/src/index.ts",
     "./testing": "./testing/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },

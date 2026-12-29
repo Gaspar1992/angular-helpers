@@ -1,12 +1,5 @@
 import type { Signal } from '@angular/core';
-
-/** Options for `exposeSignalAsTool()`. */
-export interface ExposeSignalAsToolOptions<T> {
-  readonly name: string;
-  readonly description: string;
-  readonly source: Signal<T>;
-  readonly outputSchema?: object;
-}
+export type { ExposeSignalAsToolOptions } from '@angular-helpers/ai';
 
 /** SSR-safe capability handle returned by `injectWebMcpSupport()`. */
 export interface WebMcpSupportHandle {
