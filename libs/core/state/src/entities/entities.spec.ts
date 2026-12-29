@@ -607,4 +607,198 @@ describe('entity state and updaters', () => {
       });
     });
   });
+
+  describe('mixed string and number entity ID key normalization', () => {
+    interface MixedIdItem {
+      id: EntityId;
+      title: string;
+      done: boolean;
+    }
+
+    it('keeps ids, entityMap, selectEntityCount, and selectEntities synchronized for removeEntity and removeEntities', () => {
+      const state = signalState<EntityState<MixedIdItem>>(initialEntityState<MixedIdItem>());
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+
+      patchState(
+        state,
+        addEntities([
+          { id: 1, title: 'One', done: false },
+          { id: 2, title: 'Two', done: false },
+          { id: 3, title: 'Three', done: false },
+        ]),
+      );
+
+      // Remove a numeric entity using a string ID
+      patchState(state, removeEntity('1'));
+      expect(state.ids()).toEqual([2, 3]);
+      expect(state.entityMap()[1]).toBeUndefined();
+      expect(count()).toBe(2);
+      expect(entities().map((item) => item.id)).toEqual([2, 3]);
+
+      // Remove multiple numeric entities using mixed string and number IDs
+      patchState(state, removeEntities(['2', 3, 'missing']));
+      expect(state.ids()).toEqual([]);
+      expect(state.entityMap()).toEqual({});
+      expect(count()).toBe(0);
+      expect(entities()).toEqual([]);
+    });
+
+    it('preserves ids reference and avoids recomputing selectEntityCount on in-place updateEntity with string lookup ID', () => {
+      const state = signalState<EntityState<MixedIdItem>>(initialEntityState<MixedIdItem>());
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+
+      let countRuns = 0;
+      const trackedCount = computed(() => {
+        countRuns++;
+        return count();
+      });
+
+      patchState(
+        state,
+        addEntities([
+          { id: 1, title: 'One', done: false },
+          { id: 2, title: 'Two', done: false },
+        ]),
+      );
+
+      expect(trackedCount()).toBe(2);
+      expect(countRuns).toBe(1);
+
+      const idsBefore = state.ids();
+      patchState(state, updateEntity({ id: '1', changes: { title: 'One updated' } }));
+
+      expect(state.ids()).toBe(idsBefore);
+      expect(state.ids()).toEqual([1, 2]);
+      expect(state.entityMap()[1]).toEqual({ id: 1, title: 'One updated', done: false });
+      expect(trackedCount()).toBe(2);
+      expect(countRuns).toBe(1);
+      expect(entities()).toEqual([
+        { id: 1, title: 'One updated', done: false },
+        { id: 2, title: 'Two', done: false },
+      ]);
+    });
+
+    it('updates ids and deduplicates cross-type ID collisions in updateEntity', () => {
+      const state = signalState<EntityState<MixedIdItem>>(initialEntityState<MixedIdItem>());
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+
+      patchState(
+        state,
+        addEntities([
+          { id: 1, title: 'One', done: false },
+          { id: 2, title: 'Two', done: false },
+        ]),
+      );
+
+      // Rename numeric entity looked up by string ID to a new numeric ID
+      patchState(state, updateEntity({ id: '1', changes: { id: 10 } }));
+      expect(state.ids()).toEqual([10, 2]);
+      expect(state.entityMap()[1]).toBeUndefined();
+      expect(state.entityMap()[10]).toEqual({ id: 10, title: 'One', done: false });
+      expect(count()).toBe(2);
+      expect(entities().map((item) => item.id)).toEqual([10, 2]);
+
+      // Rename entity 10 to '2' when numeric entity 2 already exists: deduplicates ids
+      patchState(state, updateEntity({ id: 10, changes: { id: '2', title: 'Merged' } }));
+      expect(state.ids()).toEqual(['2']);
+      expect(state.entityMap()[10]).toBeUndefined();
+      expect(state.entityMap()['2']).toEqual({ id: '2', title: 'Merged', done: false });
+      expect(count()).toBe(1);
+      expect(entities()).toEqual([{ id: '2', title: 'Merged', done: false }]);
+    });
+
+    it('normalizes mixed-type lookups, renames, collisions, and ids stability in updateEntities', () => {
+      const state = signalState<EntityState<MixedIdItem>>(initialEntityState<MixedIdItem>());
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+
+      patchState(
+        state,
+        addEntities([
+          { id: 1, title: 'One', done: false },
+          { id: 2, title: 'Two', done: false },
+          { id: 3, title: 'Three', done: false },
+        ]),
+      );
+
+      // In-place batch update by string IDs preserves ids reference
+      const idsBefore = state.ids();
+      patchState(state, updateEntities({ ids: ['1', '2'], changes: { done: true } }));
+      expect(state.ids()).toBe(idsBefore);
+      expect(state.entityMap()[1].done).toBe(true);
+      expect(state.entityMap()[2].done).toBe(true);
+      expect(count()).toBe(3);
+
+      // Per-entity batch array with string lookup IDs, rename, and cross-type collision
+      patchState(
+        state,
+        updateEntities([
+          { id: '1', changes: { id: '2', title: 'One->Two' } },
+          { id: '3', changes: { id: 30, title: 'Three->Thirty' } },
+        ]),
+      );
+      expect(state.ids()).toEqual(['2', 30]);
+      expect(state.entityMap()[1]).toBeUndefined();
+      expect(state.entityMap()[3]).toBeUndefined();
+      expect(state.entityMap()['2']).toEqual({ id: '2', title: 'One->Two', done: true });
+      expect(state.entityMap()[30]).toEqual({ id: 30, title: 'Three->Thirty', done: false });
+      expect(count()).toBe(2);
+      expect(entities()).toEqual([
+        { id: '2', title: 'One->Two', done: true },
+        { id: 30, title: 'Three->Thirty', done: false },
+      ]);
+    });
+
+    it('handles signed zero (-0 / 0) and Object.prototype keys safely', () => {
+      const state = signalState<EntityState<MixedIdItem>>(initialEntityState<MixedIdItem>());
+      const entities = selectEntities(state);
+      const count = selectEntityCount(state);
+
+      patchState(
+        state,
+        addEntities([
+          { id: 0, title: 'Zero', done: false },
+          { id: 1, title: 'One', done: false },
+        ]),
+      );
+
+      // Prototype key lookup is a safe no-op when not an own property
+      const beforeProto = state();
+      patchState(state, removeEntity('toString'));
+      expect(state()).toBe(beforeProto);
+      patchState(state, removeEntities(['toString', 'constructor']));
+      expect(state()).toBe(beforeProto);
+      patchState(state, updateEntity({ id: 'toString', changes: { done: true } }));
+      expect(state()).toBe(beforeProto);
+
+      // Updating entity 0 via -0 preserves ids reference
+      const idsBefore = state.ids();
+      patchState(state, updateEntity({ id: -0, changes: { title: 'Zero updated' } }));
+      expect(state.ids()).toBe(idsBefore);
+      expect(state.entityMap()[0].title).toBe('Zero updated');
+      expect(count()).toBe(2);
+
+      // Removing entity 0 via -0 removes both entityMap entry and ids entry
+      patchState(state, removeEntity(-0));
+      expect(state.ids()).toEqual([1]);
+      expect(state.entityMap()[0]).toBeUndefined();
+      expect(count()).toBe(1);
+      expect(entities()).toEqual([{ id: 1, title: 'One', done: false }]);
+
+      // Own property named 'toString' can be added, updated, and removed cleanly
+      patchState(state, addEntity({ id: 'toString', title: 'Proto key', done: false }));
+      patchState(state, updateEntity({ id: 'toString', changes: { done: true } }));
+      expect(state.entityMap()['toString']).toEqual({
+        id: 'toString',
+        title: 'Proto key',
+        done: true,
+      });
+      patchState(state, removeEntity('toString'));
+      expect(state.ids()).toEqual([1]);
+      expect(count()).toBe(1);
+    });
+  });
 });
