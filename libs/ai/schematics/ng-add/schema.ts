@@ -1,4 +1,4 @@
-export type AiFeatureOption = 'built-in-prompt' | 'tool-registry';
+export type AiFeatureOption = 'built-in-prompt' | 'tool-registry' | 'fallback-provider' | 'webmcp';
 
 /**
  * Options for the @angular-helpers/ai ng-add schematic.

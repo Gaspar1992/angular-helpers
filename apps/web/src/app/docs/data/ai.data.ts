@@ -19,14 +19,17 @@ export const AI_SERVICES: ServiceDoc[] = [
         returns: 'EnvironmentProviders',
       },
     ],
-    example: `import { ApplicationConfig } from '@angular/core';
+    example: `import type { ApplicationConfig } from '@angular/core';
 import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
   withToolRegistry,
+  type AiProvider,
 } from '@angular-helpers/ai';
 import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+declare const myCloudAiProvider: AiProvider;
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -96,21 +99,43 @@ export const appConfig = {
     ],
     example: `import { inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { provideAi, withBuiltInPrompt, withFallbackProvider, type AiProvider } from '@angular-helpers/ai';
+import { firstValueFrom } from 'rxjs';
+import {
+  provideAi,
+  promptInputToText,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  type AiPromptInput,
+  type AiProvider,
+  type AiSession,
+} from '@angular-helpers/ai';
 
 function createCloudProvider(): AiProvider {
   const http = inject(HttpClient);
   return {
     kind: 'fallback',
     availability: async () => 'available',
-    createSession: async () => ({
-      prompt: async (input) => (await fetch('/api/ai', { method: 'POST', body: input })).text(),
-      async *promptStreaming(input) {
-        yield await this.prompt(input);
-      },
-      promptStructured: async <T>(input: string) => JSON.parse(await this.prompt(input)) as T,
-      destroy: () => undefined,
-    }),
+    createSession: async (): Promise<AiSession> => {
+      const prompt = (input: AiPromptInput): Promise<string> =>
+        firstValueFrom(
+          http.post('/api/ai', { prompt: promptInputToText(input) }, { responseType: 'text' }),
+        );
+
+      return {
+        prompt,
+        async *promptStreaming(input: AiPromptInput) {
+          yield await prompt(input);
+        },
+        promptStructured: <T>(input: AiPromptInput, responseConstraint: object): Promise<T> =>
+          firstValueFrom(
+            http.post<T>('/api/ai/structured', {
+              prompt: promptInputToText(input),
+              responseConstraint,
+            }),
+          ),
+        destroy: () => undefined,
+      };
+    },
   };
 }
 
@@ -178,7 +203,7 @@ export const appConfig = {
         name: 'injectLanguageModel',
         signature: 'injectLanguageModel(options?: LanguageModelOptions): LanguageModelHandle',
         description:
-          'Creates a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `prompt()`, `promptStreaming()`, `promptStructured()`, `abort()`, and `destroy()`.',
+          'Creates a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, `error`, `contextUsage`, `contextWindow`, and `contextOverflow` signals plus `prepare()`, `prompt()`, `promptStreaming()`, `promptStructured()`, `measureContextUsage()`, `append()`, `abort()`, `reset()`, `clone()`, and `destroy()`.',
         returns: 'LanguageModelHandle',
       },
     ],
@@ -227,7 +252,7 @@ export class AiSummarizerComponent {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, and `downloadProgress` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
       },
     ],
@@ -500,17 +525,21 @@ export const filterProductsTool = defineAiTool({
     methods: [
       {
         name: 'createBuiltInPromptProvider',
-        signature: 'createBuiltInPromptProvider(platformId: object): AiProvider',
+        signature:
+          'createBuiltInPromptProvider(platformId: object, toolRegistry?: AiToolRegistry): AiProvider',
         description:
-          'Returns an SSR-safe `AiProvider` that probes native availability, streams model download progress, and supports `prompt()`, `promptStreaming()`, and `promptStructured()`.',
+          'Returns an SSR-safe `AiProvider` that probes native availability, streams model download progress, optionally resolves registered tools via `toolRegistry`, and supports `prompt()`, `promptStreaming()`, and `promptStructured()`.',
         returns: 'AiProvider',
       },
     ],
     example: `import { PLATFORM_ID, inject } from '@angular/core';
-import { createBuiltInPromptProvider } from '@angular-helpers/ai';
+import { AiToolRegistry, createBuiltInPromptProvider } from '@angular-helpers/ai';
 
-const provider = createBuiltInPromptProvider(inject(PLATFORM_ID));
-const status = await provider.availability();`,
+const provider = createBuiltInPromptProvider(
+  inject(PLATFORM_ID),
+  inject(AiToolRegistry, { optional: true }) ?? undefined,
+);
+export const status = await provider.availability();`,
     browserSupport: 'Chrome 138+ (built-in Prompt API); returns unavailable on SSR/other browsers',
     requiresSecureContext: true,
     notes: [
@@ -550,11 +579,22 @@ const status = await provider.availability();`,
         returns: 'string',
       },
     ],
-    example: `import { normalizeAiAvailability } from '@angular-helpers/ai';
+    example: `import {
+  normalizeAiAvailability,
+  normalizeAiSamplingMode,
+  promptInputToText,
+} from '@angular-helpers/ai';
 
 normalizeAiAvailability('readily'); // 'available'
 normalizeAiAvailability('after-download'); // 'downloadable'
-normalizeAiAvailability('unknown'); // 'unavailable'`,
+normalizeAiAvailability('unknown'); // 'unavailable'
+
+normalizeAiSamplingMode('greedy'); // 'most-predictable'
+normalizeAiSamplingMode({ temperature: 0.2 }); // 'predictable'
+
+promptInputToText([
+  { role: 'user', content: [{ type: 'text', value: 'Summarize Angular signals.' }] },
+]); // 'Summarize Angular signals.'`,
     browserSupport: 'All modern browsers & SSR',
     requiresSecureContext: false,
     notes: [
@@ -579,15 +619,26 @@ normalizeAiAvailability('unknown'); // 'unavailable'`,
         returns: 'EnvironmentProviders',
       },
     ],
-    example: `import { Routes } from '@angular/router';
+    example: `import type { Routes } from '@angular/router';
+import { defineAiTool } from '@angular-helpers/ai';
 import { provideAiTools } from '@angular-helpers/ai/webmcp';
-import { filterProductsTool } from './catalog.tools';
+
+const filterProductsTool = defineAiTool({
+  name: 'filter_products',
+  description: 'Filters catalog items by category',
+  inputSchema: {
+    type: 'object',
+    properties: { category: { type: 'string' } },
+    required: ['category'],
+  } as const,
+  execute: ({ category }) => ({ category, matches: [] }),
+});
 
 export const routes: Routes = [
   {
     path: 'catalog',
     providers: [provideAiTools([filterProductsTool])],
-    loadComponent: () => import('./catalog.component').then((m) => m.CatalogComponent),
+    children: [],
   },
 ];`,
     browserSupport:

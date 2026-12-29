@@ -278,6 +278,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     contextUsage: contextUsage.asReadonly(),
     contextWindow: contextWindow.asReadonly(),

@@ -1,6 +1,8 @@
 import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
 import type { ServiceDoc } from '../models/doc-meta.model';
 
+const AI_PKG = '@angular-helpers/ai';
+const AI_WEBMCP_PKG = '@angular-helpers/ai/webmcp';
 const BROWSER_WEB_APIS_PKG = '@angular-helpers/browser-web-apis';
 const BROWSER_WEB_APIS_EXPERIMENTAL_PKG = '@angular-helpers/browser-web-apis/experimental';
 const SECURITY_PKG = '@angular-helpers/security';
@@ -98,6 +100,36 @@ const SECURITY_PROVIDERS: Readonly<Record<string, readonly DemoProviderConfig[]>
   'sensitive-clipboard': [securityFeatureProvider('withSensitiveClipboard')],
 };
 
+const AI_DEFAULT_PROVIDER: DemoProviderConfig = {
+  importFrom: AI_PKG,
+  imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+  extraImports: [
+    {
+      importFrom: './app/ai-demo-fallback.provider',
+      imports: ['createDemoFallbackProvider'],
+    },
+  ],
+  expression:
+    'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))',
+};
+
+const AI_WEBMCP_DEFAULT_PROVIDER: DemoProviderConfig = {
+  importFrom: AI_PKG,
+  imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+  extraImports: [
+    {
+      importFrom: AI_WEBMCP_PKG,
+      imports: ['withWebMcpBridge'],
+    },
+    {
+      importFrom: './app/ai-demo-fallback.provider',
+      imports: ['createDemoFallbackProvider'],
+    },
+  ],
+  expression:
+    'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withWebMcpBridge())',
+};
+
 const STORAGE_DEFAULT_PROVIDER: DemoProviderConfig = {
   importFrom: STORAGE_PKG,
   imports: ['provideStorage', 'withWebStorage', 'withIndexedDB'],
@@ -162,11 +194,24 @@ export function resolveDocStackBlitzProviders(
   const importPath =
     variant === 'fn' ? (service.fnVersion?.importPath ?? service.importPath) : service.importPath;
 
+  const isAiPackage = importPath === AI_PKG || importPath.startsWith(`${AI_PKG}/`);
+  const needsAiProvider =
+    isAiPackage &&
+    (service.scope === 'provided' ||
+      service.scope === 'injection-context' ||
+      service.scope === 'root');
+
   const needsPackageProvider =
-    resolved.length === 0 && service.scope === 'provided' && !hasLocalProviders(tsCode);
+    resolved.length === 0 &&
+    (service.scope === 'provided' || needsAiProvider) &&
+    !hasLocalProviders(tsCode);
 
   if (needsPackageProvider) {
-    if (importPath.startsWith(BROWSER_WEB_APIS_PKG)) {
+    if (importPath === AI_WEBMCP_PKG || (isAiPackage && tsCode.includes(AI_WEBMCP_PKG))) {
+      resolved.push(AI_WEBMCP_DEFAULT_PROVIDER);
+    } else if (isAiPackage) {
+      resolved.push(AI_DEFAULT_PROVIDER);
+    } else if (importPath.startsWith(BROWSER_WEB_APIS_PKG)) {
       const provider = BROWSER_WEB_API_PROVIDERS[service.id];
       if (provider) {
         resolved.push(provider);
