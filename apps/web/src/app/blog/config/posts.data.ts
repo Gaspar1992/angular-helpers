@@ -2,6 +2,17 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'core-state-signal-state-and-storage-sync',
+    title:
+      'Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state',
+    publishedAt: '2026-12-29',
+    readingTimeMinutes: 4,
+    tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr'],
+    spotlightImage: 'core-state',
+    excerpt:
+      'Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.',
+  },
+  {
     slug: 'core-forms-reactive-signal-bridges',
     title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms',
     publishedAt: '2026-12-25',

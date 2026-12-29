@@ -20,6 +20,7 @@ const PACKAGE_SPOTLIGHT_SLUGS = new Set([
 const FEATURE_SPOTLIGHT_SLUGS = new Set([
   'core-router',
   'core-rxjs-interop',
+  'core-state',
   'openlayers-webgl',
   'schematics-lts-migrations',
 ]);

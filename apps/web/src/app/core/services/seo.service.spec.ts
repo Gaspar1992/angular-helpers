@@ -380,6 +380,7 @@ describe('getSpotlightImageBySlug', () => {
     const featureSlugs = [
       'core-router',
       'core-rxjs-interop',
+      'core-state',
       'openlayers-webgl',
       'schematics-lts-migrations',
     ];

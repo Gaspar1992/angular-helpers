@@ -5,8 +5,21 @@
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     <description>Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.</description>
     <language>en-us</language>
-    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Deeply Reactive Signal State &amp; Persistence Without Boilerplate: @angular-helpers/core/state</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.</description>
+      <category>core</category>
+      <category>angular</category>
+      <category>state</category>
+      <category>signals</category>
+      <category>zoneless</category>
+      <category>ssr</category>
+    </item>
     <item>
       <title>Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</link>
