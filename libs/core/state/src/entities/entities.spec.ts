@@ -278,6 +278,80 @@ describe('entity state and updaters', () => {
       expect(state.entityMap()['1'].done).toBe(false);
       expect(state.entityMap()['3'].title).toBe('Three!');
     });
+
+    it('renames entity IDs in batch updateEntities for both default id and custom selectId', () => {
+      // Default id property
+      const taskState = signalState<EntityState<Task>>(initialEntityState<Task>());
+      patchState(
+        taskState,
+        addEntities([
+          { id: '1', title: 'One', done: false },
+          { id: '2', title: 'Two', done: false },
+          { id: '3', title: 'Three', done: true },
+        ]),
+      );
+
+      patchState(
+        taskState,
+        updateEntities([
+          { id: '1', changes: { id: '1b', title: 'One renamed' } },
+          { id: '1b', changes: { done: true } },
+          { id: '3', changes: { id: '3b' } },
+        ]),
+      );
+
+      expect(taskState.ids()).toEqual(['1b', '2', '3b']);
+      expect(taskState.entityMap()['1']).toBeUndefined();
+      expect(taskState.entityMap()['3']).toBeUndefined();
+      expect(taskState.entityMap()['1b']).toEqual({ id: '1b', title: 'One renamed', done: true });
+      expect(taskState.entityMap()['2']).toEqual({ id: '2', title: 'Two', done: false });
+      expect(taskState.entityMap()['3b']).toEqual({ id: '3b', title: 'Three', done: true });
+
+      // Custom selectId
+      const skuConfig = entityConfig({ selectId: (product: Product) => product.sku });
+      const productState = signalState(initialEntityState(skuConfig));
+      patchState(
+        productState,
+        addEntities(
+          [
+            { sku: 'SKU-1', name: 'Keyboard', price: 99 },
+            { sku: 'SKU-2', name: 'Mouse', price: 49 },
+            { sku: 'SKU-3', name: 'Monitor', price: 299 },
+          ],
+          skuConfig,
+        ),
+      );
+
+      patchState(
+        productState,
+        updateEntities(
+          {
+            predicate: (product) => product.price < 100,
+            changes: (product) => ({ sku: `${product.sku}-SALE`, price: product.price - 10 }),
+          },
+          skuConfig,
+        ),
+      );
+
+      expect(productState.ids()).toEqual(['SKU-1-SALE', 'SKU-2-SALE', 'SKU-3']);
+      expect(productState.entityMap()['SKU-1']).toBeUndefined();
+      expect(productState.entityMap()['SKU-2']).toBeUndefined();
+      expect(productState.entityMap()['SKU-1-SALE']).toEqual({
+        sku: 'SKU-1-SALE',
+        name: 'Keyboard',
+        price: 89,
+      });
+      expect(productState.entityMap()['SKU-2-SALE']).toEqual({
+        sku: 'SKU-2-SALE',
+        name: 'Mouse',
+        price: 39,
+      });
+      expect(productState.entityMap()['SKU-3']).toEqual({
+        sku: 'SKU-3',
+        name: 'Monitor',
+        price: 299,
+      });
+    });
   });
 
   describe('upsertEntity & upsertEntities', () => {
