@@ -2,7 +2,7 @@
 /**
  * Build-time generator for the lightweight API Explorer metadata index.
  *
- * Reads all 9 package documentation datasets and writes only the fields
+ * Reads all workspace package documentation datasets and writes only the fields
  * required by API Explorer (`route`, `description` with Markdown backticks
  * stripped, `fnName`, and `apiName`) into a single generated module.
  *
@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
@@ -50,6 +51,7 @@ const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceD
   { packageId: 'storage', docs: STORAGE_SERVICES },
   { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
   { packageId: 'yjs', docs: YJS_SERVICES },
+  { packageId: 'ai', docs: AI_SERVICES },
   { packageId: 'testing', docs: TESTING_SERVICES },
   { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
 ];

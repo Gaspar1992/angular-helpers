@@ -113,6 +113,7 @@ describe('serviceDetailResolver', () => {
       'storage',
       'openlayers',
       'yjs',
+      'ai',
       'testing',
       'schematics',
     ];
@@ -286,6 +287,36 @@ describe('serviceDetailResolver', () => {
       expect(routes).not.toContain('/docs/core/assert-injector');
       expect(routes).toContain('/docs/core/is-transferable');
       expect(routes).toContain('/docs/core/worker-pool');
+    }
+  });
+
+  it('resolves @angular-helpers/ai Prompt API in v21/v22 and gates ./webmcp to v22 only', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    const promptV22 = await resolveServiceDetailData('ai', 'inject-language-model', 'v22', seoSpy);
+    expect(promptV22.status).toBe('found');
+    if (promptV22.status === 'found') {
+      expect(promptV22.config.service.name).toBe('injectLanguageModel');
+      expect(promptV22.config.backRoute).toBe('/docs/ai');
+    }
+
+    const promptV21 = await resolveServiceDetailData('ai', 'inject-language-model', 'v21', seoSpy);
+    expect(promptV21.status).toBe('found');
+
+    const webMcpV22 = await resolveServiceDetailData('ai', 'expose-signal-as-tool', 'v22', seoSpy);
+    expect(webMcpV22.status).toBe('found');
+    if (webMcpV22.status === 'found') {
+      expect(webMcpV22.config.service.name).toBe('exposeSignalAsTool');
+      expect(webMcpV22.config.backRoute).toBe('/docs/ai');
+    }
+
+    const webMcpV21 = await resolveServiceDetailData('ai', 'expose-signal-as-tool', 'v21', seoSpy);
+    expect(webMcpV21.status).toBe('version-unavailable');
+    if (webMcpV21.status === 'version-unavailable') {
+      expect(webMcpV21.itemName).toBe('exposeSignalAsTool');
+      expect(webMcpV21.currentVersion).toBe('v21');
+      expect(webMcpV21.availableVersion).toBe('v22');
+      expect(webMcpV21.backRoute).toBe('/docs/ai');
     }
   });
 });

@@ -87,6 +87,7 @@ const DOC_PACKAGES = [
   'storage',
   'openlayers',
   'yjs',
+  'ai',
   'testing',
   'schematics',
 ];

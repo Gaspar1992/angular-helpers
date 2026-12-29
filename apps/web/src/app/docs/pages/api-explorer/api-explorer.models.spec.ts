@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { AI_SERVICES } from '../../data/ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../../data/browser-web-apis.data';
 import { CORE_SERVICES } from '../../data/core.data';
 import { OPENLAYERS_SERVICES } from '../../data/openlayers.data';
@@ -23,6 +24,7 @@ const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceD
   { packageId: 'storage', docs: STORAGE_SERVICES },
   { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
   { packageId: 'yjs', docs: YJS_SERVICES },
+  { packageId: 'ai', docs: AI_SERVICES },
   { packageId: 'testing', docs: TESTING_SERVICES },
   { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
 ];

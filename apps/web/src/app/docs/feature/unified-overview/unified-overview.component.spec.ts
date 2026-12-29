@@ -333,4 +333,95 @@ describe('UnifiedOverviewComponent', () => {
     fixture.detectChanges();
     expect(card?.getAttribute('href')).toBe('/inject-platform');
   });
+
+  it('renders compatibility chips, entry-point filter pills, and filters groups by entry point', () => {
+    const config: OverviewConfig = {
+      packageName: 'ai',
+      npmPackage: '@angular-helpers/ai',
+      lead: 'Chrome Prompt API and WebMCP tool bridging for Angular.',
+      providerExample: 'provideAngularHelpersAI()',
+      compatibilityChips: ['Angular 20–22', 'Zoneless Ready', 'WebMCP (v22+)'],
+      entryPointFilters: [
+        { id: 'all', label: 'All', count: 2 },
+        { id: 'prompt-api', label: 'Prompt API', count: 1 },
+        { id: 'webmcp', label: 'WebMCP (v22+)', count: 1 },
+      ],
+      serviceGroups: [
+        {
+          label: 'Prompt API & Providers',
+          icon: '✨',
+          filterId: 'prompt-api',
+          items: [
+            {
+              id: 'inject-language-model',
+              name: 'injectLanguageModel',
+              description: 'Signal-driven Prompt API wrapper.',
+            },
+          ],
+        },
+        {
+          label: 'WebMCP Tool Bridging',
+          icon: '🔌',
+          filterId: 'webmcp',
+          badge: 'Angular v22',
+          items: [
+            {
+              id: 'expose-signal-as-tool',
+              name: 'exposeSignalAsTool',
+              description: 'Expose Angular signals as WebMCP tools.',
+            },
+          ],
+        },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const compatStrip = el.querySelector('[data-testid="overview-compatibility-strip"]');
+    expect(compatStrip).not.toBeNull();
+    expect(compatStrip?.textContent).toContain('Angular 20–22');
+    expect(compatStrip?.textContent).toContain('Zoneless Ready');
+    expect(compatStrip?.textContent).toContain('WebMCP (v22+)');
+
+    const filterGroup = el.querySelector('[data-testid="entry-point-filter-bar"]');
+    expect(filterGroup).not.toBeNull();
+    const pills = Array.from(filterGroup!.querySelectorAll<HTMLButtonElement>('button'));
+    expect(pills.map((p) => p.querySelector('span')?.textContent?.trim())).toEqual([
+      'All',
+      'Prompt API',
+      'WebMCP (v22+)',
+    ]);
+    expect(pills[0].getAttribute('aria-pressed')).toBe('true');
+
+    // Both groups visible initially, with Angular v22 badge on WebMCP group
+    expect(el.querySelectorAll('section h2').length).toBe(2);
+    expect(el.textContent).toContain('Angular v22');
+
+    // Filter to WebMCP (v22+) only
+    pills[2].click();
+    fixture.detectChanges();
+    expect(pills[2].getAttribute('aria-pressed')).toBe('true');
+    expect(pills[0].getAttribute('aria-pressed')).toBe('false');
+    const visibleHeadings = Array.from(el.querySelectorAll('section h2')).map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(visibleHeadings.length).toBe(1);
+    expect(visibleHeadings[0]).toContain('WebMCP Tool Bridging');
+
+    // Filter to Prompt API only
+    pills[1].click();
+    fixture.detectChanges();
+    const promptHeadings = Array.from(el.querySelectorAll('section h2')).map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(promptHeadings.length).toBe(1);
+    expect(promptHeadings[0]).toContain('Prompt API & Providers');
+
+    // Reset to All
+    pills[0].click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('section h2').length).toBe(2);
+  });
 });

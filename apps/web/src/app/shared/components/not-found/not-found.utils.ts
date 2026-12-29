@@ -24,6 +24,7 @@ const PACKAGE_DISPLAY_LABELS: Readonly<Record<string, string>> = {
   storage: 'Storage',
   openlayers: 'OpenLayers',
   yjs: 'Yjs',
+  ai: 'AI',
   testing: 'Testing',
   schematics: 'Schematics',
 };

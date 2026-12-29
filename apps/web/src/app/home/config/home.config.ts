@@ -22,7 +22,7 @@ export const HOME_FEATURES: readonly Feature[] = [
   {
     icon: '🌳',
     title: 'Modular & Tree-Shakable',
-    desc: 'Granular secondary entry points across 9 packages. Include only what you use.',
+    desc: `Granular secondary entry points across ${PACKAGES.length} packages. Include only what you use.`,
   },
   {
     icon: '🗺️',

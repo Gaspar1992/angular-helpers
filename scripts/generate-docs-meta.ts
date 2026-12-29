@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import ts from 'typescript';
+import { discoverPublishablePackages } from './lib/discover-packages.ts';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface MethodDoc {
@@ -54,56 +55,14 @@ interface EntryPointInfo {
   srcDir: string;
 }
 
-const PACKAGES: PackageConfig[] = [
-  {
-    name: 'core',
-    libRoot: 'libs/core',
-    dataFile: 'apps/web/src/app/docs/data/core.data.ts',
-    varName: 'CORE_SERVICES',
-  },
-  {
-    name: 'security',
-    libRoot: 'libs/security',
-    dataFile: 'apps/web/src/app/docs/data/security.data.ts',
-    varName: 'SECURITY_SERVICES',
-  },
-  {
-    name: 'browser-web-apis',
-    libRoot: 'libs/browser-web-apis',
-    dataFile: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
-    varName: 'BROWSER_WEB_APIS_SERVICES',
-  },
-  {
-    name: 'worker-http',
-    libRoot: 'libs/worker-http',
-    dataFile: 'apps/web/src/app/docs/data/worker-http.data.ts',
-    varName: 'WORKER_HTTP_ENTRIES',
-  },
-  {
-    name: 'openlayers',
-    libRoot: 'libs/openlayers',
-    dataFile: 'apps/web/src/app/docs/data/openlayers.data.ts',
-    varName: 'OPENLAYERS_SERVICES',
-  },
-  {
-    name: 'storage',
-    libRoot: 'libs/storage',
-    dataFile: 'apps/web/src/app/docs/data/storage.data.ts',
-    varName: 'STORAGE_SERVICES',
-  },
-  {
-    name: 'yjs',
-    libRoot: 'libs/yjs',
-    dataFile: 'apps/web/src/app/docs/data/yjs.data.ts',
-    varName: 'YJS_SERVICES',
-  },
-  {
-    name: 'testing',
-    libRoot: 'libs/testing',
-    dataFile: 'apps/web/src/app/docs/data/testing.data.ts',
-    varName: 'TESTING_SERVICES',
-  },
-];
+const PACKAGES: PackageConfig[] = discoverPublishablePackages()
+  .filter((pkg) => pkg.hasNgPackage)
+  .map((pkg) => ({
+    name: pkg.id,
+    libRoot: pkg.libRoot,
+    dataFile: pkg.dataFile,
+    varName: pkg.varName,
+  }));
 
 const args = new Set(process.argv.slice(2));
 const DRY_RUN = args.has('--dry-run');
@@ -506,6 +465,8 @@ async function run() {
           else category = 'ol-core';
         } else if (pkg.name === 'core' && importPath === '@angular-helpers/core/state') {
           category = 'state';
+        } else if (pkg.name === 'ai') {
+          category = importPath === '@angular-helpers/ai/webmcp' ? 'webmcp' : 'prompt-api';
         }
 
         const resolvedImportPath = publicExportsByName.get(name) ?? importPath;

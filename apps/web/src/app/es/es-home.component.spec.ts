@@ -91,7 +91,7 @@ describe('EsHomeComponent', () => {
     ]);
   });
 
-  it('renders all 9 packages with synced install commands, copy buttons, Spanish copy, @angular-helpers/core/forms, share actions, and /blog + rss-es.xml links', () => {
+  it('renders all 10 packages with synced install commands, copy buttons, Spanish copy, @angular-helpers/core/forms, share actions, and /blog + rss-es.xml links', () => {
     const fixture = TestBed.createComponent(EsHomeComponent);
     fixture.detectChanges();
 
@@ -101,7 +101,7 @@ describe('EsHomeComponent', () => {
     expect(heroHeader?.textContent).not.toContain('Ver versión en inglés (EN)');
 
     const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
-    expect(cards).toHaveLength(9);
+    expect(cards).toHaveLength(10);
 
     for (const pkg of ES_PACKAGES) {
       const card = cards.find((el) => el.textContent?.includes(pkg.npmPackage));

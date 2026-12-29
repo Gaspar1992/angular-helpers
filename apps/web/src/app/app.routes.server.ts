@@ -89,6 +89,13 @@ export const serverRoutes: ServerRoute[] = [
     },
   },
   {
+    path: 'docs/ai/:entry',
+    renderMode: RenderMode.Prerender,
+    async getPrerenderParams() {
+      return getDocSlugs('ai').map((entry) => ({ entry }));
+    },
+  },
+  {
     path: 'docs/testing/:service',
     renderMode: RenderMode.Prerender,
     async getPrerenderParams() {

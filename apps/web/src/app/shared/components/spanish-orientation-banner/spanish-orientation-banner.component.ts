@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PACKAGES } from '../../../core/config/packages.data';
 import {
   GlobalBannerCoordinatorService,
   SPANISH_BANNER_STORAGE_KEY,
@@ -30,7 +31,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
               ES
             </span>
             <p class="m-0 text-base-content/90 leading-snug">
-              ¿Prefieres explorar los 9 paquetes en español?
+              ¿Prefieres explorar los {{ packageCount }} paquetes en español?
             </p>
             <div class="flex flex-wrap items-center gap-3">
               <a
@@ -81,6 +82,7 @@ export class SpanishOrientationBannerComponent {
   private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
 
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
+  protected readonly packageCount = PACKAGES.length;
   protected readonly visible = this.bannerCoordinator.spanishOrientationEligible;
 
   dismiss(): void {

@@ -367,7 +367,7 @@ describe('HomeComponent', () => {
     expect(ctaSection).toBeTruthy();
 
     const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
-    expect(text).toContain('9 MIT-licensed libraries');
+    expect(text).toContain('10 MIT-licensed libraries');
     expect(text).toContain('47 Browser API services');
     expect(text).toContain('50 signal primitives');
     expect(text).toContain('Angular 20-22');
@@ -404,12 +404,12 @@ describe('HomeComponent', () => {
     expect(featuredCard.querySelector('[data-testid="highlights-toggle"]')).toBeNull();
 
     const npmBadges = fixture.nativeElement.querySelectorAll('[data-testid="package-npm-badge"]');
-    expect(npmBadges).toHaveLength(9);
+    expect(npmBadges).toHaveLength(10);
 
     const highlightLists = fixture.nativeElement.querySelectorAll(
       'ul[data-testid="package-highlights"]',
     );
-    expect(highlightLists).toHaveLength(9);
+    expect(highlightLists).toHaveLength(10);
   });
 
   it('shows 3 highlights by default on standard cards and expands/collapses via accessible toggle', async () => {
@@ -425,7 +425,7 @@ describe('HomeComponent', () => {
     const standardCards = Array.from(
       fixture.nativeElement.querySelectorAll('[data-testid="package-card"]'),
     ) as HTMLElement[];
-    expect(standardCards).toHaveLength(8);
+    expect(standardCards).toHaveLength(9);
 
     // security card has 6 highlights -> shows 3 initially and a "+3 more highlights" toggle
     const securityCard = standardCards.find((card) =>

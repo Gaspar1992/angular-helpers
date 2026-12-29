@@ -85,6 +85,17 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
     ],
     tags: ['CRDT', 'Colaboración'],
   },
+  ai: {
+    title: 'Utilidades de IA',
+    description:
+      'Utilidades de IA nativas del navegador para Angular 20–22: Prompt API con proveedores de respaldo conectables, registro tipado de herramientas y puente WebMCP para Angular 22.',
+    highlights: [
+      'injectLanguageModel(): handle basado en Signals para Prompt API y fallbacks',
+      'provideAi() con withBuiltInPrompt(), withFallbackProvider() y withToolRegistry()',
+      '@angular-helpers/ai/webmcp: exposeSignalAsTool(), registerAiTool() y withWebMcpBridge()',
+    ],
+    tags: ['Prompt API', 'WebMCP', 'Signals'],
+  },
   core: {
     title: 'Núcleo y primitivas',
     description:

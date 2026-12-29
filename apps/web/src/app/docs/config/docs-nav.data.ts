@@ -741,6 +741,70 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
     ],
   },
   {
+    id: 'ai',
+    label: 'AI',
+    overviewRoute: '/docs/ai',
+    sections: [
+      {
+        title: 'Prompt API & Providers',
+        items: [
+          { label: 'provideAi', route: '/docs/ai/provide-ai', hasFn: true },
+          { label: 'withBuiltInPrompt', route: '/docs/ai/with-built-in-prompt', hasFn: true },
+          { label: 'withFallbackProvider', route: '/docs/ai/with-fallback-provider', hasFn: true },
+          { label: 'withToolRegistry', route: '/docs/ai/with-tool-registry', hasFn: true },
+          { label: 'injectLanguageModel', route: '/docs/ai/inject-language-model', hasFn: true },
+          { label: 'AiToolRegistry', route: '/docs/ai/ai-tool-registry' },
+          { label: 'defineAiTool', route: '/docs/ai/define-ai-tool', hasFn: true },
+          {
+            label: 'createBuiltInPromptProvider',
+            route: '/docs/ai/create-built-in-prompt-provider',
+            hasFn: true,
+          },
+          {
+            label: 'normalizeAiAvailability',
+            route: '/docs/ai/normalize-ai-availability',
+            hasFn: true,
+          },
+        ],
+      },
+      {
+        title: 'WebMCP (v22+)',
+        items: [
+          {
+            label: 'provideAiTools',
+            route: '/docs/ai/provide-ai-tools',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'withWebMcpBridge',
+            route: '/docs/ai/with-web-mcp-bridge',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'registerAiTool',
+            route: '/docs/ai/register-ai-tool',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'exposeSignalAsTool',
+            route: '/docs/ai/expose-signal-as-tool',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectWebMcpSupport',
+            route: '/docs/ai/inject-web-mcp-support',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+        ],
+      },
+    ],
+  },
+  {
     id: 'testing',
     label: 'Testing',
     overviewRoute: '/docs/testing',

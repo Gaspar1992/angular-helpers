@@ -53,20 +53,21 @@ describe('DemoHomeComponent', () => {
     ]);
   });
 
-  it('renders 9 unique package cards covering 100% of PACKAGES with zero duplicate install commands and grouped sub-demo links', () => {
+  it('renders 9 unique package cards covering 100% of packages with demos, zero duplicate install commands, and grouped sub-demo links', () => {
+    const packagesWithDemos = PACKAGES.filter((pkg) => pkg.demoLink !== null);
     const fixture = TestBed.createComponent(DemoHomeComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
     const cards = Array.from(host.querySelectorAll('article.demo-card'));
-    expect(cards).toHaveLength(PACKAGES.length);
+    expect(cards).toHaveLength(packagesWithDemos.length);
 
     const installCommands = cards.map((card) =>
       card.querySelector('[data-testid="demo-card-install-strip"] code')?.textContent?.trim(),
     );
-    expect(new Set(installCommands).size).toBe(PACKAGES.length);
+    expect(new Set(installCommands).size).toBe(packagesWithDemos.length);
 
-    for (const pkg of PACKAGES) {
+    for (const pkg of packagesWithDemos) {
       expect(installCommands).toContain(`pnpm add ${pkg.npmPackage}`);
     }
 

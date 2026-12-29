@@ -1,0 +1,600 @@
+import type { ServiceDoc } from '../models/doc-meta.model';
+
+export const AI_SERVICES: ServiceDoc[] = [
+  {
+    id: 'provide-ai',
+    name: 'provideAi',
+    apiName: 'LanguageModel / Prompt API',
+    description:
+      'Configures `@angular-helpers/ai` at the application or route environment level using composable `with*()` feature providers (`withBuiltInPrompt`, `withFallbackProvider`, `withToolRegistry`, `withWebMcpBridge`).',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'provideAi',
+        signature: 'provideAi(...features: AiFeature[]): EnvironmentProviders',
+        description:
+          'Combines one or more `AiFeature` descriptors into Angular `EnvironmentProviders` for `bootstrapApplication()` or route-level providers.',
+        returns: 'EnvironmentProviders',
+      },
+    ],
+    example: `import { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '@angular-helpers/ai';
+import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() => myCloudAiProvider),
+      withToolRegistry(),
+      withWebMcpBridge(),
+    ),
+  ],
+};`,
+    browserSupport: 'Chrome 138+ (Prompt API) with pluggable fallback for Firefox, Safari, and SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Tree-shakable functional provider API following Angular 20–22 `provide*()` conventions.',
+      'Safe to register during SSR — browser-only features degrade gracefully without throwing.',
+    ],
+  },
+  {
+    id: 'with-built-in-prompt',
+    name: 'withBuiltInPrompt',
+    apiName: 'window.LanguageModel',
+    description:
+      'Enables the browser-native Prompt API adapter (`window.LanguageModel`, with legacy `globalThis.ai.languageModel` fallback) inside `provideAi()`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'withBuiltInPrompt',
+        signature: 'withBuiltInPrompt(): AiFeature',
+        description:
+          'Registers `AI_BUILT_IN_PROVIDER` backed by `createBuiltInPromptProvider(inject(PLATFORM_ID))`.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import { provideAi, withBuiltInPrompt } from '@angular-helpers/ai';
+
+export const appConfig = {
+  providers: [provideAi(withBuiltInPrompt())],
+};`,
+    browserSupport:
+      'Chrome 138+ with Gemini Nano enabled; reports unavailable on SSR/other browsers',
+    requiresSecureContext: true,
+    notes: [
+      'Automatically reports `"unavailable"` during Server-Side Rendering and in browsers without `window.LanguageModel`.',
+      'Combine with `withFallbackProvider()` to transparently route unsupported browsers to a server or cloud LLM.',
+    ],
+  },
+  {
+    id: 'with-fallback-provider',
+    name: 'withFallbackProvider',
+    apiName: 'AiProvider',
+    description:
+      'Registers a custom fallback `AiProvider` factory used automatically whenever the browser built-in Prompt API is unavailable or not configured.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'withFallbackProvider',
+        signature: 'withFallbackProvider(factory: () => AiProvider): AiFeature',
+        description:
+          'Provides `AI_FALLBACK_PROVIDER` via a factory function executed in Angular DI context (so `inject(HttpClient)` works inside the factory).',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import { inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { provideAi, withBuiltInPrompt, withFallbackProvider, type AiProvider } from '@angular-helpers/ai';
+
+function createCloudProvider(): AiProvider {
+  const http = inject(HttpClient);
+  return {
+    kind: 'fallback',
+    availability: async () => 'available',
+    createSession: async () => ({
+      prompt: async (input) => (await fetch('/api/ai', { method: 'POST', body: input })).text(),
+      async *promptStreaming(input) {
+        yield await this.prompt(input);
+      },
+      promptStructured: async <T>(input: string) => JSON.parse(await this.prompt(input)) as T,
+      destroy: () => undefined,
+    }),
+  };
+}
+
+export const appConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withFallbackProvider(createCloudProvider))],
+};`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'The factory runs inside Angular DI, enabling `inject()` for `HttpClient`, configuration tokens, or auth services.',
+      'When `withBuiltInPrompt()` is also configured, `injectLanguageModel()` prefers the built-in provider and falls back seamlessly when unavailable.',
+    ],
+  },
+  {
+    id: 'with-tool-registry',
+    name: 'withToolRegistry',
+    apiName: 'AiToolRegistry',
+    description:
+      'Initializes the DI-scoped `AiToolRegistry` inside `provideAi()` and optionally pre-registers a list of typed AI tools at environment startup.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'withToolRegistry',
+        signature: 'withToolRegistry(initialTools?: readonly AnyAiToolDescriptor[]): AiFeature',
+        description:
+          'Provides `AiToolRegistry` and registers any `initialTools` via `provideEnvironmentInitializer()` with the active `Injector`.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import { provideAi, withBuiltInPrompt, withToolRegistry, defineAiTool } from '@angular-helpers/ai';
+
+const searchDocsTool = defineAiTool({
+  name: 'search_docs',
+  description: 'Search Angular Helpers documentation',
+  inputSchema: {
+    type: 'object',
+    properties: { query: { type: 'string' } },
+    required: ['query'],
+  } as const,
+  execute: ({ query }) => ({ query, matches: [] }),
+});
+
+export const appConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withToolRegistry([searchDocsTool]))],
+};`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Tools registered here are automatically available to both `injectLanguageModel({ tools: "registered" })` and `withWebMcpBridge()`.',
+    ],
+  },
+  {
+    id: 'inject-language-model',
+    name: 'injectLanguageModel',
+    apiName: 'LanguageModel',
+    description:
+      'Signal-first handle for inbound LLM inference backed by either the browser built-in Prompt API (`window.LanguageModel`) or a configured fallback provider.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'injectLanguageModel',
+        signature: 'injectLanguageModel(options?: LanguageModelOptions): LanguageModelHandle',
+        description:
+          'Creates a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `text`, and `error` signals plus `prepare()`, `prompt()`, `promptStreaming()`, `promptStructured()`, `abort()`, and `destroy()`.',
+        returns: 'LanguageModelHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-ai-summarizer',
+  template: \`
+    <p>Status: {{ model.availability() }} ({{ model.providerKind() }})</p>
+    <button (click)="summarize()" [disabled]="model.isGenerating()">Summarize</button>
+    @if (model.text()) {
+      <pre>{{ model.text() }}</pre>
+    }
+  \`,
+})
+export class AiSummarizerComponent {
+  readonly model = injectLanguageModel({
+    systemPrompt: 'Summarize the provided text in 2 concise bullet points.',
+    tools: 'registered',
+  });
+
+  async summarize(): Promise<void> {
+    await this.model.promptStreaming('Angular signals provide fine-grained reactivity...');
+  }
+}`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
+    requiresSecureContext: true,
+    notes: [
+      'Must be called in an Angular injection context; automatically aborts in-flight prompts and destroys the active session via `DestroyRef`.',
+      'Sessions are never auto-created in the constructor or an `effect()` so Chrome user-gesture requirements for `"downloadable"` models are always respected.',
+      'Pass `tools: "registered"` to bind all tools currently registered in `AiToolRegistry`.',
+    ],
+  },
+  {
+    id: 'ai-tool-registry',
+    name: 'AiToolRegistry',
+    apiName: 'AiToolRegistry',
+    description:
+      'DI-scoped registry of AI tools shared between inbound prompting (`injectLanguageModel`) and outbound exposure (`@angular-helpers/ai/webmcp`).',
+    scope: 'root',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'register',
+        signature: 'register(tool: AnyAiToolDescriptor, injector?: Injector): void',
+        description:
+          'Registers or replaces a tool descriptor, optionally capturing its DI injector.',
+        returns: 'void',
+      },
+      {
+        name: 'unregister',
+        signature: 'unregister(name: string): void',
+        description: 'Unregisters a tool by name if present.',
+        returns: 'void',
+      },
+      {
+        name: 'get',
+        signature: 'get(name: string): AnyAiToolDescriptor | undefined',
+        description: 'Returns the registered descriptor for `name`, if any.',
+        returns: 'AnyAiToolDescriptor | undefined',
+      },
+      {
+        name: 'has',
+        signature: 'has(name: string): boolean',
+        description: 'Checks whether a tool with `name` is currently registered.',
+        returns: 'boolean',
+      },
+      {
+        name: 'execute',
+        signature: 'execute(name: string, args: unknown, client?: unknown): Promise<unknown>',
+        description:
+          'Executes a registered tool by name inside its captured DI injector when available. Throws if no tool is registered under `name`.',
+        returns: 'Promise<unknown>',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description: 'Removes all registered tools.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, inject } from '@angular/core';
+import { AiToolRegistry, defineAiTool } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-tool-inspector',
+  template: \`
+    <p>Registered tools: {{ registry.tools().length }}</p>
+  \`,
+})
+export class ToolInspectorComponent {
+  readonly registry = inject(AiToolRegistry);
+
+  registerPing(): void {
+    this.registry.register(
+      defineAiTool({
+        name: 'ping',
+        description: 'Health check tool',
+        execute: () => ({ ok: true }),
+      }),
+    );
+  }
+}`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Exposes a reactive `tools` computed signal (`Signal<readonly AnyAiToolDescriptor[]>`) that updates whenever tools are registered or unregistered.',
+      'Captures an optional `Injector` per tool so `execute()` runs inside `runInInjectionContext()`.',
+    ],
+  },
+  {
+    id: 'define-ai-tool',
+    name: 'defineAiTool',
+    apiName: 'AiToolDescriptor',
+    description:
+      'Defines a strongly-typed AI tool descriptor once so it can be reused by both `AiToolRegistry` (in-page prompting) and `@angular-helpers/ai/webmcp`.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'defineAiTool',
+        signature:
+          'defineAiTool<const InputSchema extends object, const OutputSchema extends object>(tool: AiToolDescriptor<InputSchema, OutputSchema>): AiToolDescriptor<InputSchema, OutputSchema>',
+        description:
+          'Validates non-empty `name` and `description` and preserves literal `const` JSON Schema types so `execute(args)` receives inferred argument types.',
+        returns: 'AiToolDescriptor<InputSchema, OutputSchema>',
+      },
+    ],
+    example: `import { defineAiTool } from '@angular-helpers/ai';
+
+export const filterProductsTool = defineAiTool({
+  name: 'filter_products',
+  description: 'Filters catalog items by category and maximum price',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      category: { type: 'string' },
+      maxPrice: { type: 'number' },
+    },
+    required: ['category'],
+  } as const,
+  execute: ({ category, maxPrice }) => ({
+    category,
+    maxPrice: maxPrice ?? 100,
+  }),
+});`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Uses TypeScript `const` type parameters to infer `execute(args)` parameter types directly from `inputSchema` without external schema libraries.',
+      'Throws immediately if `name` or `description` is empty or whitespace-only.',
+    ],
+  },
+  {
+    id: 'create-built-in-prompt-provider',
+    name: 'createBuiltInPromptProvider',
+    apiName: 'window.LanguageModel',
+    description:
+      'Creates an `AiProvider` adapter over the browser built-in Prompt API (`window.LanguageModel`, falling back to legacy `globalThis.ai.languageModel`).',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'createBuiltInPromptProvider',
+        signature: 'createBuiltInPromptProvider(platformId: object): AiProvider',
+        description:
+          'Returns an SSR-safe `AiProvider` that probes native availability, streams model download progress, and supports `prompt()`, `promptStreaming()`, and `promptStructured()`.',
+        returns: 'AiProvider',
+      },
+    ],
+    example: `import { PLATFORM_ID, inject } from '@angular/core';
+import { createBuiltInPromptProvider } from '@angular-helpers/ai';
+
+const provider = createBuiltInPromptProvider(inject(PLATFORM_ID));
+const status = await provider.availability();`,
+    browserSupport: 'Chrome 138+ (built-in Prompt API); returns unavailable on SSR/other browsers',
+    requiresSecureContext: true,
+    notes: [
+      'Used internally by `withBuiltInPrompt()`; exposed directly for custom provider composition or unit testing.',
+      'Normalizes both modern (`available` / `downloadable` / `downloading` / `unavailable`) and legacy (`readily` / `after-download` / `no`) Chrome Prompt API states.',
+    ],
+  },
+  {
+    id: 'normalize-ai-availability',
+    name: 'normalizeAiAvailability',
+    apiName: 'AiAvailability',
+    description:
+      'Normalizes both modern Chrome Prompt API availability literals (`unavailable | downloadable | downloading | available`) and legacy literals (`no | after-download | readily`) to `AiAvailability`.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    methods: [
+      {
+        name: 'normalizeAiAvailability',
+        signature: 'normalizeAiAvailability(raw: unknown): AiAvailability',
+        description:
+          'Maps raw browser capability strings to the canonical `AiAvailability` union, defaulting unknown values to `"unavailable"`.',
+        returns: 'AiAvailability',
+      },
+    ],
+    example: `import { normalizeAiAvailability } from '@angular-helpers/ai';
+
+normalizeAiAvailability('readily'); // 'available'
+normalizeAiAvailability('after-download'); // 'downloadable'
+normalizeAiAvailability('unknown'); // 'unavailable'`,
+    browserSupport: 'All modern browsers & SSR',
+    requiresSecureContext: false,
+    notes: [
+      'Pure, framework-agnostic helper useful when building custom `AiProvider` adapters or normalizing browser capability telemetry.',
+    ],
+  },
+  {
+    id: 'provide-ai-tools',
+    name: 'provideAiTools',
+    apiName: 'WebMCP / provideExperimentalWebMcpTools',
+    description:
+      'Provides a list of AI tools tied to the lifecycle of the associated `Injector`, registering them in `AiToolRegistry` and exposing them via Angular 22 `provideExperimentalWebMcpTools()`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/webmcp',
+    category: 'webmcp',
+    methods: [
+      {
+        name: 'provideAiTools',
+        signature: 'provideAiTools(tools: readonly AnyAiToolDescriptor[]): EnvironmentProviders',
+        description:
+          'Registers `tools` in `AiToolRegistry` with automatic `DestroyRef` cleanup and wires them into Angular 22 experimental WebMCP tools.',
+        returns: 'EnvironmentProviders',
+      },
+    ],
+    example: `import { Routes } from '@angular/router';
+import { provideAiTools } from '@angular-helpers/ai/webmcp';
+import { filterProductsTool } from './catalog.tools';
+
+export const routes: Routes = [
+  {
+    path: 'catalog',
+    providers: [provideAiTools([filterProductsTool])],
+    loadComponent: () => import('./catalog.component').then((m) => m.CatalogComponent),
+  },
+];`,
+    browserSupport:
+      'Angular 22+ with WebMCP-capable browsers; safe no-op on SSR and non-WebMCP browsers',
+    requiresSecureContext: true,
+    notes: [
+      'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
+      'Automatically unregisters all provided tools from `AiToolRegistry` when the route or environment injector is destroyed.',
+    ],
+  },
+  {
+    id: 'with-web-mcp-bridge',
+    name: 'withWebMcpBridge',
+    apiName: 'WebMCP / declareExperimentalWebMcpTool',
+    description:
+      'Enables bridging registered `AiToolRegistry` tools to Angular 22 experimental WebMCP runtime (`declareExperimentalWebMcpTool`) on browser platforms.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/webmcp',
+    category: 'webmcp',
+    methods: [
+      {
+        name: 'withWebMcpBridge',
+        signature: 'withWebMcpBridge(): AiFeature',
+        description:
+          'Returns an `AiFeature` for `provideAi()` that bridges all registered `AiToolRegistry` tools to the browser WebMCP runtime when supported.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';
+
+export const appConfig = {
+  providers: [
+    provideAi(withBuiltInPrompt(), withToolRegistry(), withWebMcpBridge()),
+  ],
+};`,
+    browserSupport: 'Angular 22+ with WebMCP-capable browsers; safe no-op during SSR',
+    requiresSecureContext: true,
+    notes: [
+      'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
+      'Checks for native WebMCP (`document.modelContext`, `window.toolManager`, or `navigator.modelContext`) before bridging.',
+    ],
+  },
+  {
+    id: 'register-ai-tool',
+    name: 'registerAiTool',
+    apiName: 'WebMCP / declareExperimentalWebMcpTool',
+    description:
+      'Registers an AI tool scoped to the current injection context, auto-unregistering on `DestroyRef.onDestroy()` and declaring it with Angular 22 WebMCP when available.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/webmcp',
+    category: 'webmcp',
+    methods: [
+      {
+        name: 'registerAiTool',
+        signature:
+          'registerAiTool<const InputSchema extends object>(tool: AiToolDescriptor<InputSchema>): void',
+        description:
+          'Registers a component- or directive-scoped AI tool in `AiToolRegistry` and bridges it to `declareExperimentalWebMcpTool()` in WebMCP-capable browsers.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { registerAiTool } from '@angular-helpers/ai/webmcp';
+
+@Component({
+  selector: 'app-cart',
+  template: '<p>Items: {{ count() }}</p>',
+})
+export class CartComponent {
+  readonly count = signal(0);
+
+  constructor() {
+    registerAiTool({
+      name: 'add_to_cart',
+      description: 'Adds a quantity of items to the active cart',
+      inputSchema: {
+        type: 'object',
+        properties: { quantity: { type: 'number' } },
+        required: ['quantity'],
+      } as const,
+      execute: ({ quantity }) => {
+        this.count.update((n) => n + quantity);
+        return { count: this.count() };
+      },
+    });
+  }
+}`,
+    browserSupport: 'Angular 22+ with WebMCP-capable browsers; safe no-op for WebMCP on SSR',
+    requiresSecureContext: true,
+    notes: [
+      'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
+      'Must be called in an Angular injection context; automatically cleans up when the component is destroyed.',
+    ],
+  },
+  {
+    id: 'expose-signal-as-tool',
+    name: 'exposeSignalAsTool',
+    apiName: 'WebMCP / Signal Snapshot Tool',
+    description:
+      'Exposes a readonly Angular `Signal<T>` as a zero-input snapshot AI tool scoped to the current injection context for inbound prompts and external WebMCP agents.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/webmcp',
+    category: 'webmcp',
+    methods: [
+      {
+        name: 'exposeSignalAsTool',
+        signature: 'exposeSignalAsTool<T>(options: ExposeSignalAsToolOptions<T>): void',
+        description:
+          'Registers a zero-argument AI tool that returns the current value of `options.source()` and automatically unregisters on `DestroyRef.onDestroy()`.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { exposeSignalAsTool } from '@angular-helpers/ai/webmcp';
+
+@Component({
+  selector: 'app-dashboard-filters',
+  template: '<p>Active region: {{ region() }}</p>',
+})
+export class DashboardFiltersComponent {
+  readonly region = signal<'us' | 'eu' | 'apac'>('eu');
+
+  constructor() {
+    exposeSignalAsTool({
+      name: 'get_active_region',
+      description: 'Returns the currently selected dashboard region filter',
+      source: this.region,
+    });
+  }
+}`,
+    browserSupport: 'Angular 22+ with WebMCP-capable browsers; SSR-safe',
+    requiresSecureContext: true,
+    notes: [
+      'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
+      'Delegates to `registerAiTool()` with an empty object `inputSchema` and optional `outputSchema`.',
+    ],
+  },
+  {
+    id: 'inject-web-mcp-support',
+    name: 'injectWebMcpSupport',
+    apiName: 'WebMCP / navigator.modelContext',
+    description:
+      'SSR-safe runtime capability probe for browser WebMCP support and a reactive signal listing all currently registered tool names.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/webmcp',
+    category: 'webmcp',
+    methods: [
+      {
+        name: 'injectWebMcpSupport',
+        signature: 'injectWebMcpSupport(): WebMcpSupportHandle',
+        description:
+          'Returns `{ isSupported: Signal<boolean>, registeredTools: Signal<readonly string[]> }` without throwing during SSR.',
+        returns: 'WebMcpSupportHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectWebMcpSupport } from '@angular-helpers/ai/webmcp';
+
+@Component({
+  selector: 'app-webmcp-status',
+  template: \`
+    <p>WebMCP supported: {{ webmcp.isSupported() }}</p>
+    <p>Registered tools: {{ webmcp.registeredTools().join(', ') }}</p>
+  \`,
+})
+export class WebMcpStatusComponent {
+  readonly webmcp = injectWebMcpSupport();
+}`,
+    browserSupport: 'Angular 22+ with WebMCP-capable browsers; reports false on SSR/other browsers',
+    requiresSecureContext: true,
+    notes: [
+      'Requires Angular v22 (`@angular-helpers/ai/webmcp` secondary entry point).',
+      'Detects `document.modelContext`, `window.toolManager`, or `navigator.modelContext` safely on browser platforms only.',
+    ],
+  },
+];
