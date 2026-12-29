@@ -477,6 +477,28 @@ Body content`;
     expect(meta.tags).toEqual(['release', 'angular', 'browser-web-apis']);
     expect(meta.package).toBe('browser-web-apis');
   });
+
+  it('parses frontmatter ending at EOF with CRLF endings, trimmed quoted scalars, and field aliases', () => {
+    const raw = [
+      '---',
+      "title: '  EOF Article  '",
+      'date: " 2026-07-01 "',
+      "description: ' Summary text '",
+      "package: ' @angular-helpers/security '",
+      'tags: [security, angular]',
+      '---',
+    ].join('\r\n');
+
+    const { meta, body } = parseFrontmatter(raw);
+    expect(body).toBe('');
+    expect(meta).toEqual({
+      title: 'EOF Article',
+      publishedAt: '2026-07-01',
+      excerpt: 'Summary text',
+      package: '@angular-helpers/security',
+      tags: ['security', 'angular'],
+    });
+  });
 });
 
 describe('fetchBlogPost BLOG_POSTS fallback merging', () => {
