@@ -1,9 +1,29 @@
-import { PLATFORM_ID } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import type { AiChatStatus, AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import type {
+  AiChatStatus,
+  AiProvider,
+  AiSession,
+  AiSessionOptions,
+  AnyAiToolDescriptor,
+} from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectChat } from './inject-chat';
+
+@Injectable({ providedIn: 'root' })
+class ChatInventoryService {
+  getStock(sku: string): number {
+    return sku === 'CHAT-1' ? 17 : 0;
+  }
+}
 
 function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
   return {

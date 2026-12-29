@@ -1,9 +1,23 @@
-import { PLATFORM_ID } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { AiProvider, AiSession, DeepPartial } from '../models/ai.types';
-import { provideAi, withBuiltInPrompt, withFallbackProvider } from '../providers/ai.providers';
+import type { AiProvider, AiSession, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withFallbackProvider,
+  withToolRegistry,
+} from '../providers/ai.providers';
+import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { defineAiTool } from '../utils/define-ai-tool';
 import { injectStructuredObject } from './inject-structured-object';
+
+@Injectable({ providedIn: 'root' })
+class RecipePantryService {
+  getServings(dish: string): number {
+    return dish === 'Pasta' ? 4 : 1;
+  }
+}
 
 const RECIPE_SCHEMA = {
   type: 'object',
