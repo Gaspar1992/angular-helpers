@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -6,18 +6,60 @@ import { PUBLIC_DEMO_METADATA } from '../../demo/config/demo.config';
 import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
 import { BLOG_POSTS } from './posts.data';
 
+interface ParsedBlogPost {
+  slug: string;
+  title: string;
+  publishedAt: string;
+  tags: string[];
+  excerpt: string;
+  spotlightImage?: string;
+}
+
+interface ResolvedPostImage {
+  path: string;
+  length: number;
+  width: number;
+  height: number;
+  type: string;
+}
+
+interface JsonFeedItem {
+  id: string;
+  url: string;
+  title: string;
+  summary: string;
+  date_published: string;
+  image: string;
+  banner_image: string;
+  tags: string[];
+}
+
+interface JsonFeedDocument {
+  version: string;
+  title: string;
+  home_page_url: string;
+  feed_url: string;
+  description: string;
+  icon: string;
+  favicon: string;
+  items: JsonFeedItem[];
+}
+
 interface FeedsModule {
   escapeXml: (value: string) => string;
-  generateRssXml: (posts: readonly unknown[], baseUrl?: string) => string;
+  generateJsonFeed: (posts: readonly unknown[], baseUrl?: string, publicDir?: string) => string;
+  generateRssXml: (posts: readonly unknown[], baseUrl?: string, publicDir?: string) => string;
   generateSitemapXml: (
     posts: readonly unknown[],
     docsRoutes: { overviewRoutes: string[]; detailRoutes: string[] },
     demoRoutes?: readonly string[],
     baseUrl?: string,
   ) => string;
-  parseBlogPosts: (sourceCode: string) => unknown[];
+  parseBlogPosts: (sourceCode: string) => ParsedBlogPost[];
   parseDemoRoutes: (sourceCode: string) => string[];
   parseDocsRoutes: (sourceCode: string) => { overviewRoutes: string[]; detailRoutes: string[] };
+  resolvePostImage: (post: unknown, publicDir?: string) => ResolvedPostImage;
+  toRfc3339Date: (isoDate: string) => string;
 }
 
 let feeds: FeedsModule;
@@ -51,6 +93,18 @@ describe('generate-feeds.mjs', () => {
     const parsedPosts = feeds.parseBlogPosts(postsSource);
     expect(parsedPosts.length).toBe(BLOG_POSTS.length);
     expect(parsedPosts.length).toBeGreaterThanOrEqual(28);
+
+    const postsWithSpotlight = BLOG_POSTS.filter((p) => Boolean(p.spotlightImage));
+    expect(postsWithSpotlight.length).toBeGreaterThanOrEqual(4);
+    for (const expected of postsWithSpotlight) {
+      const parsed = parsedPosts.find((p) => p.slug === expected.slug);
+      expect(parsed?.spotlightImage).toBe(expected.spotlightImage);
+    }
+
+    const postWithoutSpotlight = BLOG_POSTS.find((p) => !p.spotlightImage);
+    expect(postWithoutSpotlight).toBeDefined();
+    const parsedWithoutSpotlight = parsedPosts.find((p) => p.slug === postWithoutSpotlight?.slug);
+    expect(parsedWithoutSpotlight?.spotlightImage).toBeUndefined();
 
     const parsedDocs = feeds.parseDocsRoutes(docsNavSource);
     expect(parsedDocs.overviewRoutes.length).toBe(DOCS_NAV_LIBRARIES.length);
@@ -145,7 +199,62 @@ describe('generate-feeds.mjs', () => {
     );
   });
 
-  it('generates valid RSS 2.0 ordered by publishedAt descending with escaped fields', () => {
+  it('resolves post images with explicit spotlightImage, package tag, and /og-card.png fallback precedence', () => {
+    const publicDir = resolve(process.cwd(), 'apps/web/public');
+
+    // 1. Explicit feature spotlightImage takes precedence over package tag
+    const featureResolved = feeds.resolvePostImage(
+      {
+        slug: 'router-post',
+        tags: ['core', 'router'],
+        spotlightImage: 'core-router',
+      },
+      publicDir,
+    );
+    expect(featureResolved).toEqual({
+      path: '/assets/social/spotlights/core-router.png',
+      length: statSync(resolve(publicDir, 'assets/social/spotlights/core-router.png')).size,
+      width: 2400,
+      height: 1350,
+      type: 'image/png',
+    });
+
+    // 2. Invalid spotlightImage falls back to matching package tag (including @angular-helpers/ prefix)
+    const tagFallbackResolved = feeds.resolvePostImage(
+      {
+        slug: 'storage-post',
+        tags: ['angular', '@angular-helpers/storage/indexeddb', 'signals'],
+        spotlightImage: 'does-not-exist',
+      },
+      publicDir,
+    );
+    expect(tagFallbackResolved).toEqual({
+      path: '/assets/social/spotlights/storage.png',
+      length: statSync(resolve(publicDir, 'assets/social/spotlights/storage.png')).size,
+      width: 2400,
+      height: 1350,
+      type: 'image/png',
+    });
+
+    // 3. No spotlightImage and no package tag falls back to /og-card.png
+    const defaultFallbackResolved = feeds.resolvePostImage(
+      {
+        slug: 'general-post',
+        tags: ['angular', 'v22', 'roadmap'],
+      },
+      publicDir,
+    );
+    expect(defaultFallbackResolved).toEqual({
+      path: '/og-card.png',
+      length: statSync(resolve(publicDir, 'og-card.png')).size,
+      width: 1200,
+      height: 627,
+      type: 'image/png',
+    });
+  });
+
+  it('generates valid RSS 2.0 with Media RSS tags, channel image, enclosures, and escaped fields', () => {
+    const publicDir = resolve(process.cwd(), 'apps/web/public');
     const samplePosts = [
       {
         slug: 'older-post',
@@ -158,16 +267,32 @@ describe('generate-feeds.mjs', () => {
         slug: 'newer-post',
         title: 'Newer Post',
         publishedAt: '2026-06-30',
-        tags: ['signals'],
+        tags: ['core', 'signals'],
+        spotlightImage: 'core-router',
         excerpt: 'Latest updates.',
       },
     ];
 
     const rss = feeds.generateRssXml(samplePosts);
+    const routerSize = statSync(
+      resolve(publicDir, 'assets/social/spotlights/core-router.png'),
+    ).size;
+    const ogSize = statSync(resolve(publicDir, 'og-card.png')).size;
 
-    expect(rss).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">');
+    expect(rss).toContain(
+      '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">',
+    );
     expect(rss).toContain(
       '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />',
+    );
+    expect(rss).toContain(
+      [
+        '    <image>',
+        '      <url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>',
+        '      <title>Angular Helpers Blog</title>',
+        '      <link>https://gaspar1992.github.io/angular-helpers/blog</link>',
+        '    </image>',
+      ].join('\n'),
     );
     expect(rss.indexOf('newer-post')).toBeLessThan(rss.indexOf('older-post'));
     expect(rss).toContain('<title>Older &lt;Post&gt; &amp; &quot;Quotes&quot;</title>');
@@ -178,5 +303,124 @@ describe('generate-feeds.mjs', () => {
     expect(rss).toContain(
       '<guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/newer-post</guid>',
     );
+
+    // Explicit spotlightImage item media tags
+    expect(rss).toContain(
+      `<enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" length="${routerSize}" type="image/png" />`,
+    );
+    expect(rss).toContain(
+      '<media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" type="image/png" medium="image" width="2400" height="1350" />',
+    );
+    expect(rss).toContain(
+      '<media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-router.png" width="2400" height="1350" />',
+    );
+
+    // Fallback /og-card.png item media tags
+    expect(rss).toContain(
+      `<enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="${ogSize}" type="image/png" />`,
+    );
+    expect(rss).toContain(
+      '<media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />',
+    );
+    expect(rss).toContain(
+      '<media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />',
+    );
+  });
+
+  it('generates valid JSON Feed 1.1 ordered by publishedAt descending with resolved images', () => {
+    const samplePosts = [
+      {
+        slug: 'older-post',
+        title: 'Older Post',
+        publishedAt: '2026-04-01',
+        tags: ['angular', 'roadmap'],
+        excerpt: 'Older excerpt.',
+      },
+      {
+        slug: 'newer-post',
+        title: 'Newer Post',
+        publishedAt: '2026-06-30',
+        tags: ['worker-http', 'performance'],
+        excerpt: 'Newer excerpt.',
+      },
+      {
+        slug: 'featured-post',
+        title: 'Featured Post',
+        publishedAt: '2026-12-24',
+        tags: ['openlayers', 'webgl'],
+        spotlightImage: 'openlayers-webgl',
+        excerpt: 'Featured excerpt.',
+      },
+    ];
+
+    const raw = feeds.generateJsonFeed(samplePosts);
+    const parsed = JSON.parse(raw) as JsonFeedDocument;
+
+    expect(parsed.version).toBe('https://jsonfeed.org/version/1.1');
+    expect(parsed.title).toBe('Angular Helpers Blog');
+    expect(parsed.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/blog');
+    expect(parsed.feed_url).toBe('https://gaspar1992.github.io/angular-helpers/feed.json');
+    expect(parsed.description).toBeTruthy();
+    expect(parsed.icon).toBe('https://gaspar1992.github.io/angular-helpers/icon.png');
+    expect(parsed.favicon).toBe('https://gaspar1992.github.io/angular-helpers/icon.png');
+    expect(parsed.items).toHaveLength(3);
+
+    expect(parsed.items[0]).toEqual({
+      id: 'https://gaspar1992.github.io/angular-helpers/blog/featured-post',
+      url: 'https://gaspar1992.github.io/angular-helpers/blog/featured-post',
+      title: 'Featured Post',
+      summary: 'Featured excerpt.',
+      date_published: '2026-12-24T00:00:00Z',
+      image:
+        'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png',
+      banner_image:
+        'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png',
+      tags: ['openlayers', 'webgl'],
+    });
+
+    expect(parsed.items[1].image).toBe(
+      'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png',
+    );
+    expect(parsed.items[1].banner_image).toBe(parsed.items[1].image);
+    expect(parsed.items[1].date_published).toBe('2026-06-30T00:00:00Z');
+
+    expect(parsed.items[2].image).toBe('https://gaspar1992.github.io/angular-helpers/og-card.png');
+    expect(parsed.items[2].banner_image).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card.png',
+    );
+    expect(parsed.items[2].date_published).toBe('2026-04-01T00:00:00Z');
+  });
+
+  it('resolves an existing local PNG asset for every published blog post in both RSS and JSON Feed', () => {
+    const publicDir = resolve(process.cwd(), 'apps/web/public');
+    const rss = feeds.generateRssXml(BLOG_POSTS);
+    const jsonFeed = JSON.parse(feeds.generateJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
+
+    const itemBlocks = rss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+    expect(itemBlocks).toHaveLength(BLOG_POSTS.length);
+    expect(jsonFeed.items).toHaveLength(BLOG_POSTS.length);
+
+    for (const block of itemBlocks) {
+      const enclosureMatch = block.match(
+        /<enclosure url="https:\/\/gaspar1992\.github\.io\/angular-helpers(\/[^"]+\.png)" length="(\d+)" type="image\/png" \/>/,
+      );
+      expect(enclosureMatch).not.toBeNull();
+      const relPath = enclosureMatch![1];
+      const byteLength = Number(enclosureMatch![2]);
+      const localPath = resolve(publicDir, relPath.replace(/^\//, ''));
+      expect(existsSync(localPath)).toBe(true);
+      expect(byteLength).toBe(statSync(localPath).size);
+      expect(byteLength).toBeGreaterThan(0);
+
+      expect(block).toContain('<media:content ');
+      expect(block).toContain('<media:thumbnail ');
+    }
+
+    for (const item of jsonFeed.items) {
+      expect(item.image).toMatch(/^https:\/\/gaspar1992\.github\.io\/angular-helpers\/.+\.png$/);
+      expect(item.banner_image).toBe(item.image);
+      const relPath = item.image.replace('https://gaspar1992.github.io/angular-helpers/', '');
+      expect(existsSync(resolve(publicDir, relPath))).toBe(true);
+    }
   });
 });

@@ -156,6 +156,35 @@ describe('BlogComponent', () => {
     expect(router.url).toBe('/blog');
   });
 
+  it('renders visible, accessible RSS and JSON Feed links in the blog header', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('header');
+    expect(header).not.toBeNull();
+
+    const feedNav = header?.querySelector('nav[aria-label="Blog syndication feeds"]');
+    expect(feedNav).not.toBeNull();
+
+    const rssLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    const jsonLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
+
+    expect(rssLink).not.toBeNull();
+    expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
+    expect(rssLink?.getAttribute('target')).toBe('_blank');
+    expect(rssLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(rssLink?.className).toContain('min-h-11');
+    expect(rssLink?.className).toContain('focus-visible:outline-2');
+
+    expect(jsonLink).not.toBeNull();
+    expect(jsonLink?.getAttribute('aria-label')).toBe('Subscribe via JSON Feed');
+    expect(jsonLink?.getAttribute('target')).toBe('_blank');
+    expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(jsonLink?.className).toContain('min-h-11');
+    expect(jsonLink?.className).toContain('focus-visible:outline-2');
+  });
+
   it('supports horizontal arrow keyboard navigation across topic filter chips', () => {
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
