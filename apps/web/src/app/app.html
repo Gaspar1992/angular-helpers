@@ -5,7 +5,7 @@
     (click)="skipToMain($event)"
     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[300] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-primary-content focus:font-bold focus:shadow-lg"
   >
-    Skip to main content
+    {{ locale.messages().skipToMain }}
   </a>
   <app-nav #appNav class="sticky top-0 z-[100] shrink-0" />
   <div #bannerSlot data-testid="global-banner-slot" class="shrink-0">
