@@ -807,4 +807,155 @@ describe('OlMapComponent', () => {
       expect(liveRegion?.getAttribute('aria-atomic')).toBe('true');
     });
   });
+
+  describe('view-state synchronization and echo prevention', () => {
+    it('does not call view.setZoom or view.setCenter when legacy (viewChange) echoes intermediate animation values', async () => {
+      const rafCallbacks: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+      @Component({
+        imports: [OlMapComponent],
+        providers: [OlMapService, OlZoneHelper],
+        template: `
+          <ol-map
+            [center]="center()"
+            [zoom]="zoom()"
+            (viewChange)="center.set($event.center); zoom.set($event.zoom)"
+          />
+        `,
+      })
+      class LegacyHostComponent {
+        readonly center = signal<[number, number]>([2.17, 41.38]);
+        readonly zoom = signal(12);
+      }
+
+      const fixture = TestBed.createComponent(LegacyHostComponent);
+      fixture.detectChanges();
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const map = mapService.getMap()!;
+      const view = map.getView();
+
+      const setZoomSpy = vi.spyOn(view, 'setZoom');
+      const setCenterSpy = vi.spyOn(view, 'setCenter');
+
+      // Simulate first frame of an OpenLayers zoom animation advancing to 12.06.
+      view.setZoom(12.06);
+      setZoomSpy.mockClear();
+      setCenterSpy.mockClear();
+
+      while (rafCallbacks.length > 0) {
+        const cb = rafCallbacks.shift()!;
+        cb(16);
+      }
+      fixture.detectChanges();
+
+      // Legacy (viewChange) echoed 12.06 back into zoom input — must NOT cancel animation.
+      expect(fixture.componentInstance.zoom()).toBeCloseTo(12.06, 4);
+      expect(setZoomSpy).not.toHaveBeenCalled();
+      expect(setCenterSpy).not.toHaveBeenCalled();
+    });
+
+    it('syncs model() signals and emits (moveEnd) on moveend without calling view.setZoom back', async () => {
+      const moveEnds: ViewState[] = [];
+
+      @Component({
+        imports: [OlMapComponent],
+        providers: [OlMapService, OlZoneHelper],
+        template: `
+          <ol-map
+            [(center)]="center"
+            [(zoom)]="zoom"
+            [(rotation)]="rotation"
+            (moveEnd)="onMoveEnd($event)"
+          />
+        `,
+      })
+      class ModelHostComponent {
+        readonly center = signal<[number, number]>([0, 0]);
+        readonly zoom = signal(4);
+        readonly rotation = signal(0);
+        onMoveEnd(state: ViewState): void {
+          moveEnds.push(state);
+        }
+      }
+
+      const fixture = TestBed.createComponent(ModelHostComponent);
+      fixture.detectChanges();
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const map = mapService.getMap()!;
+      const view = map.getView();
+
+      view.setZoom(8);
+      view.setRotation(0.5);
+      const setZoomSpy = vi.spyOn(view, 'setZoom');
+      const setRotationSpy = vi.spyOn(view, 'setRotation');
+
+      map.dispatchEvent('moveend');
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.zoom()).toBeCloseTo(8, 4);
+      expect(fixture.componentInstance.rotation()).toBeCloseTo(0.5, 4);
+      expect(moveEnds).toHaveLength(1);
+      expect(moveEnds[0].zoom).toBeCloseTo(8, 4);
+      expect(setZoomSpy).not.toHaveBeenCalled();
+      expect(setRotationSpy).not.toHaveBeenCalled();
+    });
+
+    it('still applies genuine programmatic updates after viewChange/moveend emissions', async () => {
+      @Component({
+        imports: [OlMapComponent],
+        providers: [OlMapService, OlZoneHelper],
+        template: `<ol-map [(center)]="center" [(zoom)]="zoom" />`,
+      })
+      class ProgrammaticHostComponent {
+        readonly center = signal<[number, number]>([2.17, 41.38]);
+        readonly zoom = signal(12);
+      }
+
+      const fixture = TestBed.createComponent(ProgrammaticHostComponent);
+      fixture.detectChanges();
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const map = mapService.getMap()!;
+      const view = map.getView();
+
+      map.dispatchEvent('moveend');
+      fixture.detectChanges();
+
+      const setZoomSpy = vi.spyOn(view, 'setZoom');
+      const setCenterSpy = vi.spyOn(view, 'setCenter');
+
+      fixture.componentInstance.center.set([-3.7, 40.42]);
+      fixture.componentInstance.zoom.set(14);
+      fixture.detectChanges();
+
+      expect(setZoomSpy).toHaveBeenCalledWith(14);
+      expect(setCenterSpy).toHaveBeenCalledTimes(1);
+      expect(view.getZoom()).toBeCloseTo(14, 4);
+    });
+
+    it('ignores sub-epsilon floating-point zoom differences', async () => {
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 5,
+        },
+      });
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const view = mapService.getMap()!.getView();
+      const setZoomSpy = vi.spyOn(view, 'setZoom');
+
+      fixture.componentRef.setInput('zoom', 5.00001);
+      fixture.detectChanges();
+
+      expect(setZoomSpy).not.toHaveBeenCalled();
+    });
+  });
 });

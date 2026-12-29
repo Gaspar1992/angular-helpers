@@ -9,9 +9,12 @@ import {
   inject,
   input,
   isDevMode,
+  model,
+  untracked,
   viewChild,
   type Signal,
   type InputSignal,
+  type ModelSignal,
   type OutputRef,
 } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
@@ -92,9 +95,9 @@ export class OlMapComponent {
 
   protected readonly hintId = `ol-map-hint-${++nextMapHintId}`;
 
-  center: InputSignal<Coordinate> = input<Coordinate>([0, 0]);
-  zoom: InputSignal<number> = input<number>(0);
-  rotation: InputSignal<number> = input<number>(0);
+  readonly center: ModelSignal<Coordinate> = model<Coordinate>([0, 0]);
+  readonly zoom: ModelSignal<number> = model<number>(0);
+  readonly rotation: ModelSignal<number> = model<number>(0);
   projection: InputSignal<string> = input<string>('EPSG:3857');
   coordinateProjection: InputSignal<string> = input<string>('EPSG:4326'); // Dynamic input for coordinate systems
   minZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
@@ -116,6 +119,9 @@ export class OlMapComponent {
   private readonly viewChange$ = new Subject<ViewState>();
   readonly viewChange: OutputRef<ViewState> = outputFromObservable(this.viewChange$);
 
+  private readonly moveEnd$ = new Subject<ViewState>();
+  readonly moveEnd: OutputRef<ViewState> = outputFromObservable(this.moveEnd$);
+
   private readonly mapClick$ = new Subject<MapClickEvent>();
   readonly mapClick: OutputRef<MapClickEvent> = outputFromObservable(this.mapClick$);
 
@@ -130,6 +136,8 @@ export class OlMapComponent {
   private resizeRafId: number | null = null;
   private viewChangeRafId: number | null = null;
   private readonly listenerKeys: EventsKey[] = [];
+  private readonly recentEmittedViews: ViewState[] = [];
+  private prevAppliedInput: { center: Coordinate; zoom: number; rotation: number } | null = null;
 
   /** Readonly accessor for this map component's active OlMapService instance. */
   get mapService(): OlMapService {
@@ -141,15 +149,33 @@ export class OlMapComponent {
 
     effect(() => {
       const center = this.center();
-      if (this.map) this.updateCenter(center);
-    });
-    effect(() => {
       const zoom = this.zoom();
-      if (this.map) this.updateZoom(zoom);
-    });
-    effect(() => {
       const rotation = this.rotation();
-      if (this.map) this.updateRotation(rotation);
+      if (!this.map) return;
+
+      untracked(() => {
+        const prev = this.prevAppliedInput;
+        const centerTolerance = this.getExternalCoordinateTolerance();
+        const centerChanged = !prev || !this.isSameCoordinate(prev.center, center, centerTolerance);
+        const zoomChanged = !prev || Math.abs(prev.zoom - zoom) > 1e-4;
+        const rotationChanged = !prev || Math.abs(prev.rotation - rotation) > 1e-4;
+
+        if (centerChanged && !this.isRecentCenterEcho(center)) {
+          this.updateCenter(center);
+        }
+        if (zoomChanged && !this.isRecentZoomEcho(zoom)) {
+          this.updateZoom(zoom);
+        }
+        if (rotationChanged && !this.isRecentRotationEcho(rotation)) {
+          this.updateRotation(rotation);
+        }
+
+        this.prevAppliedInput = {
+          center: [...center] as Coordinate,
+          zoom,
+          rotation,
+        };
+      });
     });
     effect(() => {
       const minZoom = this.minZoom();
@@ -224,6 +250,11 @@ export class OlMapComponent {
         ...(extent !== undefined ? { extent: this.getProjectedExtent(extent) } : {}),
       });
       this.map = new OLMap({ target: container, view, layers: [], controls: [] });
+      this.prevAppliedInput = {
+        center: [...this.center()] as Coordinate,
+        zoom: this.zoom(),
+        rotation: this.rotation(),
+      };
       this.localMapService.setMap(this.map);
       this.syncParentMapService?.setMap(this.map);
 
@@ -254,6 +285,9 @@ export class OlMapComponent {
         }),
         view.on('change:rotation', () => {
           this.scheduleViewChange();
+        }),
+        this.map.on('moveend', () => {
+          this.handleMoveEnd();
         }),
         this.map.on('click', (e) => {
           if (this.mapClick$.observed) {
@@ -319,6 +353,7 @@ export class OlMapComponent {
     }
     this.mapReady$.complete();
     this.viewChange$.complete();
+    this.moveEnd$.complete();
     this.mapClick$.complete();
     this.mapDblClick$.complete();
   }
@@ -344,8 +379,8 @@ export class OlMapComponent {
     if (!this.map) return;
     const view = this.map.getView();
     const currentZoom = view.getZoom();
-    // Only update if zoom is different (prevents interfering with animations)
-    if (currentZoom !== zoom) {
+    // Only update if zoom is significantly different (prevents interfering with animations)
+    if (currentZoom === undefined || Math.abs(currentZoom - zoom) > 1e-4) {
       this.zoneHelper.runOutsideAngular(() => view.setZoom(zoom));
     }
   }
@@ -392,6 +427,39 @@ export class OlMapComponent {
     });
   }
 
+  private getExternalCoordinateTolerance(): number {
+    const units = getProjection(this.coordinateProjection())?.getUnits();
+    return units === 'degrees' ? 1e-6 : 1;
+  }
+
+  private isSameCoordinate(a: Coordinate, b: Coordinate, tolerance: number): boolean {
+    return Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;
+  }
+
+  private recordEmittedView(state: ViewState): void {
+    this.recentEmittedViews.push({
+      center: [...state.center] as Coordinate,
+      zoom: state.zoom,
+      rotation: state.rotation,
+    });
+    if (this.recentEmittedViews.length > 16) {
+      this.recentEmittedViews.shift();
+    }
+  }
+
+  private isRecentCenterEcho(center: Coordinate): boolean {
+    const tolerance = this.getExternalCoordinateTolerance();
+    return this.recentEmittedViews.some((v) => this.isSameCoordinate(v.center, center, tolerance));
+  }
+
+  private isRecentZoomEcho(zoom: number): boolean {
+    return this.recentEmittedViews.some((v) => Math.abs(v.zoom - zoom) <= 1e-5);
+  }
+
+  private isRecentRotationEcho(rotation: number): boolean {
+    return this.recentEmittedViews.some((v) => Math.abs((v.rotation ?? 0) - rotation) <= 1e-4);
+  }
+
   private emitViewChange(): void {
     const view = this.map?.getView();
     if (!view) return;
@@ -400,7 +468,9 @@ export class OlMapComponent {
     const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
     const zoom = view.getZoom() ?? 0;
     const rotation = view.getRotation() ?? 0;
+    const viewState: ViewState = { center: externalCenter, zoom, rotation };
 
+    this.recordEmittedView(viewState);
     this.localMapService.updateViewState(externalCenter, zoom, rotation);
     if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
       this.syncParentMapService.updateViewState(externalCenter, zoom, rotation);
@@ -408,11 +478,50 @@ export class OlMapComponent {
 
     if (this.viewChange$.observed) {
       this.zoneHelper.runInsideAngular(() => {
-        this.viewChange$.next({
-          center: externalCenter,
-          zoom,
-          rotation,
-        });
+        this.viewChange$.next(viewState);
+      });
+    }
+  }
+
+  private handleMoveEnd(): void {
+    const view = this.map?.getView();
+    if (!view) return;
+
+    const projectedCenter = view.getCenter() ?? [0, 0];
+    const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
+    const zoom = view.getZoom() ?? 0;
+    const rotation = view.getRotation() ?? 0;
+    const viewState: ViewState = { center: externalCenter, zoom, rotation };
+
+    this.recentEmittedViews.length = 0;
+    this.recordEmittedView(viewState);
+
+    this.localMapService.updateViewState(externalCenter, zoom, rotation);
+    if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
+      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation);
+    }
+
+    untracked(() => {
+      const centerTolerance = this.getExternalCoordinateTolerance();
+      this.prevAppliedInput = {
+        center: [...externalCenter] as Coordinate,
+        zoom,
+        rotation,
+      };
+      if (!this.isSameCoordinate(this.center(), externalCenter, centerTolerance)) {
+        this.center.set(externalCenter);
+      }
+      if (Math.abs(this.zoom() - zoom) > 1e-5) {
+        this.zoom.set(zoom);
+      }
+      if (Math.abs(this.rotation() - rotation) > 1e-4) {
+        this.rotation.set(rotation);
+      }
+    });
+
+    if (this.moveEnd$.observed) {
+      this.zoneHelper.runInsideAngular(() => {
+        this.moveEnd$.next(viewState);
       });
     }
   }

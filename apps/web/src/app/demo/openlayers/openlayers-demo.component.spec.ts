@@ -596,4 +596,72 @@ describe('OpenLayersDemoComponent', () => {
     rafSpy.mockRestore();
     cafSpy.mockRestore();
   });
+
+  it('centers map and creates user-location feature when locateMe() succeeds', async () => {
+    await TestBed.configureTestingModule({
+      imports: [OpenLayersDemoComponent],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+    const ctrl = (
+      component as unknown as {
+        mapController: OpenLayersMapController;
+      }
+    ).mapController;
+
+    const mockPosition = {
+      coords: {
+        longitude: -58.38,
+        latitude: -34.6,
+        accuracy: 20,
+      },
+    } as GeolocationPosition;
+
+    const supportedSpy = vi.spyOn(ctrl.geolocation, 'isSupported').mockReturnValue(true);
+    const getCurrentSpy = vi.spyOn(ctrl.geolocation, 'getCurrent').mockImplementation(async () => {
+      (ctrl.geolocation.position as unknown as { set?: (v: GeolocationPosition) => void }).set?.(
+        mockPosition,
+      );
+      return mockPosition;
+    });
+
+    await component.locateMe();
+
+    expect(getCurrentSpy).toHaveBeenCalledTimes(1);
+    expect(component.center()).toEqual([-58.38, -34.6]);
+    expect(component.zoom()).toBe(14);
+    expect(component.locationError()).toBeNull();
+    expect(component.locating()).toBe(false);
+
+    supportedSpy.mockRestore();
+    getCurrentSpy.mockRestore();
+  });
+
+  it('sets locationError and clears locating when locateMe() fails', async () => {
+    await TestBed.configureTestingModule({
+      imports: [OpenLayersDemoComponent],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(OpenLayersDemoComponent);
+    const component = fixture.componentInstance;
+    const ctrl = (
+      component as unknown as {
+        mapController: OpenLayersMapController;
+      }
+    ).mapController;
+
+    const supportedSpy = vi.spyOn(ctrl.geolocation, 'isSupported').mockReturnValue(true);
+    const getCurrentSpy = vi
+      .spyOn(ctrl.geolocation, 'getCurrent')
+      .mockRejectedValue(new Error('Permission denied'));
+
+    await component.locateMe();
+
+    expect(component.locationError()).toBe('Permission denied');
+    expect(component.locating()).toBe(false);
+
+    supportedSpy.mockRestore();
+    getCurrentSpy.mockRestore();
+  });
 });

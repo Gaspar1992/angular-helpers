@@ -37,9 +37,8 @@ export class AppComponent {
   readonly zoom = signal(12);
 }`,
     htmlCode: `<ol-map
-  [center]="center()"
-  [zoom]="zoom()"
-  (viewChange)="center.set($event.center); zoom.set($event.zoom)"
+  [(center)]="center"
+  [(zoom)]="zoom"
   class="w-full h-[500px] block"
 >
   <ol-zoom-control [delta]="1" />

@@ -48,6 +48,7 @@ import {
   type MeasurementInteractionService,
 } from '@angular-helpers/openlayers/interactions';
 import { OlPopupComponent, OlTooltipDirective } from '@angular-helpers/openlayers/overlays';
+import { injectGeolocation } from '@angular-helpers/browser-web-apis/sensors';
 import { OPENLAYERS_DEMO_BASEMAPS } from '../openlayers-demo.constants';
 import { OPENLAYERS_SNIPPETS } from '../openlayers.snippets';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -92,6 +93,7 @@ export class OpenLayersMapController {
   readonly interactionService = inject(OlInteractionService);
   readonly stateService = inject(InteractionStateService);
   readonly timeSvc = inject(OlTimeService);
+  readonly geolocation = injectGeolocation();
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -104,6 +106,26 @@ export class OpenLayersMapController {
 
   readonly center = signal<[number, number]>([2.17, 41.38]);
   readonly zoom = signal<number>(12);
+  readonly locating = signal<boolean>(false);
+  readonly locationError = signal<string | null>(null);
+
+  readonly userLocationFeatures = computed<Feature[]>(() => {
+    const pos = this.geolocation.position();
+    if (!pos) return [];
+    return [
+      {
+        id: 'user-location',
+        geometry: {
+          type: 'Point',
+          coordinates: [pos.coords.longitude, pos.coords.latitude],
+        },
+        properties: {
+          name: 'Your Location',
+          accuracy: Math.round(pos.coords.accuracy),
+        },
+      },
+    ];
+  });
 
   readonly webglActive = signal<boolean>(true);
   readonly heatmapActive = signal<boolean>(false);
@@ -344,6 +366,38 @@ export class OpenLayersMapController {
     this.zoom.set(zoom);
   }
 
+  async locateMe(): Promise<void> {
+    if (!this.geolocation.isSupported()) {
+      this.locationError.set('Geolocation is not supported in this browser.');
+      return;
+    }
+
+    this.locating.set(true);
+    this.locationError.set(null);
+
+    try {
+      const pos = await this.geolocation.getCurrent({
+        enableHighAccuracy: true,
+        timeout: 10000,
+      });
+      this.jumpTo([pos.coords.longitude, pos.coords.latitude], 14);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' &&
+              err !== null &&
+              'message' in err &&
+              typeof (err as { message?: unknown }).message === 'string' &&
+              (err as { message: string }).message.length > 0
+            ? (err as { message: string }).message
+            : 'Unable to retrieve your location.';
+      this.locationError.set(message);
+    } finally {
+      this.locating.set(false);
+    }
+  }
+
   private loadMeasurementService(): Promise<MeasurementInteractionService> {
     if (this.measurementService) {
       return Promise.resolve(this.measurementService);
@@ -569,10 +623,9 @@ export class OpenLayersMapController {
         @boundary {
           @if (ctrl().isBrowser()) {
             <ol-map
-              [center]="ctrl().center()"
-              [zoom]="ctrl().zoom()"
+              [(center)]="ctrl().center"
+              [(zoom)]="ctrl().zoom"
               [useRootService]="true"
-              (viewChange)="ctrl().center.set($event.center); ctrl().zoom.set($event.zoom)"
               (mapClick)="ctrl().onMapClick($event)"
               class="w-full h-full"
             >
@@ -615,6 +668,17 @@ export class OpenLayersMapController {
                   (spiderfyClick)="ctrl().onSpiderfyClick($event)"
                 ></ol-cluster>
               </ol-vector-layer>
+
+              @if (ctrl().userLocationFeatures().length > 0) {
+                <ol-vector-layer
+                  id="user-location"
+                  [features]="ctrl().userLocationFeatures()"
+                  [zIndex]="20"
+                  [olTooltip]="'name'"
+                  [olTooltipLayer]="'user-location'"
+                >
+                </ol-vector-layer>
+              }
 
               @if (ctrl().heatmapActive()) {
                 <ol-heatmap-layer

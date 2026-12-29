@@ -229,6 +229,33 @@
                   >
                     Valencia
                   </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-secondary btn-outline font-bold px-5 rounded-xl transition-all"
+                    [disabled]="locating()"
+                    (click)="locateMe()"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <circle cx="12" cy="12" r="3"></circle>
+                      <line x1="12" y1="2" x2="12" y2="5"></line>
+                      <line x1="12" y1="19" x2="12" y2="22"></line>
+                      <line x1="2" y1="12" x2="5" y2="12"></line>
+                      <line x1="19" y1="12" x2="22" y2="12"></line>
+                    </svg>
+                    {{ locating() ? 'Locating…' : 'My Location' }}
+                  </button>
                   <div class="divider divider-horizontal mx-1 opacity-5"></div>
                   <button
                     class="btn btn-sm btn-primary font-black px-8 rounded-xl shadow-lg shadow-primary/20 transition-all"
@@ -237,6 +264,11 @@
                     Random Popup
                   </button>
                 </div>
+                @if (locationError(); as err) {
+                  <p role="alert" class="text-xs text-error font-medium mt-2">
+                    {{ err }}
+                  </p>
+                }
               </div>
             } @else if (layerId === 'drawn-features') {
               <div class="text-center">
@@ -279,8 +311,8 @@
 
       <!-- Telemetry Panel -->
       <app-map-telemetry
-        [center]="center()"
-        [zoom]="zoom()"
+        [center]="mapService.center()"
+        [zoom]="mapService.zoom()"
         [lastClick]="lastClick()"
       ></app-map-telemetry>
     </div>

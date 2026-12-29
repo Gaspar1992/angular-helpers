@@ -74,7 +74,7 @@ const DEFAULT_STROKE_HEX = ['#', '3b82f6'].join('');
 export class OpenLayersDemoComponent {
   protected readonly mapController = new OpenLayersMapController();
   private readonly layerService = this.mapController.layerService;
-  private readonly mapService = this.mapController.mapService;
+  protected readonly mapService = this.mapController.mapService;
   private readonly popupService = inject(OlPopupService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly deepLink = inject(DemoDeepLinkService);
@@ -92,6 +92,9 @@ export class OpenLayersDemoComponent {
 
   readonly center = this.mapController.center;
   readonly zoom = this.mapController.zoom;
+  readonly locating = this.mapController.locating;
+  readonly locationError = this.mapController.locationError;
+  readonly userLocation = this.mapController.geolocation.position;
 
   // WebGL Performance Demo state
   readonly webglActive = this.mapController.webglActive;
@@ -138,6 +141,10 @@ export class OpenLayersDemoComponent {
 
   jumpTo(coords: [number, number], zoom: number): void {
     this.mapController.jumpTo(coords, zoom);
+  }
+
+  locateMe(): Promise<void> {
+    return this.mapController.locateMe();
   }
 
   fitToCities(): void {
