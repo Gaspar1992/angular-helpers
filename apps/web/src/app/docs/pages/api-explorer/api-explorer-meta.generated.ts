@@ -300,6 +300,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/core',
   },
   {
+    route: '/docs/core/component-resource',
+    description:
+      'Reactively lazy-loads and mounts components into a ViewContainerRef by key with AbortSignal cancellation, bounded LRU type caching, typed inputBinding/outputBinding/twoWayBinding, and errorComponent + ERROR_BOUNDARY integration.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
+  },
+  {
     route: '/docs/core/rx-derived-async',
     description:
       'Derives reactive signal state (value, status, isLoading, error) from an RxJS Observable, Promise, or synchronous value with configurable flattening (switch, concat, merge, or exhaust).',

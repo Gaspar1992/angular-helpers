@@ -113,6 +113,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'componentResource',
+            route: '/docs/core/component-resource',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {

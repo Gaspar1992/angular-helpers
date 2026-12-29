@@ -1,0 +1,701 @@
+import {
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  model,
+  output,
+  PLATFORM_ID,
+  signal,
+  viewChild,
+  ViewContainerRef,
+  type Type,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  COMPONENT_RESOURCE_ERROR,
+  componentResource,
+  type ComponentResourceRef,
+  type ComponentResourceStatus,
+} from './component-resource';
+import {
+  ERROR_BOUNDARY,
+  injectErrorBoundaryReporter,
+  type ErrorBoundaryHandler,
+} from './inject-error-boundary-reporter';
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('componentResource', () => {
+  it('should throw when called outside an injection context without an injector', () => {
+    const key = signal<string | null>('a');
+    expect(() =>
+      componentResource({
+        key,
+        loader: async () => {
+          class Dummy {}
+          return Dummy;
+        },
+      }),
+    ).toThrow();
+  });
+
+  it('should mount lazy component into viewChild container with inputs, outputs, and models', async () => {
+    const emitted: string[] = [];
+    let createdCount = 0;
+    let destroyedCount = 0;
+
+    @Component({
+      template: `<span class="title">{{ title() }}</span>
+        <span class="count">{{ count() }}</span>
+        <span class="value">{{ value() }}</span>`,
+    })
+    class WidgetComponent {
+      readonly title = input.required<string>();
+      readonly count = input(0, { transform: (v: string | number) => Number(v) });
+      readonly value = model('initial');
+      readonly action = output<string>();
+
+      constructor() {
+        createdCount++;
+        inject(DestroyRef).onDestroy(() => {
+          destroyedCount++;
+        });
+      }
+
+      trigger(msg: string): void {
+        this.action.emit(msg);
+      }
+
+      updateModel(next: string): void {
+        this.value.set(next);
+      }
+    }
+
+    const key = signal<string | null>('widget');
+    const title = signal('Hello');
+    const count = signal<string | number>('42');
+    const value = signal('two-way-init');
+    const deferred = createDeferred<Type<WidgetComponent>>();
+
+    @Component({
+      template: `<ng-container #slot></ng-container>`,
+    })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource<WidgetComponent>({
+        container: this.slot,
+        key,
+        loader: () => deferred.promise,
+        inputs: {
+          title: () => title(),
+          count: () => count(),
+        },
+        outputs: {
+          action: (msg) => emitted.push(msg),
+        },
+        models: {
+          value,
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(fixture.componentInstance.res.isLoading()).toBe(true);
+
+    deferred.resolve(WidgetComponent);
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.componentInstance.res.isLoading()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.title')?.textContent).toBe('Hello');
+    expect(fixture.nativeElement.querySelector('.count')?.textContent).toBe('42');
+    expect(fixture.nativeElement.querySelector('.value')?.textContent).toBe('two-way-init');
+    expect(createdCount).toBe(1);
+    expect(destroyedCount).toBe(0);
+
+    // Updating inputs updates bindings without destroying or recreating the component.
+    title.set('Updated');
+    count.set('99');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.title')?.textContent).toBe('Updated');
+    expect(fixture.nativeElement.querySelector('.count')?.textContent).toBe('99');
+    expect(createdCount).toBe(1);
+    expect(destroyedCount).toBe(0);
+
+    // Output binding emits properly.
+    const ref = fixture.componentInstance.res.componentRef();
+    ref?.instance.trigger('ping');
+    expect(emitted).toEqual(['ping']);
+
+    // Two-way model binding syncs child -> parent and parent -> child.
+    ref?.instance.updateModel('from-child');
+    fixture.detectChanges();
+    expect(value()).toBe('from-child');
+    expect(fixture.nativeElement.querySelector('.value')?.textContent).toBe('from-child');
+
+    value.set('from-parent');
+    fixture.detectChanges();
+    expect(ref?.instance.value()).toBe('from-parent');
+  });
+
+  it('should support heterogeneous typed registry mode with isolated bindings per key', async () => {
+    const events: string[] = [];
+
+    @Component({
+      template: `<p class="chart">Chart: {{ label() }}</p>`,
+    })
+    class ChartComponent {
+      readonly label = input.required<string>();
+      readonly clicked = output<string>();
+    }
+
+    @Component({
+      template: `<p class="table">Rows: {{ rows() }}</p>`,
+    })
+    class TableComponent {
+      readonly rows = input.required<number>();
+      readonly sorted = output<number>();
+    }
+
+    const activeKey = signal<'chart' | 'table' | null>('chart');
+    const chartLabel = signal('Revenue');
+    const tableRows = signal(25);
+
+    @Component({
+      template: `<ng-container #slot></ng-container>`,
+    })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key: activeKey,
+        registry: {
+          chart: async () => ChartComponent,
+          table: async () => TableComponent,
+        },
+        bindings: {
+          chart: {
+            inputs: { label: () => chartLabel() },
+            outputs: { clicked: (v) => events.push(`chart:${v}`) },
+          },
+          table: {
+            inputs: { rows: () => tableRows() },
+            outputs: { sorted: (v) => events.push(`table:${v}`) },
+          },
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.chart')?.textContent).toBe('Chart: Revenue');
+    const chartRef = fixture.componentInstance.res.componentRef();
+    expect(chartRef).toBeDefined();
+    if (chartRef) {
+      (chartRef.instance as ChartComponent).clicked.emit('q1');
+    }
+
+    activeKey.set('table');
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.chart')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.table')?.textContent).toBe('Rows: 25');
+    const tableRef = fixture.componentInstance.res.componentRef();
+    expect(tableRef).toBeDefined();
+    if (tableRef) {
+      (tableRef.instance as TableComponent).sorted.emit(2);
+    }
+
+    expect(events).toEqual(['chart:q1', 'table:2']);
+  });
+
+  it('should hit LRU cache synchronously and evict least recently used entries', async () => {
+    @Component({ template: `<span>A</span>` })
+    class CompA {}
+    @Component({ template: `<span>B</span>` })
+    class CompB {}
+    @Component({ template: `<span>C</span>` })
+    class CompC {}
+
+    const map: Record<string, Type<unknown>> = { a: CompA, b: CompB, c: CompC };
+    const loader = vi.fn(async (k: string) => map[k]);
+    const key = signal<string | null>('a');
+    const statuses: ComponentResourceStatus[] = [];
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader,
+        cacheSize: 2,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('A');
+
+    // Load b -> cache is [a, b]
+    key.set('b');
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.textContent).toContain('B');
+
+    // Load a -> cache hit! No extra loader call, synchronous resolved (no 'loading').
+    key.set('a');
+    fixture.detectChanges();
+    statuses.push(fixture.componentInstance.res.status());
+    expect(statuses[0]).toBe('resolved');
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.textContent).toContain('A');
+
+    // Cache order is now [b, a]. Load c -> evicts b. Cache is [a, c].
+    key.set('c');
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(fixture.nativeElement.textContent).toContain('C');
+
+    // Loading b again must miss cache and invoke loader.
+    key.set('b');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(loader).toHaveBeenCalledTimes(4);
+    expect(fixture.nativeElement.textContent).toContain('B');
+
+    // clearCache empties cache without destroying mounted component.
+    fixture.componentInstance.res.clearCache();
+    expect(fixture.nativeElement.textContent).toContain('B');
+  });
+
+  it('should abort superseded loads and discard stale resolutions or rejections', async () => {
+    @Component({ template: `<span>A</span>` })
+    class CompA {}
+    @Component({ template: `<span>B</span>` })
+    class CompB {}
+
+    const first = createDeferred<Type<unknown>>();
+    const second = createDeferred<Type<unknown>>();
+    const signals = new Map<string, AbortSignal>();
+    const key = signal<string | null>('a');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader: (k, abortSignal) => {
+          signals.set(k, abortSignal);
+          return k === 'a' ? first.promise : second.promise;
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    expect(signals.get('a')?.aborted).toBe(false);
+
+    // Switch key before 'a' resolves.
+    key.set('b');
+    fixture.detectChanges();
+
+    expect(signals.get('a')?.aborted).toBe(true);
+    expect(signals.get('b')?.aborted).toBe(false);
+
+    // Resolve 'b' first.
+    second.resolve(CompB);
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.nativeElement.textContent).toContain('B');
+
+    // Late resolution of 'a' is ignored.
+    first.resolve(CompA);
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('B');
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+  });
+
+  it('should keep previous component while loading when keepPreviousComponent is true and destroy on error', async () => {
+    @Component({ template: `<span class="v">A</span>` })
+    class CompA {}
+    @Component({ template: `<span class="v">B</span>` })
+    class CompB {}
+
+    const dB = createDeferred<Type<unknown>>();
+    const dC = createDeferred<Type<unknown>>();
+    const key = signal<string | null>('a');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        keepPreviousComponent: true,
+        loader: (k) => {
+          if (k === 'a') return Promise.resolve(CompA);
+          if (k === 'b') return dB.promise;
+          return dC.promise;
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('A');
+
+    // Start loading 'b': 'a' stays visible.
+    key.set('b');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('A');
+
+    // Resolve 'b': swaps atomically to 'b'.
+    dB.resolve(CompB);
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('B');
+
+    // Start loading 'c' and fail: previous component 'b' is destroyed.
+    key.set('c');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('B');
+
+    dC.reject(new Error('boom'));
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.nativeElement.querySelector('.v')).toBeNull();
+  });
+
+  it('should reset to idle and destroy active component when key becomes null or undefined', async () => {
+    @Component({ template: `<span class="alive">Alive</span>` })
+    class AliveComponent {}
+
+    const key = signal<string | null | undefined>('alive');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader: async () => AliveComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.alive')).not.toBeNull();
+
+    key.set(null);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('idle');
+    expect(fixture.componentInstance.res.componentRef()).toBeUndefined();
+    expect(fixture.nativeElement.querySelector('.alive')).toBeNull();
+  });
+
+  it('should mount errorComponent with COMPONENT_RESOURCE_ERROR and recover via retry()/reload()', async () => {
+    @Component({ template: `<span class="ok">Recovered</span>` })
+    class OkComponent {}
+
+    @Component({
+      template: `<div class="err">
+        <span class="key">{{ ctx.key }}</span>
+        <span class="msg">{{ message }}</span>
+        <button class="retry" (click)="ctx.retry()">Retry</button>
+      </div>`,
+    })
+    class ErrorFallbackComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_ERROR);
+      readonly message = this.ctx.error instanceof Error ? this.ctx.error.message : 'unknown';
+    }
+
+    let shouldFail = true;
+    const loader = vi.fn(async () => {
+      if (shouldFail) {
+        throw new Error('chunk-failed');
+      }
+      return OkComponent;
+    });
+
+    const key = signal<string | null>('panel');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader,
+        errorComponent: ErrorFallbackComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.nativeElement.querySelector('.err .key')?.textContent).toBe('panel');
+    expect(fixture.nativeElement.querySelector('.err .msg')?.textContent).toBe('chunk-failed');
+
+    // Retry succeeds and replaces errorComponent with OkComponent.
+    shouldFail = false;
+    (fixture.nativeElement.querySelector('.retry') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.nativeElement.querySelector('.err')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.ok')?.textContent).toBe('Recovered');
+  });
+
+  it('should catch child errors reported via ERROR_BOUNDARY and mount errorComponent', async () => {
+    @Component({ template: `<span class="child">Child</span>` })
+    class FailingChildComponent {
+      private readonly reportError = injectErrorBoundaryReporter();
+
+      fail(): void {
+        this.reportError(new Error('runtime-child-error'));
+      }
+    }
+
+    @Component({
+      template: `<span class="boundary-fallback">{{ msg }}</span>`,
+    })
+    class FallbackComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_ERROR);
+      readonly msg = this.ctx.error instanceof Error ? this.ctx.error.message : '';
+    }
+
+    const key = signal<string | null>('child');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource<FailingChildComponent>({
+        container: this.slot,
+        key,
+        loader: async () => FailingChildComponent,
+        errorComponent: FallbackComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    fixture.componentInstance.res.componentRef()?.instance.fail();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.nativeElement.querySelector('.child')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.boundary-fallback')?.textContent).toBe(
+      'runtime-child-error',
+    );
+  });
+
+  it('should forward child ERROR_BOUNDARY errors to parent boundary when no errorComponent is provided', async () => {
+    const parentHandle = vi.fn();
+    const parentBoundary: ErrorBoundaryHandler = { handleError: parentHandle };
+
+    @Component({ template: `<span class="child">Child</span>` })
+    class FailingChildComponent {
+      private readonly reportError = injectErrorBoundaryReporter();
+
+      fail(): void {
+        this.reportError(new Error('forwarded'));
+      }
+    }
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource<FailingChildComponent>({
+        container: this.slot,
+        key: signal('child'),
+        loader: async () => FailingChildComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ERROR_BOUNDARY, useValue: parentBoundary },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    fixture.componentInstance.res.componentRef()?.instance.fail();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(parentHandle).toHaveBeenCalledTimes(1);
+    const firstCallArg = parentHandle.mock.calls[0]?.[0];
+    expect(firstCallArg).toBeInstanceOf(Error);
+    expect((firstCallArg as Error).message).toBe('forwarded');
+  });
+
+  it('should abort in-flight loads, destroy active component, and be idempotent on destroy()', async () => {
+    let abortSignal: AbortSignal | undefined;
+    const deferred = createDeferred<Type<unknown>>();
+    let res!: ComponentResourceRef<unknown>;
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      constructor() {
+        res = componentResource({
+          container: this.slot,
+          key: signal('pending'),
+          loader: (_k, s) => {
+            abortSignal = s;
+            return deferred.promise;
+          },
+        });
+      }
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    expect(abortSignal?.aborted).toBe(false);
+    res.destroy();
+    expect(abortSignal?.aborted).toBe(true);
+    expect(res.status()).toBe('idle');
+
+    // Calling destroy again is safe and idempotent.
+    expect(() => res.destroy()).not.toThrow();
+  });
+
+  it('should stay idle and skip loader execution in SSR environments', () => {
+    const loader = vi.fn(async () => {
+      class SsrDummy {}
+      return SsrDummy;
+    });
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const res = TestBed.runInInjectionContext(() =>
+      componentResource({
+        key: signal('hero'),
+        loader,
+      }),
+    );
+
+    TestBed.tick();
+    expect(res.status()).toBe('idle');
+    expect(res.isLoading()).toBe(false);
+    expect(res.error()).toBeUndefined();
+    expect(res.componentRef()).toBeUndefined();
+    expect(loader).not.toHaveBeenCalled();
+
+    expect(() => res.reload()).not.toThrow();
+    expect(() => res.clearCache()).not.toThrow();
+    expect(() => res.destroy()).not.toThrow();
+  });
+});
