@@ -2,6 +2,21 @@ import type { DemoCardConfig } from '../shared/demo-card.component';
 
 const PKG = '@angular-helpers/ai';
 
+const AI_DEMO_PROVIDERS = [
+  {
+    importFrom: PKG,
+    imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+    extraImports: [
+      {
+        importFrom: './app/ai-demo-fallback.provider',
+        imports: ['createDemoFallbackProvider'],
+      },
+    ],
+    expression:
+      'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))',
+  },
+] as const;
+
 export const AI_SNIPPETS = {
   streamingChat: {
     id: 'ai-streaming-chat',
@@ -11,13 +26,7 @@ export const AI_SNIPPETS = {
     packageName: PKG,
     docsRoute: '/docs/ai/inject-chat',
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    providers: [
-      {
-        importFrom: PKG,
-        imports: ['provideAi', 'withBuiltInPrompt'],
-        expression: 'provideAi(withBuiltInPrompt())',
-      },
-    ],
+    providers: AI_DEMO_PROVIDERS,
     tsCode: `import { Component, signal } from '@angular/core';
 import { injectChat } from '@angular-helpers/ai';
 
@@ -55,13 +64,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/ai/inject-structured-object',
     sourcePath: 'libs/ai/src/fns/inject-structured-object.ts',
-    providers: [
-      {
-        importFrom: PKG,
-        imports: ['provideAi', 'withBuiltInPrompt'],
-        expression: 'provideAi(withBuiltInPrompt())',
-      },
-    ],
+    providers: AI_DEMO_PROVIDERS,
     tsCode: `import { JsonPipe } from '@angular/common';
 import { Component } from '@angular/core';
 import { injectStructuredObject } from '@angular-helpers/ai';
@@ -106,13 +109,7 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/ai/inject-language-model',
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    providers: [
-      {
-        importFrom: PKG,
-        imports: ['provideAi', 'withBuiltInPrompt'],
-        expression: 'provideAi(withBuiltInPrompt())',
-      },
-    ],
+    providers: AI_DEMO_PROVIDERS,
     tsCode: `import { Component } from '@angular/core';
 import { injectLanguageModel } from '@angular-helpers/ai';
 

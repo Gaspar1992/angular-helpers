@@ -23,12 +23,14 @@ export type {
   AiPromptTextPart,
   AiProvider,
   AiProviderKind,
+  AiRegisteredProvider,
   AiResourceBaseOptions,
   AiResourceHandle,
   AiResourceOptions,
   AiResourceSchemaOptions,
   AiResourceStatus,
   AiResourceTextOptions,
+  AiRoutingPolicy,
   AiSamplingMode,
   AiSamplingPreset,
   AiSchema,
@@ -76,9 +78,13 @@ export {
 export {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_PROVIDERS,
+  AI_ROUTING_POLICY,
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
   withToolRegistry,
 } from './providers/ai.providers';
 export { injectLanguageModel } from './fns/inject-language-model';

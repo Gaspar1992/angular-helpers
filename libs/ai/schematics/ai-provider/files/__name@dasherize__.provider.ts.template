@@ -1,0 +1,95 @@
+import {
+  promptInputToText,
+  type AiAvailability,
+  type AiPromptInput,
+  type AiPromptOptions,
+  type AiProvider,
+  type AiSession,
+  type AiSessionOptions,
+} from '@angular-helpers/ai';
+
+export interface <%= classify(name) %>AiProviderOptions {
+  /** Backend endpoint URL that proxies requests to your LLM provider. */
+  readonly endpoint?: string;
+  /** Optional model identifier forwarded to the backend endpoint. */
+  readonly model?: string;
+}
+
+/**
+ * Custom fallback `AiProvider` adapter for <%= dasherize(name) %>.
+ *
+ * Register in `provideAi(...)` via:
+ * `withFallbackProvider(() => create<%= classify(name) %>AiProvider({ endpoint: '/api/ai' }))`
+ */
+export function create<%= classify(name) %>AiProvider(
+  options: <%= classify(name) %>AiProviderOptions = {},
+): AiProvider {
+  const endpoint = options.endpoint ?? '/api/ai/<%= dasherize(name) %>';
+  const model = options.model ?? 'default';
+
+  return {
+    kind: 'fallback',
+    async availability(): Promise<AiAvailability> {
+      return 'available';
+    },
+    async createSession(sessionOptions: AiSessionOptions): Promise<AiSession> {
+      return {
+        async prompt(input: AiPromptInput, promptOptions?: AiPromptOptions): Promise<string> {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model,
+              systemPrompt: sessionOptions.systemPrompt,
+              prompt: promptInputToText(input),
+            }),
+            signal: promptOptions?.signal ?? sessionOptions.signal,
+          });
+
+          if (!response.ok) {
+            throw new Error(
+              `<%= classify(name) %>AiProvider request failed with status ${response.status}.`,
+            );
+          }
+
+          const data = (await response.json()) as { text?: string };
+          return data.text ?? '';
+        },
+        async *promptStreaming(
+          input: AiPromptInput,
+          promptOptions?: AiPromptOptions,
+        ): AsyncIterable<string> {
+          yield await this.prompt(input, promptOptions);
+        },
+        async promptStructured<T>(
+          input: AiPromptInput,
+          responseConstraint: object,
+          promptOptions?: AiPromptOptions,
+        ): Promise<T> {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model,
+              systemPrompt: sessionOptions.systemPrompt,
+              prompt: promptInputToText(input),
+              responseConstraint,
+            }),
+            signal: promptOptions?.signal ?? sessionOptions.signal,
+          });
+
+          if (!response.ok) {
+            throw new Error(
+              `<%= classify(name) %>AiProvider structured request failed with status ${response.status}.`,
+            );
+          }
+
+          return (await response.json()) as T;
+        },
+        destroy(): void {
+          // Release any session resources or open streams here.
+        },
+      };
+    },
+  };
+}

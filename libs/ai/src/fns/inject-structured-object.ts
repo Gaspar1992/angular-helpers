@@ -61,6 +61,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     object.set(undefined);
     error.set(null);
     status.set('ready');
+    controller.resetSession();
   }
 
   async function prepare(): Promise<void> {
@@ -158,6 +159,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     prepare,
     submit,

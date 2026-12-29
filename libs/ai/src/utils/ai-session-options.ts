@@ -13,7 +13,7 @@ export interface BuildSessionOptionsOverrides {
 }
 
 /**
- * Extracts capability-probing options (`samplingMode`, `expectedInputs`, `expectedOutputs`)
+ * Extracts capability-probing options (`samplingMode`, `expectedInputs`, `expectedOutputs`, `model`)
  * for `AiProvider.availability()`, returning `undefined` when none are configured.
  */
 export function buildAvailabilityOptions(
@@ -22,7 +22,8 @@ export function buildAvailabilityOptions(
   if (
     options.samplingMode === undefined &&
     options.expectedInputs === undefined &&
-    options.expectedOutputs === undefined
+    options.expectedOutputs === undefined &&
+    options.model === undefined
   ) {
     return undefined;
   }
@@ -31,6 +32,7 @@ export function buildAvailabilityOptions(
     ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
     ...(options.expectedInputs !== undefined ? { expectedInputs: options.expectedInputs } : {}),
     ...(options.expectedOutputs !== undefined ? { expectedOutputs: options.expectedOutputs } : {}),
+    ...(options.model !== undefined ? { model: options.model } : {}),
   };
 }
 
@@ -53,7 +55,7 @@ export function resolveSessionTools(
 
 /**
  * Builds the full `AiSessionOptions` payload forwarded to `AiProvider.createSession()`,
- * preserving all six `LanguageModelOptions` fields plus optional overrides (`signal`, `initialPrompts`).
+ * preserving `LanguageModelOptions` fields plus optional overrides (`signal`, `initialPrompts`).
  */
 export function buildSessionOptions(
   options: LanguageModelOptions,
@@ -70,6 +72,9 @@ export function buildSessionOptions(
     ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
     ...(options.expectedInputs ? { expectedInputs: options.expectedInputs } : {}),
     ...(options.expectedOutputs ? { expectedOutputs: options.expectedOutputs } : {}),
+    ...(options.provider !== undefined ? { provider: options.provider } : {}),
+    ...(options.model !== undefined ? { model: options.model } : {}),
+    ...(options.routingPolicy !== undefined ? { routingPolicy: options.routingPolicy } : {}),
     ...(resolvedTools ? { tools: resolvedTools } : {}),
     ...(overrides?.signal ? { signal: overrides.signal } : {}),
   };

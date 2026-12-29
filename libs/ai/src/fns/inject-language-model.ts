@@ -1,20 +1,30 @@
-import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, PLATFORM_ID, assertInInjectionContext, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
   AiPromptInput,
   AiProvider,
   AiProviderKind,
+  AiRegisteredProvider,
+  AiRoutingPolicy,
   AiSchema,
   AiSession,
   InferAiSchema,
   LanguageModelHandle,
   LanguageModelOptions,
 } from '../models/ai.types';
-import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
+import {
+  AI_BUILT_IN_PROVIDER,
+  AI_FALLBACK_PROVIDER,
+  AI_PROVIDERS,
+  AI_ROUTING_POLICY,
+} from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { buildAvailabilityOptions, buildSessionOptions } from '../utils/ai-session-options';
+import {
+  createAbortError,
+  createAiSessionControllerFromDeps,
+  isAbortError,
+} from '../utils/ai-session-controller';
 
 interface HandleDependencies {
   readonly options: LanguageModelOptions;
@@ -22,23 +32,17 @@ interface HandleDependencies {
   readonly destroyRef: DestroyRef;
   readonly builtInProvider: AiProvider | null;
   readonly fallbackProvider: AiProvider | null;
+  readonly registeredProviders: readonly AiRegisteredProvider[] | null;
+  readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
-  readonly initialProvider?: AiProvider | null;
+  readonly initialProvider?: AiRegisteredProvider | null;
   readonly initialSession?: AiSession | null;
   readonly initialAvailability?: AiAvailability;
   readonly initialProviderKind?: AiProviderKind;
-}
-
-function createAbortError(signal: AbortSignal): unknown {
-  return signal.reason ?? new Error('The operation was aborted.');
+  readonly initialProviderId?: string | null;
 }
 
 function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandle {
-  const { options, platformId, destroyRef, builtInProvider, fallbackProvider, toolRegistry } = deps;
-
-  const availability = signal<AiAvailability>(deps.initialAvailability ?? 'unavailable');
-  const providerKind = signal<AiProviderKind>(deps.initialProviderKind ?? 'none');
-  const downloadProgress = signal<number | null>(null);
   const isGenerating = signal(false);
   const text = signal('');
   const error = signal<unknown>(null);
@@ -46,21 +50,9 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   const contextWindow = signal<number | null>(null);
   const contextOverflow = signal(false);
 
-  let activeProvider: AiProvider | null = deps.initialProvider ?? null;
-  let activeSession: AiSession | null = null;
-  let pendingSession: Promise<AiSession> | null = null;
-  let sessionAbortController: AbortController | null = null;
   let activeAbortController: AbortController | null = null;
+  let attachedSession: AiSession | null = null;
   let removeOverflowListener: (() => void) | null = null;
-  let sessionEpoch = 0;
-  let destroyed = false;
-
-  const isBrowser = isPlatformBrowser(platformId);
-  const availabilityOpts = buildAvailabilityOptions(options);
-
-  function isCurrentRequest(controller: AbortController): boolean {
-    return !destroyed && !controller.signal.aborted && activeAbortController === controller;
-  }
 
   function syncContextMetrics(session: AiSession | null): void {
     if (!session) {
@@ -72,17 +64,18 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
   }
 
-  function detachSession(): void {
+  function detachOverflowListener(): void {
     removeOverflowListener?.();
     removeOverflowListener = null;
-    activeSession?.destroy();
-    activeSession = null;
+    attachedSession = null;
   }
 
   function attachSession(session: AiSession): void {
-    removeOverflowListener?.();
-    removeOverflowListener = null;
-    activeSession = session;
+    if (attachedSession === session) {
+      return;
+    }
+    detachOverflowListener();
+    attachedSession = session;
     contextOverflow.set(false);
     syncContextMetrics(session);
     if (typeof session.onContextOverflow === 'function') {
@@ -93,152 +86,58 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     }
   }
 
+  function abortActiveRequest(): void {
+    activeAbortController?.abort();
+    activeAbortController = null;
+    isGenerating.set(false);
+  }
+
+  const controller = createAiSessionControllerFromDeps({
+    callerName: 'injectLanguageModel',
+    options: deps.options,
+    platformId: deps.platformId,
+    destroyRef: deps.destroyRef,
+    builtInProvider: deps.builtInProvider,
+    fallbackProvider: deps.fallbackProvider,
+    registeredProviders: deps.registeredProviders,
+    routingPolicy: deps.routingPolicy,
+    toolRegistry: deps.toolRegistry,
+    initialProvider: deps.initialProvider,
+    initialSession: deps.initialSession,
+    initialAvailability: deps.initialAvailability,
+    initialProviderKind: deps.initialProviderKind,
+    initialProviderId: deps.initialProviderId,
+    onSessionCreated: attachSession,
+    onDestroyCallback: () => {
+      abortActiveRequest();
+      detachOverflowListener();
+      contextUsage.set(null);
+      contextWindow.set(null);
+      contextOverflow.set(false);
+    },
+  });
+
   if (deps.initialSession) {
     attachSession(deps.initialSession);
   }
 
-  function probeAvailability(provider: AiProvider): Promise<AiAvailability> {
-    return availabilityOpts ? provider.availability(availabilityOpts) : provider.availability();
-  }
-
-  async function resolveProvider(): Promise<AiProvider | null> {
-    if (destroyed) {
-      return null;
-    }
-
-    if (!isBrowser) {
-      availability.set('unavailable');
-      providerKind.set('none');
-      return null;
-    }
-
-    if (builtInProvider) {
-      const builtInStatus = await probeAvailability(builtInProvider);
-      if (destroyed) {
-        return null;
-      }
-      if (builtInStatus !== 'unavailable') {
-        availability.set(builtInStatus);
-        providerKind.set('built-in');
-        activeProvider = builtInProvider;
-        return builtInProvider;
-      }
-    }
-
-    if (fallbackProvider) {
-      const fallbackStatus = await probeAvailability(fallbackProvider);
-      if (destroyed) {
-        return null;
-      }
-      if (fallbackStatus !== 'unavailable') {
-        availability.set(fallbackStatus);
-        providerKind.set('fallback');
-        activeProvider = fallbackProvider;
-        return fallbackProvider;
-      }
-    }
-
-    if (destroyed) {
-      return null;
-    }
-
-    availability.set('unavailable');
-    providerKind.set('none');
-    activeProvider = null;
-    return null;
-  }
-
-  async function createFreshSession(
-    provider: AiProvider,
-    controller?: AbortController,
-  ): Promise<AiSession> {
-    return provider.createSession(
-      buildSessionOptions(
-        options,
-        toolRegistry,
-        controller?.signal ? { signal: controller.signal } : undefined,
-      ),
-      (percent) => {
-        if (destroyed || controller?.signal.aborted) {
-          return;
-        }
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      },
+  function isCurrentRequest(requestController: AbortController): boolean {
+    return (
+      !controller.isDestroyed() &&
+      !requestController.signal.aborted &&
+      activeAbortController === requestController
     );
   }
 
-  async function ensureSession(): Promise<AiSession> {
-    if (destroyed) {
-      throw new Error('injectLanguageModel: handle has been destroyed.');
-    }
-    if (activeSession) {
-      return activeSession;
-    }
-    if (pendingSession) {
-      return pendingSession;
-    }
-
-    const epoch = sessionEpoch;
-    const controller = new AbortController();
-    sessionAbortController = controller;
-
-    const creation = (async (): Promise<AiSession> => {
-      try {
-        const provider = activeProvider ?? (await resolveProvider());
-        if (destroyed) {
-          throw new Error('injectLanguageModel: handle was destroyed during session creation.');
-        }
-        if (controller.signal.aborted) {
-          throw createAbortError(controller.signal);
-        }
-        if (!provider) {
-          throw new Error('No AI provider is available in the current environment.');
-        }
-
-        const session = await createFreshSession(provider, controller);
-
-        if (destroyed) {
-          session.destroy();
-          throw new Error('injectLanguageModel: handle was destroyed during session creation.');
-        }
-        if (epoch !== sessionEpoch) {
-          session.destroy();
-          throw new Error('injectLanguageModel: handle was reset during session creation.');
-        }
-        if (controller.signal.aborted) {
-          session.destroy();
-          throw createAbortError(controller.signal);
-        }
-
-        attachSession(session);
-        availability.set('available');
-        return session;
-      } finally {
-        if (sessionAbortController === controller) {
-          pendingSession = null;
-          sessionAbortController = null;
-        }
-      }
-    })();
-
-    pendingSession = creation;
-    return creation;
-  }
-
   function abort(): void {
-    activeAbortController?.abort();
-    activeAbortController = null;
-    sessionAbortController?.abort();
-    sessionAbortController = null;
-    pendingSession = null;
-    isGenerating.set(false);
+    abortActiveRequest();
+    controller.abortPendingSession();
   }
 
   function reset(): void {
-    sessionEpoch += 1;
-    abort();
-    detachSession();
+    abortActiveRequest();
+    detachOverflowListener();
+    controller.resetSession();
     text.set('');
     error.set(null);
     contextUsage.set(null);
@@ -247,28 +146,19 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   }
 
   function destroy(): void {
-    destroyed = true;
-    sessionEpoch += 1;
-    abort();
-    detachSession();
-    activeProvider = null;
-    contextUsage.set(null);
-    contextWindow.set(null);
-    contextOverflow.set(false);
+    controller.destroy();
   }
 
   async function prepare(): Promise<void> {
-    if (destroyed) {
+    if (controller.isDestroyed()) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
 
     error.set(null);
-    const sessionPromise = ensureSession();
-    const creationController = sessionAbortController;
     try {
-      await sessionPromise;
+      await controller.ensureSession();
     } catch (err) {
-      if (!destroyed && !creationController?.signal.aborted) {
+      if (!controller.isDestroyed() && !isAbortError(err)) {
         error.set(err);
       }
       throw err;
@@ -276,38 +166,38 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   }
 
   async function prompt(input: AiPromptInput): Promise<string> {
-    if (destroyed) {
+    if (controller.isDestroyed()) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
 
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const requestController = new AbortController();
+    activeAbortController = requestController;
     let session: AiSession | null = null;
 
     try {
-      session = await ensureSession();
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+      session = await controller.ensureSession();
+      if (!isCurrentRequest(requestController)) {
+        throw createAbortError(requestController.signal);
       }
 
-      const result = await session.prompt(input, { signal: controller.signal });
-      if (isCurrentRequest(controller)) {
+      const result = await session.prompt(input, { signal: requestController.signal });
+      if (isCurrentRequest(requestController)) {
         text.set(result);
       }
       return result;
     } catch (err) {
-      if (isCurrentRequest(controller)) {
+      if (isCurrentRequest(requestController)) {
         error.set(err);
       }
       throw err;
     } finally {
-      if (session && activeSession === session) {
+      if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
       }
-      if (activeAbortController === controller) {
+      if (activeAbortController === requestController) {
         activeAbortController = null;
         isGenerating.set(false);
       }
@@ -315,7 +205,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   }
 
   async function promptStreaming(input: AiPromptInput): Promise<string> {
-    if (destroyed) {
+    if (controller.isDestroyed()) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
 
@@ -323,19 +213,21 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     text.set('');
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const requestController = new AbortController();
+    activeAbortController = requestController;
     let session: AiSession | null = null;
 
     try {
-      session = await ensureSession();
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+      session = await controller.ensureSession();
+      if (!isCurrentRequest(requestController)) {
+        throw createAbortError(requestController.signal);
       }
 
       let accumulated = '';
-      for await (const chunk of session.promptStreaming(input, { signal: controller.signal })) {
-        if (!isCurrentRequest(controller)) {
+      for await (const chunk of session.promptStreaming(input, {
+        signal: requestController.signal,
+      })) {
+        if (!isCurrentRequest(requestController)) {
           break;
         }
         accumulated += chunk;
@@ -343,15 +235,15 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
       }
       return accumulated;
     } catch (err) {
-      if (isCurrentRequest(controller)) {
+      if (isCurrentRequest(requestController)) {
         error.set(err);
       }
       throw err;
     } finally {
-      if (session && activeSession === session) {
+      if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
       }
-      if (activeAbortController === controller) {
+      if (activeAbortController === requestController) {
         activeAbortController = null;
         isGenerating.set(false);
       }
@@ -362,30 +254,30 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     input: AiPromptInput,
     responseConstraint: Schema,
   ): Promise<[T] extends [never] ? InferAiSchema<Schema> : T> {
-    if (destroyed) {
+    if (controller.isDestroyed()) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
 
     error.set(null);
     isGenerating.set(true);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const requestController = new AbortController();
+    activeAbortController = requestController;
     let session: AiSession | null = null;
 
     try {
-      session = await ensureSession();
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+      session = await controller.ensureSession();
+      if (!isCurrentRequest(requestController)) {
+        throw createAbortError(requestController.signal);
       }
 
       const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
       const rawResult = await session.promptStructured<
         [T] extends [never] ? InferAiSchema<Schema> : T
-      >(input, jsonConstraint, { signal: controller.signal });
+      >(input, jsonConstraint, { signal: requestController.signal });
 
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+      if (!isCurrentRequest(requestController)) {
+        throw createAbortError(requestController.signal);
       }
 
       return await validateAiSchema<[T] extends [never] ? InferAiSchema<Schema> : T>(
@@ -393,15 +285,15 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
         rawResult,
       );
     } catch (err) {
-      if (isCurrentRequest(controller)) {
+      if (isCurrentRequest(requestController)) {
         error.set(err);
       }
       throw err;
     } finally {
-      if (session && activeSession === session) {
+      if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
       }
-      if (activeAbortController === controller) {
+      if (activeAbortController === requestController) {
         activeAbortController = null;
         isGenerating.set(false);
       }
@@ -411,13 +303,13 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   async function measureContextUsage(input: AiPromptInput): Promise<number | null> {
     error.set(null);
     try {
-      const session = await ensureSession();
+      const session = await controller.ensureSession();
       if (typeof session.measureContextUsage !== 'function') {
         return null;
       }
       return await session.measureContextUsage(input);
     } catch (err) {
-      if (!destroyed) {
+      if (!controller.isDestroyed()) {
         error.set(err);
       }
       throw err;
@@ -425,35 +317,35 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   }
 
   async function append(input: AiPromptInput): Promise<void> {
-    if (destroyed) {
+    if (controller.isDestroyed()) {
       throw new Error('injectLanguageModel: handle has been destroyed.');
     }
 
     error.set(null);
     activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
+    const requestController = new AbortController();
+    activeAbortController = requestController;
     let session: AiSession | null = null;
 
     try {
-      session = await ensureSession();
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
+      session = await controller.ensureSession();
+      if (!isCurrentRequest(requestController)) {
+        throw createAbortError(requestController.signal);
       }
       if (typeof session.append !== 'function') {
         throw new Error('Active AI provider does not support session.append().');
       }
-      await session.append(input, { signal: controller.signal });
+      await session.append(input, { signal: requestController.signal });
     } catch (err) {
-      if (isCurrentRequest(controller)) {
+      if (isCurrentRequest(requestController)) {
         error.set(err);
       }
       throw err;
     } finally {
-      if (session && activeSession === session) {
+      if (session && controller.getActiveSession() === session) {
         syncContextMetrics(session);
       }
-      if (activeAbortController === controller) {
+      if (activeAbortController === requestController) {
         activeAbortController = null;
       }
     }
@@ -462,58 +354,28 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   async function clone(): Promise<LanguageModelHandle> {
     error.set(null);
     try {
-      if (destroyed) {
-        throw new Error('injectLanguageModel: handle has been destroyed.');
-      }
-
-      const provider = activeProvider ?? (await resolveProvider());
-      if (!provider) {
-        throw new Error('No AI provider is available in the current environment.');
-      }
-
-      const clonedSession =
-        activeSession && typeof activeSession.clone === 'function'
-          ? await activeSession.clone()
-          : await createFreshSession(provider);
-
-      if (destroyed) {
-        clonedSession.destroy();
-        throw new Error('injectLanguageModel: handle was destroyed during session clone.');
-      }
-
+      const cloned = await controller.cloneSession();
       return createLanguageModelHandle({
-        options,
-        platformId,
-        destroyRef,
-        builtInProvider,
-        fallbackProvider,
-        toolRegistry,
-        initialProvider: provider,
-        initialSession: clonedSession,
+        ...deps,
+        initialProvider: cloned.provider,
+        initialSession: cloned.session,
         initialAvailability: 'available',
-        initialProviderKind: provider.kind,
+        initialProviderKind: cloned.provider.provider.kind,
+        initialProviderId: cloned.provider.id,
       });
     } catch (err) {
-      if (!destroyed) {
+      if (!controller.isDestroyed()) {
         error.set(err);
       }
       throw err;
     }
   }
 
-  // Probe availability passively without creating a session (preserves user-gesture gate).
-  if (isBrowser && !deps.initialSession) {
-    void resolveProvider();
-  }
-
-  destroyRef.onDestroy(() => {
-    destroy();
-  });
-
   return {
-    availability: availability.asReadonly(),
-    providerKind: providerKind.asReadonly(),
-    downloadProgress: downloadProgress.asReadonly(),
+    availability: controller.availability,
+    providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
+    downloadProgress: controller.downloadProgress,
     isGenerating: isGenerating.asReadonly(),
     text: text.asReadonly(),
     error: error.asReadonly(),
@@ -535,7 +397,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
 
 /**
  * Signal-first, SSR-safe handle for browser-native AI (`window.LanguageModel`)
- * with pluggable fallback provider support.
+ * with pluggable multi-provider routing and failover support.
  *
  * Availability is probed passively without triggering a model download; call
  * `prepare()` or a prompt method inside a user gesture to create a session.
@@ -549,6 +411,8 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     destroyRef: inject(DestroyRef),
     builtInProvider: inject(AI_BUILT_IN_PROVIDER, { optional: true }),
     fallbackProvider: inject(AI_FALLBACK_PROVIDER, { optional: true }),
+    registeredProviders: inject(AI_PROVIDERS, { optional: true }),
+    routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
   });
 }
