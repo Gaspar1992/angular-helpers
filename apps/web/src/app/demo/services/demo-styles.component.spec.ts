@@ -126,11 +126,19 @@ describe('DemoStylesComponent & shared demo stylesheet scoping', () => {
       '--ah-surface-control-hover:',
       '--ah-border-control-subtle:',
       '--ah-border-control-hover:',
+      '--ah-btn-disabled-bg:',
+      '--ah-btn-disabled-text:',
+      '--ah-btn-disabled-border:',
       '--ah-select-chevron:',
     ]) {
       expect(darkThemeSection).toContain(token);
       expect(lightThemeSection).toContain(token);
     }
+
+    expect(css).toContain('var(--ah-btn-disabled-bg)');
+    expect(css).toContain('var(--ah-btn-disabled-text)');
+    expect(css).toContain('var(--ah-btn-disabled-border)');
+    expect(css).not.toContain('opacity: 0.35');
   });
 
   it('uses semantic divider and hover utilities in Worker HTTP cards', () => {
