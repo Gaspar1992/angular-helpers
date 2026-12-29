@@ -33,6 +33,7 @@ export type {
   AiToolDescriptor,
   AnyAiToolDescriptor,
   DeepPartial,
+  ExposeSignalAsToolOptions,
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
@@ -57,3 +58,4 @@ export {
 export { injectLanguageModel } from './fns/inject-language-model';
 export { injectChat } from './fns/inject-chat';
 export { injectStructuredObject } from './fns/inject-structured-object';
+export { exposeSignalAsTool, provideAiTools, registerAiTool } from './fns/tool-lifecycle';
