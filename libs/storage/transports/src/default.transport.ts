@@ -1,6 +1,7 @@
 import { inject, Injectable, type ProviderToken } from '@angular/core';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
+import { cloneJsonValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import {
   missingCryptoError,
@@ -89,10 +90,15 @@ export class DefaultStorageTransport implements StorageTransport {
       return;
     }
 
-    for (const entry of Array.from(callbacks)) {
-      if (callbacks.has(entry) && matchesArea(entry.expectedStorage)) {
+    const matching = Array.from(callbacks).filter(
+      (entry) => callbacks.has(entry) && matchesArea(entry.expectedStorage),
+    );
+    const lastIndex = matching.length - 1;
+    for (let i = 0; i < matching.length; i++) {
+      const entry = matching[i];
+      if (callbacks.has(entry)) {
         try {
-          entry.callback(parsed);
+          entry.callback(i < lastIndex ? cloneJsonValue(parsed) : parsed);
         } catch {
           // Ignore listener errors so remaining subscribers still receive updates
         }
@@ -126,6 +132,63 @@ export class DefaultStorageTransport implements StorageTransport {
 
   private getWebStorage(storageType: 'local' | 'session'): Storage | null {
     return storageType === 'session' ? this.sessionStorageRef : this.localStorageRef;
+  }
+
+  private notifyLocalWrite(key: string, storage: Storage, serialized: string | undefined): void {
+    if (serialized === undefined) {
+      return;
+    }
+
+    const callbacks = this.storageListeners.get(key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    const matching = Array.from(callbacks).filter(
+      (entry) => entry.expectedStorage === null || entry.expectedStorage === storage,
+    );
+    if (matching.length === 0) {
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(serialized);
+    } catch {
+      return;
+    }
+
+    const lastIndex = matching.length - 1;
+    for (let i = 0; i < matching.length; i++) {
+      const entry = matching[i];
+      if (callbacks.has(entry)) {
+        try {
+          entry.callback(i < lastIndex ? cloneJsonValue(parsed) : parsed);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
+  }
+
+  private notifyLocalDelete(key: string, storage: Storage): void {
+    const callbacks = this.storageListeners.get(key);
+    if (!callbacks || callbacks.size === 0) {
+      return;
+    }
+
+    for (const entry of Array.from(callbacks)) {
+      if (
+        callbacks.has(entry) &&
+        (entry.expectedStorage === null || entry.expectedStorage === storage)
+      ) {
+        try {
+          entry.callback(undefined);
+        } catch {
+          // Ignore listener errors so remaining subscribers still receive updates
+        }
+      }
+    }
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
@@ -163,7 +226,10 @@ export class DefaultStorageTransport implements StorageTransport {
       return;
     }
 
-    storage.setItem(key, JSON.stringify(data));
+    const serialized = JSON.stringify(data);
+    storage.setItem(key, serialized);
+    await Promise.resolve();
+    this.notifyLocalWrite(key, storage, serialized);
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
@@ -173,7 +239,13 @@ export class DefaultStorageTransport implements StorageTransport {
     }
 
     const storage = this.getWebStorage(storageType);
-    storage?.removeItem(key);
+    if (!storage) {
+      return;
+    }
+
+    storage.removeItem(key);
+    await Promise.resolve();
+    this.notifyLocalDelete(key, storage);
   }
 
   onChange<T>(

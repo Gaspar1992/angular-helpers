@@ -327,4 +327,114 @@ describe('attachPortLoop', () => {
       cleanup();
     }
   });
+
+  it('does not mutate the original response object when encoding large strings to ArrayBuffer', async () => {
+    const postMessageSpy = vi.fn();
+    const mockPort = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: postMessageSpy,
+    };
+
+    const largeResponseString = 'x'.repeat(102400 + 512);
+    const originalResponse = {
+      body: largeResponseString,
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['text/plain'] },
+      url: '/api/large-immutable',
+    };
+    const mockChain = vi.fn(async () => originalResponse);
+
+    const cleanup = attachPortLoop(mockPort as any, mockChain);
+    try {
+      const messageHandler = mockPort.addEventListener.mock.calls[0][1];
+
+      messageHandler({
+        data: {
+          type: 'request',
+          requestId: 'req-large-immutable',
+          payload: { url: '/api/large-immutable' },
+        },
+      } as MessageEvent);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      const postedResult = postMessageSpy.mock.calls[0][0].responses[0].result;
+      expect(postedResult).not.toBe(originalResponse);
+      expect(postedResult.body).toBeInstanceOf(ArrayBuffer);
+      expect(postedResult._bodyWasString).toBe(true);
+
+      // Original response envelope must remain unmutated
+      expect(originalResponse.body).toBe(largeResponseString);
+      expect((originalResponse as Record<string, unknown>)['_bodyWasString']).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('does not mutate the original response object when wrapping a polyfilled ReadableStream', async () => {
+    const streamsPolyfill = await import('@angular-helpers/worker-http/streams-polyfill');
+    const needsPolyfillSpy = vi.spyOn(streamsPolyfill, 'needsPolyfill').mockReturnValue(true);
+    const fakeStreamPort = { postMessage: vi.fn() } as unknown as MessagePort;
+    const serializeSpy = vi
+      .spyOn(streamsPolyfill, 'serializeStreamToPort')
+      .mockReturnValue(fakeStreamPort);
+
+    const OriginalReadableStream = globalThis.ReadableStream;
+    class FakeReadableStream {}
+    if (typeof globalThis.ReadableStream === 'undefined') {
+      (globalThis as Record<string, unknown>)['ReadableStream'] = FakeReadableStream;
+    }
+
+    const postMessageSpy = vi.fn();
+    const mockPort = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: postMessageSpy,
+    };
+
+    const streamBody = new globalThis.ReadableStream();
+    const originalResponse = {
+      body: streamBody,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      url: '/api/stream-immutable',
+    };
+    const mockChain = vi.fn(async () => originalResponse);
+
+    const cleanup = attachPortLoop(mockPort as any, mockChain);
+    try {
+      const messageHandler = mockPort.addEventListener.mock.calls[0][1];
+
+      messageHandler({
+        data: {
+          type: 'request',
+          requestId: 'req-stream-immutable',
+          payload: { url: '/api/stream-immutable' },
+        },
+      } as MessageEvent);
+
+      await new Promise((resolve) => queueMicrotask(resolve));
+
+      expect(postMessageSpy).toHaveBeenCalledTimes(1);
+      const postedResult = postMessageSpy.mock.calls[0][0].responses[0].result;
+      const postedTransfer = postMessageSpy.mock.calls[0][1];
+      expect(postedResult).not.toBe(originalResponse);
+      expect(postedResult.body).toEqual({ __isStreamPolyfillPort: true, port: fakeStreamPort });
+      expect(postedTransfer).toEqual([fakeStreamPort]);
+
+      // Original response envelope must remain unmutated
+      expect(originalResponse.body).toBe(streamBody);
+    } finally {
+      cleanup();
+      needsPolyfillSpy.mockRestore();
+      serializeSpy.mockRestore();
+      if (OriginalReadableStream === undefined) {
+        delete (globalThis as Record<string, unknown>)['ReadableStream'];
+      }
+    }
+  });
 });

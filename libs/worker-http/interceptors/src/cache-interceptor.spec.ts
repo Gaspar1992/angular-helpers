@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cacheInterceptor } from './cache-interceptor';
+import { buildChain } from './worker-fetch-executor';
+import { attachPortLoop } from './worker-port-loop';
 import type { SerializableRequest, SerializableResponse } from './worker-interceptor.types';
 
 const req: SerializableRequest = {
@@ -373,5 +375,304 @@ describe('cacheInterceptor', () => {
     const [r1, r2] = await Promise.all([p1, p2]);
     expect(r1.body).toEqual({ stream: 1 });
     expect(r2.body).toEqual({ stream: 2 });
+  });
+
+  it('clones ArrayBufferView sub-views and DataView bodies independently across cache hits', async () => {
+    const backing = new Uint8Array([0, 1, 10, 20, 30, 40, 99, 99]).buffer;
+    const subView = new Uint8Array(backing, 2, 4);
+    const dataView = new DataView(backing, 2, 4);
+
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse(subView))
+      .mockResolvedValueOnce(makeResponse(dataView));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const viewReq: SerializableRequest = {
+      ...req,
+      url: 'https://api.example.com/subview',
+      responseType: 'arraybuffer',
+    };
+    const r1 = await interceptor(viewReq, next);
+    const r2 = await interceptor(viewReq, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    const v1 = r1.body as Uint8Array;
+    const v2 = r2.body as Uint8Array;
+    expect(v1).toBeInstanceOf(Uint8Array);
+    expect(v2).toBeInstanceOf(Uint8Array);
+    expect(v1.buffer).not.toBe(v2.buffer);
+    expect(Array.from(v1)).toEqual([10, 20, 30, 40]);
+    expect(Array.from(v2)).toEqual([10, 20, 30, 40]);
+
+    const dvReq: SerializableRequest = {
+      ...req,
+      url: 'https://api.example.com/dataview',
+      responseType: 'arraybuffer',
+    };
+    const d1 = await interceptor(dvReq, next);
+    const d2 = await interceptor(dvReq, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    const dv1 = d1.body as DataView;
+    const dv2 = d2.body as DataView;
+    expect(dv1).toBeInstanceOf(DataView);
+    expect(dv2).toBeInstanceOf(DataView);
+    expect(dv1.buffer).not.toBe(dv2.buffer);
+    expect(dv1.getUint32(0)).toBe(dv2.getUint32(0));
+  });
+
+  it('clones depth-1 object and array bodies containing ArrayBuffer properties across cache hits', async () => {
+    const objBuf = new Uint8Array([1, 2, 3]).buffer;
+    const arrBuf = new Uint8Array([4, 5, 6]).buffer;
+    const next = vi
+      .fn()
+      .mockResolvedValueOnce(makeResponse({ data: objBuf, label: 'obj' }))
+      .mockResolvedValueOnce(makeResponse([arrBuf, 'tail']));
+    const interceptor = cacheInterceptor({ ttl: 60000 });
+
+    const objReq: SerializableRequest = { ...req, url: 'https://api.example.com/obj-buf' };
+    const o1 = await interceptor(objReq, next);
+    const o2 = await interceptor(objReq, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    const o1Body = o1.body as { data: ArrayBuffer; label: string };
+    const o2Body = o2.body as { data: ArrayBuffer; label: string };
+    expect(o1Body.data).not.toBe(o2Body.data);
+    expect(Array.from(new Uint8Array(o1Body.data))).toEqual([1, 2, 3]);
+    expect(Array.from(new Uint8Array(o2Body.data))).toEqual([1, 2, 3]);
+    expect(o2Body.label).toBe('obj');
+
+    const arrReq: SerializableRequest = { ...req, url: 'https://api.example.com/arr-buf' };
+    const a1 = await interceptor(arrReq, next);
+    const a2 = await interceptor(arrReq, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    const a1Body = a1.body as [ArrayBuffer, string];
+    const a2Body = a2.body as [ArrayBuffer, string];
+    expect(a1Body[0]).not.toBe(a2Body[0]);
+    expect(Array.from(new Uint8Array(a1Body[0]))).toEqual([4, 5, 6]);
+    expect(Array.from(new Uint8Array(a2Body[0]))).toEqual([4, 5, 6]);
+    expect(a2Body[1]).toBe('tail');
+  });
+
+  it('does not cache non-cloneable ReadableStream bodies', async () => {
+    const OriginalReadableStream = globalThis.ReadableStream;
+    class FakeReadableStream {
+      constructor(public readonly id: number) {}
+    }
+    if (typeof globalThis.ReadableStream === 'undefined') {
+      (globalThis as Record<string, unknown>)['ReadableStream'] = FakeReadableStream;
+    }
+
+    try {
+      const stream1 = new globalThis.ReadableStream();
+      const stream2 = new globalThis.ReadableStream();
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce(makeResponse(stream1))
+        .mockResolvedValueOnce(makeResponse(stream2));
+      const interceptor = cacheInterceptor({ ttl: 60000 });
+
+      const r1 = await interceptor(req, next);
+      const r2 = await interceptor(req, next);
+
+      expect(next).toHaveBeenCalledTimes(2);
+      expect(r1.body).toBe(stream1);
+      expect(r2.body).toBe(stream2);
+    } finally {
+      if (OriginalReadableStream === undefined) {
+        delete (globalThis as Record<string, unknown>)['ReadableStream'];
+      }
+    }
+  });
+});
+
+function createTransferDetachingPort() {
+  const listeners = new Set<(event: MessageEvent) => void>();
+  const received: Array<{ data: any; transfer: Transferable[] }> = [];
+
+  const port = {
+    addEventListener(type: string, listener: (event: MessageEvent) => void) {
+      if (type === 'message') {
+        listeners.add(listener);
+      }
+    },
+    removeEventListener(type: string, listener: (event: MessageEvent) => void) {
+      if (type === 'message') {
+        listeners.delete(listener);
+      }
+    },
+    postMessage(data: unknown, transfer: Transferable[] = []) {
+      const cloned = structuredClone(data, { transfer });
+      received.push({ data: cloned, transfer });
+    },
+  };
+
+  const dispatch = (data: unknown) => {
+    for (const listener of listeners) {
+      listener({ data } as MessageEvent);
+    }
+  };
+
+  return { port, received, dispatch };
+}
+
+async function flushMicrotasks(turns = 8): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await Promise.resolve();
+  }
+}
+
+describe('cacheInterceptor + attachPortLoop transfer detachment integration', () => {
+  it('returns equal non-detached ArrayBuffers across repeat cached requests without DataCloneError', async () => {
+    const { port, received, dispatch } = createTransferDetachingPort();
+    const expectedBytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const finalHandler = vi.fn(async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['application/octet-stream'] },
+      body: expectedBytes.slice().buffer,
+      url: 'https://api.example.com/file.pdf',
+      ok: true,
+    }));
+
+    const chain = buildChain([cacheInterceptor({ ttl: 60_000 })], finalHandler);
+    const cleanup = attachPortLoop(port, chain);
+
+    try {
+      const binaryReq: SerializableRequest = {
+        ...req,
+        url: 'https://api.example.com/file.pdf',
+        responseType: 'arraybuffer',
+      };
+
+      dispatch({ type: 'request', requestId: 'bin-1', payload: binaryReq });
+      await flushMicrotasks();
+
+      dispatch({ type: 'request', requestId: 'bin-2', payload: binaryReq });
+      await flushMicrotasks();
+
+      expect(finalHandler).toHaveBeenCalledTimes(1);
+      expect(received).toHaveLength(2);
+
+      const firstBuf = received[0].data.responses[0].result.body as ArrayBuffer;
+      const secondBuf = received[1].data.responses[0].result.body as ArrayBuffer;
+
+      expect(Object.prototype.toString.call(firstBuf)).toBe('[object ArrayBuffer]');
+      expect(Object.prototype.toString.call(secondBuf)).toBe('[object ArrayBuffer]');
+      expect((received[0].transfer[0] as ArrayBuffer).byteLength).toBe(0);
+      expect((received[1].transfer[0] as ArrayBuffer).byteLength).toBe(0);
+      expect(firstBuf).not.toBe(secondBuf);
+      expect(firstBuf.byteLength).toBe(8);
+      expect(secondBuf.byteLength).toBe(8);
+      expect(Array.from(new Uint8Array(firstBuf))).toEqual(Array.from(expectedBytes));
+      expect(Array.from(new Uint8Array(secondBuf))).toEqual(Array.from(expectedBytes));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('returns complete decoded strings across repeat cached requests over 102,400 UTF-8 bytes without mutating cached body', async () => {
+    const { port, received, dispatch } = createTransferDetachingPort();
+    const largeString = 'payload-chunk-'.repeat(8000); // > 102,400 bytes
+    const interceptor = cacheInterceptor({ ttl: 60_000 });
+    const finalHandler = vi.fn(async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['text/plain'] },
+      body: largeString,
+      url: 'https://api.example.com/large.txt',
+      ok: true,
+    }));
+
+    const chain = buildChain([interceptor], finalHandler);
+    const cleanup = attachPortLoop(port, chain);
+
+    try {
+      const textReq: SerializableRequest = {
+        ...req,
+        url: 'https://api.example.com/large.txt',
+        responseType: 'text',
+      };
+
+      dispatch({ type: 'request', requestId: 'str-1', payload: textReq });
+      await flushMicrotasks();
+
+      dispatch({ type: 'request', requestId: 'str-2', payload: textReq });
+      await flushMicrotasks();
+
+      expect(finalHandler).toHaveBeenCalledTimes(1);
+      expect(received).toHaveLength(2);
+
+      const decoder = new TextDecoder();
+      for (const batch of received) {
+        const result = batch.data.responses[0].result;
+        expect(result._bodyWasString).toBe(true);
+        expect(Object.prototype.toString.call(result.body)).toBe('[object ArrayBuffer]');
+        expect((batch.transfer[0] as ArrayBuffer).byteLength).toBe(0);
+        expect((result.body as ArrayBuffer).byteLength).toBeGreaterThan(102_400);
+        expect(decoder.decode(result.body as ArrayBuffer)).toBe(largeString);
+      }
+
+      // Direct hit on the interceptor still returns the unmutated cached string
+      const directHit = await interceptor(textReq, finalHandler);
+      expect(typeof directHit.body).toBe('string');
+      expect(directHit.body).toBe(largeString);
+      expect(finalHandler).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('delivers distinct non-detached ArrayBuffers to concurrent deduplicated requests', async () => {
+    const { port, received, dispatch } = createTransferDetachingPort();
+    const expectedBytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2]);
+    let resolveFetch!: (res: SerializableResponse) => void;
+    const finalHandler = vi.fn(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const chain = buildChain([cacheInterceptor({ ttl: 60_000, deduplicate: true })], finalHandler);
+    const cleanup = attachPortLoop(port, chain);
+
+    try {
+      const binaryReq: SerializableRequest = {
+        ...req,
+        url: 'https://api.example.com/concurrent.bin',
+        responseType: 'arraybuffer',
+      };
+
+      dispatch({ type: 'request', requestId: 'conc-1', payload: binaryReq });
+      dispatch({ type: 'request', requestId: 'conc-2', payload: binaryReq });
+      expect(finalHandler).toHaveBeenCalledTimes(1);
+
+      resolveFetch({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: expectedBytes.slice().buffer,
+        url: binaryReq.url,
+        ok: true,
+      });
+
+      await flushMicrotasks();
+
+      const allResponses = received.flatMap((batch) => batch.data.responses);
+      expect(allResponses).toHaveLength(2);
+
+      const buf1 = allResponses[0].result.body as ArrayBuffer;
+      const buf2 = allResponses[1].result.body as ArrayBuffer;
+      expect(Object.prototype.toString.call(buf1)).toBe('[object ArrayBuffer]');
+      expect(Object.prototype.toString.call(buf2)).toBe('[object ArrayBuffer]');
+      expect(buf1).not.toBe(buf2);
+      expect(buf1.byteLength).toBe(8);
+      expect(buf2.byteLength).toBe(8);
+      expect(Array.from(new Uint8Array(buf1))).toEqual(Array.from(expectedBytes));
+      expect(Array.from(new Uint8Array(buf2))).toEqual(Array.from(expectedBytes));
+    } finally {
+      cleanup();
+    }
   });
 });

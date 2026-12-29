@@ -372,6 +372,8 @@ describe('LocalStorageTransport', () => {
       type: 'write',
       key: 'idb-sync',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
 
     const unsubs: (() => void)[] = [];
@@ -402,13 +404,19 @@ describe('LocalStorageTransport', () => {
       type: 'delete',
       key: 'idb-sync',
       storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
     });
+    for (const cb of callbacks) {
+      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenLastCalledWith(undefined);
+    }
 
     for (const listener of channelListeners) {
       listener({ data: { type: 'delete', key: 'idb-sync' } } as MessageEvent);
     }
     for (const cb of callbacks) {
-      expect(cb).toHaveBeenCalledTimes(2);
+      expect(cb).toHaveBeenCalledTimes(3);
       expect(cb).toHaveBeenLastCalledWith(undefined);
     }
 
@@ -417,5 +425,205 @@ describe('LocalStorageTransport', () => {
 
     TestBed.resetTestingModule();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('should notify same-tab subscribers on write and delete for indexeddb with payload cloning', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'write').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'delete').mockResolvedValue(undefined);
+
+    const received1: Array<{ count: number } | undefined> = [];
+    const received2: Array<{ count: number } | undefined> = [];
+    const unsub1 = transport.onChange<{ count: number }>(
+      'local-idb-same-tab',
+      (val) => {
+        if (val) val.count = 999;
+        received1.push(val);
+      },
+      { storageType: 'indexeddb' },
+    );
+    const unsub2 = transport.onChange<{ count: number }>(
+      'local-idb-same-tab',
+      (val) => received2.push(val),
+      { storageType: 'indexeddb' },
+    );
+
+    await transport.write('local-idb-same-tab', { count: 7 }, { storageType: 'indexeddb' });
+    expect(received2).toEqual([{ count: 7 }]);
+
+    await transport.delete('local-idb-same-tab', { storageType: 'indexeddb' });
+    expect(received2).toEqual([{ count: 7 }, undefined]);
+
+    unsub1();
+    unsub2();
+  });
+
+  it('should isolate BroadcastChannel sync by dbName, storeName, cacheName, and decode options', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'write').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).cacheApi, 'write').mockResolvedValue(undefined);
+    const idbReadSpy = vi
+      .spyOn((transport as any).indexedDB, 'read')
+      .mockImplementation(async (_key: unknown, opts: any) => ({
+        dbName: opts?.dbName,
+        storeName: opts?.storeName,
+        encrypt: Boolean(opts?.encrypt),
+        passphrase: opts?.passphrase ?? null,
+        serializer: opts?.serializer ?? 'json',
+      }));
+    const cacheReadSpy = vi
+      .spyOn((transport as any).cacheApi, 'read')
+      .mockImplementation(async (_key: unknown, opts: any) => ({
+        cacheName: opts?.cacheName,
+      }));
+
+    await transport.write(
+      'ns-key',
+      { v: 1 },
+      { storageType: 'indexeddb', dbName: 'db-a', storeName: 'store-a' },
+    );
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'ns-key',
+      storageType: 'indexeddb',
+      dbName: 'db-a',
+      storeName: 'store-a',
+    });
+
+    await transport.write('ns-key', { v: 2 }, { storageType: 'cacheapi', cacheName: 'cache-a' });
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'ns-key',
+      storageType: 'cacheapi',
+      cacheName: 'cache-a',
+    });
+
+    const dbAPlain1 = vi.fn();
+    const dbAPlain2 = vi.fn();
+    const dbAEnc = vi.fn();
+    const dbB = vi.fn();
+    const cacheA = vi.fn();
+    const cacheB = vi.fn();
+
+    const unsubs = [
+      transport.onChange('ns-key', dbAPlain1, {
+        storageType: 'indexeddb',
+        dbName: 'db-a',
+        storeName: 'store-a',
+      }),
+      transport.onChange('ns-key', dbAPlain2, {
+        storageType: 'indexeddb',
+        dbName: 'db-a',
+        storeName: 'store-a',
+      }),
+      transport.onChange('ns-key', dbAEnc, {
+        storageType: 'indexeddb',
+        dbName: 'db-a',
+        storeName: 'store-a',
+        encrypt: true,
+        passphrase: 'secret-passphrase-1',
+      }),
+      transport.onChange('ns-key', dbB, {
+        storageType: 'indexeddb',
+        dbName: 'db-b',
+        storeName: 'store-a',
+      }),
+      transport.onChange('ns-key', cacheA, { storageType: 'cacheapi', cacheName: 'cache-a' }),
+      transport.onChange('ns-key', cacheB, { storageType: 'cacheapi', cacheName: 'cache-b' }),
+    ];
+
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'write',
+          key: 'ns-key',
+          storageType: 'indexeddb',
+          dbName: 'db-a',
+          storeName: 'store-a',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // 2 decode groups in db-a:store-a (plain coalesced + encrypted), 0 reads for db-b or cache
+    expect(idbReadSpy).toHaveBeenCalledTimes(2);
+    expect(cacheReadSpy).not.toHaveBeenCalled();
+    expect(dbAPlain1).toHaveBeenCalledWith({
+      dbName: 'db-a',
+      storeName: 'store-a',
+      encrypt: false,
+      passphrase: null,
+      serializer: 'json',
+    });
+    expect(dbAPlain2).toHaveBeenCalledWith({
+      dbName: 'db-a',
+      storeName: 'store-a',
+      encrypt: false,
+      passphrase: null,
+      serializer: 'json',
+    });
+    expect(dbAEnc).toHaveBeenCalledWith({
+      dbName: 'db-a',
+      storeName: 'store-a',
+      encrypt: true,
+      passphrase: 'secret-passphrase-1',
+      serializer: 'json',
+    });
+    expect(dbB).not.toHaveBeenCalled();
+    expect(cacheA).not.toHaveBeenCalled();
+    expect(cacheB).not.toHaveBeenCalled();
+
+    // Cache API write only notifies cache-a
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'write',
+          key: 'ns-key',
+          storageType: 'cacheapi',
+          cacheName: 'cache-a',
+        },
+      } as MessageEvent);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(cacheReadSpy).toHaveBeenCalledTimes(1);
+    expect(cacheA).toHaveBeenCalledWith({ cacheName: 'cache-a' });
+    expect(cacheB).not.toHaveBeenCalled();
+
+    // Cache API delete only notifies cache-b
+    for (const listener of channelListeners) {
+      listener({
+        data: {
+          type: 'delete',
+          key: 'ns-key',
+          storageType: 'cacheapi',
+          cacheName: 'cache-b',
+        },
+      } as MessageEvent);
+    }
+    expect(cacheB).toHaveBeenCalledWith(undefined);
+    expect(cacheA).toHaveBeenCalledTimes(1);
+
+    unsubs.forEach((u) => u());
   });
 });

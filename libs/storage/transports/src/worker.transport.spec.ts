@@ -304,4 +304,196 @@ describe('WorkerStorageTransport', () => {
     } as MessageEvent);
     await expect(writePromise).resolves.toBeUndefined();
   });
+
+  it('should notify same-tab onChange callbacks after write and delete resolve, isolate errors, clone payloads, and skip on failure', async () => {
+    const received1: Array<{ count: number } | undefined> = [];
+    const received2: Array<{ count: number } | undefined> = [];
+    const throwingCb = vi.fn(() => {
+      throw new Error('worker subscriber failure');
+    });
+
+    const unsub1 = transport.onChange<{ count: number }>('worker_same_tab', (val) => {
+      if (val) {
+        val.count = 999;
+      }
+      received1.push(val);
+    });
+    const unsubThrow = transport.onChange('worker_same_tab', throwingCb);
+    const unsub2 = transport.onChange<{ count: number }>('worker_same_tab', (val) =>
+      received2.push(val),
+    );
+
+    // Notified only after write resolves
+    const payload = { count: 10 };
+    const writePromise = transport.write('worker_same_tab', payload);
+    expect(received2).toHaveLength(0);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await writePromise;
+
+    expect(throwingCb).toHaveBeenCalledTimes(1);
+    expect(received2).toEqual([{ count: 10 }]);
+    expect(payload.count).toBe(10);
+
+    // Rejected write must NOT notify listeners
+    const failedWrite = transport.write('worker_same_tab', { count: 20 });
+    mockWorker.onmessage({
+      data: { type: 'error', requestId: lastMessageSent.requestId, error: 'Write failed' },
+    } as MessageEvent);
+    await expect(failedWrite).rejects.toThrow('Write failed');
+    expect(received2).toHaveLength(1);
+
+    // Delete notifies with undefined after resolving
+    const deletePromise = transport.delete('worker_same_tab');
+    expect(received2).toHaveLength(1);
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await deletePromise;
+
+    expect(received2).toEqual([{ count: 10 }, undefined]);
+
+    unsub1();
+    unsubThrow();
+    unsub2();
+  });
+
+  it('should filter onChange callbacks by storageType, dbName, storeName, and cacheName', () => {
+    const defaultIdbCb = vi.fn();
+    const explicitDefaultIdbCb = vi.fn();
+    const customDbCb = vi.fn();
+    const customStoreCb = vi.fn();
+    const defaultCacheCb = vi.fn();
+    const customCacheCb = vi.fn();
+
+    const unsubs = [
+      transport.onChange('shared', defaultIdbCb),
+      transport.onChange('shared', explicitDefaultIdbCb, {
+        storageType: 'indexeddb',
+        dbName: 'ah_db',
+        storeName: 'kv',
+      }),
+      transport.onChange('shared', customDbCb, {
+        storageType: 'indexeddb',
+        dbName: 'tenant-a',
+      }),
+      transport.onChange('shared', customStoreCb, {
+        storageType: 'indexeddb',
+        dbName: 'ah_db',
+        storeName: 'prefs',
+      }),
+      transport.onChange('shared', defaultCacheCb, {
+        storageType: 'cacheapi',
+      }),
+      transport.onChange('shared', customCacheCb, {
+        storageType: 'cacheapi',
+        cacheName: 'v2-cache',
+      }),
+    ];
+
+    // Event for default IndexedDB matches both implicit and explicit default subscribers
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'idb-default',
+        storageType: 'indexeddb',
+        dbName: 'ah_db',
+        storeName: 'kv',
+      },
+    } as MessageEvent);
+
+    expect(defaultIdbCb).toHaveBeenCalledTimes(1);
+    expect(defaultIdbCb).toHaveBeenCalledWith('idb-default');
+    expect(explicitDefaultIdbCb).toHaveBeenCalledTimes(1);
+    expect(explicitDefaultIdbCb).toHaveBeenCalledWith('idb-default');
+    expect(customDbCb).not.toHaveBeenCalled();
+    expect(customStoreCb).not.toHaveBeenCalled();
+    expect(defaultCacheCb).not.toHaveBeenCalled();
+    expect(customCacheCb).not.toHaveBeenCalled();
+
+    // Event for custom dbName only notifies matching dbName subscriber
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'tenant-a-val',
+        storageType: 'indexeddb',
+        dbName: 'tenant-a',
+        storeName: 'kv',
+      },
+    } as MessageEvent);
+
+    expect(customDbCb).toHaveBeenCalledTimes(1);
+    expect(customDbCb).toHaveBeenCalledWith('tenant-a-val');
+    expect(defaultIdbCb).toHaveBeenCalledTimes(1);
+    expect(customStoreCb).not.toHaveBeenCalled();
+
+    // Event for custom storeName only notifies matching storeName subscriber
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'prefs-val',
+        storageType: 'indexeddb',
+        dbName: 'ah_db',
+        storeName: 'prefs',
+      },
+    } as MessageEvent);
+
+    expect(customStoreCb).toHaveBeenCalledTimes(1);
+    expect(customStoreCb).toHaveBeenCalledWith('prefs-val');
+    expect(defaultIdbCb).toHaveBeenCalledTimes(1);
+
+    // Event for default Cache API matches implicit default cacheName only
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'cache-default',
+        storageType: 'cacheapi',
+        cacheName: 'ah_cache',
+      },
+    } as MessageEvent);
+
+    expect(defaultCacheCb).toHaveBeenCalledTimes(1);
+    expect(defaultCacheCb).toHaveBeenCalledWith('cache-default');
+    expect(customCacheCb).not.toHaveBeenCalled();
+    expect(defaultIdbCb).toHaveBeenCalledTimes(1);
+
+    // Event for custom cacheName matches only custom cacheName subscriber
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'cache-v2',
+        storageType: 'cacheapi',
+        cacheName: 'v2-cache',
+      },
+    } as MessageEvent);
+
+    expect(customCacheCb).toHaveBeenCalledTimes(1);
+    expect(customCacheCb).toHaveBeenCalledWith('cache-v2');
+    expect(defaultCacheCb).toHaveBeenCalledTimes(1);
+
+    // Legacy event omitting namespace fields notifies all subscribers on key
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'shared',
+        payload: 'legacy-broadcast',
+      },
+    } as MessageEvent);
+
+    expect(defaultIdbCb).toHaveBeenLastCalledWith('legacy-broadcast');
+    expect(explicitDefaultIdbCb).toHaveBeenLastCalledWith('legacy-broadcast');
+    expect(customDbCb).toHaveBeenLastCalledWith('legacy-broadcast');
+    expect(customStoreCb).toHaveBeenLastCalledWith('legacy-broadcast');
+    expect(defaultCacheCb).toHaveBeenLastCalledWith('legacy-broadcast');
+    expect(customCacheCb).toHaveBeenLastCalledWith('legacy-broadcast');
+
+    unsubs.forEach((u) => u());
+  });
 });

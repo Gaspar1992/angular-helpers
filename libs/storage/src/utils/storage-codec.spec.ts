@@ -3,8 +3,8 @@ import {
   encodeForTransport,
   isEnvelopeExpired,
   isStorageEnvelope,
-  resolveIncomingStorageValue,
   resolveStoragePayload,
+  shouldEnableCrossTabSync,
   STORAGE_ENVELOPE_MARKER,
   StorageMigrationError,
   toTransportOptions,
@@ -257,23 +257,26 @@ describe('storage-codec TTL envelope & migrations', () => {
       expect(newerVersion.valid).toBe(false);
       expect((newerVersion.error as StorageMigrationError).code).toBe('VERSION_MISMATCH');
     });
+  });
 
-    it('should unwrap envelopes in resolveIncomingStorageValue and treat expired envelopes as deleted', () => {
-      vi.spyOn(Date, 'now').mockReturnValue(5_000);
+  describe('shouldEnableCrossTabSync', () => {
+    it('should default to true for all storage types in browser and respect crossTabSync: false and SSR', () => {
+      const storageTypes = [
+        undefined,
+        'local',
+        'session',
+        'indexeddb',
+        'cacheapi',
+        'memory',
+      ] as const;
 
-      const active = resolveIncomingStorageValue(
-        { [STORAGE_ENVELOPE_MARKER]: 1, v: 1, data: { theme: 'dark' }, expiresAt: 10_000 },
-        { theme: 'light' },
-        { version: 1, ttl: 5_000 },
-      );
-      expect(active).toEqual({ value: { theme: 'dark' }, valid: true, deleted: false });
-
-      const expired = resolveIncomingStorageValue(
-        { [STORAGE_ENVELOPE_MARKER]: 1, v: 1, data: { theme: 'dark' }, expiresAt: 4_000 },
-        { theme: 'light' },
-        { version: 1, ttl: 5_000 },
-      );
-      expect(expired).toEqual({ value: { theme: 'light' }, valid: true, deleted: true });
+      for (const storageType of storageTypes) {
+        expect(shouldEnableCrossTabSync(storageType, undefined, true)).toBe(true);
+        expect(shouldEnableCrossTabSync(storageType, true, true)).toBe(true);
+        expect(shouldEnableCrossTabSync(storageType, false, true)).toBe(false);
+        expect(shouldEnableCrossTabSync(storageType, undefined, false)).toBe(false);
+        expect(shouldEnableCrossTabSync(storageType, true, false)).toBe(false);
+      }
     });
   });
 });
