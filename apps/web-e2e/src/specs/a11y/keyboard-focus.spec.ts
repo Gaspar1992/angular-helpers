@@ -1,0 +1,660 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { WCAG_TAGS, waitForFiniteAnimations } from './a11y-helpers';
+
+test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
+  test('skip link on demo routes moves focus to #main-content below sticky headers', async ({
+    page,
+  }) => {
+    for (const route of ['/demo', '/demo/storage']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      // Scroll down first so skip link must scroll main content back into clear view
+      await page.evaluate(() => window.scrollTo(0, 450));
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      const skipLink = page.locator('a[href="#main-content"]');
+      await page.keyboard.press('Tab');
+      await expect(skipLink).toBeFocused();
+      await expect(skipLink).toBeVisible();
+
+      await page.keyboard.press('Enter');
+
+      const focusState = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        const main = document.getElementById('main-content');
+        const navHeader = document.querySelector<HTMLElement>('app-nav header');
+        const demoHeader = document.querySelector<HTMLElement>('.demo-header');
+        const mainRect = main?.getBoundingClientRect();
+        const navRect = navHeader?.getBoundingClientRect();
+        const headerRect = demoHeader?.getBoundingClientRect();
+        const scrollPaddingTop = parseFloat(
+          getComputedStyle(document.documentElement).scrollPaddingTop,
+        );
+        return {
+          activeId: active?.id ?? null,
+          activeTag: active?.tagName ?? null,
+          mainTop: mainRect?.top ?? -1,
+          headerBottom: headerRect?.bottom ?? 0,
+          stickyHeadersHeight: (navRect?.height ?? 0) + (headerRect?.height ?? 0),
+          scrollPaddingTop,
+        };
+      });
+
+      expect(focusState.activeId, `Skip link target on ${route}`).toBe('main-content');
+      expect(focusState.activeTag).toBe('MAIN');
+      expect(focusState.scrollPaddingTop).toBeGreaterThanOrEqual(focusState.stickyHeadersHeight);
+      expect(focusState.mainTop).toBeGreaterThanOrEqual(focusState.headerBottom - 2);
+    }
+  });
+
+  test('mobile docs drawer is inert when closed, moves focus inside on open, and restores focus on Escape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/docs/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const asides = page.locator('app-docs-layout aside');
+    const asideCount = await asides.count();
+    expect(asideCount).toBe(1);
+
+    for (let i = 0; i < asideCount; i++) {
+      await expect(asides.nth(i)).toHaveAttribute('inert', '');
+    }
+
+    const toggleBtn = page.getByRole('button', { name: 'Pages' });
+    await expect(toggleBtn).toBeVisible();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+    // Tabbing forward from the toggle button must skip closed drawer links
+    await toggleBtn.focus();
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Tab');
+      const insideAside = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('aside')),
+      );
+      expect(insideAside, `Tab step ${step + 1} landed inside closed mobile aside`).toBe(false);
+    }
+
+    // Opening the drawer removes inert and moves focus inside it
+    await toggleBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    for (let i = 0; i < asideCount; i++) {
+      await expect(asides.nth(i)).not.toHaveAttribute('inert', /.*/);
+    }
+
+    await expect
+      .poll(async () => page.evaluate(() => Boolean(document.activeElement?.closest('aside'))))
+      .toBe(true);
+
+    // Pressing Escape closes the drawer, restores inert, and returns focus to toggle button
+    await page.keyboard.press('Escape');
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggleBtn).toBeFocused();
+
+    for (let i = 0; i < asideCount; i++) {
+      await expect(asides.nth(i)).toHaveAttribute('inert', '');
+    }
+  });
+
+  test('focus-visible outline is rendered on inputs, textareas, selects, buttons, and search results', async ({
+    page,
+  }) => {
+    await page.goto('/demo/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const expectVisibleFocusRing = async (label: string) => {
+      const styles = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el) return null;
+        const computed = getComputedStyle(el);
+        return {
+          tag: el.tagName,
+          id: el.id,
+          matchesFocusVisible: el.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: parseFloat(computed.outlineWidth),
+        };
+      });
+      expect(styles, `Missing active element for ${label}`).not.toBeNull();
+      expect(styles!.matchesFocusVisible, `${label} should match :focus-visible`).toBe(true);
+      expect(styles!.outlineStyle, `${label} outlineStyle`).not.toBe('none');
+      expect(styles!.outlineWidth, `${label} outlineWidth`).toBeGreaterThanOrEqual(2);
+    };
+
+    // Keyboard-focus textarea on Crypto tab
+    const cryptoInput = page.locator('#crypto-input');
+    await expect(cryptoInput).toBeVisible();
+    // Tab until we reach #crypto-input (passing through the demo card toolbar controls)
+    const tabButton = page.getByRole('tab', { name: /Entity Store/i });
+    await tabButton.focus();
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      if (await cryptoInput.evaluate((el) => document.activeElement === el)) {
+        break;
+      }
+    }
+    await expect(cryptoInput).toBeFocused();
+    await expectVisibleFocusRing('storage crypto textarea');
+
+    // Switch to Entity Store tab and verify enabled text input and select
+    await tabButton.click();
+    const taskTitleInput = page.locator('#task-title');
+    await expect(taskTitleInput).toBeVisible();
+    const newIdBtn = page.getByRole('button', { name: /New/i });
+    await newIdBtn.focus();
+    await page.keyboard.press('Tab');
+    await expect(taskTitleInput).toBeFocused();
+    await expectVisibleFocusRing('storage entity text input');
+
+    const taskCategory = page.locator('#task-category');
+    await taskCategory.focus();
+    await page.keyboard.press('Tab');
+    const taskPriority = page.locator('#task-priority');
+    await expect(taskPriority).toBeFocused();
+    await expectVisibleFocusRing('storage entity select');
+
+    // Verify search modal result link focus ring
+    await page.getByRole('button', { name: /search/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const combobox = dialog.getByRole('combobox');
+    await combobox.fill('storage');
+    const firstOption = dialog.getByRole('option').first();
+    await expect(firstOption).toBeVisible();
+    // Tab past the clear button, category filter chips, and package filter chips to reach the first result option
+    for (let step = 0; step < 25; step++) {
+      await page.keyboard.press('Tab');
+      const isOptionFocused = await firstOption.evaluate((el) => el === document.activeElement);
+      if (isOptionFocused) {
+        break;
+      }
+    }
+    await expect(firstOption).toBeFocused();
+    await expectVisibleFocusRing('search modal result option');
+    await page.keyboard.press('Escape');
+  });
+
+  test('focused elements are not obscured by sticky headers or fixed mobile bottom nav', async ({
+    page,
+  }) => {
+    const assertFocusedNotObscured = async (contextLabel: string) => {
+      const check = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !active.closest('#main-content')) {
+          return { inMain: false, obscured: false, detail: '' };
+        }
+        const rect = active.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) {
+          return { inMain: true, obscured: false, detail: '' };
+        }
+        const navHeader = document.querySelector<HTMLElement>('app-nav header');
+        const demoHeader = document.querySelector<HTMLElement>('.demo-header');
+        const docsHeader = document.querySelector<HTMLElement>(
+          'app-docs-layout [aria-label="Documentation controls"]',
+        );
+        const mobileBottomNav = document.querySelector<HTMLElement>(
+          'nav[aria-label="Mobile demo navigation"]',
+        );
+
+        const topObstruction = Math.max(
+          navHeader ? navHeader.getBoundingClientRect().bottom : 0,
+          demoHeader ? demoHeader.getBoundingClientRect().bottom : 0,
+          docsHeader ? docsHeader.getBoundingClientRect().bottom : 0,
+        );
+        const bottomObstruction =
+          mobileBottomNav &&
+          getComputedStyle(mobileBottomNav).display !== 'none' &&
+          getComputedStyle(mobileBottomNav).position === 'fixed'
+            ? mobileBottomNav.getBoundingClientRect().top
+            : window.innerHeight;
+
+        const coveredByTop = rect.bottom <= topObstruction;
+        const coveredByBottom = rect.top >= bottomObstruction;
+        return {
+          inMain: true,
+          obscured: coveredByTop || coveredByBottom,
+          detail: `${active.tagName}#${active.id} rect=[${Math.round(rect.top)},${Math.round(rect.bottom)}] safe=[${Math.round(topObstruction)},${Math.round(bottomObstruction)}]`,
+        };
+      });
+
+      if (check.inMain) {
+        expect(check.obscured, `${contextLabel}: ${check.detail}`).toBe(false);
+      }
+    };
+
+    // Mobile demo page with top sticky headers + fixed bottom nav
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/demo/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await page.locator('#main-content').focus();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      await assertFocusedNotObscured(`mobile /demo/storage Tab #${i + 1}`);
+    }
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Shift+Tab');
+      await assertFocusedNotObscured(`mobile /demo/storage Shift+Tab #${i + 1}`);
+    }
+
+    // Desktop docs page
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/docs/storage');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await page.locator('#main-content').focus();
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      await assertFocusedNotObscured(`desktop /docs/storage Tab #${i + 1}`);
+    }
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Shift+Tab');
+      await assertFocusedNotObscured(`desktop /docs/storage Shift+Tab #${i + 1}`);
+    }
+  });
+
+  test('focused docs sidebar links are not obscured by stacked sticky headers on desktop and mobile', async ({
+    page,
+  }) => {
+    const assertSidebarFocusVisible = async (contextLabel: string) => {
+      const check = await page.evaluate(() => {
+        const aside = document.querySelector<HTMLElement>('app-docs-layout aside');
+        const active = document.activeElement as HTMLElement | null;
+        if (!aside || !active || !active.closest('aside nav')) {
+          return { inSidebarNav: false, obscured: false, detail: '' };
+        }
+        const rect = active.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) {
+          return { inSidebarNav: true, obscured: false, detail: '' };
+        }
+
+        const stickyBottom = Array.from(aside.children).reduce((maxBottom, child) => {
+          if (getComputedStyle(child).position === 'sticky') {
+            return Math.max(maxBottom, child.getBoundingClientRect().bottom);
+          }
+          return maxBottom;
+        }, aside.getBoundingClientRect().top);
+
+        const obscured = rect.top < stickyBottom - 1 || rect.bottom <= stickyBottom;
+        return {
+          inSidebarNav: true,
+          obscured,
+          detail: `${active.textContent?.trim() ?? active.tagName} rect=[${Math.round(rect.top)},${Math.round(rect.bottom)}] stickyBottom=${Math.round(stickyBottom)}`,
+        };
+      });
+
+      if (check.inSidebarNav) {
+        expect(check.obscured, `${contextLabel}: ${check.detail}`).toBe(false);
+      }
+      return check.inSidebarNav;
+    };
+
+    const verifyReverseTabInSidebar = async (viewportLabel: string, steps: number) => {
+      const aside = page.locator('app-docs-layout aside');
+      const sidebarLinks = aside.locator('nav[aria-label="Documentation sections"] a');
+      const linkCount = await sidebarLinks.count();
+      expect(linkCount).toBeGreaterThan(10);
+
+      await aside.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await sidebarLinks.last().focus();
+      await assertSidebarFocusVisible(`${viewportLabel} initial last link`);
+
+      let checkedLinks = 0;
+      for (let i = 0; i < steps; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const stillInNav = await assertSidebarFocusVisible(`${viewportLabel} Shift+Tab #${i + 1}`);
+        if (!stillInNav) {
+          break;
+        }
+        checkedLinks++;
+      }
+      expect(checkedLinks).toBeGreaterThan(5);
+    };
+
+    // Desktop library docs sidebar with all 3 sticky headers
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/docs/browser-web-apis/clipboard');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const desktopScrollPaddingTop = await page
+      .locator('app-docs-layout aside')
+      .evaluate((el) => parseFloat(getComputedStyle(el).scrollPaddingTop));
+    expect(desktopScrollPaddingTop).toBeGreaterThanOrEqual(195);
+
+    await verifyReverseTabInSidebar('desktop /docs/browser-web-apis/clipboard', 25);
+
+    // Mobile drawer sidebar with all 3 sticky headers
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/docs/browser-web-apis/clipboard');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await page.getByRole('button', { name: /pages/i }).click();
+    await expect(page.locator('app-docs-layout aside[role="dialog"]')).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await verifyReverseTabInSidebar('mobile drawer /docs/browser-web-apis/clipboard', 25);
+  });
+
+  test('overflowing tables and code blocks receive tabindex="0" and scroll with arrow keys while non-overflowing omit it', async ({
+    page,
+  }) => {
+    // 1. Narrow viewport on docs page: verify overflowing API table and code block
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/docs/browser-web-apis/clipboard');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const apiTableRegion = page.locator('.api-table-container[tabindex="0"]').first();
+    await expect(apiTableRegion).toBeVisible();
+    await expect(apiTableRegion).toHaveAttribute('role', 'region');
+    await expect(apiTableRegion).toHaveAttribute('aria-label', /.+/);
+
+    await apiTableRegion.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(async () => apiTableRegion.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(20);
+    await page.waitForTimeout(250);
+    const tableScrollAfterRight = await apiTableRegion.evaluate((el) => el.scrollLeft);
+
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect
+      .poll(async () => apiTableRegion.evaluate((el) => el.scrollLeft))
+      .toBeLessThan(tableScrollAfterRight);
+
+    const codeBlockRegion = page.locator('app-code-block pre[tabindex="0"]').first();
+    await expect(codeBlockRegion).toBeVisible();
+    await expect(codeBlockRegion).toHaveAttribute('role', 'region');
+    await expect(codeBlockRegion).toHaveAttribute('aria-label', /.+/);
+
+    await codeBlockRegion.focus();
+    await expect(codeBlockRegion).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(async () => codeBlockRegion.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
+
+    // 2. Demo benchmark table: overflowing on mobile (375px), non-overflowing on wide desktop (1440px)
+    await page.goto('/demo/worker-http-benchmark');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const demoTableContainer = page.locator('app-worker-http-benchmark .overflow-x-auto').first();
+    await expect(demoTableContainer).toHaveAttribute('tabindex', '0');
+    await expect(demoTableContainer).toHaveAttribute('role', 'region');
+
+    await demoTableContainer.focus();
+    await expect(demoTableContainer).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(async () => demoTableContainer.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
+
+    // Resize to wide viewport where the benchmark table no longer overflows horizontally
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(async () => demoTableContainer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      .toBe(true);
+    await expect(demoTableContainer).not.toHaveAttribute('tabindex', '0');
+  });
+
+  test('mobile 320px navigation drawer prevents horizontal overflow, exposes 44px+ links, restores focus on Escape, and aligns demo header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    for (const route of ['/', '/docs', '/demo', '/blog']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(320);
+    }
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
+    await expect(menuBtn).toBeVisible();
+    await expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(menuBtn).not.toHaveAttribute('aria-controls');
+
+    await menuBtn.click();
+    const closeMenuBtn = page.getByRole('button', { name: 'Close navigation menu' });
+    await expect(closeMenuBtn).toHaveAttribute('aria-expanded', 'true');
+    await expect(closeMenuBtn).toHaveAttribute('aria-controls', 'mobile-nav-panel');
+
+    const drawer = page.locator('#mobile-nav-panel');
+    await expect(drawer).toBeVisible();
+
+    for (const label of ['Docs', 'Demo', 'Blog', 'GitHub', 'Releases']) {
+      const link = drawer.getByRole('link', { name: new RegExp(`^${label}`) });
+      await expect(link).toBeVisible();
+      const box = await link.boundingBox();
+      expect(box?.height ?? 0, `${label} link height`).toBeGreaterThanOrEqual(48);
+    }
+
+    await waitForFiniteAnimations(page);
+    const drawerScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(drawerScan.violations, 'Violations with open mobile navigation drawer').toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeFocused();
+
+    // Verify single BrandLinkComponent in app-nav and sticky desktop demo subnav alignment
+    await page.goto('/demo');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    for (const width of [320, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const brandLinks = page.getByRole('link', { name: 'Angular Helpers home' });
+      await expect(brandLinks).toHaveCount(1);
+
+      if (width === 1280) {
+        const alignment = await page.evaluate(() => {
+          const navRect = document.querySelector('app-nav header')!.getBoundingClientRect();
+          const banner = document.querySelector<HTMLElement>(
+            'app-release-announcement-banner aside',
+          );
+          const anchorBottom = banner ? banner.getBoundingClientRect().bottom : navRect.bottom;
+          const demoRect = document.querySelector('.demo-header')!.getBoundingClientRect();
+          return {
+            anchorBottom: Math.round(anchorBottom),
+            demoTop: Math.round(demoRect.top),
+          };
+        });
+        expect(alignment.demoTop).toBeGreaterThanOrEqual(alignment.anchorBottom - 1);
+        expect(alignment.demoTop).toBeLessThanOrEqual(alignment.anchorBottom + 1);
+      }
+    }
+  });
+
+  test('demo form controls render visible focus-visible outlines, --ah-border-control borders, and forced-colors support', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Clipboard status span must not pulse (preserves constant 8.29:1 contrast)
+    const clipboardStatus = page.getByTestId('clipboard-status');
+    await expect(clipboardStatus).toBeVisible();
+    await expect(clipboardStatus).not.toHaveClass(/animate-pulse/);
+
+    // Unfocused demo inputs & textarea must use --ah-border-control (dark #73737c or light #777587)
+    const expectedBorderColor = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.borderTopColor = 'var(--ah-border-control)';
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return color;
+    });
+    expect(['rgb(115, 115, 124)', 'rgb(119, 117, 135)']).toContain(expectedBorderColor);
+
+    for (const testId of [
+      'validators-password',
+      'validators-bio',
+      'validators-homepage',
+      'jwt-input',
+    ]) {
+      const control = page.getByTestId(testId);
+      const borderColor = await control.evaluate((el) => getComputedStyle(el).borderTopColor);
+      expect(borderColor, `Unfocused border color on ${testId}`).toBe(expectedBorderColor);
+    }
+
+    // Keyboard tabbing into password input must display 2px :focus-visible outline with 2px offset
+    const passwordInput = page.getByTestId('validators-password');
+    const bioInput = page.getByTestId('validators-bio');
+    await passwordInput.focus();
+    await page.keyboard.press('Tab');
+    await expect(bioInput).toBeFocused();
+
+    const focusStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        outlineOffset: parseFloat(computed.outlineOffset),
+      };
+    });
+    expect(focusStyles.matchesFocusVisible).toBe(true);
+    expect(focusStyles.outlineStyle).toBe('solid');
+    expect(focusStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(focusStyles.outlineOffset).toBe(2);
+
+    // Forced-colors mode must keep a visible 2px focus outline and non-zero border
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forcedStyles = await bioInput.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+        borderTopWidth: parseFloat(computed.borderTopWidth),
+      };
+    });
+    expect(forcedStyles.outlineStyle).toBe('solid');
+    expect(forcedStyles.outlineWidth).toBeGreaterThanOrEqual(2);
+    expect(forcedStyles.borderTopWidth).toBeGreaterThanOrEqual(1);
+    await page.emulateMedia({ forcedColors: 'none' });
+
+    // Mobile viewport (320x640) axe-core color-contrast check on /demo/security-utilities and /demo/worker-http
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const route of ['/demo/security-utilities', '/demo/worker-http']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+      const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      const contrastViolations = scanResults.violations.filter((v) => v.id === 'color-contrast');
+      expect(contrastViolations, `Mobile color-contrast violations on ${route}`).toEqual([]);
+    }
+  });
+
+  test('mobile 320x640 blog posts reflow without overflow, package manager tabs meet 24x24px minimum, and OpenLayers attribution clears toolbar', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    // 1. Blog posts reflow with zero horizontal overflow and wrapped headings
+    for (const route of [
+      '/blog/worker-http-v1-0',
+      '/blog/angular-helpers-22-4-to-22-12-tree-shaking-di-and-breaking-cleanup',
+    ]) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        headingOverflow: Array.from(
+          document.querySelectorAll<HTMLElement>('.prose-angular h2, .prose-angular h3'),
+        )
+          .filter((h) => h.getBoundingClientRect().right > window.innerWidth + 1)
+          .map((h) => `${h.tagName}:${h.textContent?.trim()}`),
+      }));
+
+      expect(layout.scrollWidth, `Horizontal overflow on ${route} at 320px`).toBeLessThanOrEqual(
+        layout.innerWidth,
+      );
+      expect(layout.headingOverflow, `Overflowing headings on ${route}`).toEqual([]);
+    }
+
+    // 2. PackageManagerSwitcher tabs meet 24x24px minimum in both compact (/, blog) and default (/docs, blog) modes
+    for (const route of ['/', '/docs', '/blog/worker-http-v1-0']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const switchers = page.locator('app-package-manager-switcher:visible');
+      const switcherCount = await switchers.count();
+      expect(switcherCount, `Visible switchers on ${route}`).toBeGreaterThanOrEqual(1);
+
+      for (let s = 0; s < switcherCount; s++) {
+        const tabs = switchers.nth(s).locator('[role="tablist"] [role="tab"]');
+        await expect(tabs).toHaveCount(5);
+
+        for (let i = 0; i < 5; i++) {
+          const box = await tabs.nth(i).boundingBox();
+          expect(
+            box?.width ?? 0,
+            `Switcher ${s} tab ${i} width on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+          expect(
+            box?.height ?? 0,
+            `Switcher ${s} tab ${i} height on ${route}`,
+          ).toBeGreaterThanOrEqual(24);
+        }
+      }
+    }
+
+    // 3. OpenLayers attribution button clears floating toolbar and passes axe target-size at 320x640
+    await page.goto('/demo/openlayers');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const attributionBtn = page.locator('button[title="Attributions"]').first();
+    const toolbar = page.locator('.ol-demo-toolbar').first();
+    await expect(attributionBtn).toBeVisible();
+    await expect(toolbar).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const attrBox = await attributionBtn.boundingBox();
+    const toolbarBox = await toolbar.boundingBox();
+    expect(attrBox).not.toBeNull();
+    expect(toolbarBox).not.toBeNull();
+    expect(attrBox!.width).toBeGreaterThanOrEqual(24);
+    expect(attrBox!.height).toBeGreaterThanOrEqual(24);
+
+    const intersects =
+      attrBox!.x < toolbarBox!.x + toolbarBox!.width &&
+      attrBox!.x + attrBox!.width > toolbarBox!.x &&
+      attrBox!.y < toolbarBox!.y + toolbarBox!.height &&
+      attrBox!.y + attrBox!.height > toolbarBox!.y;
+    expect(intersects, 'Attribution button must not intersect .ol-demo-toolbar').toBe(false);
+
+    const olScan = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
+    expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
+  });
+});
