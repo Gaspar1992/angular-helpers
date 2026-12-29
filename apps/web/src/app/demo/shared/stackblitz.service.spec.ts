@@ -2,7 +2,11 @@ import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsService } from '../../core/services/analytics.service';
-import { StackBlitzService } from './stackblitz.service';
+import {
+  StackBlitzService,
+  isRunnableComponentSnippet,
+  validateRunnableComponentSnippet,
+} from './stackblitz.service';
 
 describe('StackBlitzService', () => {
   let service: StackBlitzService;
@@ -264,5 +268,102 @@ export class SecDemoComponent {}`,
       htmlCode: '',
     });
     expect(singleSegmentScope.dependencies['@scope-only']).toBe('latest');
+  });
+
+  it('validates runnable component snippets and rejects incomplete or non-component code', () => {
+    const validInline = [
+      "import { Component } from '@angular/core';",
+      "@Component({ selector: 'app-ok', template: '<p>OK</p>' })",
+      'export class OkComponent {}',
+    ].join('\n');
+    expect(validateRunnableComponentSnippet(validInline)).toEqual({ valid: true, issues: [] });
+    expect(isRunnableComponentSnippet(validInline)).toBe(true);
+
+    const validExternal = [
+      "import { Component, signal } from '@angular/core';",
+      "@Component({ selector: 'app-ext', templateUrl: './ext.component.html' })",
+      'export class ExtComponent { readonly count = signal(0); }',
+    ].join('\n');
+    expect(isRunnableComponentSnippet(validExternal)).toBe(true);
+
+    const missingEverything = validateRunnableComponentSnippet('const x = 1;');
+    expect(missingEverything.valid).toBe(false);
+    expect(missingEverything.issues).toEqual([
+      'Missing @Component decorator',
+      'Missing exported component class',
+      'Missing selector property',
+      'Missing template or templateUrl property',
+      'Missing Component import from @angular/core',
+    ]);
+
+    const incompleteComponent = validateRunnableComponentSnippet(
+      `@Component({ providers: [BatteryService] })\nexport class BatteryComponent {}`,
+    );
+    expect(incompleteComponent.valid).toBe(false);
+    expect(incompleteComponent.issues).toContain('Missing selector property');
+    expect(incompleteComponent.issues).toContain('Missing template or templateUrl property');
+    expect(incompleteComponent.issues).toContain('Missing Component import from @angular/core');
+    expect(isRunnableComponentSnippet(incompleteComponent.issues.join('\n'))).toBe(false);
+  });
+
+  it('aligns missing selector with src/index.html and supplies fallback template when htmlCode is empty', () => {
+    const payload = service.buildPayload({
+      title: 'Battery Demo',
+      packageName: '@angular-helpers/browser-web-apis',
+      tsCode: `import { Component } from '@angular/core';\n@Component({ providers: [] })\nexport class BatteryDemoComponent {}`,
+      htmlCode: '',
+    });
+
+    expect(payload.files['src/index.html']).toContain('<app-root></app-root>');
+    expect(payload.files['src/app/app.component.ts']).toContain("selector: 'app-root'");
+    expect(payload.files['src/app/app.component.ts']).toContain("template: '<p>Battery Demo</p>'");
+
+    const externalWithEmptyHtml = service.buildPayload({
+      title: 'External Template Demo',
+      packageName: '@angular-helpers/core',
+      tsCode: `import { Component } from '@angular/core';\n@Component({ selector: 'app-ext', templateUrl: './ext.html' })\nexport class ExtDemoComponent {}`,
+      htmlCode: '',
+    });
+    expect(externalWithEmptyHtml.files['src/app/app.component.ts']).toContain(
+      "templateUrl: './app.component.html'",
+    );
+    expect(externalWithEmptyHtml.files['src/app/app.component.html']).toContain(
+      '<p>External Template Demo</p>',
+    );
+  });
+
+  it('auto-injects router and HTTP providers and deduplicates duplicate provider expressions', () => {
+    const payload = service.buildPayload({
+      title: 'Router + HTTP Demo',
+      packageName: '@angular-helpers/core/router',
+      providers: [
+        {
+          importFrom: '@angular/router',
+          imports: ['provideRouter'],
+          expression: 'provideRouter([])',
+        },
+        {
+          importFrom: '@angular/router',
+          imports: ['provideRouter'],
+          expression: 'provideRouter([])',
+        },
+      ],
+      tsCode: `import { Component } from '@angular/core';
+import { httpResource } from '@angular/common/http';
+import { injectQueryParams } from '@angular-helpers/core/router';
+
+@Component({ selector: 'app-router-demo', template: '<p>ok</p>' })
+export class RouterDemoComponent {
+  readonly q = injectQueryParams('q');
+  readonly data = httpResource(() => '/api/items');
+}`,
+      htmlCode: '',
+    });
+
+    const mainTs = payload.files['src/main.ts'];
+    expect(mainTs).toContain("import { provideRouter } from '@angular/router';");
+    expect(mainTs).toContain("import { provideHttpClient } from '@angular/common/http';");
+    expect(mainTs.match(/provideRouter\(\[\]\)/g)?.length).toBe(1);
+    expect(mainTs).toContain('providers: [provideRouter([]), provideHttpClient()]');
   });
 });

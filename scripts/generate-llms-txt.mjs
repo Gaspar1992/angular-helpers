@@ -3,10 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseDocsRoutes } from './generate-feeds.mjs';
+import { PUBLISHED_PACKAGES, PUBLISHED_PACKAGE_SET } from './lib/published-packages.mjs';
 
 const ROOT_DIR = process.cwd();
 const PUBLIC_DIR = path.resolve(ROOT_DIR, 'apps/web/public');
 const BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
+const DOCS_NAV_REL_PATH = 'apps/web/src/app/docs/config/docs-nav.data.ts';
 
 const PACKAGE_METADATA = {
   core: {
@@ -56,11 +59,23 @@ const PACKAGE_METADATA = {
   },
 };
 
+function getDocumentedOverviewRoutes(rootDir) {
+  const docsNavPath = path.resolve(rootDir, DOCS_NAV_REL_PATH);
+  if (!fs.existsSync(docsNavPath)) {
+    return new Set();
+  }
+  const source = fs.readFileSync(docsNavPath, 'utf8');
+  const { overviewRoutes } = parseDocsRoutes(source);
+  return new Set(overviewRoutes);
+}
+
 export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
   const libsDir = path.resolve(rootDir, 'libs');
   if (!fs.existsSync(libsDir)) {
     return [];
   }
+
+  const documentedOverviewRoutes = getDocumentedOverviewRoutes(rootDir);
 
   const pkgDirs = fs
     .readdirSync(libsDir, { withFileTypes: true })
@@ -71,6 +86,14 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
   const discovered = [];
 
   for (const id of pkgDirs) {
+    if (!PUBLISHED_PACKAGE_SET.has(id)) {
+      continue;
+    }
+
+    if (!documentedOverviewRoutes.has(`/docs/${id}`)) {
+      continue;
+    }
+
     const pkgJsonPath = path.join(libsDir, id, 'package.json');
     if (!fs.existsSync(pkgJsonPath)) {
       continue;
@@ -121,8 +144,8 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
     });
   }
 
-  // Preserve canonical ordering from PACKAGES first, then any extra packages alphabetically
-  const orderIndex = new Map(PACKAGES.map((p, idx) => [p.id, idx]));
+  // Preserve canonical ordering from PUBLISHED_PACKAGES
+  const orderIndex = new Map(PUBLISHED_PACKAGES.map((pkgId, idx) => [pkgId, idx]));
   discovered.sort((a, b) => {
     const ai = orderIndex.has(a.id) ? orderIndex.get(a.id) : Number.MAX_SAFE_INTEGER;
     const bi = orderIndex.has(b.id) ? orderIndex.get(b.id) : Number.MAX_SAFE_INTEGER;

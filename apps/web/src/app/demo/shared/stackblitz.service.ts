@@ -4,17 +4,23 @@ import { AnalyticsService } from '../../core/services/analytics.service';
 import {
   BASE_ANGULAR_DEPENDENCIES,
   buildStackBlitzPayload,
+  isRunnableComponentSnippet,
+  validateRunnableComponentSnippet,
   type DemoProviderConfig,
   type StackBlitzDemoOptions,
   type StackBlitzPayload,
+  type StackBlitzSnippetValidation,
 } from './stackblitz-payload';
 
 export {
   BASE_ANGULAR_DEPENDENCIES,
   buildStackBlitzPayload,
+  isRunnableComponentSnippet,
+  validateRunnableComponentSnippet,
   type DemoProviderConfig,
   type StackBlitzDemoOptions,
   type StackBlitzPayload,
+  type StackBlitzSnippetValidation,
 };
 
 const STACKBLITZ_RUN_URL = 'https://stackblitz.com/run';
