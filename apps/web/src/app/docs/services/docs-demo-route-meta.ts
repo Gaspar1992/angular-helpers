@@ -182,7 +182,9 @@ export function resolveDemoRouteMeta(
       return {
         demoRoute: '/demo/schematics',
         ...(SCHEMATICS_DEMO_TABS.has(serviceId) ? { demoTab: serviceId } : {}),
-        anchorId: 'schematics-options',
+        anchorId: SCHEMATICS_DEMO_TABS.has(serviceId)
+          ? `schematics-${serviceId}`
+          : 'schematics-ng-add',
       };
   }
 }
