@@ -1,18 +1,28 @@
-import { Component, computed, forwardRef, input, type Signal } from '@angular/core';
-import type { Coordinate, Feature, Style } from '@angular-helpers/openlayers/core';
+import { Component, computed, forwardRef, input, linkedSignal, type Signal } from '@angular/core';
 import {
+  OL_FEATURE_ANCHOR,
+  type Coordinate,
+  type Feature,
+  type Geometry,
+  type Style,
+} from '@angular-helpers/openlayers/core';
+import {
+  areCoordinatesEqual,
   createDeclarativeFeatureId,
   OL_VECTOR_FEATURE,
+  OlInteractiveFeatureBase,
   tryReadRequiredInput,
-  type OlVectorFeatureProvider,
 } from './vector-feature.token';
 
 @Component({
   selector: 'ol-circle',
-  template: '',
-  providers: [{ provide: OL_VECTOR_FEATURE, useExisting: forwardRef(() => OlCircleComponent) }],
+  template: '<ng-content />',
+  providers: [
+    { provide: OL_VECTOR_FEATURE, useExisting: forwardRef(() => OlCircleComponent) },
+    { provide: OL_FEATURE_ANCHOR, useExisting: forwardRef(() => OlCircleComponent) },
+  ],
 })
-export class OlCircleComponent implements OlVectorFeatureProvider {
+export class OlCircleComponent extends OlInteractiveFeatureBase {
   private readonly defaultId = createDeclarativeFeatureId('circle');
 
   id = input<string | undefined>(undefined);
@@ -21,8 +31,19 @@ export class OlCircleComponent implements OlVectorFeatureProvider {
   style = input<Style | undefined>(undefined);
   properties = input<Record<string, unknown> | undefined>(undefined);
 
-  readonly feature: Signal<Feature | null> = computed<Feature | null>(() => {
-    const center = tryReadRequiredInput(this.center);
+  private readonly centerSource = computed<Coordinate | undefined>(
+    () => tryReadRequiredInput(this.center),
+    { equal: areCoordinatesEqual },
+  );
+
+  private readonly currentCenter = linkedSignal<Coordinate | undefined>(() => this.centerSource());
+
+  protected override readonly baseAnchorCoordinate: Signal<Coordinate | null> = computed(
+    () => this.currentCenter() ?? null,
+  );
+
+  override readonly feature: Signal<Feature | null> = computed<Feature | null>(() => {
+    const center = this.currentCenter();
     if (!center) {
       return null;
     }
@@ -43,4 +64,12 @@ export class OlCircleComponent implements OlVectorFeatureProvider {
       ...(style !== undefined ? { style } : {}),
     };
   });
+
+  protected override applyDraggedGeometry(geometry: Geometry, anchorCoordinate: Coordinate): void {
+    const coords =
+      geometry.type === 'Circle' && Array.isArray(geometry.coordinates)
+        ? (geometry.coordinates as Coordinate)
+        : anchorCoordinate;
+    this.currentCenter.set([coords[0], coords[1]]);
+  }
 }

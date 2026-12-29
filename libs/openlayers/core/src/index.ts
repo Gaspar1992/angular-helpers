@@ -40,3 +40,9 @@ export type {
   ProjectionCode,
 } from './models/types';
 export type { EllipseConfig, SectorConfig, DonutConfig } from './models/geometry.types';
+export {
+  OL_FEATURE_ANCHOR,
+  type OlFeatureAnchor,
+  type OlFeatureEvent,
+  type OlFeatureDragEvent,
+} from './models/feature-anchor.token';
