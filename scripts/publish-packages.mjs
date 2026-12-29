@@ -5,6 +5,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
+import {
+  extractPackageEntries,
+  formatReleaseNotes,
+  parseGitLogOutput,
+  sortSemverTagsDesc,
+} from './lib/release-notes.mjs';
 
 const PACKAGES = PUBLISHED_PACKAGES;
 
@@ -94,7 +100,7 @@ export function buildNpmPublishArgs(version) {
   return args;
 }
 
-export function buildGhReleaseArgs({ tag, releaseHeader, prevTag, isPrerelease }) {
+export function buildGhReleaseArgs({ tag, releaseNotes, isPrerelease }) {
   return [
     'release',
     'create',
@@ -102,9 +108,7 @@ export function buildGhReleaseArgs({ tag, releaseHeader, prevTag, isPrerelease }
     '--title',
     tag,
     '--notes',
-    releaseHeader,
-    '--generate-notes',
-    ...(prevTag ? ['--notes-start-tag', prevTag] : []),
+    releaseNotes,
     ...(isPrerelease ? ['--prerelease'] : []),
   ];
 }
@@ -201,43 +205,53 @@ async function main() {
         console.log(`🏷️  Creating GitHub Release ${tag}...`);
         let prevTag = '';
         try {
-          const tagListRes = await runCommand('git', [
-            'tag',
-            '-l',
-            `${name}@*`,
-            '--sort=-v:refname',
-          ]);
+          const tagListRes = await runCommand('git', ['tag', '-l', `${name}@*`]);
           if (tagListRes.code === 0) {
-            const tags = tagListRes.stdout
-              .split(/\r?\n/)
-              .map((t) => t.trim())
-              .filter((t) => t && t !== tag);
+            const tags = sortSemverTagsDesc(
+              tagListRes.stdout
+                .split(/\r?\n/)
+                .map((t) => t.trim())
+                .filter((t) => t && t !== tag),
+              name,
+            );
             prevTag = tags[0] ?? '';
           }
         } catch {
           prevTag = '';
         }
 
-        const releaseHeader = [
-          `## ${name} \`${version}\``,
-          '',
-          ...(prerelease
-            ? [`> Prerelease published under the \`${distTag}\` npm dist-tag.`, '']
-            : []),
-          '### Install',
-          '',
-          '```bash',
-          `pnpm add ${name}@${version}`,
-          '```',
-          '',
-          `- **Docs**: https://gaspar1992.github.io/angular-helpers/docs/${pkg}`,
-          `- **Package README**: https://github.com/Gaspar1992/angular-helpers/blob/main/libs/${pkg}/README.md`,
-        ].join('\n');
+        let commits = [];
+        try {
+          const range = prevTag ? `${prevTag}..HEAD` : 'HEAD';
+          const logRes = await runCommand('git', [
+            'log',
+            range,
+            '--format=%x1e%H%x1f%h%x1f%s%x1f%b%x1f',
+            '--name-only',
+            '--',
+            `libs/${pkg}`,
+          ]);
+          if (logRes.code === 0) {
+            commits = parseGitLogOutput(logRes.stdout);
+          }
+        } catch {
+          commits = [];
+        }
+
+        const entries = extractPackageEntries(commits, pkg);
+        const releaseNotes = formatReleaseNotes({
+          name,
+          pkg,
+          version,
+          prevTag,
+          isPrerelease: prerelease,
+          distTag,
+          entries,
+        });
 
         const ghArgs = buildGhReleaseArgs({
           tag,
-          releaseHeader,
-          prevTag,
+          releaseNotes,
           isPrerelease: prerelease,
         });
 

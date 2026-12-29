@@ -6,6 +6,13 @@ import {
   isPrereleaseVersion,
   resolveNpmDistTag,
 } from './publish-packages.mjs';
+import {
+  extractPackageEntries,
+  formatReleaseNotes,
+  parseConventionalCommit,
+  parseGitLogOutput,
+  sortSemverTagsDesc,
+} from './lib/release-notes.mjs';
 
 describe('publish-packages prerelease helpers', () => {
   describe('isPrereleaseVersion', () => {
@@ -77,90 +84,237 @@ describe('publish-packages prerelease helpers', () => {
   });
 
   describe('buildGhReleaseArgs', () => {
-    it('omits --prerelease for stable releases with and without prevTag', () => {
-      assert.deepEqual(
-        buildGhReleaseArgs({
-          tag: '@angular-helpers/core@22.13.0',
-          releaseHeader: 'notes',
-          prevTag: '@angular-helpers/core@22.12.0',
-          isPrerelease: false,
-        }),
-        [
-          'release',
-          'create',
-          '@angular-helpers/core@22.13.0',
-          '--title',
-          '@angular-helpers/core@22.13.0',
-          '--notes',
-          'notes',
-          '--generate-notes',
-          '--notes-start-tag',
-          '@angular-helpers/core@22.12.0',
-        ],
-      );
+    it('omits --prerelease and never passes --generate-notes for stable releases', () => {
+      const args = buildGhReleaseArgs({
+        tag: '@angular-helpers/core@22.13.0',
+        releaseNotes: 'notes',
+        isPrerelease: false,
+      });
+      assert.deepEqual(args, [
+        'release',
+        'create',
+        '@angular-helpers/core@22.13.0',
+        '--title',
+        '@angular-helpers/core@22.13.0',
+        '--notes',
+        'notes',
+      ]);
+      assert.equal(args.includes('--generate-notes'), false);
+    });
 
-      assert.deepEqual(
-        buildGhReleaseArgs({
-          tag: '@angular-helpers/core@22.13.0',
-          releaseHeader: 'notes',
-          prevTag: '',
-          isPrerelease: false,
-        }),
+    it('includes --prerelease and never passes --generate-notes for prereleases', () => {
+      const args = buildGhReleaseArgs({
+        tag: '@angular-helpers/core@22.13.0-next.0',
+        releaseNotes: 'notes',
+        isPrerelease: true,
+      });
+      assert.deepEqual(args, [
+        'release',
+        'create',
+        '@angular-helpers/core@22.13.0-next.0',
+        '--title',
+        '@angular-helpers/core@22.13.0-next.0',
+        '--notes',
+        'notes',
+        '--prerelease',
+      ]);
+      assert.equal(args.includes('--generate-notes'), false);
+    });
+  });
+});
+
+describe('release-notes helpers', () => {
+  describe('sortSemverTagsDesc', () => {
+    it('sorts stable before prereleases and compares numeric identifiers numerically', () => {
+      const sorted = sortSemverTagsDesc(
         [
-          'release',
-          'create',
-          '@angular-helpers/core@22.13.0',
-          '--title',
-          '@angular-helpers/core@22.13.0',
-          '--notes',
-          'notes',
-          '--generate-notes',
+          '@angular-helpers/core@22.10.0',
+          '@angular-helpers/core@22.11.0-next.2',
+          '@angular-helpers/core@22.11.0-next.10',
+          '@angular-helpers/core@22.11.0-next.1',
+          '@angular-helpers/core@22.11.0',
+          '@angular-helpers/other@99.0.0',
+        ],
+        '@angular-helpers/core',
+      );
+      assert.deepEqual(sorted, [
+        '@angular-helpers/core@22.11.0',
+        '@angular-helpers/core@22.11.0-next.10',
+        '@angular-helpers/core@22.11.0-next.2',
+        '@angular-helpers/core@22.11.0-next.1',
+        '@angular-helpers/core@22.10.0',
+      ]);
+    });
+  });
+
+  describe('parseConventionalCommit', () => {
+    it('parses scoped, unscoped, breaking, and PR-numbered headers', () => {
+      assert.deepEqual(parseConventionalCommit('feat(testing): add renderWithRouter (#659)'), {
+        type: 'feat',
+        scope: 'testing',
+        breaking: false,
+        description: 'add renderWithRouter',
+        prNumber: 659,
+      });
+      assert.deepEqual(parseConventionalCommit('fix!: drop deprecated helper'), {
+        type: 'fix',
+        scope: null,
+        breaking: true,
+        description: 'drop deprecated helper',
+        prNumber: null,
+      });
+      assert.equal(parseConventionalCommit('not a conventional commit'), null);
+    });
+  });
+
+  describe('parseGitLogOutput', () => {
+    it('parses multiple records with bodies and changed files', () => {
+      const raw = [
+        '\x1eabc1234567890\x1fabc1234\x1ffeat(testing): add helper (#10)\x1f* feat(testing): inner\x1flibs/testing/src/index.ts\nlibs/testing/package.json',
+        '\x1edef9876543210\x1fdef9876\x1fchore(release): bump version\x1f\x1flibs/testing/package.json',
+      ].join('\n');
+
+      const commits = parseGitLogOutput(raw);
+      assert.equal(commits.length, 2);
+      assert.equal(commits[0].shortHash, 'abc1234');
+      assert.deepEqual(commits[0].files, [
+        'libs/testing/src/index.ts',
+        'libs/testing/package.json',
+      ]);
+      assert.equal(commits[1].subject, 'chore(release): bump version');
+    });
+  });
+
+  describe('extractPackageEntries', () => {
+    it('filters multi-package squash bullets to target package and skips release-only commits', () => {
+      const commits = [
+        {
+          hash: '1111111111111111',
+          shortHash: '1111111',
+          subject: 'feat(openlayers,testing): consolidate block 9D (#659)',
+          body: [
+            '* feat(openlayers): add timeline keyboard scrubbing',
+            '* perf(testing): add per-query label index',
+            '* fix(testing): bridge all template inputs',
+            '* chore(release): bump openlayers and testing to next',
+            '* chore(docs): sync api-explorer metadata',
+          ].join('\n'),
+          files: ['libs/openlayers/src/index.ts', 'libs/testing/src/render.ts'],
+        },
+        {
+          hash: '2222222222222222',
+          shortHash: '2222222',
+          subject: 'chore(release): bump testing to next',
+          body: '',
+          files: ['libs/testing/package.json'],
+        },
+        {
+          hash: '3333333333333333',
+          shortHash: '3333333',
+          subject: 'fix(testing): standalone fix (#700)',
+          body: '',
+          files: ['libs/testing/src/queries.ts'],
+        },
+      ];
+
+      const entries = extractPackageEntries(commits, 'testing');
+      assert.deepEqual(
+        entries.map((e) => ({
+          type: e.type,
+          scope: e.scope,
+          description: e.description,
+          shortHash: e.shortHash,
+          prNumber: e.prNumber,
+        })),
+        [
+          {
+            type: 'perf',
+            scope: 'testing',
+            description: 'add per-query label index',
+            shortHash: '1111111',
+            prNumber: 659,
+          },
+          {
+            type: 'fix',
+            scope: 'testing',
+            description: 'bridge all template inputs',
+            shortHash: '1111111',
+            prNumber: 659,
+          },
+          {
+            type: 'fix',
+            scope: 'testing',
+            description: 'standalone fix',
+            shortHash: '3333333',
+            prNumber: 700,
+          },
         ],
       );
     });
+  });
 
-    it('includes --prerelease for prereleases with and without prevTag', () => {
-      assert.deepEqual(
-        buildGhReleaseArgs({
-          tag: '@angular-helpers/core@22.13.0-next.0',
-          releaseHeader: 'notes',
-          prevTag: '@angular-helpers/core@22.12.0',
-          isPrerelease: true,
-        }),
-        [
-          'release',
-          'create',
-          '@angular-helpers/core@22.13.0-next.0',
-          '--title',
-          '@angular-helpers/core@22.13.0-next.0',
-          '--notes',
-          'notes',
-          '--generate-notes',
-          '--notes-start-tag',
-          '@angular-helpers/core@22.12.0',
-          '--prerelease',
+  describe('formatReleaseNotes', () => {
+    it('renders Angular-style category banners with commit and PR links', () => {
+      const notes = formatReleaseNotes({
+        name: '@angular-helpers/testing',
+        pkg: 'testing',
+        version: '22.6.0-next.0',
+        prevTag: '@angular-helpers/testing@22.5.0',
+        isPrerelease: true,
+        distTag: 'next',
+        entries: [
+          {
+            type: 'feat',
+            scope: 'testing',
+            breaking: true,
+            description: 'new render overrides',
+            hash: 'aaaa111122223333',
+            shortHash: 'aaaa111',
+            prNumber: 659,
+          },
+          {
+            type: 'fix',
+            scope: null,
+            breaking: false,
+            description: 'stabilize async flush',
+            hash: 'bbbb111122223333',
+            shortHash: 'bbbb111',
+            prNumber: null,
+          },
         ],
-      );
+      });
 
-      assert.deepEqual(
-        buildGhReleaseArgs({
-          tag: '@angular-helpers/core@22.13.0-next.0',
-          releaseHeader: 'notes',
-          prevTag: '',
-          isPrerelease: true,
-        }),
-        [
-          'release',
-          'create',
-          '@angular-helpers/core@22.13.0-next.0',
-          '--title',
-          '@angular-helpers/core@22.13.0-next.0',
-          '--notes',
-          'notes',
-          '--generate-notes',
-          '--prerelease',
-        ],
+      assert.match(notes, /Prerelease published under the `next` npm dist-tag/);
+      assert.match(notes, /### ⚠️ Breaking Changes/);
+      assert.match(notes, /### 🚀 Features/);
+      assert.match(notes, /### 🐛 Bug Fixes/);
+      assert.match(
+        notes,
+        /- \*\*testing:\*\* new render overrides \(\[aaaa111\]\(https:\/\/github\.com\/Gaspar1992\/angular-helpers\/commit\/aaaa111122223333\)\) \(\[#659\]\(https:\/\/github\.com\/Gaspar1992\/angular-helpers\/pull\/659\)\)/,
       );
+      assert.match(
+        notes,
+        /- stabilize async flush \(\[bbbb111\]\(https:\/\/github\.com\/Gaspar1992\/angular-helpers\/commit\/bbbb111122223333\)\)/,
+      );
+      assert.match(
+        notes,
+        /\*\*Full Changelog\*\*: https:\/\/github\.com\/Gaspar1992\/angular-helpers\/compare\/@angular-helpers\/testing@22\.5\.0\.\.\.@angular-helpers\/testing@22\.6\.0-next\.0/,
+      );
+    });
+
+    it('renders maintenance fallback when there are no entries', () => {
+      const notes = formatReleaseNotes({
+        name: '@angular-helpers/testing',
+        pkg: 'testing',
+        version: '22.6.0',
+        prevTag: '',
+        isPrerelease: false,
+        distTag: 'latest',
+        entries: [],
+      });
+
+      assert.match(notes, /_Maintenance release with no package-scoped source changes\._/);
+      assert.equal(notes.includes('Full Changelog'), false);
     });
   });
 });
