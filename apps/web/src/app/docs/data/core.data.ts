@@ -834,7 +834,8 @@ patchState(
     category: 'state',
     notes: [
       'Imported from @angular-helpers/core/state.',
-      'Defaults to globalThis.localStorage in browser environments; accepts any { getItem, setItem, removeItem? } adapter or lazy factory.',
+      'Defaults to globalThis.localStorage in browser environments; accepts any synchronous StateStorageAdapter ({ getItem, setItem, removeItem? }) or lazy factory.',
+      'For AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories, use withAsyncStorageSync instead (the async overload on withStorageSync is deprecated).',
       'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned.',
       'Supports select (persist a subset of state), custom serialize/deserialize, onError, and explicit injector options.',
     ],
@@ -884,6 +885,98 @@ export class PreferencesStore {
     patchState(this.state, (s) => ({
       theme: s.theme === 'light' ? 'dark' : 'light',
     }));
+  }
+}`,
+  },
+  {
+    id: 'with-async-storage-sync',
+    name: 'withAsyncStorageSync',
+    description:
+      'Hydrates a `SignalState` from an `AsyncStateStorageAdapter`, `StateStorageTransport`, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    notes: [
+      'Imported from @angular-helpers/core/state.',
+      'Accepts AsyncStorageSyncOptions<T> with a required storage property supporting AsyncStateStorageAdapter ({ getItem, setItem, removeItem? } returning Promises), StateStorageTransport ({ read, write, delete? }), or a lazy factory returning either.',
+      'Always returns an AsyncStorageSyncRef whose hydrate(), persist(), and clear() methods return Promises — including under SSR and when adapters return null or throw synchronously in the browser.',
+      'SSR no-op behavior: when running on the server, lazy storage factories are never invoked, storage is never touched, and a no-op AsyncStorageSyncRef (hydrate/persist resolve to false, clear resolves to void, destroy is a no-op) is returned.',
+      'Supports select (persist a subset of state), custom serialize/deserialize, onError(error, operation), and explicit injector options.',
+    ],
+    methods: [
+      {
+        name: 'withAsyncStorageSync',
+        signature:
+          'withAsyncStorageSync<T extends object>(state: WritableStateSource<T>, options: AsyncStorageSyncOptions<T>): AsyncStorageSyncRef',
+        description:
+          'Connects a SignalState to an asynchronous storage adapter, StateStorageTransport, or lazy async factory with deterministic Promise semantics.',
+        returns: 'AsyncStorageSyncRef',
+      },
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): Promise<boolean>',
+        description:
+          'Re-hydrates the SignalState from async storage. Resolves to true if a valid plain-object payload was loaded, or false under SSR / error / stale hydration.',
+        returns: 'Promise<boolean>',
+      },
+      {
+        name: 'persist',
+        signature: 'persist(): Promise<boolean>',
+        description:
+          'Persists the current state to async storage immediately. Resolves to true if the write succeeded, or false under SSR / error.',
+        returns: 'Promise<boolean>',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): Promise<void>',
+        description:
+          'Removes the persisted key from async storage via removeItem() or delete() when implemented by the adapter/transport.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description:
+          'Stops the automatic persistence effect and cancels any pending async hydration updates.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Injectable } from '@angular/core';
+import {
+  signalState,
+  patchState,
+  withAsyncStorageSync,
+  type AsyncStateStorageAdapter,
+} from '@angular-helpers/core/state';
+
+@Injectable({ providedIn: 'root' })
+export class PreferencesStore {
+  private readonly asyncStorage: AsyncStateStorageAdapter = {
+    async getItem(key) {
+      return localStorage.getItem(key);
+    },
+    async setItem(key, value) {
+      localStorage.setItem(key, value);
+    },
+    async removeItem(key) {
+      localStorage.removeItem(key);
+    },
+  };
+
+  readonly state = signalState({ theme: 'light' as 'light' | 'dark', pageSize: 25 });
+
+  readonly sync = withAsyncStorageSync(this.state, {
+    key: 'app:preferences',
+    storage: () => this.asyncStorage,
+    select: (s) => ({ theme: s.theme, pageSize: s.pageSize }),
+    onError: (err, op) => console.warn(\`Async storage sync \${op} failed:\`, err),
+  });
+
+  async reset(): Promise<void> {
+    await this.sync.clear();
+    patchState(this.state, { theme: 'light', pageSize: 25 });
   }
 }`,
   },

@@ -136,6 +136,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'withAsyncStorageSync',
+            route: '/docs/core/with-async-storage-sync',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -298,6 +304,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         title: 'Storage & I/O',
         items: [
           { label: 'Clipboard', route: '/docs/browser-web-apis/clipboard', hasFn: true },
+          {
+            label: 'CopyButtonDirective',
+            route: '/docs/browser-web-apis/copy-button-directive',
+            since: AngularVersion.v22,
+          },
           { label: 'File System Access', route: '/docs/browser-web-apis/file-system-access' },
           { label: 'Web Storage', route: '/docs/browser-web-apis/web-storage' },
           { label: 'Storage Manager', route: '/docs/browser-web-apis/storage-manager' },
@@ -618,6 +629,10 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         items: [
           { label: 'Tile Layer', route: '/docs/openlayers/tile-layer' },
           { label: 'Vector Layer', route: '/docs/openlayers/vector-layer' },
+          { label: 'Marker', route: '/docs/openlayers/marker', since: AngularVersion.v22 },
+          { label: 'Polyline', route: '/docs/openlayers/polyline', since: AngularVersion.v22 },
+          { label: 'Polygon', route: '/docs/openlayers/polygon', since: AngularVersion.v22 },
+          { label: 'Circle', route: '/docs/openlayers/circle', since: AngularVersion.v22 },
           { label: 'WebGL Tile Layer', route: '/docs/openlayers/webgl-tile-layer' },
           { label: 'WebGL Vector Layer', route: '/docs/openlayers/webgl-vector-layer' },
           { label: 'Heatmap Layer', route: '/docs/openlayers/heatmap-layer' },

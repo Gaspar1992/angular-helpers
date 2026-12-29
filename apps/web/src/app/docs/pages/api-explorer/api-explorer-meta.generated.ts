@@ -129,6 +129,13 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
   },
   {
+    route: '/docs/core/with-async-storage-sync',
+    description:
+      'Hydrates a SignalState from an AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular effect().',
+    fnName: null,
+    apiName: null,
+  },
+  {
     route: '/docs/core/control-value-signal',
     description:
       'Bridges an Angular Reactive Forms AbstractControl value (or raw value including disabled controls) to a strongly typed readonly Signal<T>.',
@@ -276,6 +283,13 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
   },
   {
+    route: '/docs/browser-web-apis/copy-button-directive',
+    description:
+      'Standalone directive ([copyButton], exportAs: "copyButton") that copies text on click, toggles a reactive copied() signal and [data-copied="true"] host attribute for copiedDuring ms, supports optional legacy fallback, and announces copy results to screen readers via LiveAnnouncerService.',
+    fnName: null,
+    apiName: '[copyButton]',
+  },
+  {
     route: '/docs/browser-web-apis/geolocation',
     description:
       'Wraps the Geolocation API with typed Promises and Observables. Supports one-time position queries and continuous position watching with automatic cleanup.',
@@ -313,7 +327,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/browser-web-apis/web-socket',
     description:
-      'Manages WebSocket connections with automatic reconnection, heartbeat support, and typed message streams via Observables.',
+      'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     fnName: null,
     apiName: null,
   },
@@ -876,6 +890,34 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Component for vector layers with reactive feature management. Supports GeoJSON, drawing, and selection.',
     fnName: null,
     apiName: null,
+  },
+  {
+    route: '/docs/openlayers/marker',
+    description:
+      'Declarative Point feature component (<ol-marker>) projected inside <ol-vector-layer>. Supports reactive coordinates, icon shorthand or full Style["icon"], text labels, custom styling, and arbitrary feature properties.',
+    fnName: null,
+    apiName: '<ol-marker>',
+  },
+  {
+    route: '/docs/openlayers/polyline',
+    description:
+      'Declarative LineString feature component (<ol-polyline>) projected inside <ol-vector-layer> for rendering routes, paths, and tracks from reactive coordinate arrays.',
+    fnName: null,
+    apiName: '<ol-polyline>',
+  },
+  {
+    route: '/docs/openlayers/polygon',
+    description:
+      'Declarative Polygon feature component (<ol-polygon>) projected inside <ol-vector-layer> for rendering zones, boundaries, and multi-ring polygons with holes.',
+    fnName: null,
+    apiName: '<ol-polygon>',
+  },
+  {
+    route: '/docs/openlayers/circle',
+    description:
+      'Declarative Circle feature component (<ol-circle>) projected inside <ol-vector-layer> for rendering circular geofences, coverage areas, and radius indicators.',
+    fnName: null,
+    apiName: '<ol-circle>',
   },
   {
     route: '/docs/openlayers/zoom-control',
