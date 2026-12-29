@@ -543,18 +543,24 @@ const transport = new WorkerStorageTransport(() => new Worker(new URL('./app.wor
         returns: 'Promise<void>',
       },
     ],
-    example: `import { StorageTransport, StorageSignalOptions } from '@angular-helpers/storage';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { InMemoryStorageTransport, STORAGE_TRANSPORT } from '@angular-helpers/storage';
 
-export class MyCustomTransport implements StorageTransport {
-  async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
-    // Custom read logic
-    return undefined;
-  }
-  async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
-    // Custom write logic
-  }
-  async delete(key: string, options?: StorageSignalOptions): Promise<void> {
-    // Custom delete logic
+@Component({
+  selector: 'app-storage-transport-demo',
+  providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new InMemoryStorageTransport() }],
+  template: \`
+    <button (click)="save()">Save Value</button>
+    <p>Stored: {{ value() ?? 'empty' }}</p>
+  \`,
+})
+export class StorageTransportDemoComponent {
+  private readonly transport = inject(STORAGE_TRANSPORT);
+  protected readonly value = signal<string | undefined>(undefined);
+
+  async save(): Promise<void> {
+    await this.transport.write('greeting', 'Hello from custom transport');
+    this.value.set(await this.transport.read<string>('greeting'));
   }
 }`,
   },

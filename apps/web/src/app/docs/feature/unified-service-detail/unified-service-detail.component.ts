@@ -39,8 +39,10 @@ import { NotFoundComponent } from '../../../shared/components/not-found/not-foun
 import { DEMO_CARD_HIDE_DOCS_LINK } from '../../../demo/shared/demo-card.component';
 import {
   StackBlitzService,
+  isRunnableComponentSnippet,
   type StackBlitzDemoOptions,
 } from '../../../demo/shared/stackblitz.service';
+import { resolveDocStackBlitzProviders } from '../../utils/stackblitz-providers';
 import { DOCS_DEMO_RESOLVER, type DocsDemoEntry } from '../../services/docs-demo-registry';
 import {
   DocsMarkdownService,
@@ -978,12 +980,14 @@ export class UnifiedServiceDetailComponent {
     if (!s || !packageName || !this.isRunnableComponentSnippet(tsCode)) {
       return null;
     }
+    const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
     return {
       title: s.name,
       description: s.description,
       packageName,
       tsCode,
       htmlCode: '',
+      ...(providers.length > 0 ? { providers } : {}),
     };
   }
 
@@ -1014,12 +1018,14 @@ export class UnifiedServiceDetailComponent {
         }
       }
 
+      const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), primaryTsFile.content);
       return {
         title: `${s.name} — ${guide.title}`,
         description: guide.description,
         packageName,
         tsCode: primaryTsFile.content,
         htmlCode: primaryHtmlFile?.content ?? '',
+        ...(providers.length > 0 ? { providers } : {}),
         ...(Object.keys(extraFiles).length > 0 ? { extraFiles } : {}),
       };
     }
@@ -1029,17 +1035,19 @@ export class UnifiedServiceDetailComponent {
       return null;
     }
 
+    const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
     return {
       title: `${s.name} — ${guide.title}`,
       description: guide.description,
       packageName,
       tsCode,
       htmlCode: '',
+      ...(providers.length > 0 ? { providers } : {}),
     };
   }
 
   private isRunnableComponentSnippet(code: string): boolean {
-    return /@Component\s*\(/.test(code);
+    return isRunnableComponentSnippet(code);
   }
 
   private isTypeScriptFile(file: GuideFile): boolean {

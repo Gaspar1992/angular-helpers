@@ -1,3 +1,5 @@
+import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
+
 export interface MethodDoc {
   name: string;
   signature: string;
@@ -65,6 +67,8 @@ export interface FnDoc {
   description: string;
   fields: FnFieldDoc[];
   example: string;
+  /** Optional Angular DI providers injected into StackBlitz main.ts */
+  stackBlitzProviders?: readonly DemoProviderConfig[];
 }
 
 export interface ServiceDoc {
@@ -76,6 +80,8 @@ export interface ServiceDoc {
   importPath: string;
   methods: MethodDoc[];
   example: string;
+  /** Optional Angular DI providers injected into StackBlitz main.ts */
+  stackBlitzProviders?: readonly DemoProviderConfig[];
   browserSupport: string;
   requiresSecureContext: boolean;
   notes: string[];

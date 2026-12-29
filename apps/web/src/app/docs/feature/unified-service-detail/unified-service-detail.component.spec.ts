@@ -904,6 +904,73 @@ describe('UnifiedServiceDetailComponent', () => {
     });
   });
 
+  it('hides StackBlitz button for incomplete @Component snippets and injects providers for provided-scope services', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+
+    // Incomplete @Component snippet missing selector, template, and @angular/core import
+    fixture.componentRef.setInput('config', {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        id: 'incomplete',
+        name: 'IncompleteService',
+        scope: 'provided',
+        example: `@Component({ providers: [IncompleteService] })\nexport class IncompleteComponent {}`,
+        fnVersion: undefined,
+      },
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
+
+    // Valid provided-scope security service automatically injects matching provider
+    const validSecuritySnippet = [
+      "import { Component, inject } from '@angular/core';",
+      "import { JwtService } from '@angular-helpers/security';",
+      '@Component({ selector: "app-jwt-demo", template: "<p>JWT</p>" })',
+      'export class JwtDemoComponent { private readonly jwt = inject(JwtService); }',
+    ].join('\n');
+
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'jwt',
+        name: 'JwtService',
+        scope: 'provided',
+        importPath: '@angular-helpers/security',
+        example: validSecuritySnippet,
+        fnVersion: undefined,
+      },
+      section: 'security',
+      backRoute: '/docs/security',
+      backLabel: 'security',
+    });
+    fixture.detectChanges();
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '#panel-example .stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    sbBtn?.click();
+
+    expect(openDemoSpy).toHaveBeenCalledWith({
+      title: 'JwtService',
+      description: 'Reactive clipboard wrapper',
+      packageName: '@angular-helpers/security',
+      tsCode: validSecuritySnippet,
+      htmlCode: '',
+      providers: [
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withJwt'],
+          expression: 'provideSecurity(withJwt())',
+        },
+      ],
+    });
+  });
+
   it('opens multi-file runnable guides in StackBlitz with extraFiles and hides button for non-component guides', () => {
     const stackBlitz = TestBed.inject(StackBlitzService);
     const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);

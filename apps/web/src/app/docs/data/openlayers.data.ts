@@ -60,9 +60,11 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
       },
     ],
     methods: [],
-    example: `import { OlMapComponent } from '@angular-helpers/openlayers';
+    example: `import { Component } from '@angular/core';
+import { OlMapComponent } from '@angular-helpers/openlayers';
 
 @Component({
+  selector: 'app-map-demo',
   imports: [OlMapComponent, OlTileLayerComponent, OlZoomControlComponent],
   template: \`
     <ol-map>
@@ -255,9 +257,11 @@ export class GisDashboardComponent {
     ],
     outputs: [],
     methods: [],
-    example: `import { OlTileLayerComponent } from '@angular-helpers/openlayers';
+    example: `import { Component } from '@angular/core';
+import { OlTileLayerComponent } from '@angular-helpers/openlayers';
 
 @Component({
+  selector: 'app-tile-layer-demo',
   template: \`
     <ol-map>
       <!-- OSM default -->
@@ -326,9 +330,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component, signal } from '@angular/core';
+import { OlVectorLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-vector-layer-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -375,9 +381,11 @@ export class MapComponent {
     ],
     outputs: [],
     methods: [],
-    example: `import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlZoomControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-zoom-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -414,9 +422,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlAttributionControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlAttributionControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-attribution-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -459,9 +469,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlScaleLineControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlScaleLineControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-scale-line-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -512,9 +524,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlFullscreenControlComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlFullscreenControlComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-fullscreen-control-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -595,9 +609,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlHeatmapLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlHeatmapLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-heatmap-layer-demo',
   template: \`
     <ol-map [center]="[2.17, 41.38]" [zoom]="12">
       <ol-heatmap-layer
@@ -666,9 +682,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlVectorLayerComponent, OlClusterComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlVectorLayerComponent, OlClusterComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-cluster-demo',
   template: \`
     <ol-map>
       <ol-vector-layer id="locations" [features]="locations()">
@@ -744,9 +762,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlLayerSwitcherComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlLayerSwitcherComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-layer-switcher-demo',
   template: \`
     <ol-map>
       <ol-layer-switcher
@@ -802,9 +822,11 @@ export class MapComponent {}`,
       },
     ],
     methods: [],
-    example: `import { OlBasemapSwitcherComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlBasemapSwitcherComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-basemap-switcher-demo',
   template: \`
     <ol-map>
       <ol-basemap-switcher
@@ -899,9 +921,11 @@ export class MapComponent {}`,
         returns: 'void',
       },
     ],
-    example: `import { OlWebGLTileLayerComponent } from '@angular-helpers/openlayers/layers';
+    example: `import { Component } from '@angular/core';
+import { OlWebGLTileLayerComponent } from '@angular-helpers/openlayers/layers';
 
 @Component({
+  selector: 'app-webgl-tile-layer-demo',
   template: \`
     <ol-map>
       <ol-webgl-tile-layer
@@ -1061,9 +1085,11 @@ export class MapComponent {
       },
     ],
     methods: [],
-    example: `import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
+    example: `import { Component } from '@angular/core';
+import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-popup-demo',
   template: \`
     <ol-map>
       <ol-popup
@@ -1108,9 +1134,11 @@ export class MapComponent {}`,
     ],
     outputs: [],
     methods: [],
-    example: `import { OlTooltipDirective } from '@angular-helpers/openlayers/overlays';
+    example: `import { Component } from '@angular/core';
+import { OlTooltipDirective } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-tooltip-demo',
   template: \`
     <ol-map>
       <ol-vector-layer
@@ -1168,9 +1196,11 @@ export class MapComponent {}`,
         returns: 'Coordinate',
       },
     ],
-    example: `import { OlGeometryService } from '@angular-helpers/openlayers/core';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { OlGeometryService } from '@angular-helpers/openlayers/core';
 
 @Component({
+  selector: 'app-geometry-demo',
   template: \`
     <ol-map>
       <ol-vector-layer [features]="shapes()" />
@@ -1242,9 +1272,11 @@ export class MapComponent {
         returns: 'void',
       },
     ],
-    example: `import { OlTimeService } from '@angular-helpers/openlayers/core';
+    example: `import { Component, inject } from '@angular/core';
+import { OlTimeService } from '@angular-helpers/openlayers/core';
 
 @Component({
+  selector: 'app-time-service-demo',
   template: \`
     <ol-map>
       <ol-tile-layer source="osm" />
@@ -1325,9 +1357,11 @@ export class MapComponent {
       },
     ],
     methods: [],
-    example: `import { OlTimelineComponent } from '@angular-helpers/openlayers/controls';
+    example: `import { Component } from '@angular/core';
+import { OlTimelineComponent } from '@angular-helpers/openlayers/controls';
 
 @Component({
+  selector: 'app-timeline-control-demo',
   imports: [OlMapComponent, OlTileLayerComponent, OlTimelineComponent],
   template: \`
     <ol-map [center]="[2.17, 41.38]" [zoom]="12">
@@ -1420,10 +1454,12 @@ export class MapComponent {
         returns: 'void',
       },
     ],
-    example: `import { OlSelectInteractionComponent } from '@angular-helpers/openlayers/interactions';
+    example: `import { Component, signal } from '@angular/core';
+import { OlSelectInteractionComponent } from '@angular-helpers/openlayers/interactions';
 import { OlPopupComponent } from '@angular-helpers/openlayers/overlays';
 
 @Component({
+  selector: 'app-select-interaction-demo',
   imports: [
     OlMapComponent,
     OlTileLayerComponent,
