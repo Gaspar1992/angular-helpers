@@ -2,6 +2,7 @@ import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiAvailability, AiProvider, AiSession } from '../models/ai.types';
+import { createMockAiSession, type MockAiSession } from '@angular-helpers/ai/testing';
 import { provideAi, withFallbackProvider } from '../providers/ai.providers';
 import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
@@ -23,34 +24,19 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function makeTrackedSession(): AiSession & { destroyed: boolean } {
-  const session: AiSession & { destroyed: boolean } = {
-    destroyed: false,
-    prompt: vi.fn().mockResolvedValue('ok'),
-    promptStreaming: vi.fn().mockImplementation(async function* () {
-      yield 'ok';
-    }),
-    promptStructured: vi.fn().mockResolvedValue({ ok: true }),
-    destroy: vi.fn(() => {
-      session.destroyed = true;
-    }),
-  };
-  return session;
-}
-
 describe('createAiSessionController', () => {
   it.each([2, 4, 8])(
     'deduplicates passive probe and %i concurrent ensureSession() calls into 1 probe, 1 session, and 0 leaks',
     async (concurrency) => {
       const availabilityGate = createDeferred<AiAvailability>();
       const sessionGate = createDeferred<AiSession>();
-      const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+      const createdSessions: MockAiSession[] = [];
 
       const provider: AiProvider = {
         kind: 'fallback',
         availability: vi.fn(() => availabilityGate.promise),
         createSession: vi.fn(async () => {
-          const session = makeTrackedSession();
+          const session = createMockAiSession();
           createdSessions.push(session);
           await sessionGate.promise;
           return session;
@@ -88,7 +74,7 @@ describe('createAiSessionController', () => {
       controller.destroy();
       const leaked = createdSessions.filter((s) => !s.destroyed);
       expect(leaked).toHaveLength(0);
-      expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+      expect(createdSessions[0].destroyCount).toBe(1);
     },
   );
 
@@ -129,7 +115,7 @@ describe('createAiSessionController', () => {
   it('destroys late session, ignores stale progress, and preserves newer creation across resetSession()', async () => {
     const firstSessionGate = createDeferred<void>();
     const secondSessionGate = createDeferred<void>();
-    const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+    const createdSessions: MockAiSession[] = [];
     const progressCallbacks: Array<(percent: number) => void> = [];
 
     const provider: AiProvider = {
@@ -137,7 +123,7 @@ describe('createAiSessionController', () => {
       availability: vi.fn().mockResolvedValue('downloadable'),
       createSession: vi.fn(async (_opts, onProgress) => {
         const idx = createdSessions.length;
-        const session = makeTrackedSession();
+        const session = createMockAiSession();
         createdSessions.push(session);
         if (onProgress) {
           progressCallbacks.push(onProgress);
@@ -183,7 +169,7 @@ describe('createAiSessionController', () => {
     firstSessionGate.resolve();
     await expect(firstCall).rejects.toThrow(/myCaller/);
     expect(createdSessions[0].destroyed).toBe(true);
-    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(createdSessions[0].destroyCount).toBe(1);
 
     // Concurrent caller joining while creation #2 is still in flight must reuse creation #2
     const secondCallC = controller.ensureSession();
@@ -207,7 +193,7 @@ describe('createAiSessionController', () => {
 
   it('destroys late session and ignores stale progress when destroy() is called mid-flight', async () => {
     const sessionGate = createDeferred<void>();
-    const createdSessions: Array<AiSession & { destroyed: boolean }> = [];
+    const createdSessions: MockAiSession[] = [];
     let capturedProgress: ((percent: number) => void) | undefined;
 
     const provider: AiProvider = {
@@ -215,7 +201,7 @@ describe('createAiSessionController', () => {
       availability: vi.fn().mockResolvedValue('downloadable'),
       createSession: vi.fn(async (_opts, onProgress) => {
         capturedProgress = onProgress;
-        const session = makeTrackedSession();
+        const session = createMockAiSession();
         createdSessions.push(session);
         await sessionGate.promise;
         return session;
@@ -275,7 +261,7 @@ describe('createAiSessionController', () => {
   it('recovers cleanly after transient availability() and createSession() failures', async () => {
     let availabilityAttempts = 0;
     let createAttempts = 0;
-    const session = makeTrackedSession();
+    const session = createMockAiSession();
 
     const provider: AiProvider = {
       kind: 'fallback',
@@ -320,7 +306,7 @@ describe('createAiSessionController', () => {
   });
 
   it('stays unavailable during SSR and resolves registered tools in browser', async () => {
-    const session = makeTrackedSession();
+    const session = createMockAiSession();
     const provider: AiProvider = {
       kind: 'fallback',
       availability: vi.fn().mockResolvedValue('available'),
@@ -359,7 +345,7 @@ describe('createAiSessionController', () => {
   });
 
   it('prefers built-in provider when available and handles unavailable providers cleanly', async () => {
-    const builtInSession = makeTrackedSession();
+    const builtInSession = createMockAiSession();
     const builtIn: AiProvider = {
       kind: 'built-in',
       availability: vi.fn().mockResolvedValue('available'),
@@ -389,7 +375,7 @@ describe('createAiSessionController', () => {
     // Calling destroy() twice is a safe no-op
     controller.destroy();
     controller.destroy();
-    expect(builtInSession.destroy).toHaveBeenCalledTimes(1);
+    expect(builtInSession.destroyCount).toBe(1);
 
     // No providers configured at all
     TestBed.resetTestingModule();

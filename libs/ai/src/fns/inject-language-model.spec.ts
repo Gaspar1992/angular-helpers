@@ -1,6 +1,7 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
 import type {
   AiAvailability,
   AiProvider,
@@ -40,38 +41,6 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
-  return {
-    prompt: vi.fn().mockResolvedValue('Mock reply'),
-    promptStreaming: async function* () {
-      yield 'Hello ';
-      yield 'world';
-    },
-    promptStructured: vi.fn().mockResolvedValue({ ok: true }),
-    destroy: vi.fn(),
-    ...overrides,
-  };
-}
-
-function makeMockProvider(
-  kind: 'built-in' | 'fallback',
-  status: 'available' | 'downloadable' | 'unavailable',
-  session: AiSession,
-  emitProgress = false,
-): AiProvider {
-  return {
-    kind,
-    availability: vi.fn().mockResolvedValue(status),
-    createSession: vi.fn().mockImplementation(async (_opts, onProgress) => {
-      if (emitProgress && onProgress) {
-        onProgress(40);
-        onProgress(100);
-      }
-      return session;
-    }),
-  };
-}
-
 describe('injectLanguageModel', () => {
   afterEach(() => {
     Object.defineProperty(globalThis, 'LanguageModel', {
@@ -82,8 +51,8 @@ describe('injectLanguageModel', () => {
   });
 
   it('stays unavailable during SSR without calling provider methods', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [
@@ -98,15 +67,19 @@ describe('injectLanguageModel', () => {
     const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
     expect(lm.availability()).toBe('unavailable');
     expect(lm.providerKind()).toBe('none');
-    expect(fallback.availability).not.toHaveBeenCalled();
+    expect(fallback.availabilityCalls).toHaveLength(0);
 
     await expect(lm.prompt('hello')).rejects.toThrow(/No AI provider/);
     expect(lm.error()).toBeInstanceOf(Error);
   });
 
   it('does not auto-create a session until prepare() or prompt() is invoked', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'downloadable', session, true);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({
+      availability: 'downloadable',
+      session,
+      downloadProgressSteps: [40, 100],
+    });
     const searchTool = defineAiTool({
       name: 'search',
       description: 'Search items',
@@ -131,23 +104,22 @@ describe('injectLanguageModel', () => {
 
     expect(lm.providerKind()).toBe('fallback');
     expect(lm.availability()).toBe('downloadable');
-    expect(fallback.createSession).not.toHaveBeenCalled();
+    expect(fallback.createSessionCalls).toHaveLength(0);
 
     await lm.prepare();
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         systemPrompt: 'Assistant',
         tools: expect.arrayContaining([expect.objectContaining({ name: 'search' })]),
       }),
-      expect.any(Function),
     );
     expect(lm.downloadProgress()).toBe(100);
     expect(lm.availability()).toBe('available');
   });
 
   it('supports prompt, promptStreaming, promptStructured, abort, and DestroyRef cleanup', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -171,13 +143,13 @@ describe('injectLanguageModel', () => {
     expect(lm.isGenerating()).toBe(false);
 
     TestBed.resetTestingModule();
-    expect(session.destroy).toHaveBeenCalledTimes(1);
+    expect(session.destroyCount).toBe(1);
   });
 
   it('prefers built-in provider over fallback when available', async () => {
-    const builtInSession = makeMockSession({ prompt: vi.fn().mockResolvedValue('From built-in') });
-    const fallbackSession = makeMockSession({ prompt: vi.fn().mockResolvedValue('From fallback') });
-    const fallback = makeMockProvider('fallback', 'available', fallbackSession);
+    const builtInSession = createMockAiSession({ promptResponse: 'From built-in' });
+    const fallbackSession = createMockAiSession({ promptResponse: 'From fallback' });
+    const fallback = createMockAiProvider({ session: fallbackSession });
 
     Object.defineProperty(globalThis, 'LanguageModel', {
       value: {
@@ -201,15 +173,15 @@ describe('injectLanguageModel', () => {
     const reply = await lm.prompt('hi');
     expect(reply).toBe('From built-in');
     expect(lm.providerKind()).toBe('built-in');
-    expect(fallback.createSession).not.toHaveBeenCalled();
+    expect(fallback.createSessionCalls).toHaveLength(0);
   });
 
   it('sets error signal and rethrows when prompt fails or handle is destroyed', async () => {
-    const session = makeMockSession({
+    const session = createMockAiSession({
       prompt: vi.fn().mockRejectedValue(new Error('Inference failed')),
       promptStructured: vi.fn().mockRejectedValue(new Error('Bad JSON')),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -227,8 +199,8 @@ describe('injectLanguageModel', () => {
   });
 
   it('returns null quota signals on SSR and when fallback provider omits quota fields', async () => {
-    const fallbackSession = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', fallbackSession);
+    const fallbackSession = createMockAiSession();
+    const fallback = createMockAiProvider({ session: fallbackSession });
 
     TestBed.configureTestingModule({
       providers: [
@@ -295,7 +267,7 @@ describe('injectLanguageModel', () => {
       destroy: vi.fn(),
     };
 
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
     });
@@ -331,8 +303,8 @@ describe('injectLanguageModel', () => {
   });
 
   it('forwards initialPrompts, samplingMode, expectedInputs, and expectedOutputs to provider', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
     const initialPrompts = [{ role: 'user' as const, content: 'Remember my name is Ada' }];
     const samplingMode = { mode: 'top-k' as const, topK: 4, temperature: 0.5 };
     const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
@@ -353,12 +325,12 @@ describe('injectLanguageModel', () => {
     );
 
     await lm.prepare();
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode,
       expectedInputs,
       expectedOutputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         systemPrompt: 'Helpful assistant',
         initialPrompts,
@@ -366,22 +338,21 @@ describe('injectLanguageModel', () => {
         expectedInputs,
         expectedOutputs,
       }),
-      expect.any(Function),
     );
   });
 
   it('resets active session, cleans up listeners, clears signals, and allows subsequent prompts', async () => {
     const unsubscribeSpy = vi.fn();
-    const firstSession = makeMockSession({
+    const firstSession = createMockAiSession({
       contextUsage: 950,
       contextWindow: 1000,
-      prompt: vi.fn().mockResolvedValue('First answer'),
+      promptResponse: 'First answer',
       onContextOverflow: vi.fn(() => unsubscribeSpy),
     });
-    const secondSession = makeMockSession({
+    const secondSession = createMockAiSession({
       contextUsage: 40,
       contextWindow: 1000,
-      prompt: vi.fn().mockResolvedValue('Fresh answer'),
+      promptResponse: 'Fresh answer',
     });
 
     const createSessionSpy = vi
@@ -406,7 +377,7 @@ describe('injectLanguageModel', () => {
 
     lm.reset();
     expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
-    expect(firstSession.destroy).toHaveBeenCalledTimes(1);
+    expect(firstSession.destroyCount).toBe(1);
     expect(lm.text()).toBe('');
     expect(lm.error()).toBeNull();
     expect(lm.contextUsage()).toBeNull();
@@ -421,19 +392,20 @@ describe('injectLanguageModel', () => {
   });
 
   it('clones native session when supported, falls back to fresh session otherwise, and cleans up on DestroyRef', async () => {
-    const clonedSession = makeMockSession({
+    const clonedSession = createMockAiSession({
       contextUsage: 120,
       contextWindow: 2048,
-      prompt: vi.fn().mockResolvedValue('Cloned branch reply'),
+      promptResponse: 'Cloned branch reply',
     });
-    const primarySession = makeMockSession({
+    const cloneSpy = vi.fn().mockResolvedValue(clonedSession);
+    const primarySession = createMockAiSession({
       contextUsage: 120,
       contextWindow: 2048,
-      prompt: vi.fn().mockResolvedValue('Primary reply'),
-      clone: vi.fn().mockResolvedValue(clonedSession),
+      promptResponse: 'Primary reply',
+      clone: cloneSpy,
     });
 
-    const nativeProvider = makeMockProvider('fallback', 'available', primarySession);
+    const nativeProvider = createMockAiProvider({ session: primarySession });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => nativeProvider))],
@@ -443,7 +415,7 @@ describe('injectLanguageModel', () => {
     await lm.prepare();
     const branch = await lm.clone();
 
-    expect(primarySession.clone).toHaveBeenCalledTimes(1);
+    expect(cloneSpy).toHaveBeenCalledTimes(1);
     expect(branch.contextUsage()).toBe(120);
     expect(branch.contextWindow()).toBe(2048);
     expect(branch.providerKind()).toBe('fallback');
@@ -454,12 +426,12 @@ describe('injectLanguageModel', () => {
     expect(lm.text()).toBe('');
 
     TestBed.resetTestingModule();
-    expect(primarySession.destroy).toHaveBeenCalledTimes(1);
-    expect(clonedSession.destroy).toHaveBeenCalledTimes(1);
+    expect(primarySession.destroyCount).toBe(1);
+    expect(clonedSession.destroyCount).toBe(1);
 
     // Fallback provider without session.clone() creates a fresh session with the same config.
-    const fallbackFirst = makeMockSession({ prompt: vi.fn().mockResolvedValue('A') });
-    const fallbackSecond = makeMockSession({ prompt: vi.fn().mockResolvedValue('B') });
+    const fallbackFirst = createMockAiSession({ promptResponse: 'A' });
+    const fallbackSecond = createMockAiSession({ promptResponse: 'B' });
     const fallbackCreate = vi
       .fn()
       .mockResolvedValueOnce(fallbackFirst)
@@ -489,8 +461,8 @@ describe('injectLanguageModel', () => {
     await expect(branch2.prompt('Hello')).resolves.toBe('B');
 
     TestBed.resetTestingModule();
-    expect(fallbackFirst.destroy).toHaveBeenCalledTimes(1);
-    expect(fallbackSecond.destroy).toHaveBeenCalledTimes(1);
+    expect(fallbackFirst.destroyCount).toBe(1);
+    expect(fallbackSecond.destroyCount).toBe(1);
   });
 
   it('executes registered tools inside their captured Angular DI injector through window.LanguageModel', async () => {
@@ -551,10 +523,10 @@ describe('injectLanguageModel', () => {
       required: ['summary'],
     } as const;
 
-    const session = makeMockSession({
-      promptStructured: vi.fn().mockResolvedValue({ summary: 'Great', score: 5 }),
+    const session = createMockAiSession({
+      structuredResponse: { summary: 'Great', score: 5 },
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -569,7 +541,7 @@ describe('injectLanguageModel', () => {
 
   it('deduplicates concurrent prepare() and prompt() calls into a single createSession() call', async () => {
     const sessionDeferred = createDeferred<AiSession>();
-    const session = makeMockSession({ prompt: vi.fn().mockResolvedValue('Shared reply') });
+    const session = createMockAiSession({ promptResponse: 'Shared reply' });
     const createSession = vi.fn().mockImplementation(() => sessionDeferred.promise);
     const fallback: AiProvider = {
       kind: 'fallback',
@@ -596,7 +568,7 @@ describe('injectLanguageModel', () => {
 
     expect(reply).toBe('Shared reply');
     expect(createSession).toHaveBeenCalledTimes(1);
-    expect(session.destroy).not.toHaveBeenCalled();
+    expect(session.destroyCount).toBe(0);
     expect(lm.text()).toBe('Shared reply');
     expect(lm.isGenerating()).toBe(false);
   });
@@ -604,8 +576,9 @@ describe('injectLanguageModel', () => {
   it('reuses pendingSession when a second prompt supersedes the first during model download', async () => {
     const sessionDeferred = createDeferred<AiSession>();
     let capturedSignal: AbortSignal | undefined;
-    const session = makeMockSession({
-      prompt: vi.fn().mockImplementation(async (input: string) => `Reply: ${input}`),
+    const promptSpy = vi.fn().mockImplementation(async (input: string) => `Reply: ${input}`);
+    const session = createMockAiSession({
+      prompt: promptSpy,
     });
     const createSession = vi.fn().mockImplementation((opts: AiSessionOptions) => {
       capturedSignal = opts.signal;
@@ -636,8 +609,8 @@ describe('injectLanguageModel', () => {
     await expect(firstPrompt).rejects.toThrow();
     await expect(secondPrompt).resolves.toBe('Reply: second');
 
-    expect(session.prompt).toHaveBeenCalledTimes(1);
-    expect(session.prompt).toHaveBeenCalledWith(
+    expect(promptSpy).toHaveBeenCalledTimes(1);
+    expect(promptSpy).toHaveBeenCalledWith(
       'second',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
@@ -648,8 +621,8 @@ describe('injectLanguageModel', () => {
 
   it('aborts createSession signal, ignores late progress, destroys late session, and allows retry', async () => {
     const firstDeferred = createDeferred<AiSession>();
-    const staleSession = makeMockSession();
-    const freshSession = makeMockSession({ prompt: vi.fn().mockResolvedValue('Retry reply') });
+    const staleSession = createMockAiSession();
+    const freshSession = createMockAiSession({ promptResponse: 'Retry reply' });
     let capturedSignal: AbortSignal | undefined;
     let capturedOnProgress: ((percent: number) => void) | undefined;
 
@@ -693,7 +666,7 @@ describe('injectLanguageModel', () => {
     firstDeferred.resolve(staleSession);
     await expect(pendingPrepare).rejects.toThrow();
 
-    expect(staleSession.destroy).toHaveBeenCalledTimes(1);
+    expect(staleSession.destroyCount).toBe(1);
     expect(lm.error()).toBeNull();
 
     // Retry should create a fresh session and succeed.
@@ -704,7 +677,7 @@ describe('injectLanguageModel', () => {
   });
 
   it('clears pendingSession after a failed createSession so a later call can retry', async () => {
-    const freshSession = makeMockSession({ prompt: vi.fn().mockResolvedValue('Recovered') });
+    const freshSession = createMockAiSession({ promptResponse: 'Recovered' });
     const createSession = vi
       .fn()
       .mockRejectedValueOnce(new Error('Network error'))
@@ -733,7 +706,7 @@ describe('injectLanguageModel', () => {
 
   it('aborts createSession, ignores progress, and destroys late session on destroy()', async () => {
     const sessionDeferred = createDeferred<AiSession>();
-    const lateSession = makeMockSession();
+    const lateSession = createMockAiSession();
     let capturedSignal: AbortSignal | undefined;
     let capturedOnProgress: ((percent: number) => void) | undefined;
 
@@ -771,7 +744,7 @@ describe('injectLanguageModel', () => {
     sessionDeferred.resolve(lateSession);
     await expect(pendingPrompt).rejects.toThrow(/destroyed/);
 
-    expect(lateSession.destroy).toHaveBeenCalledTimes(1);
+    expect(lateSession.destroyCount).toBe(1);
     expect(lm.error()).toBeNull();
     expect(lm.text()).toBe('');
 
@@ -793,7 +766,7 @@ describe('injectLanguageModel', () => {
     let promptCalls = 0;
     let structuredCalls = 0;
 
-    const session = makeMockSession({
+    const session = createMockAiSession({
       prompt: vi.fn().mockImplementation(() => {
         promptCalls += 1;
         return promptCalls === 1 ? prompt1Deferred.promise : prompt2Deferred.promise;
@@ -807,7 +780,7 @@ describe('injectLanguageModel', () => {
         return structuredCalls === 1 ? structured1Deferred.promise : structured2Deferred.promise;
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -865,13 +838,13 @@ describe('injectLanguageModel', () => {
     const prompt2Deferred = createDeferred<string>();
     let calls = 0;
 
-    const session = makeMockSession({
+    const session = createMockAiSession({
       prompt: vi.fn().mockImplementation(() => {
         calls += 1;
         return calls === 1 ? prompt1Deferred.promise : prompt2Deferred.promise;
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -966,11 +939,11 @@ describe('injectLanguageModel', () => {
 
   it('destroys cloned session if handle is destroyed during clone and rejects when no provider is available', async () => {
     const cloneDeferred = createDeferred<AiSession>();
-    const lateClonedSession = makeMockSession();
-    const session = makeMockSession({
+    const lateClonedSession = createMockAiSession();
+    const session = createMockAiSession({
       clone: vi.fn().mockImplementation(() => cloneDeferred.promise),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -983,7 +956,7 @@ describe('injectLanguageModel', () => {
     cloneDeferred.resolve(lateClonedSession);
 
     await expect(clonePromise).rejects.toThrow(/destroyed during session clone/);
-    expect(lateClonedSession.destroy).toHaveBeenCalledTimes(1);
+    expect(lateClonedSession.destroyCount).toBe(1);
     await expect(lm.clone()).rejects.toThrow(/destroyed/);
 
     TestBed.resetTestingModule();
@@ -1000,12 +973,12 @@ describe('injectLanguageModel', () => {
       yield 'multimodal';
     });
     const promptStructuredSpy = vi.fn().mockResolvedValue({ caption: 'cat' });
-    const session = makeMockSession({
+    const session = createMockAiSession({
       prompt: promptSpy,
       promptStreaming: promptStreamingSpy,
       promptStructured: promptStructuredSpy,
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -1051,16 +1024,15 @@ describe('injectLanguageModel', () => {
       signal: expect.any(AbortSignal),
     });
 
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode: 'predictable',
       expectedInputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         samplingMode: 'predictable',
         expectedInputs,
       }),
-      expect.any(Function),
     );
   });
 });

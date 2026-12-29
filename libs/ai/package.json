@@ -30,6 +30,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./testing": "./testing/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },
   "publishConfig": {

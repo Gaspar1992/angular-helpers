@@ -1,7 +1,12 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { AiProvider, AiSession, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
+import {
+  createMockAiProvider,
+  createMockAiSession,
+  type MockAiSession,
+} from '@angular-helpers/ai/testing';
+import type { AiProvider, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
 import {
   provideAi,
   withBuiltInPrompt,
@@ -29,41 +34,12 @@ const RECIPE_SCHEMA = {
   required: ['title', 'servings'],
 } as const;
 
-function makeMockSession(overrides: Partial<AiSession> = {}): AiSession {
-  return {
-    prompt: vi.fn().mockResolvedValue('Mock reply'),
-    promptStreaming: async function* () {
-      yield 'Mock';
-    },
-    promptStructured: vi.fn().mockResolvedValue({ title: 'Pasta', servings: 4, tags: ['quick'] }),
-    destroy: vi.fn(),
-    ...overrides,
-  };
-}
-
-function makeMockProvider(
-  kind: 'built-in' | 'fallback',
-  status: 'available' | 'downloadable' | 'unavailable',
-  session: AiSession,
-  emitProgress = false,
-): AiProvider {
-  return {
-    kind,
-    availability: vi.fn().mockResolvedValue(status),
-    createSession: vi.fn().mockImplementation(async (_opts, onProgress) => {
-      if (emitProgress && onProgress) {
-        onProgress(60);
-        onProgress(100);
-      }
-      return session;
-    }),
-  };
-}
+const DEFAULT_RECIPE = { title: 'Pasta', servings: 4, tags: ['quick'] };
 
 describe('injectStructuredObject', () => {
   it('infers strongly typed object signal and submit return type from a const JSON Schema', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession({ structuredResponse: DEFAULT_RECIPE });
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -88,14 +64,15 @@ describe('injectStructuredObject', () => {
     });
 
     const snapshots: unknown[] = [];
-    const session = makeMockSession({
+    const session = createMockAiSession({
+      structuredResponse: DEFAULT_RECIPE,
       promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
         yield { title: 'Pas' };
         await secondGate;
         yield { title: 'Pasta', servings: 4, tags: ['italian'] };
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -129,15 +106,15 @@ describe('injectStructuredObject', () => {
     expect(finalResult).toEqual({ title: 'Pasta', servings: 4, tags: ['italian'] });
     expect(structured.status()).toBe('ready');
     expect(structured.isLoading()).toBe(false);
-    expect(session.promptStructured).not.toHaveBeenCalled();
+    expect(session.calls.filter((c) => c.method === 'promptStructured')).toHaveLength(0);
   });
 
   it('falls back automatically to promptStructured when promptStructuredStreaming is absent', async () => {
     const promptStructuredSpy = vi.fn().mockResolvedValue({ title: 'Salad', servings: 2 });
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStructured: promptStructuredSpy,
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -166,7 +143,7 @@ describe('injectStructuredObject', () => {
     });
 
     let capturedSignal: AbortSignal | undefined;
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStructuredStreaming: vi.fn().mockImplementation(async function* (_input, _s, opts) {
         capturedSignal = opts?.signal;
         yield { title: 'Partial' };
@@ -174,7 +151,7 @@ describe('injectStructuredObject', () => {
         yield { title: 'Complete', servings: 6 };
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -201,10 +178,14 @@ describe('injectStructuredObject', () => {
   });
 
   it('sets error signal and status on failure and supports clear() and DestroyRef cleanup', async () => {
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStructured: vi.fn().mockRejectedValue(new Error('Schema mismatch')),
     });
-    const fallback = makeMockProvider('fallback', 'downloadable', session, true);
+    const fallback = createMockAiProvider({
+      availability: 'downloadable',
+      session,
+      downloadProgressSteps: [60, 100],
+    });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -229,12 +210,12 @@ describe('injectStructuredObject', () => {
     expect(structured.status()).toBe('ready');
 
     TestBed.resetTestingModule();
-    expect(session.destroy).toHaveBeenCalledTimes(1);
+    expect(session.destroyCount).toBe(1);
   });
 
   it('stays unavailable during SSR without invoking providers', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [
@@ -252,14 +233,14 @@ describe('injectStructuredObject', () => {
 
     expect(structured.availability()).toBe('unavailable');
     expect(structured.providerKind()).toBe('none');
-    expect(fallback.availability).not.toHaveBeenCalled();
+    expect(fallback.availabilityCalls).toHaveLength(0);
 
     await expect(structured.submit('hello')).rejects.toThrow(/No AI provider/);
     expect(structured.status()).toBe('error');
   });
 
   it('handles explicit destroy(), prepare() failure, and AbortError thrown during streaming', async () => {
-    const session = makeMockSession({
+    const session = createMockAiSession({
       promptStructuredStreaming: vi.fn().mockImplementation(async function* (_input, _s, opts) {
         await new Promise((resolve) => setTimeout(resolve, 10));
         if (opts?.signal?.aborted) {
@@ -268,7 +249,7 @@ describe('injectStructuredObject', () => {
         yield { title: 'Never' };
       }),
     });
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const fallback = createMockAiProvider({ session });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => fallback))],
@@ -290,8 +271,8 @@ describe('injectStructuredObject', () => {
   });
 
   it('forwards expectedInputs, expectedOutputs, samplingMode, and initialPrompts to availability() and createSession()', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
     const initialPrompts = [{ role: 'user' as const, content: 'Use metric units' }];
     const expectedInputs = [{ type: 'image' as const }, { type: 'audio' as const }];
     const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
@@ -313,12 +294,12 @@ describe('injectStructuredObject', () => {
 
     await structured.prepare();
 
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode: 'most-predictable',
       expectedInputs,
       expectedOutputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         systemPrompt: 'Recipe extractor',
         initialPrompts,
@@ -326,7 +307,6 @@ describe('injectStructuredObject', () => {
         expectedInputs,
         expectedOutputs,
       }),
-      expect.any(Function),
     );
   });
 
@@ -345,8 +325,8 @@ describe('injectStructuredObject', () => {
     const streamingSpy = vi.fn().mockImplementation(async function* () {
       yield { title: 'Tacos', servings: 3 };
     });
-    const streamingSession = makeMockSession({ promptStructuredStreaming: streamingSpy });
-    const streamingProvider = makeMockProvider('fallback', 'available', streamingSession);
+    const streamingSession = createMockAiSession({ promptStructuredStreaming: streamingSpy });
+    const streamingProvider = createMockAiProvider({ session: streamingSession });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => streamingProvider))],
@@ -367,8 +347,8 @@ describe('injectStructuredObject', () => {
     TestBed.resetTestingModule();
 
     const promptStructuredSpy = vi.fn().mockResolvedValue({ title: 'Soup', servings: 2 });
-    const nonStreamingSession = makeMockSession({ promptStructured: promptStructuredSpy });
-    const nonStreamingProvider = makeMockProvider('fallback', 'available', nonStreamingSession);
+    const nonStreamingSession = createMockAiSession({ promptStructured: promptStructuredSpy });
+    const nonStreamingProvider = createMockAiProvider({ session: nonStreamingSession });
 
     TestBed.configureTestingModule({
       providers: [provideAi(withFallbackProvider(() => nonStreamingProvider))],
@@ -442,8 +422,8 @@ describe('injectStructuredObject', () => {
   });
 
   it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
-    const session = makeMockSession();
-    const fallback = makeMockProvider('fallback', 'available', session);
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
     const samplingMode = 'greedy' as const;
     const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
     const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
@@ -465,19 +445,18 @@ describe('injectStructuredObject', () => {
 
     await structured.prepare();
 
-    expect(fallback.availability).toHaveBeenCalledWith({
+    expect(fallback.availabilityCalls[0]).toEqual({
       samplingMode,
       expectedInputs,
       expectedOutputs,
     });
-    expect(fallback.createSession).toHaveBeenCalledWith(
+    expect(fallback.createSessionCalls[0]).toEqual(
       expect.objectContaining({
         samplingMode,
         expectedInputs,
         expectedOutputs,
         initialPrompts,
       }),
-      expect.any(Function),
     );
   });
 
@@ -491,12 +470,12 @@ describe('injectStructuredObject', () => {
       releaseSession = resolve;
     });
 
-    const createdSessions: AiSession[] = [];
+    const createdSessions: MockAiSession[] = [];
     const fallback: AiProvider = {
       kind: 'fallback',
       availability: vi.fn(() => availabilityGate),
       createSession: vi.fn(async () => {
-        const session = makeMockSession();
+        const session = createMockAiSession({ structuredResponse: DEFAULT_RECIPE });
         createdSessions.push(session);
         await sessionGate;
         return session;
@@ -525,7 +504,7 @@ describe('injectStructuredObject', () => {
     expect(createdSessions).toHaveLength(1);
 
     structured.destroy();
-    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(createdSessions[0].destroyCount).toBe(1);
   });
 
   it('destroys late-resolving session when destroy() is called during cold-start creation', async () => {
@@ -534,12 +513,12 @@ describe('injectStructuredObject', () => {
       releaseSession = resolve;
     });
 
-    const createdSessions: AiSession[] = [];
+    const createdSessions: MockAiSession[] = [];
     const fallback: AiProvider = {
       kind: 'fallback',
       availability: vi.fn().mockResolvedValue('available'),
       createSession: vi.fn(async () => {
-        const session = makeMockSession();
+        const session = createMockAiSession({ structuredResponse: DEFAULT_RECIPE });
         createdSessions.push(session);
         await sessionGate;
         return session;
@@ -563,6 +542,6 @@ describe('injectStructuredObject', () => {
 
     await expect(preparePromise).rejects.toThrow(/injectStructuredObject/);
     expect(createdSessions).toHaveLength(1);
-    expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(createdSessions[0].destroyCount).toBe(1);
   });
 });
