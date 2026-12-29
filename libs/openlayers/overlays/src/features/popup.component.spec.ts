@@ -7,12 +7,21 @@ import {
   EnvironmentInjector,
   createComponent,
   createEnvironmentInjector,
+  signal,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
+import { Subject } from 'rxjs';
 import type OLMap from 'ol/Map';
 import type Overlay from 'ol/Overlay';
 import { transform } from 'ol/proj';
-import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
+import {
+  OL_FEATURE_ANCHOR,
+  OlMapService,
+  OlZoneHelper,
+  type Coordinate,
+  type OlFeatureAnchor,
+  type OlFeatureEvent,
+} from '@angular-helpers/openlayers/core';
 import { OlPopupComponent } from './popup.component';
 
 @Component({ selector: 'ol-popup-test-root', template: '' })
@@ -290,5 +299,128 @@ describe('OlPopupComponent', () => {
     expect(overlay.getPosition()).toEqual(coord);
 
     reactiveHarness.componentRef.destroy();
+  });
+
+  describe('OL_FEATURE_ANCHOR nested mode', () => {
+    const buildAnchoredHarness = async (options?: {
+      initialCoord?: Coordinate | null;
+      anchorProjection?: string;
+      viewProjection?: string;
+    }) => {
+      const stub = createMapStub(options?.viewProjection ?? 'EPSG:3857');
+      const anchorCoord = signal<Coordinate | null>(options?.initialCoord ?? [-3.7038, 40.4168]);
+      const anchorProj = signal<string>(options?.anchorProjection ?? 'EPSG:4326');
+      const click$ = new Subject<OlFeatureEvent>();
+      const setAnchorActive = vi.fn();
+
+      const anchor: OlFeatureAnchor = {
+        anchorCoordinate: anchorCoord.asReadonly(),
+        coordinateProjection: anchorProj.asReadonly(),
+        featureClick$: click$.asObservable(),
+        setAnchorActive,
+      };
+
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [
+          { provide: OlMapService, useValue: stub.mapService },
+          { provide: OlZoneHelper, useValue: passthroughZone },
+          { provide: OL_FEATURE_ANCHOR, useValue: anchor },
+        ],
+        parent,
+      );
+      stub.mapService.setReady(stub.map);
+
+      const appRef = parent.get(ApplicationRef);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+
+      const componentRef = createComponent(OlPopupComponent, {
+        environmentInjector: env,
+        hostElement: host,
+      });
+      appRef.attachView(componentRef.hostView);
+      componentRef.changeDetectorRef.detectChanges();
+
+      return { stub, componentRef, host, anchorCoord, anchorProj, click$, setAnchorActive };
+    };
+
+    const fakeFeatureClick = (): OlFeatureEvent => ({
+      feature: { id: 'm1', geometry: { type: 'Point', coordinates: [-3.7038, 40.4168] } },
+      coordinate: [-3.7038, 40.4168],
+      pixel: [10, 10],
+    });
+
+    it('starts closed, toggles on parent click, tracks anchor coordinate updates, and closes on Escape / close button', async () => {
+      const anchored = await buildAnchoredHarness();
+      if (anchored.host.parentElement && !anchored.host.parentElement.isConnected) {
+        document.body.appendChild(anchored.host.parentElement);
+      }
+      anchored.componentRef.setInput('closeButton', true);
+      anchored.componentRef.changeDetectorRef.detectChanges();
+
+      const onClose = vi.fn();
+      anchored.componentRef.instance.closed.subscribe(onClose);
+
+      // Initially closed
+      expect(anchored.stub.map.addOverlay).not.toHaveBeenCalled();
+
+      // Click parent -> opens at anchor coordinate
+      anchored.click$.next(fakeFeatureClick());
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays).toHaveLength(1);
+      expect(anchored.setAnchorActive).toHaveBeenCalledWith(true);
+      const overlay = anchored.stub.map.overlays[0];
+      expect(overlay.getPosition()).toEqual(
+        transform([-3.7038, 40.4168], 'EPSG:4326', 'EPSG:3857'),
+      );
+
+      // Drag updates anchorCoordinate -> popup follows live
+      anchored.anchorCoord.set([2.1734, 41.3851]);
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(overlay.getPosition()).toEqual(transform([2.1734, 41.3851], 'EPSG:4326', 'EPSG:3857'));
+
+      // Escape closes popup, restores state, and emits closed once
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays).toHaveLength(0);
+      expect(anchored.setAnchorActive).toHaveBeenCalledWith(false);
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Click parent again -> reopens; click close button -> closes
+      anchored.click$.next(fakeFeatureClick());
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays).toHaveLength(1);
+
+      const closeBtn = anchored.host.querySelector('button.ol-popup-close') as HTMLButtonElement;
+      closeBtn.click();
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays).toHaveLength(0);
+      expect(onClose).toHaveBeenCalledTimes(2);
+
+      anchored.componentRef.destroy();
+    });
+
+    it('uses parent anchor coordinateProjection when coordinateProjection input is omitted and respects explicit [position] override', async () => {
+      const preProjected: Coordinate = [241941.78, 5069231.12];
+      const anchored = await buildAnchoredHarness({
+        initialCoord: preProjected,
+        anchorProjection: 'EPSG:3857',
+        viewProjection: 'EPSG:3857',
+      });
+
+      anchored.click$.next(fakeFeatureClick());
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays[0].getPosition()).toEqual(preProjected);
+
+      // Explicit [position] overrides anchored mode
+      anchored.componentRef.setInput('position', [10, 20]);
+      anchored.componentRef.changeDetectorRef.detectChanges();
+      expect(anchored.stub.map.overlays[0].getPosition()).toEqual(
+        transform([10, 20], 'EPSG:4326', 'EPSG:3857'),
+      );
+
+      anchored.componentRef.destroy();
+    });
   });
 });

@@ -11,15 +11,21 @@ import {
   viewChild,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
+import Collection from 'ol/Collection';
+import OLFeature from 'ol/Feature';
 import VectorLayer from 'ol/layer/Vector';
 import ClusterSource from 'ol/source/Cluster';
 import VectorSource from 'ol/source/Vector';
 import { Circle as CircleGeom, LineString, Point, Polygon } from 'ol/geom';
+import Translate, { TranslateEvent } from 'ol/interaction/Translate';
+import type { EventsKey } from 'ol/events';
 import { fromLonLat } from 'ol/proj';
 import type OLMap from 'ol/Map';
 import {
   type Coordinate,
   type Feature,
+  type OlFeatureDragEvent,
+  type OlFeatureEvent,
   type Style,
   OlMapService,
   OlZoneHelper,
@@ -451,5 +457,455 @@ describe('Declarative Vector Feature Components', () => {
     expect(source.getFeatures()).toHaveLength(0);
 
     destroy();
+  });
+
+  describe('Delegated shape events, hover, cluster/spiderfy unwrapping, and drag support', () => {
+    let listeners: Map<string, Array<(e: unknown) => void>>;
+    let interactions: unknown[];
+    let hitFeatures: Array<{ feature: OLFeature; layer: unknown }>;
+    let interactiveMap: OLMap;
+
+    const emitMapEvent = (type: string, event: unknown) => {
+      const registered = listeners.get(type)?.slice() ?? [];
+      for (const listener of registered) {
+        listener(event);
+      }
+    };
+
+    beforeEach(() => {
+      listeners = new Map();
+      interactions = [];
+      hitFeatures = [];
+
+      interactiveMap = {
+        addLayer: vi.fn(),
+        removeLayer: vi.fn(),
+        addInteraction: vi.fn((interaction: unknown) => {
+          interactions.push(interaction);
+        }),
+        removeInteraction: vi.fn((interaction: unknown) => {
+          const idx = interactions.indexOf(interaction);
+          if (idx >= 0) interactions.splice(idx, 1);
+        }),
+        on: vi.fn((type: string, listener: (e: unknown) => void) => {
+          const list = listeners.get(type) ?? [];
+          list.push(listener);
+          listeners.set(type, list);
+          return { target: interactiveMap, type, listener } as unknown as EventsKey;
+        }),
+        un: vi.fn((type: string, listener: (e: unknown) => void) => {
+          const list = listeners.get(type);
+          if (!list) return;
+          const idx = list.indexOf(listener);
+          if (idx >= 0) list.splice(idx, 1);
+        }),
+        removeEventListener: vi.fn((type: string, listener: (e: unknown) => void) => {
+          const list = listeners.get(type);
+          if (!list) return;
+          const idx = list.indexOf(listener);
+          if (idx >= 0) list.splice(idx, 1);
+        }),
+        forEachFeatureAtPixel: vi.fn(
+          (
+            _pixel: number[],
+            cb: (f: OLFeature, l: unknown) => unknown,
+            opts?: { layerFilter?: (l: unknown) => boolean },
+          ) => {
+            for (const hit of hitFeatures) {
+              if (opts?.layerFilter && !opts.layerFilter(hit.layer)) continue;
+              const result = cb(hit.feature, hit.layer);
+              if (result) return result;
+            }
+            return undefined;
+          },
+        ),
+        getView: vi.fn().mockReturnValue({
+          getProjection: () => ({ getCode: () => 'EPSG:3857' }),
+          fit: fitSpy,
+        }),
+      } as unknown as OLMap;
+
+      mockMap = interactiveMap;
+      mapServiceMock.getMap.mockReturnValue(interactiveMap);
+      mapServiceMock.onReady.mockImplementation((cb: (m: OLMap) => void) => cb(interactiveMap));
+    });
+
+    it('registers zero map listeners and zero Translate interactions when no outputs or draggable inputs are active', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent, OlPolygonComponent],
+        template: `
+          <ol-vector-layer id="passive-layer">
+            <ol-marker id="m1" [position]="[0, 0]" />
+            <ol-marker id="m2" [position]="[1, 1]" />
+            <ol-polygon
+              id="p1"
+              [coordinates]="[
+                [0, 0],
+                [1, 0],
+                [1, 1],
+                [0, 0],
+              ]"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class PassiveHost {}
+
+      const { destroy } = await mountHost(PassiveHost);
+
+      expect(interactiveMap.on).not.toHaveBeenCalled();
+      expect(interactiveMap.addInteraction).not.toHaveBeenCalled();
+
+      destroy();
+    });
+
+    it('registers at most one delegated listener per active event type across multiple markers and cleans up on destroy', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="many-markers">
+            @for (pin of pins(); track pin.id) {
+              <ol-marker
+                [id]="pin.id"
+                [position]="pin.pos"
+                (featureClick)="clicks.push($event)"
+                (featureDblClick)="dblClicks.push($event)"
+                (pointerEnter)="enters.push($event)"
+                (pointerLeave)="leaves.push($event)"
+              />
+            }
+          </ol-vector-layer>
+        `,
+      })
+      class ManyMarkersHost {
+        pins = signal(
+          Array.from({ length: 25 }, (_, i) => ({
+            id: `pin-${i}`,
+            pos: [i * 0.1, i * 0.1] as Coordinate,
+          })),
+        );
+        clicks: OlFeatureEvent[] = [];
+        dblClicks: OlFeatureEvent[] = [];
+        enters: OlFeatureEvent[] = [];
+        leaves: OlFeatureEvent[] = [];
+      }
+
+      const { destroy } = await mountHost(ManyMarkersHost);
+
+      expect(listeners.get('click') ?? []).toHaveLength(1);
+      expect(listeners.get('dblclick') ?? []).toHaveLength(1);
+      expect(listeners.get('pointermove') ?? []).toHaveLength(1);
+      expect(interactions).toHaveLength(0);
+
+      destroy();
+
+      expect(listeners.get('click') ?? []).toHaveLength(0);
+      expect(listeners.get('dblclick') ?? []).toHaveLength(0);
+      expect(listeners.get('pointermove') ?? []).toHaveLength(0);
+    });
+
+    it('emits featureClick and featureDblClick with feature payload and external coordinate on all four shape types', async () => {
+      @Component({
+        imports: [
+          OlVectorLayerComponent,
+          OlMarkerComponent,
+          OlPolygonComponent,
+          OlPolylineComponent,
+          OlCircleComponent,
+        ],
+        template: `
+          <ol-vector-layer id="interactive-shapes">
+            <ol-marker
+              id="m1"
+              [position]="[-3.7038, 40.4168]"
+              (featureClick)="events.push({ type: 'marker-click', e: $event })"
+              (featureDblClick)="events.push({ type: 'marker-dblclick', e: $event })"
+            />
+            <ol-polygon
+              id="p1"
+              [coordinates]="[
+                [0, 0],
+                [2, 0],
+                [2, 2],
+                [0, 0],
+              ]"
+              (featureClick)="events.push({ type: 'polygon-click', e: $event })"
+            />
+            <ol-polyline
+              id="l1"
+              [coordinates]="[
+                [0, 0],
+                [1, 1],
+              ]"
+              (featureClick)="events.push({ type: 'polyline-click', e: $event })"
+            />
+            <ol-circle
+              id="c1"
+              [center]="[2.1734, 41.3851]"
+              [radius]="5000"
+              (featureClick)="events.push({ type: 'circle-click', e: $event })"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class AllShapesEventsHost {
+        events: Array<{ type: string; e: OlFeatureEvent }> = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(AllShapesEventsHost);
+
+      const layer = layerService.getLayer('interactive-shapes') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+
+      // Click marker
+      const m1 = source.getFeatureById('m1') as OLFeature;
+      hitFeatures = [{ feature: m1, layer }];
+      emitMapEvent('click', { pixel: [10, 20], coordinate: fromLonLat([-3.7038, 40.4168]) });
+      emitMapEvent('dblclick', { pixel: [10, 20], coordinate: fromLonLat([-3.7038, 40.4168]) });
+
+      // Click polygon, polyline, circle
+      hitFeatures = [{ feature: source.getFeatureById('p1') as OLFeature, layer }];
+      emitMapEvent('click', { pixel: [30, 40], coordinate: fromLonLat([1, 1]) });
+
+      hitFeatures = [{ feature: source.getFeatureById('l1') as OLFeature, layer }];
+      emitMapEvent('click', { pixel: [50, 60], coordinate: fromLonLat([0.5, 0.5]) });
+
+      hitFeatures = [{ feature: source.getFeatureById('c1') as OLFeature, layer }];
+      emitMapEvent('click', { pixel: [70, 80], coordinate: fromLonLat([2.1734, 41.3851]) });
+
+      expect(instance.events.map((x) => x.type)).toEqual([
+        'marker-click',
+        'marker-dblclick',
+        'polygon-click',
+        'polyline-click',
+        'circle-click',
+      ]);
+      expect(instance.events[0].e.feature.id).toBe('m1');
+      expect(instance.events[0].e.coordinate[0]).toBeCloseTo(-3.7038, 4);
+      expect(instance.events[0].e.coordinate[1]).toBeCloseTo(40.4168, 4);
+      expect(instance.events[0].e.pixel).toEqual([10, 20]);
+      expect(instance.events[2].e.feature.id).toBe('p1');
+      expect(instance.events[3].e.feature.id).toBe('l1');
+      expect(instance.events[4].e.feature.id).toBe('c1');
+
+      destroy();
+    });
+
+    it('emits pointerEnter and pointerLeave once per transition without re-entering Angular on unrelated pointer moves', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="hover-layer">
+            <ol-marker
+              id="m1"
+              [position]="[0, 0]"
+              (pointerEnter)="enters.push($event.feature.id)"
+              (pointerLeave)="leaves.push($event.feature.id)"
+            />
+            <ol-marker id="m2" [position]="[1, 1]" />
+          </ol-vector-layer>
+        `,
+      })
+      class HoverHost {
+        enters: string[] = [];
+        leaves: string[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(HoverHost);
+      const layer = layerService.getLayer('hover-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const m1 = source.getFeatureById('m1') as OLFeature;
+      const m2 = source.getFeatureById('m2') as OLFeature;
+
+      zoneHelperMock.runInsideAngular.mockClear();
+
+      // Unrelated pointer moves over empty map -> never enters Angular
+      hitFeatures = [];
+      emitMapEvent('pointermove', { pixel: [1, 1], coordinate: [0, 0], dragging: false });
+      emitMapEvent('pointermove', { pixel: [2, 2], coordinate: [0, 0], dragging: false });
+      expect(zoneHelperMock.runInsideAngular).not.toHaveBeenCalled();
+
+      // Moving onto unobserved m2 -> never enters Angular
+      hitFeatures = [{ feature: m2, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [5, 5],
+        coordinate: fromLonLat([1, 1]),
+        dragging: false,
+      });
+      expect(zoneHelperMock.runInsideAngular).not.toHaveBeenCalled();
+
+      // Enter m1 -> emits pointerEnter once
+      hitFeatures = [{ feature: m1, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [10, 10],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      expect(instance.enters).toEqual(['m1']);
+      expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(1);
+
+      // Repeated moves within m1 -> no extra emit, no Angular re-entry
+      emitMapEvent('pointermove', {
+        pixel: [11, 11],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      emitMapEvent('pointermove', {
+        pixel: [12, 12],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      expect(instance.enters).toEqual(['m1']);
+      expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(1);
+
+      // Leave m1 onto empty map -> emits pointerLeave once
+      hitFeatures = [];
+      emitMapEvent('pointermove', { pixel: [20, 20], coordinate: [0, 0], dragging: false });
+      expect(instance.leaves).toEqual(['m1']);
+      expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(2);
+
+      destroy();
+    });
+
+    it('unwraps single-item cluster and spider features before dispatching and ignores multi-item clusters', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="cluster-events-layer">
+            <ol-marker
+              id="m1"
+              [position]="[-3.7, 40.4]"
+              (featureClick)="clickedIds.push($event.feature.id)"
+            />
+            <ol-marker
+              id="m2"
+              [position]="[-3.8, 40.5]"
+              (featureClick)="clickedIds.push($event.feature.id)"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class ClusterEventsHost {
+        clickedIds: string[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(ClusterEventsHost);
+      const layer = layerService.getLayer('cluster-events-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const m1 = source.getFeatureById('m1') as OLFeature;
+      const m2 = source.getFeatureById('m2') as OLFeature;
+
+      // Single-item cluster -> unwraps to m1
+      const singleCluster = new OLFeature({ features: [m1] });
+      hitFeatures = [{ feature: singleCluster, layer }];
+      emitMapEvent('click', { pixel: [10, 10], coordinate: fromLonLat([-3.7, 40.4]) });
+      expect(instance.clickedIds).toEqual(['m1']);
+
+      // Multi-item cluster -> ignored
+      const multiCluster = new OLFeature({ features: [m1, m2] });
+      hitFeatures = [{ feature: multiCluster, layer }];
+      emitMapEvent('click', { pixel: [10, 10], coordinate: fromLonLat([-3.7, 40.4]) });
+      expect(instance.clickedIds).toEqual(['m1']);
+
+      // Spider feature on spider layer belonging to this vector layer -> unwraps to m2
+      const spiderLayer = { get: (key: string) => (key === 'is-spider-layer' ? true : undefined) };
+      const spiderFeature = new OLFeature();
+      spiderFeature.set('spider-feature', m2);
+      spiderFeature.set('cluster-layer-id', 'cluster-events-layer');
+      hitFeatures = [{ feature: spiderFeature, layer: spiderLayer }];
+      emitMapEvent('click', { pixel: [15, 15], coordinate: fromLonLat([-3.8, 40.5]) });
+      expect(instance.clickedIds).toEqual(['m1', 'm2']);
+
+      // Spider feature belonging to a different vector layer -> ignored
+      const otherSpiderFeature = new OLFeature();
+      otherSpiderFeature.set('spider-feature', m1);
+      otherSpiderFeature.set('cluster-layer-id', 'other-layer');
+      hitFeatures = [{ feature: otherSpiderFeature, layer: spiderLayer }];
+      emitMapEvent('click', { pixel: [15, 15], coordinate: fromLonLat([-3.7, 40.4]) });
+      expect(instance.clickedIds).toEqual(['m1', 'm2']);
+
+      destroy();
+    });
+
+    it('drags a marker with [draggable]="true", emits dragStart/drag/dragEnd in coordinateProjection, and does not snap back on feature sync', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="drag-layer">
+            <ol-marker
+              id="drag-m1"
+              [position]="[-3.7038, 40.4168]"
+              [draggable]="isDraggable()"
+              (dragStart)="dragStarts.push($event)"
+              (drag)="drags.push($event)"
+              (dragEnd)="dragEnds.push($event)"
+            />
+            <ol-marker id="static-m2" [position]="otherPos()" />
+          </ol-vector-layer>
+        `,
+      })
+      class DragHost {
+        isDraggable = signal(true);
+        otherPos = signal<Coordinate>([0, 0]);
+        dragStarts: OlFeatureDragEvent[] = [];
+        drags: OlFeatureDragEvent[] = [];
+        dragEnds: OlFeatureDragEvent[] = [];
+      }
+
+      const { instance, layerService, appRef, componentRef, destroy } = await mountHost(DragHost);
+      const layer = layerService.getLayer('drag-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const m1 = source.getFeatureById('drag-m1') as OLFeature;
+
+      // Single Translate interaction registered
+      expect(interactions).toHaveLength(1);
+      const translate = interactions[0] as Translate;
+      expect(translate).toBeInstanceOf(Translate);
+
+      const startProj = fromLonLat([-3.7038, 40.4168]);
+      const midProj = fromLonLat([-2.0, 41.0]);
+      const endProj = fromLonLat([2.1734, 41.3851]);
+
+      translate.dispatchEvent(
+        new TranslateEvent(
+          'translatestart',
+          new Collection([m1]),
+          startProj,
+          startProj,
+          {} as never,
+        ),
+      );
+      (m1.getGeometry() as Point).setCoordinates(midProj);
+      translate.dispatchEvent(
+        new TranslateEvent('translating', new Collection([m1]), midProj, startProj, {} as never),
+      );
+      (m1.getGeometry() as Point).setCoordinates(endProj);
+      translate.dispatchEvent(
+        new TranslateEvent('translateend', new Collection([m1]), endProj, startProj, {} as never),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      expect(instance.dragStarts).toHaveLength(1);
+      expect(instance.drags).toHaveLength(1);
+      expect(instance.dragEnds).toHaveLength(1);
+      expect(instance.dragEnds[0].coordinate[0]).toBeCloseTo(2.1734, 4);
+      expect(instance.dragEnds[0].coordinate[1]).toBeCloseTo(41.3851, 4);
+
+      // Trigger another feature sync by moving static-m2 -> drag-m1 must NOT snap back!
+      instance.otherPos.set([5, 5]);
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      const syncedM1 = source.getFeatureById('drag-m1') as OLFeature;
+      const syncedCoords = (syncedM1.getGeometry() as Point).getCoordinates();
+      expect(syncedCoords[0]).toBeCloseTo(endProj[0], 4);
+      expect(syncedCoords[1]).toBeCloseTo(endProj[1], 4);
+
+      // Disabling draggable removes the Translate interaction
+      instance.isDraggable.set(false);
+      await flush(appRef, componentRef.changeDetectorRef);
+      expect(interactions).toHaveLength(0);
+
+      destroy();
+    });
   });
 });
