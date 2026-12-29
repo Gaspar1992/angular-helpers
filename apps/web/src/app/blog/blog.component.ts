@@ -24,6 +24,37 @@ export { BLOG_TOPICS, type BlogTopic };
 
 const MAX_VISIBLE_TAGS = 4;
 
+const CHIP_BASE_CLASS =
+  'inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const CHIP_ACTIVE_CLASS = `${CHIP_BASE_CLASS} bg-primary text-primary-content border-primary font-bold`;
+const CHIP_INACTIVE_CLASS = `${CHIP_BASE_CLASS} bg-base-200 text-base-content border-border-subtle hover:border-primary font-medium`;
+const CHIP_COUNT_ACTIVE_CLASS = 'font-mono text-[11px] tabular-nums opacity-80';
+const CHIP_COUNT_INACTIVE_CLASS = 'font-mono text-[11px] tabular-nums text-text-muted';
+
+export type BlogLanguageFilter = 'all' | 'en' | 'es';
+
+export interface BlogLanguageOption {
+  readonly label: string;
+  readonly value: BlogLanguageFilter;
+  readonly count: number;
+}
+
+export function normalizeLanguage(raw: string | null): BlogLanguageFilter {
+  if (!raw) return 'all';
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'en' || normalized === 'es' ? normalized : 'all';
+}
+
+function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
+  const spanishCount = BLOG_POSTS.filter((post) => post.lang === 'es').length;
+  const englishCount = BLOG_POSTS.length - spanishCount;
+  return [
+    { label: 'All', value: 'all', count: BLOG_POSTS.length },
+    { label: 'EN', value: 'en', count: englishCount },
+    { label: 'ES', value: 'es', count: spanishCount },
+  ];
+}
+
 @Component({
   selector: 'app-blog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,16 +76,75 @@ const MAX_VISIBLE_TAGS = 4;
 
       <div class="max-width-container py-12 sm:py-16 max-w-6xl relative z-10">
         <header class="mb-8 animate-in fade-in slide-in-from-top-6 duration-700">
-          <h1
-            class="text-4xl sm:text-5xl font-black text-base-content tracking-tight leading-tight m-0 mb-3"
-          >
-            Insights &amp;
-            <span class="text-gradient-display">Engineering</span>
-          </h1>
-          <p class="text-base sm:text-lg text-text-muted leading-relaxed m-0 max-w-2xl">
-            Deep dives into Angular architecture, high-fidelity library design, and the latest
-            advancements in the web platform.
-          </p>
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h1
+                class="text-4xl sm:text-5xl font-black text-base-content tracking-tight leading-tight m-0 mb-3"
+              >
+                Insights &amp;
+                <span class="text-gradient-display">Engineering</span>
+              </h1>
+              <p class="text-base sm:text-lg text-text-muted leading-relaxed m-0 max-w-2xl">
+                Deep dives into Angular architecture, high-fidelity library design, and the latest
+                advancements in the web platform.
+              </p>
+            </div>
+
+            <nav
+              aria-label="Blog syndication feeds"
+              class="flex flex-wrap items-center gap-2 shrink-0"
+            >
+              <a
+                href="rss.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via RSS feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M4 11a9 9 0 019 9M4 4a16 16 0 0116 16"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+                <span>RSS Feed</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
+              <a
+                href="feed.json"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via JSON Feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M8 4a2 2 0 00-2 2v3a2 2 0 01-2 2 2 2 0 012 2v3a2 2 0 002 2m8-14a2 2 0 012 2v3a2 2 0 002 2 2 2 0 00-2 2v3a2 2 0 01-2 2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>JSON Feed</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
+            </nav>
+          </div>
         </header>
 
         <!-- Discovery Toolbar -->
@@ -88,14 +178,49 @@ const MAX_VISIBLE_TAGS = 4;
               />
             </div>
 
-            <p
-              class="text-xs sm:text-sm text-text-muted font-medium shrink-0 m-0"
-              role="status"
-              aria-live="polite"
-            >
-              Showing {{ filteredPosts().length }}
-              {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
-            </p>
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+              <div
+                role="group"
+                aria-label="Filter articles by language"
+                appRovingFocus="horizontal"
+                itemSelector="button"
+                [manageTabindex]="true"
+                (activeIndexChange)="selectLanguage(languages[$event].value)"
+                class="inline-flex items-center gap-1.5"
+              >
+                @for (lang of languages; track lang.value) {
+                  <button
+                    type="button"
+                    [attr.data-lang]="lang.value"
+                    [attr.aria-pressed]="selectedLanguage() === lang.value"
+                    [attr.tabindex]="selectedLanguage() === lang.value ? 0 : -1"
+                    (click)="selectLanguage(lang.value)"
+                    [attr.class]="
+                      selectedLanguage() === lang.value ? chipActiveClass : chipInactiveClass
+                    "
+                  >
+                    <span>{{ lang.label }}</span>
+                    <span
+                      [attr.class]="
+                        selectedLanguage() === lang.value
+                          ? chipCountActiveClass
+                          : chipCountInactiveClass
+                      "
+                      >{{ lang.count }}</span
+                    >
+                  </button>
+                }
+              </div>
+
+              <p
+                class="text-xs sm:text-sm text-text-muted font-medium shrink-0 m-0"
+                role="status"
+                aria-live="polite"
+              >
+                Showing {{ filteredPosts().length }}
+                {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
+              </p>
+            </div>
           </div>
 
           <div class="relative -mx-1 sm:mx-0">
@@ -303,7 +428,12 @@ export class BlogComponent {
 
   protected readonly posts = BLOG_POSTS;
   protected readonly topics = BLOG_TOPICS;
+  protected readonly languages = buildBlogLanguageOptions();
   protected readonly maxVisibleTags = MAX_VISIBLE_TAGS;
+  protected readonly chipActiveClass = CHIP_ACTIVE_CLASS;
+  protected readonly chipInactiveClass = CHIP_INACTIVE_CLASS;
+  protected readonly chipCountActiveClass = CHIP_COUNT_ACTIVE_CLASS;
+  protected readonly chipCountInactiveClass = CHIP_COUNT_INACTIVE_CLASS;
   protected readonly canScrollLeft = signal(false);
   protected readonly canScrollRight = signal(false);
 
@@ -311,15 +441,26 @@ export class BlogComponent {
   readonly selectedTopic = signal<BlogTopic>(
     normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
   );
+  readonly selectedLanguage = signal<BlogLanguageFilter>(
+    normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
+  );
   readonly isUnfiltered = computed(
-    () => this.selectedTopic() === 'all' && this.searchQuery().trim() === '',
+    () =>
+      this.selectedTopic() === 'all' &&
+      this.selectedLanguage() === 'all' &&
+      this.searchQuery().trim() === '',
   );
 
   readonly filteredPosts = computed(() => {
     const topic = this.selectedTopic();
+    const lang = this.selectedLanguage();
     const query = this.searchQuery().trim().toLowerCase();
 
     return this.posts.filter((post) => {
+      const postLang = post.lang ?? 'en';
+      const matchesLanguage = lang === 'all' || postLang === lang;
+      if (!matchesLanguage) return false;
+
       const matchesTopic = topic === 'all' || post.tags.some((tag) => tag.toLowerCase() === topic);
       if (!matchesTopic) return false;
 
@@ -345,12 +486,16 @@ export class BlogComponent {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const q = params.get('q') ?? '';
       const topic = normalizeTopic(params.get('topic'));
+      const lang = normalizeLanguage(params.get('lang'));
       if (this.searchQuery() !== q) {
         this.searchQuery.set(q);
       }
       if (this.selectedTopic() !== topic) {
         this.selectedTopic.set(topic);
         this.scrollTopicIntoView(topic);
+      }
+      if (this.selectedLanguage() !== lang) {
+        this.selectedLanguage.set(lang);
       }
     });
 
@@ -389,9 +534,21 @@ export class BlogComponent {
     );
   }
 
+  protected selectLanguage(lang: BlogLanguageFilter): void {
+    this.selectedLanguage.set(lang);
+    this.syncQueryParams();
+    const count = this.filteredPosts().length;
+    const langLabel =
+      lang === 'all' ? 'All languages' : lang === 'es' ? 'Spanish (ES)' : 'English (EN)';
+    this.liveAnnouncer.announce(
+      `Filtered by ${langLabel}. Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
+    );
+  }
+
   protected clearFilters(): void {
     this.searchQuery.set('');
     this.selectedTopic.set('all');
+    this.selectedLanguage.set('all');
     this.syncQueryParams();
     this.scrollTopicIntoView('all');
     this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
@@ -443,11 +600,13 @@ export class BlogComponent {
   private syncQueryParams(): void {
     const q = this.searchQuery().trim();
     const topic = this.selectedTopic();
+    const lang = this.selectedLanguage();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         q: q || null,
         topic: topic === 'all' ? null : topic,
+        lang: lang === 'all' ? null : lang,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

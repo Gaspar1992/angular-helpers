@@ -17,14 +17,7 @@ describe('blog-topics', () => {
     });
 
     const values = new Set(BLOG_TOPICS.map((t) => t.value));
-    for (const requiredTag of [
-      'signals',
-      'release',
-      'web-workers',
-      'performance',
-      'yjs',
-      'testing',
-    ]) {
+    for (const requiredTag of ['signals', 'web-workers', 'performance', 'ssr', 'yjs', 'testing']) {
       expect(values.has(requiredTag)).toBe(true);
     }
 

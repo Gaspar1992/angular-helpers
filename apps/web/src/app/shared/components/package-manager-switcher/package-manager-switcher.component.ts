@@ -17,6 +17,7 @@ import {
   type PackageManager,
 } from '../../../core/services/package-manager.service';
 import { AnalyticsService } from '../../../core/services/analytics.service';
+import { LocaleService } from '../../../core/services/locale.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
 
@@ -42,7 +43,7 @@ export interface PackageInstallOption {
         <div
           [class]="tablistClass()"
           role="tablist"
-          aria-label="Package manager"
+          [attr.aria-label]="locale.messages().packageManagerSwitcher.tablistAriaLabel"
           appRovingFocus="horizontal"
           (activeIndexChange)="selectManager(managers[$event])"
         >
@@ -65,7 +66,7 @@ export interface PackageInstallOption {
         @if (packages().length > 1) {
           <select
             class="select select-xs bg-base-100 border border-border-control rounded-lg text-xs font-mono text-base-content/90 w-auto max-w-[210px] min-w-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-            aria-label="Select package"
+            [attr.aria-label]="locale.messages().packageManagerSwitcher.selectPackageAriaLabel"
             [value]="selectedPkg()"
             (change)="onPackageChange($event)"
           >
@@ -86,7 +87,9 @@ export interface PackageInstallOption {
       >
         <code
           class="text-base-content/90 select-all whitespace-normal break-words leading-snug min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-primary"
-          [appScrollableRegion]="'Install command for ' + selectedPkg()"
+          [appScrollableRegion]="
+            locale.messages().packageManagerSwitcher.commandRegionLabel(selectedPkg())
+          "
           [attr.data-testid]="commandTestId()"
           >{{ command() }}</code
         >
@@ -95,9 +98,17 @@ export interface PackageInstallOption {
           class="btn btn-xs btn-ghost min-h-6 font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
           (click)="copy()"
-          [attr.aria-label]="copied() ? 'Copied install command' : 'Copy install command'"
+          [attr.aria-label]="
+            copied()
+              ? locale.messages().packageManagerSwitcher.copiedAriaLabel
+              : locale.messages().packageManagerSwitcher.copyAriaLabel
+          "
         >
-          {{ copied() ? 'Copied' : 'Copy' }}
+          {{
+            copied()
+              ? locale.messages().packageManagerSwitcher.copiedLabel
+              : locale.messages().packageManagerSwitcher.copyLabel
+          }}
         </button>
       </div>
     </div>
@@ -116,6 +127,7 @@ export class PackageManagerSwitcherComponent {
   readonly pkgChange = output<string>();
 
   protected readonly pmService = inject(PackageManagerService);
+  protected readonly locale = inject(LocaleService);
   private readonly analytics = inject(AnalyticsService);
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
@@ -238,7 +250,7 @@ export class PackageManagerSwitcherComponent {
         source: 'package-manager-switcher',
       });
       this.liveAnnouncer.announce(
-        `${this.pmService.current()} install command copied to clipboard`,
+        this.locale.messages().packageManagerSwitcher.copiedAnnouncement(this.pmService.current()),
       );
       if (this.copyResetTimer !== null) {
         clearTimeout(this.copyResetTimer);

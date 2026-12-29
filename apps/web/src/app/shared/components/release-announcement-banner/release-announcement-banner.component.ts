@@ -4,6 +4,7 @@ import {
   GlobalBannerCoordinatorService,
   RELEASE_BANNER_STORAGE_KEY,
 } from '../../../core/services/global-banner-coordinator.service';
+import { LocaleService } from '../../../core/services/locale.service';
 
 export { RELEASE_BANNER_STORAGE_KEY };
 export const RELEASE_MIGRATION_GUIDE_URL =
@@ -16,8 +17,8 @@ export const RELEASE_MIGRATION_GUIDE_URL =
   template: `
     @if (visible()) {
       <aside
-        lang="en"
-        aria-label="Release announcement"
+        [attr.lang]="locale.messages().footer.languageHreflang === 'es' ? 'en' : 'es'"
+        [attr.aria-label]="locale.messages().releaseBanner.asideAriaLabel"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
         <div
@@ -30,24 +31,24 @@ export const RELEASE_MIGRATION_GUIDE_URL =
               v22.4–22.12
             </span>
             <p class="m-0 sm:hidden text-base-content/90 leading-snug truncate min-w-0">
-              Breaking API cleanups ·
+              {{ locale.messages().releaseBanner.leadText }} ·
             </p>
             <p class="m-0 hidden sm:block text-base-content/90 leading-snug">
-              Breaking API cleanups landed in <strong>security</strong>, <strong>storage</strong>,
-              and <strong>browser-web-apis</strong>.
+              {{ locale.messages().releaseBanner.leadText }} <strong>security</strong>,
+              <strong>storage</strong>{{ locale.messages().releaseBanner.conjunction }}
+              <strong>browser-web-apis</strong>.
             </p>
             <a
               [routerLink]="migrationGuideUrl"
               class="a11y-target-min inline-flex items-center font-semibold text-primary underline underline-offset-2 hover:text-primary-active transition-colors whitespace-nowrap shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
-              <span class="sm:hidden">Migration guide</span>
-              <span class="hidden sm:inline">Read migration guide</span>
+              {{ locale.messages().releaseBanner.migrationLinkLabel }}
             </a>
           </div>
           <button
             type="button"
             (click)="dismiss()"
-            aria-label="Dismiss release announcement"
+            [attr.aria-label]="locale.messages().releaseBanner.dismissAriaLabel"
             class="a11y-target-min inline-flex items-center justify-center rounded-lg text-base-content/70 hover:text-base-content hover:bg-base-300/60 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
             <svg
@@ -71,6 +72,7 @@ export const RELEASE_MIGRATION_GUIDE_URL =
 })
 export class ReleaseAnnouncementBannerComponent {
   private readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
+  protected readonly locale = inject(LocaleService);
 
   protected readonly migrationGuideUrl = RELEASE_MIGRATION_GUIDE_URL;
   protected readonly visible = this.bannerCoordinator.releaseAnnouncementEligible;

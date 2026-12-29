@@ -16,6 +16,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { isPlatformBrowser } from '@angular/common';
 import { filter } from 'rxjs';
 import { SearchService } from '../../core/services/search.service';
+import { LocaleService } from '../../core/services/locale.service';
 import { GENERATED_METADATA } from '../../core/config/packages.generated';
 import { BrandLinkComponent } from '../components/brand-link/brand-link.component';
 import { OfflineBadgeComponent } from '../components/offline-badge/offline-badge.component';
@@ -59,14 +60,14 @@ function formatReleaseTag(version: string): string {
       role="banner"
     >
       <div class="flex items-center gap-2.5 min-w-0">
-        <app-brand-link variant="nav" />
+        <app-brand-link variant="nav" [ariaLabel]="locale.messages().nav.brandAriaLabel" />
 
         <!-- Desktop Release Version Link (>= lg / 1024px) -->
         <a
           [href]="releasesUrl"
           target="_blank"
           rel="noopener noreferrer"
-          [attr.aria-label]="releaseLabel + ' GitHub releases'"
+          [attr.aria-label]="releaseLabel + ' ' + locale.messages().nav.releasesAriaSuffix"
           class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-[11px] leading-4 text-base-content/75 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
         >
           {{ releaseLabel }}
@@ -100,7 +101,9 @@ function formatReleaseTag(version: string): string {
             <circle cx="11" cy="11" r="8" />
             <path d="m21 21-4.3-4.3" />
           </svg>
-          <span class="font-bold tracking-tight sr-only lg:not-sr-only">Search...</span>
+          <span class="font-bold tracking-tight sr-only lg:not-sr-only">{{
+            locale.messages().nav.searchPlaceholder
+          }}</span>
           <kbd
             aria-hidden="true"
             class="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-base-content/5 border border-base-content/10 text-[9px] font-black text-base-content/70"
@@ -114,9 +117,9 @@ function formatReleaseTag(version: string): string {
         <app-theme-switcher #desktopThemeSwitcher class="hidden sm:block" variant="popover" />
 
         <!-- Desktop Navigation (>= sm / 640px) -->
-        <nav class="hidden sm:block" aria-label="Main navigation">
+        <nav class="hidden sm:block" [attr.aria-label]="locale.messages().nav.mainNavAriaLabel">
           <ul role="list" class="list-none m-0 p-0 flex gap-1">
-            @for (item of navItems; track item.path) {
+            @for (item of navItems(); track item.path) {
               <li>
                 <a
                   [routerLink]="item.path"
@@ -152,7 +155,7 @@ function formatReleaseTag(version: string): string {
           [href]="githubUrl"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="GitHub repository"
+          [attr.aria-label]="locale.messages().nav.githubAriaLabel"
           class="hidden sm:inline-flex w-8 h-8 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-base-content/80 hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
         >
           <svg
@@ -178,7 +181,11 @@ function formatReleaseTag(version: string): string {
           [class.bg-base-content/10]="mobileMenuOpen()"
           [attr.aria-expanded]="mobileMenuOpen()"
           [attr.aria-controls]="mobileMenuOpen() ? 'mobile-nav-panel' : null"
-          [attr.aria-label]="mobileMenuOpen() ? 'Close navigation menu' : 'Open navigation menu'"
+          [attr.aria-label]="
+            mobileMenuOpen()
+              ? locale.messages().nav.closeMenuAriaLabel
+              : locale.messages().nav.openMenuAriaLabel
+          "
           (click)="toggleMobileMenu()"
         >
           @if (mobileMenuOpen()) {
@@ -232,18 +239,18 @@ function formatReleaseTag(version: string): string {
         lang="en"
         role="dialog"
         aria-modal="true"
-        aria-label="Mobile navigation"
+        [attr.aria-label]="locale.messages().nav.mobileNavAriaLabel"
         [appDialogFocusTrap]="mobileMenuOpen()"
         class="sm:hidden fixed top-[56px] left-0 right-0 z-[110] bg-bg-elevated/95 backdrop-blur-xl border-b border-border shadow-2xl"
       >
         <div class="flex items-center justify-between px-5 py-2 border-b border-border-subtle">
           <span class="text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Navigation
+            {{ locale.messages().nav.mobileNavHeading }}
           </span>
           <button
             #mobileMenuClose
             type="button"
-            aria-label="Close mobile navigation"
+            [attr.aria-label]="locale.messages().nav.closeMobileNavAriaLabel"
             class="min-w-11 min-h-11 w-11 h-11 -mr-2 rounded-lg flex items-center justify-center text-base-content/75 hover:text-base-content hover:bg-base-content/[0.06] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
             (click)="closeMobileMenu(true)"
           >
@@ -264,9 +271,9 @@ function formatReleaseTag(version: string): string {
           </button>
         </div>
 
-        <nav aria-label="Mobile navigation">
+        <nav [attr.aria-label]="locale.messages().nav.mobileNavAriaLabel">
           <ul role="list" class="list-none m-0 p-0 divide-y divide-border-subtle">
-            @for (item of navItems; track item.path) {
+            @for (item of navItems(); track item.path) {
               <li>
                 <a
                   [routerLink]="item.path"
@@ -331,7 +338,7 @@ function formatReleaseTag(version: string): string {
                 class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                 (click)="closeMobileMenu()"
               >
-                <span>Releases</span>
+                <span>{{ locale.messages().nav.releases }}</span>
                 <span class="inline-flex items-center gap-2 shrink-0">
                   <span
                     class="px-2 py-0.5 rounded-md border border-border-subtle bg-base-content/[0.04] font-mono text-xs text-base-content/75"
@@ -371,6 +378,7 @@ export class AppNavComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly search = inject(SearchService);
+  protected readonly locale = inject(LocaleService);
   protected readonly mobileMenuOpen = signal(false);
   private readonly mobileMenuTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileMenuTrigger');
@@ -383,17 +391,17 @@ export class AppNavComponent {
   protected readonly githubUrl = GITHUB_REPO_URL;
   protected readonly releasesUrl = GITHUB_RELEASES_URL;
   protected readonly releaseLabel = formatReleaseTag(GENERATED_METADATA.version);
-  protected readonly navItems = [
-    { label: 'Docs', path: '/docs' },
-    { label: 'Demo', path: '/demo' },
-    { label: 'Blog', path: '/blog' },
-  ] as const;
+  protected readonly navItems = computed(
+    () =>
+      [
+        { label: this.locale.messages().nav.docs, path: '/docs' },
+        { label: this.locale.messages().nav.demo, path: '/demo' },
+        { label: this.locale.messages().nav.blog, path: '/blog' },
+      ] as const,
+  );
 
-  private readonly currentUrl = signal(this.router.url);
   protected readonly languageSwitch = computed(() => {
-    const cleanPath = this.currentUrl().split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
-    const isSpanish = cleanPath === '/es' || cleanPath.startsWith('/es/');
-    if (isSpanish) {
+    if (this.locale.isSpanish()) {
       return {
         label: 'EN',
         path: '/',
@@ -415,8 +423,7 @@ export class AppNavComponent {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
-      .subscribe((event) => {
-        this.currentUrl.set(event.urlAfterRedirects);
+      .subscribe(() => {
         this.mobileMenuOpen.set(false);
         this.desktopThemeSwitcher()?.closeMenu(false);
       });

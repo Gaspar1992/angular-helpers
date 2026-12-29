@@ -123,7 +123,7 @@ describe('App', () => {
     fixture.detectChanges();
     expect(shell.querySelectorAll('aside')).toHaveLength(1);
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
-    expect(shell.querySelector('aside[aria-label="Release announcement"]')).not.toBeNull();
+    expect(shell.querySelector('aside[aria-label="Aviso de lanzamiento"]')).not.toBeNull();
 
     // Returning to /?utm_content=es shows Spanish banner again, and dismissing it promotes Release banner
     await router.navigateByUrl('/?utm_content=es');

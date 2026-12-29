@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { type ThemePreference, ThemeService } from '../../../core/services/theme.service';
+import { LocaleService } from '../../../core/services/locale.service';
 import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
@@ -19,12 +20,6 @@ interface ThemeOption {
   readonly id: ThemePreference;
   readonly label: string;
 }
-
-const THEME_OPTIONS: readonly ThemeOption[] = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-];
 
 @Component({
   selector: 'app-theme-switcher',
@@ -37,7 +32,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
           id="mobile-theme-label"
           class="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2.5"
         >
-          Theme
+          {{ locale.messages().themeSwitcher.heading }}
         </div>
         <div
           role="radiogroup"
@@ -47,7 +42,7 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
           (activeIndexChange)="onRadioIndexChange($event)"
           class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-base-content/[0.04] border border-border-subtle"
         >
-          @for (option of options; track option.id) {
+          @for (option of options(); track option.id) {
             <button
               type="button"
               role="radio"
@@ -107,10 +102,10 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
           <div
             id="theme-switcher-menu"
             role="menu"
-            aria-label="Color theme"
+            [attr.aria-label]="locale.messages().themeSwitcher.menuAriaLabel"
             class="absolute right-0 mt-2 w-40 bg-bg-elevated border border-border rounded-xl p-1.5 shadow-[var(--ah-shadow-elevated)] z-50"
           >
-            @for (option of options; track option.id) {
+            @for (option of options(); track option.id) {
               <button
                 #menuItem
                 type="button"
@@ -226,9 +221,17 @@ export class ThemeSwitcherComponent {
   readonly variant = input<'popover' | 'segmented'>('popover');
 
   protected readonly theme = inject(ThemeService);
+  protected readonly locale = inject(LocaleService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
-  protected readonly options = THEME_OPTIONS;
+  protected readonly options = computed<readonly ThemeOption[]>(() => {
+    const t = this.locale.messages().themeSwitcher;
+    return [
+      { id: 'system', label: t.system },
+      { id: 'light', label: t.light },
+      { id: 'dark', label: t.dark },
+    ];
+  });
   protected readonly menuOpen = signal(false);
 
   private readonly triggerButton = viewChild<ElementRef<HTMLButtonElement>>('triggerButton');
@@ -236,8 +239,8 @@ export class ThemeSwitcherComponent {
 
   protected readonly triggerAriaLabel = computed(() => {
     const pref = this.theme.preference();
-    const label = pref.charAt(0).toUpperCase() + pref.slice(1);
-    return `Switch color theme (current: ${label})`;
+    const label = this.labelFor(pref);
+    return this.locale.messages().themeSwitcher.triggerAriaLabel(label);
   });
 
   closeMenu(restoreFocus = false): void {
@@ -260,10 +263,11 @@ export class ThemeSwitcherComponent {
 
   protected selectTheme(preference: ThemePreference, closePopover: boolean): void {
     this.theme.setPreference(preference);
+    const t = this.locale.messages().themeSwitcher;
     const announcement =
       preference === 'system'
-        ? `Theme set to System (${this.theme.resolvedTheme()})`
-        : `Theme set to ${preference === 'light' ? 'Light' : 'Dark'}`;
+        ? t.systemAnnouncement(this.theme.resolvedTheme())
+        : t.modeAnnouncement(this.labelFor(preference));
     this.liveAnnouncer.announce(announcement);
 
     if (closePopover) {
@@ -277,7 +281,7 @@ export class ThemeSwitcherComponent {
       this.openMenuAndFocus(0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      this.openMenuAndFocus(this.options.length - 1);
+      this.openMenuAndFocus(this.options().length - 1);
     }
   }
 
@@ -317,9 +321,22 @@ export class ThemeSwitcherComponent {
   }
 
   protected onRadioIndexChange(index: number): void {
-    const option = this.options[index];
+    const option = this.options()[index];
     if (option) {
       this.selectTheme(option.id, false);
+    }
+  }
+
+  private labelFor(preference: ThemePreference): string {
+    const t = this.locale.messages().themeSwitcher;
+    switch (preference) {
+      case 'light':
+        return t.light;
+      case 'dark':
+        return t.dark;
+      case 'system':
+      default:
+        return t.system;
     }
   }
 
@@ -331,7 +348,7 @@ export class ThemeSwitcherComponent {
         return;
       }
       const activeIndex =
-        targetIndex ?? this.options.findIndex((option) => option.id === this.theme.preference());
+        targetIndex ?? this.options().findIndex((option) => option.id === this.theme.preference());
       const index = activeIndex >= 0 && activeIndex < items.length ? activeIndex : 0;
       items[index].nativeElement.focus();
     });
