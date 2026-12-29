@@ -26,10 +26,61 @@ export interface StorageWorkerHandler {
   dispose: () => void;
 }
 
+const DEFAULT_DB_NAME = 'ah_db';
+const DEFAULT_STORE_NAME = 'kv';
+const DEFAULT_CACHE_NAME = 'ah_cache';
+
+interface SyncChannelMessage {
+  key: string;
+  payload: unknown;
+  storageType?: StorageSignalOptions['storageType'];
+  dbName?: string;
+  storeName?: string;
+  cacheName?: string;
+}
+
 interface SyncChannelLike {
-  onmessage: ((event: MessageEvent<{ key: string; payload: unknown }>) => void) | null;
-  postMessage: (data: { key: string; payload: unknown }) => void;
+  onmessage: ((event: MessageEvent<SyncChannelMessage>) => void) | null;
+  postMessage: (data: SyncChannelMessage) => void;
   close: () => void;
+}
+
+function resolveSyncNamespace(
+  options?: StorageSignalOptions,
+): Pick<SyncChannelMessage, 'storageType' | 'dbName' | 'storeName' | 'cacheName'> {
+  const storageType = options?.storageType;
+  if (storageType === 'cacheapi') {
+    return {
+      storageType,
+      cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+    };
+  }
+  if (storageType === 'indexeddb') {
+    return {
+      storageType,
+      dbName: options?.dbName ?? DEFAULT_DB_NAME,
+      storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+    };
+  }
+  if (storageType === undefined) {
+    if (
+      options?.cacheName !== undefined &&
+      options.dbName === undefined &&
+      options.storeName === undefined
+    ) {
+      return { cacheName: options.cacheName };
+    }
+    return {
+      dbName: options?.dbName ?? DEFAULT_DB_NAME,
+      storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+    };
+  }
+  return {
+    storageType,
+    ...(options?.dbName !== undefined ? { dbName: options.dbName } : {}),
+    ...(options?.storeName !== undefined ? { storeName: options.storeName } : {}),
+    ...(options?.cacheName !== undefined ? { cacheName: options.cacheName } : {}),
+  };
 }
 
 const NOOP_SYNC_CHANNEL: SyncChannelLike = {
@@ -72,21 +123,30 @@ export function createStorageWorkerHandler(
 
   const syncChannel = createSyncChannel(channelName);
 
-  syncChannel.onmessage = (event: MessageEvent<{ key: string; payload: unknown }>) => {
-    const transferables = detectTransferables(event.data.payload);
+  syncChannel.onmessage = (event: MessageEvent<SyncChannelMessage>) => {
+    const { key, payload, storageType, dbName, storeName, cacheName } = event.data;
+    const transferables = detectTransferables(payload);
     scope.postMessage(
       {
         type: 'change',
-        key: event.data.key,
-        payload: event.data.payload,
+        key,
+        payload,
+        ...(storageType !== undefined ? { storageType } : {}),
+        ...(dbName !== undefined ? { dbName } : {}),
+        ...(storeName !== undefined ? { storeName } : {}),
+        ...(cacheName !== undefined ? { cacheName } : {}),
       },
       transferables,
     );
   };
 
-  const broadcastChange = (key: string, payload: unknown): void => {
+  const broadcastChange = (key: string, payload: unknown, options?: StorageSignalOptions): void => {
     try {
-      syncChannel.postMessage({ key, payload });
+      syncChannel.postMessage({
+        key,
+        payload,
+        ...resolveSyncNamespace(options),
+      });
     } catch (err: unknown) {
       onWarn('[StorageWorker] Multi-tab BroadcastChannel failed to send message:', err);
     }
@@ -127,13 +187,13 @@ export function createStorageWorkerHandler(
         case 'write': {
           await transport.write(key!, payload, resolvedOptions);
           scope.postMessage({ type: 'response', requestId });
-          broadcastChange(key!, payload);
+          broadcastChange(key!, payload, resolvedOptions);
           break;
         }
         case 'delete': {
           await transport.delete(key!, resolvedOptions);
           scope.postMessage({ type: 'response', requestId });
-          broadcastChange(key!, undefined);
+          broadcastChange(key!, undefined, resolvedOptions);
           break;
         }
         default:

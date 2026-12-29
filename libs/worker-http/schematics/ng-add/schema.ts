@@ -15,6 +15,7 @@ export interface Schema {
 
   /**
    * Whether to configure the esbuild plugin in angular.json
+   * (requires a custom esbuild builder such as `@angular-builders/custom-esbuild:application` or `@angular-builders/custom-esbuild:browser`)
    * @default false
    */
   installEsbuildPlugin?: boolean;

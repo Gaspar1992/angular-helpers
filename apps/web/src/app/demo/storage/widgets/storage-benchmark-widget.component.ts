@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   inject,
   Injector,
@@ -281,6 +282,7 @@ export class StorageBenchmarkState {
 
 @Component({
   selector: 'app-storage-benchmark-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

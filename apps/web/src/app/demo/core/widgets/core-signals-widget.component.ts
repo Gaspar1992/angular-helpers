@@ -1,10 +1,11 @@
-import { Component, effect, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, signal } from '@angular/core';
 import { debouncedSignal, previousSignal } from '@angular-helpers/core';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { CORE_SNIPPETS } from '../core.snippets';
 
 @Component({
   selector: 'app-core-signals-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'block' },
   template: `

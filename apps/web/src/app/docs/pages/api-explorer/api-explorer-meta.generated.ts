@@ -6,6 +6,8 @@ export interface ApiExplorerDocMeta {
   readonly description: string;
   readonly fnName: string | null;
   readonly apiName: string | null;
+  readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;
+  readonly importPath: string;
 }
 
 export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
@@ -15,6 +17,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       "Composable that resolves the current platform environment using Angular's Dependency Injection. Returns a typed object with isBrowser, isServer, window, and document fields. Gracefully falls back when called outside an injection context (e.g. unit tests).",
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/is-transferable',
@@ -22,6 +26,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Pure predicate that returns true if a value is a Transferable instance that can be moved zero-copy via postMessage. Guards every Transferable type with a typeof check so it is safe in Web Workers, Node.js, and SSR contexts where some globals may be absent.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/worker-pool',
@@ -29,6 +35,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages a pool of Web Workers with round-robin job dispatch. injectWorkerPool is the DI-aware factory that automatically terminates all workers when the injection context is destroyed. Used internally by @angular-helpers/security to run ReDoS-safe regex operations off the main thread.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/inject-error-boundary-reporter',
@@ -36,6 +44,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Injects an error reporter function that bubbles errors into the nearest Angular 22+ @boundary / ErrorBoundary block, or falls back gracefully to ErrorHandler.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/assert-injector',
@@ -43,6 +53,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Asserts that an Angular injection context is available — either via an explicit Injector or the active injection context — and optionally executes a runner callback inside runInInjectionContext.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/create-injection-token',
@@ -50,6 +62,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a strongly typed Angular InjectionToken together with matching inject and provide helper functions, returning a readonly [injectFn, provideFn, token] tuple.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/debounced-signal',
@@ -57,6 +71,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a readonly Signal<T> that delays propagating updates from a source signal until no new changes occur for timeMs milliseconds. Supports reactive delay signals, custom equality, and automatic DestroyRef cleanup.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/throttled-signal',
@@ -64,6 +80,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a readonly Signal<T> that rate-limits emissions from a source signal to at most once per timeMs cooldown window, with configurable leading and trailing edges.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/timer-signal',
@@ -71,6 +89,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a readonly Signal<number> that emits 0 initially, increments to 1 after delay milliseconds, and optionally continues incrementing every interval milliseconds with automatic DestroyRef cleanup.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/previous-signal',
@@ -78,6 +98,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks the previous emitted value of a source Signal<T> purely with linkedSignal and computed — no effect() or injection context required.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/signal-method',
@@ -85,6 +107,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a typed side-effect runner that accepts a plain value, a reactive Signal<Input>, or a computation getter function () => Input. When invoked with a signal or getter, an Angular effect() automatically tracks updates and cleans up on DestroyRef teardown.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/mutation-signal',
@@ -92,6 +116,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps an imperative async Promise workflow with reactive Angular signals (status, isPending, value, error) and automatic race-condition protection so stale requests never overwrite newer state.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/history-signal',
@@ -99,6 +125,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps a WritableSignal<T> with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/select-signal',
@@ -106,6 +134,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Derives a memoized readonly slice from a single Signal<T> or a tuple of signals with an optional custom ValueEqualityFn<R> comparator.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/signal-state',
@@ -113,6 +143,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a lightweight, deeply reactive readonly state container (SignalState<T>) exposing nested DeepSignal properties for plain object trees. Updates are applied immutably and atomically via patchState.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/state',
   },
   {
     route: '/docs/core/patch-state',
@@ -120,6 +152,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Applies one or more partial state objects or pure updater functions to a SignalState immutably and atomically in a single signal update.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/state',
   },
   {
     route: '/docs/core/with-storage-sync',
@@ -127,6 +161,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Hydrates a SignalState from a synchronous storage adapter on initialization and automatically persists subsequent state updates via an Angular effect().',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/state',
+  },
+  {
+    route: '/docs/core/with-async-storage-sync',
+    description:
+      'Hydrates a SignalState from an AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular effect().',
+    fnName: null,
+    apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/core/state',
   },
   {
     route: '/docs/core/control-value-signal',
@@ -134,6 +179,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Bridges an Angular Reactive Forms AbstractControl value (or raw value including disabled controls) to a strongly typed readonly Signal<T>.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/forms',
   },
   {
     route: '/docs/core/control-status-signal',
@@ -141,6 +188,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Bridges AbstractControl.status to a readonly Signal<FormControlStatus> initialized synchronously and updated on validation or disabled status changes.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/forms',
   },
   {
     route: '/docs/core/control-state-signal',
@@ -148,6 +197,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Exposes a complete readonly signal bundle (value, rawValue, status, validity/interaction flags, errors, resetCount, submittedCount) backed by a single AbstractControl.events subscription.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/forms',
   },
   {
     route: '/docs/core/control-events-signal',
@@ -155,6 +206,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Exposes the latest ControlEvent emitted by AbstractControl.events as a readonly Signal<ControlEvent<TValue> | undefined>, initialized to undefined.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/forms',
   },
   {
     route: '/docs/core/inject-params',
@@ -162,6 +215,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Reads route parameters from ActivatedRoute.params as a readonly Angular Signal, with optional single-key extraction, synchronous transform, and defaultValue fallback.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/inject-query-params',
@@ -169,6 +224,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Reads URL query parameters from ActivatedRoute.queryParams as a readonly Angular Signal, supporting single-key selection, transform, and defaultValue.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/inject-route-data',
@@ -176,6 +233,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Reads resolved and static route data from ActivatedRoute.data as a readonly Angular Signal, with optional key lookup, transform, and defaultValue.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/inject-fragment',
@@ -183,6 +242,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Reads the current URL hash fragment from ActivatedRoute.fragment as a readonly Angular Signal, with optional transform and defaultValue.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/inject-navigation-end',
@@ -190,6 +251,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Exposes the latest NavigationEnd event from Angular Router.events as a readonly Signal<NavigationEnd | null>.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/linked-query-param',
@@ -197,6 +260,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a writable Angular linkedSignal synchronized two-way with a URL query parameter, with microtask write batching, paramToNumber / paramToBoolean parsers, and provideLinkedQueryParamConfig.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/router',
   },
   {
     route: '/docs/core/rx-method',
@@ -204,6 +269,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular Signal<Input>, computation getter functions () => Input, or RxJS Observable<Input> triggers routed through one shared Subject<Input> with automatic DestroyRef cleanup.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/rxjs-interop',
   },
   {
     route: '/docs/core/rx-mutation-signal',
@@ -211,6 +278,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps an imperative async workflow returning an RxJS Observable<TResult> or Promise<TResult> with reactive signals (status, isPending, value, error) and automatic unsubscribe / AbortSignal cancellation.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/rxjs-interop',
   },
   {
     route: '/docs/core/pausable',
@@ -218,6 +287,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Shared lifecycle control contract (Pausable) and factory (createPausable) for pausable observers, listeners, and timers with idempotent pause()/resume()/stop() transitions, SSR guardrails, and automatic DestroyRef cleanup.',
     fnName: 'createPausable',
     apiName: 'createPausable',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/derived-async',
@@ -225,6 +296,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Derives reactive signal state (value, status, isLoading, error) from a synchronous or Promise-returning computation with automatic AbortSignal cancellation and previousValue access.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core',
   },
   {
     route: '/docs/core/rx-derived-async',
@@ -232,6 +305,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Derives reactive signal state (value, status, isLoading, error) from an RxJS Observable, Promise, or synchronous value with configurable flattening (switch, concat, merge, or exhaust).',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/rxjs-interop',
   },
   {
     route: '/docs/browser-web-apis/battery',
@@ -239,6 +314,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Battery Status API, allowing you to monitor device battery level, charging state, and receive reactive updates via Observables.',
     fnName: 'injectBattery',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-battery-resource',
@@ -246,6 +323,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a reactive Angular Resource (rxResource) for monitoring device battery level, charging state, and times.',
     fnName: 'injectBatteryResource',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-network-information-resource',
@@ -253,6 +332,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a reactive Angular Resource (rxResource) for monitoring the device network connection status.',
     fnName: 'injectNetworkInformationResource',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/browser-capability',
@@ -260,6 +341,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Detects browser capabilities and feature support. Allows you to check whether specific browser APIs are available before using them.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/camera',
@@ -267,6 +350,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages camera access via the MediaDevices API. Handles permission checks, stream lifecycle, and photo capture with typed constraints.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/clipboard',
@@ -274,6 +359,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a type-safe wrapper around the Clipboard API for reading from and writing to the system clipboard, with automatic permission verification.',
     fnName: 'injectClipboard',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
+  },
+  {
+    route: '/docs/browser-web-apis/copy-button-directive',
+    description:
+      'Standalone directive ([copyButton], exportAs: "copyButton") that copies text on click, toggles a reactive copied() signal and [data-copied="true"] host attribute for copiedDuring ms, supports optional legacy fallback, and announces copy results to screen readers via LiveAnnouncerService.',
+    fnName: null,
+    apiName: '[copyButton]',
+    ssrSupport: null,
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/geolocation',
@@ -281,6 +377,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Geolocation API with typed Promises and Observables. Supports one-time position queries and continuous position watching with automatic cleanup.',
     fnName: 'injectGeolocation',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/media-devices',
@@ -288,6 +386,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Enumerates and manages media input/output devices (cameras, microphones, speakers). Provides reactive device change detection.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/notification',
@@ -295,6 +395,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages browser push notifications — requesting permissions and displaying notifications with typed options.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/permissions',
@@ -302,6 +404,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Centralizes browser permission queries. Used internally by other services and directly available for custom permission checks.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-share',
@@ -309,13 +413,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Web Share API to trigger the native device share sheet. Supports sharing URLs, text, and files.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-socket',
     description:
-      'Manages WebSocket connections with automatic reconnection, heartbeat support, and typed message streams via Observables.',
+      'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-storage',
@@ -323,6 +431,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Type-safe wrapper for localStorage and sessionStorage with unified local and session namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-worker',
@@ -330,6 +440,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages Web Worker lifecycle — creation, typed message passing, status tracking, and cleanup — with an Observable-based API.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/intersection-observer',
@@ -337,6 +449,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the IntersectionObserver API with an Observable-based interface. Detects when elements enter or leave the viewport with configurable thresholds and root margins.',
     fnName: 'injectIntersectionObserver',
     apiName: 'Intersection Observer',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/resize-observer',
@@ -344,6 +458,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the ResizeObserver API. Emits element size information whenever the observed element changes dimensions.',
     fnName: 'injectResizeObserver',
     apiName: 'Resize Observer',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/page-visibility',
@@ -351,6 +467,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks document visibility state using the Page Visibility API. Useful for pausing background tasks when the tab is hidden.',
     fnName: 'injectPageVisibility',
     apiName: 'Page Visibility',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/broadcast-channel',
@@ -358,6 +476,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides Observable-based inter-tab and inter-context communication via the BroadcastChannel API. Channels are auto-closed on component destroy.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/network-information',
@@ -365,6 +485,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Network Information API. Reports online status, connection type, effective type, downlink speed, and round-trip time.',
     fnName: 'injectNetworkInformation',
     apiName: 'Network Information',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/screen-wake-lock',
@@ -372,6 +494,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Prevents the device screen from dimming or locking via the Screen Wake Lock API. Automatically re-acquires the lock when the tab becomes visible again.',
     fnName: 'injectWakeLock',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/screen-orientation',
@@ -379,6 +503,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Reads and watches the screen orientation type and angle. Supports programmatic orientation locking for mobile applications.',
     fnName: 'injectScreenOrientation',
     apiName: 'Screen Orientation',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/fullscreen',
@@ -386,6 +512,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages fullscreen mode for any DOM element. Supports entering, exiting, and toggling fullscreen with webkit prefix fallback.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/file-system-access',
@@ -393,6 +521,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the File System Access API for opening and saving files via the native OS picker. Supports single/multiple file selection, save dialogs, and directory access.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/media-recorder',
@@ -400,6 +530,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the MediaRecorder API for recording audio and video from a MediaStream. Provides start, pause, resume, and stop controls with Observable state and data streams.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/server-sent-events',
@@ -407,6 +539,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages Server-Sent Events (SSE) connections. Supports typed message streams, custom event types, and multiple concurrent connections identified by URL.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/vibration',
@@ -414,6 +548,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Triggers haptic feedback patterns via the Vibration API. Includes built-in presets for common interactions (success, error, notification, double-tap).',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/speech-synthesis',
@@ -421,6 +557,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Text-to-speech via the Web Speech Synthesis API. Supports voice selection, language, pitch, rate, and volume. Exposes speaking state as an Observable.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/mutation-observer',
@@ -428,6 +566,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the MutationObserver API with an Observable-based interface. Detects DOM mutations such as child additions, attribute changes, and text content modifications.',
     fnName: 'injectMutationObserver',
     apiName: 'Mutation Observer',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/performance-observer',
@@ -435,6 +575,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the PerformanceObserver API for monitoring performance entries such as LCP, FID, CLS, navigation timing, and resource loading metrics.',
     fnName: 'injectPerformanceObserver',
     apiName: 'Performance Observer',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/idle-detector',
@@ -442,6 +584,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Detects user idle state and screen lock status using the Idle Detection API. Useful for auto-logout, presence indicators, or pausing resource-intensive tasks.',
     fnName: 'injectIdleDetector',
     apiName: 'Idle Detection',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/eye-dropper',
@@ -449,6 +593,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the EyeDropper API for picking colors from anywhere on the screen. Opens a system color picker that returns the selected color in sRGB hex format.',
     fnName: null,
     apiName: 'EyeDropper',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/barcode-detector',
@@ -456,6 +602,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Barcode Detection API (Shape Detection API) for scanning barcodes and QR codes from images, video frames, or canvas elements.',
     fnName: null,
     apiName: 'Barcode Detection',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/web-audio',
@@ -463,6 +611,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Manages Web Audio API contexts, nodes, and audio processing. Supports oscillators, gain control, analysers for visualization, audio decoding, and playback.',
     fnName: null,
     apiName: 'Web Audio',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/gamepad',
@@ -470,6 +620,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Gamepad API for reading game controller input. Supports connection events, polling for button/axis state, and listing connected gamepads.',
     fnName: 'injectGamepad',
     apiName: 'Gamepad',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-bluetooth',
@@ -477,6 +629,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Web Bluetooth API for connecting to Bluetooth Low Energy (BLE) devices. Supports device discovery, GATT service/characteristic read/write, and notifications.',
     fnName: null,
     apiName: 'Web Bluetooth',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/web-usb',
@@ -484,6 +638,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the WebUSB API for communicating with USB devices from the browser. Supports device discovery, configuration, interface claiming, and data transfer.',
     fnName: null,
     apiName: 'WebUSB',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/web-nfc',
@@ -491,6 +647,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Web NFC API for reading and writing NFC tags. Supports NDEF message scanning and writing.',
     fnName: null,
     apiName: 'Web NFC',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/payment-request',
@@ -498,6 +656,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Payment Request API for initiating native payment flows. Supports payment method validation, payment sheet display, and result handling.',
     fnName: null,
     apiName: 'Payment Request',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/credential-management',
@@ -505,6 +665,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Credential Management API for managing user credentials. Supports password credentials, public key credentials (WebAuthn/passkeys), and silent sign-in prevention.',
     fnName: null,
     apiName: 'Credential Management',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis/experimental',
   },
   {
     route: '/docs/browser-web-apis/web-locks',
@@ -512,6 +674,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Coordinates exclusive or shared access to a named resource across tabs and workers using the Web Locks API. Useful for preventing concurrent operations on shared resources.',
     fnName: null,
     apiName: 'Web Locks',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/storage-manager',
@@ -519,6 +683,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides access to the Storage Manager API for checking storage quotas and requesting persistent storage that is protected from automatic eviction.',
     fnName: null,
     apiName: 'Storage Manager',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/compression',
@@ -526,6 +692,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Compression Streams API for gzip/deflate compression and decompression of Uint8Array data. Useful for reducing transfer sizes or storing compressed data locally.',
     fnName: null,
     apiName: 'Compression Streams',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-transport',
@@ -533,6 +701,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides modern, low-latency, HTTP/3 & QUIC multiplexed stream and datagram transport via Angular Signal rxResource().',
     fnName: null,
     apiName: 'WebTransport (Signal Resource)',
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/device-motion',
@@ -540,6 +710,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides reactive access to the DeviceMotionEvent API for accelerometer and gyroscope motion data with iOS permission support.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/device-orientation',
@@ -547,6 +719,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides reactive access to the DeviceOrientationEvent API for compass heading and physical device tilt (alpha, beta, gamma).',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/speech-recognition',
@@ -554,6 +728,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Wraps the Web Speech Recognition API with reactive transcript streams and lifecycle-safe cleanup.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-hid',
@@ -561,6 +737,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides typed Angular integration for the WebHID API to connect and communicate with Human Interface Devices.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/web-serial',
@@ -568,6 +746,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides typed Angular integration for the Web Serial API to open, read, and write to serial ports.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/live-announcer',
@@ -575,6 +755,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Shared ARIA live region announcer for browser directives and application components. Creates at most one visually-hidden live region per document and cleans it up automatically on destroy.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
   },
   {
     route: '/docs/browser-web-apis/inject-active-element',
@@ -582,6 +764,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks the currently focused DOM element reactively via passive focusin and focusout document listeners, with optional open Shadow DOM traversal.',
     fnName: 'injectActiveElement',
     apiName: 'injectActiveElement',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-click-outside',
@@ -589,6 +773,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM composedPath() support and ignored elements/selectors.',
     fnName: 'injectClickOutside',
     apiName: 'injectClickOutside',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-element-bounding',
@@ -596,6 +782,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks reactive DOMRect coordinates (x, y, top, right, bottom, left, width, height) of an element by combining ResizeObserver with passive window scroll and resize listeners.',
     fnName: 'injectElementBounding',
     apiName: 'injectElementBounding',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-event-listener',
@@ -603,6 +791,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Attaches a strongly typed DOM event listener to Window, Document, Element, ElementRef, EventTarget, or a reactive Signal target with automatic DestroyRef cleanup.',
     fnName: 'injectEventListener',
     apiName: 'injectEventListener',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-window-size',
@@ -610,6 +800,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks reactive viewport width and height signals using passive resize and optional orientationchange listeners on WINDOW.',
     fnName: 'injectWindowSize',
     apiName: 'injectWindowSize',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-media-query',
@@ -617,6 +809,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Evaluates a static or reactive Signal<string> CSS media query via window.matchMedia() and returns a readonly Signal<boolean> (or a Pausable MediaQueryRef when { controls: true } is passed).',
     fnName: 'injectMediaQuery',
     apiName: 'injectMediaQuery',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-mouse-position',
@@ -624,6 +818,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks mouse pointer coordinates (x, y, clientX, clientY, pageX, pageY, screenX, screenY) using a shared passive mousemove listener coalesced per animation frame outside NgZone.',
     fnName: 'injectMousePosition',
     apiName: 'injectMousePosition',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-window-scroll',
@@ -631,6 +827,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Tracks reactive window scroll coordinates (x, y) via a shared passive scroll listener coalesced to at most one signal flush per animation frame outside NgZone.',
     fnName: 'injectWindowScroll',
     apiName: 'injectWindowScroll',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-document-title',
@@ -638,6 +836,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Syncs document.title reactively with a WritableSignal<string> and Pausable lifecycle controls, supporting static or reactive Signal<string> inputs and optional title restoration on destroy.',
     fnName: 'injectDocumentTitle',
     apiName: 'injectDocumentTitle',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
   },
   {
     route: '/docs/browser-web-apis/inject-permission-state',
@@ -645,6 +845,35 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Queries and reactively tracks a browser PermissionState (granted, denied, prompt, loading, or unsupported) using the Permissions API with Pausable lifecycle controls.',
     fnName: 'injectPermissionState',
     apiName: 'injectPermissionState',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-key-stroke',
+    description:
+      'Listens for matching keyboard events on window or a custom target with optional repeat deduplication (dedupe), editable-element filtering (ignoreInputs), and Pausable lifecycle controls.',
+    fnName: 'injectKeyStroke',
+    apiName: 'injectKeyStroke',
+    ssrSupport: null,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-magic-keys',
+    description:
+      'Tracks pressed keyboard keys and multi-key chords reactively via a Proxy-backed map of cached Signal<boolean> entries and a current: Signal<ReadonlySet<string>> with alias normalization and Pausable controls.',
+    fnName: 'injectMagicKeys',
+    apiName: 'injectMagicKeys',
+    ssrSupport: null,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-key-modifier',
+    description:
+      'Tracks the active state of a standard DOM modifier key (Shift, Control, Alt, Meta, CapsLock, etc.) using getModifierState() across keyboard, pointer, and window blur events.',
+    fnName: 'injectKeyModifier',
+    apiName: 'injectKeyModifier',
+    ssrSupport: null,
+    importPath: '@angular-helpers/browser-web-apis/dom',
   },
   {
     route: '/docs/security/regex-security',
@@ -652,6 +881,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Executes regular expressions safely in a Web Worker to prevent ReDoS (Regular Expression Denial of Service) attacks. Provides timeout protection, complexity analysis, and safe mode enforcement.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/regex-security-builder',
@@ -659,6 +890,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Fluent builder for constructing regular expressions with built-in security analysis. Supports method chaining for readable pattern construction. Obtain an instance via RegexSecurityService.builder().',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/web-crypto',
@@ -666,6 +899,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides cryptographic operations using the Web Crypto API (SubtleCrypto). Supports hashing, AES-GCM encryption/decryption, key generation, key import/export, and secure random generation.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/secure-storage',
@@ -673,6 +908,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Transparent AES-GCM encrypted storage on top of localStorage/sessionStorage. Supports ephemeral in-memory keys for single-session security or passphrase-derived keys via PBKDF2 for cross-session persistence.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/input-sanitizer',
@@ -680,6 +917,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Structured input sanitization to defend against XSS, URL injection, and unsafe HTML. This is defense-in-depth and does NOT replace a Content Security Policy (CSP).',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/password-strength',
@@ -687,6 +926,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Entropy-based password strength evaluation. All methods are synchronous and side-effect free — safely wrappable in Angular computed(). Detects sequences, repetitions, keyboard walks, and common passwords.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/jwt',
@@ -694,6 +935,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Client-side JWT decode and inspection utilities. Explicitly NON-verifying — signature validation must happen server-side. Use for reading expiration, extracting claims for UX, or detecting expired tokens to redirect to login.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/hibp',
@@ -701,6 +944,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Have I Been Pwned k-anonymity leaked-password check. Only the first 5 hex chars of the SHA-1 hash leave the browser; the full password is never transmitted. Fail-open on network errors.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/csrf',
@@ -708,6 +953,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Double-submit CSRF token helper. Generates cryptographically secure tokens via WebCryptoService and persists them in the configured storage. Pair with withCsrfHeader() functional interceptor for automatic header injection.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/rate-limiter',
@@ -715,6 +962,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Client-side rate limiter with per-key policies. Supports token-bucket (smooth limiting with burst capacity) and sliding-window (strict max operations per time window). Signal-based state for reactive UIs.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/sensitive-clipboard',
@@ -722,6 +971,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Copies sensitive strings to the clipboard with verified automatic clearing. Mirrors password-manager behaviour: reads the clipboard before clearing and skips when the content no longer matches what was written, preventing clobbering of unrelated user copies.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/security',
   },
   {
     route: '/docs/security/security-validators',
@@ -729,6 +980,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Static factory class exposing Reactive Forms validators that bridge the shared security helpers into Angular ValidatorFn contracts. Lives in the @angular-helpers/security/forms sub-entry so consumers not using Reactive Forms do not pay a bundle cost.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security/forms',
   },
   {
     route: '/docs/security/signal-forms-validators',
@@ -736,6 +989,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Angular v21 Signal Forms rule functions mirroring the Reactive Forms validators, plus an async hibpPassword() rule. Lives in the @angular-helpers/security/signal-forms sub-entry. Both paradigms delegate to the same shared core helpers, guaranteeing behavioural parity for the same input.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/security/signal-forms',
   },
   {
     route: '/docs/worker-http/transport',
@@ -743,6 +998,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Typed RPC bridge between main thread and Web Worker. Wraps postMessage with request/response correlation, Observable API, and automatic cancellation on unsubscribe.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/transport',
   },
   {
     route: '/docs/worker-http/interceptors',
@@ -750,6 +1007,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a request pipeline inside the worker using pure-function interceptors. No Angular DI, no DOM access — just (req, next) => Promise<response>.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/interceptors',
   },
   {
     route: '/docs/worker-http/serializer',
@@ -757,6 +1016,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Pluggable serialization for the postMessage boundary. Structured clone (zero overhead), seroval (full type fidelity), or auto-detect (smart selection).',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/serializer',
   },
   {
     route: '/docs/worker-http/backend',
@@ -764,6 +1025,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Angular HttpBackend replacement that routes HttpClient requests to Web Workers off the main thread. Drop-in integration with Angular DI — use WorkerHttpClient just like HttpClient.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/worker-http/backend',
   },
   {
     route: '/docs/worker-http/crypto',
@@ -771,6 +1034,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Standalone WebCrypto primitives for HMAC signing, AES-GCM encryption, and content hashing. Useful in workers and main thread; workers provide memory isolation for key material.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/crypto',
   },
   {
     route: '/docs/worker-http/streams-polyfill',
@@ -778,6 +1043,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Safari Transferable Streams Ponyfill. Provides ReadableStream, TransformStream, and WritableStream implementations that support structuredClone transfer to/from Web Workers on Safari 16-17.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/streams-polyfill',
   },
   {
     route: '/docs/worker-http/esbuild-plugin',
@@ -785,6 +1052,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Build-time esbuild plugin for bundling worker interceptors. Auto-discovers and injects interceptor imports into worker files during compilation.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/worker-http/esbuild-plugin',
   },
   {
     route: '/docs/worker-http/realtime',
@@ -792,6 +1061,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Off-main-thread WebSockets and Server-Sent Events (SSE) clients running inside Web Workers. Offloads high-frequency stream parsing and data filtering from the main thread, communicating status and message streams via Angular Signals and RxJS.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/worker-http/realtime',
   },
   {
     route: '/docs/worker-http/worker-http-resource',
@@ -799,6 +1070,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates an Angular httpResource pre-configured for @angular-helpers/worker-http. Automatically merges WORKER_TARGET and WORKER_HTTP_TIMEOUT into a fresh HttpContext without mutating caller-supplied contexts.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/worker-http/backend',
   },
   {
     route: '/docs/storage/inject-storage-signal',
@@ -806,6 +1079,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'An advanced reactive L1 Signal backed by asynchronous L2 storage transport. Now featuring direct data access and separate loading/error sub-signals.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage',
   },
   {
     route: '/docs/storage/inject-entity-store',
@@ -813,6 +1088,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Surgical, reactive entity management store with strict immutability (Freeze-on-Write) and optional L2 storage persistence. Now with batch write debouncing and easy patch/update API.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage/entity-store',
   },
   {
     route: '/docs/storage/local-transport',
@@ -820,6 +1097,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Strategy-based storage transport implementation. Supports LocalStorage, SessionStorage, CacheAPI, and IndexedDB with automatic worker delegation support.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage/transports',
   },
   {
     route: '/docs/storage/offline-sync',
@@ -827,6 +1106,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'A reactive main-thread service that bridges network status changes to the background Http Web Worker. Monitors navigator.onLine reactively using Angular Signals, counts pending queued offline mutations, and triggers background synchronization on network recovery.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/storage/offline-sync',
   },
   {
     route: '/docs/storage/worker-transport',
@@ -834,6 +1115,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Web Worker based storage transport. Proxies storage operations to a dedicated worker thread for high performance and isolation.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/storage/transports',
   },
   {
     route: '/docs/storage/storage-transport',
@@ -841,6 +1124,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Interface definition for pluggable storage backends. Enables the Strategy pattern used by LocalStorageTransport.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage',
   },
   {
     route: '/docs/storage/storage-resource',
@@ -848,6 +1133,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a reactive Angular resource() connected to a storage driver (persistedResource alias) with optimistic updates via linkedSignal, automatic rollback on write failure, Stale-While-Revalidate / Network-First / Cache-First strategies, and optional SSR transferState hydration.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage',
   },
   {
     route: '/docs/storage/inject-storage-resource',
@@ -855,6 +1142,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Injects a reactive Angular resource() synchronized with an L2 storage transport, accepting either a static string key or a reactive Signal<string> key with schema-drift validation and cross-tab sync.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/storage',
   },
   {
     route: '/docs/openlayers/map',
@@ -862,6 +1151,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Root component for OpenLayers maps. Manages the map instance, view state, and provides dependency injection context for all child components.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers',
   },
   {
     route: '/docs/openlayers/tile-layer',
@@ -869,6 +1160,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Component for tile-based map layers. Supports various tile sources like OSM, XYZ, WMTS, and WMS.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers',
   },
   {
     route: '/docs/openlayers/vector-layer',
@@ -876,12 +1169,52 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Component for vector layers with reactive feature management. Supports GeoJSON, drawing, and selection.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/layers',
+  },
+  {
+    route: '/docs/openlayers/marker',
+    description:
+      'Declarative Point feature component (<ol-marker>) projected inside <ol-vector-layer>. Supports reactive coordinates, icon shorthand or full Style["icon"], text labels, custom styling, and arbitrary feature properties.',
+    fnName: null,
+    apiName: '<ol-marker>',
+    ssrSupport: null,
+    importPath: '@angular-helpers/openlayers/layers',
+  },
+  {
+    route: '/docs/openlayers/polyline',
+    description:
+      'Declarative LineString feature component (<ol-polyline>) projected inside <ol-vector-layer> for rendering routes, paths, and tracks from reactive coordinate arrays.',
+    fnName: null,
+    apiName: '<ol-polyline>',
+    ssrSupport: null,
+    importPath: '@angular-helpers/openlayers/layers',
+  },
+  {
+    route: '/docs/openlayers/polygon',
+    description:
+      'Declarative Polygon feature component (<ol-polygon>) projected inside <ol-vector-layer> for rendering zones, boundaries, and multi-ring polygons with holes.',
+    fnName: null,
+    apiName: '<ol-polygon>',
+    ssrSupport: null,
+    importPath: '@angular-helpers/openlayers/layers',
+  },
+  {
+    route: '/docs/openlayers/circle',
+    description:
+      'Declarative Circle feature component (<ol-circle>) projected inside <ol-vector-layer> for rendering circular geofences, coverage areas, and radius indicators.',
+    fnName: null,
+    apiName: '<ol-circle>',
+    ssrSupport: null,
+    importPath: '@angular-helpers/openlayers/layers',
   },
   {
     route: '/docs/openlayers/zoom-control',
     description: 'Zoom in/out control component with customizable styling and delta values.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/attribution-control',
@@ -889,6 +1222,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Attribution control that displays layer source attributions. Collapsible by default.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/scale-line-control',
@@ -896,6 +1231,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Scale line control that displays the current map scale. Supports metric, imperial, nautical, and US units.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/fullscreen-control',
@@ -903,6 +1240,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Fullscreen control that toggles the map to fullscreen mode. Supports custom labels and tooltips.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/heatmap-layer',
@@ -910,6 +1249,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Component for GPU-accelerated heatmap rendering of vector points. Features zoom-aware radius and blur scaling.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/layers',
   },
   {
     route: '/docs/openlayers/cluster',
@@ -917,6 +1258,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Sub-component for clustering vector features under a vector layer. Aggregates nearby points into styled cluster markers.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/layers',
   },
   {
     route: '/docs/openlayers/layer-switcher',
@@ -924,6 +1267,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Interactive overlay control allowing users to dynamically toggle the visibility and adjust the opacity of active layers.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/basemap-switcher',
@@ -931,6 +1276,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Interactive basemap switcher control allowing users to switch between different base tile providers dynamically.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/webgl-tile-layer',
@@ -938,6 +1285,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'GPU-accelerated tile layer supporting standard XYZ, OSM, and MVT sources with dynamic style expressions for real-time color manipulation.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/layers',
   },
   {
     route: '/docs/openlayers/webgl-vector-layer',
@@ -945,6 +1294,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'GPU-accelerated vector layer engineered to display massive datasets (10,000+ features) smoothly using WebGL 2.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/webgl',
   },
   {
     route: '/docs/openlayers/popup',
@@ -952,6 +1303,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Declarative popup overlay component displaying custom Angular templates projected over specific coordinates on the map.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/overlays',
   },
   {
     route: '/docs/openlayers/tooltip',
@@ -959,6 +1312,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Declarative hover directive displaying floating text tooltips when the cursor points to vector layer features.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/overlays',
   },
   {
     route: '/docs/openlayers/geometry',
@@ -966,6 +1321,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Service providing geodesic precision mathematical helpers to build approximated polygons (ellipses, circular sectors, donuts) using true geodesic calculations.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/core',
   },
   {
     route: '/docs/openlayers/time-service',
@@ -973,6 +1330,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Service providing a high-performance, off-zone animation timing loop (60FPS) using requestAnimationFrame. Essential for running smooth WebGL map animations without triggering global change detection.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/core',
   },
   {
     route: '/docs/openlayers/timeline-control',
@@ -980,6 +1339,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'A visual playback and scrubbing control for time-series maps. Sleek glassmorphic theme designed specifically to orchestrate animations reactively through <code>OlTimeService</code>.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/controls',
   },
   {
     route: '/docs/openlayers/select-interaction',
@@ -987,6 +1348,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Declarative component to configure and manage OpenLayers Select Interactions. Supports mouse selection, custom query layers, and optimized hover event emission via signals.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/openlayers/interactions',
   },
   {
     route: '/docs/yjs/yjs-signal',
@@ -994,6 +1357,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a bidirectional Angular WritableSignal synchronized with Yjs CRDT types (Y.Map, Y.Array, Y.Text). Features non-destructive delta reconciliation, recursive nested CRDT structure preservation, key-level mapping, and configurable batching. Fully interoperable as a model driver for Angular Signal Forms (@angular/forms/signals).',
     fnName: 'yjsSignal',
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/yjs',
   },
   {
     route: '/docs/yjs/inject-yjs-undo-manager',
@@ -1001,6 +1366,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a reactive Angular adapter for Yjs UndoManager. Exposes canUndo and canRedo read-only Signals to easily bind undo/redo UI buttons in collaborative editors. Automatically tracks local signal and directive edits by default.',
     fnName: 'injectYjsUndoManager',
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/yjs',
   },
   {
     route: '/docs/yjs/inject-yjs-awareness',
@@ -1008,6 +1375,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Connects an Angular component or service to a Yjs Awareness protocol instance. Exposes reactive signals for local presence, active remote collaborators, and cursor/state updates with automatic tab visibility resync and phantom cleanup.',
     fnName: 'injectYjsAwareness',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/yjs/awareness',
   },
   {
     route: '/docs/yjs/inject-yjs-websocket',
@@ -1015,6 +1384,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Connects a Y.Doc to a y-websocket server. Exposes status() and isSynced() read-only Signals to track real-time WebSocket connection state.',
     fnName: 'injectYjsWebsocket',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/yjs/websocket',
   },
   {
     route: '/docs/yjs/inject-yjs-indexeddb',
@@ -1022,6 +1393,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Persists a Y.Doc to local IndexedDB storage using y-indexeddb. Exposes reactive isHydrated, isHydrating, and synced Signals to easily guard SSR hydration and @defer blocks.',
     fnName: 'injectYjsIndexeddb',
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/yjs/indexeddb',
   },
   {
     route: '/docs/yjs/yjs-text-directive',
@@ -1029,6 +1402,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Angular directive that binds a Y.Text CRDT instance to an <input> or <textarea> element. Automatically synchronizes collaborative edits bidirectionally and retains cursor and selection position across concurrent remote changes.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'browser-only',
+    importPath: '@angular-helpers/yjs',
   },
   {
     route: '/docs/yjs/yjs-provider',
@@ -1036,6 +1411,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Injectable Angular service providing a managed singleton Y.Doc instance with lifecycle management and cleanup helpers.',
     fnName: null,
     apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/yjs',
   },
   {
     route: '/docs/testing/render',
@@ -1043,6 +1420,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/mock-service',
@@ -1050,6 +1429,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates auto-spied mocks for Angular services and providers. Replaces all methods with runner-agnostic spies (Vitest, Jest, Jasmine, or custom spyFactory) while preserving type signatures.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/mock-component',
@@ -1057,6 +1438,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates lightweight stub components matching real component selectors and input/output contracts for shallow unit testing.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/mock-pipe',
@@ -1064,6 +1447,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Creates a stub pipe that returns input value directly or custom transforms for test isolation.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/mock-router',
@@ -1071,6 +1456,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing/router',
   },
   {
     route: '/docs/testing/mock-activated-route',
@@ -1078,6 +1465,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Provides a mock ActivatedRoute with configurable params, queryParams, and data streams/signals.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing/router',
   },
   {
     route: '/docs/testing/mock-http',
@@ -1085,6 +1474,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'In-memory HTTP backend and MockHttpController for testing HttpClient requests with fluent expectations and responses.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/signal-testing',
@@ -1092,6 +1483,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Forces immediate synchronous evaluation of Angular effect() queues in test environments.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/testing/environment-mocks',
@@ -1099,6 +1492,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Installs comprehensive, deterministic headless browser mocks (ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) into globalThis.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/testing',
   },
   {
     route: '/docs/schematics/ng-add',
@@ -1106,6 +1501,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Angular CLI ng-add schematic that installs @angular-helpers/browser-web-apis, idempotently wires provideBrowserWebApis() into app.config.ts, verifies Angular 20–22 peer dependencies, and prints next-step generator commands.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/schematics',
   },
   {
     route: '/docs/schematics/api-service',
@@ -1113,6 +1510,8 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Generates a typed standalone Angular 20–22 Browser Web API wrapper service using inject(), signals, SSR-safe platform checks, and a matching unit test spec file.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/schematics',
   },
   {
     route: '/docs/schematics/signal-store',
@@ -1120,5 +1519,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Generates a zoneless Angular 20–22 signal-based store backed by @angular-helpers/core/state (signalState() and patchState()) with typed entity and state interfaces, read-only signals, computed() selectors, immutable state updaters, and matching unit tests.',
     fnName: null,
     apiName: null,
+    ssrSupport: null,
+    importPath: '@angular-helpers/schematics',
   },
 ];

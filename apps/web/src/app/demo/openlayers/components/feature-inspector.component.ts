@@ -1,8 +1,9 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
 
 @Component({
   selector: 'app-feature-inspector',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoFieldComponent],
   template: `
     @if (selectedFeatures().length > 0) {

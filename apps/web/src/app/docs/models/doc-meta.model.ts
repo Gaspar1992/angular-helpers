@@ -1,3 +1,5 @@
+import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
+
 export interface MethodDoc {
   name: string;
   signature: string;
@@ -65,6 +67,15 @@ export interface FnDoc {
   description: string;
   fields: FnFieldDoc[];
   example: string;
+  /** Optional Angular DI providers injected into StackBlitz main.ts */
+  stackBlitzProviders?: readonly DemoProviderConfig[];
+}
+
+export type SsrSupport = 'ssr-safe' | 'ssr-noop' | 'browser-only';
+
+export interface RelatedApiLink {
+  readonly label: string;
+  readonly route: string;
 }
 
 export interface ServiceDoc {
@@ -76,6 +87,8 @@ export interface ServiceDoc {
   importPath: string;
   methods: MethodDoc[];
   example: string;
+  /** Optional Angular DI providers injected into StackBlitz main.ts */
+  stackBlitzProviders?: readonly DemoProviderConfig[];
   browserSupport: string;
   requiresSecureContext: boolean;
   notes: string[];
@@ -88,6 +101,10 @@ export interface ServiceDoc {
   outputs?: OutputDoc[];
   /** Architectural implementation guides and patterns */
   guides?: GuideDoc[];
+  /** Structured SSR compatibility status */
+  ssrSupport?: SsrSupport;
+  /** Related API route slugs (same-section slug e.g. 'is-transferable' or cross-package e.g. 'browser-web-apis/web-worker') */
+  related?: string[];
 }
 
 export interface GuideFile {

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -151,6 +152,7 @@ export class StorageEntitiesState {
 
 @Component({
   selector: 'app-storage-entities-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormField, FormRoot, DemoCardComponent],
   host: { class: 'demo-surface block' },
   template: `

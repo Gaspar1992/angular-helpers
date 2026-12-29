@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
+import {
+  findUndeclaredRequires,
+  getPackageName,
+  getSchematicsVersionManifestSources,
+} from './lib/schematics-require-validator.mjs';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 import {
   validatePackageManifestMetadata,
@@ -18,14 +23,6 @@ export function getLintPackages(rootDir) {
     apfPackages: discovered.apfSlugs,
     hasSchematics: discovered.schematicsPackage !== null,
   };
-}
-
-function getPackageName(specifier) {
-  if (specifier.startsWith('@')) {
-    const parts = specifier.split('/');
-    return parts.slice(0, 2).join('/');
-  }
-  return specifier.split('/')[0];
 }
 
 function collectFiles(dir, extension, results = []) {
@@ -295,34 +292,6 @@ function validateNgUpdate(pkg, distDir) {
   return ok;
 }
 
-function collectStaticRequireSpecifiers(filePath) {
-  const code = fs.readFileSync(filePath, 'utf8');
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    code,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.JS,
-  );
-  const specifiers = new Set();
-
-  const walk = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === 'require' &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      specifiers.add(node.arguments[0].text);
-    }
-    node.forEachChild(walk);
-  };
-
-  sourceFile.forEachChild(walk);
-  return specifiers;
-}
-
 export function validateSchematicsDependencies(distDir) {
   const pkgJsonPath = path.join(distDir, 'package.json');
   if (!fs.existsSync(pkgJsonPath)) {
@@ -340,7 +309,7 @@ export function validateSchematicsDependencies(distDir) {
     return false;
   }
 
-  const compiledFiles = [...collectFiles(distDir, '.cjs'), ...collectFiles(distDir, '.js')];
+  const { compiledFiles, undeclared } = findUndeclaredRequires(distDir, pkgJson);
   if (compiledFiles.length === 0) {
     console.error(
       `❌ No compiled .cjs/.js files found for @angular-helpers/schematics in ${distDir}.`,
@@ -348,38 +317,10 @@ export function validateSchematicsDependencies(distDir) {
     return false;
   }
 
-  const declaredDeps = new Set([
-    ...Object.keys(pkgJson.dependencies ?? {}),
-    ...Object.keys(pkgJson.peerDependencies ?? {}),
-  ]);
-
-  const undeclared = new Map();
-  for (const filePath of compiledFiles) {
-    const relPath = path.relative(distDir, filePath);
-    for (const specifier of collectStaticRequireSpecifiers(filePath)) {
-      if (
-        specifier.startsWith('.') ||
-        specifier.startsWith('/') ||
-        specifier.startsWith('node:') ||
-        isBuiltin(specifier)
-      ) {
-        continue;
-      }
-      const depName = getPackageName(specifier);
-      if (depName === pkgJson.name) continue;
-      if (!declaredDeps.has(depName)) {
-        if (!undeclared.has(depName)) {
-          undeclared.set(depName, new Set());
-        }
-        undeclared.get(depName).add(relPath);
-      }
-    }
-  }
-
   let ok = true;
-  for (const [depName, files] of [...undeclared.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const { dependency, files } of undeclared) {
     console.error(
-      `❌ Undeclared external require("${depName}") in ${pkgJson.name} (required by ${[...files].sort().join(', ')}) — add it to dependencies or peerDependencies.`,
+      `❌ Undeclared external require("${dependency}") in ${pkgJson.name} (required by ${files.join(', ')}) — add it to dependencies or peerDependencies.`,
     );
     ok = false;
   }
@@ -485,12 +426,7 @@ function validateSchematicsPackage(distDir) {
   } else {
     try {
       const versionsJson = JSON.parse(fs.readFileSync(versionsJsonPath, 'utf8'));
-      const expectedPackages = [
-        ['@angular-helpers/browser-web-apis', path.resolve('libs/browser-web-apis/package.json')],
-        ['@angular-helpers/core', path.resolve('libs/core/package.json')],
-      ];
-
-      for (const [pkgName, workspacePkgPath] of expectedPackages) {
+      for (const [pkgName, workspacePkgPath] of getSchematicsVersionManifestSources()) {
         if (!fs.existsSync(workspacePkgPath)) {
           console.error(`❌ Workspace package.json not found at ${workspacePkgPath}.`);
           ok = false;

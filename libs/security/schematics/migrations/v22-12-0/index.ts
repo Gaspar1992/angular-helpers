@@ -162,7 +162,8 @@ export function migrate(): Rule {
         const rawModule = decl.moduleSpecifier.getText(sourceFile);
         const rawDecl = decl.getText(sourceFile).trimEnd();
         const semi = rawDecl.endsWith(';') ? ';' : '';
-        const typePrefix = decl.importClause?.isTypeOnly ? 'type ' : '';
+        const typePrefix =
+          decl.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword ? 'type ' : '';
 
         edits.push({
           start: decl.getStart(sourceFile),

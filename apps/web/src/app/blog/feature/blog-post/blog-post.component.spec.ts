@@ -121,6 +121,7 @@ describe('BlogPostComponent', () => {
 
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
 
     expect(writeTextMock).toHaveBeenCalledWith('const x = 42;');
     expect(copyBtn.textContent).toBe('Copied!');
@@ -141,12 +142,14 @@ describe('BlogPostComponent', () => {
     // First click
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     expect(writeTextMock).toHaveBeenCalledTimes(1);
 
     // Second click 500ms later (while label is already "Copied!")
     vi.advanceTimersByTime(500);
     copyBtn.click();
+    await Promise.resolve();
     await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     expect(writeTextMock).toHaveBeenCalledTimes(2);
@@ -163,10 +166,81 @@ describe('BlogPostComponent', () => {
     // Clicking again and destroying before timeout clears active timers cleanly
     copyBtn.click();
     await Promise.resolve();
+    await Promise.resolve();
     expect(copyBtn.textContent).toBe('Copied!');
     fixture.destroy();
     vi.advanceTimersByTime(2000);
     expect(copyBtn.textContent).toBe('Copied!');
+  });
+
+  it('shows Copy failed and announces failure when .copy-btn clipboard write rejects, then resets to Copy', async () => {
+    writeTextMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Clipboard denied'));
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', createPostData());
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+
+    // First click succeeds
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(copyBtn.textContent).toBe('Copied!');
+
+    // Second click fails while label is "Copied!"
+    vi.advanceTimersByTime(500);
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(copyBtn.textContent).toBe('Copy failed');
+    expect(copyBtn.classList.contains('copy-failed')).toBe(true);
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy code to clipboard');
+
+    vi.advanceTimersByTime(2000);
+    expect(copyBtn.textContent).toBe('Copy');
+    expect(copyBtn.classList.contains('copy-failed')).toBe(false);
+  });
+
+  it('falls back to legacy execCommand on .copy-btn when navigator.clipboard is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', createPostData());
+      fixture.detectChanges();
+
+      const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(copyBtn.textContent).toBe('Copied!');
+      expect(announceMock).toHaveBeenCalledWith('Code copied to clipboard');
+
+      vi.advanceTimersByTime(2000);
+      expect(copyBtn.textContent).toBe('Copy');
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
   });
 
   it('ignores clicks outside .copy-btn', async () => {
@@ -1196,5 +1270,69 @@ describe('BlogPostComponent', () => {
 
     expect(fixture.componentInstance.isHistoricalPost()).toBe(false);
     expect(el.querySelector('[data-testid="historical-post-banner"]')).toBeNull();
+  });
+
+  it('renders Spanish share controls when post meta.lang is es', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-forms-reactive-signal-bridges-es',
+        title: 'Reactive Forms con Angular Signals',
+        publishedAt: '2026-12-25',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const linkedInButtons = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="share-linkedin"]'),
+    );
+    const copyButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[data-testid="share-copy-link"]'),
+    );
+    expect(linkedInButtons.length).toBeGreaterThanOrEqual(2);
+    expect(copyButtons.length).toBeGreaterThanOrEqual(2);
+    for (const btn of linkedInButtons) {
+      expect(btn.textContent).toContain('Compartir en LinkedIn');
+    }
+    for (const btn of copyButtons) {
+      expect(btn.textContent?.trim()).toBe('Copiar enlace');
+    }
+  });
+
+  it('memoizes tagLinks across repeated checks and filters empty or whitespace-only tags', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['angular', '   ', '', 'web-workers', 'custom-unindexed-tag'],
+      },
+    });
+    fixture.detectChanges();
+
+    const initialTagLinks = fixture.componentInstance.tagLinks();
+    expect(initialTagLinks.map((item) => item.tag)).toEqual([
+      'angular',
+      'web-workers',
+      'custom-unindexed-tag',
+    ]);
+    expect(initialTagLinks[2].queryParams).toEqual({ q: 'custom-unindexed-tag' });
+
+    const initialQueryParamRefs = initialTagLinks.map((item) => item.queryParams);
+
+    for (let i = 0; i < 60; i++) {
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    }
+
+    const afterTagLinks = fixture.componentInstance.tagLinks();
+    expect(Object.is(afterTagLinks, initialTagLinks)).toBe(true);
+    afterTagLinks.forEach((item, idx) => {
+      expect(Object.is(item.queryParams, initialQueryParamRefs[idx])).toBe(true);
+    });
   });
 });

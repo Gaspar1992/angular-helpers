@@ -904,6 +904,73 @@ describe('UnifiedServiceDetailComponent', () => {
     });
   });
 
+  it('hides StackBlitz button for incomplete @Component snippets and injects providers for provided-scope services', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+
+    // Incomplete @Component snippet missing selector, template, and @angular/core import
+    fixture.componentRef.setInput('config', {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        id: 'incomplete',
+        name: 'IncompleteService',
+        scope: 'provided',
+        example: `@Component({ providers: [IncompleteService] })\nexport class IncompleteComponent {}`,
+        fnVersion: undefined,
+      },
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
+
+    // Valid provided-scope security service automatically injects matching provider
+    const validSecuritySnippet = [
+      "import { Component, inject } from '@angular/core';",
+      "import { JwtService } from '@angular-helpers/security';",
+      '@Component({ selector: "app-jwt-demo", template: "<p>JWT</p>" })',
+      'export class JwtDemoComponent { private readonly jwt = inject(JwtService); }',
+    ].join('\n');
+
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'jwt',
+        name: 'JwtService',
+        scope: 'provided',
+        importPath: '@angular-helpers/security',
+        example: validSecuritySnippet,
+        fnVersion: undefined,
+      },
+      section: 'security',
+      backRoute: '/docs/security',
+      backLabel: 'security',
+    });
+    fixture.detectChanges();
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '#panel-example .stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    sbBtn?.click();
+
+    expect(openDemoSpy).toHaveBeenCalledWith({
+      title: 'JwtService',
+      description: 'Reactive clipboard wrapper',
+      packageName: '@angular-helpers/security',
+      tsCode: validSecuritySnippet,
+      htmlCode: '',
+      providers: [
+        {
+          importFrom: '@angular-helpers/security',
+          imports: ['provideSecurity', 'withJwt'],
+          expression: 'provideSecurity(withJwt())',
+        },
+      ],
+    });
+  });
+
   it('opens multi-file runnable guides in StackBlitz with extraFiles and hides button for non-component guides', () => {
     const stackBlitz = TestBed.inject(StackBlitzService);
     const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
@@ -1130,12 +1197,16 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(el.querySelector('h2#methods')).not.toBeNull();
     expect(el.querySelector('h3#clipboard-config')).not.toBeNull();
 
-    // Every heading has a clickable permalink anchor
-    expect(el.querySelector('h2#inputs a[data-testid="heading-permalink"]')).not.toBeNull();
-    expect(el.querySelector('h2#methods a[data-testid="heading-permalink"]')).not.toBeNull();
-    expect(
-      el.querySelector('h3#clipboard-config a[data-testid="heading-permalink"]'),
-    ).not.toBeNull();
+    // Every heading has a clickable permalink anchor placed after the heading text
+    for (const selector of ['h2#inputs', 'h2#outputs', 'h2#methods', 'h3#clipboard-config']) {
+      const heading = el.querySelector(selector);
+      expect(heading).not.toBeNull();
+      const labelSpan = heading?.querySelector(':scope > span');
+      const permalink = heading?.querySelector('a[data-testid="heading-permalink"]');
+      expect(labelSpan).not.toBeNull();
+      expect(permalink).not.toBeNull();
+      expect(labelSpan?.compareDocumentPosition(permalink!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
 
     // Desktop right rail & mobile disclosure render the same API TOC items
     const getDesktopTocLabels = () =>
@@ -1355,5 +1426,77 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(overviewLink?.getAttribute('href')).toBe('/docs/core');
 
     localFixture.destroy();
+  });
+
+  it('memoizes parsedNotes and guideViewModels across repeated checks and resets activeFiles on service switch', () => {
+    const notesAndGuidesConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        notes: [
+          'Use `injectEntityStore()` with `DestroyRef`.',
+          'Supports `OnPush` and zoneless Angular.',
+        ],
+        guides: [
+          {
+            title: 'Multi-file Guide',
+            description: 'Guide with explorer files',
+            files: [
+              {
+                name: 'comp.ts',
+                language: 'ts',
+                content:
+                  "import { Component } from '@angular/core';\n@Component({ selector: 'app-comp', template: '' }) export class Comp {}",
+              },
+              { name: 'comp.html', language: 'html', content: '<div>Hello</div>' },
+            ],
+          },
+          {
+            title: 'Single Snippet Guide',
+            description: 'Guide without files array',
+            code: 'console.log("pattern");',
+          },
+        ],
+      },
+    };
+
+    fixture.componentRef.setInput('config', notesAndGuidesConfig);
+    (component as any).selectTab('guides');
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    const getActiveFileSpy = vi.spyOn(cmp, 'getActiveFile');
+    const canOpenGuideSpy = vi.spyOn(cmp, 'canOpenGuideInStackBlitz');
+    const parseNotesSpy = vi.spyOn(cmp, 'parseNoteSegments');
+
+    // 60 repeated checks / resize ticks must not recompute memoized view helpers
+    for (let i = 0; i < 60; i++) {
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+    }
+
+    expect(getActiveFileSpy).toHaveBeenCalledTimes(0);
+    expect(canOpenGuideSpy).toHaveBeenCalledTimes(0);
+    expect(parseNotesSpy).toHaveBeenCalledTimes(0);
+
+    // Switching a multi-file guide tab updates the active file under OnPush
+    cmp.selectFile(0, 'comp.html');
+    fixture.detectChanges();
+    expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.html');
+    expect(cmp.guideViewModels()[0].canOpenInStackBlitz).toBe(true);
+    expect(cmp.guideViewModels()[1].canOpenInStackBlitz).toBe(false);
+
+    // Switching to another service resets activeFiles so stale tab selections do not leak
+    fixture.componentRef.setInput('config', {
+      ...notesAndGuidesConfig,
+      service: {
+        ...notesAndGuidesConfig.service,
+        id: 'other-service',
+        name: 'OtherService',
+      },
+    });
+    fixture.detectChanges();
+    expect(cmp.activeFiles()).toEqual({});
+    expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.ts');
   });
 });

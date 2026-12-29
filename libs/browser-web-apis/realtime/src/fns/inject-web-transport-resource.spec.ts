@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { EnvironmentInjector, PLATFORM_ID, runInInjectionContext } from '@angular/core';
+import { EnvironmentInjector, PLATFORM_ID, runInInjectionContext, signal } from '@angular/core';
 import { vi, describe, it, expect, afterEach } from 'vitest';
 import { injectWebTransportResource, injectWebTransport } from './inject-web-transport-resource';
 
@@ -283,5 +283,151 @@ describe('injectWebTransportResource', () => {
       const wt = injectWebTransport('https://example.com/wt');
       expect(wt.isSupported()).toBe(false);
     });
+  });
+
+  it('should stay closed without constructing WebTransport when URL signal is empty, whitespace, or null', async () => {
+    const ctorSpy = vi.fn();
+    class MockWebTransport {
+      ready = Promise.resolve();
+      closed = new Promise<void>(() => {});
+      close = vi.fn();
+      constructor(url: string) {
+        ctorSpy(url);
+      }
+    }
+
+    (globalThis as any).WebTransport = MockWebTransport;
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+    const injector = TestBed.inject(EnvironmentInjector);
+
+    const url = signal<string | null>('');
+    let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
+
+    runInInjectionContext(injector, () => {
+      wtRef = injectWebTransportResource(url);
+    });
+
+    expect(wtRef?.isSupported()).toBe(true);
+    expect(wtRef?.status()).toBe('closed');
+    expect(wtRef?.resource.status()).toBe('idle');
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctorSpy).not.toHaveBeenCalled();
+    expect(wtRef?.status()).toBe('closed');
+
+    url.set('   ');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctorSpy).not.toHaveBeenCalled();
+    expect(wtRef?.status()).toBe('closed');
+
+    url.set(null);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctorSpy).not.toHaveBeenCalled();
+    expect(wtRef?.status()).toBe('closed');
+  });
+
+  it('should stay closed without constructing WebTransport when autoConnect is false', async () => {
+    const ctorSpy = vi.fn();
+    class MockWebTransport {
+      ready = Promise.resolve();
+      closed = new Promise<void>(() => {});
+      close = vi.fn();
+      constructor(url: string) {
+        ctorSpy(url);
+      }
+    }
+
+    (globalThis as any).WebTransport = MockWebTransport;
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+    const injector = TestBed.inject(EnvironmentInjector);
+
+    let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
+
+    runInInjectionContext(injector, () => {
+      wtRef = injectWebTransportResource('https://example.com/wt', { autoConnect: false });
+    });
+
+    expect(wtRef?.isSupported()).toBe(true);
+    expect(wtRef?.status()).toBe('closed');
+    expect(wtRef?.resource.status()).toBe('idle');
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctorSpy).not.toHaveBeenCalled();
+    expect(wtRef?.status()).toBe('closed');
+  });
+
+  it('should recover to closed when URL signal is cleared after an error and reconnect with a valid URL', async () => {
+    let attempt = 0;
+    const ctorSpy = vi.fn();
+    const closeSpy = vi.fn();
+
+    class MockWebTransport {
+      ready: Promise<void>;
+      closed = new Promise<void>(() => {});
+      close = closeSpy;
+      constructor(url: string) {
+        ctorSpy(url);
+        attempt += 1;
+        this.ready =
+          attempt === 1
+            ? Promise.reject(new Error('Initial connection failed'))
+            : Promise.resolve();
+      }
+    }
+
+    (globalThis as any).WebTransport = MockWebTransport;
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+    const injector = TestBed.inject(EnvironmentInjector);
+
+    const url = signal<string | null>('');
+    let wtRef: ReturnType<typeof injectWebTransportResource> | undefined;
+
+    runInInjectionContext(injector, () => {
+      wtRef = injectWebTransportResource(url);
+    });
+
+    expect(wtRef?.status()).toBe('closed');
+
+    // First attempt fails
+    url.set('https://example.com/wt-fail');
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(ctorSpy).toHaveBeenCalledWith('https://example.com/wt-fail');
+    expect(wtRef?.status()).toBe('error');
+
+    // Clearing URL resets status to closed
+    url.set('');
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(wtRef?.resource.status()).toBe('idle');
+    expect(wtRef?.status()).toBe('closed');
+
+    // Reconnecting with a valid URL transitions to connected
+    url.set('  https://example.com/wt-ok  ');
+    expect(wtRef?.status()).toBe('connecting');
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(ctorSpy).toHaveBeenLastCalledWith('https://example.com/wt-ok');
+    expect(wtRef?.status()).toBe('connected');
+
+    // Setting URL signal to null also returns status to closed
+    url.set(null);
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(wtRef?.resource.status()).toBe('idle');
+    expect(wtRef?.status()).toBe('closed');
   });
 });

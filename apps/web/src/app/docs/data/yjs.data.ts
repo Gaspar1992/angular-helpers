@@ -11,6 +11,8 @@ export const YJS_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-yjs-undo-manager', 'yjs-provider', 'yjs-text-directive'],
     notes: [
       'Bidirectional synchronization between Angular WritableSignal and Yjs CRDT types.',
       'Supports Y.Map, Y.Array, and Y.Text with non-destructive delta reconciliation.',
@@ -123,6 +125,8 @@ export class YjsDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['yjs-signal', 'core/history-signal'],
     notes: [
       'Exposes reactive canUndo() and canRedo() read-only Signals.',
       'Supports undo(), redo(), clear(), and stopCapturing() methods.',
@@ -196,13 +200,16 @@ export class UndoDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-websocket', 'yjs-provider', 'browser-web-apis/page-visibility'],
     notes: [
       'Exposes localState(), users(), and remoteUsers() as read-only Angular Signals.',
-      'autoResyncOnVisibility: Automatically re-announces presence when the browser tab becomes visible, preventing background timer dropout.',
-      'clearOnDestroy: Automatically clears local presence (setLocalState(null)) on component destruction to prevent zombie users.',
-      'Provides setLocalState() and patchLocalState() helpers.',
-      'Automatically unbinds Awareness change listeners on DestroyRef.',
-      'SSR-safe: accepts Awareness | null | undefined and returns inert signals when awareness is nullish or running on the server.',
+      'throttleMs: Default 100 ms leading-plus-trailing outbound throttling (clamped to 16–1000 ms; pass 0 to disable) with immediate optimistic localState() updates.',
+      "batching: Coalesces inbound awareness updates per frame ('animationFrame' by default in browsers, 'microtask' otherwise; pass 'none' for synchronous signal updates).",
+      'Provides setLocalState(), patchLocalState(), and flush() helpers; setLocalState(null) cancels pending throttle timers and broadcasts exit immediately.',
+      'autoResyncOnVisibility: Immediately flushes or re-announces local presence when the browser tab becomes visible, preventing background timer dropout.',
+      'clearOnDestroy: Cancels pending timers and animation frames, detaches listeners, and clears local presence (setLocalState(null)) on component destruction.',
+      'SSR-safe: accepts Awareness | null | undefined and returns inert signals with zero timers when awareness is nullish or running on the server.',
     ],
     methods: [],
     fnVersion: {
@@ -225,7 +232,8 @@ export class UndoDemoComponent {
         {
           name: 'options?',
           type: 'YjsAwarenessOptions',
-          description: 'Configuration options including clearOnDestroy and autoResyncOnVisibility.',
+          description:
+            'Configuration options including throttleMs (default 100 ms, 16–1000 ms or 0), batching (YjsBatchingMode), clearOnDestroy, and autoResyncOnVisibility.',
         },
       ],
       example: `import { Component } from '@angular/core';
@@ -252,17 +260,31 @@ interface UserPresence {
   \`
 })
 export class CollabCursorsComponent {
-  // Inject presence adapter with auto tab-visibility resync
+  // Outbound updates throttle at 100 ms and inbound updates batch per animation frame by default.
+  // Pass { throttleMs: 0, batching: 'none' } when synchronous propagation is required.
   protected presence = injectYjsAwareness<UserPresence>(awareness, {
     name: 'Gaspar',
     color: '#3b82f6'
   }, {
+    throttleMs: 100,
+    batching: 'animationFrame',
     autoResyncOnVisibility: true,
     clearOnDestroy: true,
   });
 
   updateCursor(x: number, y: number) {
+    // Updates localState() immediately while coalescing outbound broadcasts
     this.presence.patchLocalState({ cursor: { x, y } });
+  }
+
+  commitPresenceNow() {
+    // Immediately sends any queued outbound patch and applies queued remote updates
+    this.presence.flush();
+  }
+
+  signOut() {
+    // Cancels pending throttle timers and broadcasts null immediately
+    this.presence.setLocalState(null);
   }
 }`,
     },
@@ -298,6 +320,8 @@ export class PresenceDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with WebSockets support',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-indexeddb', 'inject-yjs-awareness', 'yjs-provider'],
     notes: [
       "Exposes status() ('connecting' | 'connected' | 'disconnected') and isSynced() Signals.",
       'Supports connect() and disconnect() methods.',
@@ -370,6 +394,8 @@ export class WsDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with IndexedDB support',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-websocket', 'yjs-provider'],
     notes: [
       'Exposes isHydrated(), isHydrating(), and synced() Signals indicating hydration progress.',
       'Ideal for @defer (when db.isHydrated()) to prevent SSR hydration mismatch errors (NG0500).',
@@ -436,6 +462,8 @@ export class DbDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['yjs-signal', 'inject-yjs-undo-manager'],
     notes: [
       'Applies to input[yjsText] and textarea[yjsText].',
       'Preserves cursor and selection range using Yjs relative positions during remote concurrent insertions.',
@@ -475,6 +503,8 @@ export class CollabEditorComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['yjs-signal', 'inject-yjs-websocket', 'inject-yjs-indexeddb'],
     notes: [
       'Provides a root-level Y.Doc instance.',
       'Cleanly destroys document on root injector disposal.',

@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DOCUMENT,
   DestroyRef,
@@ -16,11 +17,13 @@ import { SpanishOrientationBannerComponent } from './shared/components/spanish-o
 import { SearchModalComponent } from './shared/components/search-modal/search-modal.component';
 import { GlobalBannerCoordinatorService } from './core/services/global-banner-coordinator.service';
 import { SearchService } from './core/services/search.service';
+import { LocaleService } from './core/services/locale.service';
 import { injectKeyStroke } from '@angular-helpers/browser-web-apis';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 
 @Component({
   selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterOutlet,
     AppNavComponent,
@@ -33,6 +36,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 export class App {
   protected readonly search = inject(SearchService);
   protected readonly bannerCoordinator = inject(GlobalBannerCoordinatorService);
+  protected readonly locale = inject(LocaleService);
   private readonly document = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);

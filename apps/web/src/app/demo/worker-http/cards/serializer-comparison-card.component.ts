@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import {
   createAutoSerializer,
   createSerovalSerializer,
@@ -15,6 +15,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-serializer-comparison-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">

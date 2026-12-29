@@ -1,5 +1,18 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  PLATFORM_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { SeoService } from '../../../core/services/seo.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 import {
@@ -14,6 +27,10 @@ import {
   type GettingStartedMarkdownData,
 } from '../../services/docs-markdown.service';
 import {
+  GettingStartedSectionService,
+  type GuideSectionId,
+} from '../../services/getting-started-section.service';
+import {
   ANGULAR_VERSION_MATRIX,
   APP_CONFIG_SNIPPET,
   GETTING_STARTED_GUIDE_ITEMS,
@@ -26,6 +43,7 @@ import {
 
 @Component({
   selector: 'app-getting-started',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     PackageManagerSwitcherComponent,
@@ -96,15 +114,17 @@ import {
               [routerLink]="[]"
               [fragment]="item.id"
               queryParamsHandling="preserve"
+              [attr.aria-current]="activeSection() === item.id ? 'location' : null"
+              (click)="selectSection(item.id)"
               class="inline-flex items-center min-h-8 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold border no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.bg-primary/15]="item.id === 'installation'"
-              [class.border-primary/35]="item.id === 'installation'"
-              [class.text-primary]="item.id === 'installation'"
-              [class.bg-base-200/80]="item.id !== 'installation'"
-              [class.border-border-subtle]="item.id !== 'installation'"
-              [class.text-base-content/75]="item.id !== 'installation'"
-              [class.hover:text-base-content]="item.id !== 'installation'"
-              [class.hover:border-border]="item.id !== 'installation'"
+              [class.bg-primary/15]="activeSection() === item.id"
+              [class.border-primary/35]="activeSection() === item.id"
+              [class.text-primary]="activeSection() === item.id"
+              [class.bg-base-200/80]="activeSection() !== item.id"
+              [class.border-border-subtle]="activeSection() !== item.id"
+              [class.text-base-content/75]="activeSection() !== item.id"
+              [class.hover:text-base-content]="activeSection() !== item.id"
+              [class.hover:border-border]="activeSection() !== item.id"
             >
               {{ item.pillLabel }}
             </a>
@@ -180,12 +200,14 @@ import {
           </p>
         </div>
 
-        <!-- Angular Version Matrix -->
+        <!-- Angular Version Matrix (Desktop/Tablet) -->
         <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
-          [appScrollableRegion]="'Angular version support matrix'"
+          class="hidden md:block bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
         >
-          <div class="overflow-x-auto">
+          <div
+            class="overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+            [appScrollableRegion]="'Angular version support matrix'"
+          >
             <table class="w-full text-left border-collapse text-sm">
               <thead>
                 <tr class="border-b border-border-subtle bg-base-200/90">
@@ -241,12 +263,68 @@ import {
           </div>
         </div>
 
-        <!-- 9-Package Peer Dependencies Table -->
-        <div
-          class="bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
-          [appScrollableRegion]="'Package peer dependencies table'"
+        <!-- Angular Version Matrix (Mobile Cards) -->
+        <ul
+          class="md:hidden space-y-3 list-none p-0 m-0"
+          aria-label="Angular version support matrix"
+          data-testid="angular-versions-mobile-cards"
         >
-          <div class="overflow-x-auto">
+          @for (row of angularVersions; track row.angular) {
+            <li>
+              <article
+                class="rounded-2xl bg-base-200/70 border border-border-subtle p-4 space-y-3.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-mono text-base font-bold text-base-content m-0 min-w-0">
+                    {{ row.angular }}
+                  </h3>
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold shrink-0 border"
+                    [class.bg-primary/15]="row.status === 'Recommended'"
+                    [class.border-primary/25]="row.status === 'Recommended'"
+                    [class.text-primary]="row.status === 'Recommended'"
+                    [class.bg-base-content/10]="row.status !== 'Recommended'"
+                    [class.border-border-subtle]="row.status !== 'Recommended'"
+                    [class.text-base-content/80]="row.status !== 'Recommended'"
+                  >
+                    {{ row.status }}
+                  </span>
+                </div>
+                <dl class="space-y-3 m-0">
+                  <div>
+                    <dt
+                      class="text-[11px] font-mono font-semibold uppercase tracking-wider text-base-content/70"
+                    >
+                      Package Support
+                    </dt>
+                    <dd class="mt-1 text-sm text-base-content/85 break-words m-0">
+                      {{ row.packageSupport }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt
+                      class="text-[11px] font-mono font-semibold uppercase tracking-wider text-base-content/70"
+                    >
+                      Notes
+                    </dt>
+                    <dd class="mt-1 text-sm leading-relaxed text-base-content/75 break-words m-0">
+                      {{ row.notes }}
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            </li>
+          }
+        </ul>
+
+        <!-- 9-Package Peer Dependencies Table (Desktop/Tablet) -->
+        <div
+          class="hidden md:block bg-base-200/70 border border-border-subtle rounded-2xl overflow-hidden"
+        >
+          <div
+            class="overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+            [appScrollableRegion]="'Package peer dependencies table'"
+          >
             <table
               class="w-full text-left border-collapse text-sm"
               data-testid="peer-dependencies-table"
@@ -339,6 +417,82 @@ import {
             </table>
           </div>
         </div>
+
+        <!-- 9-Package Peer Dependencies Cards (Mobile) -->
+        <ul
+          class="md:hidden space-y-3 list-none p-0 m-0"
+          aria-label="Package peer dependencies"
+          data-testid="peer-dependencies-mobile-cards"
+        >
+          @for (entry of compatibilityMatrix; track entry.npmPackage) {
+            <li>
+              <article class="rounded-2xl bg-base-200/70 border border-border-subtle p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2.5">
+                  <h3 class="m-0 min-w-0 flex-1 font-mono text-sm font-semibold leading-snug">
+                    <a
+                      [routerLink]="entry.docsLink"
+                      queryParamsHandling="merge"
+                      class="block min-w-0 break-words text-base-content hover:text-primary no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 rounded"
+                    >
+                      {{ entry.npmPackage }}
+                    </a>
+                  </h3>
+                  <a
+                    [href]="npmUrl(entry.npmPackage)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="
+                      'npm — view ' + entry.npmPackage + ' on npmjs.com (opens in a new tab)'
+                    "
+                    class="inline-flex items-center min-h-7 px-3 py-1 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/25 text-primary text-xs font-mono font-bold no-underline shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  >
+                    npm <span aria-hidden="true" class="ml-1">↗</span>
+                  </a>
+                </div>
+                <div class="pt-2.5 border-t border-border-subtle/60 space-y-2.5 text-sm">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-base-content/70">Angular</span>
+                    <span class="font-mono text-xs text-base-content/85">{{
+                      entry.angularRange
+                    }}</span>
+                  </div>
+                  @if (entry.externalPeers.length === 0) {
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-medium text-base-content/70">External Peers</span>
+                      <span class="text-xs font-medium text-text-muted">None</span>
+                    </div>
+                  } @else {
+                    <div class="space-y-2">
+                      <span class="block text-xs font-medium text-base-content/70"
+                        >External Peers</span
+                      >
+                      <div class="flex flex-wrap gap-1.5 min-w-0">
+                        @for (peer of entry.externalPeers; track peer.name) {
+                          <span
+                            class="inline-flex flex-wrap items-center gap-1 max-w-full min-w-0 break-words px-2.5 py-1 rounded-md font-mono text-xs border"
+                            [class.bg-primary/10]="!peer.optional"
+                            [class.border-primary/25]="!peer.optional"
+                            [class.text-base-content]="!peer.optional"
+                            [class.bg-base-100/70]="peer.optional"
+                            [class.border-border-subtle]="peer.optional"
+                            [class.text-base-content/80]="peer.optional"
+                          >
+                            <span class="min-w-0 break-words"
+                              >{{ peer.name }} {{ peer.range }}</span
+                            >
+                            @if (peer.optional) {
+                              <span class="text-[10px] text-text-muted">(opt)</span>
+                            }
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              </article>
+            </li>
+          }
+        </ul>
       </section>
 
       <!-- Highlight Cards matching approved layout -->
@@ -545,13 +699,29 @@ import {
   `,
 })
 export class GettingStartedComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly platformId = inject(PLATFORM_ID);
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly sectionService = inject(GettingStartedSectionService);
   private readonly versionService = inject(DocsVersionService);
   private readonly pmService = inject(PackageManagerService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly guideItems = GETTING_STARTED_GUIDE_ITEMS;
+  private readonly sectionOrder: readonly GuideSectionId[] = GETTING_STARTED_GUIDE_ITEMS.map(
+    (item) => item.id,
+  );
+  private readonly routeFragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
+
+  protected readonly activeSection = signal<GuideSectionId>(
+    this.resolveSectionId(this.route.snapshot.fragment),
+  );
+  private suppressObserverUntil = 0;
+
   protected readonly angularVersions = ANGULAR_VERSION_MATRIX;
   protected readonly compatibilityMatrix = PACKAGE_COMPATIBILITY_MATRIX;
   protected readonly appConfigSnippet = APP_CONFIG_SNIPPET;
@@ -587,6 +757,38 @@ export class GettingStartedComponent {
       url: '/docs/getting-started',
     });
 
+    const normalizeFragment = (value: string | null | undefined): string | null =>
+      value && value.length > 0 ? value : null;
+
+    const initialFragment = normalizeFragment(this.route.snapshot.fragment);
+    if (
+      initialFragment &&
+      initialFragment !== 'installation' &&
+      initialFragment !== 'getting-started'
+    ) {
+      this.suppressObserverUntil = Date.now() + 700;
+    }
+
+    let previousFragment: string | null = initialFragment;
+    effect(() => {
+      const fragment = normalizeFragment(this.routeFragment());
+      if (fragment === previousFragment) {
+        return;
+      }
+      previousFragment = fragment;
+      const next = this.resolveSectionId(fragment);
+      this.suppressObserverUntil = Date.now() + 700;
+      this.activeSection.set(next);
+    });
+
+    effect(() => {
+      this.sectionService.setActiveSection(this.activeSection());
+    });
+
+    afterNextRender(() => {
+      this.setupSectionScrollspy();
+    });
+
     effect(() => {
       const pageData: GettingStartedMarkdownData = {
         kind: 'getting-started',
@@ -607,9 +809,86 @@ export class GettingStartedComponent {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.sectionService.clear();
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
+    });
+  }
+
+  protected selectSection(id: GuideSectionId): void {
+    this.suppressObserverUntil = Date.now() + 700;
+    this.activeSection.set(id);
+  }
+
+  private resolveSectionId(fragment: string | null | undefined): GuideSectionId {
+    if (!fragment || fragment === 'getting-started') {
+      return 'installation';
+    }
+    const matched = this.sectionOrder.find((id) => id === fragment);
+    return matched ?? 'installation';
+  }
+
+  private setupSectionScrollspy(): void {
+    if (!isPlatformBrowser(this.platformId) || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const host = this.hostEl.nativeElement as HTMLElement;
+    const sections = this.sectionOrder
+      .map((id) => host.querySelector<HTMLElement>(`#${id}`))
+      .filter((el): el is HTMLElement => el !== null);
+
+    if (sections.length === 0) {
+      return;
+    }
+
+    const intersecting = new Map<GuideSectionId, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.id as GuideSectionId;
+          if (!this.sectionOrder.includes(id)) {
+            continue;
+          }
+          if (entry.isIntersecting) {
+            intersecting.set(id, entry.intersectionRect?.height ?? 0);
+          } else {
+            intersecting.delete(id);
+          }
+        }
+
+        if (Date.now() < this.suppressObserverUntil || intersecting.size === 0) {
+          return;
+        }
+
+        let bestSection: GuideSectionId | null = null;
+        let bestHeight = -1;
+        for (const id of this.sectionOrder) {
+          const visibleHeight = intersecting.get(id);
+          if (visibleHeight !== undefined && visibleHeight > bestHeight) {
+            bestHeight = visibleHeight;
+            bestSection = id;
+          }
+        }
+
+        if (bestSection) {
+          this.activeSection.set(bestSection);
+        }
+      },
+      {
+        root: null,
+        rootMargin: '-140px 0px -50% 0px',
+        threshold: [0, 0.1, 0.25, 0.5],
+      },
+    );
+
+    for (const section of sections) {
+      observer.observe(section);
+    }
+
+    this.destroyRef.onDestroy(() => {
+      observer.disconnect();
     });
   }
 

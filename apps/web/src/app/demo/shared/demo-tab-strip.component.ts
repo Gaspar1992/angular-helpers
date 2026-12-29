@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   PLATFORM_ID,
@@ -21,6 +22,7 @@ export interface DemoTabItem<T extends string = string> {
 
 @Component({
   selector: 'app-demo-tab-strip',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RovingFocusDirective],
   template: `
     <div

@@ -85,23 +85,29 @@ export function injectWebTransportResource(
       return url;
     };
 
-    const resource = rxResource<WebTransportSessionInfo | null, string | null>({
+    const resource = rxResource<WebTransportSessionInfo | null, string | undefined>({
       params: () => {
         if (!isBrowser || !supported()) {
           return 'UNSUPPORTED';
         }
         if (options?.autoConnect === false) {
-          return null;
+          return undefined;
         }
-        const targetUrl = getUrl();
-        return targetUrl || null;
+        const targetUrl = getUrl()?.trim();
+        return targetUrl || undefined;
       },
       stream: (param) => {
-        const targetUrl = (param as any).request ?? (param as any).params;
+        const targetUrl = ((param as any).request ?? (param as any).params) as string | undefined;
         const abortSignal = param.abortSignal;
         if (targetUrl === 'UNSUPPORTED') {
           return new Observable<WebTransportSessionInfo | null>((subscriber) => {
             subscriber.error(new Error('WebTransport is not supported in this environment'));
+          });
+        }
+        if (!targetUrl?.trim()) {
+          internalStatus.set('closed');
+          return new Observable<WebTransportSessionInfo | null>((subscriber) => {
+            subscriber.complete();
           });
         }
 
@@ -228,6 +234,10 @@ export function injectWebTransportResource(
       }
 
       const resStatus = resource.status();
+      if (resStatus === 'idle') {
+        return 'closed';
+      }
+
       if (resStatus === 'error') {
         return 'error';
       }
@@ -238,8 +248,8 @@ export function injectWebTransportResource(
         return 'error';
       }
 
-      if (internalStatus() === 'closed') {
-        const u = getUrl();
+      if (internalStatus() === 'closed' || internalStatus() === 'error') {
+        const u = getUrl()?.trim();
         if (options?.autoConnect !== false && u && resStatus !== 'resolved') {
           return 'connecting';
         }

@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RovingFocusDirective } from '../../../shared/directives/roving-focus.directive';
 
 export interface DocTab {
@@ -8,6 +8,7 @@ export interface DocTab {
 
 @Component({
   selector: 'app-docs-tabs',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RovingFocusDirective],
   template: `
     <div

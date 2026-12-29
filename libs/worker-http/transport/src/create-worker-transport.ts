@@ -7,6 +7,8 @@ import { WorkerHttpTimeoutError } from './worker-http-timeout-error';
 import { wrapWorker } from './wrap-worker';
 import type { TransportPort } from './transport-port.types';
 import type {
+  CacheInvalidationFilter,
+  CacheInvalidationResult,
   WorkerExecuteOptions,
   WorkerTransport,
   WorkerTransportConfig,
@@ -576,8 +578,99 @@ export function createWorkerTransport<TRequest = unknown, TResponse = unknown>(
     statusSubject.complete();
   }
 
+  function invalidateCache(filter: CacheInvalidationFilter): Promise<CacheInvalidationResult> {
+    if (terminated || instances.length === 0) {
+      return Promise.resolve({ evicted: 0 });
+    }
+
+    const targets = Array.from(instances);
+
+    const perInstance = targets.map(
+      (instance) =>
+        new Promise<number>((resolve, reject) => {
+          ensureDemuxListeners(instance);
+          const requestId = generateId('cinv');
+          let settled = false;
+          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+          const cleanup = () => {
+            if (timeoutHandle !== undefined) {
+              clearTimeout(timeoutHandle);
+              timeoutHandle = undefined;
+            }
+            activeRequests.delete(requestId);
+          };
+
+          const onResponse = (
+            data: WorkerResponse<TResponse> | WorkerEventResponse<TResponse> | WorkerErrorResponse,
+          ) => {
+            if (data.requestId !== requestId || settled) return;
+            if (data.type === 'event') return;
+
+            settled = true;
+            cleanup();
+
+            if (data.type === 'error') {
+              const err = new Error(data.error.message);
+              if (data.error.name) {
+                err.name = data.error.name;
+              }
+              if (data.error.stack) {
+                err.stack = data.error.stack;
+              }
+              reject(err);
+              return;
+            }
+
+            const ack = data.result as Partial<CacheInvalidationResult> | undefined;
+            const evicted =
+              typeof ack?.evicted === 'number' && Number.isFinite(ack.evicted) ? ack.evicted : 0;
+            resolve(evicted);
+          };
+
+          const onError = (event: ErrorEvent) => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error(event.message ?? 'Worker error'));
+          };
+
+          activeRequests.set(requestId, {
+            subscriber: { error: reject },
+            instance,
+            cleanup: () => {
+              settled = true;
+              cleanup();
+            },
+            onResponse,
+            onError,
+          });
+
+          instance.postMessage({
+            type: 'cache-invalidate',
+            requestId,
+            payload: filter,
+          });
+
+          if (requestTimeout > 0 && Number.isFinite(requestTimeout)) {
+            timeoutHandle = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              reject(new WorkerHttpTimeoutError(requestTimeout));
+            }, requestTimeout);
+          }
+        }),
+    );
+
+    return Promise.all(perInstance).then((counts) => ({
+      evicted: counts.reduce((sum, count) => sum + count, 0),
+    }));
+  }
+
   return {
     execute,
+    invalidateCache,
     terminate,
     get isActive() {
       return !terminated && instances.length > 0;

@@ -3,6 +3,19 @@ import type { StorageSignalOptions } from '../../interfaces/storage-options.type
 import { encrypt, decrypt } from '../../utils/crypto.utils';
 import { serializeData, deserializeData } from '../../utils/serialization.utils';
 
+interface DatabaseLockState {
+  activeTransactions: number;
+  exclusiveActive: boolean;
+  exclusiveWaiters: Array<() => void>;
+  sharedWaiters: Array<() => void>;
+  drainWaiters: Array<() => void>;
+}
+
+interface AcquiredDatabase {
+  db: IDBDatabase;
+  cachePromise: Promise<IDBDatabase>;
+}
+
 export class IndexedDBTransport implements StorageTransport {
   constructor(private secretPassphrase?: string) {}
 
@@ -11,22 +24,177 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private dbCache = new Map<string, Promise<IDBDatabase>>();
-  private openQueues = new Map<string, Promise<void>>();
+  private dbLocks = new Map<string, DatabaseLockState>();
 
-  private enqueue<T>(dbName: string, task: () => Promise<T>): Promise<T> {
-    const previous = this.openQueues.get(dbName) ?? Promise.resolve();
-    const next = previous.then(task, task);
-    const tail = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.openQueues.set(dbName, tail);
-    void tail.finally(() => {
-      if (this.openQueues.get(dbName) === tail) {
-        this.openQueues.delete(dbName);
+  private getLockState(dbName: string): DatabaseLockState {
+    let state = this.dbLocks.get(dbName);
+    if (!state) {
+      state = {
+        activeTransactions: 0,
+        exclusiveActive: false,
+        exclusiveWaiters: [],
+        sharedWaiters: [],
+        drainWaiters: [],
+      };
+      this.dbLocks.set(dbName, state);
+    }
+    return state;
+  }
+
+  private cleanupLockState(dbName: string, state: DatabaseLockState): void {
+    if (
+      state.activeTransactions === 0 &&
+      !state.exclusiveActive &&
+      state.exclusiveWaiters.length === 0 &&
+      state.sharedWaiters.length === 0 &&
+      state.drainWaiters.length === 0 &&
+      this.dbLocks.get(dbName) === state
+    ) {
+      this.dbLocks.delete(dbName);
+    }
+  }
+
+  private async acquireShared(dbName: string): Promise<void> {
+    let state = this.getLockState(dbName);
+    while (state.exclusiveActive || state.exclusiveWaiters.length > 0) {
+      await new Promise<void>((resolve) => {
+        state.sharedWaiters.push(resolve);
+      });
+      state = this.getLockState(dbName);
+    }
+    state.activeTransactions++;
+  }
+
+  private releaseShared(dbName: string): void {
+    const state = this.dbLocks.get(dbName);
+    if (!state) return;
+
+    state.activeTransactions--;
+    if (state.activeTransactions === 0 && state.drainWaiters.length > 0) {
+      const waiters = state.drainWaiters.splice(0);
+      for (const wake of waiters) {
+        wake();
       }
-    });
-    return next;
+    }
+    this.cleanupLockState(dbName, state);
+  }
+
+  private async acquireExclusive(dbName: string): Promise<void> {
+    const state = this.getLockState(dbName);
+
+    if (state.exclusiveActive) {
+      await new Promise<void>((resolve) => {
+        state.exclusiveWaiters.push(resolve);
+      });
+    } else {
+      state.exclusiveActive = true;
+    }
+
+    while (state.activeTransactions > 0) {
+      await new Promise<void>((resolve) => {
+        state.drainWaiters.push(resolve);
+      });
+    }
+  }
+
+  private releaseExclusive(dbName: string): void {
+    const state = this.dbLocks.get(dbName);
+    if (!state) return;
+
+    const nextExclusive = state.exclusiveWaiters.shift();
+    if (nextExclusive) {
+      nextExclusive();
+      return;
+    }
+
+    state.exclusiveActive = false;
+
+    if (state.sharedWaiters.length > 0) {
+      const waiters = state.sharedWaiters.splice(0);
+      for (const wake of waiters) {
+        wake();
+      }
+    }
+
+    this.cleanupLockState(dbName, state);
+  }
+
+  private async runExclusive<T>(dbName: string, task: () => Promise<T>): Promise<T> {
+    await this.acquireExclusive(dbName);
+    try {
+      return await task();
+    } finally {
+      this.releaseExclusive(dbName);
+    }
+  }
+
+  private isClosingError(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'name' in error &&
+      (error as { name?: unknown }).name === 'InvalidStateError'
+    );
+  }
+
+  private async acquireSharedDatabase(
+    dbName: string,
+    storeName: string,
+  ): Promise<AcquiredDatabase> {
+    let acquired: AcquiredDatabase | undefined;
+    while (!acquired) {
+      await this.acquireShared(dbName);
+      let releaseOnExit = true;
+      try {
+        const cached = this.dbCache.get(dbName);
+        if (cached) {
+          try {
+            const db = await cached;
+            if (db.objectStoreNames.contains(storeName)) {
+              releaseOnExit = false;
+              acquired = { db, cachePromise: cached };
+            }
+          } catch {
+            if (this.dbCache.get(dbName) === cached) {
+              this.dbCache.delete(dbName);
+            }
+          }
+        }
+      } finally {
+        if (releaseOnExit) {
+          this.releaseShared(dbName);
+        }
+      }
+
+      if (!acquired) {
+        await this.runExclusive(dbName, () => this.openDBInternal(dbName, storeName));
+      }
+    }
+    return acquired;
+  }
+
+  private async withStoreTransaction<T>(
+    dbName: string,
+    storeName: string,
+    execute: (db: IDBDatabase) => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { db, cachePromise } = await this.acquireSharedDatabase(dbName, storeName);
+      try {
+        return await execute(db);
+      } catch (error) {
+        if (attempt === 0 && this.isClosingError(error)) {
+          if (this.dbCache.get(dbName) === cachePromise) {
+            this.dbCache.delete(dbName);
+          }
+          continue;
+        }
+        throw error;
+      } finally {
+        this.releaseShared(dbName);
+      }
+    }
+    throw new Error('IndexedDB transaction retry exhausted');
   }
 
   private openRequest(dbName: string, storeName: string, version?: number): Promise<IDBDatabase> {
@@ -104,9 +272,8 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   private openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
-    return this.enqueue(dbName, () => this.openDBInternal(dbName, storeName));
+    return this.runExclusive(dbName, () => this.openDBInternal(dbName, storeName));
   }
-
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     if (typeof indexedDB === 'undefined') return undefined;
 
@@ -114,9 +281,8 @@ export class IndexedDBTransport implements StorageTransport {
     const storeName = options?.storeName ?? 'kv';
 
     try {
-      const raw = await this.enqueue(dbName, async () => {
-        const db = await this.openDBInternal(dbName, storeName);
-        return await new Promise<string | undefined>((resolve, reject) => {
+      const raw = await this.withStoreTransaction(dbName, storeName, (db) => {
+        return new Promise<string | undefined>((resolve, reject) => {
           const transaction = db.transaction(storeName, 'readonly');
           const store = transaction.objectStore(storeName);
           const request = store.get(key);
@@ -158,9 +324,8 @@ export class IndexedDBTransport implements StorageTransport {
       payload = await encrypt(payload, passphrase);
     }
 
-    return await this.enqueue(dbName, async () => {
-      const db = await this.openDBInternal(dbName, storeName);
-      return await new Promise<void>((resolve, reject) => {
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readwrite');
         const store = transaction.objectStore(storeName);
         const request = store.put(payload, key);
@@ -177,9 +342,8 @@ export class IndexedDBTransport implements StorageTransport {
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
 
-    return await this.enqueue(dbName, async () => {
-      const db = await this.openDBInternal(dbName, storeName);
-      return await new Promise<void>((resolve, reject) => {
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<void>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readwrite');
         const store = transaction.objectStore(storeName);
         const request = store.delete(key);

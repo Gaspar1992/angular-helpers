@@ -1,7 +1,19 @@
-import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  NgZone,
+  PLATFORM_ID,
+  signal,
+  type Signal,
+  untracked,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { JwtService, type JwtStandardClaims } from '../services/jwt.service';
+import { claimsExpiresIn, isClaimsExpired } from '../services/jwt-claims.internal';
+import { acquireJwtClock } from './jwt-clock.internal';
 
 export interface InjectJwtOptions extends InjectorOptions {
   /**
@@ -14,6 +26,11 @@ export interface InjectJwtOptions extends InjectorOptions {
    * in the browser. Set to `0` to disable periodic ticking. Default: `1000`.
    */
   refreshIntervalMs?: number;
+  /**
+   * Run the shared clock outside `NgZone` and only re-enter `NgZone` when `isExpired`
+   * transitions. Set to `false` to re-enter `NgZone` on every clock tick. Default: `true`.
+   */
+  runOutsideAngular?: boolean;
 }
 
 export interface JwtRef<T extends JwtStandardClaims = JwtStandardClaims> {
@@ -50,17 +67,13 @@ export function injectJwt<T extends JwtStandardClaims = JwtStandardClaims>(
     const service = inject(JwtService, { optional: true }) ?? new JwtService();
     const destroyRef = inject(DestroyRef);
     const platformId = inject(PLATFORM_ID);
+    const ngZone = inject(NgZone, { optional: true });
     const leewaySeconds = options?.leewaySeconds ?? 0;
     const refreshIntervalMs = options?.refreshIntervalMs ?? 1000;
+    const runOutsideAngular = options?.runOutsideAngular !== false;
 
-    const tick = signal(Date.now());
-
-    if (isPlatformBrowser(platformId) && refreshIntervalMs > 0) {
-      const intervalId = setInterval(() => {
-        tick.set(Date.now());
-      }, refreshIntervalMs);
-      destroyRef.onDestroy(() => clearInterval(intervalId));
-    }
+    const manualTick = signal(0);
+    const sharedClockSignal = signal<Signal<number> | null>(null);
 
     const claims = computed<T | null>(() => {
       const current = token();
@@ -74,24 +87,95 @@ export function injectJwt<T extends JwtStandardClaims = JwtStandardClaims>(
       }
     });
 
+    if (
+      isPlatformBrowser(platformId) &&
+      Number.isFinite(refreshIntervalMs) &&
+      refreshIntervalMs > 0
+    ) {
+      let activeRelease: (() => void) | null = null;
+      let destroyed = false;
+      let lastExpired = true;
+
+      const acquireLease = (): void => {
+        if (activeRelease || destroyed) {
+          return;
+        }
+        lastExpired = isClaimsExpired(untracked(claims), leewaySeconds, Date.now());
+        const lease = acquireJwtClock(refreshIntervalMs, {
+          ngZone,
+          runOutsideAngular,
+          checkTransition: (nowMs) => {
+            const nextExpired = isClaimsExpired(untracked(claims), leewaySeconds, nowMs);
+            if (nextExpired !== lastExpired) {
+              lastExpired = nextExpired;
+              return true;
+            }
+            return false;
+          },
+        });
+        activeRelease = lease.release;
+        sharedClockSignal.set(lease.tick);
+      };
+
+      const releaseLease = (): void => {
+        if (!activeRelease) {
+          return;
+        }
+        const release = activeRelease;
+        activeRelease = null;
+        sharedClockSignal.set(null);
+        release();
+      };
+
+      let initialHasExp = false;
+      try {
+        initialHasExp = typeof untracked(claims)?.exp === 'number';
+      } catch {
+        // Input signals (e.g. input.required()) may not be bound during construction;
+        // the reactive effect below acquires the lease once available.
+      }
+      if (initialHasExp) {
+        acquireLease();
+      }
+
+      effect((onCleanup) => {
+        const currentClaims = claims();
+        if (typeof currentClaims?.exp === 'number') {
+          acquireLease();
+          onCleanup(() => {
+            releaseLease();
+          });
+        } else {
+          releaseLease();
+        }
+      });
+
+      destroyRef.onDestroy(() => {
+        destroyed = true;
+        releaseLease();
+      });
+    }
+
     const isValid = computed<boolean>(() => claims() !== null);
 
     const isExpired = computed<boolean>(() => {
-      tick();
-      const current = token();
-      if (!current) {
-        return true;
-      }
-      return service.isExpired(current, leewaySeconds);
+      sharedClockSignal()?.();
+      manualTick();
+      return isClaimsExpired(claims(), leewaySeconds, Date.now());
     });
 
     const expiresIn = computed<number | null>(() => {
-      tick();
+      sharedClockSignal()?.();
+      manualTick();
       const current = token();
       if (!current) {
         return null;
       }
-      return service.expiresIn(current);
+      const decoded = claims();
+      if (!decoded) {
+        return -1;
+      }
+      return claimsExpiresIn(decoded, Date.now());
     });
 
     return {
@@ -108,7 +192,7 @@ export function injectJwt<T extends JwtStandardClaims = JwtStandardClaims>(
           return ((decoded as Record<string, unknown>)[name] as V | undefined) ?? null;
         }),
       decode: <U extends JwtStandardClaims = T>(rawToken: string): U => service.decode<U>(rawToken),
-      refresh: () => tick.set(Date.now()),
+      refresh: () => manualTick.update((count) => count + 1),
     };
   });
 }

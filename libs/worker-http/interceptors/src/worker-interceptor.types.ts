@@ -69,6 +69,8 @@ export const WORKER_HTTP_CONTEXT_KEYS = {
   cacheBypass: 'cacheBypass',
   /** Non-negative finite number in ms overriding the cache TTL for a single request (`0` disables caching). */
   cacheTtl: 'cacheTtl',
+  /** Array of string tags attached to a cached response for tag-based cache invalidation. */
+  cacheTags: 'cacheTags',
   /** Set `true` to disable retries for a single request. */
   retryBypass: 'retryBypass',
   /** Non-negative finite integer overriding `maxRetries` for a single request. */
@@ -137,8 +139,10 @@ export interface HmacInterceptorConfig {
   algorithm?: 'SHA-256' | 'SHA-384' | 'SHA-512';
   /** Header name for the signature (default: 'X-HMAC-Signature') */
   headerName?: string;
-  /** Function to build the signing payload from the request (default: `${method}:${url}:${body}`) */
-  payloadBuilder?: (req: SerializableRequest) => string;
+  /** Function to build the signing payload from the request (default: canonical `${method}:${canonicalUrl}:${body}`) */
+  payloadBuilder?: (
+    req: SerializableRequest,
+  ) => string | Uint8Array | ArrayBuffer | Promise<string | Uint8Array | ArrayBuffer>;
 }
 
 /**

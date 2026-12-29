@@ -10,6 +10,8 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['inject-battery-resource', 'browser-capability'],
     notes: [
       'Call initialize() before any other method.',
       'Battery API is not available in Safari.',
@@ -70,9 +72,14 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
         returns: 'number',
       },
     ],
-    example: `import { BatteryService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { BatteryService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [BatteryService] })
+@Component({
+  selector: 'app-battery-demo',
+  providers: [BatteryService],
+  template: \`<section><h2>BatteryService</h2></section>\`,
+})
 export class BatteryComponent {
   private battery = inject(BatteryService);
   info = signal<BatteryInfo | null>(null);
@@ -109,13 +116,16 @@ export class BatteryComponent {
           description: 'True when Battery API is available.',
         },
       ],
-      example: `import { injectBattery } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectBattery } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-battery-fn-demo',
+  template: \`<p>{{ battery.info()?.level }}% {{ battery.info()?.charging ? '⚡' : '' }}</p>\`,
+})
 export class BatteryComponent {
   protected battery = injectBattery();
 
-  // In template: {{ battery.info()?.level }}% {{ battery.info()?.charging ? '⚡' : '' }}
 }`,
     },
   },
@@ -128,6 +138,7 @@ export class BatteryComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Battery API is not available in Safari.'],
     category: 'storage-io',
     methods: [],
@@ -159,8 +170,19 @@ export class BatteryComponent {
           description: 'Triggers a manual reload of the resource.',
         },
       ],
-      example: `const battery = injectBatteryResource();
-battery.refresh();`,
+      example: `import { Component } from '@angular/core';
+import { injectBatteryResource } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-battery-resource-fn-demo',
+  template: \`
+    <p>Level: {{ battery.value()?.level ?? 'loading' }}</p>
+    <button (click)="battery.refresh()">Refresh</button>
+  \`,
+})
+export class BatteryResourceFnDemoComponent {
+  protected readonly battery = injectBatteryResource();
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectBatteryResource } from '@angular-helpers/browser-web-apis';
@@ -189,6 +211,7 @@ export class BatteryResourceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: ['Uses the Network Information API when available, and falls back to navigator.onLine.'],
     category: 'network',
     methods: [],
@@ -245,8 +268,16 @@ export class BatteryResourceComponent {
           description: 'True when Network Information API is available.',
         },
       ],
-      example: `const network = injectNetworkInformationResource();
-console.log(network.online());`,
+      example: `import { Component } from '@angular/core';
+import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-network-resource-fn-demo',
+  template: \`<p>Online: {{ network.online() }}</p>\`,
+})
+export class NetworkResourceFnDemoComponent {
+  protected readonly network = injectNetworkInformationResource();
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectNetworkInformationResource } from '@angular-helpers/browser-web-apis';
@@ -275,6 +306,7 @@ export class NetworkResourceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'ssr-noop',
     notes: ['Use this service to guard API usage before instantiating other services.'],
     category: 'security',
     methods: [
@@ -314,9 +346,14 @@ export class NetworkResourceComponent {
         returns: "Promise<PermissionState | 'unknown'>",
       },
     ],
-    example: `import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { BrowserCapabilityService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [BrowserCapabilityService] })
+@Component({
+  selector: 'app-browser-capability-demo',
+  providers: [BrowserCapabilityService],
+  template: \`<section><h2>BrowserCapabilityService</h2></section>\`,
+})
 export class MyComponent {
   private capability = inject(BrowserCapabilityService);
 
@@ -336,6 +373,7 @@ export class MyComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires camera permission to be granted by the user.',
       'Must be used in a secure context (HTTPS).',
@@ -398,9 +436,14 @@ export class MyComponent {
         returns: 'MediaDevices',
       },
     ],
-    example: `import { CameraService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { CameraService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [CameraService] })
+@Component({
+  selector: 'app-camera-demo',
+  providers: [CameraService],
+  template: \`<section><h2>CameraService</h2></section>\`,
+})
 export class PhotoComponent {
   private camera = inject(CameraService);
   stream = signal<MediaStream | null>(null);
@@ -535,6 +578,8 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['security/sensitive-clipboard', 'permissions'],
     notes: [
       'Requires clipboard-read / clipboard-write permissions.',
       'Must be called from a user gesture context.',
@@ -543,8 +588,9 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     methods: [
       {
         name: 'writeText',
-        signature: 'writeText(text: string): Promise<void>',
-        description: 'Writes the provided text string to the system clipboard.',
+        signature: 'writeText(text: string, options?: ClipboardWriteOptions): Promise<void>',
+        description:
+          'Writes the provided text string to the system clipboard, with optional `{ legacy: true }` fallback to `document.execCommand("copy")` when `navigator.clipboard` is unavailable.',
         returns: 'Promise<void>',
       },
       {
@@ -555,9 +601,14 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
         returns: 'Promise<string>',
       },
     ],
-    example: `import { ClipboardService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { ClipboardService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [ClipboardService] })
+@Component({
+  selector: 'app-clipboard-demo',
+  providers: [ClipboardService],
+  template: \`<section><h2>ClipboardService</h2></section>\`,
+})
 export class ClipboardComponent {
   private clipboard = inject(ClipboardService);
 
@@ -575,17 +626,23 @@ export class ClipboardComponent {
       importPath: '@angular-helpers/browser-web-apis',
       returnType: 'ClipboardRef',
       description:
-        'Provides reactive clipboard access via signals. Tracks text content, errors, busy state, and API support without manual subscription management.',
+        'Provides reactive clipboard access via signals. Accepts optional `ClipboardOptions` (`copiedDuring` ms reset timer defaulting to `1500`, `legacy` execCommand fallback defaulting to `false`, `read` copy/cut document listener defaulting to `false`, and `injector`). Tracks `text`, `copied`, `error`, `busy`, and `isSupported` without manual subscription management.',
       fields: [
         {
           name: 'text',
           type: 'Signal<string | null>',
-          description: 'Last text successfully read from clipboard.',
+          description: 'Last text successfully read from or written to the clipboard, or null.',
+        },
+        {
+          name: 'copied',
+          type: 'Signal<boolean>',
+          description:
+            'True right after writeText() succeeds, automatically resetting to false after copiedDuring ms (default 1500).',
         },
         {
           name: 'error',
           type: 'Signal<string | null>',
-          description: 'Last error message from read/write attempt.',
+          description: 'Last error message from read/write attempt, or null.',
         },
         {
           name: 'busy',
@@ -595,21 +652,153 @@ export class ClipboardComponent {
         {
           name: 'isSupported',
           type: 'Signal<boolean>',
-          description: 'True when Clipboard API is available.',
+          description:
+            'True when Clipboard API (or legacy fallback in a browser) is available in the current environment.',
+        },
+        {
+          name: 'writeText',
+          type: '(value: string) => Promise<boolean>',
+          description: 'Copies text to the clipboard and triggers the copied feedback timer.',
+        },
+        {
+          name: 'readText',
+          type: '() => Promise<string | null>',
+          description: 'Reads plain text from the clipboard and updates the text signal.',
         },
       ],
-      example: `import { injectClipboard } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectClipboard, type ClipboardOptions } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
-export class CopyButtonComponent {
-  protected cb = injectClipboard();
+@Component({
+  selector: 'app-copy-snippet',
+  template: \`
+    <button (click)="copyValue('npm i @angular-helpers/browser-web-apis')">
+      @if (cb.copied()) {
+        Copied!
+      } @else if (cb.busy()) {
+        Copying...
+      } @else {
+        Copy
+      }
+    </button>
+  \`,
+})
+export class CopySnippetComponent {
+  private readonly options: ClipboardOptions = {
+    copiedDuring: 2000,
+    legacy: true,
+    read: true,
+  };
 
-  // In template: @if (cb.busy()) { 'Copying...' } @else { 'Copy' }
+  protected readonly cb = injectClipboard(this.options);
+
   async copyValue(value: string) {
     await this.cb.writeText(value);
   }
 }`,
     },
+  },
+  {
+    id: 'copy-button-directive',
+    name: 'CopyButtonDirective',
+    apiName: '[copyButton]',
+    description:
+      'Standalone directive (`[copyButton]`, `exportAs: "copyButton"`) that copies text on click, toggles a reactive `copied()` signal and `[data-copied="true"]` host attribute for `copiedDuring` ms, supports optional legacy fallback, and announces copy results to screen readers via `LiveAnnouncerService`.',
+    scope: 'component',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: true,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ (legacy fallback supported)',
+    category: 'storage-io',
+    notes: [
+      'Imported from @angular-helpers/browser-web-apis or @angular-helpers/browser-web-apis/clipboard.',
+      'Selector: [copyButton], exportAs: "copyButton". Sets host attribute [attr.data-copied]="true" while copied() is true.',
+      'Announces copySuccessMessage or copyErrorMessage via LiveAnnouncerService for accessible feedback.',
+      'SSR safe: click handler is a no-op outside browser environments and cleans up reset timers via DestroyRef.',
+    ],
+    inputs: [
+      {
+        name: 'copyText',
+        type: 'string',
+        defaultValue: "''",
+        description: 'Plain text string written to the clipboard when the host element is clicked.',
+      },
+      {
+        name: 'copySuccessMessage',
+        type: 'string',
+        defaultValue: "'Copied to clipboard'",
+        description: 'Message announced via LiveAnnouncerService when copying succeeds.',
+      },
+      {
+        name: 'copyErrorMessage',
+        type: 'string',
+        defaultValue: "'Failed to copy to clipboard'",
+        description: 'Message announced via LiveAnnouncerService when copying fails.',
+      },
+      {
+        name: 'copiedDuring',
+        type: 'number',
+        defaultValue: '1500',
+        description: 'Duration in milliseconds before copied() resets to false.',
+      },
+      {
+        name: 'legacy',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          'Enable document.execCommand("copy") fallback when navigator.clipboard is unavailable.',
+      },
+    ],
+    outputs: [
+      {
+        name: 'copiedChange',
+        type: 'boolean',
+        description:
+          'Emits true immediately after copying succeeds and false when the copiedDuring timer expires.',
+      },
+    ],
+    methods: [
+      {
+        name: 'copied',
+        signature: 'readonly copied: Signal<boolean>',
+        description: 'Readonly signal indicating whether the copy action recently succeeded.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'onClick',
+        signature: 'onClick(): Promise<void>',
+        description:
+          'Host click handler that copies copyText(), updates copied(), emits copiedChange, and announces status.',
+        returns: 'Promise<void>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { CopyButtonDirective } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-install-badge',
+  imports: [CopyButtonDirective],
+  template: \`
+    <button
+      type="button"
+      copyButton
+      #copyBtn="copyButton"
+      [copyText]="installCommand"
+      [copiedDuring]="2000"
+      [legacy]="true"
+      copySuccessMessage="Install command copied"
+      (copiedChange)="onCopiedChange($event)"
+    >
+      {{ copyBtn.copied() ? 'Copied!' : 'Copy command' }}
+    </button>
+  \`,
+})
+export class InstallBadgeComponent {
+  readonly installCommand = 'pnpm add @angular-helpers/browser-web-apis';
+
+  onCopiedChange(copied: boolean): void {
+    console.log('Copied state:', copied);
+  }
+}`,
   },
   {
     id: 'geolocation',
@@ -620,6 +809,7 @@ export class CopyButtonComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires geolocation permission.',
       'Use watchPosition() Observable — it auto-unsubscribes via DestroyRef.',
@@ -653,9 +843,14 @@ export class CopyButtonComponent {
         returns: 'Geolocation',
       },
     ],
-    example: `import { GeolocationService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { GeolocationService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [GeolocationService] })
+@Component({
+  selector: 'app-geolocation-demo',
+  providers: [GeolocationService],
+  template: \`<section><h2>GeolocationService</h2></section>\`,
+})
 export class MapComponent {
   private geo = inject(GeolocationService);
   position = signal<GeolocationPosition | null>(null);
@@ -697,13 +892,16 @@ export class MapComponent {
           description: 'True when Geolocation API is available.',
         },
       ],
-      example: `import { injectGeolocation } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectGeolocation } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-geolocation-fn-demo',
+  template: \`<p>Lat: {{ geo.position()?.coords.latitude }}</p>\`,
+})
 export class MapComponent {
   protected geo = injectGeolocation({ watch: true });
 
-  // In template: Lat: {{ geo.position()?.coords.latitude }}
 }`,
     },
   },
@@ -716,6 +914,7 @@ export class MapComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Device labels are only available after permission is granted.'],
     category: 'media-device',
     methods: [
@@ -770,9 +969,14 @@ export class MapComponent {
         returns: 'MediaDevices',
       },
     ],
-    example: `import { MediaDevicesService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { MediaDevicesService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [MediaDevicesService] })
+@Component({
+  selector: 'app-media-devices-demo',
+  providers: [MediaDevicesService],
+  template: \`<section><h2>MediaDevicesService</h2></section>\`,
+})
 export class DeviceSelectorComponent {
   private devices = inject(MediaDevicesService);
   cameras = signal<MediaDeviceInfo[]>([]);
@@ -791,6 +995,7 @@ export class DeviceSelectorComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari has limited support for the Notifications API.',
       'User must explicitly grant permission.',
@@ -813,9 +1018,14 @@ export class DeviceSelectorComponent {
         returns: 'Promise<Notification>',
       },
     ],
-    example: `import { NotificationService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { NotificationService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [NotificationService] })
+@Component({
+  selector: 'app-notification-demo',
+  providers: [NotificationService],
+  template: \`<section><h2>NotificationService</h2></section>\`,
+})
 export class AlertComponent {
   private notifications = inject(NotificationService);
 
@@ -838,6 +1048,7 @@ export class AlertComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Some permissions are not queryable in all browsers (e.g. clipboard in Firefox).'],
     category: 'security',
     methods: [
@@ -849,9 +1060,14 @@ export class AlertComponent {
         returns: 'Promise<PermissionStatus>',
       },
     ],
-    example: `import { PermissionsService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { PermissionsService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [PermissionsService] })
+@Component({
+  selector: 'app-permissions-demo',
+  providers: [PermissionsService],
+  template: \`<section><h2>PermissionsService</h2></section>\`,
+})
 export class PermissionCheckComponent {
   private permissions = inject(PermissionsService);
 
@@ -870,6 +1086,7 @@ export class PermissionCheckComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✓ · Edge ✓ (mobile focused)',
+    ssrSupport: 'browser-only',
     notes: ['Requires a user gesture to trigger.', 'File sharing support varies by browser.'],
     category: 'system',
     methods: [
@@ -899,9 +1116,14 @@ export class PermissionCheckComponent {
         returns: 'typeof navigator.share',
       },
     ],
-    example: `import { WebShareService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { WebShareService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebShareService] })
+@Component({
+  selector: 'app-web-share-demo',
+  providers: [WebShareService],
+  template: \`<section><h2>WebShareService</h2></section>\`,
+})
 export class ShareButtonComponent {
   private share = inject(WebShareService);
 
@@ -919,14 +1141,17 @@ export class ShareButtonComponent {
     id: 'web-socket',
     name: 'WebSocketService',
     description:
-      'Manages WebSocket connections with automatic reconnection, heartbeat support, and typed message streams via Observables.',
+      'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
-      'Supports automatic reconnection with configurable retries.',
+      'Supports automatic reconnection with exponential backoff and configurable retries.',
       'Heartbeat keeps idle connections alive.',
+      'Outbound send buffering is enabled by default (useBuffer: true, maxBufferSize: 100, bufferOverflowPolicy: "drop-oldest" | "drop-newest" | "throw") and flushes queued send() / sendRaw() payloads in FIFO order on open.',
+      'Monitor queued outbound payloads reactively with client.bufferedCount: Signal<number>; set useBuffer: false to throw immediately when sending while disconnected.',
     ],
     category: 'network',
     methods: [
@@ -934,7 +1159,7 @@ export class ShareButtonComponent {
         name: 'createClient',
         signature: 'createClient(config: WebSocketClientConfig): WebSocketClient',
         description: `Create a new WebSocket client. The client owns one connection and is the recommended
-surface for all interactions (status signal, request/response, reconnect, etc.).
+surface for all interactions (status signal, request/response, reconnect, send buffering, etc.).
 
 The returned client is automatically disposed when the host injector is destroyed.`,
         returns: 'WebSocketClient',
@@ -953,6 +1178,13 @@ The returned client is automatically disposed when the host injector is destroye
         returns: 'Signal<WebSocketStatusV2>',
       },
       {
+        name: 'client.bufferedCount',
+        signature: 'client.bufferedCount: Signal<number>',
+        description:
+          'Readonly signal exposing the number of outbound payloads currently queued in the send buffer while disconnected.',
+        returns: 'Signal<number>',
+      },
+      {
         name: 'client.messages$',
         signature: 'client.messages$: Observable<WebSocketMessage>',
         description: 'Stream of every parsed incoming WebSocket message.',
@@ -967,13 +1199,15 @@ The returned client is automatically disposed when the host injector is destroye
       {
         name: 'client.send',
         signature: 'client.send<T>(message: WebSocketMessage<T>): void',
-        description: 'Sends a structured JSON message over the active connection.',
+        description:
+          'Sends a structured JSON message over the active connection, or queues it in the outbound send buffer when disconnected (unless useBuffer is false).',
         returns: 'void',
       },
       {
         name: 'client.sendRaw',
-        signature: 'client.sendRaw(data: string): void',
-        description: 'Sends a raw string payload over the active connection.',
+        signature: 'client.sendRaw(data: WebSocketRawPayload): void',
+        description:
+          'Sends a raw string or binary payload (`string | ArrayBuffer | ArrayBufferView<ArrayBuffer> | Blob`) over the active connection, or buffers it when disconnected.',
         returns: 'void',
       },
       {
@@ -988,7 +1222,7 @@ The returned client is automatically disposed when the host injector is destroye
         name: 'client.close',
         signature: 'client.close(): void',
         description:
-          'Idempotently closes the connection, clears timers, and completes message streams.',
+          'Idempotently closes the connection, clears timers and buffered payloads, and completes message streams.',
         returns: 'void',
       },
       {
@@ -1002,9 +1236,14 @@ The returned client is automatically disposed when the host injector is destroye
 import {
   WebSocketService,
   type WebSocketClientConfig,
+  type WebSocketRawPayload,
 } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebSocketService] })
+@Component({
+  selector: 'app-web-socket-demo',
+  providers: [WebSocketService],
+  template: \`<section><h2>WebSocketService</h2></section>\`,
+})
 export class ChatComponent {
   private ws = inject(WebSocketService);
 
@@ -1013,9 +1252,16 @@ export class ChatComponent {
       url: 'wss://api.example.com/ws',
       reconnectInterval: 3000,
       maxReconnectAttempts: 5,
+      useBuffer: true,
+      maxBufferSize: 100,
+      bufferOverflowPolicy: 'drop-oldest',
     };
     const client = this.ws.createClient(config);
-    effect(() => console.log(client.status()));
+    effect(() => {
+      console.log('Status:', client.status().state, 'Queued:', client.bufferedCount());
+    });
+    const binaryFrame: WebSocketRawPayload = new Uint8Array([1, 2, 3, 4]);
+    client.sendRaw(binaryFrame);
     client.messagesByType<string>('chat').subscribe((msg) => console.log(msg));
   }
 }`,
@@ -1029,6 +1275,7 @@ export class ChatComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Use `storage.local` and `storage.session` namespaces for all read, write, watch, and clear operations.',
       'SecurityError-safe in Safari private mode and sandboxed iframes.',
@@ -1105,9 +1352,14 @@ export class ChatComponent {
         returns: 'Storage',
       },
     ],
-    example: `import { WebStorageService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { WebStorageService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebStorageService] })
+@Component({
+  selector: 'app-web-storage-demo',
+  providers: [WebStorageService],
+  template: \`<section><h2>WebStorageService</h2></section>\`,
+})
 export class PreferencesComponent {
   private storage = inject(WebStorageService);
 
@@ -1133,6 +1385,8 @@ export class PreferencesComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['core/worker-pool', 'core/is-transferable', 'worker-http/backend'],
     notes: [
       'Worker scripts must be served from the same origin.',
       'Workers are auto-terminated on component destroy via DestroyRef.',
@@ -1248,9 +1502,14 @@ const result = await ws.request<{ ok: boolean }>('worker', 'compute', { n: 1 });
         returns: 'Map<string, Worker>',
       },
     ],
-    example: `import { WebWorkerService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { WebWorkerService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebWorkerService] })
+@Component({
+  selector: 'app-web-worker-demo',
+  providers: [WebWorkerService],
+  template: \`<section><h2>WebWorkerService</h2></section>\`,
+})
 export class ProcessingComponent {
   private workerService = inject(WebWorkerService);
 
@@ -1279,6 +1538,8 @@ export class ProcessingComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['resize-observer', 'mutation-observer', 'page-visibility'],
     notes: [
       'Automatically disconnects when the component is destroyed via DestroyRef.',
       'Use observeVisibility() for a simple boolean stream.',
@@ -1302,9 +1563,14 @@ export class ProcessingComponent {
         returns: 'Observable<boolean>',
       },
     ],
-    example: `import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal, ElementRef } from '@angular/core';
+import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [IntersectionObserverService] })
+@Component({
+  selector: 'app-intersection-observer-demo',
+  providers: [IntersectionObserverService],
+  template: \`<section><h2>IntersectionObserverService</h2></section>\`,
+})
 export class LazyImageComponent {
   private io = inject(IntersectionObserverService);
   private el = inject(ElementRef);
@@ -1333,14 +1599,17 @@ export class LazyImageComponent {
           description: 'Alias for isIntersecting — convenient for template bindings.',
         },
       ],
-      example: `import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
+      example: `import { Component, inject, ElementRef } from '@angular/core';
+import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-intersection-observer-fn-demo',
+  template: \`<p>@if (io.isVisible()) { ... }</p>\`,
+})
 export class LazyCardComponent {
   private el = inject(ElementRef);
   protected io = injectIntersectionObserver(this.el, { threshold: 0.25 });
 
-  // In template: @if (io.isVisible()) { ... }
 }`,
     },
   },
@@ -1354,6 +1623,8 @@ export class LazyCardComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
+    related: ['intersection-observer', 'mutation-observer', 'inject-element-bounding'],
     notes: ['Automatically disconnects on component destroy.'],
     category: 'observer',
     methods: [
@@ -1374,9 +1645,14 @@ export class LazyCardComponent {
         returns: 'Observable<ElementSize>',
       },
     ],
-    example: `import { ResizeObserverService, type ElementSize } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal, ElementRef } from '@angular/core';
+import { ResizeObserverService, type ElementSize } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [ResizeObserverService] })
+@Component({
+  selector: 'app-resize-observer-demo',
+  providers: [ResizeObserverService],
+  template: \`<section><h2>ResizeObserverService</h2></section>\`,
+})
 export class ResponsiveComponent {
   private ro = inject(ResizeObserverService);
   private el = inject(ElementRef);
@@ -1420,14 +1696,17 @@ export class ResponsiveComponent {
           description: 'Full size snapshot; null before first observation.',
         },
       ],
-      example: `import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
+      example: `import { Component, inject, ElementRef } from '@angular/core';
+import { injectResizeObserver } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-resize-observer-fn-demo',
+  template: \`<p>{{ ro.width() }}px × {{ ro.height() }}px</p>\`,
+})
 export class ResponsiveComponent {
   private el = inject(ElementRef);
   protected ro = injectResizeObserver(this.el);
 
-  // In template: {{ ro.width() }}px × {{ ro.height() }}px
 }`,
     },
   },
@@ -1441,6 +1720,7 @@ export class ResponsiveComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Automatically cleans up the event listener on component destroy.',
       'Use watchVisibility() for a simple boolean stream.',
@@ -1461,9 +1741,14 @@ export class ResponsiveComponent {
         returns: 'Observable<boolean>',
       },
     ],
-    example: `import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { PageVisibilityService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [PageVisibilityService] })
+@Component({
+  selector: 'app-page-visibility-demo',
+  providers: [PageVisibilityService],
+  template: \`<section><h2>PageVisibilityService</h2></section>\`,
+})
 export class VideoComponent {
   private visibility = inject(PageVisibilityService);
 
@@ -1497,13 +1782,16 @@ export class VideoComponent {
           description: 'True while the tab is in the background.',
         },
       ],
-      example: `import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
+      example: `import { Component, effect } from '@angular/core';
+import { injectPageVisibility } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-page-visibility-fn-demo',
+  template: \`<p>@if (vis.isHidden()) { pause video }</p>\`,
+})
 export class VideoComponent {
   protected vis = injectPageVisibility();
 
-  // In template: @if (vis.isHidden()) { pause video }
   // Or drive an effect:
   constructor() {
     effect(() => {
@@ -1523,6 +1811,7 @@ export class VideoComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Channels are closed automatically when the service is destroyed.',
       'Messages sent to a channel are not received by the sender itself.',
@@ -1562,9 +1851,14 @@ export class VideoComponent {
         returns: 'string[]',
       },
     ],
-    example: `import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { BroadcastChannelService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [BroadcastChannelService] })
+@Component({
+  selector: 'app-broadcast-channel-demo',
+  providers: [BroadcastChannelService],
+  template: \`<section><h2>BroadcastChannelService</h2></section>\`,
+})
 export class SyncComponent {
   private bc = inject(BroadcastChannelService);
 
@@ -1589,6 +1883,8 @@ export class SyncComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox partial · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
+    related: ['inject-network-information-resource', 'storage/offline-sync'],
     notes: [
       'Connection type details (type, effectiveType, rtt) are only available in Chrome/Edge.',
       'navigator.onLine is universally available; extended info is optional.',
@@ -1610,9 +1906,14 @@ export class SyncComponent {
         returns: 'Observable<NetworkInformation>',
       },
     ],
-    example: `import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [NetworkInformationService] })
+@Component({
+  selector: 'app-network-information-demo',
+  providers: [NetworkInformationService],
+  template: \`<section><h2>NetworkInformationService</h2></section>\`,
+})
 export class OfflineBannerComponent {
   private network = inject(NetworkInformationService);
   isOnline = signal(true);
@@ -1656,13 +1957,16 @@ export class OfflineBannerComponent {
           description: 'Full network state snapshot signal.',
         },
       ],
-      example: `import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-network-information-fn-demo',
+  template: \`<p>@if (!net.online()) { <offline-banner /> }</p>\`,
+})
 export class OfflineBannerComponent {
   protected net = injectNetworkInformation();
 
-  // In template: @if (!net.online()) { <offline-banner /> }
 }`,
     },
   },
@@ -1675,6 +1979,7 @@ export class OfflineBannerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ (16.4+) · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires a secure context (HTTPS).',
       'The lock is released automatically when the tab is hidden and re-acquired on visibility.',
@@ -1703,9 +2008,14 @@ export class OfflineBannerComponent {
         returns: 'Observable<WakeLockStatus>',
       },
     ],
-    example: `import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { ScreenWakeLockService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [ScreenWakeLockService] })
+@Component({
+  selector: 'app-screen-wake-lock-demo',
+  providers: [ScreenWakeLockService],
+  template: \`<section><h2>ScreenWakeLockService</h2></section>\`,
+})
 export class PresentationComponent {
   private wakeLock = inject(ScreenWakeLockService);
 
@@ -1744,9 +2054,13 @@ export class PresentationComponent {
           description: 'True when Screen Wake Lock API is available.',
         },
       ],
-      example: `import { injectWakeLock } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectWakeLock } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-screen-wake-lock-fn-demo',
+  template: \`<section><h2>injectWakeLock</h2></section>\`,
+})
 export class PresentationComponent {
   protected wakeLock = injectWakeLock();
 
@@ -1770,6 +2084,7 @@ export class PresentationComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Orientation locking (lock()) requires fullscreen and is not supported in all browsers.',
       'getSnapshot() always returns a safe default on unsupported browsers.',
@@ -1801,9 +2116,14 @@ export class PresentationComponent {
         returns: 'void',
       },
     ],
-    example: `import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [ScreenOrientationService] })
+@Component({
+  selector: 'app-screen-orientation-demo',
+  providers: [ScreenOrientationService],
+  template: \`<section><h2>ScreenOrientationService</h2></section>\`,
+})
 export class MobileComponent {
   private orientation = inject(ScreenOrientationService);
   currentOrientation = signal<string>('portrait-primary');
@@ -1856,13 +2176,16 @@ export class MobileComponent {
           description: 'Releases any previously set orientation lock.',
         },
       ],
-      example: `import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-screen-orientation-fn-demo',
+  template: \`<p>{{ orient.type() }} — {{ orient.angle() }}°</p>\`,
+})
 export class MobileComponent {
   protected orient = injectScreenOrientation();
 
-  // In template: {{ orient.type() }} — {{ orient.angle() }}°
 
   async lockLandscape() {
     await this.orient.lock('landscape');
@@ -1879,6 +2202,7 @@ export class MobileComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Fullscreen requests must be triggered by a user gesture.',
       'Includes webkit prefix support for Safari.',
@@ -1919,9 +2243,14 @@ export class MobileComponent {
         returns: 'Observable<boolean>',
       },
     ],
-    example: `import { FullscreenService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal, ElementRef } from '@angular/core';
+import { FullscreenService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [FullscreenService] })
+@Component({
+  selector: 'app-fullscreen-demo',
+  providers: [FullscreenService],
+  template: \`<section><h2>FullscreenService</h2></section>\`,
+})
 export class VideoPlayerComponent {
   private fullscreen = inject(FullscreenService);
   private el = inject(ElementRef);
@@ -1945,6 +2274,7 @@ export class VideoPlayerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires a secure context (HTTPS).',
@@ -1996,9 +2326,14 @@ export class VideoPlayerComponent {
         returns: 'Promise<ArrayBuffer>',
       },
     ],
-    example: `import { FileSystemAccessService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { FileSystemAccessService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [FileSystemAccessService] })
+@Component({
+  selector: 'app-file-system-access-demo',
+  providers: [FileSystemAccessService],
+  template: \`<section><h2>FileSystemAccessService</h2></section>\`,
+})
 export class FileEditorComponent {
   private fs = inject(FileSystemAccessService);
   content = signal('');
@@ -2026,6 +2361,7 @@ export class FileEditorComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (14.1+) · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires a MediaStream from getUserMedia or screen capture.',
       'Call stop() to get the final RecordingResult with the Blob URL.',
@@ -2086,9 +2422,14 @@ export class FileEditorComponent {
         returns: 'RecordingResult | null',
       },
     ],
-    example: `import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { MediaRecorderService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [MediaRecorderService] })
+@Component({
+  selector: 'app-media-recorder-demo',
+  providers: [MediaRecorderService],
+  template: \`<section><h2>MediaRecorderService</h2></section>\`,
+})
 export class RecorderComponent {
   private recorder = inject(MediaRecorderService);
   private stream: MediaStream | null = null;
@@ -2115,6 +2456,7 @@ export class RecorderComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'EventSource connections are automatically closed on component destroy.',
       'Use disconnect(url) to close a specific connection manually.',
@@ -2153,9 +2495,14 @@ export class RecorderComponent {
         returns: 'string[]',
       },
     ],
-    example: `import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { ServerSentEventsService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [ServerSentEventsService] })
+@Component({
+  selector: 'app-server-sent-events-demo',
+  providers: [ServerSentEventsService],
+  template: \`<section><h2>ServerSentEventsService</h2></section>\`,
+})
 export class LiveFeedComponent {
   private sse = inject(ServerSentEventsService);
   messages = signal<string[]>([]);
@@ -2181,6 +2528,7 @@ export class LiveFeedComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓ (mobile-focused)',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari does not support the Vibration API.',
       'Most browsers require the device to have a vibration motor.',
@@ -2227,9 +2575,14 @@ export class LiveFeedComponent {
         returns: 'boolean',
       },
     ],
-    example: `import { VibrationService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { VibrationService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [VibrationService] })
+@Component({
+  selector: 'app-vibration-demo',
+  providers: [VibrationService],
+  template: \`<section><h2>VibrationService</h2></section>\`,
+})
 export class FeedbackComponent {
   private vibration = inject(VibrationService);
 
@@ -2255,6 +2608,7 @@ export class FeedbackComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Available voices vary by OS and browser.',
       'Voices may load asynchronously — use watchVoices() to react when they are ready.',
@@ -2301,9 +2655,14 @@ export class FeedbackComponent {
         returns: 'void',
       },
     ],
-    example: `import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { SpeechSynthesisService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [SpeechSynthesisService] })
+@Component({
+  selector: 'app-speech-synthesis-demo',
+  providers: [SpeechSynthesisService],
+  template: \`<section><h2>SpeechSynthesisService</h2></section>\`,
+})
 export class VoiceComponent {
   private speech = inject(SpeechSynthesisService);
   speakingState = signal<string>('idle');
@@ -2328,6 +2687,7 @@ export class VoiceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Automatically disconnects when the subscription is closed.',
       'Use with subtree: true to observe deep DOM changes.',
@@ -2343,9 +2703,14 @@ export class VoiceComponent {
         returns: 'Observable<MutationRecord[]>',
       },
     ],
-    example: `import { MutationObserverService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, ElementRef } from '@angular/core';
+import { MutationObserverService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [MutationObserverService] })
+@Component({
+  selector: 'app-mutation-observer-demo',
+  providers: [MutationObserverService],
+  template: \`<section><h2>MutationObserverService</h2></section>\`,
+})
 export class DomWatcherComponent {
   private mo = inject(MutationObserverService);
   private el = inject(ElementRef);
@@ -2373,14 +2738,17 @@ export class DomWatcherComponent {
           description: 'Number of records in the latest mutation batch.',
         },
       ],
-      example: `import { injectMutationObserver } from '@angular-helpers/browser-web-apis';
+      example: `import { Component, inject, ElementRef } from '@angular/core';
+import { injectMutationObserver } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-mutation-observer-fn-demo',
+  template: \`<p>{{ mo.mutationCount() }} mutations detected</p>\`,
+})
 export class DomWatcherComponent {
   private el = inject(ElementRef);
   protected mo = injectMutationObserver(this.el, { childList: true });
 
-  // In template: {{ mo.mutationCount() }} mutations detected
 }`,
     },
   },
@@ -2394,6 +2762,7 @@ export class DomWatcherComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'Use buffered: true to receive entries logged before the observer was created.',
       'Entry types vary by browser — use getSupportedEntryTypes() to check.',
@@ -2423,9 +2792,14 @@ export class DomWatcherComponent {
         returns: 'PerformanceEntryType[]',
       },
     ],
-    example: `import { PerformanceObserverService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { PerformanceObserverService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [PerformanceObserverService] })
+@Component({
+  selector: 'app-performance-observer-demo',
+  providers: [PerformanceObserverService],
+  template: \`<section><h2>PerformanceObserverService</h2></section>\`,
+})
 export class MetricsComponent {
   private perf = inject(PerformanceObserverService);
 
@@ -2457,13 +2831,16 @@ export class MetricsComponent {
           description: 'The most recent performance entry.',
         },
       ],
-      example: `import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectPerformanceObserver } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-performance-observer-fn-demo',
+  template: \`<p>{{ perf.entryCount() }} entries observed</p>\`,
+})
 export class MetricsComponent {
   protected perf = injectPerformanceObserver({ type: 'navigation', buffered: true });
 
-  // In template: {{ perf.entryCount() }} entries observed
 }`,
     },
   },
@@ -2477,6 +2854,7 @@ export class MetricsComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires "idle-detection" permission — call requestPermission() first.',
       'Default idle threshold is 60 seconds.',
@@ -2505,9 +2883,14 @@ Note: You must call requestPermission() and be granted access before starting.`,
         returns: 'Observable<IdleState>',
       },
     ],
-    example: `import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { IdleDetectorService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [IdleDetectorService] })
+@Component({
+  selector: 'app-idle-detector-demo',
+  providers: [IdleDetectorService],
+  template: \`<section><h2>IdleDetectorService</h2></section>\`,
+})
 export class PresenceComponent {
   private idle = inject(IdleDetectorService);
 
@@ -2546,13 +2929,16 @@ export class PresenceComponent {
           description: 'True when the screen is locked.',
         },
       ],
-      example: `import { injectIdleDetector } from '@angular-helpers/browser-web-apis/experimental';
+      example: `import { Component } from '@angular/core';
+import { injectIdleDetector } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({...})
+@Component({
+  selector: 'app-idle-detector-fn-demo',
+  template: \`<p>@if (idle.isUserIdle()) { <idle-indicator /> }</p>\`,
+})
 export class PresenceComponent {
   protected idle = injectIdleDetector({ threshold: 120_000 });
 
-  // In template: @if (idle.isUserIdle()) { <idle-indicator /> }
 }`,
     },
   },
@@ -2566,6 +2952,7 @@ export class PresenceComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: ['Must be triggered by a user gesture.', 'Only available in Chromium-based browsers.'],
     category: 'media-device',
     methods: [
@@ -2582,9 +2969,14 @@ export class PresenceComponent {
         returns: 'Promise<EyeDropperResult>',
       },
     ],
-    example: `import { EyeDropperService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject, signal } from '@angular/core';
+import { EyeDropperService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [EyeDropperService] })
+@Component({
+  selector: 'app-eye-dropper-demo',
+  providers: [EyeDropperService],
+  template: \`<section><h2>EyeDropperService</h2></section>\`,
+})
 export class ColorPickerComponent {
   private eyeDropper = inject(EyeDropperService);
   selectedColor = signal('');
@@ -2606,6 +2998,7 @@ export class ColorPickerComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Supports multiple barcode formats: QR, EAN, UPC, Code 128, etc.',
@@ -2644,9 +3037,14 @@ export class ColorPickerComponent {
         returns: 'Observable<DetectedBarcode[]>',
       },
     ],
-    example: `import { BarcodeDetectorService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { BarcodeDetectorService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [BarcodeDetectorService] })
+@Component({
+  selector: 'app-barcode-detector-demo',
+  providers: [BarcodeDetectorService],
+  template: \`<section><h2>BarcodeDetectorService</h2></section>\`,
+})
 export class ScannerComponent {
   private barcode = inject(BarcodeDetectorService);
 
@@ -2667,6 +3065,7 @@ export class ScannerComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
+    ssrSupport: 'browser-only',
     notes: [
       'AudioContext is created lazily on first getContext() call.',
       'Context is auto-closed on component destroy.',
@@ -2741,9 +3140,14 @@ export class ScannerComponent {
         returns: 'AudioBufferSourceNode',
       },
     ],
-    example: `import { WebAudioService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { WebAudioService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebAudioService] })
+@Component({
+  selector: 'app-web-audio-demo',
+  providers: [WebAudioService],
+  template: \`<section><h2>WebAudioService</h2></section>\`,
+})
 export class ToneComponent {
   private audio = inject(WebAudioService);
 
@@ -2767,6 +3171,7 @@ export class ToneComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Gamepad data requires active polling — the browser does not push updates.',
       'Use poll() with requestAnimationFrame timing (16ms) for real-time input.',
@@ -2803,9 +3208,14 @@ export class ToneComponent {
         returns: 'Observable<GamepadState>',
       },
     ],
-    example: `import { GamepadService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { GamepadService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [GamepadService] })
+@Component({
+  selector: 'app-gamepad-demo',
+  providers: [GamepadService],
+  template: \`<section><h2>GamepadService</h2></section>\`,
+})
 export class GameInputComponent {
   private gamepad = inject(GamepadService);
 
@@ -2844,13 +3254,16 @@ export class GameInputComponent {
           description: 'Current axis values (-1 to 1).',
         },
       ],
-      example: `import { injectGamepad } from '@angular-helpers/browser-web-apis';
+      example: `import { Component } from '@angular/core';
+import { injectGamepad } from '@angular-helpers/browser-web-apis';
 
-@Component({...})
+@Component({
+  selector: 'app-gamepad-fn-demo',
+  template: \`<p>@if (gp.connected()) { Axes: {{ gp.axes() }} }</p>\`,
+})
 export class GameInputComponent {
   protected gp = injectGamepad(0);
 
-  // In template: @if (gp.connected()) { Axes: {{ gp.axes() }} }
 }`,
     },
   },
@@ -2864,6 +3277,7 @@ export class GameInputComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires HTTPS and a user gesture to trigger device discovery.',
@@ -2931,9 +3345,14 @@ export class GameInputComponent {
         returns: 'Observable<DataView>',
       },
     ],
-    example: `import { WebBluetoothService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { WebBluetoothService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [WebBluetoothService] })
+@Component({
+  selector: 'app-web-bluetooth-demo',
+  providers: [WebBluetoothService],
+  template: \`<section><h2>WebBluetoothService</h2></section>\`,
+})
 export class BleComponent {
   private bt = inject(WebBluetoothService);
 
@@ -2959,6 +3378,7 @@ export class BleComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available in Chromium-based browsers.',
       'Requires HTTPS and a user gesture.',
@@ -3018,9 +3438,14 @@ export class BleComponent {
         returns: 'boolean',
       },
     ],
-    example: `import { WebUsbService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { WebUsbService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [WebUsbService] })
+@Component({
+  selector: 'app-web-usb-demo',
+  providers: [WebUsbService],
+  template: \`<section><h2>WebUsbService</h2></section>\`,
+})
 export class UsbComponent {
   private usb = inject(WebUsbService);
 
@@ -3041,6 +3466,7 @@ export class UsbComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome Android ✓ · Firefox ✗ · Safari ✗ · Edge ✗',
+    ssrSupport: 'browser-only',
     notes: [
       'Only available on Android Chrome.',
       'Requires HTTPS.',
@@ -3068,9 +3494,14 @@ export class UsbComponent {
         returns: 'boolean',
       },
     ],
-    example: `import { WebNfcService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { WebNfcService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [WebNfcService] })
+@Component({
+  selector: 'app-web-nfc-demo',
+  providers: [WebNfcService],
+  template: \`<section><h2>WebNfcService</h2></section>\`,
+})
 export class NfcComponent {
   private nfc = inject(WebNfcService);
 
@@ -3096,6 +3527,7 @@ export class NfcComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTPS.',
       'Use canMakePayment() to check if the user has a valid payment method.',
@@ -3124,9 +3556,14 @@ export class NfcComponent {
         returns: 'boolean',
       },
     ],
-    example: `import { PaymentRequestService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { PaymentRequestService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [PaymentRequestService] })
+@Component({
+  selector: 'app-payment-request-demo',
+  providers: [PaymentRequestService],
+  template: \`<section><h2>PaymentRequestService</h2></section>\`,
+})
 export class CheckoutComponent {
   private payment = inject(PaymentRequestService);
 
@@ -3150,6 +3587,7 @@ export class CheckoutComponent {
     importPath: '@angular-helpers/browser-web-apis/experimental',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTPS.',
       'PublicKeyCredential (WebAuthn) support varies by browser.',
@@ -3213,9 +3651,14 @@ export class CheckoutComponent {
         returns: 'Promise<boolean>',
       },
     ],
-    example: `import { CredentialManagementService } from '@angular-helpers/browser-web-apis/experimental';
+    example: `import { Component, inject } from '@angular/core';
+import { CredentialManagementService } from '@angular-helpers/browser-web-apis/experimental';
 
-@Component({ providers: [CredentialManagementService] })
+@Component({
+  selector: 'app-credential-management-demo',
+  providers: [CredentialManagementService],
+  template: \`<section><h2>CredentialManagementService</h2></section>\`,
+})
 export class LoginComponent {
   private credentials = inject(CredentialManagementService);
 
@@ -3240,6 +3683,7 @@ export class LoginComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Locks are automatically released when the callback completes or rejects.',
       'Use query() for diagnostics only — do not gate critical logic on it.',
@@ -3269,9 +3713,14 @@ critical-section logic on this — it's a snapshot, not a reservation.`,
         returns: 'Promise<LockManagerSnapshot>',
       },
     ],
-    example: `import { WebLocksService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { WebLocksService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [WebLocksService] })
+@Component({
+  selector: 'app-web-locks-demo',
+  providers: [WebLocksService],
+  template: \`<section><h2>WebLocksService</h2></section>\`,
+})
 export class SyncComponent {
   private locks = inject(WebLocksService);
 
@@ -3293,6 +3742,7 @@ export class SyncComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Storage quota estimates are best-effort and may vary between browsers.',
       'Persistent storage requires user permission in some browsers.',
@@ -3326,9 +3776,14 @@ export class SyncComponent {
         returns: 'Promise<boolean>',
       },
     ],
-    example: `import { StorageManagerService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { StorageManagerService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [StorageManagerService] })
+@Component({
+  selector: 'app-storage-manager-demo',
+  providers: [StorageManagerService],
+  template: \`<section><h2>StorageManagerService</h2></section>\`,
+})
 export class StorageComponent {
   private storage = inject(StorageManagerService);
 
@@ -3353,6 +3808,7 @@ export class StorageComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✗ · Edge ✓',
+    ssrSupport: 'browser-only',
     notes: [
       'Safari does not support Compression Streams API as of 2024.',
       'Always use try/catch when compressing/decompressing.',
@@ -3394,9 +3850,14 @@ export class StorageComponent {
         returns: 'Promise<string>',
       },
     ],
-    example: `import { CompressionService } from '@angular-helpers/browser-web-apis';
+    example: `import { Component, inject } from '@angular/core';
+import { CompressionService } from '@angular-helpers/browser-web-apis';
 
-@Component({ providers: [CompressionService] })
+@Component({
+  selector: 'app-compression-demo',
+  providers: [CompressionService],
+  template: \`<section><h2>CompressionService</h2></section>\`,
+})
 export class CompressionComponent {
   private compression = inject(CompressionService);
 
@@ -3421,6 +3882,7 @@ export class CompressionComponent {
     importPath: '@angular-helpers/browser-web-apis',
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Edge ✓ · Safari (Experimental) · Firefox (Partial)',
+    ssrSupport: 'browser-only',
     notes: [
       'Requires HTTP/3 & QUIC enabled server.',
       'Supports datagrams (unreliable) and multiplexed streams (reliable).',
@@ -3474,6 +3936,7 @@ export class CompressionComponent {
 import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
 
 @Component({
+  selector: 'app-web-transport-demo',
   template: \`
     <p>Status: {{ wt.status() }}</p>
     <p>Datagram: {{ wt.datagram() }}</p>
@@ -3499,6 +3962,7 @@ export class RealtimeComponent {
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3520,11 +3984,29 @@ export class RealtimeComponent {
         returns: 'Observable<DeviceMotionData>',
       },
     ],
-    example: `import { inject } from '@angular/core';
+    example: `import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeviceMotionService } from '@angular-helpers/browser-web-apis';
 
-const motion = inject(DeviceMotionService);
-motion.watch().subscribe((data) => console.log(data.acceleration));`,
+@Component({
+  selector: 'app-device-motion-demo',
+  template: \`
+    <p>Supported: {{ supported }}</p>
+    <p>Acceleration X: {{ accelX() ?? 'waiting' }}</p>
+  \`,
+})
+export class DeviceMotionDemoComponent {
+  private readonly motion = inject(DeviceMotionService);
+  protected readonly supported = this.motion.isSupported();
+  protected readonly accelX = signal<number | null>(null);
+
+  constructor() {
+    this.motion
+      .watch()
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((data) => this.accelX.set(data?.acceleration?.x ?? null));
+  }
+}`,
   },
   {
     id: 'device-orientation',
@@ -3536,6 +4018,7 @@ motion.watch().subscribe((data) => console.log(data.acceleration));`,
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ (permission) · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3557,11 +4040,29 @@ motion.watch().subscribe((data) => console.log(data.acceleration));`,
         returns: 'Observable<DeviceOrientationData>',
       },
     ],
-    example: `import { inject } from '@angular/core';
+    example: `import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeviceOrientationService } from '@angular-helpers/browser-web-apis';
 
-const orientation = inject(DeviceOrientationService);
-orientation.watch().subscribe((data) => console.log(data.alpha, data.beta, data.gamma));`,
+@Component({
+  selector: 'app-device-orientation-demo',
+  template: \`
+    <p>Supported: {{ supported }}</p>
+    <p>Alpha: {{ alpha() ?? 'waiting' }}</p>
+  \`,
+})
+export class DeviceOrientationDemoComponent {
+  private readonly orientation = inject(DeviceOrientationService);
+  protected readonly supported = this.orientation.isSupported();
+  protected readonly alpha = signal<number | null>(null);
+
+  constructor() {
+    this.orientation
+      .watch()
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((data) => this.alpha.set(data?.alpha ?? null));
+  }
+}`,
   },
   {
     id: 'speech-recognition',
@@ -3573,6 +4074,7 @@ orientation.watch().subscribe((data) => console.log(data.alpha, data.beta, data.
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✓ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3595,11 +4097,33 @@ orientation.watch().subscribe((data) => console.log(data.alpha, data.beta, data.
         returns: 'void',
       },
     ],
-    example: `import { inject } from '@angular/core';
+    example: `import { Component, inject, signal } from '@angular/core';
 import { SpeechRecognitionService } from '@angular-helpers/browser-web-apis';
 
-const speech = inject(SpeechRecognitionService);
-speech.listen({ lang: 'en-US', interimResults: true }).subscribe((res) => console.log(res.transcript));`,
+@Component({
+  selector: 'app-speech-recognition-demo',
+  template: \`
+    <button (click)="start()">Listen</button>
+    <button (click)="stop()">Stop</button>
+    <p>Transcript: {{ transcript() }}</p>
+  \`,
+})
+export class SpeechRecognitionDemoComponent {
+  private readonly speech = inject(SpeechRecognitionService);
+  protected readonly transcript = signal('');
+
+  start(): void {
+    this.speech.watch({ lang: 'en-US', interimResults: true }).subscribe((event) => {
+      if (event.type === 'result' && event.results?.length) {
+        this.transcript.set(event.results[0].transcript);
+      }
+    });
+  }
+
+  stop(): void {
+    this.speech.stop();
+  }
+}`,
   },
   {
     id: 'web-hid',
@@ -3611,6 +4135,7 @@ speech.listen({ lang: 'en-US', interimResults: true }).subscribe((res) => consol
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3632,11 +4157,27 @@ speech.listen({ lang: 'en-US', interimResults: true }).subscribe((res) => consol
         returns: 'Promise<HIDDevice[]>',
       },
     ],
-    example: `import { inject } from '@angular/core';
+    example: `import { Component, inject, signal } from '@angular/core';
 import { WebHidService } from '@angular-helpers/browser-web-apis';
 
-const hid = inject(WebHidService);
-const devices = await hid.requestDevice({ filters: [] });`,
+@Component({
+  selector: 'app-web-hid-demo',
+  template: \`
+    <p>Supported: {{ supported }}</p>
+    <button (click)="connect()">Request HID Device</button>
+    <p>Paired devices: {{ deviceCount() }}</p>
+  \`,
+})
+export class WebHidDemoComponent {
+  private readonly hid = inject(WebHidService);
+  protected readonly supported = this.hid.isSupported();
+  protected readonly deviceCount = signal(0);
+
+  async connect(): Promise<void> {
+    const devices = await this.hid.requestDevice({ filters: [] });
+    this.deviceCount.set(devices.length);
+  }
+}`,
   },
   {
     id: 'web-serial',
@@ -3648,6 +4189,7 @@ const devices = await hid.requestDevice({ filters: [] });`,
     requiresSecureContext: true,
     browserSupport: 'Chrome ✓ · Firefox ✗ · Safari ✗ · Edge ✓',
     category: 'media-device',
+    ssrSupport: 'browser-only',
     notes: [],
     methods: [
       {
@@ -3669,11 +4211,27 @@ const devices = await hid.requestDevice({ filters: [] });`,
         returns: 'Promise<SerialPort[]>',
       },
     ],
-    example: `import { inject } from '@angular/core';
+    example: `import { Component, inject, signal } from '@angular/core';
 import { WebSerialService } from '@angular-helpers/browser-web-apis';
 
-const serial = inject(WebSerialService);
-const port = await serial.requestPort();`,
+@Component({
+  selector: 'app-web-serial-demo',
+  template: \`
+    <p>Supported: {{ supported }}</p>
+    <button (click)="connect()">Request Serial Port</button>
+    <p>Status: {{ status() }}</p>
+  \`,
+})
+export class WebSerialDemoComponent {
+  private readonly serial = inject(WebSerialService);
+  protected readonly supported = this.serial.isSupported();
+  protected readonly status = signal('Disconnected');
+
+  async connect(): Promise<void> {
+    const port = await this.serial.requestPort();
+    this.status.set(port ? 'Connected' : 'No port selected');
+  }
+}`,
   },
   {
     id: 'live-announcer',
@@ -3685,6 +4243,7 @@ const port = await serial.requestPort();`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'system',
+    ssrSupport: 'ssr-noop',
     notes: [
       'Imported from the dedicated @angular-helpers/browser-web-apis/a11y entry point.',
       'SSR-safe: skips DOM manipulation when running outside the browser platform.',
@@ -3732,6 +4291,7 @@ export class SaveStatusComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Traverses open shadow roots by default (deep: true); pass { deep: false } to stay in the light DOM.',
       'SSR-safe: returns a readonly Signal holding null on the server without attaching listeners.',
@@ -3764,7 +4324,19 @@ export class SaveStatusComponent {
           description: 'Optional Angular Injector when invoked outside an injection context.',
         },
       ],
-      example: `const activeElement = injectActiveElement({ deep: true });`,
+      example: `import { Component } from '@angular/core';
+import { injectActiveElement } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-active-element-fn-demo',
+  template: \`
+    <input placeholder="Focus me" />
+    <p>Active tag: {{ activeElement()?.tagName ?? 'none' }}</p>
+  \`,
+})
+export class ActiveElementFnDemoComponent {
+  protected readonly activeElement = injectActiveElement({ deep: true });
+}`,
     },
     example: `import { Component, computed } from '@angular/core';
 import { injectActiveElement } from '@angular-helpers/browser-web-apis';
@@ -3792,6 +4364,7 @@ export class FocusTrackerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Supports static Elements, ElementRef, and reactive Signal<ElementRef | Element | undefined> targets such as viewChild().',
       'Pass options.ignore with CSS selectors, Elements, ElementRefs, or Signals (e.g., a trigger button) to exclude clicks from firing the handler.',
@@ -3830,7 +4403,25 @@ export class FocusTrackerComponent {
           description: 'Whether to listen in the capture phase (default: true).',
         },
       ],
-      example: `const stop = injectClickOutside(this.menuRef, () => this.open.set(false));`,
+      example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
+import { injectClickOutside } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-click-outside-fn-demo',
+  template: \`
+    <div #menu>
+      <button (click)="open.set(!open())">Toggle Menu</button>
+      @if (open()) {
+        <p>Click outside to close</p>
+      }
+    </div>
+  \`,
+})
+export class ClickOutsideFnDemoComponent {
+  protected readonly menuRef = viewChild<ElementRef<HTMLElement>>('menu');
+  protected readonly open = signal(true);
+  protected readonly stop = injectClickOutside(this.menuRef, () => this.open.set(false));
+}`,
     },
     example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { injectClickOutside } from '@angular-helpers/browser-web-apis';
@@ -3867,6 +4458,7 @@ export class DropdownComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Accepts static Elements, ElementRef, or reactive viewChild() Signal targets.',
       'SSR-safe: returns 0 for all coordinate signals and a no-op update() callback on the server.',
@@ -3916,7 +4508,21 @@ export class DropdownComponent {
           description: 'Manually recalculates the bounding rect on demand.',
         },
       ],
-      example: `const rect = injectElementBounding(this.boxRef);`,
+      example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectElementBounding } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-element-bounding-fn-demo',
+  template: \`
+    <div #box style="padding: 1rem; border: 1px solid">
+      Size: {{ rect.width() }} × {{ rect.height() }}
+    </div>
+  \`,
+})
+export class ElementBoundingFnDemoComponent {
+  protected readonly boxRef = viewChild<ElementRef<HTMLElement>>('box');
+  protected readonly rect = injectElementBounding(this.boxRef);
+}`,
     },
     example: `import { Component, ElementRef, viewChild } from '@angular/core';
 import { injectElementBounding } from '@angular-helpers/browser-web-apis';
@@ -3945,6 +4551,7 @@ export class MeasuredCardComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Overloaded for WindowEventMap, DocumentEventMap, HTMLElementEventMap, SVGElementEventMap, and custom events.',
       'Re-attaches automatically when a Signal target changes and detaches cleanly on DestroyRef teardown.',
@@ -3977,7 +4584,19 @@ export class MeasuredCardComponent {
           description: 'Optional Angular Injector when invoked outside an injection context.',
         },
       ],
-      example: `const stop = injectEventListener(document, 'keydown', (e) => console.log(e.key));`,
+      example: `import { Component, signal } from '@angular/core';
+import { injectEventListener } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-event-listener-fn-demo',
+  template: \`<p>Last key: {{ lastKey() || 'Press any key' }}</p>\`,
+})
+export class EventListenerFnDemoComponent {
+  protected readonly lastKey = signal('');
+  protected readonly stop = injectEventListener(document, 'keydown', (e) =>
+    this.lastKey.set(e.key),
+  );
+}`,
     },
     example: `import { Component, DOCUMENT, inject, signal } from '@angular/core';
 import { injectEventListener } from '@angular-helpers/browser-web-apis';
@@ -4008,6 +4627,8 @@ export class ShortcutListenerComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-scroll', 'inject-media-query', 'inject-element-bounding'],
     notes: [
       'SSR-safe: returns initialWidth and initialHeight (default 0) on the server without reading window.',
       'Set includeScrollbar: false to measure document.documentElement.clientWidth / clientHeight instead of window.innerWidth / innerHeight.',
@@ -4039,7 +4660,16 @@ export class ShortcutListenerComponent {
           description: 'Current viewport height in pixels.',
         },
       ],
-      example: `const { width, height } = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });`,
+      example: `import { Component } from '@angular/core';
+import { injectWindowSize } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-window-size-fn-demo',
+  template: \`<p>Viewport: {{ size.width() }} × {{ size.height() }}</p>\`,
+})
+export class WindowSizeFnDemoComponent {
+  protected readonly size = injectWindowSize({ initialWidth: 1280, initialHeight: 720 });
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectWindowSize } from '@angular-helpers/browser-web-apis';
@@ -4063,6 +4693,8 @@ export class ViewportSizeComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-size', 'core/pausable'],
     notes: [
       'Accepts either a static string or a reactive Signal<string> (MaybeSignal<string>) and re-subscribes when the query changes.',
       'Pass { controls: true } to receive a MediaQueryRef with isActive, pause(), resume(), stop(), and isSupported.',
@@ -4101,7 +4733,16 @@ export class ViewportSizeComponent {
             'Present when controls: true; lifecycle controls for the media query listener.',
         },
       ],
-      example: `const isCompact = injectMediaQuery('(max-width: 768px)');`,
+      example: `import { Component } from '@angular/core';
+import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-media-query-fn-demo',
+  template: \`<p>Compact layout: {{ isCompact() }}</p>\`,
+})
+export class MediaQueryFnDemoComponent {
+  protected readonly isCompact = injectMediaQuery('(max-width: 768px)');
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectMediaQuery } from '@angular-helpers/browser-web-apis';
@@ -4129,6 +4770,7 @@ export class ResponsiveNavComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Shares a single passive window mousemove listener across consumers and coalesces updates via requestAnimationFrame by default.',
       'Pass { controls: true } to receive a MousePositionRef implementing Pausable (pause/resume/stop).',
@@ -4167,7 +4809,16 @@ export class ResponsiveNavComponent {
           description: 'Screen-relative pointer coordinates.',
         },
       ],
-      example: `const pointer = injectMousePosition();`,
+      example: `import { Component } from '@angular/core';
+import { injectMousePosition } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-mouse-position-fn-demo',
+  template: \`<p>Pointer: ({{ pointer.x() }}, {{ pointer.y() }})</p>\`,
+})
+export class MousePositionFnDemoComponent {
+  protected readonly pointer = injectMousePosition();
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectMousePosition } from '@angular-helpers/browser-web-apis';
@@ -4196,6 +4847,8 @@ export class PointerHudComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-window-size', 'inject-mouse-position', 'core/pausable'],
     notes: [
       'Shares one passive window scroll listener per Window and avoids change detection storms with rAF coalescing.',
       'Pass { controls: true } for a Pausable WindowScrollRef with pause(), resume(), and stop().',
@@ -4229,7 +4882,16 @@ export class PointerHudComponent {
           description: 'Vertical scroll offset in pixels (window.scrollY).',
         },
       ],
-      example: `const scroll = injectWindowScroll();`,
+      example: `import { Component } from '@angular/core';
+import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-window-scroll-fn-demo',
+  template: \`<p>Scroll: ({{ scroll.x() }}, {{ scroll.y() }})</p>\`,
+})
+export class WindowScrollFnDemoComponent {
+  protected readonly scroll = injectWindowScroll();
+}`,
     },
     example: `import { Component, computed } from '@angular/core';
 import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
@@ -4258,6 +4920,7 @@ export class StickyHeaderComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'system',
+    ssrSupport: 'ssr-safe',
     notes: [
       'Accepts an optional static string or reactive Signal<string> initialTitle.',
       'Pass { restoreOnDestroy: true } to restore the previous document.title when the component is destroyed.',
@@ -4291,7 +4954,19 @@ export class StickyHeaderComponent {
           description: 'Lifecycle controls for pausing or stopping title synchronization.',
         },
       ],
-      example: `const docTitle = injectDocumentTitle('Dashboard', { restoreOnDestroy: true });`,
+      example: `import { Component } from '@angular/core';
+import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-document-title-fn-demo',
+  template: \`
+    <p>Title: {{ docTitle() }}</p>
+    <button (click)="docTitle.set('Updated Title')">Update Title</button>
+  \`,
+})
+export class DocumentTitleFnDemoComponent {
+  protected readonly docTitle = injectDocumentTitle('Dashboard', { restoreOnDestroy: true });
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectDocumentTitle } from '@angular-helpers/browser-web-apis';
@@ -4317,6 +4992,8 @@ export class PageTitleComponent {
     requiresSecureContext: false,
     browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
     category: 'security',
+    ssrSupport: 'ssr-safe',
+    related: ['permissions', 'core/pausable'],
     notes: [
       'Accepts either a static PermissionName or a reactive Signal<PermissionName> and re-queries automatically on change.',
       'Handles Firefox TypeError for unsupported permission descriptors by falling back to a synthetic prompt state.',
@@ -4355,7 +5032,16 @@ export class PageTitleComponent {
           description: 'Lifecycle controls for pausing or stopping permission status observation.',
         },
       ],
-      example: `const geoPerm = injectPermissionState('geolocation');`,
+      example: `import { Component } from '@angular/core';
+import { injectPermissionState } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-permission-state-fn-demo',
+  template: \`<p>Geolocation permission: {{ geoPerm() }}</p>\`,
+})
+export class PermissionStateFnDemoComponent {
+  protected readonly geoPerm = injectPermissionState('geolocation');
+}`,
     },
     example: `import { Component } from '@angular/core';
 import { injectPermissionState } from '@angular-helpers/browser-web-apis';
@@ -4368,6 +5054,204 @@ import { injectPermissionState } from '@angular-helpers/browser-web-apis';
 })
 export class PermissionBadgeComponent {
   readonly geoPermission = injectPermissionState('geolocation');
+}`,
+  },
+  {
+    id: 'inject-key-stroke',
+    name: 'injectKeyStroke',
+    apiName: 'injectKeyStroke',
+    description:
+      'Listens for matching keyboard events on `window` or a custom target with optional repeat deduplication (`dedupe`), editable-element filtering (`ignoreInputs`), and `Pausable` lifecycle controls.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Accepts a single KeyboardEvent.key string, an array of key strings, a predicate function (event) => boolean, or true to match any key.',
+      'Pass { dedupe: true } to ignore repeated keydown events while held, and { ignoreInputs: true } to skip events from input, textarea, select, or contenteditable targets.',
+      'SSR-safe: returns an inert Pausable handle on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectKeyStroke',
+        signature:
+          'injectKeyStroke(key: KeyFilter, handler: (event: KeyboardEvent) => void, options?: KeyStrokeOptions): KeyStrokeRef',
+        description:
+          'Registers a keyboard listener for matching keys and returns a Pausable lifecycle handle (isActive, pause, resume, stop).',
+        returns: 'KeyStrokeRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectKeyStroke',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'KeyStrokeRef',
+      description:
+        'Signal-friendly keyboard shortcut listener with repeat deduplication, input filtering, and Pausable controls.',
+      fields: [
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description:
+            'Lifecycle controls for pausing, resuming, or stopping the keyboard listener.',
+        },
+      ],
+      example: `injectKeyStroke('Escape', () => closeModal(), { dedupe: true });`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { injectKeyStroke } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-shortcut-demo',
+  template: \`
+    <p>Search modal: {{ open() ? 'Open' : 'Closed' }}</p>
+  \`,
+})
+export class ShortcutDemoComponent {
+  readonly open = signal(false);
+
+  constructor() {
+    injectKeyStroke(
+      (event) => (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k',
+      (event) => {
+        event.preventDefault();
+        this.open.update((v) => !v);
+      },
+      { dedupe: true },
+    );
+  }
+}`,
+  },
+  {
+    id: 'inject-magic-keys',
+    name: 'injectMagicKeys',
+    apiName: 'injectMagicKeys',
+    description:
+      'Tracks pressed keyboard keys and multi-key chords reactively via a Proxy-backed map of cached `Signal<boolean>` entries and a `current: Signal<ReadonlySet<string>>` with alias normalization and `Pausable` controls.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Normalizes common aliases (ctrl -> control, cmd/command -> meta, opt/option -> alt, esc -> escape, space -> " ") and supports custom aliasMap overrides.',
+      'Handles macOS Meta keyup quirks for non-modifier keys and resets active keys automatically on window blur and focus.',
+      'SSR-safe: returns inert signals and no-op Pausable controls on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectMagicKeys',
+        signature: 'injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef',
+        description:
+          'Returns a Proxy-backed MagicKeysRef where any key or chord property (e.g. keys["ctrl_k"], keys["meta_k"], keys["escape"]) resolves to a cached Signal<boolean>.',
+        returns: 'MagicKeysRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectMagicKeys',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'MagicKeysRef',
+      description:
+        'Proxy-backed reactive keyboard state and multi-key chord signals with alias normalization and Pausable controls.',
+      fields: [
+        {
+          name: 'current',
+          type: 'Signal<ReadonlySet<string>>',
+          description:
+            'Readonly signal containing the set of currently pressed normalized key names.',
+        },
+        {
+          name: '[chord]',
+          type: 'Signal<boolean>',
+          description:
+            'Dynamic cached Signal<boolean> for any key or chord property (e.g. keys["ctrl_k"], keys["shift_ctrl_a"]).',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Lifecycle controls for pausing, resuming, or stopping keyboard tracking.',
+        },
+      ],
+      example: `const keys = injectMagicKeys({ ignoreInputs: true });`,
+    },
+    example: `import { Component, computed } from '@angular/core';
+import { injectMagicKeys } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-command-palette-hint',
+  template: \`
+    <p>Command+K pressed: {{ isCommandK() }}</p>
+    <p>Active keys: {{ activeKeyList() }}</p>
+  \`,
+})
+export class CommandPaletteHintComponent {
+  readonly keys = injectMagicKeys({ ignoreInputs: true });
+  readonly isCommandK = computed(() => this.keys['meta_k']() || this.keys['ctrl_k']());
+  readonly activeKeyList = computed(() => Array.from(this.keys.current()).join(' + '));
+}`,
+  },
+  {
+    id: 'inject-key-modifier',
+    name: 'injectKeyModifier',
+    apiName: 'injectKeyModifier',
+    description:
+      'Tracks the active state of a standard DOM modifier key (`Shift`, `Control`, `Alt`, `Meta`, `CapsLock`, etc.) using `getModifierState()` across keyboard, pointer, and window `blur` events.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Queries event.getModifierState(modifier) on keydown, keyup, and mousedown by default, resetting to false on window blur.',
+      'Pass { controls: true } to receive a KeyModifierRef with value: Signal<boolean> and Pausable lifecycle controls.',
+      'SSR-safe: returns an inert Signal<boolean> (or inert KeyModifierRef) on the server without accessing window or document.',
+    ],
+    methods: [
+      {
+        name: 'injectKeyModifier',
+        signature:
+          'injectKeyModifier(modifier: KeyModifier, options?: KeyModifierOptions): Signal<boolean> | KeyModifierRef',
+        description:
+          'Returns a reactive Signal<boolean> indicating whether the specified modifier key is active, or a KeyModifierRef when controls: true.',
+        returns: 'Signal<boolean> | KeyModifierRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectKeyModifier',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'Signal<boolean> | KeyModifierRef',
+      description:
+        'Reactive modifier key state signal (Shift, Control, Alt, Meta, CapsLock) with optional Pausable controls.',
+      fields: [
+        {
+          name: 'value',
+          type: 'Signal<boolean>',
+          description: 'Present when controls: true; indicates whether the modifier key is active.',
+        },
+        {
+          name: 'isActive / pause / resume / stop',
+          type: 'Pausable',
+          description: 'Present when controls: true; lifecycle controls for modifier tracking.',
+        },
+      ],
+      example: `const capsLock = injectKeyModifier('CapsLock');`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectKeyModifier } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-password-hint',
+  template: \`
+    @if (capsLock()) {
+      <p role="status">Caps Lock is on</p>
+    }
+  \`,
+})
+export class PasswordHintComponent {
+  readonly capsLock = injectKeyModifier('CapsLock');
 }`,
   },
 ];

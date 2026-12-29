@@ -231,5 +231,22 @@ describe('WebBluetoothService', () => {
 
       await expect(firstValueFrom(stream$)).rejects.toThrow(/not supported/);
     });
+
+    it('should swallow async stopNotifications rejection on unsubscribe', async () => {
+      const mockChar = {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        startNotifications: vi.fn().mockResolvedValue({} as any),
+        stopNotifications: vi.fn().mockRejectedValue(new Error('GATT disconnected')),
+      } as unknown as BluetoothRemoteGATTCharacteristic;
+
+      const sub = service.watchCharacteristicNotifications(mockChar).subscribe();
+      sub.unsubscribe();
+
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(mockChar.removeEventListener).toHaveBeenCalled();
+      expect(mockChar.stopNotifications).toHaveBeenCalledTimes(1);
+    });
   });
 });

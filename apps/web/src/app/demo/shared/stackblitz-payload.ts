@@ -92,24 +92,105 @@ function resolveRootPackageName(packageName: string): string {
   return parts[0] ?? '';
 }
 
+export interface StackBlitzSnippetValidation {
+  readonly valid: boolean;
+  readonly issues: readonly string[];
+}
+
+const COMPONENT_DECORATOR_RE = /@Component\s*\(/;
+const EXPORTED_CLASS_RE = /export\s+class\s+([A-Za-z0-9_]+)/;
+const SELECTOR_PROPERTY_RE = /selector\s*:\s*['"`]([^'"`]+)['"`]/;
+const TEMPLATE_PROPERTY_RE = /(?:^|[\s,{])template(?:Url)?\s*:\s*['"`]/;
+const TEMPLATE_URL_PROPERTY_RE = /templateUrl\s*:\s*['"`][^'"`]+['"`]/;
+const ANGULAR_CORE_COMPONENT_IMPORT_RE =
+  /import\s*\{[^}]*\bComponent\b[^}]*\}\s*from\s*['"]@angular\/core['"]/;
+
+export function validateRunnableComponentSnippet(code: string): StackBlitzSnippetValidation {
+  const issues: string[] = [];
+
+  if (!COMPONENT_DECORATOR_RE.test(code)) {
+    issues.push('Missing @Component decorator');
+  }
+  if (!EXPORTED_CLASS_RE.test(code)) {
+    issues.push('Missing exported component class');
+  }
+  if (!SELECTOR_PROPERTY_RE.test(code)) {
+    issues.push('Missing selector property');
+  }
+  if (!TEMPLATE_PROPERTY_RE.test(code)) {
+    issues.push('Missing template or templateUrl property');
+  }
+  if (!ANGULAR_CORE_COMPONENT_IMPORT_RE.test(code)) {
+    issues.push('Missing Component import from @angular/core');
+  }
+
+  return {
+    valid: issues.length === 0,
+    issues,
+  };
+}
+
+export function isRunnableComponentSnippet(code: string): boolean {
+  return validateRunnableComponentSnippet(code).valid;
+}
+
 function extractExportedClassName(tsCode: string): string | null {
-  const match = /export\s+class\s+([A-Za-z0-9_]+)/.exec(tsCode);
+  const match = EXPORTED_CLASS_RE.exec(tsCode);
   return match ? match[1] : null;
 }
 
 function extractSelector(tsCode: string): string | null {
-  const match = /selector\s*:\s*['"`]([^'"`]+)['"`]/.exec(tsCode);
+  const match = SELECTOR_PROPERTY_RE.exec(tsCode);
   return match ? match[1] : null;
 }
 
-function normalizeComponentTs(tsCode: string): string {
-  if (tsCode.includes('templateUrl:') || tsCode.includes('template:')) {
-    return tsCode.replace(
-      /templateUrl\s*:\s*['"`][^'"`]+['"`]/,
+function escapeSingleQuotedTs(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function normalizeComponentTs(
+  tsCode: string,
+  htmlCode: string,
+  title: string,
+  selector: string,
+): string {
+  let normalized = tsCode;
+
+  if (TEMPLATE_URL_PROPERTY_RE.test(normalized)) {
+    normalized = normalized.replace(
+      TEMPLATE_URL_PROPERTY_RE,
       "templateUrl: './app.component.html'",
     );
   }
-  return tsCode;
+
+  const decoratorMatch = /@Component\s*\(\s*\{/.exec(normalized);
+  if (!decoratorMatch) {
+    return normalized;
+  }
+
+  const injectedProps: string[] = [];
+  if (!SELECTOR_PROPERTY_RE.test(normalized)) {
+    injectedProps.push(`selector: '${escapeSingleQuotedTs(selector)}'`);
+  }
+  if (!TEMPLATE_PROPERTY_RE.test(normalized)) {
+    if (htmlCode.trim().length > 0) {
+      injectedProps.push("templateUrl: './app.component.html'");
+    } else {
+      const safeTitle = escapeSingleQuotedTs(escapeHtml(title));
+      injectedProps.push(`template: '<p>${safeTitle}</p>'`);
+    }
+  }
+
+  if (injectedProps.length > 0) {
+    const insertAt = decoratorMatch.index + decoratorMatch[0].length;
+    const prefix = normalized.slice(0, insertAt);
+    const suffix = normalized.slice(insertAt);
+    const hasTrailingContent = !/^\s*\}/.test(suffix);
+    const separator = hasTrailingContent ? ', ' : ' ';
+    normalized = `${prefix} ${injectedProps.join(', ')}${separator}${suffix.trimStart()}`;
+  }
+
+  return normalized;
 }
 
 function slugify(value: string): string {
@@ -138,28 +219,56 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
 
   const className = extractExportedClassName(options.tsCode) ?? 'AppComponent';
   const selector = extractSelector(options.tsCode) ?? 'app-root';
-  const normalizedTs = normalizeComponentTs(options.tsCode);
+  const normalizedTs = normalizeComponentTs(
+    options.tsCode,
+    options.htmlCode,
+    options.title,
+    selector,
+  );
+  const resolvedHtml =
+    TEMPLATE_URL_PROPERTY_RE.test(normalizedTs) && options.htmlCode.trim().length === 0
+      ? `<p>${escapeHtml(options.title)}</p>\n`
+      : options.htmlCode;
 
   const providerImports = new Map<string, Set<string>>();
   const providerExpressions: string[] = [];
+  const seenExpressions = new Set<string>();
 
-  for (const provider of options.providers ?? []) {
+  const addProvider = (provider: DemoProviderConfig): void => {
+    if (seenExpressions.has(provider.expression)) {
+      return;
+    }
+    seenExpressions.add(provider.expression);
     const existing = providerImports.get(provider.importFrom) ?? new Set<string>();
     for (const symbol of provider.imports) {
       existing.add(symbol);
     }
     providerImports.set(provider.importFrom, existing);
     providerExpressions.push(provider.expression);
+  };
+
+  for (const provider of options.providers ?? []) {
+    addProvider(provider);
   }
 
   const hasHttpProvider = providerExpressions.some(
     (expr) => expr.includes('provideHttpClient') || expr.includes('provideWorkerHttpClient'),
   );
-  if (options.tsCode.includes('HttpClient') && !hasHttpProvider) {
-    const httpImports = providerImports.get('@angular/common/http') ?? new Set<string>();
-    httpImports.add('provideHttpClient');
-    providerImports.set('@angular/common/http', httpImports);
-    providerExpressions.push('provideHttpClient()');
+  if (/\b(?:HttpClient|httpResource)\b/.test(options.tsCode) && !hasHttpProvider) {
+    addProvider({
+      importFrom: '@angular/common/http',
+      imports: ['provideHttpClient'],
+      expression: 'provideHttpClient()',
+    });
+  }
+
+  const hasRouterProvider = providerExpressions.some((expr) => expr.includes('provideRouter'));
+  if (options.tsCode.includes('@angular-helpers/core/router') && !hasRouterProvider) {
+    addProvider({
+      importFrom: '@angular/router',
+      imports: ['provideRouter'],
+      expression: 'provideRouter([])',
+    });
   }
 
   const importLines = Array.from(providerImports.entries()).map(
@@ -296,7 +405,7 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
     'src/styles.css': stylesCss,
     'src/main.ts': mainTs,
     'src/app/app.component.ts': normalizedTs,
-    'src/app/app.component.html': options.htmlCode,
+    'src/app/app.component.html': resolvedHtml,
     ...options.extraFiles,
   };
 

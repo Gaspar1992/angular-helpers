@@ -73,10 +73,17 @@ export interface SerialNavigator extends Navigator {
   };
 }
 
+interface ActiveSerialReader {
+  cancel: () => void;
+  released: Promise<void>;
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class WebSerialService extends BrowserApiBaseService {
+  private readonly activeReaders = new WeakMap<SerialPort, Set<ActiveSerialReader>>();
+
   protected override getApiName(): string {
     return 'web-serial';
   }
@@ -125,13 +132,23 @@ export class WebSerialService extends BrowserApiBaseService {
   }
 
   /**
-   * Closes the serial port.
+   * Closes the serial port after cancelling any active readers and awaiting lock release.
    */
   async closePort(port: SerialPort): Promise<void> {
     this.ensureSupported();
     if (!port || typeof port.close !== 'function') {
       throw this.createError('Invalid serial port');
     }
+
+    const activeReaders = this.activeReaders.get(port);
+    if (activeReaders && activeReaders.size > 0) {
+      const pendingReaders = [...activeReaders];
+      for (const entry of pendingReaders) {
+        entry.cancel();
+      }
+      await Promise.allSettled(pendingReaders.map((entry) => entry.released));
+    }
+
     await port.close();
   }
 
@@ -158,6 +175,33 @@ export class WebSerialService extends BrowserApiBaseService {
       }
 
       let closed = false;
+      let cancelPromise: Promise<void> | null = null;
+      let resolveReleased!: () => void;
+      const released = new Promise<void>((resolve) => {
+        resolveReleased = resolve;
+      });
+
+      const cancelReader = () => {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        try {
+          cancelPromise = Promise.resolve(reader.cancel())
+            .then(() => undefined)
+            .catch(() => undefined);
+        } catch {
+          // Ignore synchronous cancellation errors on teardown
+        }
+      };
+
+      let portReaders = this.activeReaders.get(port);
+      if (!portReaders) {
+        portReaders = new Set<ActiveSerialReader>();
+        this.activeReaders.set(port, portReaders);
+      }
+      const readerEntry: ActiveSerialReader = { cancel: cancelReader, released };
+      portReaders.add(readerEntry);
 
       const readLoop = async () => {
         try {
@@ -178,23 +222,26 @@ export class WebSerialService extends BrowserApiBaseService {
             subscriber.error(err);
           }
         } finally {
+          if (cancelPromise) {
+            await cancelPromise;
+          }
           try {
             reader.releaseLock();
           } catch {
             // Reader lock might already be released
           }
+          portReaders.delete(readerEntry);
+          if (portReaders.size === 0) {
+            this.activeReaders.delete(port);
+          }
+          resolveReleased();
         }
       };
 
       void readLoop();
 
       return () => {
-        closed = true;
-        try {
-          void reader.cancel();
-        } catch {
-          // Ignore cancellation errors on teardown
-        }
+        cancelReader();
       };
     });
   }

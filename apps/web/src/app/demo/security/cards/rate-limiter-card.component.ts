@@ -1,4 +1,4 @@
-import { Component, inject, signal, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, type Signal } from '@angular/core';
 import { RateLimitExceededError, RateLimiterService } from '@angular-helpers/security';
 import { extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
@@ -19,6 +19,7 @@ interface RateLimitBanner {
 
 @Component({
   selector: 'app-security-rate-limiter-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'demo-surface block' },
   template: `

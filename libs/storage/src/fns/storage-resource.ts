@@ -202,8 +202,12 @@ export function storageResource<T, R = void>(
   const readFromTransport = async (
     resolvedKey: string,
     autoRepairDrift: boolean,
+    abortSignal?: AbortSignal,
   ): Promise<{ hit: boolean; value: T | undefined }> => {
     const raw = await activeTransport.read<unknown>(resolvedKey, transportOpts);
+    if (abortSignal?.aborted) {
+      return { hit: false, value: undefined };
+    }
     if (raw === undefined) {
       codecError.set(null);
       return { hit: false, value: undefined };
@@ -212,6 +216,9 @@ export function storageResource<T, R = void>(
       key: resolvedKey,
       tag: 'storageResource',
     });
+    if (abortSignal?.aborted) {
+      return { hit: false, value: undefined };
+    }
     if (result.expired) {
       codecError.set(null);
       await activeTransport.delete(resolvedKey, transportOpts).catch((err) => {
@@ -227,13 +234,17 @@ export function storageResource<T, R = void>(
         }
       }
       if (result.schemaDrift && autoRepairDrift) {
-        await writeToTransport(resolvedKey, options.defaultValue);
+        await writeToTransport(resolvedKey, options.defaultValue).catch((err) => {
+          logger.warn(`[storageResource] Error repairing drifted key: ${resolvedKey}`, err);
+        });
       }
       return { hit: false, value: undefined };
     }
     codecError.set(null);
     if (result.migrated) {
-      await writeToTransport(resolvedKey, result.value);
+      await writeToTransport(resolvedKey, result.value).catch((err) => {
+        logger.warn(`[storageResource] Error persisting migrated key: ${resolvedKey}`, err);
+      });
     }
     return { hit: true, value: result.value };
   };
@@ -255,6 +266,7 @@ export function storageResource<T, R = void>(
     params: requestFn,
     loader: async ({ params: currentReq, abortSignal }: ResourceLoaderParams<R>) => {
       revalidatedValue.set(undefined);
+      codecError.set(null);
 
       const resolvedKey = resolvePrefixedKey(currentReq);
 
@@ -281,7 +293,7 @@ export function storageResource<T, R = void>(
         } catch (netErr) {
           let cached: { hit: boolean; value: T | undefined };
           try {
-            cached = await readFromTransport(resolvedKey, false);
+            cached = await readFromTransport(resolvedKey, false, abortSignal);
           } catch {
             throw netErr;
           }
@@ -292,7 +304,10 @@ export function storageResource<T, R = void>(
         }
       }
 
-      const cached = await readFromTransport(resolvedKey, !options.loader);
+      const cached = await readFromTransport(resolvedKey, !options.loader, abortSignal);
+      if (abortSignal?.aborted) {
+        return undefined;
+      }
 
       if (options.loader) {
         if (strategy === 'stale-while-revalidate' && cached.hit) {
@@ -321,6 +336,7 @@ export function storageResource<T, R = void>(
 
         const fresh = await options.loader({ request: currentReq, abortSignal });
         if (!abortSignal?.aborted) {
+          codecError.set(null);
           writeTransferState(resolvedKey, fresh);
           persistInBackground(resolvedKey, fresh, abortSignal);
         }

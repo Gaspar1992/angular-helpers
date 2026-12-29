@@ -1,4 +1,4 @@
-import { Component, type OnDestroy, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
@@ -14,6 +14,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
 
 @Component({
   selector: 'app-worker-http-vs-httpclient-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective, DemoCardComponent],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full animate-in fade-in duration-300">

@@ -1,7 +1,7 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
-  DestroyRef,
   Injector,
   PLATFORM_ID,
   signal,
@@ -38,16 +38,12 @@ import {
 import {
   StorageBenchmarkState,
   StorageBenchmarkWidgetComponent,
-  type BenchmarkEngineResult,
-  type BenchmarkResults,
 } from './widgets/storage-benchmark-widget.component';
 import {
   StorageEntitiesState,
   StorageEntitiesWidgetComponent,
   type TaskEntity,
 } from './widgets/storage-entities-widget.component';
-
-export { storageWorkerFactory, type BenchmarkEngineResult, type BenchmarkResults };
 
 interface RPCMessageLog {
   timestamp: string;
@@ -57,6 +53,7 @@ interface RPCMessageLog {
 
 @Component({
   selector: 'app-storage-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     JsonPipe,
     DemoHeroComponent,
@@ -100,7 +97,6 @@ export class StorageDemoComponent implements OnDestroy {
 
   // Dependency Injections
   private readonly injector = inject(Injector);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly deepLink = inject(DemoDeepLinkService);
   private readonly workerTransport = inject(WorkerStorageTransport);

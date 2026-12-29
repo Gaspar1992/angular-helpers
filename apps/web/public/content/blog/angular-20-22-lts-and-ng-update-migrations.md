@@ -78,4 +78,4 @@ export class TodosStore {
 
 Every pull request builds all 9 publishable packages and runs our Angular LTS compatibility matrix (`node scripts/verify-angular-lts.mjs --angular 20|21|22`) against TypeScript 5.8, 5.9, and 6.0 so upgrades stay predictable across every active Angular LTS line.
 
-Explore the full CLI reference in the [Schematics documentation](https://gaspar1992.github.io/angular-helpers/docs/schematics).
+Explore the full CLI reference in the [Schematics documentation](https://gaspar1992.github.io/angular-helpers/docs/schematics) or try the [interactive Schematics demo](https://gaspar1992.github.io/angular-helpers/demo/schematics).

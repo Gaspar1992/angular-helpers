@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import {
+  HttpBackend,
   HttpClient,
   HttpContext,
   HttpRequest,
@@ -10,6 +11,12 @@ import {
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+import { WorkerHttpBackend } from './worker-http-backend';
+import type {
+  CacheInvalidationFilter,
+  CacheInvalidationOptions,
+  CacheInvalidationResult,
+} from './worker-http-backend.types';
 import {
   WORKER_HTTP_CONTEXT,
   WORKER_HTTP_SIGNAL,
@@ -94,6 +101,7 @@ type AngularRequestOptions = Omit<
 @Injectable()
 export class WorkerHttpClient {
   private readonly http = inject(HttpClient);
+  private readonly backend = inject(HttpBackend, { optional: true });
 
   get(
     url: string,
@@ -657,6 +665,37 @@ export class WorkerHttpClient {
    */
   jsonp<T = unknown>(url: string, callbackParam: string): Observable<T> {
     return this.http.jsonp<T>(url, callbackParam);
+  }
+
+  /**
+   * Invalidates cached responses matching `filter` across active worker instances
+   * (including pools and shared workers) and in-process main-thread fallback chains.
+   *
+   * Resolves once all targeted workers and Cache API deletions finish.
+   *
+   * @example
+   * ```typescript
+   * await this.http.invalidateCache({ urlPrefix: '/api/items' });
+   * await this.http.invalidateCache({ tags: ['user-profile'] });
+   * await this.http.invalidateCache({ url: '/api/items/42' }, { worker: 'read' });
+   * ```
+   */
+  invalidateCache(
+    filter: CacheInvalidationFilter,
+    options?: CacheInvalidationOptions,
+  ): Promise<CacheInvalidationResult> {
+    if (this.backend instanceof WorkerHttpBackend) {
+      return this.backend.invalidateCache(filter, options);
+    }
+    return Promise.resolve({ evicted: 0 });
+  }
+
+  /**
+   * Clears all cached responses across active worker instances and fallback chains
+   * (or a single configured worker when `options.worker` is specified).
+   */
+  clearCache(options?: CacheInvalidationOptions): Promise<CacheInvalidationResult> {
+    return this.invalidateCache({ all: true }, options);
   }
 
   private withWorker(options?: WorkerRequestOptions): AngularRequestOptions {

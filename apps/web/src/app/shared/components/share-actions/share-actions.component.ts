@@ -1,12 +1,22 @@
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { AnalyticsService } from '../../../core/services/analytics.service';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 
 @Component({
   selector: 'app-share-actions',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="inline-flex flex-wrap items-center"
@@ -52,13 +62,16 @@ export class ShareActionsComponent {
   readonly utmCampaign = input<string>('');
   readonly locale = input<'en' | 'es'>('en');
 
-  readonly copied = signal(false);
+  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 2000 });
+  readonly copyFailed = signal(false);
+  readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
 
   private readonly router = inject(Router, { optional: true });
   private readonly analytics = inject(AnalyticsService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private isDestroyed = false;
 
   readonly canonicalUrl = computed(() => {
     const raw = this.url().trim() || this.router?.url || '';
@@ -102,24 +115,44 @@ export class ShareActionsComponent {
 
   readonly copyButtonLabel = computed(() => {
     if (this.locale() === 'es') {
-      return this.copied() ? (this.compact() ? '¡Copiado!' : '¡Enlace copiado!') : 'Copiar enlace';
+      if (this.copied()) {
+        return this.compact() ? '¡Copiado!' : '¡Enlace copiado!';
+      }
+      if (this.copyFailed()) {
+        return 'Error al copiar';
+      }
+      return 'Copiar enlace';
     }
-    return this.copied() ? (this.compact() ? 'Copied!' : 'Link copied!') : 'Copy link';
+    if (this.copied()) {
+      return this.compact() ? 'Copied!' : 'Link copied!';
+    }
+    if (this.copyFailed()) {
+      return 'Copy failed';
+    }
+    return 'Copy link';
   });
 
   readonly copyAriaLabel = computed(() => {
     if (this.locale() === 'es') {
       const rawSubj = this.subject().trim();
       const subj = !rawSubj || rawSubj === 'page' ? 'página' : rawSubj;
-      return this.copied()
-        ? `¡Enlace copiado! URL de ${subj} copiada al portapapeles`
-        : `Copiar enlace de esta ${subj}`;
+      if (this.copied()) {
+        return `¡Enlace copiado! URL de ${subj} copiada al portapapeles`;
+      }
+      if (this.copyFailed()) {
+        return `Error al copiar el enlace de esta ${subj}`;
+      }
+      return `Copiar enlace de esta ${subj}`;
     }
     const subj = this.subject().trim() || 'page';
     const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
-    return this.copied()
-      ? `Link copied! ${capitalized} URL copied to clipboard`
-      : `Copy link to this ${subj}`;
+    if (this.copied()) {
+      return `Link copied! ${capitalized} URL copied to clipboard`;
+    }
+    if (this.copyFailed()) {
+      return `Copy failed. Could not copy link to this ${subj}`;
+    }
+    return `Copy link to this ${subj}`;
   });
 
   protected readonly linkedInClass = computed(() => {
@@ -134,16 +167,21 @@ export class ShareActionsComponent {
 
   protected readonly copyButtonClass = computed(() => {
     if (this.compact()) {
-      return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+      const tone = this.copyFailed()
+        ? 'border-error/40 text-error'
+        : 'border-border-control text-base-content/85';
+      return `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border ${tone} hover:border-primary hover:text-primary transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2`;
     }
-    return 'btn btn-sm bg-base-200 border border-border-control text-base-content hover:border-primary hover:text-primary font-bold';
+    const tone = this.copyFailed()
+      ? 'border-error/40 text-error'
+      : 'border-border-control text-base-content';
+    return `btn btn-sm bg-base-200 border ${tone} hover:border-primary hover:text-primary font-bold`;
   });
 
   constructor() {
     this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
+      this.isDestroyed = true;
+      this.clearFailureResetTimer();
     });
   }
 
@@ -163,36 +201,53 @@ export class ShareActionsComponent {
 
   copyLink(): void {
     const targetUrl = this.canonicalUrl();
-    if (!targetUrl) return;
+    if (!targetUrl || !this.clipboard.isSupported()) return;
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard
-        .writeText(targetUrl)
-        .then(() => {
-          this.copied.set(true);
-          const subj = this.subject().trim() || 'page';
-          this.analytics.trackEvent('share_copy_link', {
-            channel: 'copy_link',
-            title: this.title(),
-            subject: subj,
-            url: targetUrl,
-          });
-          if (this.locale() === 'es') {
-            const esSubj = subj === 'page' ? 'página' : subj;
-            this.liveAnnouncer.announce(`Enlace de ${esSubj} copiado al portapapeles.`);
-          } else {
-            const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
-            this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
-          }
-          if (this.copyResetTimer !== null) {
-            clearTimeout(this.copyResetTimer);
-          }
-          this.copyResetTimer = setTimeout(() => {
-            this.copied.set(false);
-            this.copyResetTimer = null;
-          }, 2000);
-        })
-        .catch(() => undefined);
+    void this.clipboard.writeText(targetUrl).then((ok) => {
+      if (this.isDestroyed) return;
+      const subj = this.subject().trim() || 'page';
+      if (ok) {
+        this.clearFailureResetTimer();
+        this.copyFailed.set(false);
+        this.analytics.trackEvent('share_copy_link', {
+          channel: 'copy_link',
+          title: this.title(),
+          subject: subj,
+          url: targetUrl,
+        });
+        if (this.locale() === 'es') {
+          const esSubj = subj === 'page' ? 'página' : subj;
+          this.liveAnnouncer.announce(`Enlace de ${esSubj} copiado al portapapeles.`);
+        } else {
+          const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
+          this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
+        }
+        return;
+      }
+
+      this.showCopyFailure();
+      if (this.locale() === 'es') {
+        const esSubj = subj === 'page' ? 'página' : subj;
+        this.liveAnnouncer.announce(`Error al copiar el enlace de ${esSubj} al portapapeles.`);
+      } else {
+        this.liveAnnouncer.announce(`Failed to copy ${subj} link to clipboard.`);
+      }
+    });
+  }
+
+  private showCopyFailure(): void {
+    this.clearFailureResetTimer();
+    this.copyFailed.set(true);
+    this.failureResetTimer = setTimeout(() => {
+      this.copyFailed.set(false);
+      this.failureResetTimer = null;
+    }, 2000);
+  }
+
+  private clearFailureResetTimer(): void {
+    if (this.failureResetTimer !== null) {
+      clearTimeout(this.failureResetTimer);
+      this.failureResetTimer = null;
     }
   }
 }

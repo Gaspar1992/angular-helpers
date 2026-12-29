@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -22,6 +23,7 @@ type HydrationStatus = 'hydrated' | 'hydrating' | 'unsupported' | 'timeout' | 'c
 
 @Component({
   selector: 'app-yjs-indexeddb-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, DemoStatusBannerComponent],
   host: { class: 'block' },
   template: `

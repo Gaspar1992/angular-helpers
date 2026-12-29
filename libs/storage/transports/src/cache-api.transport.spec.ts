@@ -293,4 +293,221 @@ describe('CacheApiTransport', () => {
       );
     });
   });
+
+  it('should memoize caches.open per cacheName across 500 write, read, and delete operations', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      const total = 500;
+
+      for (let i = 0; i < total; i++) {
+        await transport.write(`item-${i}`, { i });
+        expect(await transport.read<{ i: number }>(`item-${i}`)).toEqual({ i });
+        await transport.delete(`item-${i}`);
+      }
+
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(1);
+      expect(mockCacheStorage.open).toHaveBeenCalledWith('ah_cache');
+
+      await Promise.all([
+        transport.write('concurrent-1', 1, { cacheName: 'parallel_cache' }),
+        transport.write('concurrent-2', 2, { cacheName: 'parallel_cache' }),
+        transport.read('concurrent-1', { cacheName: 'parallel_cache' }),
+      ]);
+
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(2);
+      expect(mockCacheStorage.open).toHaveBeenLastCalledWith('parallel_cache');
+    });
+  });
+
+  it('should evict a rejected caches.open promise and retry on the next operation', async () => {
+    mockCacheStorage.open.mockRejectedValueOnce(new Error('Storage pressure'));
+
+    await TestBed.runInInjectionContext(async () => {
+      const logger = { warn: vi.fn(), error: vi.fn() };
+      const transport = new CacheApiTransport(undefined, logger);
+
+      await expect(transport.write('retry-key', { ok: true })).rejects.toThrow('Storage pressure');
+      await transport.write('retry-key', { ok: true });
+
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(2);
+      expect(await transport.read<{ ok: boolean }>('retry-key')).toEqual({ ok: true });
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('should open the new CacheStorage when global caches is swapped', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      await transport.write('swap-key', { source: 'first' });
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(1);
+
+      const secondStore = new Map<string, Response>();
+      const secondCache = {
+        match: vi.fn().mockImplementation(async (url: string) => secondStore.get(url)?.clone()),
+        put: vi.fn().mockImplementation(async (url: string, response: Response) => {
+          secondStore.set(url, response.clone());
+        }),
+        delete: vi.fn().mockImplementation(async (url: string) => secondStore.delete(url)),
+      };
+      const secondCacheStorage = {
+        open: vi.fn().mockResolvedValue(secondCache),
+      };
+
+      vi.stubGlobal('caches', secondCacheStorage);
+
+      expect(await transport.read('swap-key')).toBeUndefined();
+      await transport.write('swap-key', { source: 'second' });
+      expect(await transport.read<{ source: string }>('swap-key')).toEqual({ source: 'second' });
+      expect(secondCacheStorage.open).toHaveBeenCalledTimes(1);
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should avoid legacy fallback I/O on clean caches implementing cache.keys() and keep writes and warm hits free of keys()', async () => {
+    const keysFn = vi.fn().mockImplementation(async () => {
+      return Array.from(cacheStore.keys(), (url) => ({ url }));
+    });
+    mockCache.keys = keysFn;
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      const total = 500;
+
+      for (let i = 0; i < total; i++) {
+        await transport.write(`app:item-${i}`, { i });
+      }
+      for (let i = 0; i < total; i++) {
+        expect(await transport.read<{ i: number }>(`app:item-${i}`)).toEqual({ i });
+      }
+
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(1);
+      expect(keysFn).not.toHaveBeenCalled();
+      expect(mockCache.match).toHaveBeenCalledTimes(total);
+
+      mockCache.match.mockClear();
+
+      for (let i = 0; i < total; i++) {
+        expect(await transport.read(`app:missing-${i}`)).toBeUndefined();
+      }
+
+      expect(keysFn).toHaveBeenCalledTimes(1);
+      expect(mockCache.match).toHaveBeenCalledTimes(total);
+
+      mockCache.delete.mockClear();
+
+      for (let i = 0; i < total; i++) {
+        await transport.delete(`app:item-${i}`);
+      }
+
+      expect(mockCacheStorage.open).toHaveBeenCalledTimes(1);
+      expect(keysFn).toHaveBeenCalledTimes(1);
+      expect(mockCache.delete).toHaveBeenCalledTimes(total);
+    });
+  });
+
+  it('should index existing legacy entries on caches with cache.keys(), serve them on miss, and prune them on delete', async () => {
+    const keysFn = vi.fn().mockImplementation(async () => {
+      return Array.from(cacheStore.keys(), (url) => ({ url }));
+    });
+    mockCache.keys = keysFn;
+
+    const legacyHashUrl = 'https://angular-helpers.local/storage-cache/user#legacy';
+    const legacyDeleteUrl = 'https://angular-helpers.local/storage-cache/user#1';
+    const encodedDeleteUrl = 'https://angular-helpers.local/storage-cache/user%231';
+    const malformedLegacyUrl = 'https://angular-helpers.local/storage-cache/100%done';
+
+    cacheStore.set(legacyHashUrl, new Response(JSON.stringify({ legacy: true })));
+    cacheStore.set(legacyDeleteUrl, new Response(JSON.stringify({ v: 'legacy' })));
+    cacheStore.set(encodedDeleteUrl, new Response(JSON.stringify({ v: 'encoded' })));
+    cacheStore.set(malformedLegacyUrl, new Response(JSON.stringify({ malformed: true })));
+    cacheStore.set('https://external.example/ignored#entry', new Response(JSON.stringify({})));
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+
+      expect(await transport.read<{ legacy: boolean }>('user#legacy')).toEqual({ legacy: true });
+      expect(await transport.read<{ malformed: boolean }>('100%done')).toEqual({
+        malformed: true,
+      });
+      expect(keysFn).toHaveBeenCalledTimes(1);
+
+      await transport.delete('user#1');
+      expect(mockCache.delete).toHaveBeenCalledTimes(2);
+      expect(mockCache.delete).toHaveBeenCalledWith(encodedDeleteUrl);
+      expect(mockCache.delete).toHaveBeenCalledWith(legacyDeleteUrl);
+      expect(cacheStore.has(encodedDeleteUrl)).toBe(false);
+      expect(cacheStore.has(legacyDeleteUrl)).toBe(false);
+
+      // Legacy URL was pruned from the index, so a subsequent delete or miss skips legacy I/O
+      mockCache.delete.mockClear();
+      mockCache.match.mockClear();
+
+      await transport.delete('user#1');
+      expect(mockCache.delete).toHaveBeenCalledTimes(1);
+      expect(mockCache.delete).toHaveBeenCalledWith(encodedDeleteUrl);
+
+      expect(await transport.read('user#1')).toBeUndefined();
+      expect(mockCache.match).toHaveBeenCalledTimes(1);
+      expect(mockCache.match).toHaveBeenCalledWith(encodedDeleteUrl);
+    });
+  });
+
+  it('should evict failed cache.keys() promises, fall back for that operation, and retry on the next call', async () => {
+    const legacyUrl = 'https://angular-helpers.local/storage-cache/app:legacy-item';
+    cacheStore.set(legacyUrl, new Response(JSON.stringify({ recovered: true })));
+
+    const keysFn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('keys unavailable'))
+      .mockImplementation(async () => Array.from(cacheStore.keys(), (url) => ({ url })));
+    mockCache.keys = keysFn;
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+
+      // First miss fails keys(), evicts the rejected promise, and falls back to legacyUrl
+      expect(await transport.read<{ recovered: boolean }>('app:legacy-item')).toEqual({
+        recovered: true,
+      });
+      expect(keysFn).toHaveBeenCalledTimes(1);
+
+      // Next miss retries keys() and populates the index
+      expect(await transport.read('app:clean-missing')).toBeUndefined();
+      expect(keysFn).toHaveBeenCalledTimes(2);
+      // Clean missing key was not matched via legacyUrl after index succeeded
+      expect(mockCache.match).not.toHaveBeenCalledWith(
+        'https://angular-helpers.local/storage-cache/app:clean-missing',
+      );
+    });
+  });
+
+  it('should delete encoded and legacy URLs in parallel when cache.keys is unavailable', async () => {
+    const encodedUrl = 'https://angular-helpers.local/storage-cache/app%3Aitem-1';
+    const legacyUrl = 'https://angular-helpers.local/storage-cache/app:item-1';
+    const started: string[] = [];
+    const resolvers: Array<() => void> = [];
+
+    mockCache.delete = vi.fn().mockImplementation(
+      (url: string) =>
+        new Promise<boolean>((resolve) => {
+          started.push(url);
+          resolvers.push(() => resolve(true));
+        }),
+    );
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport();
+      const deletePromise = transport.delete('app:item-1');
+
+      // Wait for openCache and getLegacyUrls microtasks to settle
+      await vi.waitFor(() => {
+        expect(started).toEqual([encodedUrl, legacyUrl]);
+      });
+
+      for (const resolve of resolvers) {
+        resolve();
+      }
+      await deletePromise;
+    });
+  });
 });

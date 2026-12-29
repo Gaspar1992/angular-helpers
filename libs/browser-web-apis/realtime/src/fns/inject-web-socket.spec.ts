@@ -1,4 +1,4 @@
-import { Injector, PLATFORM_ID } from '@angular/core';
+import { DestroyRef, Injector, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WebSocketRawPayload } from '../clients/web-socket.client';
@@ -256,5 +256,34 @@ describe('injectWebSocket', () => {
     const ref2 = injectWebSocket({ url: 'wss://example.com', autoConnect: false }, { injector });
     expect(ref1.isSupported()).toBe(true);
     expect(ref2.isSupported()).toBe(true);
+  });
+
+  it('should register only a single DestroyRef callback across repeated connect() calls', () => {
+    vi.stubGlobal('WebSocket', MockWebSocket);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const destroyRef = TestBed.inject(DestroyRef);
+    const onDestroySpy = vi.spyOn(destroyRef, 'onDestroy');
+
+    const ref = TestBed.runInInjectionContext(() =>
+      injectWebSocket({ url: 'wss://example.com/ws', autoConnect: false }),
+    );
+    expect(onDestroySpy).toHaveBeenCalledTimes(1);
+
+    ref.connect();
+    ref.connect();
+    ref.connect();
+
+    expect(onDestroySpy).toHaveBeenCalledTimes(1);
+    expect(MockWebSocket.instances).toHaveLength(3);
+    expect(MockWebSocket.instances[0].closed).toBe(true);
+    expect(MockWebSocket.instances[1].closed).toBe(true);
+    expect(MockWebSocket.instances[2].closed).toBe(false);
+
+    TestBed.resetTestingModule();
+    expect(MockWebSocket.instances[2].closed).toBe(true);
   });
 });

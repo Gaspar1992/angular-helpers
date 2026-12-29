@@ -1,4 +1,11 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { WorkerPool } from '@angular-helpers/core';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { CORE_SNIPPETS } from '../core.snippets';
@@ -13,6 +20,7 @@ interface WorkerJobLog {
 
 @Component({
   selector: 'app-core-worker-pool-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
   host: { class: 'block' },
   template: `

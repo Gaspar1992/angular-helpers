@@ -1,5 +1,5 @@
 import { JsonPipe } from '@angular/common';
-import { Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
 import {
   hibpPassword,
@@ -93,6 +93,7 @@ const SIGNUP_PRESETS: readonly SignupPreset[] = [
 
 @Component({
   selector: 'app-security-signal-forms-validators-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     JsonPipe,
     FormField,

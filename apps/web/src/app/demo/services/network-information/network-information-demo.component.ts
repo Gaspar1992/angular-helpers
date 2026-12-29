@@ -1,4 +1,11 @@
-import { afterNextRender, Component, type OnDestroy, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  afterNextRender,
+  Component,
+  type OnDestroy,
+  inject,
+  signal,
+} from '@angular/core';
 import { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
@@ -14,6 +21,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 @Component({
   selector: 'app-network-information-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [NetworkInformationService],
   imports: [
     DemoCardComponent,

@@ -1,23 +1,33 @@
 import { Injectable, computed } from '@angular/core';
-import { patchState, signalState } from '@angular-helpers/core/state';
+import {
+  type CallStateSlice,
+  initialCallState,
+  patchState,
+  resetCallState,
+  selectCallStateError,
+  selectHasError,
+  selectIsFulfilled,
+  selectIsPending,
+  setError,
+  setFulfilled,
+  setPending,
+  signalState,
+} from '@angular-helpers/core/state';
 
 export interface <%= entityName %> {
   readonly id: string;
   readonly label: string;
 }
 
-export interface <%= classify(name) %>State {
+export interface <%= classify(name) %>State extends CallStateSlice {
   readonly items: readonly <%= entityName %>[];
   readonly selectedId: string | null;
-  readonly loading: boolean;
-  readonly error: string | null;
 }
 
 const initialState: <%= classify(name) %>State = {
+  ...initialCallState(),
   items: [],
   selectedId: null,
-  loading: false,
-  error: null,
 };
 
 /**
@@ -32,12 +42,14 @@ export class <%= classify(name) %>Store {
   readonly state = computed<<%= classify(name) %>State>(() => this._state());
   readonly items = this._state.items;
   readonly selectedId = this._state.selectedId;
-  readonly loading = this._state.loading;
-  readonly error = this._state.error;
+  readonly callState = this._state.callState;
+  readonly loading = selectIsPending(this._state);
+  readonly loaded = selectIsFulfilled(this._state);
+  readonly error = selectCallStateError(this._state);
 
   readonly count = computed(() => this._state.items().length);
   readonly isEmpty = computed(() => this._state.items().length === 0);
-  readonly hasError = computed(() => this._state.error() !== null);
+  readonly hasError = selectHasError(this._state);
   readonly selectedItem = computed<<%= entityName %> | null>(() => {
     const id = this._state.selectedId();
     if (!id) {
@@ -47,7 +59,7 @@ export class <%= classify(name) %>Store {
   });
 
   setItems(items: readonly <%= entityName %>[]): void {
-    patchState(this._state, { items: [...items], error: null });
+    patchState(this._state, { items: [...items] }, setFulfilled());
   }
 
   addItem(item: <%= entityName %>): void {
@@ -74,11 +86,11 @@ export class <%= classify(name) %>Store {
   }
 
   setLoading(loading: boolean): void {
-    patchState(this._state, { loading });
+    patchState(this._state, loading ? setPending() : resetCallState());
   }
 
   setError(error: string | null): void {
-    patchState(this._state, { error });
+    patchState(this._state, error === null ? resetCallState() : setError(error));
   }
 
   reset(): void {

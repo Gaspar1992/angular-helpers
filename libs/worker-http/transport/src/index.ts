@@ -14,4 +14,6 @@ export type {
   WorkerEventResponse,
   WorkerBatchResponse,
   WorkerErrorResponse,
+  CacheInvalidationFilter,
+  CacheInvalidationResult,
 } from './worker-transport.types';

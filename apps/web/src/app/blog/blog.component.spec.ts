@@ -97,7 +97,7 @@ describe('BlogComponent', () => {
       el.querySelectorAll<HTMLButtonElement>('[role="group"] button[data-topic]'),
     );
     const topicValues = new Set(topicButtons.map((btn) => btn.getAttribute('data-topic')));
-    for (const expected of ['all', 'signals', 'release', 'yjs', 'testing']) {
+    for (const expected of ['all', 'signals', 'ssr', 'yjs', 'testing']) {
       expect(topicValues.has(expected)).toBe(true);
     }
 
@@ -154,6 +154,35 @@ describe('BlogComponent', () => {
 
     expect(el.querySelectorAll('article').length).toBe(BLOG_POSTS.length);
     expect(router.url).toBe('/blog');
+  });
+
+  it('renders visible, accessible RSS and JSON Feed links in the blog header', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('header');
+    expect(header).not.toBeNull();
+
+    const feedNav = header?.querySelector('nav[aria-label="Blog syndication feeds"]');
+    expect(feedNav).not.toBeNull();
+
+    const rssLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    const jsonLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
+
+    expect(rssLink).not.toBeNull();
+    expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
+    expect(rssLink?.getAttribute('target')).toBe('_blank');
+    expect(rssLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(rssLink?.className).toContain('min-h-11');
+    expect(rssLink?.className).toContain('focus-visible:outline-2');
+
+    expect(jsonLink).not.toBeNull();
+    expect(jsonLink?.getAttribute('aria-label')).toBe('Subscribe via JSON Feed');
+    expect(jsonLink?.getAttribute('target')).toBe('_blank');
+    expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(jsonLink?.className).toContain('min-h-11');
+    expect(jsonLink?.className).toContain('focus-visible:outline-2');
   });
 
   it('supports horizontal arrow keyboard navigation across topic filter chips', () => {
@@ -305,5 +334,98 @@ describe('BlogComponent', () => {
     } finally {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
     }
+  });
+
+  it('filters by language chip (All, EN, ES), syncs ?lang query param, and announces changes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigate(['/blog']);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const langGroup = el.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Filter articles by language"]',
+    );
+    expect(langGroup).not.toBeNull();
+
+    const esBtn = langGroup?.querySelector<HTMLButtonElement>('button[data-lang="es"]');
+    const enBtn = langGroup?.querySelector<HTMLButtonElement>('button[data-lang="en"]');
+    const allBtn = langGroup?.querySelector<HTMLButtonElement>('button[data-lang="all"]');
+    expect(esBtn).not.toBeNull();
+    expect(enBtn).not.toBeNull();
+    expect(allBtn).not.toBeNull();
+
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    const expectedEnCount = BLOG_POSTS.filter((p) => (p.lang ?? 'en') === 'en').length;
+    expect(expectedEsCount).toBeGreaterThanOrEqual(3);
+
+    esBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(esBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
+    expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
+    expect(router.url).toContain('lang=es');
+    expect(announceMock).toHaveBeenCalledWith(
+      expect.stringContaining(`Filtered by Spanish (ES). Showing ${expectedEsCount}`),
+    );
+
+    enBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(enBtn?.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelectorAll('article').length).toBe(expectedEnCount);
+    expect(router.url).toContain('lang=en');
+  });
+
+  it('activates ES filter on ?lang=es deep link and combines language, topic, search, and clearFilters', async () => {
+    const queryParamMap = convertToParamMap({ lang: 'es' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
+    expect(esBtn?.getAttribute('aria-pressed')).toBe('true');
+
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
+
+    // Combine with topic filter
+    const coreBtn = el.querySelector<HTMLButtonElement>('[role="group"] button[data-topic="core"]');
+    coreBtn?.click();
+    fixture.detectChanges();
+
+    const expectedEsCoreCount = BLOG_POSTS.filter(
+      (p) => p.lang === 'es' && p.tags.some((t) => t.toLowerCase() === 'core'),
+    ).length;
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCoreCount);
+
+    // Combine with search query that matches nothing, then clear all filters
+    const input = el.querySelector<HTMLInputElement>('#blog-article-search')!;
+    input.value = 'xyznomatch';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('article').length).toBe(0);
+    const clearBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => btn.textContent?.trim() === 'Clear filters',
+    );
+    clearBtn?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('article').length).toBe(BLOG_POSTS.length);
+    expect(
+      el.querySelector<HTMLButtonElement>('button[data-lang="all"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 });

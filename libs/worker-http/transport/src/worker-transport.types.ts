@@ -110,10 +110,45 @@ export interface WorkerTransportConfig {
 }
 
 /**
+ * Structured-clone-safe filter describing which cached responses to evict
+ * across worker and fallback caches.
+ *
+ * Every field is a plain primitive or string array so the payload can safely
+ * cross `postMessage` without functions or class instances.
+ */
+export interface CacheInvalidationFilter {
+  /** Evict entries whose canonical URL matches this exact URL. */
+  url?: string;
+  /** Evict entries whose canonical URL starts with this prefix. */
+  urlPrefix?: string;
+  /**
+   * Regular expression source string matched against the canonical URL.
+   * Must be a plain string (not a `RegExp` instance) so the filter stays
+   * structured-clone safe across `postMessage`.
+   */
+  urlPattern?: string;
+  /** Optional RegExp flags (e.g. `'i'`) applied with `urlPattern`. */
+  urlPatternFlags?: string;
+  /** Evict entries tagged with at least one of the specified cache tags. */
+  tags?: readonly string[];
+  /** When `true`, evict all cached entries regardless of other filter fields. */
+  all?: boolean;
+}
+
+/**
+ * Result returned after cache invalidation finishes across targeted workers
+ * and/or fallback chains.
+ */
+export interface CacheInvalidationResult {
+  /** Total number of cache entries evicted across all targeted caches. */
+  evicted: number;
+}
+
+/**
  * Message sent from main thread to worker.
  */
 export interface WorkerMessage<TPayload = unknown> {
-  type: 'request' | 'cancel' | 'ping';
+  type: 'request' | 'cancel' | 'ping' | 'cache-invalidate';
   requestId: string;
   payload?: TPayload;
   transferables?: Transferable[];
@@ -131,7 +166,7 @@ export interface WorkerBatchMessage {
  * Successful response from worker to main thread.
  */
 export interface WorkerResponse<TResult = unknown> {
-  type: 'response' | 'pong';
+  type: 'response' | 'pong' | 'cache-invalidate-ack';
   requestId: string;
   result: TResult;
   transferables?: Transferable[];
@@ -193,6 +228,12 @@ export interface WorkerExecuteOptions {
 export interface WorkerTransport<TRequest = unknown, TResponse = unknown> {
   /** Send a request to the worker and get an Observable response */
   execute(request: TRequest, options?: WorkerExecuteOptions): Observable<TResponse>;
+
+  /**
+   * Broadcast a `cache-invalidate` control message to every active worker instance
+   * and resolve once all instances acknowledge eviction.
+   */
+  invalidateCache?(filter: CacheInvalidationFilter): Promise<CacheInvalidationResult>;
 
   /** Terminate all workers and release resources */
   terminate(): void;

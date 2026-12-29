@@ -140,23 +140,23 @@ describe('@angular-helpers/core/forms', () => {
           observed.push(value());
         });
 
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(observed).toHaveLength(1);
 
         // Semantically equal according to custom comparator
         form.controls.query.setValue('  HELLO  ');
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(observed).toHaveLength(1);
 
         // Unrelated interaction events should not emit new FormGroup object references
         form.markAsTouched();
         form.markAsDirty();
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(observed).toHaveLength(1);
 
         // Distinct value triggers update
         form.controls.query.setValue('world');
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(observed).toHaveLength(2);
         expect(value()).toEqual({ query: 'world' });
       });
@@ -453,7 +453,7 @@ describe('@angular-helpers/core/forms', () => {
 
         control.setValue('b');
         expect(rawEvents.some((ev) => ev instanceof ValueChangeEvent)).toBe(true);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(seen.length).toBeGreaterThan(0);
       });
     });
@@ -478,13 +478,13 @@ describe('@angular-helpers/core/forms', () => {
           expect(previous()).toBeUndefined();
 
           form.controls.search.setValue('ang');
-          TestBed.flushEffects();
+          TestBed.tick();
           expect(search()).toBe('ang');
           expect(previous()).toBe('');
           expect(debounced()).toBe('');
 
           vi.advanceTimersByTime(100);
-          TestBed.flushEffects();
+          TestBed.tick();
           expect(debounced()).toBe('ang');
 
           const summary = computed(() => `${previous() ?? ''}->${debounced()}`);

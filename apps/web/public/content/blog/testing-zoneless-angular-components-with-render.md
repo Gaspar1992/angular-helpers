@@ -86,4 +86,4 @@ Beyond `render()`, `@angular-helpers/testing` includes:
 ng add @angular-helpers/testing
 ```
 
-Read the complete API reference in the [Testing documentation](https://gaspar1992.github.io/angular-helpers/docs/testing).
+Read the complete API reference in the [Testing documentation](https://gaspar1992.github.io/angular-helpers/docs/testing) or try the [interactive Testing demo](https://gaspar1992.github.io/angular-helpers/demo/testing).

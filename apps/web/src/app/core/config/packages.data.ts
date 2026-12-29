@@ -122,7 +122,7 @@ export const PACKAGES: readonly PackageInfo[] = [
       'Standalone components and signal-based services for OpenLayers. Modular secondary entry points (core, layers, controls, interactions) so you only pay for what you use. Zoneless-safe by design.',
     highlights: [
       'OlMapComponent with reactive [center] / [zoom] inputs',
-      'Tile, Vector, and Image layers with signal-driven features',
+      'Tile, Vector, and Image layers with declarative <ol-marker>, <ol-polyline>, <ol-polygon>, and <ol-circle> features',
       'Geodesic geometry helpers: Ellipses, Sectors, Donuts',
       'Built-in controls: Zoom, Attribution, Scale, Fullscreen, Rotate, Layer Switcher',
       'Runs OL operations outside NgZone — no change detection storms',
@@ -134,7 +134,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['GIS', 'Maps'],
     promise: 'lightweight',
-    serviceCount: 0,
+    serviceCount: 23,
   },
   {
     icon: '🔄',
@@ -170,8 +170,8 @@ export const PACKAGES: readonly PackageInfo[] = [
     highlights: [
       'injectWorkerPool: Multi-threaded worker pool with DI lifecycle',
       'previousSignal() & debouncedSignal(): pure signal operators without effect()',
+      'signalState, patchState, withStorageSync & withAsyncStorageSync: lightweight reactive state',
       'injectPlatform: SSR-safe window, document, and navigator tokens',
-      'assertInInjectionContext: Clean diagnostics for custom inject functions',
       'Zero external runtime dependencies',
     ],
     highlightsLabel: 'Core primitives',
@@ -181,7 +181,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['Workers', 'Platform', 'Signals'],
     promise: 'lightweight',
-    serviceCount: 4,
+    serviceCount: 33,
   },
   {
     icon: '🧪',

@@ -215,4 +215,83 @@ describe('search-index', () => {
       'Expected transferState query to match storageResource docs',
     ).toBe(true);
   });
+
+  it('emits canonical tab, service queryParams and anchor fragment for Browser API demos with cards', () => {
+    const browserApiDemoEntries = index.filter((e) =>
+      e.result.id?.startsWith('demo:browser-apis:'),
+    );
+    expect(browserApiDemoEntries.length).toBe(22);
+
+    const byId = new Map(
+      browserApiDemoEntries.map((e) => [e.result.id!.replace('demo:browser-apis:', ''), e.result]),
+    );
+
+    const clipboard = byId.get('clipboard');
+    expect(clipboard).toBeDefined();
+    expect(clipboard?.url).toBe('/demo/browser-apis');
+    expect(clipboard?.queryParams).toEqual({ tab: 'storage', service: 'clipboard' });
+    expect(clipboard?.fragment).toBe('clipboard');
+
+    const geolocation = byId.get('geolocation');
+    expect(geolocation).toBeDefined();
+    expect(geolocation?.url).toBe('/demo/browser-apis');
+    expect(geolocation?.queryParams).toEqual({ tab: 'location', service: 'geolocation' });
+    expect(geolocation?.fragment).toBe('geolocation');
+
+    const camera = byId.get('camera');
+    expect(camera?.queryParams).toEqual({ tab: 'media', service: 'camera' });
+    expect(camera?.fragment).toBe('camera');
+
+    // Entries with a card on /demo/browser-apis (21 demos) all have tab, service, and fragment
+    const deepLinkedEntries = browserApiDemoEntries.filter(
+      (e) => e.result.id !== 'demo:browser-apis:battery',
+    );
+    expect(deepLinkedEntries.length).toBe(21);
+    for (const entry of deepLinkedEntries) {
+      const demoId = entry.result.id!.replace('demo:browser-apis:', '');
+      expect(entry.result.url).toBe('/demo/browser-apis');
+      expect(entry.result.queryParams?.['tab']).toBeTruthy();
+      expect(entry.result.queryParams?.['service']).toBe(demoId);
+      expect(entry.result.fragment).toBe(demoId);
+    }
+
+    // Battery does not have a card on /demo/browser-apis, so it omits queryParams and fragment
+    const battery = byId.get('battery');
+    expect(battery).toBeDefined();
+    expect(battery?.url).toBe('/demo/browser-apis');
+    expect(battery?.queryParams).toBeUndefined();
+    expect(battery?.fragment).toBeUndefined();
+  });
+
+  it('indexes /docs/getting-started, its four guide anchors, and /docs/api under guides', () => {
+    const gettingStarted = searchIndex(index, 'getting started', { category: 'guides' });
+    expect(gettingStarted.length).toBeGreaterThan(0);
+    expect(gettingStarted[0].url).toBe('/docs/getting-started');
+    expect(gettingStarted[0].category).toBe('guides');
+
+    const peerDeps = searchIndex(index, 'peer dependencies', { category: 'guides' });
+    expect(
+      peerDeps.some((r) => r.url === '/docs/getting-started' && r.fragment === 'compatibility'),
+    ).toBe(true);
+
+    const zoneless = searchIndex(index, 'zoneless', { category: 'guides' });
+    expect(
+      zoneless.some((r) => r.url === '/docs/getting-started' && r.fragment === 'ssr-zoneless'),
+    ).toBe(true);
+
+    const migration = searchIndex(index, 'migration', { category: 'guides' });
+    expect(
+      migration.some((r) => r.url === '/docs/getting-started' && r.fragment === 'migration'),
+    ).toBe(true);
+
+    const install = searchIndex(index, 'installation', { category: 'guides' });
+    expect(
+      install.some((r) => r.url === '/docs/getting-started' && r.fragment === 'installation'),
+    ).toBe(true);
+
+    const apiExplorer = searchIndex(index, 'api explorer', { category: 'guides' });
+    expect(apiExplorer.length).toBeGreaterThan(0);
+    expect(apiExplorer[0].url).toBe('/docs/api');
+    expect(apiExplorer[0].category).toBe('guides');
+  });
 });

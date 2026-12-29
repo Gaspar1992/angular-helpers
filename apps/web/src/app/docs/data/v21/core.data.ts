@@ -10,6 +10,8 @@ export const CORE_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'platform',
+    ssrSupport: 'ssr-safe',
+    related: ['assert-injector', 'is-transferable', 'worker-pool'],
     notes: [
       'MUST be called within an injection context (constructor, factory, or inject-phase function).',
       'Falls back to typeof window/document checks when called outside DI (useful in unit tests).',
@@ -44,6 +46,8 @@ export class PlatformAwareComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + Web Workers + Node.js',
     category: 'workers',
+    ssrSupport: 'ssr-safe',
+    related: ['worker-pool', 'storage/worker-transport', 'worker-http/serializer'],
     notes: [
       'Supported Transferable types: ArrayBuffer, MessagePort, ImageBitmap, OffscreenCanvas, ReadableStream, WritableStream, TransformStream.',
       `Typed-array views (Uint8Array, etc.) are NOT Transferable — pass \`.buffer\` explicitly if needed.`,
@@ -75,6 +79,13 @@ console.log(isTransferable(42));       // false`,
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with Web Worker support',
     category: 'workers',
+    ssrSupport: 'ssr-noop',
+    related: [
+      'is-transferable',
+      'inject-platform',
+      'browser-web-apis/web-worker',
+      'security/regex-security',
+    ],
     notes: [
       'No-ops on server (SSR): returns a pool that immediately rejects all jobs.',
       'Pool size defaults to navigator.hardwareConcurrency (capped at 4) or falls back to 1.',

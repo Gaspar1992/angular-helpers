@@ -216,11 +216,12 @@ export function applyMergeDefaults<T>(
 }
 
 /**
- * Determines whether cross-tab synchronization should be active.
- * Enabled by default only for `storageType: 'local'` in browser environments.
+ * Determines whether storage change synchronization (same-tab and cross-tab) should be active.
+ * Enabled by default for all storage types in browser environments unless explicitly disabled
+ * with `crossTabSync: false`.
  */
 export function shouldEnableCrossTabSync(
-  storageType: WorkerStorageSignalOptions['storageType'],
+  _storageType: WorkerStorageSignalOptions['storageType'],
   crossTabSync: boolean | undefined,
   isBrowser: boolean,
 ): boolean {
@@ -230,7 +231,7 @@ export function shouldEnableCrossTabSync(
   if (crossTabSync !== undefined) {
     return crossTabSync;
   }
-  return (storageType ?? 'local') === 'local';
+  return true;
 }
 
 /**
@@ -433,47 +434,4 @@ export async function resolveStoragePayload<T>(
   context?: { key?: string; tag?: string },
 ): Promise<ResolvedStoragePayload<T>> {
   return await resolveStoragePayloadSyncOrAsync(raw, defaultValue, options, context);
-}
-
-/**
- * Processes an incoming `transport.onChange` payload through envelope unwrapping,
- * inline deserialization, `validator`, and `mergeDefaults`, reverting to `defaultValue`
- * on deletion (`undefined`), expiration, or validation/deserialization failure.
- */
-export function resolveIncomingStorageValue<T>(
-  raw: unknown,
-  defaultValue: T,
-  options: WorkerStorageSignalOptions<T>,
-  onValidationFail?: () => void,
-): { value: T; valid: boolean; deleted: boolean } {
-  if (raw === undefined) {
-    return { value: defaultValue, valid: true, deleted: true };
-  }
-
-  let innerRaw: unknown = raw;
-  if (isStorageEnvelope(raw)) {
-    if (isEnvelopeExpired(raw)) {
-      return { value: defaultValue, valid: true, deleted: true };
-    }
-    innerRaw = raw.data;
-  }
-
-  let decoded: T;
-  try {
-    decoded = decodeFromTransport<T>(innerRaw, options.serializer);
-  } catch {
-    onValidationFail?.();
-    return { value: defaultValue, valid: false, deleted: false };
-  }
-
-  if (options.validator && !options.validator(decoded)) {
-    onValidationFail?.();
-    return { value: defaultValue, valid: false, deleted: false };
-  }
-
-  return {
-    value: applyMergeDefaults(decoded, defaultValue, options.mergeDefaults),
-    valid: true,
-    deleted: false,
-  };
 }

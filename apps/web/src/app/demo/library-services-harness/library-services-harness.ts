@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   effect,
   inject,
@@ -45,6 +46,7 @@ type HarnessCapabilityOverview = ReturnType<BrowserCapabilityService['getAllStat
 
 @Component({
   selector: 'app-library-services-harness',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ScrollableRegionDirective],
   templateUrl: './library-services-harness.component.html',
   styleUrl: './library-services-harness.component.css',

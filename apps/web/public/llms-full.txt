@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 9 primary packages, all 31 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 9 primary packages, all 47 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (31 Entry Points)
+## Complete Secondary Entry Point Index (47 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -32,12 +32,26 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/core/state` (source: `libs/core/state/src/index.ts`)
 - `@angular-helpers/core/utils` (source: `libs/core/utils/src/index.ts`)
 - `@angular-helpers/browser-web-apis/a11y` (source: `libs/browser-web-apis/a11y/src/index.ts`)
+- `@angular-helpers/browser-web-apis/clipboard` (source: `libs/browser-web-apis/clipboard/src/index.ts`)
+- `@angular-helpers/browser-web-apis/common` (source: `libs/browser-web-apis/common/src/index.ts`)
+- `@angular-helpers/browser-web-apis/dom` (source: `libs/browser-web-apis/dom/src/index.ts`)
 - `@angular-helpers/browser-web-apis/experimental` (source: `libs/browser-web-apis/experimental/src/index.ts`)
+- `@angular-helpers/browser-web-apis/hardware` (source: `libs/browser-web-apis/hardware/src/index.ts`)
+- `@angular-helpers/browser-web-apis/media` (source: `libs/browser-web-apis/media/src/index.ts`)
+- `@angular-helpers/browser-web-apis/observers` (source: `libs/browser-web-apis/observers/src/index.ts`)
+- `@angular-helpers/browser-web-apis/realtime` (source: `libs/browser-web-apis/realtime/src/index.ts`)
+- `@angular-helpers/browser-web-apis/router` (source: `libs/browser-web-apis/router/src/index.ts`)
+- `@angular-helpers/browser-web-apis/sensors` (source: `libs/browser-web-apis/sensors/src/index.ts`)
 - `@angular-helpers/storage/entity-store` (source: `libs/storage/entity-store/src/index.ts`)
 - `@angular-helpers/storage/offline-sync` (source: `libs/storage/offline-sync/src/index.ts`)
 - `@angular-helpers/storage/transports` (source: `libs/storage/transports/src/index.ts`)
 - `@angular-helpers/storage/worker` (source: `libs/storage/worker/src/index.ts`)
+- `@angular-helpers/security/auth` (source: `libs/security/auth/src/index.ts`)
+- `@angular-helpers/security/crypto` (source: `libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (source: `libs/security/forms/src/index.ts`)
+- `@angular-helpers/security/regex` (source: `libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/sanitization` (source: `libs/security/sanitization/src/index.ts`)
+- `@angular-helpers/security/session` (source: `libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (source: `libs/security/signal-forms/src/index.ts`)
 - `@angular-helpers/worker-http/backend` (source: `libs/worker-http/backend/src/index.ts`)
 - `@angular-helpers/worker-http/crypto` (source: `libs/worker-http/crypto/src/index.ts`)
@@ -54,13 +68,15 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/openlayers/overlays` (source: `libs/openlayers/overlays/src/index.ts`)
 - `@angular-helpers/openlayers/testing` (source: `libs/openlayers/testing/src/public-api.ts`)
 - `@angular-helpers/openlayers/webgl` (source: `libs/openlayers/webgl/src/index.ts`)
+- `@angular-helpers/testing/forms` (source: `libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/router` (source: `libs/testing/router/src/index.ts`)
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
 
 ---
 
-## @angular-helpers/core (`core` · v22.8.0)
+## @angular-helpers/core (`core` · v22.11.0-next.1)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/core
 
@@ -129,7 +145,7 @@ export class SearchBoxComponent {
 
 ---
 
-## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.11.0)
+## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis
 
@@ -138,7 +154,16 @@ export class SearchBoxComponent {
 ### Secondary Entry Points
 
 - `@angular-helpers/browser-web-apis/a11y` (`libs/browser-web-apis/a11y/src/index.ts`)
+- `@angular-helpers/browser-web-apis/clipboard` (`libs/browser-web-apis/clipboard/src/index.ts`)
+- `@angular-helpers/browser-web-apis/common` (`libs/browser-web-apis/common/src/index.ts`)
+- `@angular-helpers/browser-web-apis/dom` (`libs/browser-web-apis/dom/src/index.ts`)
 - `@angular-helpers/browser-web-apis/experimental` (`libs/browser-web-apis/experimental/src/index.ts`)
+- `@angular-helpers/browser-web-apis/hardware` (`libs/browser-web-apis/hardware/src/index.ts`)
+- `@angular-helpers/browser-web-apis/media` (`libs/browser-web-apis/media/src/index.ts`)
+- `@angular-helpers/browser-web-apis/observers` (`libs/browser-web-apis/observers/src/index.ts`)
+- `@angular-helpers/browser-web-apis/realtime` (`libs/browser-web-apis/realtime/src/index.ts`)
+- `@angular-helpers/browser-web-apis/router` (`libs/browser-web-apis/router/src/index.ts`)
+- `@angular-helpers/browser-web-apis/sensors` (`libs/browser-web-apis/sensors/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -170,7 +195,7 @@ export class ResponsiveBoxComponent {
 
 ---
 
-## @angular-helpers/storage (`storage` · v22.8.0)
+## @angular-helpers/storage (`storage` · v22.10.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/storage
 
@@ -231,7 +256,7 @@ export class UserPreferencesComponent {
 
 ---
 
-## @angular-helpers/security (`security` · v22.12.0)
+## @angular-helpers/security (`security` · v22.14.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/security
 
@@ -239,7 +264,12 @@ export class UserPreferencesComponent {
 
 ### Secondary Entry Points
 
+- `@angular-helpers/security/auth` (`libs/security/auth/src/index.ts`)
+- `@angular-helpers/security/crypto` (`libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (`libs/security/forms/src/index.ts`)
+- `@angular-helpers/security/regex` (`libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/sanitization` (`libs/security/sanitization/src/index.ts`)
+- `@angular-helpers/security/session` (`libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (`libs/security/signal-forms/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
@@ -273,7 +303,7 @@ export class SafeValidatorComponent {
 
 ---
 
-## @angular-helpers/worker-http (`worker-http` · v22.8.0)
+## @angular-helpers/worker-http (`worker-http` · v22.10.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/worker-http
 
@@ -324,7 +354,7 @@ export const appConfig: ApplicationConfig = {
 
 ---
 
-## @angular-helpers/openlayers (`openlayers` · v22.11.0)
+## @angular-helpers/openlayers (`openlayers` · v22.13.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/openlayers
 
@@ -361,11 +391,16 @@ export class InteractiveMapComponent {}
 
 ---
 
-## @angular-helpers/testing (`testing` · v22.4.0)
+## @angular-helpers/testing (`testing` · v22.5.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/testing
 
 **Summary:** Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities (render, flushEffects).
+
+### Secondary Entry Points
+
+- `@angular-helpers/testing/forms` (`libs/testing/forms/src/index.ts`)
+- `@angular-helpers/testing/router` (`libs/testing/router/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 
@@ -386,7 +421,7 @@ describe('MyComponent', () => {
 
 ---
 
-## @angular-helpers/yjs (`yjs` · v22.4.0)
+## @angular-helpers/yjs (`yjs` · v22.6.0-next.0)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/yjs
 
@@ -422,7 +457,7 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/schematics (`schematics` · v1.0.0)
+## @angular-helpers/schematics (`schematics` · v1.0.3-next.1)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 

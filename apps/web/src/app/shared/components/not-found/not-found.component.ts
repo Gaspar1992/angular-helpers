@@ -156,9 +156,13 @@ const MAX_SUGGESTIONS = 4;
                     Finding closest matches…
                   </div>
                 } @else if (suggestions().length > 0) {
-                  @for (item of suggestions(); track item.url) {
+                  @for (
+                    item of suggestions();
+                    track item.id ?? item.url + '#' + (item.fragment ?? '')
+                  ) {
                     <a
                       [routerLink]="item.url"
+                      [fragment]="item.fragment"
                       data-testid="suggested-match-row"
                       class="group flex items-center justify-between gap-4 px-6 py-5 hover:bg-base-content/5 transition-colors no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                     >

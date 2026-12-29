@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { TESTING_SNIPPETS } from '../testing.snippets';
@@ -30,6 +30,7 @@ expect(emissions).toEqual(${emissionsJson});`;
 
 @Component({
   selector: 'app-testing-signal-assertions-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, CodeBlockComponent],
   host: { class: 'block' },
   template: `

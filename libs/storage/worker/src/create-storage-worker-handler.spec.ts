@@ -90,7 +90,12 @@ describe('createStorageWorkerHandler', () => {
     } as MessageEvent<WorkerStorageRequest>);
 
     expect(transport.write).toHaveBeenCalledWith('k1', 'val', { dbName: 'custom-db' });
-    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({ key: 'k1', payload: 'val' });
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'k1',
+      payload: 'val',
+      dbName: 'custom-db',
+      storeName: 'kv',
+    });
 
     await handler.handleMessage({
       data: { type: 'write', requestId: 'r-write-null', key: 'k-null', payload: null },
@@ -100,6 +105,8 @@ describe('createStorageWorkerHandler', () => {
     expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
       key: 'k-null',
       payload: null,
+      dbName: 'custom-db',
+      storeName: 'kv',
     });
 
     await handler.handleMessage({
@@ -110,6 +117,8 @@ describe('createStorageWorkerHandler', () => {
     expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
       key: 'k1',
       payload: undefined,
+      dbName: 'custom-db',
+      storeName: 'kv',
     });
 
     const incomingBuf = new ArrayBuffer(4);
@@ -247,5 +256,142 @@ describe('createStorageWorkerHandler', () => {
       requestId: 'r-enc-read',
       payload: undefined,
     });
+  });
+
+  it('normalizes and forwards IndexedDB and Cache API namespace metadata across BroadcastChannel', async () => {
+    const channelInstances: Array<{
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockBroadcastChannel {
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null = null;
+      postMessage = vi.fn();
+      close = vi.fn();
+      constructor(public name: string) {
+        channelInstances.push(this);
+      }
+    }
+
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    const transport: StorageWorkerTransportLike = {
+      read: vi.fn(),
+      write: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const handler = createStorageWorkerHandler({ transport, scope });
+
+    // IndexedDB with default namespace
+    await handler.handleMessage({
+      data: {
+        type: 'write',
+        requestId: 'r-idb-default',
+        key: 'shared',
+        payload: { a: 1 },
+        options: { storageType: 'indexeddb' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      key: 'shared',
+      payload: { a: 1 },
+      storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
+    });
+
+    // IndexedDB with custom dbName and storeName on delete
+    await handler.handleMessage({
+      data: {
+        type: 'delete',
+        requestId: 'r-idb-custom',
+        key: 'shared',
+        options: { storageType: 'indexeddb', dbName: 'tenant-a', storeName: 'prefs' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      key: 'shared',
+      payload: undefined,
+      storageType: 'indexeddb',
+      dbName: 'tenant-a',
+      storeName: 'prefs',
+    });
+
+    // Cache API with default and custom cacheName
+    await handler.handleMessage({
+      data: {
+        type: 'write',
+        requestId: 'r-cache-default',
+        key: 'shared',
+        payload: { b: 2 },
+        options: { storageType: 'cacheapi' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      key: 'shared',
+      payload: { b: 2 },
+      storageType: 'cacheapi',
+      cacheName: 'ah_cache',
+    });
+
+    await handler.handleMessage({
+      data: {
+        type: 'delete',
+        requestId: 'r-cache-custom',
+        key: 'shared',
+        options: { storageType: 'cacheapi', cacheName: 'v2-cache' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      key: 'shared',
+      payload: undefined,
+      storageType: 'cacheapi',
+      cacheName: 'v2-cache',
+    });
+
+    // Incoming BroadcastChannel message forwards namespace metadata to main thread
+    channelInstances[0]?.onmessage?.({
+      data: {
+        key: 'shared',
+        payload: { synced: true },
+        storageType: 'indexeddb',
+        dbName: 'tenant-a',
+        storeName: 'prefs',
+      },
+    } as MessageEvent<Record<string, unknown>>);
+
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'change',
+      key: 'shared',
+      payload: { synced: true },
+      storageType: 'indexeddb',
+      dbName: 'tenant-a',
+      storeName: 'prefs',
+    });
+
+    channelInstances[0]?.onmessage?.({
+      data: {
+        key: 'shared',
+        payload: { cached: true },
+        storageType: 'cacheapi',
+        cacheName: 'v2-cache',
+      },
+    } as MessageEvent<Record<string, unknown>>);
+
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'change',
+      key: 'shared',
+      payload: { cached: true },
+      storageType: 'cacheapi',
+      cacheName: 'v2-cache',
+    });
+
+    handler.dispose();
   });
 });

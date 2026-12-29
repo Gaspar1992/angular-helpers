@@ -11,6 +11,7 @@ export {
   WebAudioService,
   type AudioContextState,
   type AudioAnalyserData,
+  type WatchAnalyserOptions,
 } from './services/web-audio.service';
 export {
   SpeechSynthesisService,

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -49,6 +50,7 @@ const DEFAULT_STROKE_HEX = ['#', '3b82f6'].join('');
 
 @Component({
   selector: 'app-openlayers-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DecimalPipe,
     FeatureInspectorComponent,

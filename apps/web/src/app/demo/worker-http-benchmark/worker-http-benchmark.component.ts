@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   type OnDestroy,
@@ -54,6 +55,7 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
 
 @Component({
   selector: 'app-worker-http-benchmark',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DemoHeroComponent, DemoStatusBannerComponent, ScrollableRegionDirective],
   providers: [BenchmarkRunnerService],
   template: `
@@ -80,9 +82,9 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
         </p>
         <p class="m-0">
           <strong class="text-base-content">Long Tasks</strong> are PerformanceObserver
-          <code class="badge badge-ghost badge-sm font-mono">longtask</code>
+          <code class="docs-inline-code">longtask</code>
           entries (Chromium-only). <strong class="text-base-content">Dropped frames</strong> are
-          <code class="badge badge-ghost badge-sm font-mono">requestAnimationFrame</code>
+          <code class="docs-inline-code">requestAnimationFrame</code>
           gaps &gt; 25ms — works in every browser.
         </p>
       </div>
@@ -107,7 +109,7 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-sm"
+          class="btn btn-outline btn-sm"
           [disabled]="isAnyRunning()"
           (click)="reset()"
         >

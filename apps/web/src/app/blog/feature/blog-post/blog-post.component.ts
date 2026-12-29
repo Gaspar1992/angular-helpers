@@ -1,5 +1,6 @@
 import { isPlatformBrowser, Location } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   Injector,
@@ -17,6 +18,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
@@ -37,6 +39,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
 @Component({
   selector: 'app-blog-post',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink,
@@ -72,16 +75,14 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
             <article class="lg:col-span-8 min-w-0">
               <header class="mb-6 pb-5 border-b border-border-subtle">
                 <div class="flex flex-wrap items-center gap-2 mb-4" data-purpose="article-tags">
-                  @for (tag of d.meta.tags; track tag) {
-                    @if (tag && tag.trim() !== '') {
-                      <a
-                        [routerLink]="['/blog']"
-                        [queryParams]="getTagQueryParams(tag)"
-                        class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
-                      >
-                        {{ tag }}
-                      </a>
-                    }
+                  @for (item of tagLinks(); track item.tag) {
+                    <a
+                      [routerLink]="['/blog']"
+                      [queryParams]="item.queryParams"
+                      class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
+                    >
+                      {{ item.tag }}
+                    </a>
                   }
                 </div>
 
@@ -126,7 +127,8 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                   <app-share-actions
                     [title]="d.meta.title"
                     [url]="canonicalUrl()"
-                    subject="article"
+                    [subject]="d.meta.lang === 'es' ? 'artículo' : 'article'"
+                    [locale]="d.meta.lang === 'es' ? 'es' : 'en'"
                     utmCampaign="blog-share"
                   />
                 </div>
@@ -305,7 +307,8 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                   <app-share-actions
                     [title]="d.meta.title"
                     [url]="canonicalUrl()"
-                    subject="article"
+                    [subject]="d.meta.lang === 'es' ? 'artículo' : 'article'"
+                    [locale]="d.meta.lang === 'es' ? 'es' : 'en'"
                     linkedInVariant="primary"
                     utmCampaign="blog-share"
                   />
@@ -530,6 +533,7 @@ export class BlogPostComponent {
   private readonly location = inject(Location);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly injector = inject(Injector);
+  private readonly clipboard = injectClipboard({ legacy: true });
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly tocScrollSpy = inject(DocsTocScrollSpyService);
   private readonly destroyRef = inject(DestroyRef);
@@ -569,6 +573,18 @@ export class BlogPostComponent {
   readonly data = computed<BlogPostData | null>(() => {
     const res = this.resolution();
     return res.status === 'found' ? res.post : null;
+  });
+
+  readonly tagLinks = computed<
+    readonly { readonly tag: string; readonly queryParams: { topic: string } | { q: string } }[]
+  >(() => {
+    const tags = this.data()?.meta.tags ?? [];
+    return tags
+      .filter((tag) => Boolean(tag && tag.trim() !== ''))
+      .map((tag) => ({
+        tag,
+        queryParams: getTagFilterQueryParams(tag),
+      }));
   });
 
   readonly tocItems = computed<readonly DocsTocItem[]>(() => {
@@ -647,10 +663,6 @@ export class BlogPostComponent {
     });
   }
 
-  protected getTagQueryParams(tag: string): { topic: string } | { q: string } {
-    return getTagFilterQueryParams(tag);
-  }
-
   protected onTocItemSelect(id: string): void {
     this.tocScrollSpy.selectHeading(id);
   }
@@ -668,27 +680,36 @@ export class BlogPostComponent {
     const target = event.target as HTMLElement | null;
     const copyBtn = target?.closest('.copy-btn') as HTMLElement | null;
     if (copyBtn) {
+      if (!this.clipboard.isSupported()) {
+        return;
+      }
       const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        void navigator.clipboard.writeText(codeText).then(() => {
-          if (this.isDestroyed) return;
-          const existing = this.codeCopyStates.get(copyBtn);
-          const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
-          if (existing) {
-            clearTimeout(existing.timer);
-            this.activeCodeCopyTimers.delete(existing.timer);
-          }
+      void this.clipboard.writeText(codeText).then((ok) => {
+        if (this.isDestroyed) return;
+        const existing = this.codeCopyStates.get(copyBtn);
+        const originalText = existing?.originalText ?? copyBtn.textContent ?? 'Copy';
+        if (existing) {
+          clearTimeout(existing.timer);
+          this.activeCodeCopyTimers.delete(existing.timer);
+        }
+        if (ok) {
+          copyBtn.classList.remove('copy-failed');
           copyBtn.textContent = 'Copied!';
           this.liveAnnouncer.announce('Code copied to clipboard');
-          const timer = setTimeout(() => {
-            copyBtn.textContent = originalText;
-            this.codeCopyStates.delete(copyBtn);
-            this.activeCodeCopyTimers.delete(timer);
-          }, 2000);
-          this.activeCodeCopyTimers.add(timer);
-          this.codeCopyStates.set(copyBtn, { timer, originalText });
-        });
-      }
+        } else {
+          copyBtn.classList.add('copy-failed');
+          copyBtn.textContent = 'Copy failed';
+          this.liveAnnouncer.announce('Failed to copy code to clipboard');
+        }
+        const timer = setTimeout(() => {
+          copyBtn.textContent = originalText;
+          copyBtn.classList.remove('copy-failed');
+          this.codeCopyStates.delete(copyBtn);
+          this.activeCodeCopyTimers.delete(timer);
+        }, 2000);
+        this.activeCodeCopyTimers.add(timer);
+        this.codeCopyStates.set(copyBtn, { timer, originalText });
+      });
       return;
     }
 

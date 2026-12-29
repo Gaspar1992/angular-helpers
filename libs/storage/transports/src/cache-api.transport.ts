@@ -19,6 +19,11 @@ import {
 export class CacheApiTransport implements StorageTransport {
   private readonly platform = injectPlatform();
   private readonly VIRTUAL_BASE_URL = 'https://angular-helpers.local/storage-cache/';
+  private readonly cacheHandles = new WeakMap<CacheStorage, Map<string, Promise<Cache>>>();
+  private readonly legacyUrlIndexes = new WeakMap<
+    CacheStorage,
+    Map<string, Promise<Set<string> | null>>
+  >();
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
 
@@ -56,6 +61,88 @@ export class CacheApiTransport implements StorageTransport {
     return encoded !== key ? `${this.VIRTUAL_BASE_URL}${key}` : null;
   }
 
+  private openCache(cacheContext: CacheStorage, cacheName: string): Promise<Cache> {
+    let handlesByName = this.cacheHandles.get(cacheContext);
+    if (!handlesByName) {
+      handlesByName = new Map<string, Promise<Cache>>();
+      this.cacheHandles.set(cacheContext, handlesByName);
+    }
+
+    let cachePromise = handlesByName.get(cacheName);
+    if (!cachePromise) {
+      const pending = cacheContext.open(cacheName).catch((err: unknown) => {
+        if (handlesByName.get(cacheName) === pending) {
+          handlesByName.delete(cacheName);
+        }
+        throw err;
+      });
+      handlesByName.set(cacheName, pending);
+      cachePromise = pending;
+    }
+
+    return cachePromise;
+  }
+
+  private isLegacyCacheUrl(url: string): boolean {
+    if (!url.startsWith(this.VIRTUAL_BASE_URL)) {
+      return false;
+    }
+    const suffix = url.slice(this.VIRTUAL_BASE_URL.length);
+    try {
+      return encodeURIComponent(decodeURIComponent(suffix)) !== suffix;
+    } catch {
+      return true;
+    }
+  }
+
+  private getLegacyUrls(
+    cacheContext: CacheStorage,
+    cacheName: string,
+    cache: Cache,
+  ): Promise<Set<string> | null> {
+    if (typeof cache.keys !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    let indexesByName = this.legacyUrlIndexes.get(cacheContext);
+    if (!indexesByName) {
+      indexesByName = new Map<string, Promise<Set<string> | null>>();
+      this.legacyUrlIndexes.set(cacheContext, indexesByName);
+    }
+
+    let indexPromise = indexesByName.get(cacheName);
+    if (!indexPromise) {
+      let keysPromise: Promise<readonly Request[]>;
+      try {
+        keysPromise = cache.keys();
+      } catch {
+        return Promise.resolve(null);
+      }
+
+      const pending: Promise<Set<string> | null> = keysPromise
+        .then((requests) => {
+          const legacyUrls = new Set<string>();
+          for (const request of requests) {
+            if (this.isLegacyCacheUrl(request.url)) {
+              legacyUrls.add(request.url);
+            }
+          }
+          return legacyUrls;
+        })
+        .catch(() => {
+          if (indexesByName.get(cacheName) === pending) {
+            indexesByName.delete(cacheName);
+          }
+          return null;
+        });
+
+      indexesByName.set(cacheName, pending);
+      indexPromise = pending;
+    }
+
+    return indexPromise;
+  }
+
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     const cacheName = options?.cacheName ?? 'ah_cache';
     const encryptData = options?.encrypt ?? false;
@@ -78,13 +165,16 @@ export class CacheApiTransport implements StorageTransport {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
 
-      const cache = await cacheContext.open(cacheName);
+      const cache = await this.openCache(cacheContext, cacheName);
       const url = this.buildCacheUrl(key);
       let response = await cache.match(url);
       if (!response) {
         const legacyUrl = this.buildLegacyCacheUrl(key);
         if (legacyUrl) {
-          response = await cache.match(legacyUrl);
+          const legacyUrls = await this.getLegacyUrls(cacheContext, cacheName, cache);
+          if (legacyUrls === null || legacyUrls.has(legacyUrl)) {
+            response = await cache.match(legacyUrl);
+          }
         }
       }
       if (!response) return undefined;
@@ -146,7 +236,7 @@ export class CacheApiTransport implements StorageTransport {
         payload = await this.crypto!.encrypt(payload, passphrase);
       }
 
-      const cache = await cacheContext.open(cacheName);
+      const cache = await this.openCache(cacheContext, cacheName);
       const url = this.buildCacheUrl(key);
       const response = new Response(payload, {
         headers: {
@@ -169,13 +259,18 @@ export class CacheApiTransport implements StorageTransport {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
 
-      const cache = await cacheContext.open(cacheName);
+      const cache = await this.openCache(cacheContext, cacheName);
       const url = this.buildCacheUrl(key);
-      await cache.delete(url);
       const legacyUrl = this.buildLegacyCacheUrl(key);
       if (legacyUrl) {
-        await cache.delete(legacyUrl);
+        const legacyUrls = await this.getLegacyUrls(cacheContext, cacheName, cache);
+        if (legacyUrls === null || legacyUrls.has(legacyUrl)) {
+          await Promise.all([cache.delete(url), cache.delete(legacyUrl)]);
+          legacyUrls?.delete(legacyUrl);
+          return;
+        }
       }
+      await cache.delete(url);
     } catch (err) {
       this.logger.error(`[CacheApiTransport] Error deleting key:`, key, err);
       throw err;
