@@ -369,8 +369,9 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'deserializeData',
     'createStorageWorkerHandler',
   ]),
-  // Testing utility class/helper re-exports covered alongside render() and flushEffects()
+  // Testing utility class/helper re-exports covered alongside render(), renderWithRouter(), and flushEffects()
   testing: new Set(['RenderResult', 'withFlushedEffects']),
+  'testing/router': new Set(['RoutedRenderResult']),
   // Worker-HTTP internal backend adapters, worker-side interceptor builders, and error classes
   'worker-http/backend': new Set([
     'WorkerHttpBackend',
