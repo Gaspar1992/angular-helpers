@@ -121,4 +121,25 @@ export const providers = provideSecurity({ enableWebCrypto: true });
     const secondRun = await runner.runSchematic('migration-v22-12-0', {}, firstRun);
     expect(secondRun.readContent('src/app/app.config.ts')).toBe(afterFirst);
   });
+
+  it('preserves declaration-level import type prefix when rewriting a type-only import declaration', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/security', migrationsPath);
+    const tree = Tree.empty();
+    tree.create(
+      'src/app/type-only.config.ts',
+      `import type { provideSecurity, SecurityConfig } from '@angular-helpers/security';
+
+const cfg: SecurityConfig = { enableJwt: true };
+export const providers = provideSecurity(cfg);
+`,
+    );
+
+    const resultTree = await runner.runSchematic('migration-v22-12-0', {}, tree);
+    const updated = resultTree.readContent('src/app/type-only.config.ts');
+
+    expect(updated).toContain(
+      "import type { provideSecurityConfig, SecurityConfig } from '@angular-helpers/security';",
+    );
+    expect(updated).toContain('export const providers = provideSecurityConfig(cfg);');
+  });
 });

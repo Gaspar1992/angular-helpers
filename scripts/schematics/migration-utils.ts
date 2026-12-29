@@ -198,7 +198,7 @@ function extractSpecifiers(decl: ts.ImportDeclaration): SpecifierDescriptor[] {
   if (!namedBindings || !ts.isNamedImports(namedBindings)) {
     return [];
   }
-  const declTypeOnly = Boolean(decl.importClause?.isTypeOnly);
+  const declTypeOnly = decl.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
   return namedBindings.elements.map((el) => ({
     exportedName: el.propertyName ? el.propertyName.text : el.name.text,
     localName: el.name.text,
@@ -253,7 +253,7 @@ export function relocateNamedImports(
       continue;
     }
 
-    const declTypeOnly = Boolean(decl.importClause?.isTypeOnly);
+    const declTypeOnly = decl.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
     const { quote, semi } = getQuoteAndSemi(decl, sourceFile);
     const specs = extractSpecifiers(decl);
 
@@ -339,7 +339,7 @@ export function relocateNamedImports(
 
     const { quote, semi } = getQuoteAndSemi(targetDecl, sourceFile);
     const targetModule = (targetDecl.moduleSpecifier as ts.StringLiteral).text;
-    const declTypeOnly = Boolean(targetDecl.importClause?.isTypeOnly);
+    const declTypeOnly = targetDecl.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
     const keepDeclTypeOnly = declTypeOnly && merged.every((s) => s.isTypeOnly);
 
     edits.push({
