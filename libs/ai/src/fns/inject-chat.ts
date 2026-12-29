@@ -12,7 +12,10 @@ import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 function toPromptMessages(chatMessages: readonly AiChatMessage[]): readonly AiPromptMessage[] {
-  return chatMessages.map(({ role, content }) => ({ role, content }));
+  return chatMessages.map(({ role, content }) => ({
+    role: role === 'tool' ? 'user' : role,
+    content,
+  }));
 }
 
 let fallbackIdCounter = 0;

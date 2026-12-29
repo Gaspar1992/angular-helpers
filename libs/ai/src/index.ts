@@ -1,4 +1,11 @@
 export type {
+  AiAgentHandle,
+  AiAgentOptions,
+  AiAgentStatus,
+  AiAgentStep,
+  AiAgentStepStatus,
+  AiAgentToolCallEvent,
+  AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
   AiChatHandle,
@@ -30,7 +37,10 @@ export type {
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
+  AiToolCall,
   AiToolDescriptor,
+  AiToolResult,
+  AiToolTurnInput,
   AnyAiToolDescriptor,
   DeepPartial,
   InferJsonSchema,
@@ -57,3 +67,4 @@ export {
 export { injectLanguageModel } from './fns/inject-language-model';
 export { injectChat } from './fns/inject-chat';
 export { injectStructuredObject } from './fns/inject-structured-object';
+export { injectAiAgent } from './fns/inject-ai-agent';
