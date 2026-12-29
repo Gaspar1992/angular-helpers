@@ -10,6 +10,7 @@ export type PackageIconKey =
   | 'yjs'
   | 'testing'
   | 'schematics'
+  | 'getting-started'
   | 'api-explorer'
   | 'home';
 
@@ -43,6 +44,9 @@ function normalizePackageKey(raw: string): PackageIconKey {
       return 'testing';
     case 'schematics':
       return 'schematics';
+    case 'getting-started':
+    case 'guide':
+      return 'getting-started';
     case 'api-explorer':
     case 'compass':
       return 'api-explorer';
@@ -214,6 +218,27 @@ function normalizePackageKey(raw: string): PackageIconKey {
             points="25,14.5 17,19 17,28 25,23.5"
             [attr.fill]="'url(#' + gradB + ')'"
             opacity="0.85"
+          />
+        }
+
+        @case ('getting-started') {
+          <!-- Geometric open guide book -->
+          <path
+            d="M16 9C13.6 7.4 10.6 6.8 7 7.2V23.2C10.6 22.8 13.6 23.4 16 25C18.4 23.4 21.4 22.8 25 23.2V7.2C21.4 6.8 18.4 7.4 16 9Z"
+            [attr.fill]="'url(#' + gradA + ')'"
+            opacity="0.2"
+            [attr.stroke]="'url(#' + gradA + ')'"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+          <line
+            x1="16"
+            y1="9"
+            x2="16"
+            y2="25"
+            [attr.stroke]="'url(#' + gradB + ')'"
+            stroke-width="2"
+            stroke-linecap="round"
           />
         }
 

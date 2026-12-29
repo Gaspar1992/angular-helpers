@@ -145,6 +145,24 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
             >
               EXP
             </button>
+            <button
+              type="button"
+              data-testid="api-toggle-ssr"
+              [attr.aria-pressed]="ssrOnly() ? 'true' : 'false'"
+              (click)="toggleSsr()"
+              title="Filter to SSR-safe APIs"
+              class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-success]="ssrOnly()"
+              [class.bg-success/15]="ssrOnly()"
+              [class.text-success]="ssrOnly()"
+              [class.border-border-subtle]="!ssrOnly()"
+              [class.bg-base-100]="!ssrOnly()"
+              [class.text-base-content/75]="!ssrOnly()"
+              [class.hover:text-base-content]="!ssrOnly()"
+              [class.hover:border-border]="!ssrOnly()"
+            >
+              SSR
+            </button>
           </div>
 
           <!-- Sort Selector -->
@@ -168,51 +186,67 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
         </div>
 
         <!-- Second Row: Multi-select Package Filter Chips -->
-        <div
-          class="flex flex-wrap items-center gap-2 pt-0.5"
-          role="group"
-          aria-label="Filter APIs by package"
-        >
-          <button
-            type="button"
-            data-testid="api-pkg-all"
-            [attr.aria-pressed]="selectedPackages().length === 0 ? 'true' : 'false'"
-            (click)="selectAllPackages()"
-            class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-            [class.border-primary]="selectedPackages().length === 0"
-            [class.bg-primary/15]="selectedPackages().length === 0"
-            [class.text-primary]="selectedPackages().length === 0"
-            [class.font-semibold]="selectedPackages().length === 0"
-            [class.border-border-subtle]="selectedPackages().length > 0"
-            [class.bg-base-100]="selectedPackages().length > 0"
-            [class.text-base-content/75]="selectedPackages().length > 0"
-            [class.hover:text-base-content]="selectedPackages().length > 0"
-            [class.hover:border-border]="selectedPackages().length > 0"
+        <div class="relative">
+          <div
+            class="flex flex-nowrap items-center gap-2 py-1 pr-6 sm:pr-0 overflow-x-auto no-scrollbar sm:flex-wrap [mask-image:linear-gradient(to_right,black_88%,transparent_100%)] sm:[mask-image:none]"
+            role="group"
+            aria-label="Filter APIs by package"
           >
-            All Packages
-          </button>
-
-          @for (pkg of packageOptions(); track pkg.id) {
-            @let active = isPackageSelected(pkg.id);
             <button
               type="button"
-              [attr.data-testid]="'api-pkg-' + pkg.id"
-              [attr.aria-pressed]="active ? 'true' : 'false'"
-              (click)="togglePackage(pkg.id)"
-              class="min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.border-primary]="active"
-              [class.bg-primary/15]="active"
-              [class.text-primary]="active"
-              [class.font-semibold]="active"
-              [class.border-border-subtle]="!active"
-              [class.bg-base-100]="!active"
-              [class.text-base-content/75]="!active"
-              [class.hover:text-base-content]="!active"
-              [class.hover:border-border]="!active"
+              data-testid="api-pkg-all"
+              [attr.aria-pressed]="selectedPackages().length === 0 ? 'true' : 'false'"
+              (click)="selectAllPackages()"
+              class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-primary]="selectedPackages().length === 0"
+              [class.bg-primary/15]="selectedPackages().length === 0"
+              [class.text-primary]="selectedPackages().length === 0"
+              [class.font-semibold]="selectedPackages().length === 0"
+              [class.border-border-subtle]="selectedPackages().length > 0"
+              [class.bg-base-100]="selectedPackages().length > 0"
+              [class.text-base-content/75]="selectedPackages().length > 0"
+              [class.hover:text-base-content]="selectedPackages().length > 0"
+              [class.hover:border-border]="selectedPackages().length > 0"
             >
-              {{ pkg.label }}
+              <span>All Packages</span>
+              <span
+                class="text-[11px] font-mono tabular-nums"
+                [class.text-primary]="selectedPackages().length === 0"
+                [class.text-text-muted]="selectedPackages().length > 0"
+              >
+                {{ totalCount() }}
+              </span>
             </button>
-          }
+
+            @for (pkg of packageOptions(); track pkg.id) {
+              @let active = isPackageSelected(pkg.id);
+              <button
+                type="button"
+                [attr.data-testid]="'api-pkg-' + pkg.id"
+                [attr.aria-pressed]="active ? 'true' : 'false'"
+                (click)="togglePackage(pkg.id)"
+                class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.border-primary]="active"
+                [class.bg-primary/15]="active"
+                [class.text-primary]="active"
+                [class.font-semibold]="active"
+                [class.border-border-subtle]="!active"
+                [class.bg-base-100]="!active"
+                [class.text-base-content/75]="!active"
+                [class.hover:text-base-content]="!active"
+                [class.hover:border-border]="!active"
+              >
+                <span>{{ pkg.label }}</span>
+                <span
+                  class="text-[11px] font-mono tabular-nums"
+                  [class.text-primary]="active"
+                  [class.text-text-muted]="!active"
+                >
+                  {{ pkg.count }}
+                </span>
+              </button>
+            }
+          </div>
         </div>
       </section>
 
@@ -243,7 +277,7 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
         <section
           aria-label="Filtered API results"
           data-testid="api-explorer-grid"
-          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+          class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           @for (entry of filteredEntries(); track entry.id) {
             <a
@@ -253,12 +287,20 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
             >
               <div class="flex items-start justify-between gap-2 mb-1.5">
                 <h2
-                  class="font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors truncate m-0 leading-snug"
+                  class="min-w-0 font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors break-words m-0 leading-snug"
                 >
                   {{ getCardTitle(entry) }}
                 </h2>
-                @if (entry.hasFn || entry.experimental) {
+                @if (entry.hasFn || entry.experimental || entry.ssrSupport === 'ssr-safe') {
                   <span class="flex items-center gap-1 shrink-0">
+                    @if (entry.ssrSupport === 'ssr-safe') {
+                      <span
+                        data-testid="api-card-ssr-badge"
+                        title="Runs safely on both server (SSR) and browser"
+                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-success/10 text-success border border-success/25 select-none leading-none"
+                        >SSR</span
+                      >
+                    }
                     @if (entry.experimental) {
                       <span
                         class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none leading-none"
@@ -275,14 +317,18 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
                 }
               </div>
 
-              <div class="font-mono text-xs text-text-muted mb-2 truncate">
-                {{ entry.npmPackage }}
+              <div
+                class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-xs text-text-muted mb-2"
+              >
+                <span class="min-w-0 break-words">{{ entry.npmPackage }}</span>
                 @if (entry.fnName && entry.fnName !== getCardTitle(entry)) {
-                  <span class="text-text-muted"> · {{ entry.fnName }}()</span>
+                  <span class="min-w-0 break-words text-base-content/70"
+                    >· {{ entry.fnName }}()</span
+                  >
                 }
               </div>
 
-              <p class="text-sm text-base-content/75 m-0 truncate leading-relaxed">
+              <p class="text-sm text-base-content/75 m-0 line-clamp-2 leading-relaxed">
                 {{ entry.description }}
               </p>
             </a>
@@ -334,6 +380,7 @@ export class ApiExplorerComponent {
   readonly selectedPackages = signal<readonly string[]>([]);
   readonly fnOnly = signal(false);
   readonly expOnly = signal(false);
+  readonly ssrOnly = signal(false);
   readonly sortBy = signal<ApiSortOption>('package');
   private readonly hasUserInteracted = signal(false);
 
@@ -365,6 +412,7 @@ export class ApiExplorerComponent {
       this.selectedPackages().length > 0 ||
       this.fnOnly() ||
       this.expOnly() ||
+      this.ssrOnly() ||
       this.sortBy() !== 'package',
   );
 
@@ -376,8 +424,9 @@ export class ApiExplorerComponent {
     const pkgSet = selectedPkgs.length > 0 ? new Set(selectedPkgs) : null;
     const requireFn = this.fnOnly();
     const requireExp = this.expOnly();
+    const requireSsr = this.ssrOnly();
 
-    if (!pkgSet && !requireFn && !requireExp && tokens.length === 0) {
+    if (!pkgSet && !requireFn && !requireExp && !requireSsr && tokens.length === 0) {
       return entries;
     }
 
@@ -389,6 +438,9 @@ export class ApiExplorerComponent {
         return false;
       }
       if (requireExp && !entry.experimental) {
+        return false;
+      }
+      if (requireSsr && entry.ssrSupport !== 'ssr-safe') {
         return false;
       }
       if (tokens.length > 0 && !tokens.every((token) => entry.searchHaystack.includes(token))) {
@@ -473,6 +525,12 @@ export class ApiExplorerComponent {
     this.syncFiltersToUrl();
   }
 
+  protected toggleSsr(): void {
+    this.hasUserInteracted.set(true);
+    this.ssrOnly.update((val) => !val);
+    this.syncFiltersToUrl();
+  }
+
   protected onSortChange(event: Event): void {
     const value = (event.target as HTMLSelectElement | null)?.value;
     this.hasUserInteracted.set(true);
@@ -505,6 +563,7 @@ export class ApiExplorerComponent {
     this.selectedPackages.set([]);
     this.fnOnly.set(false);
     this.expOnly.set(false);
+    this.ssrOnly.set(false);
     this.sortBy.set('package');
     this.syncFiltersToUrl();
   }
@@ -522,6 +581,7 @@ export class ApiExplorerComponent {
     const uniquePkgs = Array.from(new Set(rawPkgs));
     const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
     const exp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
+    const ssr = paramMap.get('ssr') === '1' || paramMap.get('ssr') === 'true';
     const sort = parseSortOption(paramMap.get('sort'));
 
     if (this.query() !== q) {
@@ -535,6 +595,9 @@ export class ApiExplorerComponent {
     }
     if (this.expOnly() !== exp) {
       this.expOnly.set(exp);
+    }
+    if (this.ssrOnly() !== ssr) {
+      this.ssrOnly.set(ssr);
     }
     if (this.sortBy() !== sort) {
       this.sortBy.set(sort);
@@ -569,6 +632,7 @@ export class ApiExplorerComponent {
         pkg: pkgs.length > 0 ? pkgs.join(',') : null,
         fn: this.fnOnly() ? '1' : null,
         exp: this.expOnly() ? '1' : null,
+        ssr: this.ssrOnly() ? '1' : null,
         sort: sort !== 'package' ? sort : null,
       },
       queryParamsHandling: 'merge',
