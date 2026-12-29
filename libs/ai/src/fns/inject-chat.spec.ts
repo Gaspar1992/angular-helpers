@@ -370,4 +370,94 @@ describe('injectChat', () => {
     expect(chat.error()).toBeNull();
     expect(chat.status()).toBe('ready');
   });
+
+  it('forwards expectedInputs, expectedOutputs, samplingMode, and initialPrompts to availability() and createSession()', async () => {
+    const session = makeMockSession();
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const initialPrompts = [{ role: 'user' as const, content: 'My name is Ada' }];
+    const expectedInputs = [
+      { type: 'image' as const },
+      { type: 'text' as const, languages: ['en'] },
+    ];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({
+        systemPrompt: 'Vision assistant',
+        initialPrompts,
+        samplingMode: 'predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+    );
+
+    await chat.prepare();
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode: 'predictable',
+      expectedInputs,
+      expectedOutputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        systemPrompt: 'Vision assistant',
+        initialPrompts,
+        samplingMode: 'predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('accepts multimodal AiPromptInput in sendMessage(), stores parts alongside string content, and replays parts on regenerate()', async () => {
+    let turn = 0;
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      turn += 1;
+      yield turn === 1 ? 'First caption' : 'Regenerated caption';
+    });
+    const session = makeMockSession({ promptStreaming: promptStreamingSpy });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    const imageBytes = new Uint8Array([1, 2, 3]);
+    const audioBlob = new Blob(['voice'], { type: 'audio/wav' });
+    const multimodalMessage = {
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, value: 'Describe this media' },
+        { type: 'image' as const, value: imageBytes },
+        { type: 'audio' as const, value: audioBlob },
+      ],
+    };
+
+    const reply = await chat.sendMessage(multimodalMessage);
+    expect(reply?.content).toBe('First caption');
+    expect(promptStreamingSpy).toHaveBeenNthCalledWith(
+      1,
+      multimodalMessage,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    const storedUserMessage = chat.messages()[0];
+    expect(storedUserMessage?.role).toBe('user');
+    expect(storedUserMessage?.content).toBe('Describe this media');
+    expect(storedUserMessage?.parts).toEqual(multimodalMessage.content);
+
+    const regenerated = await chat.regenerate();
+    expect(regenerated?.content).toBe('Regenerated caption');
+    expect(promptStreamingSpy).toHaveBeenNthCalledWith(
+      2,
+      [{ role: 'user', content: multimodalMessage.content }],
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
 });

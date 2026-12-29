@@ -274,4 +274,102 @@ describe('injectStructuredObject', () => {
     await expect(structured.prepare()).rejects.toThrow(/destroyed/);
     expect(structured.status()).toBe('error');
   });
+
+  it('forwards expectedInputs, expectedOutputs, samplingMode, and initialPrompts to availability() and createSession()', async () => {
+    const session = makeMockSession();
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const initialPrompts = [{ role: 'user' as const, content: 'Use metric units' }];
+    const expectedInputs = [{ type: 'image' as const }, { type: 'audio' as const }];
+    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        systemPrompt: 'Recipe extractor',
+        initialPrompts,
+        samplingMode: 'most-predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+    );
+
+    await structured.prepare();
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode: 'most-predictable',
+      expectedInputs,
+      expectedOutputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        systemPrompt: 'Recipe extractor',
+        initialPrompts,
+        samplingMode: 'most-predictable',
+        expectedInputs,
+        expectedOutputs,
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('accepts multimodal AiPromptInput in submit() for both streaming and non-streaming sessions', async () => {
+    const imageBytes = new Uint8Array([10, 20, 30]);
+    const multimodalInput = [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'text' as const, value: 'Extract recipe from photo' },
+          { type: 'image' as const, value: imageBytes },
+        ],
+      },
+    ];
+
+    const streamingSpy = vi.fn().mockImplementation(async function* () {
+      yield { title: 'Tacos', servings: 3 };
+    });
+    const streamingSession = makeMockSession({ promptStructuredStreaming: streamingSpy });
+    const streamingProvider = makeMockProvider('fallback', 'available', streamingSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => streamingProvider))],
+    });
+
+    const streamingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    const streamingResult = await streamingStructured.submit(multimodalInput);
+    expect(streamingResult).toEqual({ title: 'Tacos', servings: 3 });
+    expect(streamingSpy).toHaveBeenCalledWith(
+      multimodalInput,
+      RECIPE_SCHEMA,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    TestBed.resetTestingModule();
+
+    const promptStructuredSpy = vi.fn().mockResolvedValue({ title: 'Soup', servings: 2 });
+    const nonStreamingSession = makeMockSession({ promptStructured: promptStructuredSpy });
+    const nonStreamingProvider = makeMockProvider('fallback', 'available', nonStreamingSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => nonStreamingProvider))],
+    });
+
+    const nonStreamingStructured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    const nonStreamingResult = await nonStreamingStructured.submit(multimodalInput);
+    expect(nonStreamingResult).toEqual({ title: 'Soup', servings: 2 });
+    expect(promptStructuredSpy).toHaveBeenCalledWith(
+      multimodalInput,
+      RECIPE_SCHEMA,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
 });

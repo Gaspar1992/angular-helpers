@@ -992,4 +992,75 @@ describe('injectLanguageModel', () => {
     await expect(unavailableLm.clone()).rejects.toThrow(/No AI provider is available/);
     expect(unavailableLm.error()).toBeInstanceOf(Error);
   });
+
+  it('forwards multimodal AiPromptInput, assistant prefix turns, and W3C samplingMode presets', async () => {
+    const promptSpy = vi.fn().mockResolvedValue('{"caption":"cat"}');
+    const promptStreamingSpy = vi.fn().mockImplementation(async function* () {
+      yield 'Streamed ';
+      yield 'multimodal';
+    });
+    const promptStructuredSpy = vi.fn().mockResolvedValue({ caption: 'cat' });
+    const session = makeMockSession({
+      prompt: promptSpy,
+      promptStreaming: promptStreamingSpy,
+      promptStructured: promptStructuredSpy,
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const expectedInputs = [{ type: 'image' as const }, { type: 'audio' as const }];
+    const lm = TestBed.runInInjectionContext(() =>
+      injectLanguageModel({
+        samplingMode: 'predictable',
+        expectedInputs,
+      }),
+    );
+
+    const imageBytes = new Uint8Array([1, 2, 3, 4]);
+    const audioBlob = new Blob(['clip'], { type: 'audio/webm' });
+    const multimodalInput = [
+      {
+        role: 'user' as const,
+        content: [
+          { type: 'text' as const, value: 'Caption this' },
+          { type: 'image' as const, value: imageBytes },
+          { type: 'audio' as const, value: audioBlob },
+        ],
+      },
+      { role: 'assistant' as const, content: '{', prefix: true },
+    ];
+
+    await expect(lm.prompt(multimodalInput)).resolves.toBe('{"caption":"cat"}');
+    expect(promptSpy).toHaveBeenCalledWith(multimodalInput, { signal: expect.any(AbortSignal) });
+
+    await expect(lm.promptStreaming(multimodalInput)).resolves.toBe('Streamed multimodal');
+    expect(promptStreamingSpy).toHaveBeenCalledWith(multimodalInput, {
+      signal: expect.any(AbortSignal),
+    });
+
+    const schema = {
+      type: 'object',
+      properties: { caption: { type: 'string' } },
+      required: ['caption'],
+    } as const;
+    await expect(lm.promptStructured(multimodalInput, schema)).resolves.toEqual({ caption: 'cat' });
+    expect(promptStructuredSpy).toHaveBeenCalledWith(multimodalInput, schema, {
+      signal: expect.any(AbortSignal),
+    });
+
+    expect(fallback.availability).toHaveBeenCalledWith({
+      samplingMode: 'predictable',
+      expectedInputs,
+    });
+    expect(fallback.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        samplingMode: 'predictable',
+        expectedInputs,
+      }),
+      expect.any(Function),
+    );
+  });
 });

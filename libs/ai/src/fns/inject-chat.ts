@@ -1,6 +1,13 @@
 import { assertInInjectionContext, signal } from '@angular/core';
-import type { AiChatHandle, AiChatMessage, AiChatOptions, AiChatStatus } from '../models/ai.types';
+import type {
+  AiChatHandle,
+  AiChatMessage,
+  AiChatOptions,
+  AiChatStatus,
+  AiPromptInput,
+} from '../models/ai.types';
 import { createAiSessionController } from '../utils/ai-session-controller';
+import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 let fallbackIdCounter = 0;
 
@@ -69,7 +76,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
-  async function streamAssistantTurn(promptInput: string): Promise<AiChatMessage | null> {
+  async function streamAssistantTurn(promptInput: AiPromptInput): Promise<AiChatMessage | null> {
     error.set(null);
     activeAbortController?.abort();
     const abortController = new AbortController();
@@ -148,7 +155,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
-  async function sendMessage(content: string): Promise<AiChatMessage | null> {
+  async function sendMessage(input: AiPromptInput): Promise<AiChatMessage | null> {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectChat: handle has been destroyed.');
       error.set(destroyedError);
@@ -156,15 +163,17 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       throw destroyedError;
     }
 
+    const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
       id: generateId(),
       role: 'user',
-      content,
+      content: promptInputToText(input),
+      ...(parts ? { parts } : {}),
       createdAt: new Date(),
     };
     messages.update((current) => [...current, userMessage]);
 
-    return streamAssistantTurn(content);
+    return streamAssistantTurn(input);
   }
 
   async function regenerate(): Promise<AiChatMessage | null> {
@@ -198,7 +207,12 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       return null;
     }
 
-    return streamAssistantTurn(lastUserMessage.content);
+    const replayInput: AiPromptInput =
+      lastUserMessage.parts && lastUserMessage.parts.length > 0
+        ? [{ role: 'user', content: lastUserMessage.parts }]
+        : lastUserMessage.content;
+
+    return streamAssistantTurn(replayInput);
   }
 
   return {

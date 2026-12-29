@@ -9,6 +9,7 @@ import type {
 } from '../models/ai.types';
 import { AI_BUILT_IN_PROVIDER, AI_FALLBACK_PROVIDER } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { buildAvailabilityOptions, buildSessionOptions } from './ai-session-options';
 
 export interface AiSessionController {
   readonly availability: Signal<AiAvailability>;
@@ -47,6 +48,11 @@ export function createAiSessionController(
   let destroyed = false;
 
   const isBrowser = isPlatformBrowser(platformId);
+  const availabilityOpts = buildAvailabilityOptions(options);
+
+  function probeAvailability(provider: AiProvider): Promise<AiAvailability> {
+    return availabilityOpts ? provider.availability(availabilityOpts) : provider.availability();
+  }
 
   async function resolveProvider(): Promise<AiProvider | null> {
     if (!isBrowser) {
@@ -56,7 +62,7 @@ export function createAiSessionController(
     }
 
     if (builtInProvider) {
-      const builtInStatus = await builtInProvider.availability();
+      const builtInStatus = await probeAvailability(builtInProvider);
       if (builtInStatus !== 'unavailable') {
         availability.set(builtInStatus);
         providerKind.set('built-in');
@@ -66,7 +72,7 @@ export function createAiSessionController(
     }
 
     if (fallbackProvider) {
-      const fallbackStatus = await fallbackProvider.availability();
+      const fallbackStatus = await probeAvailability(fallbackProvider);
       if (fallbackStatus !== 'unavailable') {
         availability.set(fallbackStatus);
         providerKind.set('fallback');
@@ -94,14 +100,8 @@ export function createAiSessionController(
       throw new Error('No AI provider is available in the current environment.');
     }
 
-    const resolvedTools =
-      options.tools === 'registered' ? (toolRegistry?.tools() ?? []) : options.tools;
-
     const session = await provider.createSession(
-      {
-        ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-        ...(resolvedTools ? { tools: resolvedTools } : {}),
-      },
+      buildSessionOptions(options, toolRegistry),
       (percent) => {
         downloadProgress.set(percent);
         availability.set(percent >= 100 ? 'available' : 'downloading');
