@@ -11,6 +11,8 @@ export const YJS_SERVICES: ServiceDoc[] = [
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-yjs-undo-manager', 'yjs-provider', 'yjs-text-directive'],
     notes: [
       'Bidirectional synchronization between Angular WritableSignal and Yjs CRDT types.',
       'Supports Y.Map, Y.Array, and Y.Text with non-destructive delta reconciliation.',
@@ -123,6 +125,8 @@ export class YjsDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['yjs-signal', 'core/history-signal'],
     notes: [
       'Exposes reactive canUndo() and canRedo() read-only Signals.',
       'Supports undo(), redo(), clear(), and stopCapturing() methods.',
@@ -196,6 +200,8 @@ export class UndoDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-websocket', 'yjs-provider', 'browser-web-apis/page-visibility'],
     notes: [
       'Exposes localState(), users(), and remoteUsers() as read-only Angular Signals.',
       'throttleMs: Default 100 ms leading-plus-trailing outbound throttling (clamped to 16–1000 ms; pass 0 to disable) with immediate optimistic localState() updates.',
@@ -314,6 +320,8 @@ export class PresenceDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with WebSockets support',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-indexeddb', 'inject-yjs-awareness', 'yjs-provider'],
     notes: [
       "Exposes status() ('connecting' | 'connected' | 'disconnected') and isSynced() Signals.",
       'Supports connect() and disconnect() methods.',
@@ -386,6 +394,8 @@ export class WsDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers with IndexedDB support',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['inject-yjs-websocket', 'yjs-provider'],
     notes: [
       'Exposes isHydrated(), isHydrating(), and synced() Signals indicating hydration progress.',
       'Ideal for @defer (when db.isHydrated()) to prevent SSR hydration mismatch errors (NG0500).',
@@ -452,6 +462,8 @@ export class DbDemoComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'browser-only',
+    related: ['yjs-signal', 'inject-yjs-undo-manager'],
     notes: [
       'Applies to input[yjsText] and textarea[yjsText].',
       'Preserves cursor and selection range using Yjs relative positions during remote concurrent insertions.',
@@ -491,6 +503,8 @@ export class CollabEditorComponent {
     requiresSecureContext: false,
     browserSupport: 'All modern browsers',
     category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['yjs-signal', 'inject-yjs-websocket', 'inject-yjs-indexeddb'],
     notes: [
       'Provides a root-level Y.Doc instance.',
       'Cleanly destroys document on root injector disposal.',

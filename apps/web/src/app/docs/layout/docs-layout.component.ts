@@ -36,12 +36,16 @@ import { PackageSwitcherComponent } from '../shared/package-switcher/package-swi
 import { VitalsPanelComponent } from './vitals-panel.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsMarkdownService } from '../services/docs-markdown.service';
+import { GettingStartedSectionService } from '../services/getting-started-section.service';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../services/docs-demo-registry';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+
+const BASE_SIDEBAR_STICKY_HEIGHT = 109;
+const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
 
 @Component({
   selector: 'app-docs-layout',
@@ -75,19 +79,22 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         [attr.aria-label]="
           activeLibrary() ? activeLibrary()!.label + ' documentation' : 'Documentation navigation'
         "
-        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        class="fixed top-[var(--ah-nav-height,56px)] bottom-0 lg:sticky lg:top-0 lg:bottom-auto lg:h-full w-64 max-w-[85vw] lg:max-w-none z-50 bg-base-100 border-r border-border-subtle flex flex-col overflow-y-auto no-scrollbar scroll-pt-[calc(var(--ah-docs-sidebar-sticky-height,109px)+0.75rem)] scroll-pb-4 transition-all duration-300 -left-72 lg:left-0 shadow-2xl lg:shadow-none shrink-0"
+        [style.--ah-docs-sidebar-sticky-height.px]="sidebarStickyHeight()"
         [class.-left-72]="!sidebarOpen()"
         [class.left-0]="sidebarOpen()"
         [attr.inert]="isDrawerInert() ? '' : null"
       >
         <!-- Sticky Package Switcher Header -->
         <div
+          #sidebarPackageHeader
           class="flex-none sticky top-0 z-20 flex items-center gap-2 px-3 h-[57px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
         >
           <app-package-switcher
             class="flex-1 min-w-0"
             [libraries]="libraries()"
             [activeLibrary]="activeLibrary()"
+            [isGettingStarted]="isGettingStarted()"
             [isApiExplorer]="isApiExplorer()"
             (navigate)="closeSidebar()"
           />
@@ -101,32 +108,66 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
           </button>
         </div>
 
-        <!-- Persistent Sticky API Explorer Link -->
+        <!-- Persistent Sticky Guide & API Explorer Links -->
         <div
-          class="flex-none sticky top-[57px] z-[15] flex items-center px-3 h-[52px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
+          #sidebarApiHeader
+          class="flex-none sticky top-[57px] z-[15] flex flex-col justify-center gap-0.5 px-3 py-2 h-[84px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
         >
           <a
-            routerLink="/docs/api"
+            routerLink="/docs/getting-started"
             [queryParams]="versionQueryParams()"
-            routerLinkActive="bg-base-200 text-primary border-l-2 border-primary font-bold"
+            routerLinkActive="bg-primary/10 text-primary border-l-2 border-primary font-bold"
             ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="{ exact: true }"
-            data-testid="sidebar-api-explorer-link"
-            class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            [routerLinkActiveOptions]="{
+              paths: 'exact',
+              queryParams: 'ignored',
+              fragment: 'ignored',
+              matrixParams: 'ignored',
+            }"
+            data-testid="sidebar-getting-started-link"
+            class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             (click)="closeSidebar()"
           >
             <svg
               aria-hidden="true"
               xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
+              width="15"
+              height="15"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
-              class="w-4 h-4 shrink-0"
+              class="w-3.5 h-3.5 shrink-0"
+            >
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+            <span>Getting Started</span>
+          </a>
+          <a
+            routerLink="/docs/api"
+            [queryParams]="versionQueryParams()"
+            routerLinkActive="bg-primary/10 text-primary border-l-2 border-primary font-bold"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: true }"
+            data-testid="sidebar-api-explorer-link"
+            class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            (click)="closeSidebar()"
+          >
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-3.5 h-3.5 shrink-0"
             >
               <circle cx="12" cy="12" r="10" />
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
@@ -139,7 +180,8 @@ import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-t
         @if (activeLibrary(); as lib) {
           <!-- Sticky Sidebar Quick-Filter -->
           <div
-            class="flex-none sticky top-[109px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
+            #sidebarFilterHeader
+            class="flex-none sticky top-[141px] z-10 px-3 py-2.5 border-b border-border-subtle bg-base-100/95 backdrop-blur-md space-y-2"
           >
             <div class="relative">
               <svg
@@ -753,6 +795,7 @@ export class DocsLayoutComponent {
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
+  private readonly gettingStartedSection = inject(GettingStartedSectionService);
   private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   private readonly versionService = inject(DocsVersionService);
@@ -760,8 +803,13 @@ export class DocsLayoutComponent {
   private readonly resolveDemo = inject(DOCS_DEMO_RESOLVER);
 
   private readonly firstSidebar = viewChild<ElementRef<HTMLElement>>('firstSidebar');
+  private readonly sidebarPackageHeader =
+    viewChild<ElementRef<HTMLElement>>('sidebarPackageHeader');
+  private readonly sidebarApiHeader = viewChild<ElementRef<HTMLElement>>('sidebarApiHeader');
+  private readonly sidebarFilterHeader = viewChild<ElementRef<HTMLElement>>('sidebarFilterHeader');
   private readonly sidebarToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('sidebarToggleBtn');
   private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
+  private sidebarStickyObserver?: ResizeObserver;
   private lastUrlPath: string | null = null;
 
   readonly bookmarkedItems = this.historyService.bookmarkedItems;
@@ -792,6 +840,10 @@ export class DocsLayoutComponent {
   protected isGuideItemActive(item: GuideNavItem): boolean {
     if (!this.isGettingStarted()) {
       return false;
+    }
+    const activeScrollSection = this.gettingStartedSection.activeSection();
+    if (activeScrollSection) {
+      return activeScrollSection === item.id;
     }
     const fragment = this.currentFragment();
     if (!item.fragment) {
@@ -897,6 +949,14 @@ export class DocsLayoutComponent {
 
   protected sidebarOpen = signal(false);
   protected isMobileViewport = signal(false);
+  private readonly measuredSidebarStickyHeight = signal(0);
+  readonly sidebarStickyHeight = computed(() => {
+    const measured = this.measuredSidebarStickyHeight();
+    if (measured > 0) {
+      return measured;
+    }
+    return this.activeLibrary() ? LIBRARY_SIDEBAR_STICKY_HEIGHT : BASE_SIDEBAR_STICKY_HEIGHT;
+  });
   protected readonly isDrawerInert = computed(() => this.isMobileViewport() && !this.sidebarOpen());
   protected readonly isMobileDrawerOpen = computed(
     () => this.isMobileViewport() && this.sidebarOpen(),
@@ -1033,6 +1093,49 @@ export class DocsLayoutComponent {
       if (this.copyResetTimer) {
         clearTimeout(this.copyResetTimer);
       }
+      this.sidebarStickyObserver?.disconnect();
+      this.sidebarStickyObserver = undefined;
+    });
+
+    effect((onCleanup) => {
+      const headers = [
+        this.sidebarPackageHeader()?.nativeElement,
+        this.sidebarApiHeader()?.nativeElement,
+        this.sidebarFilterHeader()?.nativeElement,
+      ].filter((el): el is HTMLElement => Boolean(el));
+
+      if (!isPlatformBrowser(this.platformId)) {
+        return;
+      }
+
+      const updateStickyHeight = (): void => {
+        const totalHeight = Math.ceil(
+          headers.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0),
+        );
+        this.measuredSidebarStickyHeight.set(totalHeight);
+      };
+
+      updateStickyHeight();
+
+      if (typeof ResizeObserver === 'undefined' || headers.length === 0) {
+        return;
+      }
+
+      const observer = new ResizeObserver(() => {
+        updateStickyHeight();
+      });
+      for (const el of headers) {
+        observer.observe(el);
+      }
+      this.sidebarStickyObserver?.disconnect();
+      this.sidebarStickyObserver = observer;
+
+      onCleanup(() => {
+        observer.disconnect();
+        if (this.sidebarStickyObserver === observer) {
+          this.sidebarStickyObserver = undefined;
+        }
+      });
     });
 
     effect(() => {
@@ -1234,10 +1337,12 @@ export class DocsLayoutComponent {
       return true;
     }
 
-    target.scrollIntoView({
-      behavior,
-      block: 'start',
-    });
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({
+        behavior,
+        block: 'start',
+      });
+    }
     return true;
   }
 
@@ -1249,7 +1354,11 @@ export class DocsLayoutComponent {
       if (sidebar && activeItem) {
         const sidebarRect = sidebar.getBoundingClientRect();
         const itemRect = activeItem.getBoundingClientRect();
-        if (itemRect.top < sidebarRect.top || itemRect.bottom > sidebarRect.bottom) {
+        const visibleTop = sidebarRect.top + this.sidebarStickyHeight();
+        if (
+          (itemRect.top < visibleTop || itemRect.bottom > sidebarRect.bottom) &&
+          typeof sidebar.scrollBy === 'function'
+        ) {
           const scrollTop =
             itemRect.top - sidebarRect.top - sidebarRect.height / 2 + itemRect.height / 2;
           sidebar.scrollBy({ top: scrollTop, behavior: 'smooth' });

@@ -1,7 +1,8 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { DocsPageHeaderComponent } from './docs-page-header.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
+import { AngularVersion } from '../../models/angular-version.model';
 
 describe('DocsPageHeaderComponent', () => {
   let fixture: ComponentFixture<DocsPageHeaderComponent>;
@@ -107,16 +108,21 @@ describe('DocsPageHeaderComponent', () => {
     expect(sharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
   });
 
-  it('should apply responsive stacking classes to header-top and header-actions', () => {
+  it('should place header-actions in header-meta-bar below the lead paragraph and decoupled from header-top', () => {
+    fixture.componentRef.setInput('showShareActions', true);
+    fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');
     fixture.detectChanges();
 
     const headerTop = fixture.nativeElement.querySelector('.header-top') as HTMLElement;
+    const headerLead = fixture.nativeElement.querySelector('.docs-page-lead') as HTMLElement;
+    const headerMetaBar = fixture.nativeElement.querySelector('.header-meta-bar') as HTMLElement;
     const headerActions = fixture.nativeElement.querySelector('.header-actions') as HTMLElement;
 
-    expect(headerTop.classList.contains('flex')).toBe(true);
-    expect(headerTop.classList.contains('flex-col')).toBe(true);
-    expect(headerTop.classList.contains('sm:flex-row')).toBe(true);
-    expect(headerTop.classList.contains('sm:items-start')).toBe(true);
+    expect(headerTop.contains(headerActions)).toBe(false);
+    expect(headerMetaBar.contains(headerActions)).toBe(true);
+    expect(headerLead.compareDocumentPosition(headerMetaBar)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(headerActions.classList.contains('sm:ms-auto')).toBe(true);
   });
 
@@ -156,5 +162,82 @@ describe('DocsPageHeaderComponent', () => {
     expect(headerMeta).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.scope-badge')).toBeNull();
     expect(headerMeta?.textContent).toContain('Requires HTTPS');
+  });
+
+  it('should render since, experimental, and ssrSupport metadata badges', () => {
+    fixture.componentRef.setInput('scope', 'provided');
+    fixture.componentRef.setInput('since', AngularVersion.v22);
+    fixture.componentRef.setInput('experimental', true);
+    fixture.componentRef.setInput('ssrSupport', 'ssr-noop');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="since-badge"]')?.textContent?.trim()).toBe(
+      'Since Angular v22',
+    );
+    expect(el.querySelector('[data-testid="experimental-badge"]')?.textContent?.trim()).toBe(
+      'Experimental',
+    );
+    const ssrBadge = el.querySelector('[data-testid="ssr-badge"]') as HTMLElement | null;
+    expect(ssrBadge?.textContent?.trim()).toBe('SSR No-op');
+    expect(ssrBadge?.classList.contains('badge-warning')).toBe(true);
+  });
+
+  it.each([
+    ['ssr-safe', 'SSR Safe', 'badge-success'],
+    ['ssr-noop', 'SSR No-op', 'badge-warning'],
+    ['browser-only', 'Browser Only', 'badge-error'],
+  ] as const)(
+    'should render ssrSupport="%s" as "%s" with class "%s"',
+    (ssrSupport, expectedLabel, expectedClass) => {
+      fixture.componentRef.setInput('ssrSupport', ssrSupport);
+      fixture.detectChanges();
+
+      const ssrBadge = fixture.nativeElement.querySelector(
+        '[data-testid="ssr-badge"]',
+      ) as HTMLElement | null;
+      expect(ssrBadge).toBeTruthy();
+      expect(ssrBadge?.textContent?.trim()).toBe(expectedLabel);
+      expect(ssrBadge?.classList.contains(expectedClass)).toBe(true);
+    },
+  );
+
+  it('should omit optional metadata badges and related APIs row when omitted', () => {
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="since-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="experimental-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="ssr-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="related-apis"]')).toBeNull();
+  });
+
+  it('should render related API pill links with versionQueryParams when relatedLinks are provided', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DocsPageHeaderComponent],
+      providers: [provideRouter([]), { provide: DocsHistoryService, useValue: mockHistoryService }],
+    });
+
+    const routedFixture = TestBed.createComponent(DocsPageHeaderComponent);
+    routedFixture.componentRef.setInput('title', 'WorkerPool / injectWorkerPool');
+    routedFixture.componentRef.setInput('lead', 'Manages a pool of Web Workers.');
+    routedFixture.componentRef.setInput('relatedLinks', [
+      { label: 'isTransferable', route: '/docs/core/is-transferable' },
+      { label: 'Web Worker', route: '/docs/browser-web-apis/web-worker' },
+    ]);
+    routedFixture.componentRef.setInput('versionQueryParams', { v: '22' });
+    routedFixture.detectChanges();
+
+    const el = routedFixture.nativeElement as HTMLElement;
+    const relatedNav = el.querySelector('[data-testid="related-apis"]');
+    expect(relatedNav).toBeTruthy();
+
+    const links = Array.from(relatedNav?.querySelectorAll('a.related-pill') ?? []);
+    expect(links.length).toBe(2);
+    expect(links[0].textContent).toContain('isTransferable');
+    expect(links[0].getAttribute('href')).toBe('/docs/core/is-transferable?v=22');
+    expect(links[1].textContent).toContain('Web Worker');
+    expect(links[1].getAttribute('href')).toBe('/docs/browser-web-apis/web-worker?v=22');
   });
 });
