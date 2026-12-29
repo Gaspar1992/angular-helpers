@@ -832,6 +832,92 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     }
   });
 
+  test('focused docs sidebar links are not obscured by stacked sticky headers on desktop and mobile', async ({
+    page,
+  }) => {
+    const assertSidebarFocusVisible = async (contextLabel: string) => {
+      const check = await page.evaluate(() => {
+        const aside = document.querySelector<HTMLElement>('app-docs-layout aside');
+        const active = document.activeElement as HTMLElement | null;
+        if (!aside || !active || !active.closest('aside nav')) {
+          return { inSidebarNav: false, obscured: false, detail: '' };
+        }
+        const rect = active.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) {
+          return { inSidebarNav: true, obscured: false, detail: '' };
+        }
+
+        const stickyBottom = Array.from(aside.children).reduce((maxBottom, child) => {
+          if (getComputedStyle(child).position === 'sticky') {
+            return Math.max(maxBottom, child.getBoundingClientRect().bottom);
+          }
+          return maxBottom;
+        }, aside.getBoundingClientRect().top);
+
+        const obscured = rect.top < stickyBottom - 1 || rect.bottom <= stickyBottom;
+        return {
+          inSidebarNav: true,
+          obscured,
+          detail: `${active.textContent?.trim() ?? active.tagName} rect=[${Math.round(rect.top)},${Math.round(rect.bottom)}] stickyBottom=${Math.round(stickyBottom)}`,
+        };
+      });
+
+      if (check.inSidebarNav) {
+        expect(check.obscured, `${contextLabel}: ${check.detail}`).toBe(false);
+      }
+      return check.inSidebarNav;
+    };
+
+    const verifyReverseTabInSidebar = async (viewportLabel: string, steps: number) => {
+      const aside = page.locator('app-docs-layout aside');
+      const sidebarLinks = aside.locator('nav[aria-label="Documentation sections"] a');
+      const linkCount = await sidebarLinks.count();
+      expect(linkCount).toBeGreaterThan(10);
+
+      await aside.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await sidebarLinks.last().focus();
+      await assertSidebarFocusVisible(`${viewportLabel} initial last link`);
+
+      let checkedLinks = 0;
+      for (let i = 0; i < steps; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const stillInNav = await assertSidebarFocusVisible(`${viewportLabel} Shift+Tab #${i + 1}`);
+        if (!stillInNav) {
+          break;
+        }
+        checkedLinks++;
+      }
+      expect(checkedLinks).toBeGreaterThan(5);
+    };
+
+    // Desktop library docs sidebar with all 3 sticky headers
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/docs/browser-web-apis/clipboard');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const desktopScrollPaddingTop = await page
+      .locator('app-docs-layout aside')
+      .evaluate((el) => parseFloat(getComputedStyle(el).scrollPaddingTop));
+    expect(desktopScrollPaddingTop).toBeGreaterThanOrEqual(195);
+
+    await verifyReverseTabInSidebar('desktop /docs/browser-web-apis/clipboard', 25);
+
+    // Mobile drawer sidebar with all 3 sticky headers
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/docs/browser-web-apis/clipboard');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await page.getByRole('button', { name: /pages/i }).click();
+    await expect(page.locator('app-docs-layout aside[role="dialog"]')).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    await verifyReverseTabInSidebar('mobile drawer /docs/browser-web-apis/clipboard', 25);
+  });
+
   test('overflowing tables and code blocks receive tabindex="0" and scroll with arrow keys while non-overflowing omit it', async ({
     page,
   }) => {

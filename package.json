@@ -30,7 +30,7 @@
     "verify:snippets": "tsx scripts/verify-snippets.ts",
     "verify:github-metadata": "node scripts/sync-github-metadata.mjs --check",
     "sync:github-metadata": "node scripts/sync-github-metadata.mjs --apply",
-    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/sync-github-metadata.test.mjs",
+    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/publish-packages.test.mjs scripts/sync-github-metadata.test.mjs",
     "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",
