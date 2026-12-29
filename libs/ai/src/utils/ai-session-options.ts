@@ -1,10 +1,16 @@
 import type {
   AiAvailabilityOptions,
+  AiPromptMessage,
   AiSessionOptions,
   AnyAiToolDescriptor,
   LanguageModelOptions,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
+
+export interface BuildSessionOptionsOverrides {
+  readonly signal?: AbortSignal;
+  readonly initialPrompts?: readonly AiPromptMessage[];
+}
 
 /**
  * Extracts capability-probing options (`samplingMode`, `expectedInputs`, `expectedOutputs`)
@@ -28,7 +34,7 @@ export function buildAvailabilityOptions(
   };
 }
 
-function resolveSessionTools(
+export function resolveSessionTools(
   options: LanguageModelOptions,
   toolRegistry: AiToolRegistry | null,
 ): readonly AnyAiToolDescriptor[] | undefined {
@@ -47,21 +53,24 @@ function resolveSessionTools(
 
 /**
  * Builds the full `AiSessionOptions` payload forwarded to `AiProvider.createSession()`,
- * preserving all six `LanguageModelOptions` fields plus an optional `AbortSignal`.
+ * preserving all six `LanguageModelOptions` fields plus optional overrides (`signal`, `initialPrompts`).
  */
 export function buildSessionOptions(
   options: LanguageModelOptions,
   toolRegistry: AiToolRegistry | null,
-  signal?: AbortSignal,
+  overrides?: BuildSessionOptionsOverrides,
 ): AiSessionOptions {
   const resolvedTools = resolveSessionTools(options, toolRegistry);
+  const initialPrompts =
+    overrides && 'initialPrompts' in overrides ? overrides.initialPrompts : options.initialPrompts;
+
   return {
     ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
-    ...(options.initialPrompts ? { initialPrompts: options.initialPrompts } : {}),
+    ...(initialPrompts && initialPrompts.length > 0 ? { initialPrompts } : {}),
     ...(options.samplingMode !== undefined ? { samplingMode: options.samplingMode } : {}),
     ...(options.expectedInputs ? { expectedInputs: options.expectedInputs } : {}),
     ...(options.expectedOutputs ? { expectedOutputs: options.expectedOutputs } : {}),
     ...(resolvedTools ? { tools: resolvedTools } : {}),
-    ...(signal ? { signal } : {}),
+    ...(overrides?.signal ? { signal: overrides.signal } : {}),
   };
 }

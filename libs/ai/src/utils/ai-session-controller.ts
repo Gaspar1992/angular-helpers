@@ -2,6 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
+  AiPromptMessage,
   AiProvider,
   AiProviderKind,
   AiSession,
@@ -15,7 +16,7 @@ export interface AiSessionController {
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly downloadProgress: Signal<number | null>;
-  ensureSession(): Promise<AiSession>;
+  ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
   resetSession(): void;
   destroy(): void;
   isDestroyed(): boolean;
@@ -87,7 +88,7 @@ export function createAiSessionController(
     return null;
   }
 
-  async function ensureSession(): Promise<AiSession> {
+  async function ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession> {
     if (destroyed) {
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
@@ -100,13 +101,16 @@ export function createAiSessionController(
       throw new Error('No AI provider is available in the current environment.');
     }
 
-    const session = await provider.createSession(
-      buildSessionOptions(options, toolRegistry),
-      (percent) => {
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      },
+    const sessionOptions = buildSessionOptions(
+      options,
+      toolRegistry,
+      initialPrompts !== undefined ? { initialPrompts } : undefined,
     );
+
+    const session = await provider.createSession(sessionOptions, (percent) => {
+      downloadProgress.set(percent);
+      availability.set(percent >= 100 ? 'available' : 'downloading');
+    });
 
     if (destroyed) {
       session.destroy();

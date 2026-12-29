@@ -151,7 +151,11 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     controller?: AbortController,
   ): Promise<AiSession> {
     return provider.createSession(
-      buildSessionOptions(options, toolRegistry, controller?.signal),
+      buildSessionOptions(
+        options,
+        toolRegistry,
+        controller?.signal ? { signal: controller.signal } : undefined,
+      ),
       (percent) => {
         if (destroyed || controller?.signal.aborted) {
           return;
