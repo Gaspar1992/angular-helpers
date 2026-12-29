@@ -89,6 +89,7 @@
       "@angular-helpers/ai": ["./libs/ai/src/index.ts"],
       "@angular-helpers/ai/providers": ["./libs/ai/providers/src/index.ts"],
       "@angular-helpers/ai/tasks": ["./libs/ai/tasks/src/index.ts"],
+      "@angular-helpers/ai/testing": ["./libs/ai/testing/src/index.ts"],
       "@angular-helpers/ai/webmcp": ["./libs/ai/webmcp/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }

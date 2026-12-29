@@ -39,6 +39,7 @@
     ".": "./src/index.ts",
     "./providers": "./providers/src/index.ts",
     "./tasks": "./tasks/src/index.ts",
+    "./testing": "./testing/src/index.ts",
     "./webmcp": "./webmcp/src/index.ts"
   },
   "publishConfig": {
