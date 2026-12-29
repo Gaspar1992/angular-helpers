@@ -97,7 +97,7 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
-- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs` and `scripts/verify-angular-lts.mjs` dynamically cover every non-private `@angular-helpers/*` library under `libs/*/package.json`.
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints and schematics override parity) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`.
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
 - To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint`, and `pnpm run lint:tokens`.

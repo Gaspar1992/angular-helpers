@@ -8,6 +8,65 @@ const RESTRICTED_RXJS_OPERATORS_IMPORT = {
   message: "Import pipeable operators directly from 'rxjs' instead of 'rxjs/operators'.",
 };
 
+const MODULE_BOUNDARY_OPTIONS = {
+  enforceBuildableLibDependency: true,
+  allow: [],
+  depConstraints: [
+    {
+      sourceTag: 'type:app',
+      onlyDependOnLibsWithTags: ['type:lib'],
+    },
+    {
+      sourceTag: 'type:e2e',
+      onlyDependOnLibsWithTags: ['type:lib'],
+    },
+    {
+      sourceTag: 'type:lib',
+      onlyDependOnLibsWithTags: ['type:lib'],
+    },
+    {
+      sourceTag: 'scope:ai',
+      onlyDependOnLibsWithTags: ['scope:ai'],
+    },
+    {
+      sourceTag: 'scope:core',
+      onlyDependOnLibsWithTags: ['scope:core'],
+    },
+    {
+      sourceTag: 'scope:testing',
+      onlyDependOnLibsWithTags: ['scope:testing', 'scope:core'],
+    },
+    {
+      sourceTag: 'scope:schematics',
+      onlyDependOnLibsWithTags: ['scope:schematics'],
+    },
+    {
+      sourceTag: 'scope:yjs',
+      onlyDependOnLibsWithTags: ['scope:yjs'],
+    },
+    {
+      sourceTag: 'scope:openlayers',
+      onlyDependOnLibsWithTags: ['scope:openlayers', 'scope:testing'],
+    },
+    {
+      sourceTag: 'scope:browser-web-apis',
+      onlyDependOnLibsWithTags: ['scope:browser-web-apis', 'scope:core', 'scope:testing'],
+    },
+    {
+      sourceTag: 'scope:security',
+      onlyDependOnLibsWithTags: ['scope:security', 'scope:core'],
+    },
+    {
+      sourceTag: 'scope:storage',
+      onlyDependOnLibsWithTags: ['scope:storage', 'scope:core'],
+    },
+    {
+      sourceTag: 'scope:worker-http',
+      onlyDependOnLibsWithTags: ['scope:worker-http', 'scope:core'],
+    },
+  ],
+};
+
 export default [
   {
     ignores: ['**/coverage/**', '**/dist/**', '**/node_modules/**'],
@@ -23,63 +82,7 @@ export default [
       parser: tsparser,
     },
     rules: {
-      '@nx/enforce-module-boundaries': [
-        'error',
-        {
-          enforceBuildableLibDependency: true,
-          allow: [],
-          depConstraints: [
-            {
-              sourceTag: 'type:app',
-              onlyDependOnLibsWithTags: ['type:lib'],
-            },
-            {
-              sourceTag: 'type:e2e',
-              onlyDependOnLibsWithTags: ['type:lib'],
-            },
-            {
-              sourceTag: 'type:lib',
-              onlyDependOnLibsWithTags: ['type:lib'],
-            },
-            {
-              sourceTag: 'scope:core',
-              onlyDependOnLibsWithTags: ['scope:core'],
-            },
-            {
-              sourceTag: 'scope:testing',
-              onlyDependOnLibsWithTags: ['scope:testing', 'scope:core'],
-            },
-            {
-              sourceTag: 'scope:schematics',
-              onlyDependOnLibsWithTags: ['scope:schematics'],
-            },
-            {
-              sourceTag: 'scope:yjs',
-              onlyDependOnLibsWithTags: ['scope:yjs'],
-            },
-            {
-              sourceTag: 'scope:openlayers',
-              onlyDependOnLibsWithTags: ['scope:openlayers', 'scope:testing'],
-            },
-            {
-              sourceTag: 'scope:browser-web-apis',
-              onlyDependOnLibsWithTags: ['scope:browser-web-apis', 'scope:core', 'scope:testing'],
-            },
-            {
-              sourceTag: 'scope:security',
-              onlyDependOnLibsWithTags: ['scope:security', 'scope:core'],
-            },
-            {
-              sourceTag: 'scope:storage',
-              onlyDependOnLibsWithTags: ['scope:storage', 'scope:core'],
-            },
-            {
-              sourceTag: 'scope:worker-http',
-              onlyDependOnLibsWithTags: ['scope:worker-http', 'scope:core'],
-            },
-          ],
-        },
-      ],
+      '@nx/enforce-module-boundaries': ['error', MODULE_BOUNDARY_OPTIONS],
       'no-restricted-imports': [
         'error',
         {
@@ -105,6 +108,7 @@ export default [
       '@nx/enforce-module-boundaries': [
         'error',
         {
+          ...MODULE_BOUNDARY_OPTIONS,
           allow: [
             '../../../../scripts/schematics/ng-add-utils',
             '../../../../scripts/schematics/migration-utils',
