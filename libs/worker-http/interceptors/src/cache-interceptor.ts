@@ -1,4 +1,5 @@
 import { buildCanonicalRequestUrl } from './canonical-request-url';
+import { cloneSerializableResponse, isNonCacheableStreamBody } from './clone-serializable-response';
 import type {
   CacheConfig,
   SerializableResponse,
@@ -8,6 +9,11 @@ import type {
 interface CacheEntry {
   response: SerializableResponse;
   expiresAt: number;
+}
+
+interface InFlightEntry {
+  promise: Promise<SerializableResponse>;
+  shared: boolean;
 }
 
 /**
@@ -32,7 +38,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
   const deduplicate = config?.deduplicate ?? true;
 
   const cache = new Map<string, CacheEntry>();
-  const inFlight = new Map<string, Promise<SerializableResponse>>();
+  const inFlight = new Map<string, InFlightEntry>();
 
   return async (req, next) => {
     if (!methods.includes(req.method.toUpperCase())) {
@@ -77,7 +83,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
 
     const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
-      return cached.response;
+      return cloneSerializableResponse(cached.response);
     }
 
     if (cached) {
@@ -85,14 +91,22 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
     }
 
     const storeIfCacheable = (response: SerializableResponse): SerializableResponse => {
-      if (response.ok !== false && response.status >= 200 && response.status < 300) {
+      if (
+        response.ok !== false &&
+        response.status >= 200 &&
+        response.status < 300 &&
+        !isNonCacheableStreamBody(response.body)
+      ) {
         if (cache.size >= maxEntries && !cache.has(cacheKey)) {
           const firstKey = cache.keys().next().value;
           if (firstKey !== undefined) {
             cache.delete(firstKey);
           }
         }
-        cache.set(cacheKey, { response, expiresAt: now + effectiveTtl });
+        cache.set(cacheKey, {
+          response: cloneSerializableResponse(response),
+          expiresAt: now + effectiveTtl,
+        });
       }
       return response;
     };
@@ -105,7 +119,8 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
 
     const existingInFlight = inFlight.get(cacheKey);
     if (existingInFlight) {
-      return existingInFlight;
+      existingInFlight.shared = true;
+      return existingInFlight.promise.then(cloneSerializableResponse);
     }
 
     let requestPromise: Promise<SerializableResponse>;
@@ -115,13 +130,21 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return Promise.reject(err);
     }
 
+    const entry: InFlightEntry = {
+      promise: requestPromise,
+      shared: false,
+    };
+
     const trackedPromise = requestPromise.finally(() => {
-      if (inFlight.get(cacheKey) === trackedPromise) {
+      if (inFlight.get(cacheKey) === entry) {
         inFlight.delete(cacheKey);
       }
     });
 
-    inFlight.set(cacheKey, trackedPromise);
-    return trackedPromise;
+    entry.promise = trackedPromise;
+    inFlight.set(cacheKey, entry);
+    return trackedPromise.then((response) =>
+      entry.shared ? cloneSerializableResponse(response) : response,
+    );
   };
 }
