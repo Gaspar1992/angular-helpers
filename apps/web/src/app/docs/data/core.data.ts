@@ -1047,7 +1047,7 @@ export class StorageSyncDemoComponent {
     migrate: (persisted, fromVersion) => {
       const legacy = persisted as { darkMode?: boolean };
       return fromVersion === 0
-        ? { theme: legacy.darkMode ? 'dark' : 'light' }
+        ? { theme: legacy.darkMode ? ('dark' as const) : ('light' as const) }
         : (persisted as Partial<ReturnType<typeof this.state>>);
     },
     merge: deepMergeState,
