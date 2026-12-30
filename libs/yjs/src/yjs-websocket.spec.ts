@@ -209,6 +209,10 @@ describe('injectYjsWebsocket', () => {
       expect(providerA.roomname).toBe('room-a');
       expect(providerA.doc).toBe(docA);
 
+      // Initial effect flush with unchanged inputs should not recreate provider
+      TestBed.flushEffects();
+      expect(wsRef.provider).toBe(providerA);
+
       providerA.emit('sync', [true]);
       expect(wsRef.isSynced()).toBe(true);
       expect(wsRef.syncStatus()).toBe('synchronized');
@@ -392,6 +396,71 @@ describe('injectYjsWebsocket', () => {
       expect(wsRef.lostConnection()).toBe('none');
       expect(() => wsRef.connect()).not.toThrow();
       expect(() => wsRef.disconnect()).not.toThrow();
+    });
+
+    it('should transition to reconnecting on connecting/disconnected after initial connect and keep disconnected on manual disconnect', () => {
+      vi.useFakeTimers();
+
+      runInInjectionContext(injector, () => {
+        const wsRef = injectYjsWebsocket('ws://localhost:1234', 'reconnect-room', doc, {
+          connect: false,
+          lostConnectionTimeoutMs: 1000,
+        });
+
+        const provider = wsRef.provider!;
+        provider.emit('status', [{ status: 'connected' }]);
+        expect(wsRef.status()).toBe('connected');
+
+        // Reconnecting via 'connecting' status after having connected once
+        provider.emit('status', [{ status: 'connecting' }]);
+        expect(wsRef.status()).toBe('reconnecting');
+
+        // Reconnecting via 'disconnected' status when provider.shouldConnect is true
+        provider.shouldConnect = true;
+        provider.emit('status', [{ status: 'disconnected' }]);
+        expect(wsRef.status()).toBe('reconnecting');
+
+        // Manual disconnect cancels lost timer and keeps status 'disconnected' on subsequent close/status events
+        const disconnectSpy = vi.spyOn(provider, 'disconnect').mockImplementation(() => {});
+        wsRef.disconnect();
+        expect(disconnectSpy).toHaveBeenCalledTimes(1);
+        expect(wsRef.status()).toBe('disconnected');
+
+        const closeEvent = { code: 1000, reason: 'Normal closure' } as CloseEvent;
+        provider.emit('connection-close', [closeEvent, provider]);
+        expect(wsRef.status()).toBe('disconnected');
+        expect(wsRef.reconnectAttempts()).toBe(0);
+
+        provider.emit('status', [{ status: 'disconnected' }]);
+        expect(wsRef.status()).toBe('disconnected');
+
+        // Lost timer must not fire after manual disconnect
+        vi.advanceTimersByTime(5000);
+        expect(wsRef.lostConnection()).toBe('none');
+      });
+    });
+
+    it('should support omitting options argument cleanly', () => {
+      const fakeSocket = {
+        binaryType: 'arraybuffer',
+        readyState: 0,
+        close: vi.fn(),
+        send: vi.fn(),
+      };
+      const FakeWebSocket = vi.fn(function () {
+        return fakeSocket;
+      }) as unknown as typeof WebSocket;
+      vi.stubGlobal('WebSocket', FakeWebSocket);
+
+      try {
+        runInInjectionContext(injector, () => {
+          const wsRef = injectYjsWebsocket('ws://localhost:1234', 'default-opts-room', doc);
+          expect(wsRef.provider).not.toBeNull();
+          expect(wsRef.status()).toBe('connecting');
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });
