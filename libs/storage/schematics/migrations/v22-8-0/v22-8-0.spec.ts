@@ -1,18 +1,11 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as path from 'node:path';
 
 describe('storage 22.8.0 ng-update migration', () => {
   const migrationsPath = path.resolve(process.cwd(), 'dist/storage/schematics/migrations.json');
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/storage run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   it('relocates all 8 moved exports to their secondary entry points while keeping root exports', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/storage', migrationsPath);

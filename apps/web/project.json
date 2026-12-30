@@ -92,8 +92,7 @@
         "build-workers",
         "generate-llms",
         "generate-feeds",
-        "generate-api-explorer-meta",
-        "^build"
+        "generate-api-explorer-meta"
       ],
       "inputs": [
         "production",

@@ -1,15 +1,23 @@
 import { ReadableStream } from 'node:stream/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { executeWireFetch } from './http-utils';
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  anthropicWireDriver,
   createAiProvider,
+  createAiSessionHistory,
   createAnthropicProvider,
   createGeminiProvider,
   createHttpProxyProvider,
   createOllamaProvider,
   createOpenAiCompatibleProvider,
   defineAiProviderDriver,
+  geminiWireDriver,
+  httpProxyWireDriver,
+  ollamaWireDriver,
+  openAiWireDriver,
+  parseWireStream,
   type AiBaseHttpProviderConfig,
 } from './index';
 
@@ -818,5 +826,358 @@ describe('@angular-helpers/ai/providers', () => {
         (capturedBodies[1] as { messages: Array<{ role: string; content: string }> }).messages,
       ).toEqual([{ role: 'user', content: 'Next turn' }]);
     });
+  });
+
+  it('covers http-utils GET requests, credentials, headers, missing fetch, and unreadable error bodies', async () => {
+    const calls: Array<{ url: RequestInfo | URL; init?: RequestInit }> = [];
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response('ok', { status: 200 });
+    });
+
+    await executeWireFetch(
+      { url: 'https://example.test/health', method: 'GET', headers: { 'X-Driver': '1' } },
+      {
+        headers: { 'X-Static': '2' },
+        credentials: 'include',
+        fetch: mockFetch as typeof fetch,
+      },
+    );
+
+    expect(calls[0]?.init?.method).toBe('GET');
+    expect(calls[0]?.init?.body).toBeUndefined();
+    expect(calls[0]?.init?.credentials).toBe('include');
+    expect(calls[0]?.init?.headers).toEqual({ 'X-Driver': '1', 'X-Static': '2' });
+
+    const brokenResponse = {
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      text: async () => {
+        throw new Error('stream failed');
+      },
+    } as unknown as Response;
+
+    await expect(
+      executeWireFetch(
+        { url: 'https://example.test/fail' },
+        { fetch: vi.fn(async () => brokenResponse) as typeof fetch, maxRetries: 0 },
+      ),
+    ).rejects.toMatchObject({
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: '',
+    });
+
+    const originalFetch = globalThis.fetch;
+    try {
+      (globalThis as { fetch?: typeof fetch }).fetch = undefined;
+      await expect(executeWireFetch({ url: 'https://example.test/no-fetch' }, {})).rejects.toThrow(
+        /No fetch implementation available/,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('covers session history normalization, snapshot, append, and clone isolation', () => {
+    const history = createAiSessionHistory('  System prompt  ', [
+      { role: 'user', content: 'Initial user' },
+    ]);
+
+    expect(history.getMessages()).toEqual([
+      { role: 'system', content: '  System prompt  ' },
+      { role: 'user', content: 'Initial user' },
+    ]);
+    expect(history.snapshot()).toHaveLength(2);
+
+    history.append({ role: 'assistant', content: 'Initial reply' });
+    history.append([
+      { role: 'user', content: 'Second' },
+      { role: 'assistant', content: 'Second reply' },
+    ]);
+
+    const cloned = history.clone();
+    history.append('Only on original');
+
+    expect(history.snapshot()).toHaveLength(6);
+    expect(cloned.snapshot()).toHaveLength(5);
+    expect(cloned.getMessages({ role: 'user', content: 'Next' }).at(-1)).toEqual({
+      role: 'user',
+      content: 'Next',
+    });
+  });
+
+  it('covers provider-factory prompt, promptStructured fallbacks, append, abort mid-stream, and availability errors', async () => {
+    let mode: 'valid' | 'partial' | 'invalid' | 'null-frame' | 'abort-mid' = 'valid';
+    const capturedMessages: unknown[] = [];
+
+    const driver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+      id: 'test-driver',
+      streamFormat: 'ndjson',
+      buildRequest({ config, messages, stream }) {
+        capturedMessages.push(messages);
+        return { url: `${config.baseUrl}/run`, method: 'POST', body: { messages, stream } };
+      },
+      parseFrame(frame) {
+        if (typeof frame === 'string') {
+          return { text: frame };
+        }
+        if (frame['skip']) {
+          return null;
+        }
+        return typeof frame['text'] === 'string' ? { text: frame['text'] } : {};
+      },
+      async checkAvailability() {
+        throw new Error('probe crashed');
+      },
+    });
+
+    const controller = new AbortController();
+    const mockFetch = vi.fn(async () => {
+      if (mode === 'valid') {
+        return makeJsonResponse({ text: '{"answer":42}' });
+      }
+      if (mode === 'partial') {
+        return makeJsonResponse({ text: '{"answer":42' });
+      }
+      if (mode === 'invalid') {
+        return makeJsonResponse({ text: 'not json at all' });
+      }
+      if (mode === 'null-frame') {
+        return makeStreamResponse(['{"skip":true}\n', '{"text":"kept"}\n']);
+      }
+      return makeStreamResponse(['{"text":"first"}\n', '{"text":"second"}\n']);
+    });
+
+    const provider = createAiProvider(driver, {
+      baseUrl: 'https://example.test',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    expect(await provider.availability()).toBe('unavailable');
+
+    const session = await provider.createSession();
+    await session.append!('Preloaded context');
+
+    mode = 'valid';
+    expect(await session.prompt('Plain')).toBe('{"answer":42}');
+    expect(capturedMessages[0]).toEqual([
+      { role: 'user', content: 'Preloaded context' },
+      { role: 'user', content: 'Plain' },
+    ]);
+
+    expect(
+      await session.promptStructured!<{ answer: number }>('Structured', { type: 'object' }),
+    ).toEqual({ answer: 42 });
+
+    mode = 'partial';
+    expect(
+      await session.promptStructured!<{ answer: number }>('Partial', { type: 'object' }),
+    ).toEqual({ answer: 42 });
+
+    mode = 'invalid';
+    await expect(session.promptStructured!('Broken', { type: 'object' })).rejects.toThrow(
+      /returned invalid JSON/,
+    );
+
+    mode = 'null-frame';
+    const keptChunks: string[] = [];
+    for await (const chunk of session.promptStreaming!('Skip null')) {
+      keptChunks.push(chunk);
+    }
+    expect(keptChunks).toEqual(['kept']);
+
+    mode = 'abort-mid';
+    const midChunks: string[] = [];
+    for await (const chunk of session.promptStreaming!('Mid abort', {
+      signal: controller.signal,
+    })) {
+      midChunks.push(chunk);
+      controller.abort();
+    }
+    expect(midChunks).toEqual(['first']);
+
+    session.destroy();
+    await expect(session.append!('After destroy')).rejects.toThrow(/destroyed/);
+    await expect(session.clone!()).rejects.toThrow(/destroyed/);
+  });
+
+  it('covers parseWireStream across json, text, null-body, SSE/NDJSON remainders, and non-object JSON', async () => {
+    const collect = async (
+      response: Response,
+      format: 'sse' | 'ndjson' | 'json' | 'text',
+      signal?: AbortSignal,
+    ) => {
+      const frames: Array<string | Record<string, unknown>> = [];
+      for await (const frame of parseWireStream(response, format, signal)) {
+        frames.push(frame);
+      }
+      return frames;
+    };
+
+    expect(await collect(new Response('', { status: 200 }), 'json')).toEqual([]);
+    expect(await collect(new Response('[1,2,3]', { status: 200 }), 'json')).toEqual(['[1,2,3]']);
+    expect(await collect(new Response('not-json', { status: 200 }), 'json')).toEqual(['not-json']);
+    expect(await collect(makeStreamResponse(['chunk-1', 'chunk-2'], 'text/plain'), 'text')).toEqual(
+      ['chunk-1', 'chunk-2'],
+    );
+
+    const nullBodyText = {
+      body: null,
+      text: async () => 'fallback-text',
+    } as unknown as Response;
+    expect(await collect(nullBodyText, 'text')).toEqual(['fallback-text']);
+
+    const nullBodyJson = {
+      body: null,
+      text: async () => '{"ok":true}',
+    } as unknown as Response;
+    expect(await collect(nullBodyJson, 'ndjson')).toEqual([{ ok: true }]);
+
+    expect(await collect(makeStreamResponse(['data: {"tail":1}']), 'sse')).toEqual([{ tail: 1 }]);
+    expect(await collect(makeStreamResponse(['data: [DONE]']), 'sse')).toEqual([]);
+    expect(await collect(makeStreamResponse(['event: ping']), 'sse')).toEqual([]);
+    expect(await collect(makeStreamResponse(['{"ndjsonTail":true}']), 'ndjson')).toEqual([
+      { ndjsonTail: true },
+    ]);
+    expect(await collect(makeStreamResponse(['data: \n\n']), 'sse')).toEqual([]);
+  });
+
+  it('covers edge branches across OpenAI, Gemini, Anthropic, Ollama, and HTTP proxy drivers', async () => {
+    // OpenAI: non-streaming message.content, string frame, empty frame, no apiKey
+    const openAiReq = openAiWireDriver.buildRequest({
+      config: { model: 'gpt-4.1-mini' },
+      messages: [{ role: 'user', content: 'Hi' }],
+      options: {},
+      stream: false,
+    });
+    expect(openAiReq.headers).toBeUndefined();
+    expect(openAiWireDriver.parseFrame('raw', { model: 'gpt-4.1-mini' })).toBeNull();
+    expect(openAiWireDriver.parseFrame({}, { model: 'gpt-4.1-mini' })).toBeNull();
+    expect(
+      openAiWireDriver.parseFrame(
+        { choices: [{ message: { content: 'Full reply' } }] },
+        { model: 'gpt-4.1-mini' },
+      ),
+    ).toEqual({ text: 'Full reply' });
+
+    // Gemini: non-streaming generateContent, string frame, empty frame, contextWindow
+    const geminiReq = geminiWireDriver.buildRequest({
+      config: { model: 'gemini-2.5-flash', contextWindow: 32000 },
+      messages: [{ role: 'user', content: 'Hi' }],
+      options: {},
+      stream: false,
+    });
+    expect(geminiReq.url).toContain(':generateContent');
+    expect(geminiReq.headers).toBeUndefined();
+    expect(geminiWireDriver.parseFrame('raw', { model: 'gemini-2.5-flash' })).toBeNull();
+    expect(geminiWireDriver.parseFrame({}, { model: 'gemini-2.5-flash' })).toBeNull();
+    expect(
+      geminiWireDriver.parseFrame(
+        { usageMetadata: { totalTokenCount: 12 } },
+        { model: 'gemini-2.5-flash', contextWindow: 32000 },
+      ),
+    ).toEqual({ usage: { contextUsage: 12, contextWindow: 32000 } });
+
+    // Anthropic: non-streaming content blocks, assistant role, string/empty frames, contextWindow
+    const anthropicReq = anthropicWireDriver.buildRequest({
+      config: { model: 'claude-sonnet-4-20250514', contextWindow: 200000 },
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+      options: {},
+      stream: false,
+    });
+    expect(anthropicReq.headers?.['x-api-key']).toBeUndefined();
+    expect(anthropicWireDriver.parseFrame('raw', { model: 'claude-sonnet-4-20250514' })).toBeNull();
+    expect(
+      anthropicWireDriver.parseFrame({ type: 'ping' }, { model: 'claude-sonnet-4-20250514' }),
+    ).toBeNull();
+    expect(
+      anthropicWireDriver.parseFrame(
+        {
+          content: [{ text: 'Hello ' }, { type: 'tool_use' }, { text: 'Claude' }],
+          usage: { input_tokens: 5, output_tokens: 7 },
+        },
+        { model: 'claude-sonnet-4-20250514', contextWindow: 200000 },
+      ),
+    ).toEqual({
+      text: 'Hello Claude',
+      usage: { contextUsage: 12, contextWindow: 200000 },
+    });
+
+    // Ollama: string/empty frames, contextWindow fallback, checkAvailability variants
+    expect(ollamaWireDriver.parseFrame('raw', { model: 'llama3.2' })).toBeNull();
+    expect(ollamaWireDriver.parseFrame({}, { model: 'llama3.2' })).toBeNull();
+    expect(
+      ollamaWireDriver.parseFrame({ done: true }, { model: 'llama3.2', contextWindow: 4096 }),
+    ).toEqual({ usage: { contextWindow: 4096 } });
+    expect(await ollamaWireDriver.checkAvailability!({ model: 'llama3.2' })).toBe('available');
+    expect(
+      await ollamaWireDriver.checkAvailability!({
+        model: 'llama3.2',
+        probeAvailability: true,
+        fetch: vi.fn(async () => new Response('', { status: 500 })) as typeof fetch,
+      }),
+    ).toBe('unavailable');
+
+    const originalFetch = globalThis.fetch;
+    try {
+      (globalThis as { fetch?: typeof fetch }).fetch = undefined;
+      expect(
+        await ollamaWireDriver.checkAvailability!({
+          model: 'llama3.2',
+          probeAvailability: true,
+        }),
+      ).toBe('unavailable');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // HTTP proxy: default buildRequest & default parseFrame heuristics
+    const proxyReq = httpProxyWireDriver.buildRequest({
+      config: { url: 'https://bff.example.test/ai', model: 'custom-1', apiKey: 'secret' },
+      messages: [{ role: 'user', content: 'Hi proxy' }],
+      options: {},
+      responseConstraint: { type: 'object' },
+      stream: true,
+    });
+    expect(proxyReq.headers).toEqual({ Authorization: 'Bearer secret' });
+    expect(proxyReq.body).toEqual({
+      model: 'custom-1',
+      messages: [{ role: 'user', content: 'Hi proxy' }],
+      stream: true,
+      responseConstraint: { type: 'object' },
+    });
+    expect(httpProxyWireDriver.parseFrame('plain', { url: 'https://bff.example.test/ai' })).toEqual(
+      { text: 'plain' },
+    );
+    expect(httpProxyWireDriver.parseFrame('', { url: 'https://bff.example.test/ai' })).toBeNull();
+    expect(
+      httpProxyWireDriver.parseFrame(
+        { message: { content: 'nested' } },
+        { url: 'https://bff.example.test/ai' },
+      ),
+    ).toEqual({ text: 'nested' });
+    expect(httpProxyWireDriver.parseFrame({}, { url: 'https://bff.example.test/ai' })).toBeNull();
+    expect(
+      httpProxyWireDriver.parseFrame(
+        { out: '' },
+        { url: 'https://bff.example.test/ai', extractText: () => null },
+      ),
+    ).toBeNull();
+
+    const defaultSseProxy = createHttpProxyProvider({
+      url: 'https://bff.example.test/ai',
+      fetch: vi.fn(async () => makeStreamResponse(['data: {"token":"Hi"}\n\n'])) as typeof fetch,
+    });
+    const proxySession = await defaultSseProxy.createSession();
+    const proxyChunks: string[] = [];
+    for await (const chunk of proxySession.promptStreaming!('Hello')) {
+      proxyChunks.push(chunk);
+    }
+    expect(proxyChunks).toEqual(['Hi']);
   });
 });
