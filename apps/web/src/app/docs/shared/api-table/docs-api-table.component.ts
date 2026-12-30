@@ -11,13 +11,29 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
+import { DocsHeadingAnchorComponent } from '../heading-anchor/docs-heading-anchor.component';
+import {
+  type ApiCodeToken,
+  type ApiSymbolMap,
+  LINKABLE_API_CELL_KEYS,
+  buildRowAnchorId,
+  tokenizeApiCode,
+} from './docs-api-symbol.utils';
+
+interface ApiRowViewModel {
+  readonly id: string;
+  readonly label: string;
+  readonly row: ApiRow;
+  readonly tokensByKey: Record<string, readonly ApiCodeToken[]>;
+}
 
 @Component({
   selector: 'app-docs-api-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollableRegionDirective],
+  imports: [ScrollableRegionDirective, DocsHeadingAnchorComponent, RouterLink],
   template: `
     <div class="api-table-wrapper">
       <div
@@ -41,14 +57,63 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
             </tr>
           </thead>
           <tbody>
-            @for (row of rows(); track $index) {
-              <tr>
+            @for (rowVm of rowViewModels(); track rowVm.id) {
+              <tr [id]="rowVm.id" class="group">
                 @for (col of columns(); track col.key) {
                   <td>
                     @if (col.cellClass !== 'docs-cell-desc') {
-                      <code [class]="col.cellClass">{{ row[col.key] }}</code>
+                      @if ($first) {
+                        <div class="api-row-name-cell">
+                          @if (rowVm.tokensByKey[col.key]; as tokens) {
+                            <code [class]="col.cellClass">
+                              @for (token of tokens; track $index) {
+                                @if (token.target; as target) {
+                                  <a
+                                    class="api-symbol-link"
+                                    [routerLink]="target.route"
+                                    [fragment]="target.fragment"
+                                    [queryParams]="
+                                      target.route.length > 0 ? target.queryParams : null
+                                    "
+                                    [queryParamsHandling]="
+                                      target.route.length === 0 ? 'preserve' : null
+                                    "
+                                    [textContent]="token.text"
+                                  ></a>
+                                } @else {
+                                  <span [textContent]="token.text"></span>
+                                }
+                              }
+                            </code>
+                          } @else {
+                            <code [class]="col.cellClass">{{ rowVm.row[col.key] }}</code>
+                          }
+                          <app-docs-heading-anchor [fragment]="rowVm.id" [label]="rowVm.label" />
+                        </div>
+                      } @else if (rowVm.tokensByKey[col.key]; as tokens) {
+                        <code [class]="col.cellClass">
+                          @for (token of tokens; track $index) {
+                            @if (token.target; as target) {
+                              <a
+                                class="api-symbol-link"
+                                [routerLink]="target.route"
+                                [fragment]="target.fragment"
+                                [queryParams]="target.route.length > 0 ? target.queryParams : null"
+                                [queryParamsHandling]="
+                                  target.route.length === 0 ? 'preserve' : null
+                                "
+                                [textContent]="token.text"
+                              ></a>
+                            } @else {
+                              <span [textContent]="token.text"></span>
+                            }
+                          }
+                        </code>
+                      } @else {
+                        <code [class]="col.cellClass">{{ rowVm.row[col.key] }}</code>
+                      }
                     } @else {
-                      <span class="docs-cell-desc" [innerHTML]="row[col.key]"></span>
+                      <span class="docs-cell-desc" [innerHTML]="rowVm.row[col.key]"></span>
                     }
                   </td>
                 }
@@ -122,12 +187,30 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
             }
           }
 
+          tbody tr[id] {
+            scroll-margin-top: 5rem;
+          }
+
+          @media (min-width: 1024px) {
+            tbody tr[id] {
+              scroll-margin-top: 1.5rem;
+            }
+          }
+
           tbody td {
             padding-inline: var(--spacing-3);
             padding-block: var(--spacing-3);
             border-block-end: 1px solid var(--ah-border-subtle);
             vertical-align: top;
             overflow-wrap: break-word;
+
+            .api-row-name-cell {
+              display: flex;
+              flex-wrap: wrap;
+              align-items: flex-start;
+              gap: 0.375rem;
+              min-inline-size: 0;
+            }
 
             code {
               display: inline-block;
@@ -148,6 +231,26 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
               word-break: normal;
             }
 
+            a.api-symbol-link {
+              color: inherit;
+              text-decoration: underline;
+              text-decoration-style: dotted;
+              text-decoration-thickness: 1px;
+              text-underline-offset: 2px;
+              border-radius: 2px;
+              transition: text-decoration-style 0.15s ease;
+
+              &:hover {
+                text-decoration-style: solid;
+              }
+
+              &:focus-visible {
+                outline: 2px solid var(--ah-primary);
+                outline-offset: 2px;
+                text-decoration-style: solid;
+              }
+            }
+
             .docs-cell-desc {
               display: block;
               font-size: var(--ah-fs-sm);
@@ -162,6 +265,12 @@ import { ScrollableRegionDirective } from '../../../shared/directives/scrollable
           }
           tr:hover td {
             background-color: color-mix(in oklab, var(--ah-text-main), transparent 97%);
+          }
+          tbody tr:target td {
+            background-color: color-mix(in oklab, var(--ah-primary) 10%, transparent);
+          }
+          tbody tr:target td:first-child {
+            box-shadow: inset 3px 0 0 var(--ah-primary);
           }
         }
       }
@@ -189,12 +298,44 @@ export class DocsApiTableComponent {
   readonly columns = input.required<ApiColumn[]>();
   readonly rows = input.required<ApiRow[]>();
   readonly ariaLabel = input('API reference');
+  readonly anchorPrefix = input<string>('');
+  readonly symbolMap = input<ApiSymbolMap | null>(null);
 
   private readonly scrollContainer = viewChild<ElementRef<HTMLElement>>('scrollContainer');
   private readonly platformId = inject(PLATFORM_ID);
 
   protected readonly canScrollRight = signal(false);
   protected readonly isFourColumn = computed(() => this.columns().length >= 4);
+
+  protected readonly rowViewModels = computed<readonly ApiRowViewModel[]>(() => {
+    const cols = this.columns();
+    const rows = this.rows();
+    const prefix = this.anchorPrefix();
+    const symbols = this.symbolMap();
+    const firstColKey = cols[0]?.key ?? 'name';
+    const counts = new Map<string, number>();
+
+    return rows.map((row) => {
+      const label =
+        row['name']?.trim() || row[firstColKey]?.trim() || row['signature']?.trim() || 'row';
+      const baseId = buildRowAnchorId(label, prefix);
+      const seen = counts.get(baseId) ?? 0;
+      counts.set(baseId, seen + 1);
+      const id = seen === 0 ? baseId : `${baseId}-${seen + 1}`;
+
+      const tokensByKey: Record<string, readonly ApiCodeToken[]> = {};
+      if (symbols && symbols.size > 0) {
+        for (const col of cols) {
+          if (col.cellClass !== 'docs-cell-desc' && LINKABLE_API_CELL_KEYS.has(col.key)) {
+            const value = row[col.key] ?? '';
+            tokensByKey[col.key] = tokenizeApiCode(value, symbols);
+          }
+        }
+      }
+
+      return { id, label, row, tokensByKey };
+    });
+  });
 
   constructor() {
     afterRenderEffect(() => {

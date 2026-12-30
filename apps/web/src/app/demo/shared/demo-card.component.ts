@@ -8,10 +8,13 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { resolveReleaseChannel, type ReleaseChannel } from '../../core/config/release-channel';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 import { DemoDeepLinkService } from './demo-deep-link.service';
 import { StackBlitzService, type DemoProviderConfig } from './stackblitz.service';
+
+export type { ReleaseChannel };
 
 export type DemoCardTab = 'preview' | 'ts' | 'html';
 
@@ -23,6 +26,7 @@ export interface DemoCardConfig {
   readonly docsRoute?: string;
   readonly sourcePath: string;
   readonly packageName: string;
+  readonly releaseChannel?: ReleaseChannel;
   readonly extraDependencies?: Readonly<Record<string, string>>;
   readonly providers?: readonly DemoProviderConfig[];
   readonly extraFiles?: Readonly<Record<string, string>>;
@@ -226,22 +230,31 @@ let nextCardInstanceId = 0;
             </svg>
             <span>Report Issue</span>
           </a>
-          <button
-            type="button"
-            (click)="openInStackBlitz()"
-            class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer whitespace-nowrap"
-            [attr.aria-label]="'Open in StackBlitz: ' + demo().title"
-          >
-            <svg
-              class="h-3 w-3 shrink-0"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
+          @if (isUnpublished()) {
+            <span
+              class="badge badge-sm badge-warning font-mono whitespace-nowrap"
+              data-testid="stackblitz-unpublished-badge"
             >
-              <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
-            </svg>
-            <span>Open in StackBlitz</span>
-          </button>
+              Coming in next release
+            </span>
+          } @else {
+            <button
+              type="button"
+              (click)="openInStackBlitz()"
+              class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer whitespace-nowrap"
+              [attr.aria-label]="'Open in StackBlitz: ' + demo().title"
+            >
+              <svg
+                class="h-3 w-3 shrink-0"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+              </svg>
+              <span>Open in StackBlitz</span>
+            </button>
+          }
         </div>
       </div>
 
@@ -451,13 +464,25 @@ export class DemoCardComponent {
     this.deepLink.dismiss();
   }
 
+  protected readonly resolvedReleaseChannel = computed<ReleaseChannel>(() =>
+    resolveReleaseChannel(this.demo().releaseChannel, this.demo().packageName),
+  );
+  protected readonly isUnpublished = computed(
+    () => this.resolvedReleaseChannel() === 'unpublished',
+  );
+
   protected openInStackBlitz(): void {
+    const releaseChannel = this.resolvedReleaseChannel();
+    if (releaseChannel === 'unpublished') {
+      return;
+    }
     const demo = this.demo();
     const providers = demo.providers ?? [];
     const extraFiles = demo.extraFiles ?? {};
     this.stackBlitz.openDemo({
       title: demo.title,
       packageName: demo.packageName,
+      ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
       tsCode: demo.tsCode,
       htmlCode: demo.htmlCode,
       extraDependencies: demo.extraDependencies ?? {},

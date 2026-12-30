@@ -39,6 +39,7 @@ import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { GettingStartedSectionService } from '../services/getting-started-section.service';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../services/docs-demo-registry';
+import { resolveDocsSourceUrl } from '../data/docs-source-map.generated';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
@@ -1004,6 +1005,13 @@ export class DocsLayoutComponent {
   readonly librarySourceUrl = computed(() => {
     const lib = this.activeLibrary();
     if (!lib) return null;
+    const item = this.activeItem();
+    if (item && this.hasValidDocResolution()) {
+      const exactSourceUrl = resolveDocsSourceUrl(item.route);
+      if (exactSourceUrl) {
+        return exactSourceUrl;
+      }
+    }
     return `https://github.com/Gaspar1992/angular-helpers/tree/main/libs/${lib.id}`;
   });
 
