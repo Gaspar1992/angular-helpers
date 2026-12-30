@@ -5,11 +5,12 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   SecurityContext,
   signal,
   viewChild,
 } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { marked } from 'marked';
 import { type AiChatMessage, defineAiTool, injectChat } from '@angular-helpers/ai';
 import {
@@ -25,6 +26,21 @@ export interface ChatPromptPreset {
   readonly label: string;
   readonly prompt: string;
 }
+
+interface RenderedUserMessage {
+  readonly kind: 'user';
+  readonly message: AiChatMessage;
+  readonly content: string;
+}
+
+interface RenderedAssistantMessage {
+  readonly kind: 'assistant';
+  readonly message: AiChatMessage;
+  readonly content: string;
+  readonly html: SafeHtml;
+}
+
+type RenderedChatMessage = RenderedUserMessage | RenderedAssistantMessage;
 
 const CHAT_PROMPT_PRESETS: readonly ChatPromptPreset[] = [
   {
@@ -223,19 +239,19 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           data-testid="ai-chat-messages"
           (scroll)="onMessagesScroll()"
         >
-          @if (chat.messages().length === 0) {
+          @if (renderedMessages().length === 0) {
             <p class="text-xs text-base-content/60 text-center py-8 m-0">
               Conversation cleared. Select a preset or send a prompt to start streaming.
             </p>
           } @else {
-            @for (msg of chat.messages(); track msg.id) {
-              @if (msg.role === 'user') {
+            @for (item of renderedMessages(); track item.message.id) {
+              @if (item.kind === 'user') {
                 <div class="flex justify-end">
                   <div
                     class="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-content px-3.5 py-2.5 text-sm font-medium shadow-sm whitespace-pre-wrap"
                     data-testid="ai-chat-user-message"
                   >
-                    {{ msg.content }}
+                    {{ item.message.content }}
                   </div>
                 </div>
               } @else {
@@ -255,7 +271,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                     <div
                       class="ai-markdown leading-relaxed text-base-content/90"
                       data-testid="ai-chat-assistant-markdown"
-                      [innerHTML]="renderMarkdown(msg.content)"
+                      [innerHTML]="item.html"
                     ></div>
                   </div>
                 </div>
@@ -420,6 +436,45 @@ export class AiStreamingChatWidgetComponent {
     const err = this.chat.error();
     if (!err) return null;
     return err instanceof Error ? err.message : String(err);
+  });
+
+  protected readonly renderedMessages = linkedSignal<
+    readonly AiChatMessage[],
+    readonly RenderedChatMessage[]
+  >({
+    source: this.chat.messages,
+    computation: (messages, previous) => {
+      const prevById = new Map<string, RenderedChatMessage>();
+      if (previous) {
+        for (const entry of previous.value) {
+          prevById.set(entry.message.id, entry);
+        }
+      }
+
+      return messages.map((message) => {
+        const kind = message.role === 'user' ? 'user' : 'assistant';
+        const cached = prevById.get(message.id);
+        if (cached && cached.kind === kind && cached.content === message.content) {
+          return cached;
+        }
+
+        if (kind === 'user') {
+          return {
+            kind: 'user',
+            message,
+            content: message.content,
+          };
+        }
+
+        const sanitizedHtml = this.renderMarkdown(message.content);
+        return {
+          kind: 'assistant',
+          message,
+          content: message.content,
+          html: this.sanitizer.bypassSecurityTrustHtml(sanitizedHtml),
+        };
+      });
+    },
   });
 
   renderMarkdown(content: string): string {

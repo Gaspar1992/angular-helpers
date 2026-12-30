@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { DomSanitizer } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { marked } from 'marked';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
 import { AiStreamingChatWidgetComponent } from './ai-streaming-chat-widget.component';
 
@@ -11,6 +13,10 @@ async function flushMicrotasks(count = 4): Promise<void> {
 }
 
 describe('AiStreamingChatWidgetComponent', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders seeded conversation, streams a new prompt, and clears messages', async () => {
     TestBed.configureTestingModule({
       imports: [AiStreamingChatWidgetComponent],
@@ -177,6 +183,148 @@ describe('AiStreamingChatWidgetComponent', () => {
     fixture.detectChanges();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(container.scrollTop).toBe(500);
+
+    controller.verify();
+    fixture.destroy();
+  });
+
+  it('memoizes rendered SafeHtml across keystrokes, scroll events, and streaming chunks', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const parseSpy = vi.spyOn(marked, 'parse');
+    const sanitizeSpy = vi.spyOn(sanitizer, 'sanitize');
+
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    // Seeded conversation has 1 assistant message: 1 parse and 1 sanitize (no [innerHTML] double sanitization).
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(sanitizeSpy).toHaveBeenCalledTimes(1);
+
+    parseSpy.mockClear();
+    sanitizeSpy.mockClear();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    const container = host.querySelector<HTMLDivElement>('[data-testid="ai-chat-messages"]')!;
+
+    // Idle prompt keystrokes must not reparse or re-sanitize any assistant message.
+    for (const draft of ['H', 'He', 'Hel', 'Hell', 'Hello']) {
+      input.value = draft;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    expect(parseSpy).toHaveBeenCalledTimes(0);
+    expect(sanitizeSpy).toHaveBeenCalledTimes(0);
+
+    // Scroll events must not reparse or re-sanitize any assistant message.
+    Object.defineProperty(container, 'scrollHeight', { value: 600, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 200, configurable: true });
+    for (const top of [100, 250, 400]) {
+      container.scrollTop = top;
+      container.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+    }
+    expect(parseSpy).toHaveBeenCalledTimes(0);
+    expect(sanitizeSpy).toHaveBeenCalledTimes(0);
+
+    // Streaming a new reply parses and sanitizes only the active assistant message once per chunk.
+    const firstTurn = fixture.componentInstance.chat.sendMessage('First turn');
+    await flushMicrotasks();
+    const firstReq = controller.expectOne('First turn');
+
+    for (const chunk of ['Chunk 1 ', 'Chunk 2 ', 'Chunk 3']) {
+      parseSpy.mockClear();
+      sanitizeSpy.mockClear();
+      firstReq.emitChunk(chunk);
+      await flushMicrotasks();
+      fixture.detectChanges();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(sanitizeSpy).toHaveBeenCalledTimes(1);
+    }
+
+    firstReq.complete();
+    await firstTurn;
+    fixture.detectChanges();
+
+    // With 2 prior assistant messages in history, streaming a third reply still parses only 1 message per chunk.
+    const secondTurn = fixture.componentInstance.chat.sendMessage('Second turn');
+    await flushMicrotasks();
+    const secondReq = controller.expectOne('Second turn');
+
+    for (const chunk of ['Reply A ', 'Reply B']) {
+      parseSpy.mockClear();
+      sanitizeSpy.mockClear();
+      secondReq.emitChunk(chunk);
+      await flushMicrotasks();
+      fixture.detectChanges();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+      expect(sanitizeSpy).toHaveBeenCalledTimes(1);
+    }
+
+    secondReq.complete();
+    await secondTurn;
+    fixture.detectChanges();
+
+    controller.verify();
+    fixture.destroy();
+  });
+
+  it('caches empty assistant replies and strips XSS payloads from streamed markdown', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const parseSpy = vi.spyOn(marked, 'parse');
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    // Stream completes without chunks -> empty assistant message is safely sanitized and cached.
+    parseSpy.mockClear();
+    const emptyTurn = fixture.componentInstance.chat.sendMessage('Empty response');
+    await flushMicrotasks();
+    controller.expectOne('Empty response').complete();
+    await emptyTurn;
+    fixture.detectChanges();
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    parseSpy.mockClear();
+    input.value = 'typing after empty reply';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(parseSpy).toHaveBeenCalledTimes(0);
+
+    // Streamed XSS payload must be stripped before SafeHtml wrapping.
+    const xssTurn = fixture.componentInstance.chat.sendMessage('XSS test');
+    await flushMicrotasks();
+    const xssReq = controller.expectOne('XSS test');
+    xssReq.flush('**Safe** `code` <script>alert(1)</script><img src="x" onerror="alert(2)">');
+    await xssTurn;
+    fixture.detectChanges();
+
+    const markdownNodes = host.querySelectorAll('[data-testid="ai-chat-assistant-markdown"]');
+    const lastMarkdown = markdownNodes[markdownNodes.length - 1];
+    expect(lastMarkdown.querySelector('strong')?.textContent).toBe('Safe');
+    expect(lastMarkdown.querySelector('code')?.textContent).toBe('code');
+    expect(lastMarkdown.querySelector('script')).toBeNull();
+    expect(lastMarkdown.innerHTML).not.toContain('<script');
+    expect(lastMarkdown.innerHTML).not.toContain('onerror');
+
+    // Clearing drops stale cached entries cleanly.
+    fixture.componentInstance.chat.clear();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('[data-testid="ai-chat-assistant-markdown"]').length).toBe(0);
 
     controller.verify();
     fixture.destroy();
