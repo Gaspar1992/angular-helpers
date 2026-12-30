@@ -75,8 +75,9 @@ import {
             <p
               class="text-sm sm:text-base text-base-content/75 font-medium max-w-xl m-0 leading-relaxed"
             >
-              Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage,
-              Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.
+              {{ packages.length }} focused, signal-first libraries for Browser APIs, Security,
+              Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, AI Utilities, Core,
+              Testing, and Schematics.
             </p>
 
             <!-- Actions -->
@@ -161,7 +162,7 @@ import {
               id="packages-title"
               class="bento-title text-[2.25rem] sm:text-[3.5rem] font-black tracking-tighter leading-none m-0 mb-12 text-center text-balance text-gradient-display pb-1"
             >
-              Nine packages. <br class="sm:hidden" />Zero bloat.
+              {{ packages.length }} packages. <br class="sm:hidden" />Zero bloat.
             </h2>
 
             <div class="grid grid-cols-1 @2xl:grid-cols-2 gap-4 sm:gap-5 lg:gap-6 text-left">
@@ -567,10 +568,9 @@ export class HomeComponent {
   constructor() {
     this.seo.updateMetadata({
       title: 'The Modular Toolkit for Modern Angular',
-      description:
-        'Nine focused, signal-first libraries for Browser APIs, Security, Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, Core, Testing, and Schematics.',
+      description: `${HOME_PACKAGES.length} focused, signal-first libraries for Browser APIs, Security, Reactive Storage, Worker HTTP, OpenLayers Maps, Yjs CRDTs, AI Utilities, Core, Testing, and Schematics.`,
       keywords:
-        'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, Storage, Security',
+        'Angular, Signals, Web Workers, WebCrypto, Geolocation, OpenLayers, Yjs, CRDT, AI, Storage, Security',
       url: '/',
       locale: 'en_US',
       alternates: [
@@ -638,9 +638,8 @@ export class HomeComponent {
     const tabIdx = this.codeTabs.findIndex((t) => t.npmPackage === npmPackage);
     if (tabIdx !== -1) {
       this.activeTabIndex.set(tabIdx);
-    } else {
-      this.activeNpmPackage.set(npmPackage);
     }
+    this.activeNpmPackage.set(npmPackage);
   }
 
   async copyInstallCommand(): Promise<void> {

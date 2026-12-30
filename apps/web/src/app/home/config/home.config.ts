@@ -288,6 +288,43 @@ const users$ = transport.execute({
 <span class="c-punc">});</span>`,
   },
   {
+    title: 'ai.ts',
+    npmPackage: '@angular-helpers/ai',
+    installCmd: 'pnpm add @angular-helpers/ai',
+    docsLink: '/docs/ai',
+    demoLink: '/demo/ai',
+    raw: `import { Component } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  template: \`
+    @if (ai.isGenerating()) {
+      <p>Thinking...</p>
+    } @else {
+      <p>{{ ai.text() }}</p>
+    }
+  \`,
+})
+export class AiAssistantComponent {
+  readonly ai = injectLanguageModel();
+}`,
+    html: `<span class="c-kw">import</span> <span class="c-brace">{</span> Component <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular/core'</span><span class="c-punc">;</span>
+<span class="c-kw">import</span> <span class="c-brace">{</span> injectLanguageModel <span class="c-brace">}</span> <span class="c-kw">from</span> <span class="c-str">'@angular-helpers/ai'</span><span class="c-punc">;</span>
+
+<span class="c-kw">@Component</span><span class="c-punc">({</span>
+  template<span class="c-punc">:</span> <span class="c-str">\`
+    @if (ai.isGenerating()) {
+      &lt;p&gt;Thinking...&lt;/p&gt;
+    } @else {
+      &lt;p&gt;{{ ai.text() }}&lt;/p&gt;
+    }
+  \`</span><span class="c-punc">,</span>
+<span class="c-punc">})</span>
+<span class="c-kw">export class</span> <span class="c-type">AiAssistantComponent</span> <span class="c-brace">{</span>
+  <span class="c-var bg-base-content/5 px-1 rounded"><span class="c-kw">readonly</span> ai <span class="c-punc">=</span> injectLanguageModel<span class="c-punc">();</span></span>
+<span class="c-brace">}</span>`,
+  },
+  {
     title: 'core.ts',
     npmPackage: '@angular-helpers/core',
     installCmd: 'pnpm add @angular-helpers/core',
