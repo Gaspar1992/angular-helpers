@@ -21,6 +21,13 @@ import { DemoStylesComponent } from '../../../demo/services/demo-styles.componen
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
+import {
+  type ApiSymbolMap,
+  type ApiSymbolTarget,
+  isValidSymbolIdentifier,
+  stripGenericParams,
+} from '../../../docs/shared/api-table/docs-api-symbol.utils';
+import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
@@ -335,7 +342,12 @@ const INTERFACE_COLUMNS = [
                         <span>Inputs</span>
                         <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                       </h2>
-                      <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
+                      <app-docs-api-table
+                        [columns]="INPUTS_COLUMNS"
+                        [rows]="inputRows()"
+                        anchorPrefix="inputs"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (hasOutputs()) {
@@ -346,7 +358,12 @@ const INTERFACE_COLUMNS = [
                         <span>Outputs</span>
                         <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                       </h2>
-                      <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
+                      <app-docs-api-table
+                        [columns]="OUTPUTS_COLUMNS"
+                        [rows]="outputRows()"
+                        anchorPrefix="outputs"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (hasMethods()) {
@@ -360,7 +377,12 @@ const INTERFACE_COLUMNS = [
                           [label]="methodsHeadingLabel()"
                         />
                       </h2>
-                      <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
+                      <app-docs-api-table
+                        [columns]="currentColumns()"
+                        [rows]="methodRows()"
+                        [anchorPrefix]="methodsHeadingId()"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (interfaceEntries().length > 0) {
@@ -381,6 +403,8 @@ const INTERFACE_COLUMNS = [
                           <app-docs-api-table
                             [columns]="INTERFACE_COLUMNS"
                             [rows]="iface.properties"
+                            [anchorPrefix]="iface.id"
+                            [symbolMap]="apiSymbolMap()"
                           />
                         </div>
                       }
@@ -1116,6 +1140,50 @@ export class UnifiedServiceDetailComponent {
       ...iface,
       id: interfaceIds[idx].id,
     }));
+  });
+
+  protected readonly apiSymbolMap = computed<ApiSymbolMap>(() => {
+    const cfg = this.resolvedConfig();
+    if (!cfg) {
+      return new Map();
+    }
+
+    const map = new Map<string, ApiSymbolTarget>();
+    const currentRoute = `${cfg.backRoute}/${cfg.service.id}`;
+    const version = this.docsVersion.version();
+    const queryParams = this.versionQueryParams();
+
+    // Tier 2: Version-aware portal APIs from docs navigation
+    for (const lib of getNavLibrariesForVersion(version)) {
+      for (const navSection of lib.sections) {
+        for (const item of navSection.items) {
+          if (item.route === currentRoute) {
+            continue;
+          }
+          if (isValidSymbolIdentifier(item.label) && !map.has(item.label)) {
+            map.set(item.label, {
+              route: [item.route],
+              queryParams,
+            });
+          }
+        }
+      }
+    }
+
+    // Tier 1: Same-page interface anchors (highest priority; overrides Tier 2)
+    const seenSamePage = new Set<string>();
+    for (const iface of this.interfaceEntries()) {
+      const baseName = stripGenericParams(iface.name);
+      if (isValidSymbolIdentifier(baseName) && !seenSamePage.has(baseName)) {
+        seenSamePage.add(baseName);
+        map.set(baseName, {
+          route: [],
+          fragment: iface.id,
+        });
+      }
+    }
+
+    return map;
   });
 
   protected readonly guideEntries = computed(() => {
