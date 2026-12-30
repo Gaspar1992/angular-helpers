@@ -261,6 +261,18 @@ export class LocaleService {
       });
   }
 
+  clearSpanishOrigin(): void {
+    this._hasSpanishOrigin.set(false);
+    if (!this.isBrowser) {
+      return;
+    }
+    try {
+      window.sessionStorage.removeItem(SPANISH_ORIGIN_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures (e.g., private browsing or disabled storage)
+    }
+  }
+
   private readInitialUrl(): string {
     const routerUrl = this.router?.url;
     if (routerUrl && routerUrl !== '/') {

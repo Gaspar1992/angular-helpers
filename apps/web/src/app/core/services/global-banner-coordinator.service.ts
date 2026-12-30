@@ -20,8 +20,8 @@ function normalizePath(url: string): string {
 export type GlobalBannerId = 'spanish-orientation' | 'release-announcement';
 
 export const GLOBAL_BANNER_PRIORITY: readonly GlobalBannerId[] = [
-  'spanish-orientation',
   'release-announcement',
+  'spanish-orientation',
 ];
 
 const BANNER_STORAGE_KEYS: Record<GlobalBannerId, string> = {

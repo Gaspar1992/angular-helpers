@@ -79,6 +79,7 @@ export type SiteFooterVariant = 'default' | 'compact';
             [routerLink]="locale.messages().footer.languagePath"
             [attr.hreflang]="locale.messages().footer.languageHreflang"
             [attr.lang]="locale.messages().footer.languageHreflang"
+            (click)="onLanguageLinkClick()"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
@@ -146,4 +147,10 @@ export type SiteFooterVariant = 'default' | 'compact';
 export class SiteFooterComponent {
   readonly variant = input<SiteFooterVariant>('default');
   protected readonly locale = inject(LocaleService);
+
+  protected onLanguageLinkClick(): void {
+    if (this.locale.messages().footer.languageHreflang === 'en') {
+      this.locale.clearSpanishOrigin();
+    }
+  }
 }

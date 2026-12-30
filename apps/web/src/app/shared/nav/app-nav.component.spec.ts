@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AppNavComponent } from './app-nav.component';
+import { LocaleService, SPANISH_ORIGIN_STORAGE_KEY } from '../../core/services/locale.service';
 import { SearchService } from '../../core/services/search.service';
 
 describe('AppNavComponent', () => {
@@ -36,6 +37,7 @@ describe('AppNavComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    window.sessionStorage.clear();
   });
 
   it('mounts OfflineBadgeComponent and its persistent status live region immediately', () => {
@@ -549,5 +551,29 @@ describe('AppNavComponent', () => {
     expect(mobileDialog).not.toBeNull();
     expect(mobileDialog?.getAttribute('lang')).toBe('es');
     expect(mobileDialog!.textContent).toContain('Lanzamientos');
+  });
+
+  it('clears Spanish origin when clicking the header EN language switcher on /es', async () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/es');
+    fixture.detectChanges();
+
+    expect(locale.hasSpanishOrigin()).toBe(true);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBe('1');
+
+    const langLink = fixture.nativeElement.querySelector(
+      '[data-testid="nav-language-link"]',
+    ) as HTMLAnchorElement;
+    expect(langLink.textContent?.trim()).toBe('EN');
+
+    langLink.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(locale.hasSpanishOrigin()).toBe(false);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
   });
 });
