@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { injectStructuredObject } from '@angular-helpers/ai';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -145,7 +146,7 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
             </button>
             <button
               type="button"
-              class="btn btn-ghost btn-sm border border-base-content/20 font-semibold"
+              class="btn btn-outline btn-sm font-semibold"
               [disabled]="!isLoading()"
               (click)="stop()"
               data-testid="ai-structured-stop-btn"
@@ -196,7 +197,7 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
         <!-- Progressive Monospace JSON Card -->
         <div
           class="rounded-xl bg-neutral text-neutral-content p-4 border border-base-content/15 overflow-x-auto"
-          aria-live="polite"
+          data-testid="ai-structured-json-card"
         >
           <div
             class="flex items-center justify-between gap-2 text-xs text-neutral-content/75 mb-2.5 pb-2 border-b border-neutral-content/15"
@@ -223,8 +224,10 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
   `,
 })
 export class AiStructuredJsonWidgetComponent {
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   protected readonly demo = AI_SNIPPETS.structuredObject;
   protected readonly presets = STRUCTURED_PRESETS;
+  private activeExtractionId = 0;
 
   private readonly taskHandle = injectStructuredObject({ schema: TASK_SCHEMA });
   private readonly sentimentHandle = injectStructuredObject({ schema: SENTIMENT_SCHEMA });
@@ -295,14 +298,20 @@ export class AiStructuredJsonWidgetComponent {
   protected onSchemaChange(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     const nextId = target?.value as StructuredPresetId | undefined;
-    if (!nextId || !STRUCTURED_PRESETS.some((p) => p.id === nextId)) {
+    if (
+      !nextId ||
+      nextId === this.selectedPresetId() ||
+      !STRUCTURED_PRESETS.some((p) => p.id === nextId)
+    ) {
       return;
     }
+    this.activeExtractionId += 1;
     this.stopAll();
     this.selectedPresetId.set(nextId);
     const preset = STRUCTURED_PRESETS.find((p) => p.id === nextId);
     if (preset) {
       this.promptInput.set(preset.defaultPrompt);
+      this.liveAnnouncer.announce(`Schema changed to ${preset.label}.`);
     }
     this.clearedPreview.set(false);
   }
@@ -319,21 +328,40 @@ export class AiStructuredJsonWidgetComponent {
     if (!input || this.isLoading()) {
       return;
     }
+    const extractionId = ++this.activeExtractionId;
     this.clearedPreview.set(false);
+    this.liveAnnouncer.announce('JSON extraction started.');
     try {
-      await this.activeHandle().submit(input);
+      const result = await this.activeHandle().submit(input);
+      if (
+        this.activeExtractionId === extractionId &&
+        result !== undefined &&
+        !this.activeHandle().error()
+      ) {
+        this.liveAnnouncer.announce('JSON extraction complete.');
+      }
     } catch {
-      // Error state is already captured reactively in activeHandle().error().
+      // Error state is already captured reactively in activeHandle().error() and announced via role="alert".
     }
   }
 
   protected stop(): void {
+    if (!this.isLoading()) {
+      return;
+    }
+    this.activeExtractionId += 1;
     this.activeHandle().stop();
+    this.liveAnnouncer.announce('JSON extraction stopped.');
   }
 
   protected clear(): void {
+    if (!this.hasOutput() && !this.isLoading()) {
+      return;
+    }
+    this.activeExtractionId += 1;
     this.activeHandle().clear();
     this.clearedPreview.set(true);
+    this.liveAnnouncer.announce('JSON output cleared.');
   }
 
   private stopAll(): void {

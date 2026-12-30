@@ -4,12 +4,10 @@ import {
   type Coordinate,
   type Feature,
   type Geometry,
-  type Style,
 } from '@angular-helpers/openlayers/core';
 import {
   arePolygonRingsEqual,
   computeCoordinateListCenter,
-  createDeclarativeFeatureId,
   OL_VECTOR_FEATURE,
   OlInteractiveFeatureBase,
   tryReadRequiredInput,
@@ -35,12 +33,9 @@ function normalizePolygonCoordinates(coords: Coordinate[][] | Coordinate[]): Coo
   ],
 })
 export class OlPolygonComponent extends OlInteractiveFeatureBase {
-  private readonly defaultId = createDeclarativeFeatureId('polygon');
+  protected override readonly defaultIdPrefix = 'polygon';
 
-  id = input<string | undefined>(undefined);
   coordinates = input.required<Coordinate[][] | Coordinate[]>();
-  style = input<Style | undefined>(undefined);
-  properties = input<Record<string, unknown> | undefined>(undefined);
 
   private readonly coordinatesSource = computed<Coordinate[][] | undefined>(
     () => {
@@ -66,20 +61,10 @@ export class OlPolygonComponent extends OlInteractiveFeatureBase {
       return null;
     }
 
-    const explicitId = this.id();
-    const id = explicitId && explicitId.length > 0 ? explicitId : this.defaultId;
-    const props = this.properties();
-    const style = this.style();
-
-    return {
-      id,
-      geometry: {
-        type: 'Polygon',
-        coordinates,
-      },
-      ...(props !== undefined ? { properties: props } : {}),
-      ...(style !== undefined ? { style } : {}),
-    };
+    return this.assembleFeature({
+      type: 'Polygon',
+      coordinates,
+    });
   });
 
   protected override applyDraggedGeometry(geometry: Geometry): void {

@@ -927,9 +927,10 @@ export class InvoiceExtractorComponent {
     name: 'aiResource',
     apiName: 'LanguageModel / Reactive Resource',
     description:
-      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
+      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (`sessionMode: "stateless"`), skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'unpublished',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: [
@@ -981,6 +982,8 @@ export class DocSummaryComponent {
     browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
     requiresSecureContext: true,
     notes: [
+      'Defaults to `sessionMode: "stateless"`: keeps the cached base session pristine, clones it per execution (or creates a fresh session when the provider omits `clone()`), and destroys each ephemeral session on completion, error, abort, or host `DestroyRef` cleanup so reactive reloads keep payload size and context usage constant.',
+      'Set `sessionMode: "stateful"` to opt in to reusing one active session across reactive updates and `reload()` calls; calling `clear()` resets retained session state in both modes.',
       'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
       'Preserves Chrome user-gesture rules: when `availability()` is `"downloadable"`, waits for an explicit `prepare()` or `reload()` call instead of auto-downloading inside a signal reaction.',
       'Throws and stores `AiSchemaValidationError` when structured payloads fail JSON Schema or Standard Schema v1 validation.',
@@ -994,6 +997,7 @@ export class DocSummaryComponent {
       'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via `AiToolRegistry` or explicit descriptors inside Angular DI.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: ['provide-ai', 'with-fallback-provider', 'inject-chat', 'inject-language-model'],
@@ -1002,7 +1006,7 @@ export class DocSummaryComponent {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
         description:
-          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiAgentHandle',
       },
     ],
@@ -1013,7 +1017,9 @@ import { injectAiAgent } from '@angular-helpers/ai';
   selector: 'app-ai-agent',
   template: \`
     <p>Status: {{ agent.status() }}</p>
-    @if (agent.activeToolCall(); as tool) {
+    @if (agent.activeToolCalls().length > 1) {
+      <p>Calling {{ agent.activeToolCalls().length }} tools…</p>
+    } @else if (agent.activeToolCall(); as tool) {
       <p>Calling tool: {{ tool.name }}</p>
     }
     <button (click)="ask()" [disabled]="agent.status() !== 'ready'">Run agent</button>
@@ -1027,6 +1033,7 @@ export class AiAgentComponent {
     systemPrompt: 'Use registered tools to answer user requests accurately.',
     tools: 'registered',
     maxSteps: 5,
+    toolConcurrency: 4,
   });
 
   async ask(): Promise<void> {
@@ -1039,6 +1046,7 @@ export class AiAgentComponent {
       'Must be called in an Angular injection context; automatically aborts active runs and destroys the session via `DestroyRef`.',
       'Uses `session.promptToolTurn()` when implemented by the active provider and falls back automatically to a `session.promptStructured()` tool-loop adapter otherwise.',
       'Captures per-tool execution errors as structured tool results so the model can recover on the next turn, and enforces `maxSteps` (default `5`) deterministically.',
+      'Set `toolConcurrency` (default `1`; accepts positive integers or `Infinity`) to run independent tool calls in a turn concurrently while keeping `messages()`, `steps()`, and `onToolCall` hooks in deterministic `toolCalls` order. Bind to `activeToolCalls()` to display all in-flight tools (`activeToolCall()` remains derived as `activeToolCalls()[0] ?? null`).',
     ],
   },
   {
@@ -1325,6 +1333,7 @@ export const appConfig: ApplicationConfig = {
       'Signal-first, SSR-safe handle for the W3C Summarizer API (`window.Summarizer`) with custom DI adapter (`AI_SUMMARIZER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-rewriter'],
@@ -1375,6 +1384,7 @@ export class ArticleSummaryComponent {
       'Signal-first, SSR-safe handle for the W3C Translator API (`window.Translator`) with custom DI adapter (`AI_TRANSLATOR_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: [
@@ -1430,6 +1440,7 @@ export class MessageTranslatorComponent {
       'Signal-first, SSR-safe handle for the W3C LanguageDetector API (`window.LanguageDetector`) with custom DI adapter (`AI_LANGUAGE_DETECTOR_ADAPTER`) and opt-in structured-prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-translator', 'inject-summarizer'],
@@ -1477,6 +1488,7 @@ export class LanguageDetectorComponent {
       'Signal-first, SSR-safe handle for the W3C Writer API (`window.Writer`) with custom DI adapter (`AI_WRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-rewriter', 'inject-summarizer'],
@@ -1527,6 +1539,7 @@ export class DraftWriterComponent {
       'Signal-first, SSR-safe handle for the W3C Rewriter API (`window.Rewriter`) with custom DI adapter (`AI_REWRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-summarizer'],
@@ -1935,9 +1948,18 @@ export class WebMcpStatusComponent {
       {
         name: 'AiProviderHttpError',
         signature:
-          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string)',
-        description: 'Typed HTTP error thrown when a provider endpoint returns a non-2xx response.',
+          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string, options?: AiProviderHttpErrorOptions)',
+        description:
+          'Typed HTTP error thrown when a provider endpoint returns a non-2xx response, exposing normalized response `headers`, parsed `retryAfterMs`, and `isRetryable`.',
         returns: 'AiProviderHttpError',
+      },
+      {
+        name: 'AiProviderTimeoutError',
+        signature:
+          'new AiProviderTimeoutError(kind: AiProviderTimeoutKind, timeoutMs: number, message?: string)',
+        description:
+          'Typed timeout error thrown when a provider request or stream exceeds its configured `totalMs`, `firstChunkMs`, or `chunkMs` timeout budget.',
+        returns: 'AiProviderTimeoutError',
       },
       {
         name: 'createAiSessionHistory',
@@ -1949,8 +1971,9 @@ export class WebMcpStatusComponent {
       {
         name: 'parseWireStream',
         signature:
-          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal): AsyncIterable<string | Record<string, unknown>>',
-        description: 'Parses SSE, NDJSON, JSON, or text response streams into normalized frames.',
+          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal, options?: ParseWireStreamOptions): AsyncIterable<string | Record<string, unknown>>',
+        description:
+          'Parses SSE, NDJSON, JSON, or text response streams into normalized frames with optional first-chunk and inter-chunk timeout watchdogs.',
         returns: 'AsyncIterable<string | Record<string, unknown>>',
       },
     ],

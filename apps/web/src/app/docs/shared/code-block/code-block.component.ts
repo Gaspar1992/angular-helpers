@@ -1,31 +1,25 @@
+import { isPlatformServer } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  PLATFORM_ID,
+  computed,
+  effect,
+  inject,
   input,
   output,
-  inject,
-  computed,
   signal,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
-import hljs from 'highlight.js/lib/core';
-import typescript from 'highlight.js/lib/languages/typescript';
-import javascript from 'highlight.js/lib/languages/javascript';
-import xml from 'highlight.js/lib/languages/xml';
-import bash from 'highlight.js/lib/languages/bash';
-import json from 'highlight.js/lib/languages/json';
-
-hljs.registerLanguage('typescript', typescript);
-hljs.registerLanguage('javascript', javascript);
-hljs.registerLanguage('xml', xml);
-hljs.registerLanguage('html', xml);
-hljs.registerLanguage('bash', bash);
-hljs.registerLanguage('json', json);
-hljs.configure({ ignoreUnescapedHTML: true });
+import {
+  CodeHighlighterService,
+  createCodeHighlightKey,
+  escapeCodeHtml,
+} from './code-highlighter.service';
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   ts: 'typescript',
@@ -72,6 +66,13 @@ const LANGUAGE_ALIASES: Record<string, string> = {
               </svg>
               <span>Open in StackBlitz</span>
             </button>
+          } @else if (stackBlitzBadge(); as badgeText) {
+            <span
+              class="badge badge-sm badge-warning font-mono shrink-0"
+              data-testid="stackblitz-unpublished-badge"
+            >
+              {{ badgeText }}
+            </span>
           }
           <button
             type="button"
@@ -190,6 +191,7 @@ export class CodeBlockComponent {
   readonly language = input<string>('typescript');
   readonly filename = input<string | undefined>(undefined);
   readonly showStackBlitz = input<boolean>(false);
+  readonly stackBlitzBadge = input<string | undefined>(undefined);
   readonly stackBlitzLabel = input<string | undefined>(undefined);
   readonly stackBlitzClick = output<void>();
 
@@ -218,25 +220,64 @@ export class CodeBlockComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly highlighter = inject(CodeHighlighterService);
+  private readonly platformId = inject(PLATFORM_ID);
   protected readonly copyFailed = signal(false);
   protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
+  private readonly asyncHighlight = signal<{ key: string; html: string } | null>(null);
   private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
   private isDestroyed = false;
+
+  private readonly highlightRequest = computed(() => {
+    const raw = this.code();
+    const lang = this.normalizedLanguage();
+    const key = createCodeHighlightKey(lang, raw);
+    const syncHtml = this.highlighter.getHighlightedSync(raw, lang);
+    return { raw, lang, key, syncHtml };
+  });
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.isDestroyed = true;
       this.clearFailureResetTimer();
     });
+
+    effect((onCleanup) => {
+      const { raw, lang, key, syncHtml } = this.highlightRequest();
+      if (syncHtml !== null || isPlatformServer(this.platformId)) {
+        return;
+      }
+
+      let cancelled = false;
+      onCleanup(() => {
+        cancelled = true;
+      });
+
+      void this.highlighter
+        .highlightAsync(raw, lang)
+        .then((html) => {
+          if (!cancelled && !this.isDestroyed) {
+            this.asyncHighlight.set({ key, html });
+          }
+        })
+        .catch(() => {
+          // Keep escaped plain code visible if the lazy highlighter chunk fails to load.
+        });
+    });
   }
 
   protected readonly highlightedCode = computed(() => {
-    const raw = this.code();
-    const lang = this.normalizedLanguage();
-    const html = hljs.getLanguage(lang)
-      ? hljs.highlight(raw, { language: lang, ignoreIllegals: true }).value
-      : hljs.highlightAuto(raw).value;
-    return this.sanitizer.bypassSecurityTrustHtml(html);
+    const { raw, key, syncHtml } = this.highlightRequest();
+    if (syncHtml !== null) {
+      return this.sanitizer.bypassSecurityTrustHtml(syncHtml);
+    }
+
+    const asyncResult = this.asyncHighlight();
+    if (asyncResult !== null && asyncResult.key === key) {
+      return this.sanitizer.bypassSecurityTrustHtml(asyncResult.html);
+    }
+
+    return this.sanitizer.bypassSecurityTrustHtml(escapeCodeHtml(raw));
   });
 
   protected async copy(): Promise<void> {

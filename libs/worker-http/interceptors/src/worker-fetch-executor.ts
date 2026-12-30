@@ -1,3 +1,4 @@
+import { isSerializedFormDataBody, isSerializedUrlSearchParamsBody } from './serialized-body';
 import type {
   SerializableDownloadProgressEvent,
   SerializableProgressEvent,
@@ -15,40 +16,6 @@ export type RequestHandler = (
 ) => Promise<SerializableResponse>;
 
 const XSSI_PREFIX = /^\)\]\}',?\n/;
-
-interface SerializedFormDataEntryLike {
-  readonly name: string;
-  readonly value: string | Blob;
-  readonly filename?: string;
-}
-
-interface SerializedFormDataBodyLike {
-  readonly __workerHttpBodyType: 'form-data';
-  readonly entries: readonly SerializedFormDataEntryLike[];
-}
-
-interface SerializedUrlSearchParamsBodyLike {
-  readonly __workerHttpBodyType: 'url-search-params';
-  readonly value: string;
-}
-
-function isSerializedFormDataBody(body: unknown): body is SerializedFormDataBodyLike {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    (body as { __workerHttpBodyType?: unknown }).__workerHttpBodyType === 'form-data' &&
-    Array.isArray((body as { entries?: unknown }).entries)
-  );
-}
-
-function isSerializedUrlSearchParamsBody(body: unknown): body is SerializedUrlSearchParamsBodyLike {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    (body as { __workerHttpBodyType?: unknown }).__workerHttpBodyType === 'url-search-params' &&
-    typeof (body as { value?: unknown }).value === 'string'
-  );
-}
 
 function serializeRequestBody(body: unknown, headers: Headers): BodyInit {
   if (isSerializedFormDataBody(body)) {

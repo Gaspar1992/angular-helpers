@@ -178,4 +178,11 @@ describe('overviewResolver', () => {
       expect(groupsInline.map((g) => g.label)).toEqual(['System APIs', 'Network APIs']);
     });
   });
+
+  it('marks /docs/ai overview as next release channel with Prerelease (@next) chip', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+    const cfg = await getOverviewConfig('ai', 'v22');
+    expect(cfg.releaseChannel).toBe('next');
+    expect(cfg.compatibilityChips).toContain('Prerelease (@next)');
+  });
 });

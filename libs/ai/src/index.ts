@@ -1,9 +1,15 @@
 export type {
+  AiAgentApprovalContext,
   AiAgentHandle,
   AiAgentOptions,
+  AiAgentPrepareStepContext,
+  AiAgentPrepareStepResult,
   AiAgentStatus,
   AiAgentStep,
+  AiAgentStepFinishEvent,
+  AiAgentStepStartEvent,
   AiAgentStepStatus,
+  AiAgentStopContext,
   AiAgentToolCallEvent,
   AiAgentTurnResult,
   AiAvailability,
@@ -35,6 +41,7 @@ export type {
   AiResourceHandle,
   AiResourceOptions,
   AiResourceSchemaOptions,
+  AiResourceSessionMode,
   AiResourceStatus,
   AiResourceTextOptions,
   AiRoutingPolicy,
@@ -46,6 +53,8 @@ export type {
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
+  AiToolApprovalRequest,
+  AiToolApprovalResponse,
   AiToolCall,
   AiToolDescriptor,
   AiToolResult,
@@ -79,6 +88,7 @@ export {
   validateJsonSchema,
 } from './utils/ai-schema';
 export { defineAiTool } from './utils/define-ai-tool';
+export { executeAiTool, wrapValidatedToolExecutor } from './utils/ai-tool-execution';
 export { promptInputToText } from './utils/prompt-input';
 export {
   createPartialJsonStreamParser,

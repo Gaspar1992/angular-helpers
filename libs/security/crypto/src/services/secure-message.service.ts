@@ -2,6 +2,7 @@ import {
   DestroyRef,
   DOCUMENT,
   Injectable,
+  NgZone,
   type Signal,
   signal,
   inject,
@@ -31,6 +32,12 @@ interface SignedEnvelope {
   signature: string;
 }
 
+/** @internal */
+interface NonceExpiryEntry {
+  nonce: string;
+  expiresAt: number;
+}
+
 const REPLAY_WINDOW_MS = 30_000;
 const MAX_FUTURE_SKEW_MS = 5_000;
 
@@ -41,6 +48,7 @@ export class SecureMessageService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
   private readonly crypto = inject(WebCryptoService, { optional: true }) ?? new WebCryptoService();
+  private readonly ngZone = inject(NgZone, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
@@ -51,6 +59,7 @@ export class SecureMessageService {
   private readonly _lastMessage = signal<SecureMessage | null>(null);
   private readonly _messages$ = new Subject<SecureMessage>();
   private readonly seenNonces = new Map<string, number>();
+  private readonly nonceExpiryHeap: NonceExpiryEntry[] = [];
   private messageHandler: ((event: MessageEvent) => void) | null = null;
 
   private get targetWindow(): Window & typeof globalThis {
@@ -72,10 +81,18 @@ export class SecureMessageService {
 
     if (!isPlatformBrowser(this.platformId)) return;
 
-    this.messageHandler = (event: MessageEvent) => {
+    const handler = (event: MessageEvent) => {
       void this.handleMessage(event).catch(() => {});
     };
-    this.targetWindow.addEventListener('message', this.messageHandler);
+    this.messageHandler = handler;
+
+    if (this.ngZone) {
+      this.ngZone.runOutsideAngular(() => {
+        this.targetWindow.addEventListener('message', handler);
+      });
+    } else {
+      this.targetWindow.addEventListener('message', handler);
+    }
   }
 
   /**
@@ -117,13 +134,59 @@ export class SecureMessageService {
       this.messageHandler = null;
     }
     this.seenNonces.clear();
+    this.nonceExpiryHeap.length = 0;
     this.config = null;
   }
 
+  private pushNonceExpiry(entry: NonceExpiryEntry): void {
+    const heap = this.nonceExpiryHeap;
+    heap.push(entry);
+    let index = heap.length - 1;
+    while (index > 0) {
+      const parentIndex = (index - 1) >> 1;
+      if (heap[parentIndex].expiresAt <= heap[index].expiresAt) break;
+      const tmp = heap[parentIndex];
+      heap[parentIndex] = heap[index];
+      heap[index] = tmp;
+      index = parentIndex;
+    }
+  }
+
+  private popNonceExpiry(): NonceExpiryEntry | undefined {
+    const heap = this.nonceExpiryHeap;
+    const last = heap.pop();
+    if (!last) return undefined;
+    if (heap.length === 0) return last;
+
+    const root = heap[0];
+    heap[0] = last;
+    let index = 0;
+    const length = heap.length;
+    const half = length >> 1;
+    while (index < half) {
+      const left = (index << 1) + 1;
+      const right = left + 1;
+      let smallest = index;
+      if (heap[left].expiresAt < heap[smallest].expiresAt) {
+        smallest = left;
+      }
+      if (right < length && heap[right].expiresAt < heap[smallest].expiresAt) {
+        smallest = right;
+      }
+      if (smallest === index) break;
+      const tmp = heap[index];
+      heap[index] = heap[smallest];
+      heap[smallest] = tmp;
+      index = smallest;
+    }
+    return root;
+  }
+
   private pruneExpiredNonces(now: number): void {
-    for (const [nonce, expiresAt] of this.seenNonces.entries()) {
-      if (now > expiresAt) {
-        this.seenNonces.delete(nonce);
+    while (this.nonceExpiryHeap.length > 0 && now > this.nonceExpiryHeap[0].expiresAt) {
+      const entry = this.popNonceExpiry();
+      if (entry && this.seenNonces.get(entry.nonce) === entry.expiresAt) {
+        this.seenNonces.delete(entry.nonce);
       }
     }
   }
@@ -141,25 +204,37 @@ export class SecureMessageService {
     const { payload, timestamp, nonce, signature } = env;
     if (payload === undefined || !timestamp || !nonce || !signature) return;
 
-    // 3. Replay window & nonce deduplication
+    // 3. Replay window & nonce deduplication (defer pruning until after HMAC verification)
     const now = Date.now();
     const age = now - timestamp;
     if (age > REPLAY_WINDOW_MS || age < -MAX_FUTURE_SKEW_MS) return;
 
-    this.pruneExpiredNonces(now);
-    if (this.seenNonces.has(nonce)) return;
+    const existingExpiry = this.seenNonces.get(nonce);
+    if (existingExpiry !== undefined && now <= existingExpiry) return;
 
     // 4. Signature verification
     const body = { payload, timestamp, nonce };
     const valid = await this.crypto.verify(this.config.signingKey, JSON.stringify(body), signature);
     if (!valid) return;
 
-    if (this.seenNonces.has(nonce)) return;
-    this.seenNonces.set(nonce, timestamp + REPLAY_WINDOW_MS);
+    this.pruneExpiredNonces(now);
+    const recheckedExpiry = this.seenNonces.get(nonce);
+    if (recheckedExpiry !== undefined && now <= recheckedExpiry) return;
+
+    const expiresAt = timestamp + REPLAY_WINDOW_MS;
+    this.seenNonces.set(nonce, expiresAt);
+    this.pushNonceExpiry({ nonce, expiresAt });
 
     // 5. Emit verified message
     const message: SecureMessage = { data: payload, origin: event.origin, timestamp };
-    this._lastMessage.set(message);
-    this._messages$.next(message);
+    const emit = () => {
+      this._lastMessage.set(message);
+      this._messages$.next(message);
+    };
+    if (this.ngZone) {
+      this.ngZone.run(emit);
+    } else {
+      emit();
+    }
   }
 }

@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createPartialJsonStreamParser,
-  hasValidJsonPrefix,
-  parsePartialJson,
-} from './parse-partial-json';
+import { createPartialJsonStreamParser, parsePartialJson } from './parse-partial-json';
 
 describe('parsePartialJson', () => {
   it('returns undefined for empty or whitespace input', () => {
@@ -86,23 +82,25 @@ describe('parsePartialJson', () => {
     expect(parsePartialJson('[1 2]')).toBeUndefined();
   });
 
-  it('validates JSON value prefixes in O(1) time', () => {
-    expect(hasValidJsonPrefix('{')).toBe(true);
-    expect(hasValidJsonPrefix('[')).toBe(true);
-    expect(hasValidJsonPrefix('"hello')).toBe(true);
-    expect(hasValidJsonPrefix('-42')).toBe(true);
-    expect(hasValidJsonPrefix('123')).toBe(true);
-    expect(hasValidJsonPrefix('t')).toBe(true);
-    expect(hasValidJsonPrefix('tru')).toBe(true);
-    expect(hasValidJsonPrefix('true')).toBe(true);
-    expect(hasValidJsonPrefix('fal')).toBe(true);
-    expect(hasValidJsonPrefix('nu')).toBe(true);
+  it('handles valid and invalid JSON value prefixes cleanly', () => {
+    expect(parsePartialJson('{')).toEqual({});
+    expect(parsePartialJson('[')).toEqual([]);
+    expect(parsePartialJson('"hello')).toBe('hello');
+    expect(parsePartialJson('-42')).toBe(-42);
+    expect(parsePartialJson('123')).toBe(123);
+    expect(parsePartialJson('true')).toBe(true);
+    expect(parsePartialJson('false')).toBe(false);
+    expect(parsePartialJson('null')).toBeNull();
+    expect(parsePartialJson('t')).toBeUndefined();
+    expect(parsePartialJson('tru')).toBeUndefined();
+    expect(parsePartialJson('fal')).toBeUndefined();
+    expect(parsePartialJson('nu')).toBeUndefined();
 
-    expect(hasValidJsonPrefix('')).toBe(false);
-    expect(hasValidJsonPrefix('```json\n{"a":1}')).toBe(false);
-    expect(hasValidJsonPrefix('Here is your JSON:')).toBe(false);
-    expect(hasValidJsonPrefix('}')).toBe(false);
-    expect(hasValidJsonPrefix('truee')).toBe(false);
+    expect(parsePartialJson('')).toBeUndefined();
+    expect(parsePartialJson('```json\n{"a":1}')).toBeUndefined();
+    expect(parsePartialJson('Here is your JSON:')).toBeUndefined();
+    expect(parsePartialJson('}')).toBeUndefined();
+    expect(parsePartialJson('truee')).toBeUndefined();
   });
 
   it('rejects large markdown-fenced and prose payloads in linear time', () => {

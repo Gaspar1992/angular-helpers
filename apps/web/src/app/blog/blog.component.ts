@@ -1,13 +1,10 @@
-import { isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
-  DestroyRef,
   ElementRef,
   inject,
-  PLATFORM_ID,
   signal,
   viewChild,
 } from '@angular/core';
@@ -15,6 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
+import { HorizontalScrollStripDirective } from '../shared/directives/horizontal-scroll-strip.directive';
 import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
 import { SeoService } from '../core/services/seo.service';
 import { BLOG_POSTS } from './config/posts.data';
@@ -58,7 +56,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
 @Component({
   selector: 'app-blog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SiteFooterComponent, RovingFocusDirective],
+  imports: [RouterLink, SiteFooterComponent, RovingFocusDirective, HorizontalScrollStripDirective],
   template: `
     <main
       id="main-content"
@@ -226,13 +224,14 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
           <div class="relative -mx-1 sm:mx-0">
             <div
               #topicChipStrip
+              appHorizontalScroll
+              #topicScroll="appHorizontalScroll"
               role="group"
               aria-label="Filter articles by topic"
               appRovingFocus="horizontal"
               itemSelector="button"
               [manageTabindex]="true"
               (activeIndexChange)="selectTopic(topics[$event].value)"
-              (scroll)="updateChipScrollState()"
               (focusin)="onChipFocusIn($event)"
               class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 scroll-px-12 sm:flex-wrap sm:overflow-visible sm:py-0 sm:px-0 sm:scroll-px-0"
             >
@@ -265,7 +264,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               }
             </div>
 
-            @if (canScrollLeft()) {
+            @if (topicScroll.canScrollLeft()) {
               <div
                 aria-hidden="true"
                 data-scroll-fade="left"
@@ -273,7 +272,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               ></div>
             }
 
-            @if (canScrollRight()) {
+            @if (topicScroll.canScrollRight()) {
               <div
                 aria-hidden="true"
                 data-scroll-fade="right"
@@ -421,10 +420,9 @@ export class BlogComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly platformId = inject(PLATFORM_ID);
-  private readonly destroyRef = inject(DestroyRef);
 
   private readonly topicChipStrip = viewChild<ElementRef<HTMLElement>>('topicChipStrip');
+  private readonly topicScroll = viewChild<HorizontalScrollStripDirective>('topicScroll');
 
   protected readonly posts = BLOG_POSTS;
   protected readonly topics = BLOG_TOPICS;
@@ -434,8 +432,6 @@ export class BlogComponent {
   protected readonly chipInactiveClass = CHIP_INACTIVE_CLASS;
   protected readonly chipCountActiveClass = CHIP_COUNT_ACTIVE_CLASS;
   protected readonly chipCountInactiveClass = CHIP_COUNT_INACTIVE_CLASS;
-  protected readonly canScrollLeft = signal(false);
-  protected readonly canScrollRight = signal(false);
 
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
   readonly selectedTopic = signal<BlogTopic>(
@@ -500,17 +496,6 @@ export class BlogComponent {
     });
 
     afterNextRender(() => {
-      if (!isPlatformBrowser(this.platformId)) return;
-
-      this.updateChipScrollState();
-
-      const strip = this.topicChipStrip()?.nativeElement;
-      if (strip && typeof ResizeObserver !== 'undefined') {
-        const observer = new ResizeObserver(() => this.updateChipScrollState());
-        observer.observe(strip);
-        this.destroyRef.onDestroy(() => observer.disconnect());
-      }
-
       if (this.selectedTopic() !== 'all') {
         this.scrollTopicIntoView(this.selectedTopic());
       }
@@ -554,19 +539,10 @@ export class BlogComponent {
     this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
   }
 
-  protected updateChipScrollState(): void {
-    const strip = this.topicChipStrip()?.nativeElement;
-    if (!strip) return;
-
-    const maxScrollLeft = strip.scrollWidth - strip.clientWidth;
-    this.canScrollLeft.set(strip.scrollLeft > 4);
-    this.canScrollRight.set(maxScrollLeft - strip.scrollLeft > 4);
-  }
-
   protected onChipFocusIn(event: FocusEvent): void {
     const target = event.target;
     if (target instanceof HTMLElement && target.matches('button[data-topic]')) {
-      this.scrollChipIntoView(target);
+      this.topicScroll()?.scrollElementIntoView(target, { smooth: true });
     }
   }
 
@@ -577,24 +553,7 @@ export class BlogComponent {
     const chip = Array.from(strip.querySelectorAll<HTMLButtonElement>('button[data-topic]')).find(
       (btn) => btn.getAttribute('data-topic') === topic,
     );
-    this.scrollChipIntoView(chip);
-  }
-
-  private scrollChipIntoView(chip: HTMLElement | null | undefined): void {
-    if (!isPlatformBrowser(this.platformId) || !chip || typeof chip.scrollIntoView !== 'function') {
-      return;
-    }
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    chip.scrollIntoView({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'nearest',
-      inline: 'nearest',
-    });
+    this.topicScroll()?.scrollElementIntoView(chip, { smooth: true });
   }
 
   private syncQueryParams(): void {

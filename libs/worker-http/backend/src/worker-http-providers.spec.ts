@@ -6,6 +6,7 @@ import {
   withWorkerContextSerializers,
   withWorkerFallback,
   withWorkerInterceptors,
+  withWorkerResourceDefaults,
   withWorkerRoutes,
   withWorkerSerialization,
   withWorkerStreamsPolyfill,
@@ -15,6 +16,7 @@ import {
   WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
   WORKER_HTTP_FALLBACK_TOKEN,
   WORKER_HTTP_INTERCEPTORS_TOKEN,
+  WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
   WORKER_HTTP_ROUTES_TOKEN,
   WORKER_HTTP_SERIALIZER_TOKEN,
   WORKER_HTTP_STREAMS_POLYFILL_TOKEN,
@@ -182,6 +184,45 @@ describe('withWorkerContextSerializers', () => {
       provide: WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
       useValue: sB,
       multi: true,
+    });
+  });
+});
+
+describe('withWorkerResourceDefaults', () => {
+  it('returns kind WorkerResourceDefaults and provides normalized defaults', () => {
+    const feature = withWorkerResourceDefaults({
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
+    });
+
+    expect(feature.kind).toBe('WorkerResourceDefaults');
+    expect(feature.providers).toHaveLength(1);
+    expect(feature.providers[0]).toEqual({
+      provide: WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
+      useValue: {
+        refetchOnInvalidate: true,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: false,
+        refetchInterval: 30_000,
+      },
+    });
+  });
+
+  it('supports disabling refetchOnInvalidate and enabling refetchOnReconnect', () => {
+    const feature = withWorkerResourceDefaults({
+      refetchOnInvalidate: false,
+      refetchOnReconnect: true,
+      refetchInterval: false,
+    });
+
+    expect(feature.providers[0]).toEqual({
+      provide: WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
+      useValue: {
+        refetchOnInvalidate: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: true,
+        refetchInterval: false,
+      },
     });
   });
 });

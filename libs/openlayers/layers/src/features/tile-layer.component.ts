@@ -1,8 +1,16 @@
 // OlTileLayerComponent
 
-import { afterNextRender, Component, DestroyRef, effect, inject, input } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  untracked,
+} from '@angular/core';
 import { OlLayerService } from '../services/layer.service';
-import type { TileLayerConfig } from '../models/layer.types';
+import type { SourceConfig, TileLayerConfig } from '../models/layer.types';
 
 @Component({
   selector: 'ol-tile-layer',
@@ -22,6 +30,7 @@ export class OlTileLayerComponent {
   visible = input<boolean>(true);
 
   private initialized = false;
+  private registeredId: string | null = null;
 
   constructor() {
     // Initialize layer after DOM is ready
@@ -31,14 +40,24 @@ export class OlTileLayerComponent {
     });
 
     effect(() => {
-      const _id = this.id();
-      const _source = this.source();
-      const _url = this.url();
-      const _attributions = this.attributions();
-      const _params = this.params();
+      const currentId = this.id();
+      const sourceConfig: SourceConfig = {
+        type: this.source(),
+        url: this.url(),
+        attributions: this.attributions(),
+        params: this.params(),
+      };
       if (!this.initialized) return;
-      this.layerService.removeLayer(_id);
-      this.addOrReplaceLayer();
+
+      if (this.registeredId !== currentId) {
+        if (this.registeredId !== null) {
+          this.layerService.removeLayer(this.registeredId);
+        }
+        this.addOrReplaceLayer();
+        return;
+      }
+
+      this.layerService.updateTileLayerSource(currentId, sourceConfig);
     });
 
     effect(() => {
@@ -55,13 +74,17 @@ export class OlTileLayerComponent {
 
     // Cleanup when component is destroyed
     this.destroyRef.onDestroy(() => {
-      this.layerService.removeLayer(this.id());
+      const idToRemove = this.registeredId ?? this.id();
+      this.layerService.removeLayer(idToRemove);
+      this.registeredId = null;
     });
   }
 
   private addOrReplaceLayer(): void {
+    const id = this.id();
+    this.registeredId = id;
     this.layerService.addLayer({
-      id: this.id(),
+      id,
       type: 'tile',
       source: {
         type: this.source(),
@@ -69,9 +92,9 @@ export class OlTileLayerComponent {
         attributions: this.attributions(),
         params: this.params(),
       },
-      zIndex: this.zIndex(),
-      opacity: this.opacity(),
-      visible: this.visible(),
+      zIndex: untracked(() => this.zIndex()),
+      opacity: untracked(() => this.opacity()),
+      visible: untracked(() => this.visible()),
     } as TileLayerConfig);
   }
 }
