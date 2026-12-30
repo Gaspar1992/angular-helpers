@@ -1830,9 +1830,18 @@ export class WebMcpStatusComponent {
       {
         name: 'AiProviderHttpError',
         signature:
-          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string)',
-        description: 'Typed HTTP error thrown when a provider endpoint returns a non-2xx response.',
+          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string, options?: AiProviderHttpErrorOptions)',
+        description:
+          'Typed HTTP error thrown when a provider endpoint returns a non-2xx response, exposing normalized response `headers`, parsed `retryAfterMs`, and `isRetryable`.',
         returns: 'AiProviderHttpError',
+      },
+      {
+        name: 'AiProviderTimeoutError',
+        signature:
+          'new AiProviderTimeoutError(kind: AiProviderTimeoutKind, timeoutMs: number, message?: string)',
+        description:
+          'Typed timeout error thrown when a provider request or stream exceeds its configured `totalMs`, `firstChunkMs`, or `chunkMs` timeout budget.',
+        returns: 'AiProviderTimeoutError',
       },
       {
         name: 'createAiSessionHistory',
@@ -1844,8 +1853,9 @@ export class WebMcpStatusComponent {
       {
         name: 'parseWireStream',
         signature:
-          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal): AsyncIterable<string | Record<string, unknown>>',
-        description: 'Parses SSE, NDJSON, JSON, or text response streams into normalized frames.',
+          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal, options?: ParseWireStreamOptions): AsyncIterable<string | Record<string, unknown>>',
+        description:
+          'Parses SSE, NDJSON, JSON, or text response streams into normalized frames with optional first-chunk and inter-chunk timeout watchdogs.',
         returns: 'AsyncIterable<string | Record<string, unknown>>',
       },
     ],
