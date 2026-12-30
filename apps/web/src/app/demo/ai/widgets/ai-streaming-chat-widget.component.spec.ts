@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { AiStreamingChatWidgetComponent } from './ai-streaming-chat-widget.component';
 
 async function flushMicrotasks(count = 4): Promise<void> {
@@ -177,6 +178,137 @@ describe('AiStreamingChatWidgetComponent', () => {
     fixture.detectChanges();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(container.scrollTop).toBe(500);
+
+    controller.verify();
+    fixture.destroy();
+  });
+
+  it('uses semantic list markup, sr-only user speaker labels, and no broad aria-live on the scroll container', () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const scrollContainer = host.querySelector<HTMLElement>('[data-testid="ai-chat-messages"]');
+    expect(scrollContainer).toBeTruthy();
+    expect(scrollContainer?.getAttribute('aria-live')).toBeNull();
+    expect(scrollContainer?.getAttribute('aria-relevant')).toBeNull();
+
+    const list = scrollContainer?.querySelector<HTMLUListElement>(
+      'ul[aria-label="Chat conversation"]',
+    );
+    expect(list).toBeTruthy();
+    expect(list?.getAttribute('role')).toBeNull();
+    expect(list?.querySelectorAll(':scope > li').length).toBe(2);
+
+    const userMessage = host.querySelector<HTMLElement>('[data-testid="ai-chat-user-message"]');
+    const srSpeaker = userMessage?.querySelector<HTMLElement>('.sr-only');
+    expect(srSpeaker?.textContent).toBe('You: ');
+
+    controller.verify();
+    fixture.destroy();
+  });
+
+  it('announces discrete chat milestones via LiveAnnouncerService without per-chunk flooding or duplicate error announcements', async () => {
+    const announce = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideAiTesting(),
+        { provide: LiveAnnouncerService, useValue: { announce } },
+      ],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-send-btn"]')!;
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-stop-btn"]')!;
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-clear-btn"]')!;
+
+    // 1. Submit and stream multiple chunks -> only submit + complete announcements
+    input.value = 'Explain signals';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    sendBtn.click();
+    await flushMicrotasks();
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenNthCalledWith(1, 'Prompt submitted. Generating response.');
+
+    const req1 = controller.expectOne('Explain signals');
+    req1.emitChunk('Chunk 1 ');
+    req1.emitChunk('Chunk 2 ');
+    req1.emitChunk('Chunk 3');
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    // Still only the submit announcement during streaming chunks.
+    expect(announce).toHaveBeenCalledTimes(1);
+
+    req1.complete();
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenNthCalledWith(2, 'Assistant response complete.');
+
+    // 2. Stop mid-stream -> announces stopped and does NOT announce completion
+    input.value = 'Stop this stream';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    sendBtn.click();
+    await flushMicrotasks();
+
+    const req2 = controller.expectOne('Stop this stream');
+    req2.emitChunk('Partial ');
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    stopBtn.click();
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(4);
+    expect(announce).toHaveBeenNthCalledWith(3, 'Prompt submitted. Generating response.');
+    expect(announce).toHaveBeenNthCalledWith(4, 'Streaming stopped.');
+
+    // 3. Clear conversation -> announces cleared once
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(5);
+    expect(announce).toHaveBeenNthCalledWith(5, 'Conversation cleared.');
+
+    // 4. Error -> renders role="alert" without announcing error via LiveAnnouncerService
+    input.value = 'Trigger error';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    sendBtn.click();
+    await flushMicrotasks();
+
+    const req3 = controller.expectOne('Trigger error');
+    req3.error(new Error('Provider failed'));
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="ai-chat-error"]')?.getAttribute('role')).toBe('alert');
+    expect(host.querySelector('[data-testid="ai-chat-error"]')?.textContent).toContain(
+      'Provider failed',
+    );
+    expect(announce).toHaveBeenCalledTimes(6);
+    expect(announce).toHaveBeenNthCalledWith(6, 'Prompt submitted. Generating response.');
 
     controller.verify();
     fixture.destroy();

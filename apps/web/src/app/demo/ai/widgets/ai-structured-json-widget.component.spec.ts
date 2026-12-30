@@ -1,8 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { provideAiDemo } from '../ai-demo-fallback.provider';
 import { AiStructuredJsonWidgetComponent } from './ai-structured-json-widget.component';
+
+async function flushMicrotasks(count = 4): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await Promise.resolve();
+  }
+}
 
 describe('AiStructuredJsonWidgetComponent', () => {
   it('switches JSON Schema presets, streams structured output, and clears output', async () => {
@@ -47,6 +55,118 @@ describe('AiStructuredJsonWidgetComponent', () => {
     fixture.detectChanges();
 
     expect(preview?.textContent).toContain('Cleared.');
+    fixture.destroy();
+  });
+
+  it('removes broad aria-live on the JSON card and announces only discrete lifecycle milestones', async () => {
+    const announce = vi.fn();
+
+    TestBed.configureTestingModule({
+      imports: [AiStructuredJsonWidgetComponent],
+      providers: [
+        provideRouter([]),
+        provideAiTesting(),
+        { provide: LiveAnnouncerService, useValue: { announce } },
+      ],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStructuredJsonWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector<HTMLElement>('[data-testid="ai-structured-json-card"]');
+    const preview = host.querySelector<HTMLElement>('[data-testid="ai-structured-json-preview"]');
+    expect(card).toBeTruthy();
+    expect(card?.getAttribute('aria-live')).toBeNull();
+    expect(preview?.getAttribute('aria-live')).toBeNull();
+
+    const select = host.querySelector<HTMLSelectElement>('[data-testid="ai-schema-select"]')!;
+    const extractBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-structured-extract-btn"]',
+    )!;
+    const stopBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-structured-stop-btn"]',
+    )!;
+    const clearBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-structured-clear-btn"]',
+    )!;
+
+    // 1. Schema change announces once (and duplicate selection is ignored)
+    select.value = 'sentiment';
+    select.dispatchEvent(new Event('change'));
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenNthCalledWith(1, 'Schema changed to Sentiment Analysis.');
+
+    // 2. Extraction streams partial snapshots without per-chunk announcements
+    extractBtn.click();
+    await flushMicrotasks();
+
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenNthCalledWith(2, 'JSON extraction started.');
+
+    const req1 = controller.expectOne({ method: 'promptStructuredStreaming' });
+    req1.emitPartial({ sentiment: 'positive' });
+    req1.emitPartial({ sentiment: 'positive', confidence: 0.94 });
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(2);
+
+    req1.emitPartial({
+      sentiment: 'positive',
+      confidence: 0.94,
+      summary: 'Great streaming ergonomics.',
+      keyPhrases: ['signals'],
+    });
+    req1.complete();
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(3);
+    expect(announce).toHaveBeenNthCalledWith(3, 'JSON extraction complete.');
+
+    // 3. Stop mid-stream announces stopped and suppresses completion
+    extractBtn.click();
+    await flushMicrotasks();
+    const req2 = controller.expectOne({ method: 'promptStructuredStreaming' });
+    req2.emitPartial({ sentiment: 'positive' });
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    stopBtn.click();
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(5);
+    expect(announce).toHaveBeenNthCalledWith(4, 'JSON extraction started.');
+    expect(announce).toHaveBeenNthCalledWith(5, 'JSON extraction stopped.');
+
+    // 4. Clear announces once
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(announce).toHaveBeenCalledTimes(6);
+    expect(announce).toHaveBeenNthCalledWith(6, 'JSON output cleared.');
+
+    // 5. Error renders role="alert" without duplicate LiveAnnouncerService call
+    extractBtn.click();
+    await flushMicrotasks();
+    const req3 = controller.expectOne({ method: 'promptStructuredStreaming' });
+    req3.error(new Error('Schema extraction failed'));
+    await flushMicrotasks(8);
+    fixture.detectChanges();
+
+    const errorBanner = host.querySelector('[data-testid="ai-structured-error"]');
+    expect(errorBanner?.getAttribute('role')).toBe('alert');
+    expect(errorBanner?.textContent).toContain('Schema extraction failed');
+    expect(announce).toHaveBeenCalledTimes(7);
+    expect(announce).toHaveBeenNthCalledWith(7, 'JSON extraction started.');
+
+    controller.verify();
     fixture.destroy();
   });
 });

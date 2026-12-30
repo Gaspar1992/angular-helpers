@@ -17,6 +17,7 @@ import {
   injectWebMcpSupport,
   registerAiTool,
 } from '@angular-helpers/ai/webmcp';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -216,10 +217,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
         <!-- Conversation Thread -->
         <div
           #chatScrollContainer
-          class="space-y-3 min-h-[160px] max-h-[420px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
+          class="min-h-[160px] max-h-[420px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
           [appScrollableRegion]="'Streaming chat conversation'"
-          aria-live="polite"
-          aria-relevant="additions text"
           data-testid="ai-chat-messages"
           (scroll)="onMessagesScroll()"
         >
@@ -228,39 +227,41 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
               Conversation cleared. Select a preset or send a prompt to start streaming.
             </p>
           } @else {
-            @for (msg of chat.messages(); track msg.id) {
-              @if (msg.role === 'user') {
-                <div class="flex justify-end">
-                  <div
-                    class="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-content px-3.5 py-2.5 text-sm font-medium shadow-sm whitespace-pre-wrap"
-                    data-testid="ai-chat-user-message"
-                  >
-                    {{ msg.content }}
-                  </div>
-                </div>
-              } @else {
-                <div class="flex justify-start">
-                  <div
-                    class="max-w-[92%] min-w-0 overflow-hidden rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
-                    data-testid="ai-chat-assistant-message"
-                  >
-                    <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                      <span
-                        class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
-                        [class.animate-pulse]="isBusy()"
-                        aria-hidden="true"
-                      ></span>
-                      <span>{{ assistantLabel() }}</span>
-                    </div>
+            <ul aria-label="Chat conversation" class="list-none p-0 m-0 space-y-3">
+              @for (msg of chat.messages(); track msg.id) {
+                @if (msg.role === 'user') {
+                  <li class="flex justify-end">
                     <div
-                      class="ai-markdown leading-relaxed text-base-content/90"
-                      data-testid="ai-chat-assistant-markdown"
-                      [innerHTML]="renderMarkdown(msg.content)"
-                    ></div>
-                  </div>
-                </div>
+                      class="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-content px-3.5 py-2.5 text-sm font-medium shadow-sm whitespace-pre-wrap"
+                      data-testid="ai-chat-user-message"
+                    >
+                      <span class="sr-only">You: </span>{{ msg.content }}
+                    </div>
+                  </li>
+                } @else {
+                  <li class="flex justify-start">
+                    <div
+                      class="max-w-[92%] min-w-0 overflow-hidden rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
+                      data-testid="ai-chat-assistant-message"
+                    >
+                      <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <span
+                          class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                          [class.animate-pulse]="isBusy()"
+                          aria-hidden="true"
+                        ></span>
+                        <span>{{ assistantLabel() }}</span>
+                      </div>
+                      <div
+                        class="ai-markdown leading-relaxed text-base-content/90"
+                        data-testid="ai-chat-assistant-markdown"
+                        [innerHTML]="renderMarkdown(msg.content)"
+                      ></div>
+                    </div>
+                  </li>
+                }
               }
-            }
+            </ul>
           }
         </div>
 
@@ -301,7 +302,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
             type="button"
             class="btn btn-ghost btn-sm border border-base-content/20 font-semibold"
             [disabled]="!isBusy()"
-            (click)="chat.stop()"
+            (click)="stop()"
             data-testid="ai-chat-stop-btn"
           >
             Stop
@@ -310,7 +311,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
             type="button"
             class="btn btn-outline btn-error btn-sm font-semibold"
             [disabled]="chat.messages().length === 0 && !isBusy()"
-            (click)="chat.clear()"
+            (click)="clear()"
             data-testid="ai-chat-clear-btn"
           >
             Clear
@@ -322,8 +323,10 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
 })
 export class AiStreamingChatWidgetComponent {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   protected readonly demo = AI_SNIPPETS.streamingChat;
   protected readonly presets = CHAT_PROMPT_PRESETS;
+  private activeSendId = 0;
 
   readonly chat = injectChat({
     systemPrompt: 'You are a concise Angular 22 and @angular-helpers/ai assistant.',
@@ -380,7 +383,7 @@ export class AiStreamingChatWidgetComponent {
           properties: {},
         } as const,
         execute: () => {
-          this.chat.clear();
+          this.clear();
           return { cleared: true };
         },
       }),
@@ -477,12 +480,35 @@ export class AiStreamingChatWidgetComponent {
     await this.send(prompt);
   }
 
+  protected stop(): void {
+    if (!this.isBusy()) {
+      return;
+    }
+    this.activeSendId += 1;
+    this.chat.stop();
+    this.liveAnnouncer.announce('Streaming stopped.');
+  }
+
+  protected clear(): void {
+    const hadContentOrBusy = this.chat.messages().length > 0 || this.isBusy();
+    this.activeSendId += 1;
+    this.chat.clear();
+    if (hadContentOrBusy) {
+      this.liveAnnouncer.announce('Conversation cleared.');
+    }
+  }
+
   private async send(prompt: string): Promise<void> {
+    const sendId = ++this.activeSendId;
     this.stickToBottom.set(true);
+    this.liveAnnouncer.announce('Prompt submitted. Generating response.');
     try {
       await this.chat.sendMessage(prompt);
+      if (this.activeSendId === sendId && this.chat.status() === 'ready' && !this.chat.error()) {
+        this.liveAnnouncer.announce('Assistant response complete.');
+      }
     } catch {
-      // Error state is already captured reactively in chat.error().
+      // Error state is already captured reactively in chat.error() and announced via role="alert".
     }
   }
 }
