@@ -103,6 +103,20 @@ export const COMPONENT_RESOURCE_ERROR = new InjectionToken<ComponentResourceErro
   'COMPONENT_RESOURCE_ERROR',
 );
 
+/**
+ * Context injected via `COMPONENT_RESOURCE_LOADING` into a `loadingComponent`.
+ */
+export interface ComponentResourceLoadingContext {
+  readonly key: string;
+}
+
+/**
+ * Injection token providing loading context (the active `key`) to `loadingComponent`.
+ */
+export const COMPONENT_RESOURCE_LOADING = new InjectionToken<ComponentResourceLoadingContext>(
+  'COMPONENT_RESOURCE_LOADING',
+);
+
 export interface ComponentResourceBaseOptions extends InjectorOptions {
   /**
    * Target container where dynamic components are mounted.
@@ -122,6 +136,12 @@ export interface ComponentResourceBaseOptions extends InjectorOptions {
    * Default: `false`.
    */
   keepPreviousComponent?: boolean;
+  /**
+   * Optional loading component mounted into the same `ViewContainerRef` while loading
+   * when `keepPreviousComponent` is `false` or no component is currently mounted.
+   * Loading context is provided via `COMPONENT_RESOURCE_LOADING`.
+   */
+  loadingComponent?: Type<unknown>;
   /**
    * Optional fallback component mounted into the same `ViewContainerRef` when loading fails,
    * instantiation throws, or a child reports an error via `ERROR_BOUNDARY` / `injectErrorBoundaryReporter()`.
@@ -150,16 +170,18 @@ export interface ComponentResourceRegistryOptions<
   };
 }
 
-export interface ComponentResourceRef<T = unknown> {
+export interface ComponentResourceRef<T = unknown, K extends string = string> {
   readonly status: Signal<ComponentResourceStatus>;
   readonly isLoading: Signal<boolean>;
   readonly error: Signal<unknown>;
   readonly componentRef: Signal<ComponentRef<T> | undefined>;
   /** Invalidates the cached type for the current key and triggers a fresh load. */
   reload(): void;
-  /** Clears the LRU type cache without destroying the currently mounted component. */
+  /** Pre-warms the LRU type cache for `key` without affecting the active view or status. */
+  prefetch(key: K): Promise<void>;
+  /** Clears the LRU type cache and aborts in-flight prefetches without destroying the currently mounted component. */
   clearCache(): void;
-  /** Idempotent: aborts in-flight loads, destroys mounted/error refs, stops the effect, and clears cache. */
+  /** Idempotent: aborts in-flight loads and prefetches, destroys mounted/loading/error refs, stops the effect, and clears cache. */
   destroy(): void;
 }
 
@@ -220,13 +242,13 @@ function buildBindings(bindings?: ComponentBindingsOf<unknown>): Binding[] {
  */
 export function componentResource<T, K extends string = string>(
   options: ComponentResourceLoaderOptions<T, K>,
-): ComponentResourceRef<T>;
+): ComponentResourceRef<T, K>;
 export function componentResource<R extends ComponentRegistry>(
   options: ComponentResourceRegistryOptions<R>,
-): ComponentResourceRef<ComponentTypeOf<R[keyof R]>>;
+): ComponentResourceRef<ComponentTypeOf<R[keyof R]>, Extract<keyof R, string>>;
 export function componentResource(
   options: AnyComponentResourceOptions,
-): ComponentResourceRef<unknown> {
+): ComponentResourceRef<unknown, string> {
   return assertInjector(componentResource, options.injector, () => {
     const platform = injectPlatform();
     const statusSig = signal<ComponentResourceStatus>('idle');
@@ -241,6 +263,7 @@ export function componentResource(
         error: errorSig.asReadonly(),
         componentRef: componentRefSig.asReadonly(),
         reload: () => {},
+        prefetch: () => Promise.resolve(),
         clearCache: () => {},
         destroy: () => {},
       };
@@ -255,9 +278,20 @@ export function componentResource(
     const cache = new Map<string, Type<unknown>>();
     const reloadVersion = signal(0);
 
+    interface InFlightPrefetch {
+      controller: AbortController;
+      promise: Promise<Type<unknown>>;
+      settled: Promise<void>;
+    }
+
+    const inFlightPrefetches = new Map<string, InFlightPrefetch>();
+
     let activeRef: ComponentRef<unknown> | undefined;
+    let loadingRef: ComponentRef<unknown> | undefined;
     let errorRef: ComponentRef<unknown> | undefined;
     let activeAbortController: AbortController | undefined;
+    let activeLoadKey: string | undefined;
+    let activeLoadPromise: Promise<Type<unknown>> | undefined;
     let currentRunId = 0;
     let lastKey: string | null | undefined;
     let destroyed = false;
@@ -300,6 +334,13 @@ export function componentResource(
       }
     };
 
+    const destroyLoadingRef = (): void => {
+      if (loadingRef) {
+        loadingRef.destroy();
+        loadingRef = undefined;
+      }
+    };
+
     const destroyErrorRef = (): void => {
       if (errorRef) {
         errorRef.destroy();
@@ -312,6 +353,26 @@ export function componentResource(
         activeAbortController.abort();
         activeAbortController = undefined;
       }
+      activeLoadKey = undefined;
+      activeLoadPromise = undefined;
+    };
+
+    const abortAllPrefetches = (): void => {
+      for (const entry of inFlightPrefetches.values()) {
+        entry.controller.abort();
+      }
+      inFlightPrefetches.clear();
+    };
+
+    const getLoaderForKey = (
+      key: string,
+    ): ((signal: AbortSignal) => Promise<Type<unknown>>) | undefined => {
+      if (isRegistryOptions(options)) {
+        return Object.prototype.hasOwnProperty.call(options.registry, key)
+          ? options.registry[key]
+          : undefined;
+      }
+      return (signal) => options.loader(key, signal);
     };
 
     const reload = (): void => {
@@ -320,12 +381,92 @@ export function componentResource(
       }
       if (lastKey !== null && lastKey !== undefined) {
         cache.delete(lastKey);
+        const pending = inFlightPrefetches.get(lastKey);
+        if (pending) {
+          pending.controller.abort();
+          inFlightPrefetches.delete(lastKey);
+        }
       }
       reloadVersion.update((v) => v + 1);
     };
 
+    const prefetch = (key: string): Promise<void> => {
+      if (destroyed || maxCacheSize <= 0 || getCached(key) !== undefined) {
+        return Promise.resolve();
+      }
+
+      const existing = inFlightPrefetches.get(key);
+      if (existing) {
+        return existing.settled;
+      }
+
+      if (activeAbortController && activeLoadKey === key && activeLoadPromise) {
+        return activeLoadPromise.then(
+          () => undefined,
+          () => undefined,
+        );
+      }
+
+      const loadFn = getLoaderForKey(key);
+      if (!loadFn) {
+        return Promise.resolve();
+      }
+
+      const controller = new AbortController();
+      let rawPromise: Promise<Type<unknown>>;
+      try {
+        rawPromise = Promise.resolve(loadFn(controller.signal));
+      } catch {
+        return Promise.resolve();
+      }
+
+      const entry: InFlightPrefetch = {
+        controller,
+        promise: rawPromise,
+        settled: Promise.resolve(),
+      };
+
+      entry.settled = rawPromise.then(
+        (type) => {
+          if (inFlightPrefetches.get(key) === entry) {
+            inFlightPrefetches.delete(key);
+          }
+          if (!destroyed && !controller.signal.aborted) {
+            setCached(key, type);
+          }
+        },
+        () => {
+          if (inFlightPrefetches.get(key) === entry) {
+            inFlightPrefetches.delete(key);
+          }
+        },
+      );
+
+      inFlightPrefetches.set(key, entry);
+      return entry.settled;
+    };
+
     const clearCache = (): void => {
+      abortAllPrefetches();
       cache.clear();
+    };
+
+    const mountLoadingComponent = (vcr: ViewContainerRef, key: string): void => {
+      destroyLoadingRef();
+      if (!options.loadingComponent) {
+        return;
+      }
+
+      const loadingContext: ComponentResourceLoadingContext = { key };
+      const loadingInjector = Injector.create({
+        parent: hostInjector,
+        providers: [{ provide: COMPONENT_RESOURCE_LOADING, useValue: loadingContext }],
+      });
+
+      loadingRef = vcr.createComponent(options.loadingComponent, {
+        injector: loadingInjector,
+        environmentInjector: options.environmentInjector,
+      });
     };
 
     const mountErrorComponent = (
@@ -334,6 +475,7 @@ export function componentResource(
       key: string | null | undefined,
     ): void => {
       destroyActiveRef();
+      destroyLoadingRef();
       destroyErrorRef();
       componentRefSig.set(undefined);
       errorSig.set(err);
@@ -399,6 +541,7 @@ export function componentResource(
       const bindings = buildBindings(resolveBindingsForKey(key));
 
       destroyActiveRef();
+      destroyLoadingRef();
       destroyErrorRef();
 
       try {
@@ -429,6 +572,7 @@ export function componentResource(
 
           if (destroyed || !vcr || key === null || key === undefined) {
             destroyActiveRef();
+            destroyLoadingRef();
             destroyErrorRef();
             componentRefSig.set(undefined);
             errorSig.set(undefined);
@@ -451,12 +595,23 @@ export function componentResource(
           errorSig.set(undefined);
           statusSig.set('loading');
 
-          let loadFn: (signal: AbortSignal) => Promise<Type<unknown>>;
-          if (isRegistryOptions(options)) {
-            const registeredLoader = Object.prototype.hasOwnProperty.call(options.registry, key)
-              ? options.registry[key]
-              : undefined;
-            if (!registeredLoader) {
+          const inFlightPrefetch = inFlightPrefetches.get(key);
+          let controller: AbortController;
+          let loadPromise: Promise<Type<unknown>>;
+
+          if (inFlightPrefetch) {
+            inFlightPrefetches.delete(key);
+            if (!activeRef) {
+              mountLoadingComponent(vcr, key);
+            }
+            controller = inFlightPrefetch.controller;
+            loadPromise = inFlightPrefetch.promise;
+            activeAbortController = controller;
+            activeLoadKey = key;
+            activeLoadPromise = loadPromise;
+          } else {
+            const loadFn = getLoaderForKey(key);
+            if (!loadFn) {
               mountErrorComponent(
                 vcr,
                 new Error(`No component loader registered for key "${key}"`),
@@ -464,24 +619,29 @@ export function componentResource(
               );
               return;
             }
-            loadFn = registeredLoader;
-          } else {
-            loadFn = (signal) => options.loader(key, signal);
-          }
 
-          const controller = new AbortController();
-          activeAbortController = controller;
+            if (!activeRef) {
+              mountLoadingComponent(vcr, key);
+            }
 
-          let loadPromise: Promise<Type<unknown>>;
-          try {
-            loadPromise = Promise.resolve(loadFn(controller.signal));
-          } catch (err) {
-            if (destroyed || runId !== currentRunId || controller.signal.aborted) {
+            controller = new AbortController();
+            activeAbortController = controller;
+            activeLoadKey = key;
+
+            try {
+              loadPromise = Promise.resolve(loadFn(controller.signal));
+            } catch (err) {
+              if (destroyed || runId !== currentRunId || controller.signal.aborted) {
+                return;
+              }
+              activeAbortController = undefined;
+              activeLoadKey = undefined;
+              activeLoadPromise = undefined;
+              mountErrorComponent(vcr, err, key);
               return;
             }
-            activeAbortController = undefined;
-            mountErrorComponent(vcr, err, key);
-            return;
+
+            activeLoadPromise = loadPromise;
           }
 
           loadPromise.then(
@@ -490,6 +650,8 @@ export function componentResource(
                 return;
               }
               activeAbortController = undefined;
+              activeLoadKey = undefined;
+              activeLoadPromise = undefined;
               setCached(key, type);
               mountResolvedComponent(vcr, type, key, runId);
             },
@@ -498,6 +660,8 @@ export function componentResource(
                 return;
               }
               activeAbortController = undefined;
+              activeLoadKey = undefined;
+              activeLoadPromise = undefined;
               mountErrorComponent(vcr, err, key);
             },
           );
@@ -517,7 +681,9 @@ export function componentResource(
       destroyed = true;
       currentRunId++;
       abortInFlight();
+      abortAllPrefetches();
       destroyActiveRef();
+      destroyLoadingRef();
       destroyErrorRef();
       effectRef.destroy();
       cache.clear();
@@ -535,6 +701,7 @@ export function componentResource(
       error: errorSig.asReadonly(),
       componentRef: componentRefSig.asReadonly(),
       reload,
+      prefetch,
       clearCache,
       destroy,
     };

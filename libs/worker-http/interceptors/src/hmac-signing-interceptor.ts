@@ -1,5 +1,10 @@
 import { bufferToHex, toArrayBuffer } from '@angular-helpers/core/utils';
 import { buildCanonicalRequestUrl } from './canonical-request-url';
+import {
+  isSerializedFormDataBody,
+  isSerializedUrlSearchParamsBody,
+  type SerializedFormDataEntry,
+} from './serialized-body';
 import type {
   HmacInterceptorConfig,
   SerializableRequest,
@@ -7,40 +12,6 @@ import type {
 } from './worker-interceptor.types';
 
 const textEncoder = new TextEncoder();
-
-interface SerializedFormDataEntryLike {
-  readonly name: string;
-  readonly value: string | Blob;
-  readonly filename?: string;
-}
-
-interface SerializedFormDataBodyLike {
-  readonly __workerHttpBodyType: 'form-data';
-  readonly entries: readonly SerializedFormDataEntryLike[];
-}
-
-interface SerializedUrlSearchParamsBodyLike {
-  readonly __workerHttpBodyType: 'url-search-params';
-  readonly value: string;
-}
-
-function isSerializedFormDataBody(body: unknown): body is SerializedFormDataBodyLike {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    (body as { __workerHttpBodyType?: unknown }).__workerHttpBodyType === 'form-data' &&
-    Array.isArray((body as { entries?: unknown }).entries)
-  );
-}
-
-function isSerializedUrlSearchParamsBody(body: unknown): body is SerializedUrlSearchParamsBodyLike {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    (body as { __workerHttpBodyType?: unknown }).__workerHttpBodyType === 'url-search-params' &&
-    typeof (body as { value?: unknown }).value === 'string'
-  );
-}
 
 function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   let totalLength = 0;
@@ -57,7 +28,7 @@ function concatBytes(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
 }
 
 async function encodeFormDataEntries(
-  entries: readonly SerializedFormDataEntryLike[],
+  entries: readonly SerializedFormDataEntry[],
 ): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [textEncoder.encode(`form-data:${entries.length}:`)];
 
@@ -96,7 +67,7 @@ async function serializeBodyForSigning(body: unknown): Promise<Uint8Array<ArrayB
   }
 
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
-    const entries: SerializedFormDataEntryLike[] = [];
+    const entries: SerializedFormDataEntry[] = [];
     body.forEach((value, name) => {
       if (typeof File !== 'undefined' && value instanceof File) {
         entries.push({ name, value, filename: value.name });

@@ -438,29 +438,33 @@ function isInPrototypeChain(proto: object | null | undefined, target: object): p
   );
 }
 
-function resolveDomAccessors(doc: Document, sourceDocument?: Document): DomAccessors {
-  const body = doc.body;
-  const bodyProto = body ? (Object.getPrototypeOf(body) as object | null) : null;
-  const activeView = (doc.defaultView ?? sourceDocument?.defaultView ?? null) as
+function resolveDomAccessors(
+  doc: Document | null | undefined,
+  sourceDocument?: Document,
+  fallbackNode?: Element,
+): DomAccessors {
+  const sampleNode = doc?.body ?? fallbackNode ?? null;
+  const bodyProto = sampleNode ? (Object.getPrototypeOf(sampleNode) as object | null) : null;
+  const activeView = (doc?.defaultView ?? sourceDocument?.defaultView ?? null) as
     | (Window & DomConstructorView)
     | null;
   const globalView =
     typeof globalThis !== 'undefined' ? (globalThis as unknown as DomConstructorView) : undefined;
 
   const viewNodeProto =
-    body && isInPrototypeChain(activeView?.Node?.prototype, body)
+    sampleNode && isInPrototypeChain(activeView?.Node?.prototype, sampleNode)
       ? activeView?.Node?.prototype
       : undefined;
   const viewElementProto =
-    body && isInPrototypeChain(activeView?.Element?.prototype, body)
+    sampleNode && isInPrototypeChain(activeView?.Element?.prototype, sampleNode)
       ? activeView?.Element?.prototype
       : undefined;
   const globalNodeProto =
-    body && isInPrototypeChain(globalView?.Node?.prototype, body)
+    sampleNode && isInPrototypeChain(globalView?.Node?.prototype, sampleNode)
       ? globalView?.Node?.prototype
       : undefined;
   const globalElementProto =
-    body && isInPrototypeChain(globalView?.Element?.prototype, body)
+    sampleNode && isInPrototypeChain(globalView?.Element?.prototype, sampleNode)
       ? globalView?.Element?.prototype
       : undefined;
 
@@ -652,4 +656,69 @@ function sanitizeElementAttributes(
   }
 
   return true;
+}
+
+/**
+ * Walks an element subtree using prototype-bound DOM accessors and removes any
+ * URL-bearing attribute (`URL_ATTRIBUTES`) whose value fails `sanitizeUrlString()`.
+ * Throws on unexpected DOM errors so callers can fall back to `sanitizeHtmlString()`.
+ */
+export function sanitizeUrlAttributesInSubtree(root: Element, sourceDocument?: Document): void {
+  const doc = sourceDocument ?? root.ownerDocument;
+  const dom = resolveDomAccessors(doc, sourceDocument, root);
+  stripUnsafeUrlAttributes(root, dom);
+}
+
+function stripUnsafeUrlAttributes(node: Element, dom: DomAccessors): void {
+  const rawChildren = dom.getChildNodes(node);
+  if (!isArrayLike<Node>(rawChildren)) {
+    throw new Error('Unexpected DOM childNodes structure during URL sanitization');
+  }
+
+  const children = Array.from(rawChildren);
+
+  for (const child of children) {
+    const nodeType = dom.getNodeType(child);
+    if (typeof nodeType !== 'number') {
+      throw new Error('Unexpected DOM nodeType during URL sanitization');
+    }
+
+    if (nodeType !== ELEMENT_NODE_TYPE) continue;
+
+    const element = child as Element;
+    const attrs = dom.getAttributes(element);
+    if (!isArrayLike<Attr>(attrs)) {
+      throw new Error('Unexpected DOM attributes structure during URL sanitization');
+    }
+
+    const attrCount = attrs.length;
+    if (attrCount > 0) {
+      let attrsToRemove: string[] | undefined;
+
+      for (let i = 0; i < attrCount; i++) {
+        const attr = attrs[i];
+        if (!attr || typeof attr.name !== 'string') continue;
+
+        const attrName = attr.name.toLowerCase();
+        if (
+          URL_ATTRIBUTES.has(attrName) &&
+          (typeof attr.value !== 'string' || sanitizeUrlString(attr.value) === null)
+        ) {
+          if (!attrsToRemove) {
+            attrsToRemove = [attr.name];
+          } else {
+            attrsToRemove.push(attr.name);
+          }
+        }
+      }
+
+      if (attrsToRemove) {
+        for (let i = 0; i < attrsToRemove.length; i++) {
+          dom.removeAttribute(element, attrsToRemove[i]);
+        }
+      }
+    }
+
+    stripUnsafeUrlAttributes(element, dom);
+  }
 }
