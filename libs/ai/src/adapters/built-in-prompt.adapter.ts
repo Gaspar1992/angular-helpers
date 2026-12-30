@@ -16,6 +16,7 @@ import type {
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
+import { wrapValidatedToolExecutor } from '../utils/ai-tool-execution';
 import { createPartialJsonStreamParser } from '../utils/parse-partial-json';
 
 interface DownloadProgressEvent {
@@ -279,13 +280,14 @@ function mapToolToNative(
   tool: AnyAiToolDescriptor,
   executor?: (args: unknown) => unknown,
 ): NativeLanguageModelTool {
+  const validatedExecute = executor ?? wrapValidatedToolExecutor(tool);
   return {
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema
       ? resolveJsonSchemaConstraint(tool.inputSchema)
       : { type: 'object', properties: {} },
-    execute: (args: unknown) => (executor ? executor(args) : tool.execute(args as never)),
+    execute: (args: unknown) => validatedExecute(args as never),
   };
 }
 

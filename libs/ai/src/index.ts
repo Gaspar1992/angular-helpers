@@ -79,6 +79,7 @@ export {
   validateJsonSchema,
 } from './utils/ai-schema';
 export { defineAiTool } from './utils/define-ai-tool';
+export { executeAiTool, wrapValidatedToolExecutor } from './utils/ai-tool-execution';
 export { promptInputToText } from './utils/prompt-input';
 export {
   createPartialJsonStreamParser,
