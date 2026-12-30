@@ -878,7 +878,6 @@ export class UnifiedServiceDetailComponent {
 
   protected readonly npmPackage = computed(() => {
     const channel = this.service()?.releaseChannel;
-    if (channel === 'unpublished') return null;
     const section = this.resolvedConfig()?.section;
     if (!section) return null;
     const basePkg = PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
