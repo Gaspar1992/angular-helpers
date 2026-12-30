@@ -10,6 +10,7 @@ import { DemoFieldComponent } from './demo-field.component';
       #field
       fieldId="test-email"
       label="Email Address"
+      [hintId]="hintId()"
       [status]="status()"
       statusTestId="test-status"
       [errors]="errors()"
@@ -25,6 +26,7 @@ import { DemoFieldComponent } from './demo-field.component';
   `,
 })
 class HostComponent {
+  readonly hintId = signal('');
   readonly status = signal('');
   readonly errors = signal<string[]>([]);
 }
@@ -61,5 +63,32 @@ describe('DemoFieldComponent', () => {
     expect(errorDot?.classList.contains('animate-pulse')).toBe(false);
     expect(input?.getAttribute('aria-invalid')).toBe('true');
     expect(input?.getAttribute('aria-describedby')).toBe('test-email-status test-email-error');
+  });
+
+  it('includes hintId before statusId and errorId in describedBy() and returns null when all are empty', () => {
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('input');
+
+    expect(input?.getAttribute('aria-describedby')).toBeNull();
+
+    fixture.componentInstance.hintId.set('test-email-hint');
+    fixture.detectChanges();
+    expect(input?.getAttribute('aria-describedby')).toBe('test-email-hint');
+
+    fixture.componentInstance.status.set('Checking…');
+    fixture.componentInstance.errors.set(['Email is required']);
+    fixture.detectChanges();
+    expect(input?.getAttribute('aria-describedby')).toBe(
+      'test-email-hint test-email-status test-email-error',
+    );
+
+    fixture.componentInstance.hintId.set('   ');
+    fixture.componentInstance.status.set('');
+    fixture.componentInstance.errors.set([]);
+    fixture.detectChanges();
+    expect(input?.getAttribute('aria-describedby')).toBeNull();
   });
 });

@@ -108,12 +108,17 @@ export class DemoFieldComponent {
   readonly statusTestId = input<string>('');
   readonly errors = input<readonly string[]>([]);
   readonly errorTestId = input<string>('');
+  readonly hintId = input<string>('');
 
   readonly errorId = computed(() => `${this.fieldId()}-error`);
   readonly statusId = computed(() => `${this.fieldId()}-status`);
   readonly hasError = computed(() => this.errors().length > 0);
   readonly describedBy = computed(() => {
     const ids: string[] = [];
+    const hintId = this.hintId().trim();
+    if (hintId) {
+      ids.push(hintId);
+    }
     if (this.status()) {
       ids.push(this.statusId());
     }
