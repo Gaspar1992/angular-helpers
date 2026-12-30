@@ -17,7 +17,7 @@ import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { type DocsTocItem, deduplicateTocItems } from '../../../docs/shared/toc/docs-toc.utils';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
-import { getNpmPackageUrl } from '../../config/getting-started.data';
+import { V21_DOCUMENTED_PACKAGE_COUNT, getNpmPackageUrl } from '../../config/getting-started.data';
 import {
   DocsMarkdownService,
   type OverviewMarkdownData,
@@ -71,7 +71,13 @@ export interface OverviewConfig {
   providers: [DocsTocScrollSpyService],
   template: `
     <div class="max-w-[900px] xl:max-w-[1160px] mx-auto py-8 sm:py-12">
-      <div class="xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start">
+      <div
+        [class]="
+          tocItems().length > 0
+            ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-8 2xl:gap-10 items-start'
+            : ''
+        "
+      >
         <div class="min-w-0">
           <app-docs-page-header
             [title]="config().npmPackage"
@@ -86,47 +92,11 @@ export interface OverviewConfig {
             [shareUrl]="'/docs/' + config().packageName"
           />
 
-          @if (config().compatibilityChips?.length) {
-            <div
-              class="mt-5 flex flex-wrap items-center gap-2"
-              data-testid="overview-compatibility-strip"
-            >
-              @for (chip of config().compatibilityChips; track chip) {
-                <span
-                  class="inline-flex items-center rounded-full border border-border bg-base-200/80 px-3 py-1 font-mono text-xs font-medium text-text-secondary"
-                >
-                  {{ chip }}
-                </span>
-              }
-            </div>
-          }
-
-          <div class="mt-6 mb-8">
-            <app-package-manager-switcher [pkg]="config().npmPackage" />
-          </div>
-
-          @if (tocItems().length > 0) {
-            <app-docs-toc
-              variant="mobile"
-              [items]="tocItems()"
-              [activeId]="activeTocId()"
-              (itemSelect)="onTocItemSelect($event)"
-            />
-          }
-
-          <div class="my-10">
-            <app-code-block
-              [language]="config().providerLanguage ?? 'ts'"
-              [filename]="config().providerFilename ?? 'main.ts'"
-              [code]="config().providerExample"
-            />
-          </div>
-
           @if (isVersionUnavailable()) {
             <section
               aria-labelledby="overview-version-unavailable-heading"
               data-testid="version-unavailable-panel"
-              class="mt-12 rounded-2xl border border-warning/30 bg-base-200/80 p-6 sm:p-10 shadow-xl space-y-6"
+              class="rounded-2xl border border-warning/30 bg-base-200/80 p-6 sm:p-8 shadow-xl space-y-5"
             >
               <div class="flex flex-wrap items-center gap-3">
                 <span
@@ -137,17 +107,17 @@ export interface OverviewConfig {
                 <span class="font-mono text-xs text-text-muted">Viewing Angular v21</span>
               </div>
 
-              <div class="space-y-3">
+              <div class="space-y-2.5">
                 <h2
                   id="overview-version-unavailable-heading"
-                  class="text-2xl sm:text-3xl font-bold tracking-tight text-base-content m-0"
+                  class="text-xl sm:text-2xl font-bold tracking-tight text-base-content m-0"
                 >
                   {{ config().npmPackage }} is not available in Angular v21
                 </h2>
                 <p class="text-base leading-relaxed text-text-secondary max-w-2xl m-0">
                   <code class="docs-inline-code">{{ config().npmPackage }}</code> is available
                   starting in Angular v22. Switch documentation versions to explore this package, or
-                  browse the Angular v21 documentation.
+                  browse the {{ v21PackageCount }} packages documented for Angular v21.
                 </p>
               </div>
 
@@ -168,9 +138,53 @@ export interface OverviewConfig {
                 >
                   Browse Angular v21 Docs
                 </a>
+                <a
+                  routerLink="/docs/getting-started"
+                  fragment="compatibility"
+                  [queryParams]="versionQueryParams()"
+                  class="ml-1 text-sm font-medium text-text-secondary hover:text-base-content underline underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded"
+                >
+                  View Compatibility &amp; Peers matrix
+                </a>
               </div>
             </section>
           } @else {
+            @if (config().compatibilityChips?.length) {
+              <div
+                class="mt-5 flex flex-wrap items-center gap-2"
+                data-testid="overview-compatibility-strip"
+              >
+                @for (chip of config().compatibilityChips; track chip) {
+                  <span
+                    class="inline-flex items-center rounded-full border border-border bg-base-200/80 px-3 py-1 font-mono text-xs font-medium text-text-secondary"
+                  >
+                    {{ chip }}
+                  </span>
+                }
+              </div>
+            }
+
+            <div class="mt-6 mb-8">
+              <app-package-manager-switcher [pkg]="config().npmPackage" />
+            </div>
+
+            @if (tocItems().length > 0) {
+              <app-docs-toc
+                variant="mobile"
+                [items]="tocItems()"
+                [activeId]="activeTocId()"
+                (itemSelect)="onTocItemSelect($event)"
+              />
+            }
+
+            <div class="my-10">
+              <app-code-block
+                [language]="config().providerLanguage ?? 'ts'"
+                [filename]="config().providerFilename ?? 'main.ts'"
+                [code]="config().providerExample"
+              />
+            </div>
+
             @if (config().entryPointFilters?.length) {
               <div
                 class="mt-10 flex flex-wrap items-center gap-2"
@@ -272,6 +286,7 @@ export class UnifiedOverviewComponent {
   private readonly destroyRef = inject(DestroyRef);
   private registeredPage?: OverviewMarkdownData;
   protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
+  protected readonly v21PackageCount = V21_DOCUMENTED_PACKAGE_COUNT;
 
   protected readonly activeTocId = this.tocScrollSpy.activeId;
 
@@ -304,13 +319,16 @@ export class UnifiedOverviewComponent {
     }));
   });
 
-  protected readonly tocItems = computed<DocsTocItem[]>(() =>
-    this.groupEntries().map((group) => ({
+  protected readonly tocItems = computed<DocsTocItem[]>(() => {
+    if (this.isVersionUnavailable()) {
+      return [];
+    }
+    return this.groupEntries().map((group) => ({
       id: group.id,
       label: group.label,
       level: 2 as const,
-    })),
-  );
+    }));
+  });
 
   constructor() {
     effect(() => {

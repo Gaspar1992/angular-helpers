@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { PACKAGES } from '../../core/config/packages.data';
-import { DOCS_NAV_LIBRARIES } from './docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
 import {
   ANGULAR_VERSION_MATRIX,
   GETTING_STARTED_GUIDE_ITEMS,
   PACKAGE_COMPATIBILITY_MATRIX,
+  V21_DOCUMENTED_PACKAGE_COUNT,
   getNpmPackageUrl,
   getV22NewApisByLibrary,
 } from './getting-started.data';
@@ -31,9 +32,29 @@ describe('getting-started.data', () => {
     }
   });
 
-  it('covers Angular v20, v21, and v22 in the version support matrix', () => {
+  it('covers Angular v20, v21, and v22 in the version support matrix and derives v21 counts from getNavLibrariesForVersion', () => {
     const versions = ANGULAR_VERSION_MATRIX.map((row) => row.angular);
     expect(versions).toEqual(['Angular v22', 'Angular v21', 'Angular v20']);
+
+    const v21Libs = getNavLibrariesForVersion(AngularVersion.v21);
+    const v21Ids = new Set(v21Libs.map((lib) => lib.id));
+    expect(V21_DOCUMENTED_PACKAGE_COUNT).toBe(v21Libs.length);
+
+    const v21Row = ANGULAR_VERSION_MATRIX.find((row) => row.angular === 'Angular v21');
+    expect(v21Row?.packageSupport).toBe(
+      `${v21Libs.length} of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages (v21 API docs)`,
+    );
+    expect(v21Row?.packageSupport).not.toContain(`All ${PACKAGE_COMPATIBILITY_MATRIX.length}`);
+    expect(v21Row?.notes).toContain('@angular-helpers/yjs');
+    expect(v21Row?.notes).toContain('@angular-helpers/testing');
+
+    for (const entry of PACKAGE_COMPATIBILITY_MATRIX) {
+      if (v21Ids.has(entry.id)) {
+        expect(entry.angularRange).toBe('v20–v22');
+      } else {
+        expect(entry.angularRange).toBe('v22 docs only');
+      }
+    }
   });
 
   it('covers every workspace package and stays aligned with libs/*/package.json external peers', () => {
