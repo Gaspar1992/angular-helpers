@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, afterEach } from 'vitest';
+import { OPENLAYERS_SUB_ENTRY_POINTS } from './public-api';
 import { provideOpenLayers, OlMapService, type Feature } from '@angular-helpers/openlayers/core';
 import { withControls, ROTATE_CONTROL_MAP_SERVICE } from '@angular-helpers/openlayers/controls';
 import {
@@ -56,5 +59,21 @@ describe('OpenLayers DX Hardening (T1)', () => {
 
     expect(feature.properties?.parcelId).toBe('A-100');
     expect(feature.properties?.areaSqM).toBe(420);
+  });
+
+  it('OPENLAYERS_SUB_ENTRY_POINTS matches all secondary entry points in package.json', () => {
+    const packageJsonPath = resolve(process.cwd(), 'libs/openlayers/package.json');
+    const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
+      name: string;
+      exports: Record<string, string>;
+    };
+
+    const expectedSubEntryPoints = Object.keys(pkg.exports)
+      .filter((key) => key !== '.')
+      .map((key) => `${pkg.name}${key.slice(1)}`)
+      .sort();
+
+    expect([...OPENLAYERS_SUB_ENTRY_POINTS].sort()).toEqual(expectedSubEntryPoints);
+    expect(OPENLAYERS_SUB_ENTRY_POINTS).toContain('@angular-helpers/openlayers/webgl');
   });
 });
