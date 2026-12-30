@@ -377,6 +377,22 @@ describe('cacheInterceptor', () => {
     expect(r2.body).toEqual({ stream: 2 });
   });
 
+  it('cleans up in-flight tracking when next(req) throws synchronously', async () => {
+    const next = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('Sync failure');
+      })
+      .mockResolvedValueOnce(makeResponse({ recovered: true }));
+    const interceptor = cacheInterceptor({ ttl: 60000, deduplicate: true });
+
+    await expect(interceptor(req, next)).rejects.toThrow('Sync failure');
+
+    const recovered = await interceptor(req, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(recovered.body).toEqual({ recovered: true });
+  });
+
   it('clones ArrayBufferView sub-views and DataView bodies independently across cache hits', async () => {
     const backing = new Uint8Array([0, 1, 10, 20, 30, 40, 99, 99]).buffer;
     const subView = new Uint8Array(backing, 2, 4);
