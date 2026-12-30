@@ -82,6 +82,10 @@ interface StructuredLanguageDetectionResponse {
   readonly detections?: readonly AiLanguageDetectionResult[];
 }
 
+function createAbortError(abortSignal: AbortSignal): unknown {
+  return abortSignal.reason ?? new Error('The operation was aborted.');
+}
+
 function createPromptSession(
   provider: AiProvider,
   systemPrompt: string,
@@ -95,6 +99,119 @@ function createPromptSession(
     },
     onDownloadProgress,
   );
+}
+
+interface IsolatedPromptSession {
+  prompt(input: string, signal?: AbortSignal): Promise<string>;
+  promptStreaming(input: string, signal?: AbortSignal): AsyncIterable<string>;
+  promptStructured<T>(input: string, schema: object, signal?: AbortSignal): Promise<T>;
+  destroy(): void;
+}
+
+async function createIsolatedPromptSession(
+  provider: AiProvider,
+  systemPrompt: string,
+  signal?: AbortSignal,
+  onDownloadProgress?: (percent: number) => void,
+): Promise<IsolatedPromptSession> {
+  const baseSession = await createPromptSession(provider, systemPrompt, signal, onDownloadProgress);
+  let destroyed = false;
+
+  const ensureAlive = (callSignal?: AbortSignal): void => {
+    if (destroyed) {
+      throw new Error('AI task prompt fallback session has been destroyed.');
+    }
+    if (callSignal?.aborted) {
+      throw createAbortError(callSignal);
+    }
+  };
+
+  const acquireCallSession = (callSignal?: AbortSignal): Promise<AiSession> => {
+    if (typeof baseSession.clone === 'function') {
+      return baseSession.clone(callSignal ? { signal: callSignal } : undefined);
+    }
+    return createPromptSession(provider, systemPrompt, callSignal);
+  };
+
+  const withCallSession = async <R>(
+    callSignal: AbortSignal | undefined,
+    operation: (session: AiSession) => Promise<R>,
+  ): Promise<R> => {
+    ensureAlive(callSignal);
+    const callSession = await acquireCallSession(callSignal);
+    let callDestroyed = false;
+    const destroyCallSession = (): void => {
+      if (!callDestroyed) {
+        callDestroyed = true;
+        callSession.destroy();
+      }
+    };
+    const onAbort = (): void => {
+      destroyCallSession();
+    };
+    callSignal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      ensureAlive(callSignal);
+      return await operation(callSession);
+    } finally {
+      callSignal?.removeEventListener('abort', onAbort);
+      destroyCallSession();
+    }
+  };
+
+  const streamWithCallSession = async function* (
+    input: string,
+    callSignal?: AbortSignal,
+  ): AsyncIterable<string> {
+    ensureAlive(callSignal);
+    const callSession = await acquireCallSession(callSignal);
+    let callDestroyed = false;
+    const destroyCallSession = (): void => {
+      if (!callDestroyed) {
+        callDestroyed = true;
+        callSession.destroy();
+      }
+    };
+    const onAbort = (): void => {
+      destroyCallSession();
+    };
+    callSignal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      ensureAlive(callSignal);
+      for await (const chunk of callSession.promptStreaming(
+        input,
+        callSignal ? { signal: callSignal } : undefined,
+      )) {
+        yield chunk;
+      }
+    } finally {
+      callSignal?.removeEventListener('abort', onAbort);
+      destroyCallSession();
+    }
+  };
+
+  return {
+    prompt(input: string, callSignal?: AbortSignal): Promise<string> {
+      return withCallSession(callSignal, (session) =>
+        session.prompt(input, callSignal ? { signal: callSignal } : undefined),
+      );
+    },
+    promptStreaming(input: string, callSignal?: AbortSignal): AsyncIterable<string> {
+      return streamWithCallSession(input, callSignal);
+    },
+    promptStructured<T>(input: string, schema: object, callSignal?: AbortSignal): Promise<T> {
+      return withCallSession(callSignal, (session) =>
+        session.promptStructured<T>(input, schema, callSignal ? { signal: callSignal } : undefined),
+      );
+    },
+    destroy(): void {
+      if (destroyed) {
+        return;
+      }
+      destroyed = true;
+      baseSession.destroy();
+    },
+  };
 }
 
 type ContextAwarePromptSession<Method extends string, StreamMethod extends string> = AiTaskSession &
@@ -127,7 +244,7 @@ function createContextAwarePromptAdapter<
       signal?: AbortSignal,
       onDownloadProgress?: (percent: number) => void,
     ): Promise<Session> {
-      const session = await createPromptSession(
+      const session = await createIsolatedPromptSession(
         provider,
         config.buildSystemPrompt(options),
         signal,
@@ -140,7 +257,7 @@ function createContextAwarePromptAdapter<
         ): Promise<string> {
           return session.prompt(
             formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
+            callOptions?.signal,
           );
         },
         [config.streamingMethodName](
@@ -149,7 +266,7 @@ function createContextAwarePromptAdapter<
         ): AsyncIterable<string> {
           return session.promptStreaming(
             formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
+            callOptions?.signal,
           );
         },
         destroy: () => session.destroy(),
@@ -193,7 +310,7 @@ export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslato
       signal?: AbortSignal,
       onDownloadProgress?: (percent: number) => void,
     ): Promise<AiTranslatorSession> {
-      const session = await createPromptSession(
+      const session = await createIsolatedPromptSession(
         provider,
         buildTranslatorSystemPrompt(options),
         signal,
@@ -201,19 +318,13 @@ export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslato
       );
       return {
         translate(input: string, callOptions?: { readonly signal?: AbortSignal }): Promise<string> {
-          return session.prompt(
-            input,
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
+          return session.prompt(input, callOptions?.signal);
         },
         translateStreaming(
           input: string,
           callOptions?: { readonly signal?: AbortSignal },
         ): AsyncIterable<string> {
-          return session.promptStreaming(
-            input,
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
+          return session.promptStreaming(input, callOptions?.signal);
         },
         destroy: () => session.destroy(),
       };
@@ -241,7 +352,12 @@ export function createPromptLanguageDetectorAdapter(
         'Detect the language(s) of the input text. Return JSON matching the schema with BCP-47 language codes and confidence scores between 0 and 1 sorted descending.' +
         expectedHint;
 
-      const session = await createPromptSession(provider, systemPrompt, signal, onDownloadProgress);
+      const session = await createIsolatedPromptSession(
+        provider,
+        systemPrompt,
+        signal,
+        onDownloadProgress,
+      );
       return {
         async detect(
           input: string,
@@ -250,7 +366,7 @@ export function createPromptLanguageDetectorAdapter(
           const response = await session.promptStructured<StructuredLanguageDetectionResponse>(
             input,
             LANGUAGE_DETECTION_SCHEMA,
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
+            callOptions?.signal,
           );
 
           const rawList = Array.isArray(response?.detections) ? response.detections : [];
