@@ -1,3 +1,9 @@
+import {
+  isResponseCacheable,
+  normalizeCachePolicy,
+  resolveCacheKeyIsolation,
+  shouldBypassRequestCache,
+} from './cache-policy';
 import { buildCanonicalRequestUrl } from './canonical-request-url';
 import { cloneSerializableResponse } from './clone-serializable-response';
 import {
@@ -39,7 +45,9 @@ function decodeCanonicalUrlFromCacheKey(keyUrl: string): string {
   if (!keyUrl.startsWith(prefix)) {
     return keyUrl;
   }
-  const encoded = keyUrl.slice(prefix.length);
+  const rest = keyUrl.slice(prefix.length);
+  const queryIndex = rest.indexOf('?');
+  const encoded = queryIndex === -1 ? rest : rest.slice(0, queryIndex);
   try {
     return decodeURIComponent(encoded);
   } catch {
@@ -75,6 +83,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   const bypassHeader = (config?.bypassHeader ?? OFFLINE_CACHE_DEFAULTS.BYPASS_HEADER).toLowerCase();
   const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
   const deduplicate = config?.deduplicate ?? true;
+  const cachePolicy = normalizeCachePolicy(config);
 
   let cachePromise: Promise<Cache> | null = null;
   const pendingWrites = new Map<string, Promise<void>>();
@@ -188,6 +197,10 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       return next(req);
     }
 
+    if (shouldBypassRequestCache(req, cachePolicy)) {
+      return next(req);
+    }
+
     const cacheContext = typeof caches !== 'undefined' ? caches : null;
 
     if (!cacheContext) {
@@ -195,9 +208,23 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       return next(req);
     }
 
+    const isolation = resolveCacheKeyIsolation(req, cachePolicy);
+    let keySuffix: string;
+    if (isolation.sync) {
+      keySuffix = isolation.suffix;
+    } else {
+      const resolvedSuffix = await isolation.promise;
+      if (resolvedSuffix === null) {
+        return next(req);
+      }
+      keySuffix = resolvedSuffix;
+    }
+
     const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
     const tags = extractCacheTags(req.context);
-    const cacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(canonicalUrl)}`;
+    const baseCacheKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(canonicalUrl)}`;
+    const cacheKey =
+      keySuffix.length > 0 ? `${baseCacheKey}?v=${encodeURIComponent(keySuffix)}` : baseCacheKey;
 
     const getCachedResponse = async (): Promise<SerializableResponse | null> => {
       try {
@@ -247,7 +274,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       res: SerializableResponse,
       flight?: OfflineFlightRecord,
     ): Promise<void> => {
-      if (flight?.invalidated) {
+      if (flight?.invalidated || !isResponseCacheable(res, cachePolicy)) {
         return Promise.resolve();
       }
 
@@ -341,7 +368,10 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           if (promise && typeof promise.then === 'function') {
             const revalidation = promise
               .then((fresh) => {
-                if (isCacheableResponse(fresh, revalFlight.invalidated)) {
+                if (
+                  isCacheableResponse(fresh, revalFlight.invalidated) &&
+                  isResponseCacheable(fresh, cachePolicy)
+                ) {
                   void cacheResponse(fresh, revalFlight);
                 }
               })
@@ -369,7 +399,10 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
     ): Promise<SerializableResponse> => {
       try {
         const response = await next(req);
-        if (isCacheableResponse(response, activeFlight.invalidated)) {
+        if (
+          isCacheableResponse(response, activeFlight.invalidated) &&
+          isResponseCacheable(response, cachePolicy)
+        ) {
           void cacheResponse(response, activeFlight);
         }
         return response;

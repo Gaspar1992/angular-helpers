@@ -1,3 +1,9 @@
+import {
+  isResponseCacheable,
+  normalizeCachePolicy,
+  resolveCacheKeyIsolation,
+  shouldBypassRequestCache,
+} from './cache-policy';
 import { buildCanonicalRequestUrl } from './canonical-request-url';
 import { cloneSerializableResponse, isNonCacheableStreamBody } from './clone-serializable-response';
 import {
@@ -46,6 +52,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
   const maxEntries = config?.maxEntries ?? 100;
   const methods = config?.methods ?? ['GET'];
   const deduplicate = config?.deduplicate ?? true;
+  const cachePolicy = normalizeCachePolicy(config);
 
   const cache = new Map<string, CacheEntry>();
   const tracker = createInFlightTracker();
@@ -89,6 +96,22 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return next(req);
     }
 
+    if (shouldBypassRequestCache(req, cachePolicy)) {
+      return next(req);
+    }
+
+    const isolation = resolveCacheKeyIsolation(req, cachePolicy);
+    let keySuffix: string;
+    if (isolation.sync) {
+      keySuffix = isolation.suffix;
+    } else {
+      const resolvedSuffix = await isolation.promise;
+      if (resolvedSuffix === null) {
+        return next(req);
+      }
+      keySuffix = resolvedSuffix;
+    }
+
     let bodyKey = '';
     if (req.body !== undefined && req.body !== null) {
       if (typeof req.body === 'string') {
@@ -105,7 +128,8 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
     const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
     const tags = extractCacheTags(ctx);
     const responseType = req.responseType ?? 'json';
-    const cacheKey = `${req.method.toUpperCase()}:${responseType}:${canonicalUrl}${bodyKey}`;
+    const isolationSegment = keySuffix.length > 0 ? `:${keySuffix}` : '';
+    const cacheKey = `${req.method.toUpperCase()}:${responseType}:${canonicalUrl}${bodyKey}${isolationSegment}`;
     const now = Date.now();
 
     const cached = cache.get(cacheKey);
@@ -123,7 +147,8 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
     ): SerializableResponse => {
       if (
         isCacheableResponse(response, flight.invalidated) &&
-        !isNonCacheableStreamBody(response.body)
+        !isNonCacheableStreamBody(response.body) &&
+        isResponseCacheable(response, cachePolicy)
       ) {
         if (cache.size >= maxEntries && !cache.has(cacheKey)) {
           const firstKey = cache.keys().next().value;
