@@ -169,9 +169,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-left"
                       aria-label="Scroll category filters left"
-                      [disabled]="!categoryScroll.canScrollLeft()"
+                      [attr.aria-disabled]="categoryScroll.canScrollLeft() ? null : 'true'"
                       (click)="categoryScroll.scrollByDirection('left')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -239,9 +239,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-right"
                       aria-label="Scroll category filters right"
-                      [disabled]="!categoryScroll.canScrollRight()"
+                      [attr.aria-disabled]="categoryScroll.canScrollRight() ? null : 'true'"
                       (click)="categoryScroll.scrollByDirection('right')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -267,9 +267,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-left"
                       aria-label="Scroll package filters left"
-                      [disabled]="!packageScroll.canScrollLeft()"
+                      [attr.aria-disabled]="packageScroll.canScrollLeft() ? null : 'true'"
                       (click)="packageScroll.scrollByDirection('left')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -338,9 +338,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-right"
                       aria-label="Scroll package filters right"
-                      [disabled]="!packageScroll.canScrollRight()"
+                      [attr.aria-disabled]="packageScroll.canScrollRight() ? null : 'true'"
                       (click)="packageScroll.scrollByDirection('right')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
