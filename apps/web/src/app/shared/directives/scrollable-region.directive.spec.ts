@@ -305,4 +305,30 @@ describe('ScrollableRegionDirective', () => {
     expect(el.getAttribute('aria-label')).toBeNull();
     fixture.destroy();
   });
+
+  it('supports horizontal overflow without inline overflow styles and omits focus when overflow-x is hidden', () => {
+    const fixture = TestBed.createComponent(HostComponent);
+    const el: HTMLElement = fixture.nativeElement.querySelector('div');
+    el.style.overflowX = '';
+    el.style.overflowY = '';
+    el.style.overflow = '';
+
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 600 });
+
+    fixture.detectChanges();
+
+    expect(el.getAttribute('tabindex')).toBe('0');
+    expect(el.getAttribute('role')).toBe('region');
+    expect(el.getAttribute('aria-label')).toBe('API reference table');
+
+    el.style.overflowX = 'hidden';
+    resizeCallback?.([], {} as ResizeObserver);
+    fixture.detectChanges();
+
+    expect(el.getAttribute('tabindex')).toBeNull();
+    expect(el.getAttribute('role')).toBeNull();
+    expect(el.getAttribute('aria-label')).toBeNull();
+    fixture.destroy();
+  });
 });
