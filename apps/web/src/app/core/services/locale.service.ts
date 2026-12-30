@@ -61,6 +61,7 @@ export interface LocaleMessages {
     readonly languageLabel: string;
     readonly languagePath: string;
     readonly languageHreflang: AppLocale;
+    readonly rssPath: string;
     readonly rssAriaLabel: string;
     readonly reportIssue: string;
     readonly license: string;
@@ -121,6 +122,7 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       languageLabel: 'Español',
       languagePath: '/es',
       languageHreflang: 'es',
+      rssPath: 'rss.xml',
       rssAriaLabel: 'RSS feed',
       reportIssue: 'Report Issue',
       license: 'MIT License',
@@ -179,6 +181,7 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       languageLabel: 'English',
       languagePath: '/',
       languageHreflang: 'en',
+      rssPath: 'rss-es.xml',
       rssAriaLabel: 'Feed RSS',
       reportIssue: 'Reportar problema',
       license: 'Licencia MIT',

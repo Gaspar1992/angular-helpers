@@ -4,6 +4,7 @@ publishedAt: '2026-12-25'
 lang: 'es'
 tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless']
 package: 'core'
+spotlightImage: 'core-forms'
 excerpt: 'Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.'
 ---
 

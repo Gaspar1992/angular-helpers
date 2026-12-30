@@ -8,7 +8,7 @@
     <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />
     <image>
-      <url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>
+      <url>https://gaspar1992.github.io/angular-helpers/og-card-es.png</url>
       <title>Angular Helpers Blog (Español)</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
     </image>
@@ -18,9 +18,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es</guid>
       <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
       <description>Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="188045" type="image/png" />
-      <media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />
-      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png" length="124659" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png" width="2400" height="1350" />
       <category>ai</category>
       <category>angular</category>
       <category>signals</category>
@@ -35,9 +35,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
       <description>Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" length="158221" type="image/png" />
-      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" type="image/png" medium="image" width="2400" height="1350" />
-      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" width="2400" height="1350" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" length="227261" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>forms</category>

@@ -141,6 +141,57 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 <span>JSON Feed</span>
                 <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
               </a>
+              <a
+                href="rss-es.xml"
+                hreflang="es"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via Spanish RSS feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M4 11a9 9 0 019 9M4 4a16 16 0 0116 16"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+                <span>RSS (ES)</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
+              <a
+                href="feed-es.json"
+                hreflang="es"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via Spanish JSON Feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M8 4a2 2 0 00-2 2v3a2 2 0 01-2 2 2 2 0 012 2v3a2 2 0 002 2m8-14a2 2 0 012 2v3a2 2 0 002 2 2 2 0 00-2 2v3a2 2 0 01-2 2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>JSON (ES)</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
             </nav>
           </div>
         </header>

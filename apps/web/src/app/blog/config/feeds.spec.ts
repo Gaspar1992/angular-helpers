@@ -29,6 +29,7 @@ interface JsonFeedItem {
   title: string;
   summary: string;
   date_published: string;
+  language: string;
   image: string;
   banner_image: string;
   tags: string[];
@@ -40,6 +41,7 @@ interface JsonFeedDocument {
   home_page_url: string;
   feed_url: string;
   description: string;
+  language: string;
   icon: string;
   favicon: string;
   items: JsonFeedItem[];
@@ -47,7 +49,16 @@ interface JsonFeedDocument {
 
 interface FeedsModule {
   escapeXml: (value: string) => string;
-  generateJsonFeed: (posts: readonly unknown[], baseUrl?: string, publicDir?: string) => string;
+  generateJsonFeed: (
+    posts: readonly unknown[],
+    baseUrl?: string,
+    options?: { lang?: 'en' | 'es'; publicDir?: string } | string,
+  ) => string;
+  generateSpanishJsonFeed: (
+    posts: readonly unknown[],
+    baseUrl?: string,
+    publicDir?: string,
+  ) => string;
   generateRssXml: (
     posts: readonly unknown[],
     baseUrl?: string,
@@ -390,7 +401,10 @@ describe('generate-feeds.mjs', () => {
     expect(parsed.title).toBe('Angular Helpers Blog');
     expect(parsed.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/blog');
     expect(parsed.feed_url).toBe('https://gaspar1992.github.io/angular-helpers/feed.json');
-    expect(parsed.description).toBeTruthy();
+    expect(parsed.description).toBe(
+      'Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.',
+    );
+    expect(parsed.language).toBe('en');
     expect(parsed.icon).toBe('https://gaspar1992.github.io/angular-helpers/icon.png');
     expect(parsed.favicon).toBe('https://gaspar1992.github.io/angular-helpers/icon.png');
     expect(parsed.items).toHaveLength(3);
@@ -401,6 +415,7 @@ describe('generate-feeds.mjs', () => {
       title: 'Featured Post',
       summary: 'Featured excerpt.',
       date_published: '2026-12-24T00:00:00Z',
+      language: 'en',
       image:
         'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png',
       banner_image:
@@ -421,16 +436,26 @@ describe('generate-feeds.mjs', () => {
     expect(parsed.items[2].date_published).toBe('2026-04-01T00:00:00Z');
   });
 
-  it('resolves an existing local PNG asset for every published blog post in both RSS and JSON Feed', () => {
+  it('resolves an existing local PNG asset for every published blog post across English and Spanish RSS and JSON feeds', () => {
     const publicDir = resolve(process.cwd(), 'apps/web/public');
-    const rss = feeds.generateRssXml(BLOG_POSTS);
-    const jsonFeed = JSON.parse(feeds.generateJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
+    const enPosts = BLOG_POSTS.filter((p) => (p.lang ?? 'en') !== 'es');
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
 
-    const itemBlocks = rss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-    expect(itemBlocks).toHaveLength(BLOG_POSTS.filter((p) => (p.lang ?? 'en') !== 'es').length);
-    expect(jsonFeed.items).toHaveLength(BLOG_POSTS.length);
+    const enRss = feeds.generateRssXml(BLOG_POSTS);
+    const esRss = feeds.generateSpanishRssXml(BLOG_POSTS);
+    const enJsonFeed = JSON.parse(feeds.generateJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
+    const esJsonFeed = JSON.parse(feeds.generateSpanishJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
 
-    for (const block of itemBlocks) {
+    const enItemBlocks = enRss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+    const esItemBlocks = esRss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+    expect(enItemBlocks).toHaveLength(enPosts.length);
+    expect(esItemBlocks).toHaveLength(esPosts.length);
+    expect(enJsonFeed.items).toHaveLength(enPosts.length);
+    expect(esJsonFeed.items).toHaveLength(esPosts.length);
+    expect(enJsonFeed.language).toBe('en');
+    expect(esJsonFeed.language).toBe('es');
+
+    for (const block of [...enItemBlocks, ...esItemBlocks]) {
       const enclosureMatch = block.match(
         /<enclosure url="https:\/\/gaspar1992\.github\.io\/angular-helpers(\/[^"]+\.png)" length="(\d+)" type="image\/png" \/>/,
       );
@@ -446,15 +471,74 @@ describe('generate-feeds.mjs', () => {
       expect(block).toContain('<media:thumbnail ');
     }
 
-    for (const item of jsonFeed.items) {
+    for (const item of enJsonFeed.items) {
+      expect(item.language).toBe('en');
       expect(item.image).toMatch(/^https:\/\/gaspar1992\.github\.io\/angular-helpers\/.+\.png$/);
       expect(item.banner_image).toBe(item.image);
       const relPath = item.image.replace('https://gaspar1992.github.io/angular-helpers/', '');
       expect(existsSync(resolve(publicDir, relPath))).toBe(true);
     }
+
+    for (const item of esJsonFeed.items) {
+      expect(item.language).toBe('es');
+      expect(item.image).toMatch(/^https:\/\/gaspar1992\.github\.io\/angular-helpers\/.+\.png$/);
+      expect(item.banner_image).toBe(item.image);
+      const relPath = item.image.replace('https://gaspar1992.github.io/angular-helpers/', '');
+      expect(existsSync(resolve(publicDir, relPath))).toBe(true);
+    }
+
+    // Verify all 5 newest posts emit their matching 2400x1350 spotlight PNGs
+    const expectedNewestSpotlights = [
+      {
+        slug: 'ai-browser-native-prompt-api-and-webmcp',
+        lang: 'en',
+        image: 'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png',
+      },
+      {
+        slug: 'ai-browser-native-prompt-api-and-webmcp-es',
+        lang: 'es',
+        image: 'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png',
+      },
+      {
+        slug: 'core-state-signal-state-and-storage-sync',
+        lang: 'en',
+        image:
+          'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png',
+      },
+      {
+        slug: 'core-forms-reactive-signal-bridges',
+        lang: 'en',
+        image:
+          'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+      },
+      {
+        slug: 'core-forms-reactive-signal-bridges-es',
+        lang: 'es',
+        image:
+          'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png',
+      },
+    ] as const;
+
+    for (const entry of expectedNewestSpotlights) {
+      const jsonFeed = entry.lang === 'es' ? esJsonFeed : enJsonFeed;
+      const rssFeed = entry.lang === 'es' ? esRss : enRss;
+      const jsonItem = jsonFeed.items.find((item) => item.url.endsWith(`/blog/${entry.slug}`));
+      expect(jsonItem).toBeDefined();
+      expect(jsonItem?.image).toBe(entry.image);
+      expect(jsonItem?.banner_image).toBe(entry.image);
+
+      const rssBlock = (rssFeed.match(/<item>[\s\S]*?<\/item>/g) ?? []).find((block) =>
+        block.includes(`/blog/${entry.slug}</link>`),
+      );
+      expect(rssBlock).toBeDefined();
+      expect(rssBlock).toContain(`<enclosure url="${entry.image}"`);
+      expect(rssBlock).toContain(
+        `<media:content url="${entry.image}" type="image/png" medium="image" width="2400" height="1350" />`,
+      );
+    }
   });
 
-  it('defaults omitted lang to en and separates English rss.xml from Spanish rss-es.xml', () => {
+  it('defaults omitted lang to en and separates English and Spanish RSS and JSON feeds', () => {
     const mixedPosts = [
       {
         slug: 'en-default-post',
@@ -486,6 +570,7 @@ describe('generate-feeds.mjs', () => {
     expect(enRss).toContain(
       '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />',
     );
+    expect(enRss).toContain('<url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>');
     expect(enRss).toContain('en-default-post');
     expect(enRss).toContain('en-explicit-post');
     expect(enRss).not.toContain('es-flagship-post');
@@ -499,8 +584,34 @@ describe('generate-feeds.mjs', () => {
     expect(esRss).toContain(
       '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />',
     );
+    expect(esRss).toContain(
+      '<url>https://gaspar1992.github.io/angular-helpers/og-card-es.png</url>',
+    );
     expect(esRss).toContain('es-flagship-post');
     expect(esRss).not.toContain('en-default-post');
     expect(esRss).not.toContain('en-explicit-post');
+
+    const enJson = JSON.parse(feeds.generateJsonFeed(mixedPosts)) as JsonFeedDocument;
+    expect(enJson.language).toBe('en');
+    expect(enJson.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/blog');
+    expect(enJson.feed_url).toBe('https://gaspar1992.github.io/angular-helpers/feed.json');
+    expect(enJson.items.map((item) => item.url)).toEqual([
+      'https://gaspar1992.github.io/angular-helpers/blog/en-explicit-post',
+      'https://gaspar1992.github.io/angular-helpers/blog/en-default-post',
+    ]);
+    expect(enJson.items.every((item) => item.language === 'en')).toBe(true);
+
+    const esJson = JSON.parse(feeds.generateSpanishJsonFeed(mixedPosts)) as JsonFeedDocument;
+    expect(esJson.title).toBe('Angular Helpers Blog (Español)');
+    expect(esJson.language).toBe('es');
+    expect(esJson.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/blog?lang=es');
+    expect(esJson.feed_url).toBe('https://gaspar1992.github.io/angular-helpers/feed-es.json');
+    expect(esJson.description).toBe(
+      'Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.',
+    );
+    expect(esJson.items.map((item) => item.url)).toEqual([
+      'https://gaspar1992.github.io/angular-helpers/blog/es-flagship-post',
+    ]);
+    expect(esJson.items.every((item) => item.language === 'es')).toBe(true);
   });
 });
