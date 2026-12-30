@@ -2,11 +2,15 @@ import { inject, Injectable, signal, computed } from '@angular/core';
 import VectorLayer from 'ol/layer/Vector';
 import TileLayer from 'ol/layer/Tile';
 import ImageLayer from 'ol/layer/Image';
+import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
+import XYZ from 'ol/source/XYZ';
+import TileWMS from 'ol/source/TileWMS';
 import VectorSource from 'ol/source/Vector';
 import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
+import { expandUrl } from 'ol/uri';
 import {
   clearFeatureSyncCache,
   OlMapService,
@@ -16,9 +20,11 @@ import {
 import type {
   VectorLayerConfig,
   HeatmapLayerConfig,
+  SourceConfig,
   AnyLayerConfig,
   AutoFitOptions,
 } from '../models/layer.types';
+import { buildTileSource } from '../utils/source-builders.util';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
 import {
   buildClusterSource,
@@ -75,6 +81,71 @@ function disposeSourceTree(source: SourceWrapper): void {
   }
 }
 
+type ConcreteTileSourceType = 'osm' | 'xyz' | 'wms';
+
+function cloneSourceConfig(source: SourceConfig): SourceConfig {
+  return {
+    ...source,
+    ...(Array.isArray(source.attributions) ? { attributions: [...source.attributions] } : {}),
+    ...(source.params ? { params: { ...source.params } } : {}),
+  };
+}
+
+function normalizeTileSourceType(type: SourceConfig['type']): ConcreteTileSourceType {
+  if (type === 'xyz' || type === 'wms') {
+    return type;
+  }
+  return 'osm';
+}
+
+function getTileSourceType(source: unknown): ConcreteTileSourceType | null {
+  if (source instanceof OSM) return 'osm';
+  if (source instanceof TileWMS) return 'wms';
+  if (source instanceof XYZ) return 'xyz';
+  return null;
+}
+
+function hasUrlChanged(currentUrls: string[] | null, nextUrl: string | undefined): boolean {
+  if (nextUrl === undefined) return false;
+  const expandedNext = expandUrl(nextUrl);
+  if (!currentUrls || currentUrls.length !== expandedNext.length) return true;
+  for (let i = 0; i < expandedNext.length; i++) {
+    if (currentUrls[i] !== expandedNext[i]) return true;
+  }
+  return false;
+}
+
+function normalizeAttributions(
+  value: string | string[] | null | undefined,
+  isOsm: boolean,
+): string[] | null {
+  if (value === undefined) {
+    return isOsm ? [OSM_ATTRIBUTION] : null;
+  }
+  if (!value) {
+    return null;
+  }
+  return Array.isArray(value) ? value : [value];
+}
+
+function getCurrentAttributions(source: OSM | XYZ | TileWMS): string[] | null {
+  const attrFn = source.getAttributions();
+  if (!attrFn) return null;
+  const resolved = attrFn({} as never);
+  if (!resolved) return null;
+  return Array.isArray(resolved) ? resolved : [resolved];
+}
+
+function areAttributionsEqual(current: string[] | null, next: string[] | null): boolean {
+  if (current === null && next === null) return true;
+  if (current === null || next === null) return false;
+  if (current.length !== next.length) return false;
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] !== next[i]) return false;
+  }
+  return true;
+}
+
 export interface LayerInfo {
   id: string;
   type: 'vector' | 'tile' | 'image' | 'heatmap';
@@ -112,7 +183,9 @@ export class OlLayerService {
       const queuedConfig: AnyLayerConfig =
         config.type === 'vector' && config.cluster
           ? { ...config, cluster: { ...config.cluster } }
-          : { ...config };
+          : config.type === 'tile'
+            ? { ...config, source: cloneSourceConfig(config.source) }
+            : { ...config };
       this.pendingConfigs.push(queuedConfig);
       this.mapService.onReady((readyMap) => this.flushPending(readyMap));
       return { id: config.id };
@@ -319,6 +392,59 @@ export class OlLayerService {
     layer.set('coordinate-projection', nextConfig.coordinateProjection ?? 'EPSG:4326');
     this.updateFeatures(id, nextConfig.features ?? []);
     this.updateLayerState();
+  }
+
+  updateTileLayerSource(id: string, source: SourceConfig): void {
+    const layer = this.layerCache.get(id);
+    if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'tile') {
+        pending.source = cloneSourceConfig(source);
+      }
+      return;
+    }
+    if (!(layer instanceof TileLayer)) return;
+
+    const currentSource = layer.getSource();
+    const currentType = getTileSourceType(currentSource);
+    const nextType = normalizeTileSourceType(source.type);
+
+    this.zoneHelper.runOutsideAngular(() => {
+      if (!currentSource || currentType !== nextType) {
+        const nextSource = buildTileSource(source);
+        layer.setSource(nextSource);
+        if (currentSource) {
+          disposeSourceTree(currentSource as unknown as SourceWrapper);
+        }
+        return;
+      }
+
+      if (currentSource instanceof TileWMS) {
+        currentSource.setParams(source.params ?? {});
+        if (source.url !== undefined && hasUrlChanged(currentSource.getUrls(), source.url)) {
+          currentSource.setUrl(source.url);
+        }
+      } else if (currentSource instanceof XYZ && !(currentSource instanceof OSM)) {
+        if (source.url !== undefined && hasUrlChanged(currentSource.getUrls(), source.url)) {
+          currentSource.setUrl(source.url);
+        }
+      }
+
+      if (
+        currentSource instanceof OSM ||
+        currentSource instanceof XYZ ||
+        currentSource instanceof TileWMS
+      ) {
+        const isOsm = currentSource instanceof OSM;
+        const currentAttrs = getCurrentAttributions(currentSource);
+        const nextAttrs = normalizeAttributions(source.attributions, isOsm);
+        if (!areAttributionsEqual(currentAttrs, nextAttrs)) {
+          currentSource.setAttributions(
+            isOsm && source.attributions === undefined ? [OSM_ATTRIBUTION] : source.attributions,
+          );
+        }
+      }
+    });
   }
 
   setVisibility(id: string, visible: boolean): void {
