@@ -37,6 +37,7 @@ import {
   MIGRATION_UPGRADE_SNIPPET,
   PACKAGE_COMPATIBILITY_MATRIX,
   SSR_ZONELESS_SNIPPET,
+  V21_DOCUMENTED_PACKAGE_COUNT,
   getNpmPackageUrl,
   getV22NewApisByLibrary,
 } from '../../config/getting-started.data';
@@ -90,8 +91,9 @@ import {
             AI/WebMCP, platform, storage, security, and testing APIs are enabled.
           } @else {
             <strong class="font-bold text-warning">Viewing Angular v21 LTS docs:</strong>
-            All {{ compatibilityMatrix.length }} packages support Angular v21. Upgrade to Angular
-            v22 to unlock {{ totalV22Apis }} additional signal, WebMCP, and platform APIs — see the
+            {{ v21PackageCount }} of {{ compatibilityMatrix.length }} packages include Angular v21
+            API docs. Upgrade to Angular v22 to unlock {{ totalV22Apis }} additional signal, WebMCP,
+            and platform APIs — see the
             <a
               [routerLink]="[]"
               fragment="migration"
@@ -724,6 +726,7 @@ export class GettingStartedComponent {
 
   protected readonly angularVersions = ANGULAR_VERSION_MATRIX;
   protected readonly compatibilityMatrix = PACKAGE_COMPATIBILITY_MATRIX;
+  protected readonly v21PackageCount = V21_DOCUMENTED_PACKAGE_COUNT;
   protected readonly appConfigSnippet = APP_CONFIG_SNIPPET;
   protected readonly ssrZonelessSnippet = SSR_ZONELESS_SNIPPET;
   protected readonly migrationSnippet = MIGRATION_UPGRADE_SNIPPET;

@@ -1,4 +1,4 @@
-import { DOCS_NAV_LIBRARIES } from './docs-nav.data';
+import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from './docs-nav.data';
 import { AngularVersion } from '../models/angular-version.model';
 
 export interface GuideNavItem {
@@ -78,13 +78,23 @@ const V22_NEW_API_COUNT = getV22NewApisByLibrary().reduce(
   0,
 );
 
+const V21_DOCUMENTED_LIBRARY_IDS = new Set(
+  getNavLibrariesForVersion(AngularVersion.v21).map((lib) => lib.id),
+);
+
+export const V21_DOCUMENTED_PACKAGE_COUNT = V21_DOCUMENTED_LIBRARY_IDS.size;
+
+function getAngularRangeForPackage(packageId: string): string {
+  return V21_DOCUMENTED_LIBRARY_IDS.has(packageId) ? 'v20–v22' : 'v22 docs only';
+}
+
 export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] = [
   {
     id: 'core',
     label: 'Core Foundation',
     npmPackage: '@angular-helpers/core',
     docsLink: '/docs/core',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('core'),
     externalPeers: [],
     ssrSafe: true,
     zonelessSafe: true,
@@ -94,7 +104,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Browser Web APIs',
     npmPackage: '@angular-helpers/browser-web-apis',
     docsLink: '/docs/browser-web-apis',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('browser-web-apis'),
     externalPeers: [],
     ssrSafe: true,
     zonelessSafe: true,
@@ -104,7 +114,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Security Utilities',
     npmPackage: '@angular-helpers/security',
     docsLink: '/docs/security',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('security'),
     externalPeers: [],
     ssrSafe: true,
     zonelessSafe: true,
@@ -114,7 +124,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Worker HTTP',
     npmPackage: '@angular-helpers/worker-http',
     docsLink: '/docs/worker-http',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('worker-http'),
     externalPeers: [
       { name: 'seroval', range: '^1.0.0', optional: true },
       { name: '@toon-format/toon', range: '^2.0.0', optional: true },
@@ -129,7 +139,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Storage & Persistence',
     npmPackage: '@angular-helpers/storage',
     docsLink: '/docs/storage',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('storage'),
     externalPeers: [{ name: '@toon-format/toon', range: '^2.0.0', optional: true }],
     ssrSafe: true,
     zonelessSafe: true,
@@ -139,7 +149,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'OpenLayers',
     npmPackage: '@angular-helpers/openlayers',
     docsLink: '/docs/openlayers',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('openlayers'),
     externalPeers: [{ name: 'ol', range: '^10.0.0', optional: false }],
     ssrSafe: true,
     zonelessSafe: true,
@@ -149,7 +159,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Yjs CRDT',
     npmPackage: '@angular-helpers/yjs',
     docsLink: '/docs/yjs',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('yjs'),
     externalPeers: [
       { name: 'yjs', range: '^13.6.0', optional: false },
       { name: 'y-indexeddb', range: '^9.0.0', optional: true },
@@ -164,7 +174,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'AI Utilities',
     npmPackage: '@angular-helpers/ai',
     docsLink: '/docs/ai',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('ai'),
     externalPeers: [],
     ssrSafe: true,
     zonelessSafe: true,
@@ -174,7 +184,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Testing Utilities',
     npmPackage: '@angular-helpers/testing',
     docsLink: '/docs/testing',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('testing'),
     externalPeers: [{ name: 'vitest', range: '^3.0.0 || ^4.0.0', optional: true }],
     ssrSafe: true,
     zonelessSafe: true,
@@ -184,7 +194,7 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     label: 'Angular CLI Schematics',
     npmPackage: '@angular-helpers/schematics',
     docsLink: '/docs/schematics',
-    angularRange: 'v20–v22',
+    angularRange: getAngularRangeForPackage('schematics'),
     externalPeers: [{ name: 'typescript', range: '^5.8.0 || ^6.0.0', optional: false }],
     ssrSafe: true,
     zonelessSafe: true,
@@ -192,6 +202,9 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
 ];
 
 const PACKAGE_COUNT = PACKAGE_COMPATIBILITY_MATRIX.length;
+const V22_ONLY_PACKAGES = PACKAGE_COMPATIBILITY_MATRIX.filter(
+  (entry) => !V21_DOCUMENTED_LIBRARY_IDS.has(entry.id),
+).map((entry) => entry.npmPackage);
 
 export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
   {
@@ -203,8 +216,11 @@ export const ANGULAR_VERSION_MATRIX: readonly AngularVersionSupportRow[] = [
   {
     angular: 'Angular v21',
     status: 'Supported (LTS)',
-    packageSupport: `All ${PACKAGE_COUNT} packages (v21 API surface)`,
-    notes: 'Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs.',
+    packageSupport: `${V21_DOCUMENTED_PACKAGE_COUNT} of ${PACKAGE_COUNT} packages (v21 API docs)`,
+    notes:
+      V22_ONLY_PACKAGES.length > 0
+        ? `Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs. ${V22_ONLY_PACKAGES.join(' and ')} require Angular v22 docs.`
+        : 'Switch the topbar version dropdown to Angular v21 to filter out v22-only APIs.',
   },
   {
     angular: 'Angular v20',

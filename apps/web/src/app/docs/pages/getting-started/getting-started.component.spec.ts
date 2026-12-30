@@ -173,6 +173,8 @@ describe('GettingStartedComponent', () => {
 
     expect(badge()).toBe('Angular v21');
     expect(note()).toContain('Viewing Angular v21 LTS docs:');
+    expect(note()).toContain(`8 of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages`);
+    expect(note()).not.toContain(`All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages support`);
   });
 
   it('registers Getting Started Markdown with DocsMarkdownService and clears on destroy', () => {
