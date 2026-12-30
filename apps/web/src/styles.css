@@ -786,6 +786,10 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
       border-color: var(--ah-border-control);
     }
 
+    .checkbox {
+      border-radius: var(--ah-radius-sm);
+    }
+
     .checkbox:not(:checked, :indeterminate, :disabled) {
       border-color: var(--ah-border-control);
     }

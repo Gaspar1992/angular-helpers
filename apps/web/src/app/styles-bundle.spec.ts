@@ -47,6 +47,16 @@ describe('Web CSS bundle optimization guardrails', () => {
     expect(globalStyles).toEqual(['apps/web/src/styles.css']);
   });
 
+  it('overrides DaisyUI checkbox border-radius to var(--ah-radius-sm) inside @layer daisyui.l1.l2', () => {
+    const stylesCss = fs.readFileSync(STYLES_CSS_PATH, 'utf8');
+    const daisyL2Match = /@layer\s+daisyui\.l1\.l2\s*\{([\s\S]*?)\n  \}/.exec(stylesCss);
+
+    expect(daisyL2Match).not.toBeNull();
+    expect(daisyL2Match?.[1]).toMatch(
+      /\.checkbox\s*\{\s*border-radius:\s*var\(--ah-radius-sm\);\s*\}/,
+    );
+  });
+
   it('verifies built global stylesheet omits unused DaisyUI layers and .ol-* rules when dist exists', () => {
     if (!fs.existsSync(BROWSER_DIST_DIR)) {
       return;
