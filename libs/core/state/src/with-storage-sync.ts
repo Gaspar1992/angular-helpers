@@ -701,10 +701,17 @@ function createStorageSync<T extends object>(
 
     if (lastPersistedPayload !== null) {
       try {
-        const dataToSerialize: unknown = hasVersion
-          ? { state: lastPersistedPayload, version }
-          : lastPersistedPayload;
-        lastSerialized = (serialize as (value: unknown) => string)(dataToSerialize);
+        if (customSerialize) {
+          const serializedState = customSerialize(lastPersistedPayload);
+          lastSerialized = hasVersion
+            ? JSON.stringify({ __ahVersion: version, data: serializedState })
+            : serializedState;
+        } else {
+          const dataToSerialize: unknown = hasVersion
+            ? { state: lastPersistedPayload, version }
+            : lastPersistedPayload;
+          lastSerialized = JSON.stringify(dataToSerialize);
+        }
       } catch {
         lastSerialized = typeof raw === 'string' ? raw : null;
       }
@@ -839,9 +846,12 @@ function createStorageSync<T extends object>(
       onError?.(parsedResult.error, 'read');
       return;
     }
+    if (parsedResult.value === null) {
+      return;
+    }
 
     void processVersionedPayload<void>(
-      parsedResult.value as Record<string, unknown>,
+      parsedResult.value,
       {
         isStale: () => destroyed || token !== externalSyncToken,
         onCommit: (payload) => {
