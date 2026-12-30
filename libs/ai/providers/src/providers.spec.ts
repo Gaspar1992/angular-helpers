@@ -2,6 +2,7 @@ import { ReadableStream } from 'node:stream/web';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { executeWireFetch } from './http-utils';
+import { normalizeDriverToolCalls, parseToolArgs, resolveToolInputSchema } from './tool-utils';
 import {
   defineAiTool,
   injectAiAgent,
@@ -1836,5 +1837,136 @@ describe('@angular-helpers/ai/providers', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('covers tool-utils edge branches and parseWireStream abort/no-body fallbacks', async () => {
+    expect(
+      resolveToolInputSchema({ name: 'noop', description: 'No schema', execute: () => null }),
+    ).toEqual({
+      type: 'object',
+      properties: {},
+    });
+    expect(
+      resolveToolInputSchema({
+        name: 'bad',
+        description: 'Non-object schema',
+        inputSchema: {
+          '~standard': {
+            version: 1,
+            vendor: 'test',
+            validate: (value) => ({ value }),
+            jsonSchema: { output: () => ['not-an-object'] },
+          },
+        } as unknown as StandardSchemaV1<unknown, unknown>,
+        execute: () => null,
+      }),
+    ).toEqual({ type: 'object', properties: {} });
+
+    expect(parseToolArgs('   ')).toEqual({});
+    expect(parseToolArgs('{invalid')).toEqual({});
+    expect(parseToolArgs('[1,2]')).toEqual({});
+    expect(parseToolArgs(42)).toEqual({});
+    expect(parseToolArgs(null)).toEqual({});
+    expect(parseToolArgs({ ok: true })).toEqual({ ok: true });
+
+    let nextIdx = 0;
+    expect(
+      normalizeDriverToolCalls([{ id: '   ', name: 'fn', args: { a: 1 } }], 'drv', () => ++nextIdx),
+    ).toEqual([{ id: 'drv-call-1', name: 'fn', args: { a: 1 } }]);
+
+    // Pre-aborted json response with generic abort vs timeout error
+    const genericAbort = new AbortController();
+    genericAbort.abort('cancelled');
+    const abortedItems: unknown[] = [];
+    for await (const item of parseWireStream(
+      new Response('{"a":1}'),
+      'json',
+      genericAbort.signal,
+    )) {
+      abortedItems.push(item);
+    }
+    expect(abortedItems).toEqual([]);
+
+    const timeoutAbort = new AbortController();
+    timeoutAbort.abort(new AiProviderTimeoutError('total', 100));
+    await expect(async () => {
+      for await (const _item of parseWireStream(
+        new Response('{"a":1}'),
+        'json',
+        timeoutAbort.signal,
+      )) {
+        // unreachable
+      }
+    }).rejects.toBeInstanceOf(AiProviderTimeoutError);
+
+    // Mid-read abort & rejection on response.text()
+    const midAbort = new AbortController();
+    const hangingResponse = {
+      body: null,
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response;
+    const midPromise = (async () => {
+      const items: unknown[] = [];
+      for await (const item of parseWireStream(hangingResponse, 'text', midAbort.signal)) {
+        items.push(item);
+      }
+      return items;
+    })();
+    midAbort.abort('stop');
+    expect(await midPromise).toEqual([]);
+
+    const midTimeout = new AbortController();
+    const timeoutResponse = {
+      body: null,
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response;
+    const midTimeoutPromise = (async () => {
+      for await (const _item of parseWireStream(timeoutResponse, 'json', midTimeout.signal)) {
+        // unreachable
+      }
+    })();
+    midTimeout.abort(new AiProviderTimeoutError('total', 50));
+    await expect(midTimeoutPromise).rejects.toBeInstanceOf(AiProviderTimeoutError);
+
+    // No-body fallback for text and json/sse
+    const noBodyText: unknown[] = [];
+    for await (const item of parseWireStream(
+      { body: null, text: async () => 'plain text' } as unknown as Response,
+      'text',
+    )) {
+      noBodyText.push(item);
+    }
+    expect(noBodyText).toEqual(['plain text']);
+
+    const noBodyJson: unknown[] = [];
+    for await (const item of parseWireStream(
+      { body: null, text: async () => '{"k":"v"}' } as unknown as Response,
+      'sse',
+    )) {
+      noBodyJson.push(item);
+    }
+    expect(noBodyJson).toEqual([{ k: 'v' }]);
+
+    // Failing response.text()
+    await expect(async () => {
+      for await (const _item of parseWireStream(
+        {
+          body: null,
+          text: async () => {
+            throw new Error('read boom');
+          },
+        } as unknown as Response,
+        'json',
+      )) {
+        // unreachable
+      }
+    }).rejects.toThrow('read boom');
+
+    // Text stream format with body
+    const textFrames: unknown[] = [];
+    for await (const item of parseWireStream(makeStreamResponse(['hello ', 'world']), 'text')) {
+      textFrames.push(item);
+    }
+    expect(textFrames).toEqual(['hello ', 'world']);
   });
 });
