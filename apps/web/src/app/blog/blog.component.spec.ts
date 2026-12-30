@@ -169,6 +169,8 @@ describe('BlogComponent', () => {
 
     const rssLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
     const jsonLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
+    const rssEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
+    const jsonEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
 
     expect(rssLink).not.toBeNull();
     expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
@@ -183,6 +185,22 @@ describe('BlogComponent', () => {
     expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonLink?.className).toContain('min-h-11');
     expect(jsonLink?.className).toContain('focus-visible:outline-2');
+
+    expect(rssEsLink).not.toBeNull();
+    expect(rssEsLink?.getAttribute('hreflang')).toBe('es');
+    expect(rssEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish RSS feed');
+    expect(rssEsLink?.getAttribute('target')).toBe('_blank');
+    expect(rssEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(rssEsLink?.className).toContain('min-h-11');
+    expect(rssEsLink?.className).toContain('focus-visible:outline-2');
+
+    expect(jsonEsLink).not.toBeNull();
+    expect(jsonEsLink?.getAttribute('hreflang')).toBe('es');
+    expect(jsonEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish JSON Feed');
+    expect(jsonEsLink?.getAttribute('target')).toBe('_blank');
+    expect(jsonEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(jsonEsLink?.className).toContain('min-h-11');
+    expect(jsonEsLink?.className).toContain('focus-visible:outline-2');
   });
 
   it('supports horizontal arrow keyboard navigation across topic filter chips', () => {
@@ -427,5 +445,36 @@ describe('BlogComponent', () => {
     expect(
       el.querySelector<HTMLButtonElement>('button[data-lang="all"]')?.getAttribute('aria-pressed'),
     ).toBe('true');
+  });
+
+  it('sets lang="es" on Spanish post card titles and excerpts while keeping English cards unannotated', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(BLOG_POSTS.length);
+
+    let spanishCardCount = 0;
+    let englishCardCount = 0;
+
+    cards.forEach((card, index) => {
+      const post = BLOG_POSTS[index];
+      const heading = card.querySelector('h2');
+      const excerpt = card.querySelector('p');
+
+      if (post.lang === 'es') {
+        spanishCardCount++;
+        expect(heading?.getAttribute('lang')).toBe('es');
+        expect(excerpt?.getAttribute('lang')).toBe('es');
+      } else {
+        englishCardCount++;
+        expect(heading?.getAttribute('lang')).toBeNull();
+        expect(excerpt?.getAttribute('lang')).toBeNull();
+      }
+    });
+
+    expect(spanishCardCount).toBe(5);
+    expect(englishCardCount).toBeGreaterThan(0);
   });
 });

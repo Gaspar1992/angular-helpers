@@ -43,9 +43,9 @@ const CODE_LANGUAGE_LABELS: Record<string, string> = {
   plaintext: 'Code',
 };
 
-function formatCodeRegionLabel(language: string, index: number): string {
+function formatCodeRegionLabel(language: string, index: number, lang: 'en' | 'es' = 'en'): string {
   const label = CODE_LANGUAGE_LABELS[language.toLowerCase()] ?? language;
-  return `${label} code example ${index}`;
+  return lang === 'es' ? `Ejemplo de código ${label} ${index}` : `${label} code example ${index}`;
 }
 
 const NAMED_HTML_ENTITIES: Record<string, string> = {
@@ -157,6 +157,7 @@ export function renderMarkedWithEnhancements(
   markdown: string,
   slug?: string,
   prepareInternalUrl?: (path: string) => string,
+  postLang: 'en' | 'es' = 'en',
 ): {
   html: string;
   toc: BlogTocItem[];
@@ -167,6 +168,8 @@ export function renderMarkedWithEnhancements(
   const basePrefix = getNormalizedBasePrefix(prepareInternalUrl);
   let codeBlockCount = 0;
   let tableCount = 0;
+  const isSpanish = postLang === 'es';
+  const copyLabel = isSpanish ? 'Copiar' : 'Copy';
 
   localRenderer.link = function (token) {
     const href = token.href;
@@ -193,12 +196,12 @@ export function renderMarkedWithEnhancements(
       : escapeHtml(text);
     const displayLang = language === 'plaintext' ? 'text' : language;
     codeBlockCount += 1;
-    const regionLabel = escapeHtml(formatCodeRegionLabel(language, codeBlockCount));
+    const regionLabel = escapeHtml(formatCodeRegionLabel(language, codeBlockCount, postLang));
 
     return `<div class="code-block-wrapper">
   <div class="code-header">
     <span class="lang-badge">${displayLang}</span>
-    <button type="button" class="copy-btn">Copy</button>
+    <button type="button" class="copy-btn">${copyLabel}</button>
   </div>
   <pre tabindex="0" role="region" aria-label="${regionLabel}"><code class="hljs language-${language}">${highlighted}</code></pre>
 </div>`;
@@ -212,7 +215,8 @@ export function renderMarkedWithEnhancements(
       toc.push({ id, text: plainText, level: depth });
     }
     const anchorHref = slug ? `blog/${encodeURIComponent(slug)}#${id}` : `#${id}`;
-    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="${escapeHtml(anchorHref)}" aria-label="Link to ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
+    const anchorAriaPrefix = isSpanish ? 'Enlace a' : 'Link to';
+    return `<h${depth} id="${escapeHtml(id)}">${htmlContent}<a class="heading-anchor" href="${escapeHtml(anchorHref)}" aria-label="${anchorAriaPrefix} ${escapeHtml(plainText)}">#</a></h${depth}>\n`;
   };
 
   localRenderer.blockquote = function ({ tokens }) {
@@ -235,7 +239,8 @@ export function renderMarkedWithEnhancements(
   localRenderer.table = function (token) {
     const tableHtml = marked.Renderer.prototype.table.call(this, token);
     tableCount += 1;
-    return `<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="Data table ${tableCount}">${tableHtml}</div>\n`;
+    const tableLabel = isSpanish ? `Tabla de datos ${tableCount}` : `Data table ${tableCount}`;
+    return `<div class="table-scroll-wrapper" tabindex="0" role="region" aria-label="${tableLabel}">${tableHtml}</div>\n`;
   };
 
   const html = marked.parse(markdown, { async: false, renderer: localRenderer }) as string;

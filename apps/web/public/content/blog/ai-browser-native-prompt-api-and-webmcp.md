@@ -1,12 +1,15 @@
 ---
 title: 'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai'
 publishedAt: '2026-12-29'
+channel: 'experimental'
 tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless']
 package: 'ai'
 excerpt: 'Adopt on-device Chrome Prompt API with seamless Angular HttpClient cloud fallback, signal-first streaming chat, typed JSON extraction into Reactive Forms, Angular 22 WebMCP tool exposure, and deterministic mock testing with @angular-helpers/ai.'
 ---
 
 # Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: `@angular-helpers/ai`
+
+> **Experimental preview:** This article covers browser-experimental APIs (Chrome's built-in `window.LanguageModel` Prompt API and Angular 22 WebMCP). Install `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) for the core `.` and `./webmcp` APIs shown below, or `@angular-helpers/ai@next` (`22.0.0-next.0`) to preview upcoming subpaths (`/tasks`, `/providers`, `/testing`) and helpers such as `contextUtilization()`.
 
 Adding AI workflows to an Angular application usually forces a choice between tightly coupling components to a single cloud SDK or writing fragile browser capability checks for Chrome's built-in Prompt API (`window.LanguageModel`). Meanwhile, SSR prerendering, zoneless change detection, abort handling, and unit testing quickly turn into boilerplate.
 
@@ -87,7 +90,7 @@ When Chrome's built-in Prompt API is available, requests stay local on-device. O
 
 ## 2. Streaming Chat with Abort and Context Budget Tracking
 
-`injectChat()` manages multi-turn conversation history, streaming status (`'ready' | 'submitted' | 'streaming' | 'error'`), mid-stream cancellation via `stop()`, and context window utilization (`contextUsage()`, `contextWindow()`, `contextUtilization()`):
+`injectChat()` manages multi-turn conversation history, streaming status (`'ready' | 'submitted' | 'streaming' | 'error'`), mid-stream cancellation via `stop()`, and context window metrics (`contextUsage()`, `contextWindow()`):
 
 ```typescript
 import { Component, computed, signal } from '@angular/core';
@@ -120,8 +123,9 @@ export class AssistantChatComponent {
   });
 
   readonly contextPercent = computed(() => {
-    const ratio = this.chat.contextUtilization();
-    return ratio === null ? null : Math.round(ratio * 100);
+    const used = this.chat.contextUsage();
+    const total = this.chat.contextWindow();
+    return used === null || !total ? null : Math.round((used / total) * 100);
   });
 
   async send(): Promise<void> {

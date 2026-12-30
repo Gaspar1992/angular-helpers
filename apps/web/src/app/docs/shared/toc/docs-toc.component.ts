@@ -26,7 +26,11 @@ import type { DocsTocItem } from './docs-toc.utils';
           <summary
             class="flex items-center justify-between cursor-pointer list-none px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-widest text-text-muted hover:text-base-content select-none min-h-10 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
-            <span>On this page ({{ items().length }})</span>
+            <span
+              >{{ locale() === 'es' ? 'En esta página' : 'On this page' }} ({{
+                items().length
+              }})</span
+            >
             <span
               aria-hidden="true"
               class="transition-transform duration-200 group-open:rotate-180"
@@ -44,7 +48,7 @@ import type { DocsTocItem } from './docs-toc.utils';
                   [fragment]="item.id"
                   queryParamsHandling="preserve"
                   [attr.aria-current]="activeId() === item.id ? 'location' : null"
-                  [attr.aria-label]="'Jump to ' + item.label"
+                  [attr.aria-label]="(locale() === 'es' ? 'Ir a ' : 'Jump to ') + item.label"
                   (click)="onMobileSelect(item.id)"
                   class="block py-1.5 pl-2.5 border-l-2 no-underline transition-colors rounded-r-md focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   [class.border-primary]="activeId() === item.id"
@@ -63,14 +67,14 @@ import type { DocsTocItem } from './docs-toc.utils';
         </details>
       } @else {
         <nav
-          aria-label="On this page"
+          [attr.aria-label]="locale() === 'es' ? 'En esta página' : 'On this page'"
           class="rounded-xl border border-border-subtle bg-base-200/70 p-4"
           data-purpose="table-of-contents"
         >
           <p
             class="mb-3 font-mono text-[11px] font-bold uppercase tracking-widest text-text-muted m-0"
           >
-            On this page
+            {{ locale() === 'es' ? 'En esta página' : 'On this page' }}
           </p>
           <ul
             class="list-none p-0 m-0 flex flex-col border-l border-border-subtle text-[13px] overflow-y-auto no-scrollbar"
@@ -83,7 +87,7 @@ import type { DocsTocItem } from './docs-toc.utils';
                   [fragment]="item.id"
                   queryParamsHandling="preserve"
                   [attr.aria-current]="activeId() === item.id ? 'location' : null"
-                  [attr.aria-label]="'Jump to ' + item.label"
+                  [attr.aria-label]="(locale() === 'es' ? 'Ir a ' : 'Jump to ') + item.label"
                   (click)="onDesktopSelect(item.id)"
                   class="block py-1.5 -ml-px border-l-2 no-underline transition-colors leading-snug break-words focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   [class.pl-3]="item.level === 2"
@@ -113,6 +117,7 @@ export class DocsTocComponent {
   readonly variant = input<'desktop' | 'mobile'>('desktop');
   readonly mobileBreakpoint = input<'lg' | 'xl'>('xl');
   readonly desktopMaxHeight = input<string>('calc(100dvh - 12rem)');
+  readonly locale = input<'en' | 'es'>('en');
   readonly itemSelect = output<string>();
 
   private readonly mobileDetails = viewChild<ElementRef<HTMLDetailsElement>>('mobileDetails');

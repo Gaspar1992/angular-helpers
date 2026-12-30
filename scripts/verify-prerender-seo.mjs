@@ -3,11 +3,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
-import { NON_INDEXABLE_ROUTES, parseDemoRoutes } from './generate-feeds.mjs';
+import {
+  NON_INDEXABLE_ROUTES,
+  isStableBlogPost,
+  parseBlogPosts,
+  parseDemoRoutes,
+  resolvePostImage,
+} from './generate-feeds.mjs';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
+import {
+  FEATURE_SPOTLIGHT_SLUGS,
+  PACKAGE_SPOTLIGHT_SLUGS,
+} from '../apps/web/src/app/core/config/spotlight-slugs.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
+const publicDir = path.join(rootDir, 'apps', 'web', 'public');
 const browserDir = path.join(rootDir, 'dist', 'angular-helpers', 'browser');
+const postsDataPath = path.join(
+  rootDir,
+  'apps',
+  'web',
+  'src',
+  'app',
+  'blog',
+  'config',
+  'posts.data.ts',
+);
 const demoConfigPath = path.join(
   rootDir,
   'apps',
@@ -19,16 +40,6 @@ const demoConfigPath = path.join(
   'demo.config.ts',
 );
 const blogContentDir = path.join(rootDir, 'apps', 'web', 'public', 'content', 'blog');
-const spotlightImageConfigPath = path.join(
-  rootDir,
-  'apps',
-  'web',
-  'src',
-  'app',
-  'core',
-  'config',
-  'spotlight-image.config.ts',
-);
 const indexHtmlPath = path.join(rootDir, 'apps', 'web', 'src', 'index.html');
 const publicOgCardPath = path.join(rootDir, 'apps', 'web', 'public', 'og-card.png');
 const distOgCardPath = path.join(browserDir, 'og-card.png');
@@ -477,35 +488,7 @@ function verifyBlogMarkdownFrontmatter() {
   return metaBySlug;
 }
 
-function parseFeatureSpotlightSlugs(source) {
-  const match = source.match(
-    /const\s+FEATURE_SPOTLIGHT_SLUGS\s*=\s*new\s+Set\s*\(\s*\[([\s\S]*?)\]\s*\)/,
-  );
-  if (!match) return null;
-  const cleaned = match[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  const slugs = new Set();
-  for (const itemMatch of cleaned.matchAll(/['"]([^'"]+)['"]/g)) {
-    const slug = itemMatch[1].trim();
-    if (slug) slugs.add(slug);
-  }
-  return slugs;
-}
-
 function verifySpotlightCardParity(blogMetaBySlug) {
-  if (!fs.existsSync(spotlightImageConfigPath)) {
-    fail(`Spotlight image config not found: ${spotlightImageConfigPath}`);
-    return;
-  }
-
-  const configSource = fs.readFileSync(spotlightImageConfigPath, 'utf8');
-  const featureSpotlightSlugs = parseFeatureSpotlightSlugs(configSource);
-  if (!featureSpotlightSlugs) {
-    fail(
-      'Could not parse FEATURE_SPOTLIGHT_SLUGS from apps/web/src/app/core/config/spotlight-image.config.ts',
-    );
-    return;
-  }
-
   const referencedBlogSpotlights = new Set();
   for (const meta of blogMetaBySlug.values()) {
     if (meta.spotlightImage) {
@@ -513,13 +496,29 @@ function verifySpotlightCardParity(blogMetaBySlug) {
     }
   }
 
+  for (const pkg of VALID_PACKAGE_NAMES) {
+    if (!PACKAGE_SPOTLIGHT_SLUGS.has(pkg)) {
+      fail(
+        `Package "${pkg}" is missing from PACKAGE_SPOTLIGHT_SLUGS in apps/web/src/app/core/config/spotlight-slugs.ts`,
+      );
+    }
+  }
+
+  for (const slug of PACKAGE_SPOTLIGHT_SLUGS) {
+    if (!VALID_SPOTLIGHT_SLUGS.has(slug)) {
+      fail(
+        `PACKAGE_SPOTLIGHT_SLUGS entry "${slug}" in apps/web/src/app/core/config/spotlight-slugs.ts has no matching card in scripts/generate-social-code-cards.mjs`,
+      );
+    }
+  }
+
   for (const slug of SPOTLIGHT_SLUGS) {
     if (UNPUBLISHED_SPOTLIGHT_SLUGS.has(slug) || VALID_PACKAGE_NAMES.has(slug)) {
       continue;
     }
-    if (!featureSpotlightSlugs.has(slug)) {
+    if (!FEATURE_SPOTLIGHT_SLUGS.has(slug)) {
       fail(
-        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is missing from FEATURE_SPOTLIGHT_SLUGS in apps/web/src/app/core/config/spotlight-image.config.ts`,
+        `Spotlight card "${slug}" in scripts/generate-social-code-cards.mjs is missing from FEATURE_SPOTLIGHT_SLUGS in apps/web/src/app/core/config/spotlight-slugs.ts`,
       );
     }
     if (!referencedBlogSpotlights.has(slug)) {
@@ -529,13 +528,234 @@ function verifySpotlightCardParity(blogMetaBySlug) {
     }
   }
 
-  for (const slug of featureSpotlightSlugs) {
+  for (const slug of FEATURE_SPOTLIGHT_SLUGS) {
     if (!VALID_SPOTLIGHT_SLUGS.has(slug)) {
       fail(
-        `FEATURE_SPOTLIGHT_SLUGS entry "${slug}" in apps/web/src/app/core/config/spotlight-image.config.ts has no matching card in scripts/generate-social-code-cards.mjs`,
+        `FEATURE_SPOTLIGHT_SLUGS entry "${slug}" in apps/web/src/app/core/config/spotlight-slugs.ts has no matching card in scripts/generate-social-code-cards.mjs`,
       );
     }
   }
+}
+
+function verifyIndexFeedAlternateLinks() {
+  if (!fs.existsSync(indexHtmlPath)) {
+    fail(`index.html not found at ${indexHtmlPath}`);
+    return;
+  }
+
+  const indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+  const expectedAlternates = [
+    { href: 'rss.xml', type: 'application/rss+xml' },
+    { href: 'rss-es.xml', type: 'application/rss+xml' },
+    { href: 'feed.json', type: 'application/feed+json' },
+    { href: 'feed-es.json', type: 'application/feed+json' },
+  ];
+
+  for (const { href, type } of expectedAlternates) {
+    const linkMatches = indexHtml.match(/<link\b[^>]*>/gi) ?? [];
+    const found = linkMatches.some(
+      (tag) =>
+        /\brel=["']alternate["']/i.test(tag) &&
+        new RegExp(`\\btype=["']${type.replace('+', '\\+')}["']`, 'i').test(tag) &&
+        new RegExp(`\\bhref=["']${href.replace('.', '\\.')}["']`, 'i').test(tag),
+    );
+    if (!found) {
+      fail(`[index.html] missing <link rel="alternate" type="${type}" href="${href}"> declaration`);
+    }
+  }
+}
+
+function verifyFeedImageOnDisk(imageUrl, expectedPath, targetDir, contextLabel) {
+  const expectedUrl = `${BASE_URL}${expectedPath}`;
+  if (imageUrl !== expectedUrl) {
+    fail(`[${contextLabel}] image is "${imageUrl}", expected "${expectedUrl}"`);
+    return;
+  }
+
+  const relPath = expectedPath.replace(/^\//, '');
+  const localPath = path.join(targetDir, relPath);
+  if (!fs.existsSync(localPath)) {
+    fail(`[${contextLabel}] referenced image does not exist on disk: ${localPath}`);
+  }
+}
+
+function verifyRssFeedFile({ filePath, label, targetLang, expectedPosts, postsBySlug, targetDir }) {
+  if (!fs.existsSync(filePath)) {
+    fail(`[${label}] feed file is missing at ${filePath}`);
+    return;
+  }
+
+  const xml = fs.readFileSync(filePath, 'utf8');
+  const expectedChannelImage = targetLang === 'es' ? EXPECTED_OG_IMAGE_ES : EXPECTED_OG_IMAGE;
+  const channelImageMatch = xml.match(/<image>\s*<url>([^<]+)<\/url>/i);
+  if (!channelImageMatch || channelImageMatch[1].trim() !== expectedChannelImage) {
+    fail(
+      `[${label}] channel <image><url> is "${channelImageMatch?.[1]?.trim() ?? 'missing'}", expected "${expectedChannelImage}"`,
+    );
+  }
+
+  const itemBlocks = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  if (itemBlocks.length !== expectedPosts.length) {
+    fail(`[${label}] has ${itemBlocks.length} items, expected ${expectedPosts.length}`);
+  }
+
+  for (const block of itemBlocks) {
+    const linkMatch = block.match(/<link>([^<]+)<\/link>/i);
+    const itemUrl = linkMatch?.[1]?.trim() ?? '';
+    const slug = itemUrl.replace(`${BASE_URL}/blog/`, '');
+    const post = postsBySlug.get(slug);
+    if (!post) {
+      fail(`[${label}] item "${itemUrl}" does not match any post in posts.data.ts`);
+      continue;
+    }
+
+    const postLang = post.lang === 'es' ? 'es' : 'en';
+    if (postLang !== targetLang) {
+      fail(`[${label}] contains cross-language post "${slug}" (lang="${postLang}")`);
+    }
+
+    const expectedImage = resolvePostImage(post, publicDir);
+    const enclosureMatch = block.match(/<enclosure\b[^>]*\burl="([^"]+)"/i);
+    const mediaContentMatch = block.match(/<media:content\b[^>]*\burl="([^"]+)"/i);
+    const mediaThumbMatch = block.match(/<media:thumbnail\b[^>]*\burl="([^"]+)"/i);
+
+    verifyFeedImageOnDisk(
+      enclosureMatch?.[1] ?? '',
+      expectedImage.path,
+      targetDir,
+      `${label}:${slug}:enclosure`,
+    );
+    verifyFeedImageOnDisk(
+      mediaContentMatch?.[1] ?? '',
+      expectedImage.path,
+      targetDir,
+      `${label}:${slug}:media:content`,
+    );
+    verifyFeedImageOnDisk(
+      mediaThumbMatch?.[1] ?? '',
+      expectedImage.path,
+      targetDir,
+      `${label}:${slug}:media:thumbnail`,
+    );
+  }
+}
+
+function verifyJsonFeedFile({
+  filePath,
+  label,
+  targetLang,
+  expectedPosts,
+  postsBySlug,
+  targetDir,
+}) {
+  if (!fs.existsSync(filePath)) {
+    fail(`[${label}] feed file is missing at ${filePath}`);
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    fail(`[${label}] invalid JSON: ${err.message}`);
+    return;
+  }
+
+  if (parsed.language !== targetLang) {
+    fail(`[${label}] top-level language is "${parsed.language}", expected "${targetLang}"`);
+  }
+
+  const expectedFeedUrl =
+    targetLang === 'es' ? `${BASE_URL}/feed-es.json` : `${BASE_URL}/feed.json`;
+  const expectedHomeUrl = targetLang === 'es' ? `${BASE_URL}/blog?lang=es` : `${BASE_URL}/blog`;
+  if (parsed.feed_url !== expectedFeedUrl) {
+    fail(`[${label}] feed_url is "${parsed.feed_url}", expected "${expectedFeedUrl}"`);
+  }
+  if (parsed.home_page_url !== expectedHomeUrl) {
+    fail(`[${label}] home_page_url is "${parsed.home_page_url}", expected "${expectedHomeUrl}"`);
+  }
+
+  const items = Array.isArray(parsed.items) ? parsed.items : [];
+  if (items.length !== expectedPosts.length) {
+    fail(`[${label}] has ${items.length} items, expected ${expectedPosts.length}`);
+  }
+
+  for (const item of items) {
+    const slug = String(item.url ?? '').replace(`${BASE_URL}/blog/`, '');
+    const post = postsBySlug.get(slug);
+    if (!post) {
+      fail(`[${label}] item "${item.url}" does not match any post in posts.data.ts`);
+      continue;
+    }
+
+    const postLang = post.lang === 'es' ? 'es' : 'en';
+    if (postLang !== targetLang) {
+      fail(`[${label}] contains cross-language post "${slug}" (lang="${postLang}")`);
+    }
+    if (item.language !== targetLang) {
+      fail(`[${label}:${slug}] item language is "${item.language}", expected "${targetLang}"`);
+    }
+
+    const expectedImage = resolvePostImage(post, publicDir);
+    verifyFeedImageOnDisk(
+      item.image ?? '',
+      expectedImage.path,
+      targetDir,
+      `${label}:${slug}:image`,
+    );
+    verifyFeedImageOnDisk(
+      item.banner_image ?? '',
+      expectedImage.path,
+      targetDir,
+      `${label}:${slug}:banner_image`,
+    );
+  }
+}
+
+function verifySyndicationFeeds(targetDir, labelPrefix) {
+  if (!fs.existsSync(postsDataPath)) {
+    fail(`Blog posts data not found: ${postsDataPath}`);
+    return;
+  }
+
+  const posts = parseBlogPosts(fs.readFileSync(postsDataPath, 'utf8'));
+  const postsBySlug = new Map(posts.map((post) => [post.slug, post]));
+  const stablePosts = posts.filter(isStableBlogPost);
+  const englishPosts = stablePosts.filter((post) => post.lang !== 'es');
+  const spanishPosts = stablePosts.filter((post) => post.lang === 'es');
+
+  verifyRssFeedFile({
+    filePath: path.join(targetDir, 'rss.xml'),
+    label: `${labelPrefix}/rss.xml`,
+    targetLang: 'en',
+    expectedPosts: englishPosts,
+    postsBySlug,
+    targetDir,
+  });
+  verifyRssFeedFile({
+    filePath: path.join(targetDir, 'rss-es.xml'),
+    label: `${labelPrefix}/rss-es.xml`,
+    targetLang: 'es',
+    expectedPosts: spanishPosts,
+    postsBySlug,
+    targetDir,
+  });
+  verifyJsonFeedFile({
+    filePath: path.join(targetDir, 'feed.json'),
+    label: `${labelPrefix}/feed.json`,
+    targetLang: 'en',
+    expectedPosts: englishPosts,
+    postsBySlug,
+    targetDir,
+  });
+  verifyJsonFeedFile({
+    filePath: path.join(targetDir, 'feed-es.json'),
+    label: `${labelPrefix}/feed-es.json`,
+    targetLang: 'es',
+    expectedPosts: spanishPosts,
+    postsBySlug,
+    targetDir,
+  });
 }
 
 export function extractSitemapRoutes(sitemapXml, baseUrl = BASE_URL) {
@@ -664,6 +884,8 @@ function runVerification() {
     : null;
   const blogFrontmatterBySlug = verifyBlogMarkdownFrontmatter();
   verifySpotlightCardParity(blogFrontmatterBySlug);
+  verifyIndexFeedAlternateLinks();
+  verifySyndicationFeeds(publicDir, 'apps/web/public');
 
   verifyOgCardAsset(publicOgCardPath, 'apps/web/public/og-card.png');
   verifyOgCardAsset(distOgCardPath, 'dist/angular-helpers/browser/og-card.png');
@@ -691,6 +913,7 @@ function runVerification() {
   if (!fs.existsSync(browserDir)) {
     fail(`Prerendered browser output directory not found: ${browserDir}`);
   } else {
+    verifySyndicationFeeds(browserDir, 'dist/angular-helpers/browser');
     verifyLegacyBrowserApisRedirect(
       distLegacyBrowserApisRedirectPath,
       '/demo/browser-web-apis/index.html',

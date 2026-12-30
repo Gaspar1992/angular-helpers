@@ -193,12 +193,15 @@ describe('ReleaseAnnouncementBannerComponent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const aside = host.querySelector('aside[aria-label="Aviso de lanzamiento"]');
+    const badge = aside?.querySelector('span');
     const link = host.querySelector<HTMLAnchorElement>('a');
     const dismissButton = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Cerrar aviso de lanzamiento"]',
     );
 
     expect(aside).not.toBeNull();
+    expect(aside?.getAttribute('lang')).toBe('es');
+    expect(badge?.textContent?.trim()).toBe('Migración');
     expect(aside?.textContent).toContain('Cambios de API en');
     expect(aside?.textContent).toContain('y browser-web-apis.');
     expect(link?.textContent?.trim()).toBe('Leer guía de migración');

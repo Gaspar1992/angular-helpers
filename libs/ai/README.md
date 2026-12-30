@@ -4,12 +4,20 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 
 ## Compatibility
 
+### Published on `latest` (`@angular-helpers/ai@0.1.0`)
+
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
-- `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
-- `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness)
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
+### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.0`)
+
+- `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
+- `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness)
+- `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, and BFF proxy wire drivers)
+
 ## Installation
+
+Install the current `latest` release (`0.1.0`, includes `.` and `./webmcp` plus the `ng-add` schematic):
 
 ```bash
 ng add @angular-helpers/ai
@@ -28,7 +36,9 @@ Available `--features` values:
 - `fallback-provider` — scaffolds `src/app/ai/fallback-ai.provider.ts` and wires `withFallbackProvider(() => createFallbackAiProvider())`
 - `webmcp` — on Angular 22+, imports `withWebMcpBridge` from `@angular-helpers/ai/webmcp` and places `withWebMcpBridge()` after `withToolRegistry()` (safely skipped with guidance on Angular 20–21)
 
-## Code Generators
+## Code Generators (`@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
 
 Scaffold a typed `defineAiTool(...)` module and unit test:
 
@@ -87,7 +97,7 @@ export class AiSummarizerComponent {
 
 ### `injectChat`
 
-Multi-turn streaming chat with message history, status signals, and context window utilization tracking (`contextUsage`, `contextWindow`, `contextUtilization`):
+Multi-turn streaming chat with message history, status signals, and context window metrics (`contextUsage`, `contextWindow`; `contextUtilization` is available in `@angular-helpers/ai@next`):
 
 ```typescript
 import { Component } from '@angular/core';
@@ -238,12 +248,14 @@ export class DashboardFiltersComponent {
 Full multi-file TypeScript and HTML recipes are available in the interactive docs:
 
 - **Hybrid Built-In + Cloud `HttpClient` Fallback**: Prefer Chrome's on-device Prompt API and route unsupported browsers to your Angular `HttpClient` backend — see [`withFallbackProvider` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-fallback-provider).
-- **Streaming Chat with Abort & Context Budget Tracking**: Multi-turn chat with `injectChat()`, mid-stream `stop()`, and live `contextUtilization()` progress — see [`injectChat` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-chat).
+- **Streaming Chat with Abort & Context Budget Tracking**: Multi-turn chat with `injectChat()`, mid-stream `stop()`, and live `contextUsage()` / `contextWindow()` metrics — see [`injectChat` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-chat).
 - **Structured JSON Extraction into Angular Forms**: Infer output types from a `const` JSON Schema with `injectStructuredObject()` and patch `ReactiveFormsModule` controls — see [`injectStructuredObject` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-structured-object).
 - **Angular 22 WebMCP Tool & Signal Exposure**: Share `AiToolRegistry` tools and signal snapshots with browser agents via `@angular-helpers/ai/webmcp` — see [`withWebMcpBridge` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-web-mcp-bridge).
 - **Deterministic Unit Testing with a Mock `AiProvider`**: Test components with `TestBed` and `withFallbackProvider()` without browser model downloads or network calls — see [`injectLanguageModel` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-language-model).
 
-## Providers (`@angular-helpers/ai/providers`)
+## Providers (`@angular-helpers/ai/providers` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
 
 Zero-dependency, tree-shakable secondary entry point built on an Abstract Factory + Protocol Driver architecture:
 

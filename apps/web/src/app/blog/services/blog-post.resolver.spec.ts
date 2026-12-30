@@ -1065,4 +1065,98 @@ English content.
       }),
     );
   });
+
+  it('passes reciprocal en, es, and x-default hreflang alternates for paired posts and omits them for unpaired posts', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const updateSpy = vi.spyOn(seo, 'updateMetadata');
+
+    const esMd = `---
+title: Reactive Forms con Angular Signals
+publishedAt: 2026-12-25
+lang: es
+tags: [core, forms]
+package: core
+excerpt: Resumen en español.
+---
+
+\`\`\`ts
+const x = 1;
+\`\`\`
+`;
+    const enMd = `---
+title: Reactive Forms to Angular Signals
+publishedAt: 2026-12-25
+tags: [core, forms]
+package: core
+spotlightImage: core-forms
+excerpt: English summary.
+---
+
+Body content.
+`;
+    const unpairedMd = `---
+title: Unpaired English Post
+publishedAt: 2026-12-20
+tags: [core, signals]
+excerpt: English only.
+---
+
+Body content.
+`;
+    const http = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(of(esMd))
+        .mockReturnValueOnce(of(enMd))
+        .mockReturnValueOnce(of(unpairedMd)),
+    } as unknown as HttpClient;
+
+    const esRes = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges-es', http, sanitizer, seo),
+    );
+    expect(esRes.status).toBe('found');
+    if (esRes.status === 'found') {
+      expect(esRes.post.meta.alternateSlug).toBe('core-forms-reactive-signal-bridges');
+      expect(esRes.post.meta.spotlightImage).toBe('core-forms');
+      expect(String(esRes.post.html)).toContain(
+        '<button type="button" class="copy-btn">Copiar</button>',
+      );
+    }
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'es_ES',
+        image: '/assets/social/spotlights/core-forms.png',
+        alternates: [
+          { hreflang: 'en', url: '/blog/core-forms-reactive-signal-bridges' },
+          { hreflang: 'es', url: '/blog/core-forms-reactive-signal-bridges-es' },
+          { hreflang: 'x-default', url: '/blog/core-forms-reactive-signal-bridges' },
+        ],
+      }),
+    );
+
+    const enRes = await firstValueFrom(
+      fetchBlogPost('core-forms-reactive-signal-bridges', http, sanitizer, seo),
+    );
+    expect(enRes.status).toBe('found');
+    if (enRes.status === 'found') {
+      expect(enRes.post.meta.alternateSlug).toBe('core-forms-reactive-signal-bridges-es');
+    }
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        locale: 'en_US',
+        alternates: [
+          { hreflang: 'en', url: '/blog/core-forms-reactive-signal-bridges' },
+          { hreflang: 'es', url: '/blog/core-forms-reactive-signal-bridges-es' },
+          { hreflang: 'x-default', url: '/blog/core-forms-reactive-signal-bridges' },
+        ],
+      }),
+    );
+
+    await firstValueFrom(fetchBlogPost('unpaired-english-only-post', http, sanitizer, seo));
+    const lastCall = updateSpy.mock.calls.at(-1)?.[0];
+    expect(lastCall?.alternates).toBeUndefined();
+    expect(document.head.querySelectorAll('link[rel="alternate"][hreflang]')).toHaveLength(0);
+  });
 });

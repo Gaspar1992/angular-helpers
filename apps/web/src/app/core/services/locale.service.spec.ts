@@ -18,6 +18,8 @@ describe('LocaleService', () => {
           { path: 'docs', component: DummyRouteComponent },
           { path: 'docs/:pkg', component: DummyRouteComponent },
           { path: 'demo', component: DummyRouteComponent },
+          { path: 'blog', component: DummyRouteComponent },
+          { path: 'blog/:slug', component: DummyRouteComponent },
         ]),
       ],
     });
@@ -82,14 +84,54 @@ describe('LocaleService', () => {
     expect(service.hasSpanishOrigin()).toBe(true);
   });
 
-  it('is SSR-safe and does not access sessionStorage on server platform', () => {
+  it('activates Spanish locale on /blog/*-es articles and /blog?lang=es while keeping English blog routes in en', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    expect(service.locale()).toBe('es');
+    expect(service.isSpanish()).toBe(true);
+    expect(service.messages().nav.docs).toBe('Documentación');
+    expect(service.messages().packageManagerSwitcher.copyLabel).toBe('Copiar');
+    expect(service.messages().footer.license).toBe('Licencia MIT');
+
+    await router.navigateByUrl('/blog?lang=es');
+    expect(service.locale()).toBe('es');
+    expect(service.isSpanish()).toBe(true);
+
+    await router.navigateByUrl('/blog?lang=en');
+    expect(service.locale()).toBe('en');
+    expect(service.isSpanish()).toBe(false);
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges');
+    expect(service.locale()).toBe('en');
+    expect(service.isSpanish()).toBe(false);
+  });
+
+  it('is SSR-safe and resolves Spanish blog routes on server platform without accessing sessionStorage', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: PLATFORM_ID, useValue: 'server' }],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'blog', component: DummyRouteComponent },
+          { path: 'blog/:slug', component: DummyRouteComponent },
+        ]),
+        { provide: PLATFORM_ID, useValue: 'server' },
+      ],
     });
 
+    const router = TestBed.inject(Router);
     const service = TestBed.inject(LocaleService);
     expect(service.locale()).toBe('en');
+    expect(service.hasSpanishOrigin()).toBe(false);
+
+    await router.navigateByUrl('/blog/ai-browser-native-prompt-api-and-webmcp-es');
+    expect(service.locale()).toBe('es');
+    expect(service.hasSpanishOrigin()).toBe(false);
+
+    await router.navigateByUrl('/blog?lang=es');
+    expect(service.locale()).toBe('es');
     expect(service.hasSpanishOrigin()).toBe(false);
   });
 });

@@ -3,5 +3,5 @@
   "printWidth": 100,
   "singleQuote": true,
   "sortPackageJson": false,
-  "ignorePatterns": ["CHANGELOG.md", "apps/web/public/feed.json"]
+  "ignorePatterns": ["CHANGELOG.md", "apps/web/public/feed.json", "apps/web/public/feed-es.json"]
 }

@@ -141,6 +141,57 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 <span>JSON Feed</span>
                 <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
               </a>
+              <a
+                href="rss-es.xml"
+                hreflang="es"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via Spanish RSS feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M4 11a9 9 0 019 9M4 4a16 16 0 0116 16"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+                <span>RSS (ES)</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
+              <a
+                href="feed-es.json"
+                hreflang="es"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Subscribe via Spanish JSON Feed"
+                class="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl text-xs font-semibold bg-base-200 border border-border-subtle text-base-content/85 no-underline transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary whitespace-nowrap"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="w-3.5 h-3.5 text-primary shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M8 4a2 2 0 00-2 2v3a2 2 0 01-2 2 2 2 0 012 2v3a2 2 0 002 2m8-14a2 2 0 012 2v3a2 2 0 002 2 2 2 0 00-2 2v3a2 2 0 01-2 2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>JSON (ES)</span>
+                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+              </a>
             </nav>
           </div>
         </header>
@@ -297,17 +348,36 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   [attr.data-featured]="isFirst && isUnfiltered() ? 'true' : null"
                 >
                   <div>
-                    @if (isFirst && isUnfiltered()) {
+                    @if (
+                      (isFirst && isUnfiltered()) ||
+                      post.channel === 'experimental' ||
+                      post.channel === 'next'
+                    ) {
                       <div class="flex items-center gap-2 mb-3">
-                        <span
-                          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30"
-                        >
+                        @if (isFirst && isUnfiltered()) {
                           <span
-                            aria-hidden="true"
-                            class="w-1.5 h-1.5 rounded-full bg-primary"
-                          ></span>
-                          Latest release &amp; featured
-                        </span>
+                            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30"
+                          >
+                            <span
+                              aria-hidden="true"
+                              class="w-1.5 h-1.5 rounded-full bg-primary"
+                            ></span>
+                            Latest release &amp; featured
+                          </span>
+                        }
+                        @if (post.channel === 'experimental') {
+                          <span
+                            data-testid="blog-channel-badge"
+                            class="px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-full bg-warning/15 text-warning border border-warning/30"
+                            >Experimental</span
+                          >
+                        } @else if (post.channel === 'next') {
+                          <span
+                            data-testid="blog-channel-badge"
+                            class="px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-full bg-info/15 text-info border border-info/30"
+                            >@next</span
+                          >
+                        }
                       </div>
                     }
 
@@ -328,6 +398,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                     </div>
 
                     <h2
+                      [attr.lang]="post.lang === 'es' ? 'es' : null"
                       class="font-bold text-base-content m-0 mb-3 leading-snug tracking-tight group-hover:text-primary transition-colors duration-200"
                       [class.text-2xl]="isFirst && isUnfiltered()"
                       [class.sm:text-3xl]="isFirst && isUnfiltered()"
@@ -342,6 +413,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                     </h2>
 
                     <p
+                      [attr.lang]="post.lang === 'es' ? 'es' : null"
                       class="text-text-muted leading-relaxed m-0 mb-6"
                       [class.text-base]="isFirst && isUnfiltered()"
                       [class.max-w-3xl]="isFirst && isUnfiltered()"
