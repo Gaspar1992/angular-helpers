@@ -306,116 +306,134 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         tabindex="-1"
         class="flex-1 w-full pb-12 overflow-x-clip scroll-mt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)] scroll-pt-[calc(var(--ah-nav-height)+var(--ah-demo-header-height)+1rem)]"
       >
-        <!-- Mobile Inline Switcher Bar (child demo routes only) -->
+        <!-- Mobile Compact Utility Bar (child demo routes only) -->
         @if (!isDemoHome()) {
-          <nav class="lg:hidden max-width-container px-4 pt-3" aria-label="Mobile demo navigation">
+          <nav
+            class="lg:hidden max-width-container px-4 mt-1.5 relative"
+            aria-label="Mobile demo navigation"
+            [attr.data-testid]="activePackage().isPackageDemo ? 'mobile-contextual-bar' : null"
+            data-install-popover-root
+          >
             <div
-              class="flex items-center justify-between gap-2 min-h-[40px] px-2 py-1.5 rounded-2xl bg-base-200/80 border border-base-content/10"
+              class="flex items-center justify-between gap-2 px-1.5 py-1 rounded-2xl bg-base-200/80 border border-base-content/10"
             >
-              <a
-                routerLink="/demo"
-                routerLinkActive="mobile-switcher__home--active"
-                ariaCurrentWhenActive="page"
-                [routerLinkActiveOptions]="{ exact: true }"
-                class="mobile-switcher__btn shrink-0"
-              >
-                <app-package-icon pkg="home" [size]="16" />
-                <span>Home</span>
-              </a>
-
-              <div
-                class="flex items-center justify-center gap-1.5 min-w-0 flex-1 px-2 text-xs font-bold text-base-content"
-                data-testid="mobile-active-demo"
-              >
-                <app-package-icon [pkg]="activeDemo().iconId" [size]="16" />
-                <span class="truncate">{{ activeDemo().label }}</span>
-              </div>
-
               <button
                 #mobileSheetTrigger
                 type="button"
-                class="mobile-switcher__trigger shrink-0"
+                class="mobile-switcher__pill min-w-0"
+                data-testid="mobile-active-demo"
                 [attr.aria-expanded]="mobileSheetOpen()"
                 [attr.aria-controls]="mobileSheetOpen() ? 'mobile-demos-sheet' : null"
                 aria-haspopup="dialog"
+                [attr.aria-label]="'Switch demo, current: ' + activeDemo().label"
                 (click)="openMobileSheet()"
               >
+                <app-package-icon [pkg]="activeDemo().iconId" [size]="15" class="shrink-0" />
+                <span class="truncate">{{ activeDemo().label }}</span>
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  width="14"
-                  height="14"
+                  width="13"
+                  height="13"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="2.2"
+                  stroke-width="2.4"
                   stroke-linecap="round"
                   stroke-linejoin="round"
+                  class="shrink-0 opacity-60 transition-transform"
+                  [class.rotate-180]="mobileSheetOpen()"
                   aria-hidden="true"
                 >
-                  <rect width="7" height="7" x="3" y="3" rx="1" />
-                  <rect width="7" height="7" x="14" y="3" rx="1" />
-                  <rect width="7" height="7" x="14" y="14" rx="1" />
-                  <rect width="7" height="7" x="3" y="14" rx="1" />
+                  <path d="m6 9 6 6 6-6" />
                 </svg>
-                <span>All Demos</span>
               </button>
-            </div>
-          </nav>
-        }
 
-        <!-- Mobile Non-Sticky Contextual Action Bar (package demo routes only) -->
-        @if (activePackage().isPackageDemo) {
-          <div
-            class="lg:hidden max-width-container px-4 pt-3"
-            data-install-popover-root
-            data-testid="mobile-contextual-bar"
-          >
-            <div
-              class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-base-200/80 border border-base-content/10"
-            >
-              <code class="text-[11px] font-mono text-primary truncate min-w-0">
-                {{ activePackage().npmPackage }}
-              </code>
-              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                <app-share-actions
-                  [title]="shareTitle()"
-                  [url]="currentUrl()"
-                  subject="demo"
-                  [compact]="true"
-                  utmCampaign="demo-share"
-                />
-                <a
-                  [routerLink]="activePackage().docsLink"
-                  class="demo-action-link"
-                  data-testid="mobile-contextual-docs"
-                  [attr.aria-label]="'Docs for ' + activePackage().packageTitle"
-                >
-                  <span>Docs</span>
-                </a>
-                <button
-                  #mobileInstallTrigger
-                  type="button"
-                  class="demo-action-install"
-                  data-testid="mobile-contextual-install"
-                  aria-haspopup="dialog"
-                  [attr.aria-controls]="
-                    installPopoverSource() === 'mobile' ? 'mobile-install-popover' : null
-                  "
-                  [attr.aria-expanded]="installPopoverSource() === 'mobile'"
-                  (click)="toggleInstallPopover('mobile')"
-                >
-                  <span>Install</span>
-                </button>
-              </div>
+              @if (activePackage().isPackageDemo) {
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <a
+                    [routerLink]="activePackage().docsLink"
+                    class="mobile-utility__docs"
+                    data-testid="mobile-contextual-docs"
+                    [attr.aria-label]="'Docs for ' + activePackage().packageTitle"
+                  >
+                    <span>Docs</span>
+                  </a>
+                  <button
+                    #mobileInstallTrigger
+                    type="button"
+                    class="mobile-utility__install"
+                    data-testid="mobile-contextual-install"
+                    aria-haspopup="dialog"
+                    [attr.aria-controls]="
+                      installPopoverSource() === 'mobile' ? 'mobile-install-popover' : null
+                    "
+                    [attr.aria-expanded]="installPopoverSource() === 'mobile'"
+                    (click)="toggleInstallPopover('mobile')"
+                  >
+                    <span>Install</span>
+                  </button>
+                  <div class="relative" data-mobile-overflow-root>
+                    <button
+                      #mobileOverflowTrigger
+                      type="button"
+                      class="mobile-utility__overflow"
+                      data-testid="mobile-overflow-trigger"
+                      aria-label="More actions: Share and Copy link"
+                      aria-haspopup="menu"
+                      [attr.aria-expanded]="mobileOverflowOpen()"
+                      [attr.aria-controls]="mobileOverflowOpen() ? 'mobile-overflow-menu' : null"
+                      (click)="toggleMobileOverflow()"
+                      (keydown.arrowDown)="
+                        $event.preventDefault(); openMobileOverflowAndFocusFirst()
+                      "
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="12" r="1.8" />
+                        <circle cx="12" cy="12" r="1.8" />
+                        <circle cx="19" cy="12" r="1.8" />
+                      </svg>
+                    </button>
+
+                    @if (mobileOverflowOpen()) {
+                      <div
+                        #mobileOverflowMenu
+                        id="mobile-overflow-menu"
+                        class="mobile-overflow-menu absolute top-full right-0 mt-2 z-120"
+                        data-testid="mobile-overflow-menu"
+                        role="menu"
+                        aria-label="More actions"
+                        appRovingFocus="vertical"
+                        [manageTabindex]="true"
+                      >
+                        <app-share-actions
+                          [title]="shareTitle()"
+                          [url]="currentUrl()"
+                          subject="demo"
+                          [compact]="true"
+                          layout="menu"
+                          utmCampaign="demo-share"
+                        />
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
             </div>
 
-            @if (installPopoverSource() === 'mobile') {
+            @if (activePackage().isPackageDemo && installPopoverSource() === 'mobile') {
               <ng-container
                 [ngTemplateOutlet]="installPopover"
                 [ngTemplateOutletContext]="{ $implicit: 'mobile' }"
               />
             }
-          </div>
+          </nav>
         }
         @boundary {
           <router-outlet />
@@ -567,13 +585,9 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                 : 'flex items-center justify-between gap-3 mb-2'
             "
           >
-            @if (source === 'desktop') {
-              <code class="text-xs font-mono font-semibold text-primary truncate">
-                {{ activePackage().npmPackage }}
-              </code>
-            } @else {
-              <span class="text-xs font-bold text-base-content">Quick install</span>
-            }
+            <code class="text-xs font-mono font-semibold text-primary truncate">
+              {{ activePackage().npmPackage }}
+            </code>
             <button
               #installPopoverClose
               type="button"
@@ -821,51 +835,77 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         box-shadow: 0 0 8px color-mix(in oklab, var(--ah-primary), transparent 50%);
       }
 
-      /* ─── Mobile Inline Switcher ───────────────────── */
-      .mobile-switcher__btn {
+      /* ─── Mobile Compact Utility Bar ───────────────────── */
+      .mobile-switcher__pill,
+      .mobile-utility__docs,
+      .mobile-utility__install,
+      .mobile-utility__overflow {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
+        justify-content: center;
         min-height: 40px;
-        padding: 0.45rem 0.75rem;
-        border-radius: var(--ah-radius-xl);
+        border-radius: 99px;
         font-size: 0.75rem;
-        font-weight: 700;
-        color: var(--ah-text-muted);
-        text-decoration: none;
-        border: 1px solid transparent;
+        white-space: nowrap;
+        cursor: pointer;
         transition: all 150ms ease;
       }
 
-      .mobile-switcher__btn:hover {
+      .mobile-switcher__pill,
+      .mobile-utility__docs,
+      .mobile-utility__overflow {
+        background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
+        border: 1px solid var(--ah-border-control);
+        color: var(--ah-text-secondary);
+      }
+
+      .mobile-switcher__pill:hover,
+      .mobile-utility__docs:hover,
+      .mobile-utility__overflow:hover {
         color: var(--ah-text-main);
-        background: color-mix(in oklab, var(--ah-text-main), transparent 94%);
+        background: color-mix(in oklab, var(--ah-text-main), transparent 90%);
+        border-color: var(--ah-border);
       }
 
-      .mobile-switcher__home--active {
-        color: var(--ah-primary) !important;
-        background: var(--ah-primary-dim) !important;
-        border-color: color-mix(in oklab, var(--ah-primary), transparent 72%) !important;
+      .mobile-switcher__pill {
+        gap: 0.4rem;
+        padding: 0 0.7rem;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: var(--ah-text-main);
       }
 
-      .mobile-switcher__trigger {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        min-height: 40px;
-        padding: 0.45rem 0.85rem;
-        border-radius: var(--ah-radius-xl);
-        font-size: 0.75rem;
+      .mobile-utility__docs {
+        padding: 0 0.75rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .mobile-utility__install {
+        padding: 0 0.75rem;
         font-weight: 700;
         color: var(--ah-primary);
         background: var(--ah-primary-dim);
-        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 70%);
-        transition: all 150ms ease;
+        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 68%);
       }
 
-      .mobile-switcher__trigger:hover {
-        background: color-mix(in oklab, var(--ah-primary), transparent 82%);
-        border-color: color-mix(in oklab, var(--ah-primary), transparent 50%);
+      .mobile-utility__install:hover {
+        background: color-mix(in oklab, var(--ah-primary), transparent 80%);
+        border-color: color-mix(in oklab, var(--ah-primary), transparent 45%);
+      }
+
+      .mobile-utility__overflow {
+        min-width: 40px;
+      }
+
+      .mobile-overflow-menu {
+        min-width: 11rem;
+        padding: 0.375rem;
+        background: var(--ah-bg-elevated);
+        border: 1px solid var(--ah-border);
+        border-radius: var(--ah-radius-2xl);
+        box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.45);
+        animation: dropdown-enter 160ms cubic-bezier(0.16, 1, 0.3, 1);
       }
 
       /* ─── Mobile Slide-Up Sheet ───────────────────── */
@@ -961,6 +1001,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       @media (prefers-reduced-motion: reduce) {
         .demo-dropdown,
         .demo-install-popover,
+        .mobile-overflow-menu,
         .mobile-sheet {
           animation: none;
         }
@@ -973,12 +1014,16 @@ export class DemoLayoutComponent {
   protected dropdownOpen = signal<string | null>(null);
   protected readonly openGroup = this.dropdownOpen;
   protected readonly mobileSheetOpen = signal(false);
+  protected readonly mobileOverflowOpen = signal(false);
   protected readonly installPopoverSource = signal<'desktop' | 'mobile' | null>(null);
 
   private closeTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly activeMenu = viewChild(RovingFocusDirective);
+  private readonly mobileOverflowMenu = viewChild('mobileOverflowMenu', {
+    read: RovingFocusDirective,
+  });
   private readonly mobileSheetTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileSheetTrigger');
   private readonly mobileSheetClose = viewChild<ElementRef<HTMLButtonElement>>('mobileSheetClose');
@@ -986,6 +1031,8 @@ export class DemoLayoutComponent {
     viewChild<ElementRef<HTMLButtonElement>>('desktopInstallTrigger');
   private readonly mobileInstallTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileInstallTrigger');
+  private readonly mobileOverflowTrigger =
+    viewChild<ElementRef<HTMLButtonElement>>('mobileOverflowTrigger');
   private readonly installPopoverClose =
     viewChild<ElementRef<HTMLButtonElement>>('installPopoverClose');
 
@@ -1036,6 +1083,7 @@ export class DemoLayoutComponent {
       .subscribe(() => {
         this.dropdownOpen.set(null);
         this.installPopoverSource.set(null);
+        this.mobileOverflowOpen.set(false);
         if (this.mobileSheetOpen()) {
           this.closeMobileSheet();
         }
@@ -1103,6 +1151,8 @@ export class DemoLayoutComponent {
   }
 
   protected openMobileSheet(): void {
+    this.installPopoverSource.set(null);
+    this.mobileOverflowOpen.set(false);
     this.mobileSheetOpen.set(true);
     afterNextRender(
       () => {
@@ -1126,8 +1176,52 @@ export class DemoLayoutComponent {
     );
   }
 
+  protected toggleMobileOverflow(): void {
+    this.dropdownOpen.set(null);
+    this.installPopoverSource.set(null);
+    const opening = !this.mobileOverflowOpen();
+    this.mobileOverflowOpen.set(opening);
+    if (opening) {
+      afterNextRender(
+        () => {
+          this.mobileOverflowMenu()?.focusFirst();
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
+  protected openMobileOverflowAndFocusFirst(): void {
+    this.dropdownOpen.set(null);
+    this.installPopoverSource.set(null);
+    this.mobileOverflowOpen.set(true);
+    afterNextRender(
+      () => {
+        this.mobileOverflowMenu()?.focusFirst();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected closeMobileOverflow(restoreFocus = false): void {
+    if (!this.mobileOverflowOpen()) return;
+    this.mobileOverflowOpen.set(false);
+    if (restoreFocus) {
+      afterNextRender(
+        () => {
+          const trigger = this.mobileOverflowTrigger()?.nativeElement;
+          if (trigger?.isConnected) {
+            trigger.focus();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
   protected toggleInstallPopover(source: 'desktop' | 'mobile'): void {
     this.dropdownOpen.set(null);
+    this.mobileOverflowOpen.set(false);
     const opening = this.installPopoverSource() !== source;
     this.installPopoverSource.set(opening ? source : null);
     if (opening) {
@@ -1158,6 +1252,11 @@ export class DemoLayoutComponent {
 
   protected onDocumentClick(event: Event): void {
     const target = event.target;
+    if (this.mobileOverflowOpen()) {
+      if (!(target instanceof Element && target.closest('[data-mobile-overflow-root]'))) {
+        this.mobileOverflowOpen.set(false);
+      }
+    }
     if (this.installPopoverSource()) {
       if (!(target instanceof Element && target.closest('[data-install-popover-root]'))) {
         this.installPopoverSource.set(null);
@@ -1172,6 +1271,10 @@ export class DemoLayoutComponent {
   }
 
   protected onDocumentEscape(): void {
+    if (this.mobileOverflowOpen()) {
+      this.closeMobileOverflow(true);
+      return;
+    }
     if (this.installPopoverSource()) {
       this.closeInstallPopover(true);
       return;
