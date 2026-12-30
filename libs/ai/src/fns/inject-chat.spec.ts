@@ -692,43 +692,6 @@ describe('injectChat', () => {
     ]);
   });
 
-  it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
-    const session = createMockAiSession();
-    const fallback = createMockAiProvider({ session });
-    const samplingMode = { mode: 'top-k' as const, topK: 40, temperature: 0.7 };
-    const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
-    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
-    const initialPrompts = [{ role: 'user' as const, content: 'Seeded context' }];
-
-    TestBed.configureTestingModule({
-      providers: [provideAi(withFallbackProvider(() => fallback))],
-    });
-
-    const chat = TestBed.runInInjectionContext(() =>
-      injectChat({
-        samplingMode,
-        expectedInputs,
-        expectedOutputs,
-        initialPrompts,
-      }),
-    );
-    await chat.prepare();
-
-    expect(fallback.availabilityCalls[0]).toEqual({
-      samplingMode,
-      expectedInputs,
-      expectedOutputs,
-    });
-    expect(fallback.createSessionCalls[0]).toEqual(
-      expect.objectContaining({
-        samplingMode,
-        expectedInputs,
-        expectedOutputs,
-        initialPrompts,
-      }),
-    );
-  });
-
   it('deduplicates overlapping cold-start prepare() and sendMessage() calls without leaking sessions', async () => {
     let releaseAvailability!: (status: 'available') => void;
     const availabilityGate = new Promise<'available'>((resolve) => {

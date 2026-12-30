@@ -1,6 +1,7 @@
 import { EnvironmentInjector, PLATFORM_ID, createEnvironmentInjector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  AiSchemaValidationError,
   AiToolRegistry,
   defineAiTool,
   exposeSignalAsTool as coreExposeSignalAsTool,
@@ -553,5 +554,100 @@ describe('@angular-helpers/ai/webmcp', () => {
 
     injectorB.destroy();
     expect(registry.has('shared_action')).toBe(false);
+  });
+
+  it('validates tool arguments across withWebMcpBridge(), provideAiTools(), and registerAiTool()', async () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    const roleSchema = {
+      type: 'object',
+      properties: { role: { type: 'string', enum: ['viewer', 'editor'] } },
+      required: ['role'],
+    } as const;
+
+    const bridgedCalls: unknown[] = [];
+    const providedCalls: unknown[] = [];
+    const registeredCalls: unknown[] = [];
+
+    const bridgedTool = defineAiTool({
+      name: 'bridged_set_role',
+      description: 'Bridged role tool',
+      inputSchema: roleSchema,
+      execute: (args) => {
+        bridgedCalls.push(args);
+        return { assigned: args.role };
+      },
+    });
+
+    const providedTool = defineAiTool({
+      name: 'provided_set_role',
+      description: 'Provided role tool',
+      inputSchema: roleSchema,
+      execute: (args) => {
+        providedCalls.push(args);
+        return { assigned: args.role };
+      },
+    });
+
+    const registeredTool = defineAiTool({
+      name: 'registered_set_role',
+      description: 'Registered role tool',
+      inputSchema: roleSchema,
+      execute: (args) => {
+        registeredCalls.push(args);
+        return { assigned: args.role };
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withToolRegistry([bridgedTool]), withWebMcpBridge()),
+        provideAiTools([providedTool]),
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      registerAiTool(registeredTool);
+    });
+    TestBed.tick();
+
+    const byName = new Map(
+      registerTool.mock.calls.map(([descriptor]) => {
+        const typed = descriptor as { name: string; execute: (args: unknown) => unknown };
+        return [typed.name, typed];
+      }),
+    );
+
+    const bridgedDescriptor = byName.get('bridged_set_role')!;
+    const providedDescriptor = byName.get('provided_set_role')!;
+    const registeredDescriptor = byName.get('registered_set_role')!;
+
+    await expect(bridgedDescriptor.execute({ role: 'admin' })).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(bridgedCalls).toHaveLength(0);
+    await expect(bridgedDescriptor.execute({ role: 'viewer' })).resolves.toEqual({
+      assigned: 'viewer',
+    });
+    expect(bridgedCalls).toEqual([{ role: 'viewer' }]);
+
+    await expect(providedDescriptor.execute({ role: 'admin' })).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(providedCalls).toHaveLength(0);
+    await expect(providedDescriptor.execute({ role: 'editor' })).resolves.toEqual({
+      assigned: 'editor',
+    });
+    expect(providedCalls).toEqual([{ role: 'editor' }]);
+
+    await expect(registeredDescriptor.execute({ role: 'admin' })).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(registeredCalls).toHaveLength(0);
+    await expect(registeredDescriptor.execute({ role: 'viewer' })).resolves.toEqual({
+      assigned: 'viewer',
+    });
+    expect(registeredCalls).toEqual([{ role: 'viewer' }]);
   });
 });
