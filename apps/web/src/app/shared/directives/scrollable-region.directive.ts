@@ -37,9 +37,9 @@ class ScrollableRegionRegistry {
 }
 
 /**
- * Makes horizontally overflowing containers keyboard-scrollable (WCAG 2.2 SC 2.1.1)
+ * Makes horizontally or vertically overflowing containers keyboard-scrollable (WCAG 2.2 SC 2.1.1)
  * by conditionally applying `tabindex="0"`, `role="region"`, and a unique `aria-label`
- * only when `scrollWidth > clientWidth`.
+ * only when content overflows along a scrollable axis (`overflow-x` or `overflow-y` is `auto` or `scroll`).
  */
 @Directive({
   selector: '[appScrollableRegion]',
@@ -67,6 +67,7 @@ export class ScrollableRegionDirective {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly registry = inject(ScrollableRegionRegistry);
+  private pendingFrameId: number | null = null;
 
   constructor() {
     this.registry.register(this);
@@ -76,18 +77,70 @@ export class ScrollableRegionDirective {
       this.updateOverflow();
     });
 
-    if (isPlatformBrowser(this.platformId) && typeof ResizeObserver !== 'undefined') {
+    if (isPlatformBrowser(this.platformId)) {
       const element = this.el.nativeElement;
-      const observer = new ResizeObserver(() => {
-        this.updateOverflow();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const resizeObserver = new ResizeObserver(() => {
+          this.updateOverflow();
+        });
+        resizeObserver.observe(element);
+        this.destroyRef.onDestroy(() => resizeObserver.disconnect());
+      }
+
+      if (typeof MutationObserver !== 'undefined') {
+        const mutationObserver = new MutationObserver(() => {
+          this.scheduleOverflowUpdate();
+        });
+        mutationObserver.observe(element, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+        this.destroyRef.onDestroy(() => mutationObserver.disconnect());
+      }
+
+      this.destroyRef.onDestroy(() => {
+        if (this.pendingFrameId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this.pendingFrameId);
+          this.pendingFrameId = null;
+        }
       });
-      observer.observe(element);
-      this.destroyRef.onDestroy(() => observer.disconnect());
     }
   }
 
+  private scheduleOverflowUpdate(): void {
+    if (isPlatformBrowser(this.platformId) && typeof requestAnimationFrame === 'function') {
+      if (this.pendingFrameId !== null) {
+        return;
+      }
+      this.pendingFrameId = requestAnimationFrame(() => {
+        this.pendingFrameId = null;
+        this.updateOverflow();
+      });
+      return;
+    }
+    this.updateOverflow();
+  }
+
   private updateOverflow(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     const element = this.el.nativeElement;
-    this.isOverflowing.set(element.scrollWidth > element.clientWidth + 1);
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(element) : null;
+    const overflowX = style?.overflowX || style?.overflow || '';
+    const overflowY = style?.overflowY || style?.overflow || '';
+
+    const canScrollX = overflowX !== 'hidden' && overflowX !== 'clip';
+    const canScrollY = this.isScrollableAxis(overflowY);
+    const overflowsX = canScrollX && element.scrollWidth > element.clientWidth + 1;
+    const overflowsY = canScrollY && element.scrollHeight > element.clientHeight + 1;
+
+    this.isOverflowing.set(overflowsX || overflowsY);
+  }
+
+  private isScrollableAxis(overflowValue: string): boolean {
+    return overflowValue === 'auto' || overflowValue === 'scroll';
   }
 }

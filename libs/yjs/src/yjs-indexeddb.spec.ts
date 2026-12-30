@@ -2,7 +2,9 @@ import {
   createEnvironmentInjector,
   EnvironmentInjector,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
@@ -235,5 +237,401 @@ describe('injectYjsIndexeddb', () => {
 
     scopedInjector.destroy();
     explicitDoc.destroy();
+  });
+
+  describe('reactive inputs, error handling, and whenSynced()', () => {
+    function createFakeOpenRequest() {
+      const dbListeners = new Map<string, Set<(event: Event) => void>>();
+      const fakeDb = {
+        createObjectStore: vi.fn(),
+        transaction: vi.fn(() => ({
+          objectStore: vi.fn(() => ({
+            get: vi.fn(() => ({ addEventListener: vi.fn() })),
+            put: vi.fn(() => ({ addEventListener: vi.fn() })),
+            add: vi.fn(() => ({ addEventListener: vi.fn() })),
+            getAll: vi.fn(() => ({ addEventListener: vi.fn() })),
+            count: vi.fn(() => ({ addEventListener: vi.fn() })),
+            openCursor: vi.fn(() => ({ addEventListener: vi.fn() })),
+          })),
+        })),
+        close: vi.fn(),
+        onversionchange: null as ((event: Event) => void) | null,
+        onerror: null as ((event: Event) => void) | null,
+        onabort: null as ((event: Event) => void) | null,
+        addEventListener: vi.fn((type: string, listener: (event: Event) => void) => {
+          if (!dbListeners.has(type)) {
+            dbListeners.set(type, new Set());
+          }
+          dbListeners.get(type)!.add(listener);
+        }),
+        removeEventListener: vi.fn((type: string, listener: (event: Event) => void) => {
+          dbListeners.get(type)?.delete(listener);
+        }),
+        dispatchDbEvent(type: string, event: Event) {
+          dbListeners.get(type)?.forEach((listener) => listener(event));
+        },
+      };
+
+      const fakeRequest = {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        onerror: null as ((event: Event) => void) | null,
+        onsuccess: null as ((event: Event) => void) | null,
+        onupgradeneeded: null as ((event: IDBVersionChangeEvent) => void) | null,
+        onblocked: null as ((event: IDBVersionChangeEvent) => void) | null,
+        result: fakeDb,
+      };
+
+      return { fakeRequest, fakeDb };
+    }
+
+    afterEach(() => {
+      TestBed.resetTestingModule();
+    });
+
+    it('should reactively switch name and doc signals, destroy previous provider, reset isHydrating, and hydrate new DB', async () => {
+      const requests: Array<ReturnType<typeof createFakeOpenRequest>> = [];
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const entry = createFakeOpenRequest();
+          requests.push(entry);
+          return entry.fakeRequest;
+        }),
+      });
+
+      const dbName = signal<string | null>('db-room-a');
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const activeDoc = signal<Y.Doc | null>(docA);
+
+      const dbRef = TestBed.runInInjectionContext(() => injectYjsIndexeddb(dbName, activeDoc));
+
+      const providerA = dbRef.provider!;
+      expect(providerA).not.toBeNull();
+      expect(dbRef.providerSignal()).toBe(providerA);
+      expect(providerA.name).toBe('db-room-a');
+      expect(providerA.doc).toBe(docA);
+      expect(dbRef.isHydrating()).toBe(true);
+
+      // Initial effect flush with unchanged inputs should not recreate provider
+      TestBed.flushEffects();
+      expect(dbRef.provider).toBe(providerA);
+
+      providerA.emit('synced', [{ synced: true }]);
+      expect(dbRef.synced()).toBe(true);
+      expect(dbRef.isHydrated()).toBe(true);
+      expect(dbRef.isHydrating()).toBe(false);
+
+      // whenSynced() resolves immediately when already hydrated
+      await expect(dbRef.whenSynced()).resolves.toBeUndefined();
+
+      const offSpy = vi.spyOn(providerA, 'off');
+      const destroySpy = vi.spyOn(providerA, 'destroy');
+
+      dbName.set('db-room-b');
+      activeDoc.set(docB);
+      TestBed.flushEffects();
+
+      expect(offSpy).toHaveBeenCalledWith('synced', expect.any(Function));
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+
+      const providerB = dbRef.provider!;
+      expect(providerB).not.toBe(providerA);
+      expect(dbRef.providerSignal()).toBe(providerB);
+      expect(providerB.name).toBe('db-room-b');
+      expect(providerB.doc).toBe(docB);
+      expect(dbRef.synced()).toBe(false);
+      expect(dbRef.isHydrating()).toBe(true);
+
+      let hydratedResolved = false;
+      const syncPromise = dbRef.whenSynced().then(() => {
+        hydratedResolved = true;
+      });
+      expect(hydratedResolved).toBe(false);
+
+      providerB.emit('synced', [{ synced: true }]);
+      await syncPromise;
+      expect(hydratedResolved).toBe(true);
+      expect(dbRef.isHydrated()).toBe(true);
+      expect(dbRef.isHydrating()).toBe(false);
+
+      // Pause when name becomes null
+      const destroyBSpy = vi.spyOn(providerB, 'destroy');
+      dbName.set(null);
+      TestBed.flushEffects();
+
+      expect(destroyBSpy).toHaveBeenCalledTimes(1);
+      expect(dbRef.provider).toBeNull();
+      expect(dbRef.providerSignal()).toBeNull();
+      expect(dbRef.isHydrating()).toBe(false);
+
+      docA.destroy();
+      docB.destroy();
+    });
+
+    it('should resolve whenSynced() immediately when unsupported or already hydrated', async () => {
+      vi.stubGlobal('indexedDB', undefined);
+
+      await runInInjectionContext(injector, async () => {
+        const unsupportedRef = injectYjsIndexeddb('ssr-db');
+        expect(unsupportedRef.error()).toBeNull();
+        expect(unsupportedRef.providerSignal()).toBeNull();
+        await expect(unsupportedRef.whenSynced()).resolves.toBeUndefined();
+      });
+    });
+
+    it('should capture synchronous IndexedDB open errors (e.g. private browsing SecurityError) in error signal', () => {
+      const securityError = new DOMException('IndexedDB is disabled', 'SecurityError');
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          throw securityError;
+        }),
+      });
+
+      runInInjectionContext(injector, () => {
+        const dbRef = injectYjsIndexeddb('private-mode-db', doc);
+
+        expect(dbRef.provider).toBeNull();
+        expect(dbRef.providerSignal()).toBeNull();
+        expect(dbRef.error()).toBe(securityError);
+        expect(dbRef.isHydrating()).toBe(false);
+        expect(dbRef.isHydrated()).toBe(false);
+      });
+    });
+
+    it('should capture async IndexedDB open errors and blocked upgrades without unhandled promise rejections', async () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      const unhandledRejections: unknown[] = [];
+      const onUnhandled = (reason: unknown) => {
+        unhandledRejections.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+
+      try {
+        await runInInjectionContext(injector, async () => {
+          const dbRef = injectYjsIndexeddb('quota-db', doc);
+          expect(dbRef.error()).toBeNull();
+          expect(dbRef.isHydrating()).toBe(true);
+
+          const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+          fakeRequest.onerror?.({ target: { error: quotaError } } as unknown as Event);
+
+          expect(dbRef.error()).toBe(quotaError);
+          expect(dbRef.isHydrating()).toBe(false);
+
+          // Blocked upgrade event should also populate error
+          fakeRequest.onblocked?.({} as IDBVersionChangeEvent);
+          expect(dbRef.error()?.message).toContain('blocked');
+
+          // Allow microtasks to flush and confirm no unhandled rejections occurred
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(unhandledRejections).toHaveLength(0);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
+
+    it('should capture database transaction errors via error listener and clean up on destroy', async () => {
+      const { fakeRequest, fakeDb } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      let dbRef!: ReturnType<typeof injectYjsIndexeddb>;
+      runInInjectionContext(injector, () => {
+        dbRef = injectYjsIndexeddb('tx-error-db', doc);
+      });
+
+      // Trigger open success so provider._db resolves and database error listeners attach
+      fakeRequest.onsuccess?.({ target: { result: fakeDb } } as unknown as Event);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      const txError = new DOMException('Transaction aborted due to quota', 'QuotaExceededError');
+      fakeDb.dispatchDbEvent('error', { target: { error: txError } } as unknown as Event);
+      expect(dbRef.error()).toBe(txError);
+
+      injector.destroy();
+      expect(fakeDb.removeEventListener).toHaveBeenCalledWith('error', expect.any(Function));
+      expect(fakeDb.removeEventListener).toHaveBeenCalledWith('abort', expect.any(Function));
+    });
+
+    it('should handle clearData() when paused, when open failed, and when provider.clearData() rejects', async () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      const dbName = signal<string | null>(null);
+      const dbRef = TestBed.runInInjectionContext(() => injectYjsIndexeddb(dbName, doc));
+
+      // Paused (provider is null)
+      await expect(dbRef.clearData()).resolves.toBeUndefined();
+      expect(dbRef.synced()).toBe(false);
+
+      // Activate provider and test clearData() rejection normalization
+      dbName.set('clear-err-db');
+      TestBed.flushEffects();
+      const provider = dbRef.provider!;
+
+      vi.spyOn(provider, 'clearData').mockRejectedValueOnce('string-clear-failure');
+      await dbRef.clearData();
+      expect(dbRef.error()).toBeInstanceOf(Error);
+      expect(dbRef.error()?.message).toBe('string-clear-failure');
+
+      vi.spyOn(provider, 'clearData').mockRejectedValueOnce({ message: 'object-clear-failure' });
+      await dbRef.clearData();
+      expect(dbRef.error()?.message).toBe('object-clear-failure');
+
+      vi.spyOn(provider, 'clearData').mockRejectedValueOnce(null);
+      await dbRef.clearData();
+      expect(dbRef.error()?.message).toBe('Failed to clear IndexedDB data');
+
+      // When open fails, clearData() should short-circuit without invoking provider.clearData()
+      const clearSpy = vi.spyOn(provider, 'clearData');
+      clearSpy.mockClear();
+      fakeRequest.onerror?.({ target: { error: 'open-failed' } } as unknown as Event);
+      expect(dbRef.error()?.message).toBe('open-failed');
+      await dbRef.clearData();
+      expect(clearSpy).not.toHaveBeenCalled();
+    });
+
+    it('should capture onupgradeneeded errors, chain existing onblocked handlers, and ignore stale events after switch', async () => {
+      const requests: Array<ReturnType<typeof createFakeOpenRequest>> = [];
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const entry = createFakeOpenRequest();
+          requests.push(entry);
+          return entry.fakeRequest;
+        }),
+      });
+
+      const dbName = signal<string | null>('upgrade-db');
+      const dbRef = TestBed.runInInjectionContext(() => injectYjsIndexeddb(dbName, doc));
+
+      const first = requests[0];
+      // Normal onupgradeneeded delegates cleanly
+      first.fakeRequest.onupgradeneeded?.({
+        target: { result: first.fakeDb },
+      } as unknown as IDBVersionChangeEvent);
+      expect(first.fakeDb.createObjectStore).toHaveBeenCalled();
+      expect(dbRef.error()).toBeNull();
+
+      // Upgrade throwing populates error signal
+      const upgradeErr = new Error('Schema upgrade failed');
+      first.fakeDb.createObjectStore.mockImplementationOnce(() => {
+        throw upgradeErr;
+      });
+      first.fakeRequest.onupgradeneeded?.({
+        target: { result: first.fakeDb },
+      } as unknown as IDBVersionChangeEvent);
+      expect(dbRef.error()).toBe(upgradeErr);
+
+      // Error normalization for event with target.error as Error, plain object, and empty fallback
+      first.fakeRequest.onerror?.({
+        target: { error: new Error('wrapped-err') },
+      } as unknown as Event);
+      expect(dbRef.error()?.message).toBe('wrapped-err');
+
+      first.fakeRequest.onerror?.({} as Event);
+      expect(dbRef.error()?.message).toBe('IndexedDB open request failed');
+
+      // Switch database name so first request becomes stale
+      dbName.set('upgrade-db-2');
+      TestBed.flushEffects();
+      expect(dbRef.error()).toBeNull();
+
+      // Stale events from first request/db must be ignored
+      first.fakeRequest.onerror?.({
+        target: { error: new Error('stale-error') },
+      } as unknown as Event);
+      expect(dbRef.error()).toBeNull();
+
+      first.fakeRequest.onsuccess?.({ target: { result: first.fakeDb } } as unknown as Event);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(first.fakeDb.addEventListener).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to db.onerror and db.onabort when IDBDatabase lacks addEventListener and restore on destroy', async () => {
+      const prevOnError = vi.fn();
+      const prevOnAbort = vi.fn();
+      const minimalDb = {
+        createObjectStore: vi.fn(),
+        transaction: vi.fn(() => ({
+          objectStore: vi.fn(() => ({
+            get: vi.fn(() => ({ addEventListener: vi.fn() })),
+            put: vi.fn(() => ({ addEventListener: vi.fn() })),
+            add: vi.fn(() => ({ addEventListener: vi.fn() })),
+            getAll: vi.fn(() => ({ addEventListener: vi.fn() })),
+            count: vi.fn(() => ({ addEventListener: vi.fn() })),
+            openCursor: vi.fn(() => ({ addEventListener: vi.fn() })),
+          })),
+        })),
+        close: vi.fn(),
+        onversionchange: null as ((event: Event) => void) | null,
+        onerror: prevOnError as ((event: Event) => void) | null,
+        onabort: prevOnAbort as ((event: Event) => void) | null,
+      };
+      const fakeRequest = {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        onerror: null as ((event: Event) => void) | null,
+        onsuccess: null as ((event: Event) => void) | null,
+        onupgradeneeded: null as ((event: IDBVersionChangeEvent) => void) | null,
+        onblocked: null as ((event: IDBVersionChangeEvent) => void) | null,
+        result: minimalDb,
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      let dbRef!: ReturnType<typeof injectYjsIndexeddb>;
+      runInInjectionContext(injector, () => {
+        dbRef = injectYjsIndexeddb('legacy-db', doc);
+      });
+
+      fakeRequest.onsuccess?.({ target: { result: minimalDb } } as unknown as Event);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      const errEvent = { target: { error: new Error('legacy-error') } } as unknown as Event;
+      minimalDb.onerror?.(errEvent);
+      expect(dbRef.error()?.message).toBe('legacy-error');
+      expect(prevOnError).toHaveBeenCalledWith(errEvent);
+
+      const abortEvent = { target: { error: new Error('legacy-abort') } } as unknown as Event;
+      minimalDb.onabort?.(abortEvent);
+      expect(dbRef.error()?.message).toBe('legacy-abort');
+      expect(prevOnAbort).toHaveBeenCalledWith(abortEvent);
+
+      injector.destroy();
+      expect(minimalDb.onerror).toBe(prevOnError);
+      expect(minimalDb.onabort).toBe(prevOnAbort);
+    });
+
+    it('should still bind provider cleanly when indexedDB.open is non-writable', () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      const readonlyIdb = {};
+      Object.defineProperty(readonlyIdb, 'open', {
+        value: vi.fn(() => fakeRequest),
+        writable: false,
+        configurable: true,
+      });
+      vi.stubGlobal('indexedDB', readonlyIdb);
+
+      runInInjectionContext(injector, () => {
+        const dbRef = injectYjsIndexeddb('readonly-open-db', doc);
+        expect(dbRef.provider).not.toBeNull();
+        expect(dbRef.error()).toBeNull();
+      });
+    });
   });
 });

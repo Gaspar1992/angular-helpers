@@ -1897,6 +1897,7 @@ export class SearchResultsComponent {
       'Reactively lazy-loads and mounts components into a `ViewContainerRef` by key with `AbortSignal` cancellation, bounded LRU type caching, typed `inputBinding`/`outputBinding`/`twoWayBinding`, and `errorComponent` + `ERROR_BOUNDARY` integration.',
     scope: 'provided',
     importPath: '@angular-helpers/core',
+    releaseChannel: 'unpublished',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
@@ -1906,6 +1907,8 @@ export class SearchResultsComponent {
       'Caches component Type<T> (never live ComponentRef instances) in a bounded LRU Map (default cacheSize: 16; 0 disables) for synchronous hits without flickering through loading. Note: evicting a Type<T> does not unload ESM module chunks cached by the browser.',
       'Supports two modes: homogeneous loader mode (key + loader + bindings) and heterogeneous typed registry mode (key + registry + per-key bindings).',
       'Uses native Angular inputBinding(), outputBinding(), and twoWayBinding() so input signal updates never destroy or recreate the mounted component.',
+      'Accepts loadingComponent receiving the active key via the COMPONENT_RESOURCE_LOADING InjectionToken during async loads when keepPreviousComponent is false or no component is mounted yet.',
+      'Exposes typed prefetch(key) on ComponentResourceRef to pre-warm the LRU cache with in-flight deduplication and promise sharing.',
       'Accepts errorComponent receiving error details and retry() via the COMPONENT_RESOURCE_ERROR InjectionToken, and provides ERROR_BOUNDARY to the mounted child component.',
       'For small, closed sets of compile-time-known components, prefer @defer + @switch for better tree-shaking and built-in SSR/hydration.',
       'SSR safe: skips loading and mounting on the server, returning idle signals and no-op methods.',
@@ -1914,10 +1917,10 @@ export class SearchResultsComponent {
       {
         name: 'componentResource',
         signature:
-          'componentResource<T, K extends string = string>(options: ComponentResourceLoaderOptions<T, K>): ComponentResourceRef<T> | componentResource<R extends ComponentRegistry>(options: ComponentResourceRegistryOptions<R>): ComponentResourceRef<ComponentTypeOf<R[keyof R]>>',
+          'componentResource<T, K extends string = string>(options: ComponentResourceLoaderOptions<T, K>): ComponentResourceRef<T, K> | componentResource<R extends ComponentRegistry>(options: ComponentResourceRegistryOptions<R>): ComponentResourceRef<ComponentTypeOf<R[keyof R]>, Extract<keyof R, string>>',
         description:
-          'Mounts dynamic components into a ViewContainerRef based on a reactive key signal with AbortSignal cancellation, LRU Type caching, typed bindings, and errorComponent fallback.',
-        returns: 'ComponentResourceRef<T>',
+          'Mounts dynamic components into a ViewContainerRef based on a reactive key signal with AbortSignal cancellation, LRU Type caching, typed bindings, loadingComponent, prefetch(key), and errorComponent fallback.',
+        returns: 'ComponentResourceRef<T, K>',
       },
     ],
     example: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';

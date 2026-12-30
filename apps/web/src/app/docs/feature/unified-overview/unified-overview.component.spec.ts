@@ -424,4 +424,26 @@ describe('UnifiedOverviewComponent', () => {
     fixture.detectChanges();
     expect(el.querySelectorAll('section h2').length).toBe(2);
   });
+
+  it('renders @next install command and prerelease badge when overview targets next channel', () => {
+    const config: OverviewConfig = {
+      packageName: 'ai',
+      npmPackage: '@angular-helpers/ai',
+      releaseChannel: 'next',
+      lead: 'Browser-native AI utilities.',
+      providerExample: 'provideAi();',
+      serviceGroups: [],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+    expect(el.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim()).toBe(
+      'Prerelease (@next)',
+    );
+  });
 });

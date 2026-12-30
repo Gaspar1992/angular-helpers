@@ -1,7 +1,7 @@
 export * from './spy-factory';
 export * from './mock-service';
 export * from './pretty-dom';
-export { within, type BoundQueries, type ByRoleOptions } from './queries';
+export { within, type BoundQueries, type ByRoleOptions, type ByRoleValueOptions } from './queries';
 export * from './user-event';
 export * from './render';
 export * from './wait-for';

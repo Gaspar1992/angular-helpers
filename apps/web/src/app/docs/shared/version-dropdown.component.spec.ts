@@ -77,6 +77,19 @@ describe('VersionDropdownComponent', () => {
     expect(triggerBtn.getAttribute('aria-activedescendant')).toBeNull();
   });
 
+  it('should open dropdown on ArrowUp when closed', async () => {
+    const { query, fixture } = await setup();
+    const triggerBtn = query('[role="combobox"]') as HTMLElement;
+
+    const arrowUpEvent = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
+    triggerBtn.dispatchEvent(arrowUpEvent);
+    fixture.detectChanges();
+
+    expect(arrowUpEvent.defaultPrevented).toBe(true);
+    expect(triggerBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(triggerBtn.getAttribute('aria-activedescendant')).toBe('version-option-v21');
+  });
+
   it('should close dropdown on Escape', async () => {
     const { query, click, fixture } = await setup();
     click('[role="combobox"]');

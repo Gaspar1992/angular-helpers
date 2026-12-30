@@ -59,6 +59,12 @@ import {
   type ApiExplorerDocMeta,
 } from './generate-api-explorer-meta.ts';
 import {
+  DOCS_SOURCE_MAP_OUTPUT_PATH,
+  DOCS_SOURCE_MAP_REL_PATH,
+  buildDocsSourceMap,
+  type DocsSourceEntry,
+} from './generate-docs-source-map.ts';
+import {
   PACKAGE_METADATA_OUTPUT_PATH,
   PACKAGE_METADATA_REL_PATH,
   buildPackageMetadata,
@@ -428,6 +434,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'compileCacheInvalidationFilter',
     'matchesCacheInvalidationFilter',
     'extractCacheTags',
+    'buildCanonicalRequestUrl',
     'workerLogging',
     'workerRetry',
     'workerCache',
@@ -1031,6 +1038,70 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
 
 console.log('✅ API Explorer metadata index checked\n');
 
+// 9b. Check generated docs source map index parity
+console.log('🔗 Checking docs source map generated index...');
+if (!fs.existsSync(DOCS_SOURCE_MAP_OUTPUT_PATH)) {
+  assert(
+    false,
+    `Missing generated docs source map (${DOCS_SOURCE_MAP_REL_PATH}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+    DOCS_SOURCE_MAP_REL_PATH,
+  );
+} else {
+  const generatedSourceMod = (await import(pathToFileURL(DOCS_SOURCE_MAP_OUTPUT_PATH).href)) as {
+    DOCS_SOURCE_MAP?: Readonly<Record<string, DocsSourceEntry>>;
+  };
+  const actualMap = generatedSourceMod.DOCS_SOURCE_MAP;
+  const expectedMap = buildDocsSourceMap();
+
+  if (!actualMap || typeof actualMap !== 'object') {
+    assert(
+      false,
+      `${DOCS_SOURCE_MAP_REL_PATH} must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      DOCS_SOURCE_MAP_REL_PATH,
+    );
+  } else {
+    const actualKeys = Object.keys(actualMap);
+    const expectedKeys = Object.keys(expectedMap);
+    assert(
+      actualKeys.length === expectedKeys.length,
+      `Docs source map has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      DOCS_SOURCE_MAP_REL_PATH,
+    );
+
+    for (const route of expectedKeys) {
+      const actual = actualMap[route];
+      const expected = expectedMap[route];
+      if (!actual) {
+        assert(
+          false,
+          `Docs source map is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          DOCS_SOURCE_MAP_REL_PATH,
+        );
+        continue;
+      }
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        assert(
+          false,
+          `Docs source map is out of sync for "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          DOCS_SOURCE_MAP_REL_PATH,
+        );
+      }
+    }
+
+    for (const route of actualKeys) {
+      if (!(route in expectedMap)) {
+        assert(
+          false,
+          `Docs source map contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          DOCS_SOURCE_MAP_REL_PATH,
+        );
+      }
+    }
+  }
+}
+
+console.log('✅ Docs source map index checked\n');
+
 // 10. Check generated package metadata parity against TypeScript exports & libs/*/package.json
 console.log('📦 Checking generated package metadata freshness...');
 if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
@@ -1200,24 +1271,45 @@ function getAstInputOutputNames(classSym: ts.Symbol): {
 } {
   const inputs = new Set<string>();
   const outputs = new Set<string>();
-  for (const decl of classSym.declarations ?? []) {
-    if (!ts.isClassDeclaration(decl)) continue;
-    for (const member of decl.members) {
-      if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
-      const memberName = ts.isIdentifier(member.name)
-        ? member.name.text
-        : ts.isStringLiteral(member.name)
+  const visited = new Set<ts.Symbol>();
+
+  const collect = (sym: ts.Symbol): void => {
+    const resolved = resolveAliasedSymbol(sym);
+    if (visited.has(resolved)) return;
+    visited.add(resolved);
+
+    for (const decl of resolved.declarations ?? []) {
+      if (!ts.isClassDeclaration(decl)) continue;
+      for (const member of decl.members) {
+        if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
+        const memberName = ts.isIdentifier(member.name)
           ? member.name.text
-          : null;
-      if (!memberName) continue;
-      const initText = member.initializer.getText();
-      if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
-        inputs.add(memberName);
-      } else if (/^output\s*(?:<|\()/.test(initText)) {
-        outputs.add(memberName);
+          : ts.isStringLiteral(member.name)
+            ? member.name.text
+            : null;
+        if (!memberName) continue;
+        const initText = member.initializer.getText();
+        if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
+          inputs.add(memberName);
+        } else if (/^output\s*(?:<|\()/.test(initText)) {
+          outputs.add(memberName);
+        }
+      }
+
+      for (const clause of decl.heritageClauses ?? []) {
+        if (clause.token !== ts.SyntaxKind.ExtendsKeyword) continue;
+        for (const expr of clause.types) {
+          const baseType = checker.getTypeAtLocation(expr);
+          const baseSym = baseType.getSymbol();
+          if (baseSym) {
+            collect(baseSym);
+          }
+        }
       }
     }
-  }
+  };
+
+  collect(classSym);
   return { inputs, outputs };
 }
 

@@ -46,11 +46,11 @@ runs:
       with:
         node-version-file: .nvmrc
 
-    - name: Resolve pnpm store links path
+    - name: Get pnpm store directory
       id: pnpm-store
       if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true'
       shell: bash
-      run: echo "links-path=$(pnpm store path)/links" >> "$GITHUB_OUTPUT"
+      run: echo "dir=$(pnpm store path | tail -n 1)" >> "$GITHUB_OUTPUT"
 
     - name: Cache workspace node_modules
       id: node-modules-cache
@@ -61,13 +61,8 @@ runs:
           node_modules
           apps/*/node_modules
           libs/*/node_modules
-          ${{ steps.pnpm-store.outputs.links-path }}
+          ${{ steps.pnpm-store.outputs.dir }}/links
         key: ${{ runner.os }}-node-modules-v2-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
-
-    - name: Disable pnpm verifyDepsBeforeRun on cache hit
-      if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true' && steps.node-modules-cache.outputs.cache-hit == 'true'
-      shell: bash
-      run: echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
 
     - name: Install dependencies
       if: inputs.install-deps == 'true' && (inputs.node-modules-cache != 'true' || steps.node-modules-cache.outputs.cache-hit != 'true')

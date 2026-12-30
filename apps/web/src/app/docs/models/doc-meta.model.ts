@@ -1,4 +1,7 @@
+import type { ReleaseChannel } from '../../core/config/release-channel';
 import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
+
+export type { ReleaseChannel };
 
 export interface MethodDoc {
   name: string;
@@ -89,6 +92,8 @@ export interface ServiceDoc {
   example: string;
   /** Optional Angular DI providers injected into StackBlitz main.ts */
   stackBlitzProviders?: readonly DemoProviderConfig[];
+  /** Optional per-API release channel override (falls back to package registry default) */
+  releaseChannel?: ReleaseChannel;
   browserSupport: string;
   requiresSecureContext: boolean;
   notes: string[];

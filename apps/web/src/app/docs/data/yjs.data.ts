@@ -314,7 +314,7 @@ export class PresenceDemoComponent {
     id: 'inject-yjs-websocket',
     name: 'injectYjsWebsocket',
     description:
-      'Connects a Y.Doc to a y-websocket server. Exposes status() and isSynced() read-only Signals to track real-time WebSocket connection state.',
+      'Connects a Y.Doc to a y-websocket server with static or reactive Signal inputs. Exposes 5-state status(), syncStatus(), error(), lastCloseEvent(), reconnectAttempts(), lostConnection(), and providerSignal() read-only Signals.',
     scope: 'provided',
     importPath: '@angular-helpers/yjs/websocket',
     requiresSecureContext: false,
@@ -323,9 +323,11 @@ export class PresenceDemoComponent {
     ssrSupport: 'browser-only',
     related: ['inject-yjs-indexeddb', 'inject-yjs-awareness', 'yjs-provider'],
     notes: [
-      "Exposes status() ('connecting' | 'connected' | 'disconnected') and isSynced() Signals.",
-      'Supports connect() and disconnect() methods.',
-      'Cleans up listeners and destroys WebsocketProvider on DestroyRef.',
+      'Accepts static values or reactive Signals/getters for serverUrl, roomName, and doc; passing null or undefined disconnects and pauses until valid values arrive.',
+      "Exposes 5-state status() ('initial' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected'), isSynced(), and syncStatus() ('synchronizing' | 'synchronized') Signals.",
+      "Subscribes to connection-error and connection-close events, exposing error(), lastCloseEvent(), reconnectAttempts(), and threshold-based lostConnection() ('none' | 'lost' | 'restored' | 'failed') with configurable lostConnectionTimeoutMs.",
+      'Exposes providerSignal() for reactive consumers while preserving wsRef.provider as a readable property.',
+      'Detaches all four listeners and destroys WebsocketProvider on room switch or DestroyRef.',
     ],
     methods: [],
     fnVersion: {
@@ -333,42 +335,53 @@ export class PresenceDemoComponent {
       importPath: '@angular-helpers/yjs/websocket',
       returnType: 'YjsWebsocketRef',
       description:
-        'Connects a Y.Doc to a y-websocket server endpoint and returns reactive connection signals.',
+        'Connects a Y.Doc to a y-websocket server endpoint and returns reactive connection, sync, and error signals.',
       fields: [
         {
           name: 'serverUrl',
-          type: 'string',
-          description: 'The WebSocket server endpoint (e.g. wss://demos.yjs.dev)',
+          type: 'YjsWebsocketReactiveInput<string | null | undefined>',
+          description:
+            'The WebSocket server endpoint (e.g. wss://demos.yjs.dev), or a reactive Signal/getter.',
         },
         {
           name: 'roomName',
-          type: 'string',
-          description: 'Room/document identifier key.',
+          type: 'YjsWebsocketReactiveInput<string | null | undefined>',
+          description:
+            'Room/document identifier key, or a reactive Signal/getter that switches rooms cleanly.',
         },
         {
-          name: 'doc',
-          type: 'Y.Doc',
-          description: 'Target Y.Doc instance.',
+          name: 'doc?',
+          type: 'YjsWebsocketReactiveInput<Y.Doc | null | undefined>',
+          description: 'Optional target Y.Doc instance or reactive Signal/getter.',
         },
         {
           name: 'options?',
           type: 'YjsWebsocketOptions',
-          description: 'Optional provider params or polyfills.',
+          description:
+            'Optional provider params, polyfills, or lostConnectionTimeoutMs threshold (default 5000 ms).',
         },
       ],
-      example: `import { Component, inject } from '@angular/core';
+      example: `import { Component, inject, signal } from '@angular/core';
 import { injectYjsWebsocket } from '@angular-helpers/yjs/websocket';
 import { YjsDocService } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-websocket-collab',
   template: \`
-    <div class="status">Connection: {{ ws.status() }} | Synced: {{ ws.isSynced() }}</div>
+    <div class="status">
+      Connection: {{ ws.status() }} | Sync: {{ ws.syncStatus() }}
+      @if (ws.lostConnection() === 'lost') {
+        <span>Connection lost — reconnecting (attempt {{ ws.reconnectAttempts() }})...</span>
+      }
+    </div>
   \`
 })
 export class WebsocketCollabComponent {
   private yjs = inject(YjsDocService);
-  protected ws = injectYjsWebsocket('wss://demos.yjs.dev', 'my-room', this.yjs.doc);
+  protected readonly roomId = signal('my-room');
+  protected ws = injectYjsWebsocket('wss://demos.yjs.dev', this.roomId, this.yjs.doc, {
+    lostConnectionTimeoutMs: 5000,
+  });
 }`,
     },
     example: `import { Component, inject } from '@angular/core';
@@ -388,7 +401,7 @@ export class WsDemoComponent {
     id: 'inject-yjs-indexeddb',
     name: 'injectYjsIndexeddb',
     description:
-      'Persists a Y.Doc to local IndexedDB storage using y-indexeddb. Exposes reactive isHydrated, isHydrating, and synced Signals to easily guard SSR hydration and @defer blocks.',
+      'Persists a Y.Doc to local IndexedDB storage using y-indexeddb with static or reactive Signal inputs. Exposes isHydrated, isHydrating, synced, error, and providerSignal Signals plus whenSynced() for async hydration.',
     scope: 'provided',
     importPath: '@angular-helpers/yjs/indexeddb',
     requiresSecureContext: false,
@@ -397,9 +410,11 @@ export class WsDemoComponent {
     ssrSupport: 'browser-only',
     related: ['inject-yjs-websocket', 'yjs-provider'],
     notes: [
-      'Exposes isHydrated(), isHydrating(), and synced() Signals indicating hydration progress.',
+      'Accepts static values or reactive Signals/getters for name and doc, cleanly tearing down and recreating IndexeddbPersistence on change.',
+      'Exposes isHydrated(), isHydrating(), synced(), error(), and providerSignal() Signals.',
+      'Captures IndexedDB open, quota-exceeded, blocked-upgrade, and transaction failures in error() without unhandled promise rejections.',
+      'Provides whenSynced() promise helper that resolves when the active database finishes hydration.',
       'Ideal for @defer (when db.isHydrated()) to prevent SSR hydration mismatch errors (NG0500).',
-      'Includes clearData() method to wipe stored document state.',
       'SSR-safe: gracefully falls back when indexedDB is unavailable.',
     ],
     methods: [],
@@ -407,26 +422,30 @@ export class WsDemoComponent {
       name: 'injectYjsIndexeddb',
       importPath: '@angular-helpers/yjs/indexeddb',
       returnType: 'YjsIndexeddbRef',
-      description: 'Persists a Y.Doc to IndexedDB and returns reactive hydration signals.',
+      description:
+        'Persists a Y.Doc to IndexedDB and returns reactive hydration, error, and provider signals.',
       fields: [
         {
           name: 'name',
-          type: 'string',
-          description: 'IndexedDB key identifier name.',
+          type: 'YjsIndexeddbReactiveInput<string | null | undefined>',
+          description: 'IndexedDB database name, or a reactive Signal/getter.',
         },
         {
-          name: 'doc',
-          type: 'Y.Doc',
-          description: 'Target Y.Doc instance.',
+          name: 'doc?',
+          type: 'YjsIndexeddbReactiveInput<Y.Doc | null | undefined>',
+          description: 'Optional target Y.Doc instance or reactive Signal/getter.',
         },
       ],
-      example: `import { Component, inject } from '@angular/core';
+      example: `import { Component, inject, signal } from '@angular/core';
 import { injectYjsIndexeddb } from '@angular-helpers/yjs/indexeddb';
 import { YjsDocService } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-offline-persistence',
   template: \`
+    @if (db.error(); as err) {
+      <div role="alert">Offline storage unavailable: {{ err.message }}</div>
+    }
     @defer (when db.isHydrated()) {
       <div class="editor-ready">Offline Cache Loaded!</div>
     } @placeholder {
@@ -436,7 +455,8 @@ import { YjsDocService } from '@angular-helpers/yjs';
 })
 export class OfflinePersistenceComponent {
   private yjs = inject(YjsDocService);
-  protected db = injectYjsIndexeddb('my_app_doc', this.yjs.doc);
+  protected readonly dbName = signal('my_app_doc');
+  protected db = injectYjsIndexeddb(this.dbName, this.yjs.doc);
 }`,
     },
     example: `import { Component, inject } from '@angular/core';
