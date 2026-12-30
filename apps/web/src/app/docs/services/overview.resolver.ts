@@ -205,20 +205,35 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         ? await import('../data/v21/ai.data')
         : await import('../data/v22/ai.data');
       const promptItems = aiServices.filter((s) => s.category === 'prompt-api');
+      const providerItems = aiServices.filter((s) => s.category === 'ai-providers');
       const taskItems = aiServices.filter((s) => s.category === 'ai-tasks');
+      const testingItems = aiServices.filter((s) => s.category === 'ai-testing');
       const webmcpItems = aiServices.filter((s) => s.category === 'webmcp');
+      const entryPointCount = new Set(aiServices.map((s) => s.importPath)).size;
       const groups = [
         {
-          label: 'Prompt API & Providers',
+          label: 'Prompt API & Routing',
           icon: '✨',
           filterId: 'prompt-api',
           items: promptItems,
+        },
+        {
+          label: 'Providers',
+          icon: '🌐',
+          filterId: 'ai-providers',
+          items: providerItems,
         },
         {
           label: 'Built-in AI Tasks',
           icon: '🧩',
           filterId: 'ai-tasks',
           items: taskItems,
+        },
+        {
+          label: 'Testing',
+          icon: '🧪',
+          filterId: 'ai-testing',
+          items: testingItems,
         },
         {
           label: 'WebMCP Tool Bridging',
@@ -233,8 +248,14 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         ...(promptItems.length > 0
           ? [{ id: 'prompt-api', label: 'Prompt API', count: promptItems.length }]
           : []),
+        ...(providerItems.length > 0
+          ? [{ id: 'ai-providers', label: 'Providers', count: providerItems.length }]
+          : []),
         ...(taskItems.length > 0
           ? [{ id: 'ai-tasks', label: 'Tasks', count: taskItems.length }]
+          : []),
+        ...(testingItems.length > 0
+          ? [{ id: 'ai-testing', label: 'Testing', count: testingItems.length }]
           : []),
         ...(webmcpItems.length > 0
           ? [{ id: 'webmcp', label: 'WebMCP (v22+)', count: webmcpItems.length }]
@@ -245,11 +266,11 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
         packageName: 'ai',
         npmPackage: '@angular-helpers/ai',
         releaseChannel: aiReleaseChannel,
-        lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting, Built-in AI task primitives with pluggable fallbacks, and outbound WebMCP tool bridging.',
+        lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting, Built-in AI task primitives with pluggable fallbacks, deterministic testing harnesses, and outbound WebMCP tool bridging.',
         compatibilityChips: [
           ...(aiReleaseChannel === 'next' ? ['Prerelease (@next)'] : []),
           'Angular v20–v22',
-          isV21 ? '2 Entry Points (v21)' : '3 Entry Points',
+          isV21 ? `${entryPointCount} Entry Points (v21)` : `${entryPointCount} Entry Points`,
           'SSR & Zoneless Safe',
         ],
         entryPointFilters: entryPointFilters.length > 1 ? entryPointFilters : undefined,
