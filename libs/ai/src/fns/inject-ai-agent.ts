@@ -26,6 +26,7 @@ import {
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
 import { createAiSessionController } from '../utils/ai-session-controller';
+import { executeAiTool } from '../utils/ai-tool-execution';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const DEFAULT_MAX_STEPS = 5;
@@ -229,7 +230,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           throw new Error(`Unknown tool "${toolCall.name}".`);
         }
         output = await runInInjectionContext(injector, () =>
-          descriptor.execute(toolCall.args as never),
+          executeAiTool(descriptor, toolCall.args),
         );
       }
 
