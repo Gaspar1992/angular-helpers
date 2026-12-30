@@ -6,6 +6,7 @@ export {
 } from './configurable-pipeline';
 export { attachRequestLoop } from './worker-message-loop';
 export { attachPortLoop } from './worker-port-loop';
+export { buildCanonicalRequestUrl } from './canonical-request-url';
 export {
   createWorkerCacheRegistry,
   getWorkerCacheRegistry,

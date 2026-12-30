@@ -428,6 +428,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'compileCacheInvalidationFilter',
     'matchesCacheInvalidationFilter',
     'extractCacheTags',
+    'buildCanonicalRequestUrl',
     'workerLogging',
     'workerRetry',
     'workerCache',
