@@ -38,6 +38,7 @@ export interface LocaleMessages {
   };
   readonly releaseBanner: {
     readonly asideAriaLabel: string;
+    readonly badgeLabel: string;
     readonly leadText: string;
     readonly conjunction: string;
     readonly migrationLinkLabel: string;
@@ -98,6 +99,7 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
     },
     releaseBanner: {
       asideAriaLabel: 'Release announcement',
+      badgeLabel: 'Migration',
       leadText: 'Breaking API cleanups landed in',
       conjunction: ', and',
       migrationLinkLabel: 'Read migration guide',
@@ -156,6 +158,7 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
     },
     releaseBanner: {
       asideAriaLabel: 'Aviso de lanzamiento',
+      badgeLabel: 'Migración',
       leadText: 'Cambios de API en',
       conjunction: ' y',
       migrationLinkLabel: 'Leer guía de migración',

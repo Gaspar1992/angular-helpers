@@ -11,7 +11,7 @@ export type SiteFooterVariant = 'default' | 'compact';
   imports: [RouterLink, NgOptimizedImage],
   template: `
     <footer
-      lang="en"
+      [attr.lang]="locale.locale()"
       class="border-t border-base-content/5 bg-base-100"
       [attr.data-variant]="variant()"
       [class.py-12]="variant() === 'default'"

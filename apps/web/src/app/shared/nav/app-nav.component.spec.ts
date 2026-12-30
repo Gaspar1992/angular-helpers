@@ -509,6 +509,9 @@ describe('AppNavComponent', () => {
     await router.navigateByUrl('/es');
     fixture.detectChanges();
 
+    const header = fixture.nativeElement.querySelector('header[role="banner"]') as HTMLElement;
+    expect(header.getAttribute('lang')).toBe('es');
+
     const desktopNav = fixture.nativeElement.querySelector(
       'nav[aria-label="Navegación principal"]',
     ) as HTMLElement | null;
@@ -544,6 +547,7 @@ describe('AppNavComponent', () => {
       '#mobile-nav-panel[aria-label="Navegación móvil"]',
     ) as HTMLElement | null;
     expect(mobileDialog).not.toBeNull();
+    expect(mobileDialog?.getAttribute('lang')).toBe('es');
     expect(mobileDialog!.textContent).toContain('Lanzamientos');
   });
 });

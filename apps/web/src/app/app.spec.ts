@@ -121,6 +121,7 @@ describe('App', () => {
     // Navigating to /es?utm_content=es hides Spanish banner and reveals Release banner
     await router.navigateByUrl('/es?utm_content=es');
     fixture.detectChanges();
+    expect(shell.querySelector('a[href="#main-content"]')?.getAttribute('lang')).toBe('es');
     expect(shell.querySelectorAll('aside')).toHaveLength(1);
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
     expect(shell.querySelector('aside[aria-label="Aviso de lanzamiento"]')).not.toBeNull();
@@ -128,6 +129,7 @@ describe('App', () => {
     // Returning to /?utm_content=es shows Spanish banner again, and dismissing it promotes Release banner
     await router.navigateByUrl('/?utm_content=es');
     fixture.detectChanges();
+    expect(shell.querySelector('a[href="#main-content"]')?.getAttribute('lang')).toBe('en');
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).not.toBeNull();
 
     const dismissSpanishBtn = shell.querySelector<HTMLButtonElement>(

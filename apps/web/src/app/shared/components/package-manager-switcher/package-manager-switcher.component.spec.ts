@@ -395,6 +395,9 @@ describe('PackageManagerSwitcherComponent', () => {
     ]);
     fixture.detectChanges();
 
+    const container = fixture.nativeElement.firstElementChild as HTMLElement;
+    expect(container.getAttribute('lang')).toBe('es');
+
     expect(
       fixture.nativeElement.querySelector('[role="tablist"][aria-label="Gestor de paquetes"]'),
     ).not.toBeNull();
