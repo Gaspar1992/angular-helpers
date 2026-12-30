@@ -9,25 +9,6 @@
   "favicon": "https://gaspar1992.github.io/angular-helpers/icon.png",
   "items": [
     {
-      "id": "https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es",
-      "url": "https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es",
-      "title": "IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai",
-      "summary": "Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.",
-      "date_published": "2026-12-29T00:00:00Z",
-      "language": "es",
-      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png",
-      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png",
-      "tags": [
-        "ai",
-        "angular",
-        "signals",
-        "prompt-api",
-        "webmcp",
-        "ssr",
-        "zoneless"
-      ]
-    },
-    {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
       "title": "Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms",

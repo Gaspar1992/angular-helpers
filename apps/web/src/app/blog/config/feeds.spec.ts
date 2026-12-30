@@ -502,22 +502,6 @@ describe('generate-feeds.mjs', () => {
     // Verify all 5 newest posts emit their matching 2400x1350 spotlight PNGs
     const expectedNewestSpotlights = [
       {
-        slug: 'ai-browser-native-prompt-api-and-webmcp',
-        lang: 'en',
-        image: 'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png',
-      },
-      {
-        slug: 'ai-browser-native-prompt-api-and-webmcp-es',
-        lang: 'es',
-        image: 'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/ai.png',
-      },
-      {
-        slug: 'core-state-signal-state-and-storage-sync',
-        lang: 'en',
-        image:
-          'https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png',
-      },
-      {
         slug: 'core-forms-reactive-signal-bridges',
         lang: 'en',
         image:

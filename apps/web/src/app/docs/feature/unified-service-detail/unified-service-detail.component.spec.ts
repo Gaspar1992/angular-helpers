@@ -1549,7 +1549,7 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(openDemoSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'injectAiAgent',
-        packageName: '@angular-helpers/ai',
+        packageName: '@angular-helpers/ai@next',
         releaseChannel: 'next',
       }),
     );

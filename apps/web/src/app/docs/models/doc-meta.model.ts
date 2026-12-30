@@ -76,8 +76,6 @@ export interface FnDoc {
 
 export type SsrSupport = 'ssr-safe' | 'ssr-noop' | 'browser-only';
 
-export type DocReleaseChannel = 'stable' | 'next' | 'unreleased';
-
 export interface RelatedApiLink {
   readonly label: string;
   readonly route: string;
@@ -90,11 +88,6 @@ export interface ServiceDoc {
   description: string;
   scope: 'root' | 'component' | 'provided' | 'injection-context' | 'helper';
   importPath: string;
-  /**
-   * Distribution channel for this API. Omitted values default to `'stable'` (published on npm `latest`).
-   * `'next'` appends `@next` to install commands; `'unreleased'` hides `latest` install commands until published.
-   */
-  releaseChannel?: DocReleaseChannel;
   methods: MethodDoc[];
   example: string;
   /** Optional Angular DI providers injected into StackBlitz main.ts */

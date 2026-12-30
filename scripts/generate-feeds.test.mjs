@@ -6,6 +6,7 @@ import {
   generateJsonFeed,
   generateRssXml,
   generateSitemapXml,
+  generateSpanishJsonFeed,
   isStableBlogPost,
   parseBlogPosts,
 } from './generate-feeds.mjs';
@@ -107,16 +108,23 @@ describe('generate-feeds channel gating', () => {
     assert.doesNotMatch(esRss, /stable-en-post/);
   });
 
-  it('excludes next and experimental posts from JSON feed', () => {
-    const feed = JSON.parse(generateJsonFeed(SAMPLE_POSTS));
-    const ids = feed.items.map((item) => item.id);
+  it('excludes next and experimental posts from English and Spanish JSON feeds', () => {
+    const enFeed = JSON.parse(generateJsonFeed(SAMPLE_POSTS));
+    const enIds = enFeed.items.map((item) => item.id);
 
-    assert.equal(ids.length, 2);
-    assert.ok(ids.some((id) => id.endsWith('/blog/stable-en-post')));
-    assert.ok(ids.some((id) => id.endsWith('/blog/stable-es-post')));
-    assert.ok(!ids.some((id) => id.includes('next-en-post')));
-    assert.ok(!ids.some((id) => id.includes('experimental-en-post')));
-    assert.ok(!ids.some((id) => id.includes('experimental-es-post')));
+    assert.equal(enIds.length, 1);
+    assert.ok(enIds.some((id) => id.endsWith('/blog/stable-en-post')));
+    assert.ok(!enIds.some((id) => id.includes('stable-es-post')));
+    assert.ok(!enIds.some((id) => id.includes('next-en-post')));
+    assert.ok(!enIds.some((id) => id.includes('experimental-en-post')));
+
+    const esFeed = JSON.parse(generateSpanishJsonFeed(SAMPLE_POSTS));
+    const esIds = esFeed.items.map((item) => item.id);
+
+    assert.equal(esIds.length, 1);
+    assert.ok(esIds.some((id) => id.endsWith('/blog/stable-es-post')));
+    assert.ok(!esIds.some((id) => id.includes('experimental-es-post')));
+    assert.ok(!esIds.some((id) => id.includes('stable-en-post')));
   });
 
   it('retains all posts (including next and experimental) in sitemap.xml', () => {

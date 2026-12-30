@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
 import {
   NON_INDEXABLE_ROUTES,
+  isStableBlogPost,
   parseBlogPosts,
   parseDemoRoutes,
   resolvePostImage,
@@ -719,8 +720,9 @@ function verifySyndicationFeeds(targetDir, labelPrefix) {
 
   const posts = parseBlogPosts(fs.readFileSync(postsDataPath, 'utf8'));
   const postsBySlug = new Map(posts.map((post) => [post.slug, post]));
-  const englishPosts = posts.filter((post) => post.lang !== 'es');
-  const spanishPosts = posts.filter((post) => post.lang === 'es');
+  const stablePosts = posts.filter(isStableBlogPost);
+  const englishPosts = stablePosts.filter((post) => post.lang !== 'es');
+  const spanishPosts = stablePosts.filter((post) => post.lang === 'es');
 
   verifyRssFeedFile({
     filePath: path.join(targetDir, 'rss.xml'),
