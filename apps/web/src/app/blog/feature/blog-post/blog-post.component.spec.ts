@@ -1303,6 +1303,115 @@ describe('BlogPostComponent', () => {
     }
   });
 
+  it('sets lang="en" on untranslated English chrome and preserves Spanish share controls and card title langs on Spanish articles', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'core-forms-reactive-signal-bridges-es',
+        title: 'Reactive Forms con Angular Signals',
+        publishedAt: '2026-06-01',
+        tags: ['core', 'angular', 'forms', 'signals'],
+        excerpt: 'Conecta FormControl a Angular Signals.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('nav[aria-label="Breadcrumb"]')?.getAttribute('lang')).toBe('en');
+    expect(el.querySelector('article header h1')?.getAttribute('lang')).toBeNull();
+    expect(el.querySelector('.prose-angular')?.getAttribute('lang')).toBeNull();
+
+    const publishMeta = el.querySelector('article header time')?.parentElement;
+    expect(publishMeta?.getAttribute('lang')).toBe('en');
+
+    const headerShare = el.querySelector('article header app-share-actions');
+    expect(headerShare).not.toBeNull();
+    expect(headerShare?.getAttribute('lang')).toBeNull();
+    expect(headerShare?.closest('article [lang="en"]')).toBeNull();
+
+    expect(el.querySelector('[data-testid="historical-post-banner"]')?.getAttribute('lang')).toBe(
+      'en',
+    );
+    expect(el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang')).toBe(
+      'en',
+    );
+    expect(
+      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
+    ).toBe('en');
+
+    const shareSection = el.querySelector('section[aria-label="Share this article"]');
+    expect(shareSection?.getAttribute('lang')).toBe('en');
+    expect(shareSection?.querySelector('app-share-actions')?.getAttribute('lang')).toBe('es');
+
+    const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
+    expect(continueSection?.getAttribute('lang')).toBe('en');
+
+    const continueItems = fixture.componentInstance.continueReadingPosts();
+    const continueHeadings = Array.from(continueSection?.querySelectorAll('h3') ?? []);
+    expect(continueHeadings.length).toBe(continueItems.length);
+    continueItems.forEach((item, index) => {
+      expect(continueHeadings[index].getAttribute('lang')).toBe(
+        item.post.lang === 'es' ? 'es' : null,
+      );
+    });
+
+    const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(installCards.length).toBeGreaterThan(0);
+    for (const card of installCards) {
+      expect(card.getAttribute('lang')).toBe('en');
+    }
+  });
+
+  it('omits redundant lang="en" overrides on English articles while tagging Spanish continue-reading card titles', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'ai-browser-native-prompt-api-and-webmcp',
+        title: 'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular',
+        publishedAt: '2026-06-01',
+        tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp'],
+        excerpt: 'Adopt on-device Chrome Prompt API.',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('nav[aria-label="Breadcrumb"]')?.getAttribute('lang')).toBeNull();
+    expect(el.querySelector('article header time')?.parentElement?.getAttribute('lang')).toBeNull();
+    expect(
+      el.querySelector('[data-testid="historical-post-banner"]')?.getAttribute('lang'),
+    ).toBeNull();
+    expect(
+      el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
+    ).toBeNull();
+    expect(
+      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
+    ).toBeNull();
+    expect(
+      el.querySelector('section[aria-label="Share this article"]')?.getAttribute('lang'),
+    ).toBeNull();
+    expect(
+      el
+        .querySelector('section[aria-label="Share this article"] app-share-actions')
+        ?.getAttribute('lang'),
+    ).toBeNull();
+
+    const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
+    expect(continueSection?.getAttribute('lang')).toBeNull();
+
+    const continueItems = fixture.componentInstance.continueReadingPosts();
+    const continueHeadings = Array.from(continueSection?.querySelectorAll('h3') ?? []);
+    expect(continueItems.some((item) => item.post.lang === 'es')).toBe(true);
+    continueItems.forEach((item, index) => {
+      expect(continueHeadings[index].getAttribute('lang')).toBe(
+        item.post.lang === 'es' ? 'es' : null,
+      );
+    });
+  });
+
   it('memoizes tagLinks across repeated checks and filters empty or whitespace-only tags', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {

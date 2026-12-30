@@ -55,7 +55,7 @@ function formatReleaseTag(version: string): string {
   },
   template: `
     <header
-      lang="en"
+      [attr.lang]="locale.locale()"
       class="surface-bar flex items-center justify-between gap-2 px-4 sm:px-6 h-[56px] sticky top-0 z-[100]"
       role="banner"
     >
@@ -219,7 +219,7 @@ function formatReleaseTag(version: string): string {
       <div
         #mobileNavPanel
         id="mobile-nav-panel"
-        lang="en"
+        [attr.lang]="locale.locale()"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="locale.messages().nav.mobileNavAriaLabel"

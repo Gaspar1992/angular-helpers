@@ -30,7 +30,7 @@ function formatReleaseTag(version: string): string {
   template: `
     @if (visible()) {
       <aside
-        [attr.lang]="locale.messages().footer.languageHreflang === 'es' ? 'en' : 'es'"
+        [attr.lang]="locale.locale()"
         [attr.aria-label]="locale.messages().releaseBanner.asideAriaLabel"
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
@@ -41,7 +41,7 @@ function formatReleaseTag(version: string): string {
             <span
               class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-warning/20 text-base-content border border-warning/40 shrink-0"
             >
-              Migration
+              {{ locale.messages().releaseBanner.badgeLabel }}
             </span>
             <p class="m-0 sm:hidden text-base-content/90 leading-snug truncate min-w-0">
               {{ locale.messages().releaseBanner.leadText }} ·

@@ -61,7 +61,11 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
     >
       @if (data(); as d) {
         <div class="max-width-container pt-6 pb-16 sm:pt-8 sm:pb-20 max-w-7xl">
-          <nav class="mb-5" aria-label="Breadcrumb">
+          <nav
+            class="mb-5"
+            aria-label="Breadcrumb"
+            [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
+          >
             <a
               routerLink="/blog"
               class="inline-flex items-center min-h-6 gap-1.5 text-xs font-semibold text-text-muted no-underline hover:text-primary transition-colors"
@@ -94,6 +98,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div
+                    [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                     class="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-text-muted"
                   >
                     <time
@@ -139,6 +144,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                   role="note"
                   aria-label="Historical release notice"
                   data-testid="historical-post-banner"
+                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                   class="mb-6 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3.5 text-sm text-base-content"
                 >
                   <p class="m-0 leading-relaxed">
@@ -160,6 +166,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                 <section
                   aria-label="Quick install"
                   data-purpose="mobile-install-bar"
+                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                   class="lg:hidden mb-4 rounded-xl border border-border-subtle bg-base-200/80 p-3 flex flex-col gap-2.5"
                 >
                   <div class="flex items-center gap-2 min-w-0">
@@ -212,6 +219,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
               <section
                 aria-labelledby="try-install-heading"
+                [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 class="mt-14 p-6 sm:p-8 rounded-2xl bg-base-200 border border-border-subtle"
               >
                 @if (relatedPackage(); as pkg) {
@@ -284,6 +292,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
               <section
                 aria-label="Share this article"
+                [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 class="mt-12 pt-8 border-t border-border-subtle flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div>
@@ -305,6 +314,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
 
                 <div class="flex flex-wrap items-center gap-3">
                   <app-share-actions
+                    [attr.lang]="d.meta.lang === 'es' ? 'es' : null"
                     [title]="d.meta.title"
                     [url]="canonicalUrl()"
                     [subject]="d.meta.lang === 'es' ? 'artículo' : 'article'"
@@ -331,6 +341,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
               @if (continueReadingPosts().length > 0) {
                 <section
                   aria-labelledby="continue-reading-heading"
+                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                   class="mt-12 pt-8 border-t border-border-subtle"
                 >
                   <div class="flex items-center justify-between gap-4 mb-5">
@@ -361,6 +372,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                             {{ item.label }}
                           </span>
                           <h3
+                            [attr.lang]="item.post.lang === 'es' ? 'es' : null"
                             class="text-base font-bold text-base-content leading-snug m-0 group-hover:text-primary transition-colors"
                           >
                             {{ item.post.title }}
@@ -395,6 +407,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                 <div
                   class="rounded-xl border border-border-subtle bg-base-200 p-4"
                   data-purpose="install-card"
+                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 >
                   <div class="mb-2.5 flex items-center justify-between">
                     <span
@@ -440,6 +453,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                 <div
                   class="rounded-xl border border-border-subtle bg-base-200 p-4"
                   data-purpose="install-card"
+                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 >
                   <div class="mb-2">
                     <span

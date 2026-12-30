@@ -142,6 +142,10 @@ describe('SiteFooterComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const footer = host.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(footer?.getAttribute('lang')).toBe('es');
+
     const nav = host.querySelector('nav[aria-label="Navegación del pie de página"]');
     expect(nav).not.toBeNull();
 
@@ -163,6 +167,7 @@ describe('SiteFooterComponent', () => {
     const enLink = links.find((a) => a.textContent?.trim() === 'English');
     expect(enLink?.getAttribute('href')).toBe('/');
     expect(enLink?.getAttribute('hreflang')).toBe('en');
+    expect(enLink?.getAttribute('lang')).toBe('en');
 
     const rssLink = links.find((a) => a.textContent?.includes('RSS'));
     expect(rssLink?.getAttribute('href')).toBe('rss-es.xml');

@@ -379,6 +379,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                     </div>
 
                     <h2
+                      [attr.lang]="post.lang === 'es' ? 'es' : null"
                       class="font-bold text-base-content m-0 mb-3 leading-snug tracking-tight group-hover:text-primary transition-colors duration-200"
                       [class.text-2xl]="isFirst && isUnfiltered()"
                       [class.sm:text-3xl]="isFirst && isUnfiltered()"
@@ -393,6 +394,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                     </h2>
 
                     <p
+                      [attr.lang]="post.lang === 'es' ? 'es' : null"
                       class="text-text-muted leading-relaxed m-0 mb-6"
                       [class.text-base]="isFirst && isUnfiltered()"
                       [class.max-w-3xl]="isFirst && isUnfiltered()"

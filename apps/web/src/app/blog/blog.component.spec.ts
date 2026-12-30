@@ -446,4 +446,35 @@ describe('BlogComponent', () => {
       el.querySelector<HTMLButtonElement>('button[data-lang="all"]')?.getAttribute('aria-pressed'),
     ).toBe('true');
   });
+
+  it('sets lang="es" on Spanish post card titles and excerpts while keeping English cards unannotated', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(el.querySelectorAll('article'));
+    expect(cards.length).toBe(BLOG_POSTS.length);
+
+    let spanishCardCount = 0;
+    let englishCardCount = 0;
+
+    cards.forEach((card, index) => {
+      const post = BLOG_POSTS[index];
+      const heading = card.querySelector('h2');
+      const excerpt = card.querySelector('p');
+
+      if (post.lang === 'es') {
+        spanishCardCount++;
+        expect(heading?.getAttribute('lang')).toBe('es');
+        expect(excerpt?.getAttribute('lang')).toBe('es');
+      } else {
+        englishCardCount++;
+        expect(heading?.getAttribute('lang')).toBeNull();
+        expect(excerpt?.getAttribute('lang')).toBeNull();
+      }
+    });
+
+    expect(spanishCardCount).toBe(5);
+    expect(englishCardCount).toBeGreaterThan(0);
+  });
 });
