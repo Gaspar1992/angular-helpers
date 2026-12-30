@@ -109,6 +109,7 @@ overrides:
   'terser@<5.51.3': '>=5.51.3'
   'semver@>=6.0.0 <6.3.2': '>=6.3.2'
   'semver@>=7.0.0 <7.8.6': '>=7.8.6'
+  'js-yaml@>=4.0.0 <4.3.3': '^4.3.3'
 
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
