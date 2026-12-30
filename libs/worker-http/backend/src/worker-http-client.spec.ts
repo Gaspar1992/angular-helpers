@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   HttpClient,
   HttpContext,
+  HttpContextToken,
   HttpRequest,
   type HttpEvent,
   type HttpResponse,
@@ -79,8 +80,9 @@ describe('WorkerHttpClient', () => {
     expect(ctx.get(WORKER_HTTP_TIMEOUT)).toBe(5000);
   });
 
-  it('preserves existing HttpContext tokens passed by caller', () => {
-    const existingCtx = new HttpContext();
+  it('preserves existing HttpContext tokens passed by caller without mutating the caller context', () => {
+    const customToken = new HttpContextToken<string>(() => 'default');
+    const existingCtx = new HttpContext().set(customToken, 'caller-value');
     client
       .post('/api/items', { title: 'Item 1' }, { worker: 'heavy', context: existingCtx })
       .subscribe();
@@ -89,7 +91,109 @@ describe('WorkerHttpClient', () => {
     const [url, body, options] = mockHttpClient.post.mock.calls[0];
     expect(url).toBe('/api/items');
     expect(body).toEqual({ title: 'Item 1' });
+    expect(options.context).not.toBe(existingCtx);
+    expect(options.context.get(customToken)).toBe('caller-value');
     expect(options.context.get(WORKER_TARGET)).toBe('heavy');
+    expect(existingCtx.has(WORKER_TARGET)).toBe(false);
+    expect(existingCtx.get(customToken)).toBe('caller-value');
+  });
+
+  it('does not mutate caller HttpContext when setting worker, signal, timeout, and workerContext', () => {
+    const customToken = new HttpContextToken<string>(() => 'default');
+    const callerCtx = new HttpContext().set(customToken, 'shared');
+    const controller = new AbortController();
+
+    client
+      .get('/api/data', {
+        context: callerCtx,
+        worker: 'api',
+        signal: controller.signal,
+        timeout: 3000,
+        workerContext: { traceId: 't-1' },
+      })
+      .subscribe();
+
+    const [, options] = mockHttpClient.get.mock.calls[0];
+    expect(options.context).not.toBe(callerCtx);
+    expect(options.context.get(customToken)).toBe('shared');
+    expect(options.context.get(WORKER_TARGET)).toBe('api');
+    expect(options.context.get(WORKER_HTTP_SIGNAL)).toBe(controller.signal);
+    expect(options.context.get(WORKER_HTTP_TIMEOUT)).toBe(3000);
+    expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({ traceId: 't-1' });
+
+    expect(callerCtx.has(WORKER_TARGET)).toBe(false);
+    expect(callerCtx.has(WORKER_HTTP_SIGNAL)).toBe(false);
+    expect(callerCtx.has(WORKER_HTTP_TIMEOUT)).toBe(false);
+    expect(callerCtx.has(WORKER_HTTP_CONTEXT)).toBe(false);
+  });
+
+  it('isolates per-request tokens when reusing a shared HttpContext across requests', () => {
+    const customToken = new HttpContextToken<string>(() => 'default');
+    const sharedCtx = new HttpContext().set(customToken, 'shared-value');
+    const firstController = new AbortController();
+
+    client
+      .get('/api/first', {
+        context: sharedCtx,
+        worker: 'worker-a',
+        signal: firstController.signal,
+        timeout: 1000,
+        workerContext: { requestId: 1 },
+      })
+      .subscribe();
+
+    client
+      .get('/api/second', {
+        context: sharedCtx,
+        worker: 'worker-b',
+      })
+      .subscribe();
+
+    const [, firstOptions] = mockHttpClient.get.mock.calls[0];
+    const [, secondOptions] = mockHttpClient.get.mock.calls[1];
+
+    expect(firstOptions.context).not.toBe(sharedCtx);
+    expect(secondOptions.context).not.toBe(sharedCtx);
+    expect(firstOptions.context).not.toBe(secondOptions.context);
+
+    expect(firstOptions.context.get(customToken)).toBe('shared-value');
+    expect(firstOptions.context.get(WORKER_TARGET)).toBe('worker-a');
+    expect(firstOptions.context.get(WORKER_HTTP_SIGNAL)).toBe(firstController.signal);
+    expect(firstOptions.context.get(WORKER_HTTP_TIMEOUT)).toBe(1000);
+    expect(firstOptions.context.get(WORKER_HTTP_CONTEXT)).toEqual({ requestId: 1 });
+
+    expect(secondOptions.context.get(customToken)).toBe('shared-value');
+    expect(secondOptions.context.get(WORKER_TARGET)).toBe('worker-b');
+    expect(secondOptions.context.has(WORKER_HTTP_SIGNAL)).toBe(false);
+    expect(secondOptions.context.has(WORKER_HTTP_TIMEOUT)).toBe(false);
+    expect(secondOptions.context.has(WORKER_HTTP_CONTEXT)).toBe(false);
+
+    expect(sharedCtx.has(WORKER_TARGET)).toBe(false);
+    expect(sharedCtx.has(WORKER_HTTP_SIGNAL)).toBe(false);
+    expect(sharedCtx.has(WORKER_HTTP_TIMEOUT)).toBe(false);
+    expect(sharedCtx.has(WORKER_HTTP_CONTEXT)).toBe(false);
+  });
+
+  it('preserves pre-set WORKER_TARGET on caller HttpContext when options.worker is omitted', () => {
+    const existingCtx = new HttpContext().set(WORKER_TARGET, 'pre-set-worker');
+
+    client.get('/api/users', { context: existingCtx }).subscribe();
+
+    const [, options] = mockHttpClient.get.mock.calls[0];
+    expect(options.context).not.toBe(existingCtx);
+    expect(options.context.get(WORKER_TARGET)).toBe('pre-set-worker');
+    expect(existingCtx.get(WORKER_TARGET)).toBe('pre-set-worker');
+  });
+
+  it('overrides pre-set WORKER_TARGET with null when worker: null is explicitly passed', () => {
+    const existingCtx = new HttpContext().set(WORKER_TARGET, 'pre-set-worker');
+
+    client.get('/api/users', { worker: null, context: existingCtx }).subscribe();
+
+    const [, options] = mockHttpClient.get.mock.calls[0];
+    expect(options.context).not.toBe(existingCtx);
+    expect(options.context.get(WORKER_TARGET)).toBeNull();
+    expect(existingCtx.get(WORKER_TARGET)).toBe('pre-set-worker');
   });
 
   it('delegates put with correct parameters', () => {
@@ -144,11 +248,12 @@ describe('WorkerHttpClient', () => {
     expect(options.context.get(WORKER_TARGET)).toBe('api');
   });
 
-  it('forwards workerContext and merges with existing WORKER_HTTP_CONTEXT on options.context', () => {
-    const existingCtx = new HttpContext().set(WORKER_HTTP_CONTEXT, {
+  it('forwards workerContext and merges with existing WORKER_HTTP_CONTEXT without mutating caller context', () => {
+    const initialWorkerContext = {
       traceId: 'abc',
       cacheBypass: false,
-    });
+    };
+    const existingCtx = new HttpContext().set(WORKER_HTTP_CONTEXT, initialWorkerContext);
     client
       .get('/api/users', {
         worker: 'api',
@@ -159,10 +264,17 @@ describe('WorkerHttpClient', () => {
 
     const [, options] = mockHttpClient.get.mock.calls[0];
     expect(options.workerContext).toBeUndefined();
+    expect(options.context).not.toBe(existingCtx);
+    expect(options.context.get(WORKER_HTTP_CONTEXT)).not.toBe(initialWorkerContext);
     expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({
       traceId: 'abc',
       cacheBypass: true,
       retryMaxRetries: 1,
+    });
+    expect(existingCtx.get(WORKER_HTTP_CONTEXT)).toBe(initialWorkerContext);
+    expect(initialWorkerContext).toEqual({
+      traceId: 'abc',
+      cacheBypass: false,
     });
   });
 
