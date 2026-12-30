@@ -741,6 +741,73 @@ describe('injectAiAgent', () => {
     expect(agent.steps()[0].status).toBe('error');
   });
 
+  it('rejects invalid arguments on explicit tools before calling tool.execute and records an error tool result', async () => {
+    const calls: unknown[] = [];
+    const setRoleTool = defineAiTool({
+      name: 'set_role',
+      description: 'Sets a user role to viewer or editor',
+      inputSchema: {
+        type: 'object',
+        properties: { role: { type: 'string', enum: ['viewer', 'editor'] } },
+        required: ['role'],
+      } as const,
+      execute: (args) => {
+        calls.push(args);
+        return { assigned: args.role };
+      },
+    });
+
+    let turn = 0;
+    const session = makeMockSession({
+      promptToolTurn: vi.fn().mockImplementation(async () => {
+        turn += 1;
+        if (turn === 1) {
+          return {
+            toolCalls: [
+              { id: 'bad-role', name: 'set_role', args: { role: 'admin' } } satisfies AiToolCall,
+            ],
+          };
+        }
+        if (turn === 2) {
+          return {
+            toolCalls: [
+              { id: 'good-role', name: 'set_role', args: { role: 'editor' } } satisfies AiToolCall,
+            ],
+          };
+        }
+        return { text: 'Assigned editor role after validation error.' };
+      }),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [setRoleTool] }));
+    const reply = await agent.run('Promote user');
+
+    expect(reply?.content).toBe('Assigned editor role after validation error.');
+    expect(calls).toEqual([{ role: 'editor' }]);
+
+    const toolResults = agent
+      .messages()
+      .filter((m) => m.role === 'tool')
+      .map((m) => m.toolResult);
+    expect(toolResults).toHaveLength(2);
+    expect(toolResults[0]).toMatchObject({
+      toolCallId: 'bad-role',
+      name: 'set_role',
+      isError: true,
+    });
+    expect(toolResults[0]?.error).toMatch(/AI schema validation failed/);
+    expect(toolResults[1]).toEqual({
+      toolCallId: 'good-role',
+      name: 'set_role',
+      output: { assigned: 'editor' },
+    });
+  });
+
   it('bounds concurrent tool execution to toolConcurrency and exposes activeToolCalls()', async () => {
     let inFlight = 0;
     let maxInFlight = 0;

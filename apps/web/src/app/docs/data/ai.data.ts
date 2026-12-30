@@ -820,7 +820,7 @@ export class InvoiceExtractorComponent {
     name: 'aiResource',
     apiName: 'LanguageModel / Reactive Resource',
     description:
-      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
+      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (`sessionMode: "stateless"`), skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
@@ -874,6 +874,8 @@ export class DocSummaryComponent {
     browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
     requiresSecureContext: true,
     notes: [
+      'Defaults to `sessionMode: "stateless"`: keeps the cached base session pristine, clones it per execution (or creates a fresh session when the provider omits `clone()`), and destroys each ephemeral session on completion, error, abort, or host `DestroyRef` cleanup so reactive reloads keep payload size and context usage constant.',
+      'Set `sessionMode: "stateful"` to opt in to reusing one active session across reactive updates and `reload()` calls; calling `clear()` resets retained session state in both modes.',
       'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
       'Preserves Chrome user-gesture rules: when `availability()` is `"downloadable"`, waits for an explicit `prepare()` or `reload()` call instead of auto-downloading inside a signal reaction.',
       'Throws and stores `AiSchemaValidationError` when structured payloads fail JSON Schema or Standard Schema v1 validation.',

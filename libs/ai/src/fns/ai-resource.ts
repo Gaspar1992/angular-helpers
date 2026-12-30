@@ -17,6 +17,7 @@ import type {
   AiResourceStatus,
   AiResourceTextOptions,
   AiSchema,
+  AiSession,
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
@@ -34,6 +35,11 @@ const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
  * and validates structured outputs at runtime when `schema` is provided (supporting
  * both `const` JSON Schema objects and Standard Schema v1 validators).
  *
+ * Runs each execution in an isolated session by default (`sessionMode: 'stateless'`)
+ * by cloning a pristine cached base session (or creating a fresh ephemeral session
+ * when the provider omits `clone()`) and destroying it when the run settles or aborts.
+ * Set `sessionMode: 'stateful'` to opt in to retaining prior turns across reloads.
+ *
  * Preserves Chrome's user-gesture requirement: when `availability()` is `'downloadable'`,
  * `aiResource()` stays idle until an explicit `prepare()` or `reload()` gesture.
  */
@@ -48,6 +54,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
   const platformId = inject(PLATFORM_ID);
   const isBrowser = isPlatformBrowser(platformId);
+  const sessionMode = options.sessionMode ?? 'stateless';
 
   const value = signal<unknown>(undefined);
   const partialValue = signal<DeepPartial<unknown> | undefined>(undefined);
@@ -59,6 +66,27 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   let activeAbortController: AbortController | null = null;
   let lastTriggeredRequest: AiPromptInput | typeof NO_REQUEST = NO_REQUEST;
   let effectRef: EffectRef | null = null;
+  const activeEphemeralCleanups = new Set<() => void>();
+
+  function trackEphemeralSession(session: AiSession): () => void {
+    let sessionDestroyed = false;
+    const cleanup = (): void => {
+      if (sessionDestroyed) {
+        return;
+      }
+      sessionDestroyed = true;
+      activeEphemeralCleanups.delete(cleanup);
+      session.destroy();
+    };
+    activeEphemeralCleanups.add(cleanup);
+    return cleanup;
+  }
+
+  function destroyAllEphemeralSessions(): void {
+    for (const cleanup of Array.from(activeEphemeralCleanups)) {
+      cleanup();
+    }
+  }
 
   function isCurrentRequest(abortController: AbortController): boolean {
     return (
@@ -79,7 +107,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     }
   }
 
-  const controller = createAiSessionController('aiResource', options, stop);
+  const controller = createAiSessionController('aiResource', options, () => {
+    stop();
+    destroyAllEphemeralSessions();
+  });
 
   function destroy(): void {
     effectRef?.destroy();
@@ -94,6 +125,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     partialValue.set(undefined);
     error.set(null);
     status.set('idle');
+    controller.resetSession();
   }
 
   async function prepare(): Promise<void> {
@@ -123,9 +155,30 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
     const shouldStream = options.stream !== false;
     const schema = options.schema;
+    let cleanupEphemeralSession: (() => void) | null = null;
+    let removeAbortListener: (() => void) | null = null;
 
     try {
-      const session = await controller.ensureSession();
+      let session: AiSession;
+      if (sessionMode === 'stateless') {
+        session = await controller.acquireIsolatedSession(abortController.signal);
+        const cleanup = trackEphemeralSession(session);
+        cleanupEphemeralSession = cleanup;
+        if (abortController.signal.aborted) {
+          cleanup();
+          return undefined;
+        }
+        const onAbort = (): void => {
+          cleanup();
+        };
+        abortController.signal.addEventListener('abort', onAbort, { once: true });
+        removeAbortListener = () => {
+          abortController.signal.removeEventListener('abort', onAbort);
+        };
+      } else {
+        session = await controller.ensureSession();
+      }
+
       if (!isCurrentRequest(abortController)) {
         return undefined;
       }
@@ -223,6 +276,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       status.set('error');
       throw err;
     } finally {
+      removeAbortListener?.();
+      cleanupEphemeralSession?.();
       if (activeAbortController === abortController) {
         activeAbortController = null;
       }
