@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/ai",
-  "version": "22.0.0-next.0",
+  "version": "22.0.0-next.1",
   "description": "Unified browser-native AI utilities for Angular: Chrome Prompt API, pluggable fallback providers, and Angular 22 WebMCP tool bridging",
   "schematics": "./schematics/collection.json",
   "ng-update": {

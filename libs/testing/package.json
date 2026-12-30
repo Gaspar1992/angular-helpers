@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/testing",
-  "version": "22.6.0-next.0",
+  "version": "22.6.0-next.1",
   "description": "Streamlined testing utilities for modern Angular applications",
   "schematics": "./schematics/collection.json",
   "ng-update": {
