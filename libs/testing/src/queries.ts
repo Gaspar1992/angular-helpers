@@ -1,14 +1,26 @@
 import { prettyDOM } from './pretty-dom';
 import { waitFor, type WaitForOptions } from './wait-for';
 
+export interface ByRoleValueOptions {
+  min?: number;
+  max?: number;
+  now?: number;
+  text?: string | RegExp;
+}
+
 export interface ByRoleOptions {
   name?: string | RegExp;
+  description?: string | RegExp;
   hidden?: boolean;
   checked?: boolean;
   selected?: boolean;
   pressed?: boolean;
   expanded?: boolean;
+  current?: boolean | string;
+  busy?: boolean;
   level?: number;
+  value?: ByRoleValueOptions;
+  queryFallbacks?: boolean;
 }
 
 export interface BoundQueries {
@@ -54,30 +66,205 @@ export interface BoundQueries {
   getAllByPlaceholderText(text: string | RegExp): HTMLElement[];
   findByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
   findAllByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+
+  queryAllByDisplayValue(value: string | RegExp): HTMLElement[];
+  queryByDisplayValue(value: string | RegExp): HTMLElement | null;
+  getByDisplayValue(value: string | RegExp): HTMLElement;
+  getAllByDisplayValue(value: string | RegExp): HTMLElement[];
+  findByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
+  findAllByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+
+  queryAllByAltText(text: string | RegExp): HTMLElement[];
+  queryByAltText(text: string | RegExp): HTMLElement | null;
+  getByAltText(text: string | RegExp): HTMLElement;
+  getAllByAltText(text: string | RegExp): HTMLElement[];
+  findByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
+  findAllByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+
+  queryAllByTitle(text: string | RegExp): HTMLElement[];
+  queryByTitle(text: string | RegExp): HTMLElement | null;
+  getByTitle(text: string | RegExp): HTMLElement;
+  getAllByTitle(text: string | RegExp): HTMLElement[];
+  findByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
+  findAllByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
 }
 
-const IMPLICIT_ROLE_SELECTORS: Record<string, string> = {
-  button:
-    'button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]',
-  link: 'a[href], [role="link"]',
-  textbox:
-    'input:not([type]), input[type="text"], input[type="email"], input[type="search"], input[type="tel"], input[type="url"], textarea, [role="textbox"]',
-  checkbox: 'input[type="checkbox"], [role="checkbox"]',
-  heading: 'h1, h2, h3, h4, h5, h6, [role="heading"]',
-  listitem: 'li, [role="listitem"]',
-  list: 'ul, ol, [role="list"]',
-  option: 'option, [role="option"]',
-  radio: 'input[type="radio"], [role="radio"]',
-  combobox: 'select:not([multiple]), [role="combobox"]',
-  listbox: 'select[multiple], [role="listbox"]',
-  spinbutton: 'input[type="number"], [role="spinbutton"]',
-  dialog: 'dialog, [role="dialog"]',
-  alert: '[role="alert"]',
-  img: 'img, [role="img"]',
-  table: 'table, [role="table"]',
-  row: 'tr, [role="row"]',
-  cell: 'td, [role="cell"]',
-  columnheader: 'th, [role="columnheader"]',
+const SECTIONING_LANDMARK_ANCESTORS = 'article, aside, main, nav, section';
+
+interface RoleDefinition {
+  implicitSelector?: string;
+  implicitPredicate?: (el: HTMLElement, container: Element, context: RoleQueryContext) => boolean;
+}
+
+const VALID_ARIA_ROLES: ReadonlySet<string> = new Set([
+  'alert',
+  'alertdialog',
+  'application',
+  'article',
+  'banner',
+  'blockquote',
+  'button',
+  'caption',
+  'cell',
+  'checkbox',
+  'code',
+  'columnheader',
+  'combobox',
+  'complementary',
+  'contentinfo',
+  'definition',
+  'deletion',
+  'dialog',
+  'directory',
+  'document',
+  'emphasis',
+  'feed',
+  'figure',
+  'form',
+  'generic',
+  'grid',
+  'gridcell',
+  'group',
+  'heading',
+  'img',
+  'insertion',
+  'link',
+  'list',
+  'listbox',
+  'listitem',
+  'log',
+  'main',
+  'mark',
+  'marquee',
+  'math',
+  'menu',
+  'menubar',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'meter',
+  'navigation',
+  'none',
+  'note',
+  'option',
+  'paragraph',
+  'presentation',
+  'progressbar',
+  'radio',
+  'radiogroup',
+  'region',
+  'row',
+  'rowgroup',
+  'rowheader',
+  'scrollbar',
+  'search',
+  'searchbox',
+  'separator',
+  'slider',
+  'spinbutton',
+  'status',
+  'strong',
+  'subscript',
+  'superscript',
+  'switch',
+  'tab',
+  'table',
+  'tablist',
+  'tabpanel',
+  'term',
+  'textbox',
+  'time',
+  'timer',
+  'toolbar',
+  'tooltip',
+  'tree',
+  'treegrid',
+  'treeitem',
+]);
+
+const ARIA_CURRENT_VALUES: ReadonlySet<string> = new Set([
+  'page',
+  'step',
+  'location',
+  'date',
+  'time',
+]);
+
+const ROLE_DEFINITIONS: Record<string, RoleDefinition> = {
+  // Core interactive & structural roles
+  button: {
+    implicitSelector:
+      'button, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"]',
+  },
+  link: { implicitSelector: 'a[href], area[href]' },
+  textbox: {
+    implicitSelector:
+      'input:not([type]), input[type="text"], input[type="email"], input[type="search"], input[type="tel"], input[type="url"], textarea',
+  },
+  checkbox: { implicitSelector: 'input[type="checkbox"]' },
+  heading: { implicitSelector: 'h1, h2, h3, h4, h5, h6' },
+  listitem: { implicitSelector: 'li' },
+  list: { implicitSelector: 'ul, ol' },
+  option: { implicitSelector: 'option' },
+  radio: { implicitSelector: 'input[type="radio"]' },
+  combobox: { implicitSelector: 'select:not([multiple])' },
+  listbox: { implicitSelector: 'select[multiple]' },
+  spinbutton: { implicitSelector: 'input[type="number"]' },
+  dialog: { implicitSelector: 'dialog' },
+  alert: {},
+  img: { implicitSelector: 'img' },
+  table: { implicitSelector: 'table' },
+  row: { implicitSelector: 'tr' },
+  cell: { implicitSelector: 'td' },
+  columnheader: { implicitSelector: 'th:not([scope="row"]):not([scope="rowgroup"])' },
+  rowheader: { implicitSelector: 'th[scope="row"], th[scope="rowgroup"]' },
+  rowgroup: { implicitSelector: 'thead, tbody, tfoot' },
+
+  // HTML-AAM landmark roles
+  navigation: { implicitSelector: 'nav' },
+  main: { implicitSelector: 'main' },
+  banner: {
+    implicitSelector: 'header',
+    implicitPredicate: (el) => !el.parentElement?.closest(SECTIONING_LANDMARK_ANCESTORS),
+  },
+  contentinfo: {
+    implicitSelector: 'footer',
+    implicitPredicate: (el) => !el.parentElement?.closest(SECTIONING_LANDMARK_ANCESTORS),
+  },
+  region: {
+    implicitSelector: 'section',
+    implicitPredicate: (el, container, context) =>
+      hasNonEmptyAccessibleName(el, container, context),
+  },
+  form: {
+    implicitSelector: 'form',
+    implicitPredicate: (el, container, context) =>
+      hasNonEmptyAccessibleName(el, container, context),
+  },
+  complementary: { implicitSelector: 'aside' },
+  article: { implicitSelector: 'article' },
+  search: { implicitSelector: 'search' },
+
+  // Widget & status roles
+  progressbar: { implicitSelector: 'progress' },
+  slider: { implicitSelector: 'input[type="range"]' },
+  status: { implicitSelector: 'output' },
+  separator: { implicitSelector: 'hr' },
+  meter: { implicitSelector: 'meter' },
+  tab: {},
+  tablist: {},
+  tabpanel: {},
+  switch: {},
+  alertdialog: {},
+  tooltip: {},
+  toolbar: {},
+  menu: {},
+  menuitem: {},
+  menubar: {},
+  tree: {},
+  treeitem: {},
+  grid: {},
+  gridcell: {},
 };
 
 const FORM_CONTROL_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -132,6 +319,9 @@ interface RoleQueryContext {
   containerLabelsByFor: Map<string, HTMLLabelElement[]> | null;
   labelTextCache: Map<HTMLLabelElement, string>;
   visibilityCache: Map<HTMLElement, VisibilityEntry>;
+  accessibleNameCache: Map<HTMLElement, string | null>;
+  descriptionCache: Map<HTMLElement, string | null>;
+  elementByIdCache: Map<string, Element | null>;
 }
 
 function createRoleQueryContext(): RoleQueryContext {
@@ -140,6 +330,9 @@ function createRoleQueryContext(): RoleQueryContext {
     containerLabelsByFor: null,
     labelTextCache: new Map(),
     visibilityCache: new Map(),
+    accessibleNameCache: new Map(),
+    descriptionCache: new Map(),
+    elementByIdCache: new Map(),
   };
 }
 
@@ -212,27 +405,56 @@ function getAssociatedLabelText(
   return texts.length > 0 ? texts.join(' ') : null;
 }
 
-function getAccessibleNameCandidate(
+function resolveElementById(
+  id: string,
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): Element | null {
+  if (context.elementByIdCache.has(id)) {
+    return context.elementByIdCache.get(id) ?? null;
+  }
+  const escapedId = escapeCssIdentifier(id);
+  const refEl =
+    container.querySelector(`#${escapedId}`) ?? el.ownerDocument?.getElementById(id) ?? null;
+  context.elementByIdCache.set(id, refEl);
+  return refEl;
+}
+
+function resolveIdRefListText(
+  attrValue: string | null,
   el: HTMLElement,
   container: Element,
   context: RoleQueryContext,
 ): string | null {
-  const labelledBy = el.getAttribute('aria-labelledby');
-  if (labelledBy) {
-    const ids = labelledBy.trim().split(/\s+/).filter(Boolean);
-    const parts: string[] = [];
-    for (const id of ids) {
-      const escapedId = escapeCssIdentifier(id);
-      const refEl =
-        container.querySelector(`#${escapedId}`) ?? el.ownerDocument?.getElementById(id) ?? null;
-      const text = refEl?.textContent?.trim();
-      if (text) {
-        parts.push(text);
-      }
+  if (!attrValue) {
+    return null;
+  }
+  const ids = attrValue.trim().split(/\s+/).filter(Boolean);
+  const parts: string[] = [];
+  for (const id of ids) {
+    const refEl = resolveElementById(id, el, container, context);
+    const text = refEl?.textContent?.trim();
+    if (text) {
+      parts.push(text);
     }
-    if (parts.length > 0) {
-      return parts.join(' ');
-    }
+  }
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
+function computeAccessibleNameCandidate(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): string | null {
+  const labelledByText = resolveIdRefListText(
+    el.getAttribute('aria-labelledby'),
+    el,
+    container,
+    context,
+  );
+  if (labelledByText !== null) {
+    return labelledByText;
   }
 
   const ariaLabel = el.getAttribute('aria-label');
@@ -240,21 +462,73 @@ function getAccessibleNameCandidate(
     return ariaLabel;
   }
 
+  if (el.tagName === 'SECTION' || el.tagName === 'FORM') {
+    const title = el.getAttribute('title');
+    return title !== null ? title : null;
+  }
+
   const associatedLabel = getAssociatedLabelText(el, container, context);
   if (associatedLabel !== null) {
     return associatedLabel;
   }
 
-  if (el.tagName === 'IMG') {
+  if (el.tagName === 'IMG' || el.tagName === 'AREA') {
     return el.getAttribute('alt');
   }
-  if (
-    el.tagName === 'INPUT' &&
-    ['button', 'submit', 'reset'].includes((el as HTMLInputElement).type)
-  ) {
-    return (el as HTMLInputElement).value;
+  if (el.tagName === 'INPUT') {
+    const input = el as HTMLInputElement;
+    if (input.type === 'image') {
+      return input.getAttribute('alt');
+    }
+    if (['button', 'submit', 'reset'].includes(input.type)) {
+      return input.value;
+    }
   }
   return el.textContent;
+}
+
+function getAccessibleNameCandidate(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): string | null {
+  if (context.accessibleNameCache.has(el)) {
+    return context.accessibleNameCache.get(el) ?? null;
+  }
+  const name = computeAccessibleNameCandidate(el, container, context);
+  context.accessibleNameCache.set(el, name);
+  return name;
+}
+
+function hasNonEmptyAccessibleName(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): boolean {
+  const name = getAccessibleNameCandidate(el, container, context);
+  return name !== null && name.trim().length > 0;
+}
+
+function getAccessibleDescription(
+  el: HTMLElement,
+  container: Element,
+  context: RoleQueryContext,
+): string | null {
+  if (context.descriptionCache.has(el)) {
+    return context.descriptionCache.get(el) ?? null;
+  }
+  let description = resolveIdRefListText(
+    el.getAttribute('aria-describedby'),
+    el,
+    container,
+    context,
+  );
+  if (description === null) {
+    const ariaDescription = el.getAttribute('aria-description');
+    description = ariaDescription !== null ? ariaDescription : null;
+  }
+  context.descriptionCache.set(el, description);
+  return description;
 }
 
 function isDirectlyHardHidden(el: HTMLElement): boolean {
@@ -372,6 +646,141 @@ function getHeadingLevel(el: HTMLElement): number | null {
   return match ? Number.parseInt(match[1], 10) : null;
 }
 
+function getCurrentState(el: HTMLElement): boolean | string {
+  const attr = el.getAttribute('aria-current');
+  if (attr === null || attr === '' || attr === 'false') {
+    return false;
+  }
+  if (attr === 'true') {
+    return true;
+  }
+  if (ARIA_CURRENT_VALUES.has(attr)) {
+    return attr;
+  }
+  return true;
+}
+
+function normalizeCurrentOption(expected: boolean | string): boolean | string {
+  if (expected === 'false') {
+    return false;
+  }
+  if (expected === 'true') {
+    return true;
+  }
+  return expected;
+}
+
+function getBusyState(el: HTMLElement): boolean {
+  return el.getAttribute('aria-busy') === 'true';
+}
+
+function parseNumericAttr(value: string | null): number | undefined {
+  if (value === null || value.trim() === '') {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+function getValueNow(el: HTMLElement): number | undefined {
+  const ariaValueNow = parseNumericAttr(el.getAttribute('aria-valuenow'));
+  if (ariaValueNow !== undefined) {
+    return ariaValueNow;
+  }
+  if (el.tagName === 'INPUT') {
+    const input = el as HTMLInputElement;
+    if (input.type === 'range' || input.type === 'number') {
+      return parseNumericAttr(input.value);
+    }
+  }
+  if (el.tagName === 'PROGRESS') {
+    return el.hasAttribute('value') ? (el as HTMLProgressElement).value : undefined;
+  }
+  if (el.tagName === 'METER') {
+    return (el as HTMLMeterElement).value;
+  }
+  return undefined;
+}
+
+function getValueMin(el: HTMLElement): number | undefined {
+  const ariaValueMin = parseNumericAttr(el.getAttribute('aria-valuemin'));
+  if (ariaValueMin !== undefined) {
+    return ariaValueMin;
+  }
+  if (el.tagName === 'INPUT') {
+    const input = el as HTMLInputElement;
+    if (input.type === 'range') {
+      return parseNumericAttr(el.getAttribute('min')) ?? 0;
+    }
+    if (input.type === 'number') {
+      return parseNumericAttr(el.getAttribute('min'));
+    }
+  }
+  if (el.tagName === 'PROGRESS') {
+    return 0;
+  }
+  if (el.tagName === 'METER') {
+    return parseNumericAttr(el.getAttribute('min')) ?? 0;
+  }
+  return undefined;
+}
+
+function getValueMax(el: HTMLElement): number | undefined {
+  const ariaValueMax = parseNumericAttr(el.getAttribute('aria-valuemax'));
+  if (ariaValueMax !== undefined) {
+    return ariaValueMax;
+  }
+  if (el.tagName === 'INPUT') {
+    const input = el as HTMLInputElement;
+    if (input.type === 'range') {
+      return parseNumericAttr(el.getAttribute('max')) ?? 100;
+    }
+    if (input.type === 'number') {
+      return parseNumericAttr(el.getAttribute('max'));
+    }
+  }
+  if (el.tagName === 'PROGRESS') {
+    return parseNumericAttr(el.getAttribute('max')) ?? 1;
+  }
+  if (el.tagName === 'METER') {
+    return parseNumericAttr(el.getAttribute('max')) ?? 1;
+  }
+  return undefined;
+}
+
+function matchesValueOptions(el: HTMLElement, valueOptions: ByRoleValueOptions): boolean {
+  if (valueOptions.now !== undefined && getValueNow(el) !== valueOptions.now) {
+    return false;
+  }
+  if (valueOptions.min !== undefined && getValueMin(el) !== valueOptions.min) {
+    return false;
+  }
+  if (valueOptions.max !== undefined && getValueMax(el) !== valueOptions.max) {
+    return false;
+  }
+  if (valueOptions.text !== undefined) {
+    const ariaValueText = el.getAttribute('aria-valuetext');
+    if (ariaValueText === null || !matchesText(ariaValueText, valueOptions.text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesExplicitRoleTokens(
+  explicitRole: string,
+  role: string,
+  queryFallbacks: boolean,
+): boolean {
+  const tokens = explicitRole.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) {
+    return false;
+  }
+  const validTokens = tokens.filter((token) => VALID_ARIA_ROLES.has(token));
+  const candidateTokens = validTokens.length > 0 ? validTokens : tokens;
+  return queryFallbacks ? candidateTokens.includes(role) : candidateTokens[0] === role;
+}
+
 function isStatefulRegExp(matcher: string | RegExp): boolean {
   return matcher instanceof RegExp && (matcher.global || matcher.sticky);
 }
@@ -379,12 +788,22 @@ function isStatefulRegExp(matcher: string | RegExp): boolean {
 function matchesRoleOptions(
   el: HTMLElement,
   role: string,
+  roleDefinition: RoleDefinition | undefined,
   container: Element,
   context: RoleQueryContext,
   options?: ByRoleOptions,
 ): boolean {
   const explicitRole = el.getAttribute('role');
-  if (explicitRole && explicitRole !== role) {
+  const trimmedExplicitRole = explicitRole?.trim() ?? '';
+
+  if (trimmedExplicitRole.length > 0) {
+    if (!matchesExplicitRoleTokens(trimmedExplicitRole, role, options?.queryFallbacks === true)) {
+      return false;
+    }
+  } else if (
+    roleDefinition?.implicitPredicate &&
+    !roleDefinition.implicitPredicate(el, container, context)
+  ) {
     return false;
   }
 
@@ -410,21 +829,43 @@ function matchesRoleOptions(
     return false;
   }
 
+  if (
+    options?.current !== undefined &&
+    getCurrentState(el) !== normalizeCurrentOption(options.current)
+  ) {
+    return false;
+  }
+
+  if (options?.busy !== undefined && getBusyState(el) !== options.busy) {
+    return false;
+  }
+
   if (options?.level !== undefined && getHeadingLevel(el) !== options.level) {
+    return false;
+  }
+
+  if (options?.value !== undefined && !matchesValueOptions(el, options.value)) {
     return false;
   }
 
   const checkHidden = options?.hidden !== true;
   const nameMatcher = options?.name;
+  const descriptionMatcher = options?.description;
 
-  if (nameMatcher !== undefined && !isStatefulRegExp(nameMatcher)) {
+  const hasStatefulName = nameMatcher !== undefined && isStatefulRegExp(nameMatcher);
+  const hasStatefulDescription =
+    descriptionMatcher !== undefined && isStatefulRegExp(descriptionMatcher);
+
+  if (nameMatcher !== undefined && !hasStatefulName) {
     if (!matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)) {
       return false;
     }
-    if (checkHidden && isHiddenElement(el, context)) {
+  }
+
+  if (descriptionMatcher !== undefined && !hasStatefulDescription) {
+    if (!matchesText(getAccessibleDescription(el, container, context), descriptionMatcher)) {
       return false;
     }
-    return true;
   }
 
   if (checkHidden && isHiddenElement(el, context)) {
@@ -432,8 +873,15 @@ function matchesRoleOptions(
   }
 
   if (
-    nameMatcher !== undefined &&
+    hasStatefulName &&
     !matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)
+  ) {
+    return false;
+  }
+
+  if (
+    hasStatefulDescription &&
+    !matchesText(getAccessibleDescription(el, container, context), descriptionMatcher)
   ) {
     return false;
   }
@@ -507,14 +955,22 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     options: ByRoleOptions | undefined,
     firstOnly: boolean,
   ): HTMLElement[] => {
-    const selector = IMPLICIT_ROLE_SELECTORS[role] ?? `[role="${escapeCssIdentifier(role)}"]`;
+    const trimmedRole = role.trim();
+    if (!trimmedRole) {
+      return [];
+    }
+    const roleDefinition = ROLE_DEFINITIONS[trimmedRole];
+    const explicitRoleSelector = `[role~="${escapeCssIdentifier(trimmedRole)}"]`;
+    const selector = roleDefinition?.implicitSelector
+      ? `${roleDefinition.implicitSelector}, ${explicitRoleSelector}`
+      : explicitRoleSelector;
     const candidates = container.querySelectorAll<HTMLElement>(selector);
     const context = createRoleQueryContext();
     const matches: HTMLElement[] = [];
 
     for (let i = 0; i < candidates.length; i++) {
       const el = candidates[i];
-      if (matchesRoleOptions(el, role, container, context, options)) {
+      if (matchesRoleOptions(el, trimmedRole, roleDefinition, container, context, options)) {
         matches.push(el);
         if (firstOnly) {
           break;
@@ -708,6 +1164,169 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> => waitForQuery(() => getAllByPlaceholderText(text), options);
 
+  // --- DisplayValue queries ---
+
+  const queryAllByDisplayValue = (value: string | RegExp): HTMLElement[] =>
+    Array.from(container.querySelectorAll<HTMLElement>('input, textarea, select')).filter((el) => {
+      if (el.tagName === 'INPUT') {
+        const input = el as HTMLInputElement;
+        if (input.type === 'checkbox' || input.type === 'radio') {
+          return false;
+        }
+        return matchesText(input.value, value);
+      }
+      if (el.tagName === 'TEXTAREA') {
+        return matchesText((el as HTMLTextAreaElement).value, value);
+      }
+      if (el.tagName === 'SELECT') {
+        const select = el as HTMLSelectElement;
+        return Array.from(select.options).some(
+          (option) => option.selected && matchesText(option.textContent, value),
+        );
+      }
+      return false;
+    });
+
+  const queryByDisplayValue = (value: string | RegExp): HTMLElement | null =>
+    queryAllByDisplayValue(value)[0] ?? null;
+
+  const getByDisplayValue = (value: string | RegExp): HTMLElement => {
+    const match = queryByDisplayValue(value);
+    if (!match) {
+      throw createQueryError(
+        `Unable to find element with display value: ${String(value)}`,
+        container,
+      );
+    }
+    return match;
+  };
+
+  const getAllByDisplayValue = (value: string | RegExp): HTMLElement[] => {
+    const matches = queryAllByDisplayValue(value);
+    if (matches.length === 0) {
+      throw createQueryError(
+        `Unable to find any elements with display value: ${String(value)}`,
+        container,
+      );
+    }
+    return matches;
+  };
+
+  const findByDisplayValue = (
+    value: string | RegExp,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement> =>
+    waitFor(() => {
+      onPoll?.();
+      return getByDisplayValue(value);
+    }, options);
+
+  const findAllByDisplayValue = (
+    value: string | RegExp,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement[]> =>
+    waitFor(() => {
+      onPoll?.();
+      return getAllByDisplayValue(value);
+    }, options);
+
+  // --- AltText queries ---
+
+  const queryAllByAltText = (text: string | RegExp): HTMLElement[] =>
+    Array.from(container.querySelectorAll<HTMLElement>('[alt]')).filter((el) => {
+      const tag = el.tagName;
+      const isAltEligible =
+        tag === 'IMG' ||
+        tag === 'AREA' ||
+        (tag === 'INPUT' && (el as HTMLInputElement).type === 'image') ||
+        tag.includes('-');
+      return isAltEligible && matchesText(el.getAttribute('alt'), text);
+    });
+
+  const queryByAltText = (text: string | RegExp): HTMLElement | null =>
+    queryAllByAltText(text)[0] ?? null;
+
+  const getByAltText = (text: string | RegExp): HTMLElement => {
+    const match = queryByAltText(text);
+    if (!match) {
+      throw createQueryError(`Unable to find element with alt text: ${String(text)}`, container);
+    }
+    return match;
+  };
+
+  const getAllByAltText = (text: string | RegExp): HTMLElement[] => {
+    const matches = queryAllByAltText(text);
+    if (matches.length === 0) {
+      throw createQueryError(
+        `Unable to find any elements with alt text: ${String(text)}`,
+        container,
+      );
+    }
+    return matches;
+  };
+
+  const findByAltText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
+    waitFor(() => {
+      onPoll?.();
+      return getByAltText(text);
+    }, options);
+
+  const findAllByAltText = (
+    text: string | RegExp,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement[]> =>
+    waitFor(() => {
+      onPoll?.();
+      return getAllByAltText(text);
+    }, options);
+
+  // --- Title queries ---
+
+  const queryAllByTitle = (text: string | RegExp): HTMLElement[] =>
+    Array.from(container.querySelectorAll<HTMLElement>('[title], svg title')).filter((el) => {
+      if (el.hasAttribute('title') && matchesText(el.getAttribute('title'), text)) {
+        return true;
+      }
+      if (el.tagName.toLowerCase() === 'title' && el.closest('svg') !== null) {
+        return matchesText(el.textContent, text);
+      }
+      return false;
+    });
+
+  const queryByTitle = (text: string | RegExp): HTMLElement | null =>
+    queryAllByTitle(text)[0] ?? null;
+
+  const getByTitle = (text: string | RegExp): HTMLElement => {
+    const match = queryByTitle(text);
+    if (!match) {
+      throw createQueryError(`Unable to find element with title: ${String(text)}`, container);
+    }
+    return match;
+  };
+
+  const getAllByTitle = (text: string | RegExp): HTMLElement[] => {
+    const matches = queryAllByTitle(text);
+    if (matches.length === 0) {
+      throw createQueryError(`Unable to find any elements with title: ${String(text)}`, container);
+    }
+    return matches;
+  };
+
+  const findByTitle = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
+    waitFor(() => {
+      onPoll?.();
+      return getByTitle(text);
+    }, options);
+
+  const findAllByTitle = (
+    text: string | RegExp,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement[]> =>
+    waitFor(() => {
+      onPoll?.();
+      return getAllByTitle(text);
+    }, options);
+
   return {
     queryAllByText,
     queryByText,
@@ -739,6 +1358,24 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     getAllByPlaceholderText,
     findByPlaceholderText,
     findAllByPlaceholderText,
+    queryAllByDisplayValue,
+    queryByDisplayValue,
+    getByDisplayValue,
+    getAllByDisplayValue,
+    findByDisplayValue,
+    findAllByDisplayValue,
+    queryAllByAltText,
+    queryByAltText,
+    getByAltText,
+    getAllByAltText,
+    findByAltText,
+    findAllByAltText,
+    queryAllByTitle,
+    queryByTitle,
+    getByTitle,
+    getAllByTitle,
+    findByTitle,
+    findAllByTitle,
   };
 }
 

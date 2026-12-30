@@ -1,6 +1,12 @@
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import {
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  NO_ERRORS_SCHEMA,
+  provideZonelessChangeDetection,
+  signal,
+} from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
-import { render, within } from './public-api';
+import { render, within, type ByRoleValueOptions } from './public-api';
 
 @Component({
   selector: 'ah-scoped-table',
@@ -445,5 +451,567 @@ describe('within() and enhanced role/error queries', () => {
       computedStyleSpy.mockRestore();
       host.remove();
     }
+  });
+});
+
+@Component({
+  selector: 'ah-extended-queries-host',
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <div data-testid="form-scope">
+      <input type="text" [value]="username()" />
+      <input type="checkbox" value="Alice" checked />
+      <input type="radio" value="Alice" checked />
+      <textarea [value]="bio()"></textarea>
+
+      <select data-testid="country-select">
+        <option value="es">Spain</option>
+        <option value="fr" selected>France</option>
+      </select>
+
+      <select multiple data-testid="skills-select">
+        <option value="ts" selected>TypeScript</option>
+        <option value="ng" selected>Angular</option>
+        <option value="rs">Rust</option>
+      </select>
+
+      @if (asyncValue()) {
+        <input type="text" [value]="asyncValue()!" data-testid="async-value-input" />
+      }
+    </div>
+
+    <div data-testid="media-scope">
+      <img src="hero.png" alt="Hero Banner" />
+      <input type="image" src="go.png" alt="Submit Graphic" />
+      <map name="regions">
+        <area shape="rect" coords="0,0,10,10" href="#north" alt="North Region" />
+      </map>
+      <ah-custom-avatar alt="Custom Avatar Alt"></ah-custom-avatar>
+      <div alt="Ignored Div Alt">Not an alt element</div>
+      <input type="text" alt="Ignored Input Alt" value="plain" />
+
+      @if (asyncAlt()) {
+        <img src="badge.png" [alt]="asyncAlt()!" data-testid="async-alt-img" />
+      }
+    </div>
+
+    <div data-testid="tooltip-scope">
+      <button type="button" title="Save Draft">Save</button>
+      <span title="Save Draft Copy">Copy</span>
+      <svg viewBox="0 0 16 16">
+        <title>Warning Icon</title>
+        <g>
+          <title>Nested Vector Title</title>
+          <circle cx="8" cy="8" r="6"></circle>
+        </g>
+      </svg>
+
+      @if (asyncTitle()) {
+        <span [title]="asyncTitle()!" data-testid="async-title-el">Async Info</span>
+      }
+    </div>
+  `,
+})
+class ExtendedQueriesHostComponent {
+  readonly username = signal('Alice');
+  readonly bio = signal('Frontend engineer');
+  readonly asyncValue = signal<string | null>(null);
+  readonly asyncAlt = signal<string | null>(null);
+  readonly asyncTitle = signal<string | null>(null);
+}
+
+describe('ByDisplayValue, ByAltText, and ByTitle query families', () => {
+  it('supports ByDisplayValue across inputs, textareas, single/multi selects, render(), within(), and async findBy*', async () => {
+    const {
+      component,
+      getByTestId,
+      getByDisplayValue,
+      queryByDisplayValue,
+      getAllByDisplayValue,
+      queryAllByDisplayValue,
+      findByDisplayValue,
+      findAllByDisplayValue,
+    } = await render(ExtendedQueriesHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    // Matches text input but excludes checkbox and radio with matching value="Alice"
+    const aliceInputs = getAllByDisplayValue('Alice');
+    expect(aliceInputs).toHaveLength(1);
+    expect((aliceInputs[0] as HTMLInputElement).type).toBe('text');
+    expect(getByDisplayValue('Alice')).toBe(aliceInputs[0]);
+
+    // Textarea
+    expect(getByDisplayValue('Frontend engineer').tagName).toBe('TEXTAREA');
+    expect(queryByDisplayValue('Nonexistent')).toBeNull();
+    expect(queryAllByDisplayValue('Nonexistent')).toEqual([]);
+
+    // Single select matches selected option text only
+    expect(getByDisplayValue('France').getAttribute('data-testid')).toBe('country-select');
+    expect(queryByDisplayValue('Spain')).toBeNull();
+
+    // Multi-select matches any selected option text
+    expect(getByDisplayValue('TypeScript').getAttribute('data-testid')).toBe('skills-select');
+    expect(getByDisplayValue('Angular').getAttribute('data-testid')).toBe('skills-select');
+    expect(queryByDisplayValue('Rust')).toBeNull();
+
+    // Scoped within()
+    const scoped = within(getByTestId('form-scope'));
+    expect(scoped.getByDisplayValue(/Frontend/)).toBe(getByDisplayValue('Frontend engineer'));
+    expect(scoped.queryByDisplayValue('Spain')).toBeNull();
+
+    // Error snapshots with prettyDOM
+    expect(() => getByDisplayValue('Missing Value')).toThrow(
+      /Unable to find element with display value: Missing Value[\s\S]*<select/,
+    );
+    expect(() => getAllByDisplayValue('Missing Value')).toThrow(
+      /Unable to find any elements with display value: Missing Value[\s\S]*<select/,
+    );
+
+    // Async findByDisplayValue / findAllByDisplayValue with onPoll change detection
+    setTimeout(() => {
+      component.asyncValue.set('Loaded Value');
+    }, 15);
+
+    const asyncEl = await findByDisplayValue('Loaded Value', { timeout: 500, interval: 10 });
+    expect(asyncEl.getAttribute('data-testid')).toBe('async-value-input');
+    expect(await findAllByDisplayValue('Loaded Value', { timeout: 500, interval: 10 })).toEqual([
+      asyncEl,
+    ]);
+    expect(await scoped.findByDisplayValue('Loaded Value')).toBe(asyncEl);
+    expect(await scoped.findAllByDisplayValue('Loaded Value')).toEqual([asyncEl]);
+  });
+
+  it('supports ByAltText across img, input[type="image"], area, custom elements, render(), within(), and async findBy*', async () => {
+    const {
+      component,
+      getByTestId,
+      getByAltText,
+      queryByAltText,
+      getAllByAltText,
+      queryAllByAltText,
+      findByAltText,
+      findAllByAltText,
+    } = await render(ExtendedQueriesHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    expect(getByAltText('Hero Banner').tagName).toBe('IMG');
+    expect(getByAltText('Submit Graphic').tagName).toBe('INPUT');
+    expect(getByAltText('North Region').tagName).toBe('AREA');
+    expect(getByAltText('Custom Avatar Alt').tagName).toBe('AH-CUSTOM-AVATAR');
+
+    // Non-eligible elements with alt attribute are ignored
+    expect(queryByAltText('Ignored Div Alt')).toBeNull();
+    expect(queryByAltText('Ignored Input Alt')).toBeNull();
+    expect(queryAllByAltText('Ignored')).toEqual([]);
+
+    expect(getAllByAltText(/Banner|Graphic|Region|Avatar/)).toHaveLength(4);
+
+    // Scoped within()
+    const scoped = within(getByTestId('media-scope'));
+    expect(scoped.getByAltText('Hero Banner').tagName).toBe('IMG');
+    expect(within(getByTestId('form-scope')).queryByAltText('Hero Banner')).toBeNull();
+
+    // Error snapshots with prettyDOM
+    expect(() => getByAltText('Missing Alt')).toThrow(
+      /Unable to find element with alt text: Missing Alt[\s\S]*Hero Banner/,
+    );
+    expect(() => getAllByAltText('Missing Alt')).toThrow(
+      /Unable to find any elements with alt text: Missing Alt[\s\S]*Hero Banner/,
+    );
+
+    // Async findByAltText / findAllByAltText with onPoll
+    setTimeout(() => {
+      component.asyncAlt.set('Async Badge');
+    }, 15);
+
+    const asyncImg = await findByAltText('Async Badge', { timeout: 500, interval: 10 });
+    expect(asyncImg.getAttribute('data-testid')).toBe('async-alt-img');
+    expect(await findAllByAltText('Async Badge', { timeout: 500, interval: 10 })).toEqual([
+      asyncImg,
+    ]);
+    expect(await scoped.findByAltText('Async Badge')).toBe(asyncImg);
+    expect(await scoped.findAllByAltText('Async Badge')).toEqual([asyncImg]);
+  });
+
+  it('supports ByTitle across HTML title attributes, SVG <title> elements, render(), within(), and async findBy*', async () => {
+    const {
+      component,
+      getByTestId,
+      getByTitle,
+      queryByTitle,
+      getAllByTitle,
+      queryAllByTitle,
+      findByTitle,
+      findAllByTitle,
+    } = await render(ExtendedQueriesHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    expect(getByTitle('Save Draft').tagName).toBe('BUTTON');
+    expect(getAllByTitle(/Save Draft/)).toHaveLength(2);
+    expect(getByTitle('Warning Icon').tagName.toLowerCase()).toBe('title');
+    expect(getByTitle('Nested Vector Title').tagName.toLowerCase()).toBe('title');
+    expect(queryByTitle('Missing Title')).toBeNull();
+    expect(queryAllByTitle('Missing Title')).toEqual([]);
+
+    // Scoped within()
+    const scoped = within(getByTestId('tooltip-scope'));
+    expect(scoped.getByTitle('Warning Icon').textContent).toBe('Warning Icon');
+    expect(within(getByTestId('form-scope')).queryByTitle('Save Draft')).toBeNull();
+
+    // Error snapshots with prettyDOM
+    expect(() => getByTitle('No Such Title')).toThrow(
+      /Unable to find element with title: No Such Title[\s\S]*Save Draft/,
+    );
+    expect(() => getAllByTitle('No Such Title')).toThrow(
+      /Unable to find any elements with title: No Such Title[\s\S]*Save Draft/,
+    );
+
+    // Async findByTitle / findAllByTitle with onPoll
+    setTimeout(() => {
+      component.asyncTitle.set('Async Tooltip');
+    }, 15);
+
+    const asyncEl = await findByTitle('Async Tooltip', { timeout: 500, interval: 10 });
+    expect(asyncEl.getAttribute('data-testid')).toBe('async-title-el');
+    expect(await findAllByTitle('Async Tooltip', { timeout: 500, interval: 10 })).toEqual([
+      asyncEl,
+    ]);
+    expect(await scoped.findByTitle('Async Tooltip')).toBe(asyncEl);
+    expect(await scoped.findAllByTitle('Async Tooltip')).toEqual([asyncEl]);
+  });
+});
+
+@Component({
+  selector: 'ah-landmarks-and-widgets-host',
+  schemas: [NO_ERRORS_SCHEMA],
+  template: `
+    <header data-testid="top-header">Site Banner</header>
+    <nav aria-label="Primary">
+      <a href="/home" aria-current="page">Home</a>
+      <a href="/step" aria-current="step">Step 2</a>
+      <a href="/active" aria-current="true">Active</a>
+      <a href="/custom-current" [attr.aria-current]="customCurrent">Custom Current</a>
+      <a href="/inactive" aria-current="false">Inactive</a>
+      <a href="/plain">Plain</a>
+    </nav>
+
+    <search aria-label="Site Search">
+      <input type="search" aria-label="Search query" />
+    </search>
+
+    <main>
+      <header data-testid="main-header">Main Nested Header</header>
+      <footer data-testid="main-footer">Main Nested Footer</footer>
+
+      <article aria-label="News Article">
+        <header data-testid="article-header">Article Header</header>
+        <header role="banner" data-testid="explicit-banner">Explicit Banner</header>
+        <footer data-testid="article-footer">Article Footer</footer>
+      </article>
+
+      <aside aria-label="Related Links">
+        <header data-testid="aside-header">Aside Header</header>
+        <footer data-testid="aside-footer">Aside Footer</footer>
+      </aside>
+
+      <section aria-label="Filters" data-testid="named-section-label">
+        <header data-testid="section-header">Section Header</header>
+        <footer data-testid="section-footer">Section Footer</footer>
+      </section>
+
+      <section aria-labelledby="sec-heading" data-testid="named-section-labelledby">
+        <h2 id="sec-heading">Summary Section</h2>
+      </section>
+
+      <section title="Titled Region" data-testid="named-section-title">
+        <p>Region body</p>
+      </section>
+
+      <section data-testid="unnamed-section">
+        <p>Unnamed section text</p>
+      </section>
+
+      <section aria-label="   " data-testid="whitespace-section">
+        <p>Whitespace label</p>
+      </section>
+
+      <form aria-label="Checkout" data-testid="named-form">
+        <input type="text" />
+      </form>
+
+      <form data-testid="unnamed-form">
+        <input type="text" />
+      </form>
+
+      <progress value="70" max="100" aria-label="Upload Progress"></progress>
+      <progress value="0.5" aria-label="Default Max Progress"></progress>
+      <progress aria-label="Indeterminate Progress"></progress>
+
+      <input type="range" min="10" max="90" value="50" aria-label="Volume" />
+      <input type="range" aria-label="Default Range" />
+      <input type="number" min="1" max="10" value="5" aria-label="Quantity" />
+      <meter min="0" max="100" value="80" aria-label="Disk Usage"></meter>
+
+      <div
+        role="slider"
+        aria-label="Rating"
+        aria-valuemin="0"
+        aria-valuemax="10"
+        aria-valuenow="7"
+        aria-valuetext="7 stars"
+      ></div>
+
+      <output aria-busy="true">Saving...</output>
+      <div role="status" aria-busy="false">Saved</div>
+      <div role="status">Idle Status</div>
+      <hr />
+
+      <div role="tablist" aria-label="Account Tabs">
+        <button type="button" role="tab" aria-selected="true">Profile</button>
+      </div>
+      <div role="tabpanel" aria-label="Profile Panel">Panel Content</div>
+
+      <button type="button" role="switch" aria-checked="true">Dark Mode</button>
+      <div role="alertdialog" aria-label="Delete Warning">Are you sure?</div>
+      <div role="tooltip" id="help-tip">Helpful hint</div>
+      <span id="extra-desc">Extra details</span>
+      <button type="button" aria-describedby="help-tip extra-desc">Described By</button>
+      <button type="button" aria-description="Inline description">Inline Described</button>
+      <button type="button" aria-description="Hidden Desc" hidden>Hidden Described</button>
+      <button type="button" aria-description="Visible Desc">Visible Described</button>
+
+      <div role="toolbar" aria-label="Formatting">
+        <div role="menubar" aria-label="Main Menu">
+          <div role="menu" aria-label="File Menu">
+            <div role="menuitem">Open</div>
+          </div>
+        </div>
+      </div>
+
+      <div role="tree" aria-label="Files">
+        <div role="treeitem" aria-selected="false">index.ts</div>
+      </div>
+
+      <div role="grid" aria-label="Data Grid">
+        <div role="rowgroup">
+          <div role="row">
+            <div role="gridcell">Cell A</div>
+          </div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Metric</th>
+            <th>Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">CPU</th>
+            <td>42%</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="rowgroup">Total</th>
+            <td>100%</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div role="switch checkbox" aria-checked="true">Fallback Switch</div>
+      <div role="notarole button">Invalid Leading Role</div>
+      <div role="custom-role fallback-custom">Custom Fallback</div>
+    </main>
+
+    <footer data-testid="top-footer">Site Footer</footer>
+  `,
+})
+class LandmarksAndWidgetsHostComponent {
+  readonly customCurrent = 'unknown-token';
+}
+
+describe('HTML-AAM landmarks, widgets, fallback roles, and ByRoleOptions filters', () => {
+  it('resolves implicit landmarks and enforces HTML-AAM contextual rules for header, footer, section, and form', async () => {
+    const { getByRole, getAllByRole, queryByRole } = await render(
+      LandmarksAndWidgetsHostComponent,
+      {
+        providers: [provideZonelessChangeDetection()],
+      },
+    );
+
+    expect(getByRole('navigation', { name: 'Primary' }).tagName).toBe('NAV');
+    expect(getByRole('main').tagName).toBe('MAIN');
+    expect(getByRole('complementary', { name: 'Related Links' }).tagName).toBe('ASIDE');
+    expect(getByRole('article', { name: 'News Article' }).tagName).toBe('ARTICLE');
+    expect(getByRole('search', { name: 'Site Search' }).tagName).toBe('SEARCH');
+
+    // <header> is banner only when top-level (or explicitly role="banner"), not inside sectioning landmarks
+    const banners = getAllByRole('banner');
+    expect(banners.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'top-header',
+      'explicit-banner',
+    ]);
+
+    // <footer> is contentinfo only when top-level, not inside sectioning landmarks
+    const contentinfos = getAllByRole('contentinfo');
+    expect(contentinfos.map((el) => el.getAttribute('data-testid'))).toEqual(['top-footer']);
+
+    // <section> is region only when it has a non-empty accessible name (aria-label, aria-labelledby, or title)
+    const regions = getAllByRole('region');
+    expect(regions.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'named-section-label',
+      'named-section-labelledby',
+      'named-section-title',
+    ]);
+    expect(queryByRole('region', { name: 'Unnamed section text' })).toBeNull();
+    expect(getByRole('region', { name: 'Summary Section' }).getAttribute('data-testid')).toBe(
+      'named-section-labelledby',
+    );
+    expect(getByRole('region', { name: 'Titled Region' }).getAttribute('data-testid')).toBe(
+      'named-section-title',
+    );
+
+    // <form> is form only when it has a non-empty accessible name
+    const forms = getAllByRole('form');
+    expect(forms.map((el) => el.getAttribute('data-testid'))).toEqual(['named-form']);
+    expect(getByRole('form', { name: 'Checkout' }).getAttribute('data-testid')).toBe('named-form');
+  });
+
+  it('resolves newly added implicit and explicit widget, status, and table roles', async () => {
+    const { getByRole, getAllByRole } = await render(LandmarksAndWidgetsHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    expect(getAllByRole('progressbar')).toHaveLength(3);
+    expect(getAllByRole('slider')).toHaveLength(3);
+    expect(getAllByRole('status')).toHaveLength(3);
+    expect(getByRole('separator').tagName).toBe('HR');
+    expect(getByRole('meter', { name: 'Disk Usage' }).tagName).toBe('METER');
+
+    expect(getByRole('tablist', { name: 'Account Tabs' })).toBeTruthy();
+    expect(getByRole('tab', { name: 'Profile', selected: true })).toBeTruthy();
+    expect(getByRole('tabpanel', { name: 'Profile Panel' })).toBeTruthy();
+    expect(getByRole('switch', { name: 'Dark Mode', checked: true })).toBeTruthy();
+    expect(getByRole('alertdialog', { name: 'Delete Warning' })).toBeTruthy();
+    expect(getByRole('tooltip')).toBeTruthy();
+    expect(getByRole('toolbar', { name: 'Formatting' })).toBeTruthy();
+    expect(getByRole('menubar', { name: 'Main Menu' })).toBeTruthy();
+    expect(getByRole('menu', { name: 'File Menu' })).toBeTruthy();
+    expect(getByRole('menuitem', { name: 'Open' })).toBeTruthy();
+    expect(getByRole('tree', { name: 'Files' })).toBeTruthy();
+    expect(getByRole('treeitem', { name: 'index.ts' })).toBeTruthy();
+    expect(getByRole('grid', { name: 'Data Grid' })).toBeTruthy();
+    expect(getByRole('gridcell', { name: 'Cell A' })).toBeTruthy();
+
+    // Table rowgroup, rowheader, and columnheader distinction
+    expect(getAllByRole('rowgroup')).toHaveLength(4); // div[role=rowgroup] + thead, tbody, tfoot
+    expect(getAllByRole('columnheader').map((el) => el.textContent)).toEqual(['Metric', 'Value']);
+    expect(getAllByRole('rowheader').map((el) => el.textContent)).toEqual(['CPU', 'Total']);
+  });
+
+  it('supports space-separated fallback role tokens with queryFallbacks', async () => {
+    const { getByRole, queryByRole } = await render(LandmarksAndWidgetsHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    // Default matches first valid role token only
+    expect(getByRole('switch', { name: 'Fallback Switch' })).toBeTruthy();
+    expect(queryByRole('checkbox', { name: 'Fallback Switch' })).toBeNull();
+
+    // queryFallbacks: true matches fallback tokens
+    expect(getByRole('checkbox', { name: 'Fallback Switch', queryFallbacks: true })).toBeTruthy();
+    expect(getByRole('switch', { name: 'Fallback Switch', queryFallbacks: true })).toBeTruthy();
+
+    // Leading invalid role token is skipped in favor of first valid ARIA role token
+    expect(getByRole('button', { name: 'Invalid Leading Role' })).toBeTruthy();
+    expect(queryByRole('notarole', { name: 'Invalid Leading Role' })).toBeNull();
+
+    // Non-standard role tokens still match first by default and any with queryFallbacks
+    expect(getByRole('custom-role', { name: 'Custom Fallback' })).toBeTruthy();
+    expect(queryByRole('fallback-custom', { name: 'Custom Fallback' })).toBeNull();
+    expect(
+      getByRole('fallback-custom', { name: 'Custom Fallback', queryFallbacks: true }),
+    ).toBeTruthy();
+  });
+
+  it('filters ByRole by current, description, busy, and value options', async () => {
+    const { getByRole, getAllByRole, queryByRole } = await render(
+      LandmarksAndWidgetsHostComponent,
+      {
+        providers: [provideZonelessChangeDetection()],
+      },
+    );
+
+    // current
+    expect(getByRole('link', { current: 'page' }).textContent).toBe('Home');
+    expect(getByRole('link', { current: 'step' }).textContent).toBe('Step 2');
+    expect(getAllByRole('link', { current: true }).map((el) => el.textContent)).toEqual([
+      'Active',
+      'Custom Current',
+    ]);
+    expect(getAllByRole('link', { current: 'true' })).toHaveLength(2);
+    expect(getAllByRole('link', { current: false }).map((el) => el.textContent)).toEqual([
+      'Inactive',
+      'Plain',
+    ]);
+    expect(getAllByRole('link', { current: 'false' })).toHaveLength(2);
+
+    // busy
+    expect(getByRole('status', { busy: true }).textContent).toBe('Saving...');
+    expect(getAllByRole('status', { busy: false }).map((el) => el.textContent)).toEqual([
+      'Saved',
+      'Idle Status',
+    ]);
+
+    // description (aria-describedby & aria-description)
+    expect(getByRole('button', { description: 'Helpful hint Extra details' }).textContent).toBe(
+      'Described By',
+    );
+    expect(getByRole('button', { description: 'Inline description' }).textContent).toBe(
+      'Inline Described',
+    );
+    expect(queryByRole('button', { description: 'Hidden Desc' })).toBeNull();
+    expect(getByRole('button', { description: 'Hidden Desc', hidden: true }).textContent).toBe(
+      'Hidden Described',
+    );
+    // Stateful RegExp description skips hidden elements first
+    expect(getByRole('button', { description: /Visible Desc/y }).textContent).toBe(
+      'Visible Described',
+    );
+
+    // value (ARIA and native range, number, progress, meter)
+    const ariaSliderValue: ByRoleValueOptions = { min: 0, max: 10, now: 7, text: '7 stars' };
+    expect(getByRole('slider', { value: ariaSliderValue })).toBeTruthy();
+    expect(getByRole('slider', { value: { text: /7 stars/ } })).toBeTruthy();
+    expect(queryByRole('slider', { value: { text: '8 stars' } })).toBeNull();
+
+    expect(
+      getByRole('slider', { value: { min: 10, max: 90, now: 50 } }).getAttribute('aria-label'),
+    ).toBe('Volume');
+    expect(
+      getByRole('slider', { value: { min: 0, max: 100, now: 50 } }).getAttribute('aria-label'),
+    ).toBe('Default Range');
+    expect(
+      getByRole('spinbutton', { value: { min: 1, max: 10, now: 5 } }).getAttribute('aria-label'),
+    ).toBe('Quantity');
+    expect(
+      getByRole('progressbar', { value: { min: 0, max: 100, now: 70 } }).getAttribute('aria-label'),
+    ).toBe('Upload Progress');
+    expect(
+      getByRole('progressbar', { value: { min: 0, max: 1, now: 0.5 } }).getAttribute('aria-label'),
+    ).toBe('Default Max Progress');
+    // Indeterminate progress has no numeric value.now
+    expect(
+      queryByRole('progressbar', { name: 'Indeterminate Progress', value: { now: 0 } }),
+    ).toBeNull();
+    expect(
+      getByRole('meter', { value: { min: 0, max: 100, now: 80 } }).getAttribute('aria-label'),
+    ).toBe('Disk Usage');
   });
 });
