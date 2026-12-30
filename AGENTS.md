@@ -70,8 +70,8 @@ pnpm exec knip
 pnpm run test:scripts
 pnpm run audit:deps
 pnpm nx build @angular-helpers/schematics
-pnpm nx test @angular-helpers/schematics
 pnpm nx run-many -t build:prod
+SKIP_SCHEMATICS_BUILD=1 pnpm nx test @angular-helpers/schematics
 pnpm run lint:packages
 
 # 2. Unit tests with V8 coverage (CI shards Vitest across 4 runners and merges reports)

@@ -98,11 +98,13 @@ jobs:
       - name: Build schematics
         run: pnpm nx build @angular-helpers/schematics
 
-      - name: Run schematics unit tests
-        run: pnpm nx test @angular-helpers/schematics
-
       - name: Build packages
         run: pnpm nx run-many -t build:prod
+
+      - name: Run schematics unit tests
+        env:
+          SKIP_SCHEMATICS_BUILD: '1'
+        run: pnpm nx test @angular-helpers/schematics
 
       - name: Validate package metadata and APF exports
         run: pnpm run lint:packages
