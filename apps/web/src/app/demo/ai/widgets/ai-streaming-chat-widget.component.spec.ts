@@ -460,4 +460,67 @@ describe('AiStreamingChatWidgetComponent', () => {
     controller.verify();
     fixture.destroy();
   });
+
+  it('applies high-contrast control border classes to preset buttons, Stop button, and context progressbar track', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting({ contextUsage: 148, contextWindow: 4096 })],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+
+    const presetButtons = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-testid="ai-chat-presets"] button'),
+    );
+    expect(presetButtons.length).toBeGreaterThan(0);
+    for (const btn of presetButtons) {
+      expect(btn.getAttribute('type')).toBe('button');
+      expect(btn.classList.contains('border')).toBe(true);
+      expect(btn.classList.contains('border-border-control')).toBe(true);
+      expect(btn.classList.contains('hover:border-primary')).toBe(true);
+      expect(btn.classList.contains('border-base-content/15')).toBe(false);
+      expect(btn.classList.contains('hover:border-primary/40')).toBe(false);
+    }
+
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-stop-btn"]');
+    expect(stopBtn).toBeTruthy();
+    expect(stopBtn!.getAttribute('type')).toBe('button');
+    expect(stopBtn!.classList.contains('btn')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-outline')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-sm')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-ghost')).toBe(false);
+    expect(stopBtn!.classList.contains('border-base-content/20')).toBe(false);
+
+    // Trigger a prompt so the chat session initializes context metrics and renders the progressbar.
+    presetButtons[0].click();
+    await flushMicrotasks();
+    const req = controller.expectOne({ method: 'promptStreaming' });
+    req.flush('Context reply');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const progressbar = host.querySelector<HTMLElement>(
+      '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
+    );
+    expect(progressbar).toBeTruthy();
+    expect(progressbar!.getAttribute('aria-label')).toBe('Context window utilization');
+    expect(progressbar!.getAttribute('aria-valuemin')).toBe('0');
+    expect(progressbar!.getAttribute('aria-valuemax')).toBe('100');
+    expect(Number(progressbar!.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    expect(progressbar!.classList.contains('h-2')).toBe(true);
+    expect(progressbar!.classList.contains('rounded-full')).toBe(true);
+    expect(progressbar!.classList.contains('bg-base-100')).toBe(true);
+    expect(progressbar!.classList.contains('border')).toBe(true);
+    expect(progressbar!.classList.contains('border-border-control')).toBe(true);
+    expect(progressbar!.classList.contains('bg-base-content/15')).toBe(false);
+
+    controller.verify();
+    fixture.destroy();
+  });
 });

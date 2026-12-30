@@ -189,7 +189,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                 {{ chat.contextUsage() }} / {{ chat.contextWindow() }} tok ({{ pct }}%)
               </span>
               <div
-                class="w-20 h-1.5 rounded-full bg-base-content/15 overflow-hidden"
+                class="w-20 h-2 rounded-full bg-base-100 border border-border-control overflow-hidden"
                 role="progressbar"
                 aria-label="Context window utilization"
                 [attr.aria-valuenow]="pct"
@@ -221,7 +221,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           @for (preset of presets; track preset.label) {
             <button
               type="button"
-              class="rounded-full border border-base-content/15 bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               [disabled]="isBusy()"
               (click)="runPreset(preset.prompt)"
             >
@@ -316,7 +316,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm border border-base-content/20 font-semibold"
+            class="btn btn-outline btn-sm font-semibold"
             [disabled]="!isBusy()"
             (click)="stop()"
             data-testid="ai-chat-stop-btn"

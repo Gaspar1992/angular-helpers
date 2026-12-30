@@ -169,4 +169,27 @@ describe('AiStructuredJsonWidgetComponent', () => {
     controller.verify();
     fixture.destroy();
   });
+
+  it('uses btn-outline styling on the Stop button for SC 1.4.11 border contrast', () => {
+    TestBed.configureTestingModule({
+      imports: [AiStructuredJsonWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStructuredJsonWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-structured-stop-btn"]');
+    expect(stopBtn).toBeTruthy();
+    expect(stopBtn!.getAttribute('type')).toBe('button');
+    expect(stopBtn!.disabled).toBe(true);
+    expect(stopBtn!.classList.contains('btn')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-outline')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-sm')).toBe(true);
+    expect(stopBtn!.classList.contains('btn-ghost')).toBe(false);
+    expect(stopBtn!.classList.contains('border-base-content/20')).toBe(false);
+
+    fixture.destroy();
+  });
 });
