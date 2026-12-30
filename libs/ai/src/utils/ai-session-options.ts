@@ -36,7 +36,7 @@ export function buildAvailabilityOptions(
   };
 }
 
-export function resolveSessionTools(
+function resolveSessionTools(
   options: LanguageModelOptions,
   toolRegistry: AiToolRegistry | null,
 ): readonly AnyAiToolDescriptor[] | undefined {
