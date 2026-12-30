@@ -451,10 +451,12 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   // AI schema validation error class and low-level Standard Schema / JSON Schema helpers
   ai: new Set([
     'AiSchemaValidationError',
+    'executeAiTool',
     'isStandardSchema',
     'resolveJsonSchemaConstraint',
     'validateAiSchema',
     'validateJsonSchema',
+    'wrapValidatedToolExecutor',
   ]),
 };
 
