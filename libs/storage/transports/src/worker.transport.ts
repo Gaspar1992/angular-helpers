@@ -136,7 +136,14 @@ export class WorkerStorageTransport implements StorageTransport {
 
   private sanitizeWorkerOptions(options?: StorageSignalOptions): Omit<
     StorageSignalOptions,
-    'validator' | 'mergeDefaults' | 'prefix' | 'removeOnNull' | 'ttl' | 'version' | 'migrate'
+    | 'validator'
+    | 'mergeDefaults'
+    | 'prefix'
+    | 'removeOnNull'
+    | 'ttl'
+    | 'version'
+    | 'migrate'
+    | 'origin'
   > & {
     serializer?: string;
   } {
@@ -151,6 +158,7 @@ export class WorkerStorageTransport implements StorageTransport {
       ttl: _ttl,
       version: _version,
       migrate: _migrate,
+      origin: _origin,
       serializer,
       ...rest
     } = options;
@@ -186,12 +194,17 @@ export class WorkerStorageTransport implements StorageTransport {
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
     }).then(() => {
-      this.notifyChangeListeners(key, data, {
-        storageType: options?.storageType ?? 'indexeddb',
-        dbName: options?.dbName ?? DEFAULT_DB_NAME,
-        storeName: options?.storeName ?? DEFAULT_STORE_NAME,
-        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
-      });
+      this.notifyChangeListeners(
+        key,
+        data,
+        {
+          storageType: options?.storageType ?? 'indexeddb',
+          dbName: options?.dbName ?? DEFAULT_DB_NAME,
+          storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+          cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+        },
+        options?.origin,
+      );
     });
   }
 
@@ -203,12 +216,17 @@ export class WorkerStorageTransport implements StorageTransport {
       undefined,
       options ? this.sanitizeWorkerOptions(options) : undefined,
     ).then(() => {
-      this.notifyChangeListeners(key, undefined, {
-        storageType: options?.storageType ?? 'indexeddb',
-        dbName: options?.dbName ?? DEFAULT_DB_NAME,
-        storeName: options?.storeName ?? DEFAULT_STORE_NAME,
-        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
-      });
+      this.notifyChangeListeners(
+        key,
+        undefined,
+        {
+          storageType: options?.storageType ?? 'indexeddb',
+          dbName: options?.dbName ?? DEFAULT_DB_NAME,
+          storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+          cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+        },
+        options?.origin,
+      );
     });
   }
 
@@ -216,6 +234,7 @@ export class WorkerStorageTransport implements StorageTransport {
     key: string,
     payload: unknown,
     event: Partial<WorkerStorageResponse>,
+    writerOrigin?: string,
   ): void {
     const callbacks = this.changeCallbacks.get(key);
     if (!callbacks || callbacks.size === 0) {
@@ -225,6 +244,7 @@ export class WorkerStorageTransport implements StorageTransport {
     for (const entry of Array.from(callbacks)) {
       if (
         callbacks.has(entry) &&
+        (writerOrigin === undefined || entry.options?.origin !== writerOrigin) &&
         this.matchesChangeEvent(entry.options, event as WorkerStorageResponse)
       ) {
         try {

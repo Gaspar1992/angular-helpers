@@ -1,14 +1,32 @@
 import { ReadableStream } from 'node:stream/web';
-import { describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { executeWireFetch } from './http-utils';
+import { normalizeDriverToolCalls, parseToolArgs, resolveToolInputSchema } from './tool-utils';
+import {
+  defineAiTool,
+  injectAiAgent,
+  provideAi,
+  withFallbackProvider,
+  type StandardSchemaV1,
+} from '@angular-helpers/ai';
 import {
   AiProviderHttpError,
+  AiProviderTimeoutError,
+  anthropicWireDriver,
   createAiProvider,
+  createAiSessionHistory,
   createAnthropicProvider,
   createGeminiProvider,
   createHttpProxyProvider,
   createOllamaProvider,
   createOpenAiCompatibleProvider,
   defineAiProviderDriver,
+  geminiWireDriver,
+  httpProxyWireDriver,
+  ollamaWireDriver,
+  openAiWireDriver,
+  parseWireStream,
   type AiBaseHttpProviderConfig,
 } from './index';
 
@@ -331,5 +349,1624 @@ describe('@angular-helpers/ai/providers', () => {
     expect(seenToken).toBe('Bearer dynamic-jwt');
     expect(seenBody).toEqual({ customCount: 1 });
     expect(text).toBe('Proxy OK');
+  });
+
+  it('covers http-utils GET requests, credentials, headers, missing fetch, and unreadable error bodies', async () => {
+    const calls: Array<{ url: RequestInfo | URL; init?: RequestInit }> = [];
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response('ok', { status: 200 });
+    });
+
+    await executeWireFetch(
+      { url: 'https://example.test/health', method: 'GET', headers: { 'X-Driver': '1' } },
+      {
+        headers: { 'X-Static': '2' },
+        credentials: 'include',
+        fetch: mockFetch as typeof fetch,
+      },
+    );
+
+    expect(calls[0]?.init?.method).toBe('GET');
+    expect(calls[0]?.init?.body).toBeUndefined();
+    expect(calls[0]?.init?.credentials).toBe('include');
+    expect(calls[0]?.init?.headers).toEqual({ 'X-Driver': '1', 'X-Static': '2' });
+
+    const brokenResponse = {
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      text: async () => {
+        throw new Error('stream failed');
+      },
+    } as unknown as Response;
+
+    await expect(
+      executeWireFetch(
+        { url: 'https://example.test/fail' },
+        { fetch: vi.fn(async () => brokenResponse) as typeof fetch, maxRetries: 0 },
+      ),
+    ).rejects.toMatchObject({
+      status: 502,
+      statusText: 'Bad Gateway',
+      body: '',
+    });
+
+    const originalFetch = globalThis.fetch;
+    try {
+      (globalThis as { fetch?: typeof fetch }).fetch = undefined;
+      await expect(executeWireFetch({ url: 'https://example.test/no-fetch' }, {})).rejects.toThrow(
+        /No fetch implementation available/,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('covers session history normalization, snapshot, append, and clone isolation', () => {
+    const history = createAiSessionHistory('  System prompt  ', [
+      { role: 'user', content: 'Initial user' },
+    ]);
+
+    expect(history.getMessages()).toEqual([
+      { role: 'system', content: '  System prompt  ' },
+      { role: 'user', content: 'Initial user' },
+    ]);
+    expect(history.snapshot()).toHaveLength(2);
+
+    history.append({ role: 'assistant', content: 'Initial reply' });
+    history.append([
+      { role: 'user', content: 'Second' },
+      { role: 'assistant', content: 'Second reply' },
+    ]);
+
+    const cloned = history.clone();
+    history.append('Only on original');
+
+    expect(history.snapshot()).toHaveLength(6);
+    expect(cloned.snapshot()).toHaveLength(5);
+    expect(cloned.getMessages({ role: 'user', content: 'Next' }).at(-1)).toEqual({
+      role: 'user',
+      content: 'Next',
+    });
+  });
+
+  it('covers provider-factory prompt, promptStructured fallbacks, append, abort mid-stream, and availability errors', async () => {
+    let mode: 'valid' | 'partial' | 'invalid' | 'null-frame' | 'abort-mid' = 'valid';
+    const capturedMessages: unknown[] = [];
+
+    const driver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+      id: 'test-driver',
+      streamFormat: 'ndjson',
+      buildRequest({ config, messages, stream }) {
+        capturedMessages.push(messages);
+        return { url: `${config.baseUrl}/run`, method: 'POST', body: { messages, stream } };
+      },
+      parseFrame(frame) {
+        if (typeof frame === 'string') {
+          return { text: frame };
+        }
+        if (frame['skip']) {
+          return null;
+        }
+        return typeof frame['text'] === 'string' ? { text: frame['text'] } : {};
+      },
+      async checkAvailability() {
+        throw new Error('probe crashed');
+      },
+    });
+
+    const controller = new AbortController();
+    const mockFetch = vi.fn(async () => {
+      if (mode === 'valid') {
+        return makeJsonResponse({ text: '{"answer":42}' });
+      }
+      if (mode === 'partial') {
+        return makeJsonResponse({ text: '{"answer":42' });
+      }
+      if (mode === 'invalid') {
+        return makeJsonResponse({ text: 'not json at all' });
+      }
+      if (mode === 'null-frame') {
+        return makeStreamResponse(['{"skip":true}\n', '{"text":"kept"}\n']);
+      }
+      return makeStreamResponse(['{"text":"first"}\n', '{"text":"second"}\n']);
+    });
+
+    const provider = createAiProvider(driver, {
+      baseUrl: 'https://example.test',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    expect(await provider.availability()).toBe('unavailable');
+
+    const session = await provider.createSession();
+    await session.append!('Preloaded context');
+
+    mode = 'valid';
+    expect(await session.prompt('Plain')).toBe('{"answer":42}');
+    expect(capturedMessages[0]).toEqual([
+      { role: 'user', content: 'Preloaded context' },
+      { role: 'user', content: 'Plain' },
+    ]);
+
+    expect(
+      await session.promptStructured!<{ answer: number }>('Structured', { type: 'object' }),
+    ).toEqual({ answer: 42 });
+
+    mode = 'partial';
+    expect(
+      await session.promptStructured!<{ answer: number }>('Partial', { type: 'object' }),
+    ).toEqual({ answer: 42 });
+
+    mode = 'invalid';
+    await expect(session.promptStructured!('Broken', { type: 'object' })).rejects.toThrow(
+      /returned invalid JSON/,
+    );
+
+    mode = 'null-frame';
+    const keptChunks: string[] = [];
+    for await (const chunk of session.promptStreaming!('Skip null')) {
+      keptChunks.push(chunk);
+    }
+    expect(keptChunks).toEqual(['kept']);
+
+    mode = 'abort-mid';
+    const midChunks: string[] = [];
+    for await (const chunk of session.promptStreaming!('Mid abort', {
+      signal: controller.signal,
+    })) {
+      midChunks.push(chunk);
+      controller.abort();
+    }
+    expect(midChunks).toEqual(['first']);
+
+    session.destroy();
+    await expect(session.append!('After destroy')).rejects.toThrow(/destroyed/);
+    await expect(session.clone!()).rejects.toThrow(/destroyed/);
+  });
+
+  it('covers parseWireStream across json, text, null-body, SSE/NDJSON remainders, and non-object JSON', async () => {
+    const collect = async (
+      response: Response,
+      format: 'sse' | 'ndjson' | 'json' | 'text',
+      signal?: AbortSignal,
+    ) => {
+      const frames: Array<string | Record<string, unknown>> = [];
+      for await (const frame of parseWireStream(response, format, signal)) {
+        frames.push(frame);
+      }
+      return frames;
+    };
+
+    expect(await collect(new Response('', { status: 200 }), 'json')).toEqual([]);
+    expect(await collect(new Response('[1,2,3]', { status: 200 }), 'json')).toEqual(['[1,2,3]']);
+    expect(await collect(new Response('not-json', { status: 200 }), 'json')).toEqual(['not-json']);
+    expect(await collect(makeStreamResponse(['chunk-1', 'chunk-2'], 'text/plain'), 'text')).toEqual(
+      ['chunk-1', 'chunk-2'],
+    );
+
+    const nullBodyText = {
+      body: null,
+      text: async () => 'fallback-text',
+    } as unknown as Response;
+    expect(await collect(nullBodyText, 'text')).toEqual(['fallback-text']);
+
+    const nullBodyJson = {
+      body: null,
+      text: async () => '{"ok":true}',
+    } as unknown as Response;
+    expect(await collect(nullBodyJson, 'ndjson')).toEqual([{ ok: true }]);
+
+    expect(await collect(makeStreamResponse(['data: {"tail":1}']), 'sse')).toEqual([{ tail: 1 }]);
+    expect(await collect(makeStreamResponse(['data: [DONE]']), 'sse')).toEqual([]);
+    expect(await collect(makeStreamResponse(['event: ping']), 'sse')).toEqual([]);
+    expect(await collect(makeStreamResponse(['{"ndjsonTail":true}']), 'ndjson')).toEqual([
+      { ndjsonTail: true },
+    ]);
+    expect(await collect(makeStreamResponse(['data: \n\n']), 'sse')).toEqual([]);
+  });
+
+  it('covers edge branches across OpenAI, Gemini, Anthropic, Ollama, and HTTP proxy drivers', async () => {
+    // OpenAI: non-streaming message.content, string frame, empty frame, no apiKey
+    const openAiReq = openAiWireDriver.buildRequest({
+      config: { model: 'gpt-4.1-mini' },
+      messages: [{ role: 'user', content: 'Hi' }],
+      options: {},
+      stream: false,
+    });
+    expect(openAiReq.headers).toBeUndefined();
+    expect(openAiWireDriver.parseFrame('raw', { model: 'gpt-4.1-mini' })).toBeNull();
+    expect(openAiWireDriver.parseFrame({}, { model: 'gpt-4.1-mini' })).toBeNull();
+    expect(
+      openAiWireDriver.parseFrame(
+        { choices: [{ message: { content: 'Full reply' } }] },
+        { model: 'gpt-4.1-mini' },
+      ),
+    ).toEqual({ text: 'Full reply' });
+
+    // Gemini: non-streaming generateContent, string frame, empty frame, contextWindow
+    const geminiReq = geminiWireDriver.buildRequest({
+      config: { model: 'gemini-2.5-flash', contextWindow: 32000 },
+      messages: [{ role: 'user', content: 'Hi' }],
+      options: {},
+      stream: false,
+    });
+    expect(geminiReq.url).toContain(':generateContent');
+    expect(geminiReq.headers).toBeUndefined();
+    expect(geminiWireDriver.parseFrame('raw', { model: 'gemini-2.5-flash' })).toBeNull();
+    expect(geminiWireDriver.parseFrame({}, { model: 'gemini-2.5-flash' })).toBeNull();
+    expect(
+      geminiWireDriver.parseFrame(
+        { usageMetadata: { totalTokenCount: 12 } },
+        { model: 'gemini-2.5-flash', contextWindow: 32000 },
+      ),
+    ).toEqual({ usage: { contextUsage: 12, contextWindow: 32000 } });
+
+    // Anthropic: non-streaming content blocks, assistant role, string/empty frames, contextWindow
+    const anthropicReq = anthropicWireDriver.buildRequest({
+      config: { model: 'claude-sonnet-4-20250514', contextWindow: 200000 },
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+      options: {},
+      stream: false,
+    });
+    expect(anthropicReq.headers?.['x-api-key']).toBeUndefined();
+    expect(anthropicWireDriver.parseFrame('raw', { model: 'claude-sonnet-4-20250514' })).toBeNull();
+    expect(
+      anthropicWireDriver.parseFrame({ type: 'ping' }, { model: 'claude-sonnet-4-20250514' }),
+    ).toBeNull();
+    expect(
+      anthropicWireDriver.parseFrame(
+        {
+          content: [{ text: 'Hello ' }, { type: 'tool_use' }, { text: 'Claude' }],
+          usage: { input_tokens: 5, output_tokens: 7 },
+        },
+        { model: 'claude-sonnet-4-20250514', contextWindow: 200000 },
+      ),
+    ).toEqual({
+      text: 'Hello Claude',
+      usage: { contextUsage: 12, contextWindow: 200000 },
+    });
+
+    // Ollama: string/empty frames, contextWindow fallback, checkAvailability variants
+    expect(ollamaWireDriver.parseFrame('raw', { model: 'llama3.2' })).toBeNull();
+    expect(ollamaWireDriver.parseFrame({}, { model: 'llama3.2' })).toBeNull();
+    expect(
+      ollamaWireDriver.parseFrame({ done: true }, { model: 'llama3.2', contextWindow: 4096 }),
+    ).toEqual({ usage: { contextWindow: 4096 } });
+    expect(await ollamaWireDriver.checkAvailability!({ model: 'llama3.2' })).toBe('available');
+    expect(
+      await ollamaWireDriver.checkAvailability!({
+        model: 'llama3.2',
+        probeAvailability: true,
+        fetch: vi.fn(async () => new Response('', { status: 500 })) as typeof fetch,
+      }),
+    ).toBe('unavailable');
+
+    const originalFetch = globalThis.fetch;
+    try {
+      (globalThis as { fetch?: typeof fetch }).fetch = undefined;
+      expect(
+        await ollamaWireDriver.checkAvailability!({
+          model: 'llama3.2',
+          probeAvailability: true,
+        }),
+      ).toBe('unavailable');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // HTTP proxy: default buildRequest & default parseFrame heuristics
+    const proxyReq = httpProxyWireDriver.buildRequest({
+      config: { url: 'https://bff.example.test/ai', model: 'custom-1', apiKey: 'secret' },
+      messages: [{ role: 'user', content: 'Hi proxy' }],
+      options: {},
+      responseConstraint: { type: 'object' },
+      stream: true,
+    });
+    expect(proxyReq.headers).toEqual({ Authorization: 'Bearer secret' });
+    expect(proxyReq.body).toEqual({
+      model: 'custom-1',
+      messages: [{ role: 'user', content: 'Hi proxy' }],
+      stream: true,
+      responseConstraint: { type: 'object' },
+    });
+    expect(httpProxyWireDriver.parseFrame('plain', { url: 'https://bff.example.test/ai' })).toEqual(
+      { text: 'plain' },
+    );
+    expect(httpProxyWireDriver.parseFrame('', { url: 'https://bff.example.test/ai' })).toBeNull();
+    expect(
+      httpProxyWireDriver.parseFrame(
+        { message: { content: 'nested' } },
+        { url: 'https://bff.example.test/ai' },
+      ),
+    ).toEqual({ text: 'nested' });
+    expect(httpProxyWireDriver.parseFrame({}, { url: 'https://bff.example.test/ai' })).toBeNull();
+    expect(
+      httpProxyWireDriver.parseFrame(
+        { out: '' },
+        { url: 'https://bff.example.test/ai', extractText: () => null },
+      ),
+    ).toBeNull();
+
+    const defaultSseProxy = createHttpProxyProvider({
+      url: 'https://bff.example.test/ai',
+      fetch: vi.fn(async () => makeStreamResponse(['data: {"token":"Hi"}\n\n'])) as typeof fetch,
+    });
+    const proxySession = await defaultSseProxy.createSession();
+    const proxyChunks: string[] = [];
+    for await (const chunk of proxySession.promptStreaming!('Hello')) {
+      proxyChunks.push(chunk);
+    }
+    expect(proxyChunks).toEqual(['Hi']);
+  });
+
+  describe('HTTP retries and timeouts', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('recovers automatically on HTTP 429 and 503 with default maxRetries: 2 and exponential backoff (2000ms -> 4000ms)', async () => {
+      vi.useFakeTimers();
+      const attemptTimes: number[] = [];
+      let attempts = 0;
+
+      const mockFetch = vi.fn(async () => {
+        attemptTimes.push(Date.now());
+        attempts++;
+        if (attempts === 1) {
+          return new Response('rate limited', { status: 429, statusText: 'Too Many Requests' });
+        }
+        if (attempts === 2) {
+          return new Response('unavailable', { status: 503, statusText: 'Service Unavailable' });
+        }
+        return makeJsonResponse({ choices: [{ message: { content: 'Recovered!' } }] });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const promise = session.prompt('Hello');
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(3999);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(1);
+      const result = await promise;
+
+      expect(result).toBe('Recovered!');
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      expect(attemptTimes[1] - attemptTimes[0]).toBe(2000);
+      expect(attemptTimes[2] - attemptTimes[1]).toBe(4000);
+    });
+
+    it('retries HTTP 408, 409, and transient network errors up to maxRetries', async () => {
+      vi.useFakeTimers();
+      let attempts = 0;
+
+      const mockFetch = vi.fn(async () => {
+        attempts++;
+        if (attempts === 1) {
+          return new Response('timeout', { status: 408, statusText: 'Request Timeout' });
+        }
+        if (attempts === 2) {
+          return new Response('conflict', { status: 409, statusText: 'Conflict' });
+        }
+        if (attempts === 3) {
+          throw new TypeError('Failed to fetch');
+        }
+        return makeJsonResponse({
+          choices: [{ message: { content: 'OK after transient errors' } }],
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        maxRetries: 3,
+        initialRetryDelayMs: 100,
+        retryBackoffFactor: 2,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const promise = session.prompt('Hi');
+      await vi.advanceTimersByTimeAsync(100 + 200 + 400);
+      expect(await promise).toBe('OK after transient errors');
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('fails immediately without retrying on non-retryable HTTP 400, 401, 403, and 404 errors', async () => {
+      for (const status of [400, 401, 403, 404]) {
+        const mockFetch = vi.fn(
+          async () =>
+            new Response(JSON.stringify({ error: `HTTP ${status}` }), {
+              status,
+              statusText: 'Client Error',
+              headers: { 'X-Request-Id': `req-${status}` },
+            }),
+        );
+
+        const provider = createOpenAiCompatibleProvider({
+          model: 'gpt-4.1-mini',
+          initialRetryDelayMs: 10,
+          fetch: mockFetch as typeof fetch,
+        });
+        const session = await provider.createSession();
+
+        let caught: unknown;
+        try {
+          await session.prompt('Fail fast');
+        } catch (err) {
+          caught = err;
+        }
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        expect(caught).toBeInstanceOf(AiProviderHttpError);
+        const httpErr = caught as AiProviderHttpError;
+        expect(httpErr.status).toBe(status);
+        expect(httpErr.isRetryable).toBe(false);
+        expect(httpErr.headers['x-request-id']).toBe(`req-${status}`);
+        expect(httpErr.retryAfterMs).toBeUndefined();
+      }
+    });
+
+    it('allows disabling retries with maxRetries: 0 and exposes headers, retryAfterMs, and isRetryable on terminal failures', async () => {
+      const mockFetch = vi.fn(
+        async () =>
+          new Response('too many requests', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: {
+              'Retry-After': '7',
+              'X-RateLimit-Remaining': '0',
+            },
+          }),
+      );
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        maxRetries: 0,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      let caught: unknown;
+      try {
+        await session.prompt('No retries');
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(caught).toBeInstanceOf(AiProviderHttpError);
+      const httpErr = caught as AiProviderHttpError;
+      expect(httpErr.status).toBe(429);
+      expect(httpErr.isRetryable).toBe(true);
+      expect(httpErr.retryAfterMs).toBe(7000);
+      expect(httpErr.headers['retry-after']).toBe('7');
+      expect(httpErr.headers['x-ratelimit-remaining']).toBe('0');
+    });
+
+    it('honors retry-after-ms and retry-after (integer seconds and HTTP date) headers over exponential backoff', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
+
+      const attemptTimes: number[] = [];
+      let attempts = 0;
+
+      const mockFetch = vi.fn(async () => {
+        attemptTimes.push(Date.now());
+        attempts++;
+        if (attempts === 1) {
+          return new Response('throttle ms', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'retry-after-ms': '350' },
+          });
+        }
+        if (attempts === 2) {
+          return new Response('throttle seconds', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': '2' },
+          });
+        }
+        if (attempts === 3) {
+          // 1500ms after current fake time (12:00:02.350 -> 12:00:04.000 = 1650ms)
+          return new Response('throttle date', {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: { 'Retry-After': 'Mon, 01 Jun 2026 12:00:04 GMT' },
+          });
+        }
+        return makeJsonResponse({ choices: [{ message: { content: 'Done' } }] });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        maxRetries: 3,
+        initialRetryDelayMs: 5000,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const promise = session.prompt('Headers test');
+
+      // Attempt 1 -> wait 350ms (retry-after-ms)
+      await vi.advanceTimersByTimeAsync(349);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+
+      // Attempt 2 -> wait 2000ms (Retry-After: 2)
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+
+      // Attempt 3 -> wait 1650ms (HTTP date 12:00:04 GMT minus 12:00:02.350)
+      await vi.advanceTimersByTimeAsync(1649);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(await promise).toBe('Done');
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+      expect(attemptTimes[1] - attemptTimes[0]).toBe(350);
+      expect(attemptTimes[2] - attemptTimes[1]).toBe(2000);
+      expect(attemptTimes[3] - attemptTimes[2]).toBe(1650);
+    });
+
+    it('recomputes dynamic auth headers via getAuthHeaders on each retry attempt', async () => {
+      vi.useFakeTimers();
+      let tokenCounter = 0;
+      const seenAuthHeaders: string[] = [];
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        seenAuthHeaders.push(headers['Authorization']);
+        if (seenAuthHeaders.length === 1) {
+          return new Response('rate limit', { status: 429, statusText: 'Too Many Requests' });
+        }
+        return makeJsonResponse({ choices: [{ message: { content: 'Refreshed' } }] });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        initialRetryDelayMs: 50,
+        getAuthHeaders: async () => {
+          tokenCounter++;
+          return { Authorization: `Bearer token-v${tokenCounter}` };
+        },
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const promise = session.prompt('Refresh auth');
+      await vi.advanceTimersByTimeAsync(50);
+
+      expect(await promise).toBe('Refreshed');
+      expect(seenAuthHeaders).toEqual(['Bearer token-v1', 'Bearer token-v2']);
+    });
+
+    it('cancels backoff wait immediately when AbortSignal aborts without running further HTTP attempts or committing history', async () => {
+      vi.useFakeTimers();
+      const controller = new AbortController();
+      const capturedBodies: unknown[] = [];
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        capturedBodies.push(JSON.parse(String(init?.body)));
+        if (capturedBodies.length === 1) {
+          return new Response('rate limit', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': '10' },
+          });
+        }
+        return makeJsonResponse({ choices: [{ message: { content: 'Second turn OK' } }] });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const abortedPromise = session.prompt('Cancelled turn', { signal: controller.signal });
+      // Prevent unhandled rejection before expect
+      const caughtPromise = abortedPromise.catch((err: unknown) => err);
+
+      // Wait a bit into the 10s backoff, then abort
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      controller.abort();
+
+      const err = await caughtPromise;
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).name).toBe('AbortError');
+
+      // Advance past the original 10s retry-after window to confirm no second attempt runs
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      // Next turn should NOT include the aborted turn in history
+      const nextResult = await session.prompt('Clean turn');
+      expect(nextResult).toBe('Second turn OK');
+      const messages = (capturedBodies[1] as { messages: Array<{ role: string; content: string }> })
+        .messages;
+      expect(messages).toEqual([{ role: 'user', content: 'Clean turn' }]);
+    });
+
+    it('enforces numeric totalMs timeout on stalled requests and never sleeps past remaining totalMs budget', async () => {
+      vi.useFakeTimers();
+
+      // Case 1: stalled fetch exceeds numeric timeout
+      const stalledFetch = vi.fn(() => new Promise<Response>(() => {}));
+      const stalledProvider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        timeout: 250,
+        fetch: stalledFetch as typeof fetch,
+      });
+      const stalledSession = await stalledProvider.createSession();
+      const stalledResult = stalledSession.prompt('Stall').catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(250);
+      const stalledErr = await stalledResult;
+      expect(stalledErr).toBeInstanceOf(AiProviderTimeoutError);
+      expect((stalledErr as AiProviderTimeoutError).kind).toBe('total');
+      expect((stalledErr as AiProviderTimeoutError).timeoutMs).toBe(250);
+      expect(stalledFetch).toHaveBeenCalledTimes(1);
+
+      // Case 2: Retry-After exceeds remaining totalMs -> falls back to backoff when backoff fits
+      let fallbackAttempts = 0;
+      const fallbackFetch = vi.fn(async () => {
+        fallbackAttempts++;
+        if (fallbackAttempts === 1) {
+          return new Response('slow retry', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': '60' },
+          });
+        }
+        return makeJsonResponse({ choices: [{ message: { content: 'Within budget' } }] });
+      });
+      const fallbackProvider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        initialRetryDelayMs: 100,
+        timeout: { totalMs: 500 },
+        fetch: fallbackFetch as typeof fetch,
+      });
+      const fallbackSession = await fallbackProvider.createSession();
+      const fallbackPromise = fallbackSession.prompt('Budget');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await fallbackPromise).toBe('Within budget');
+      expect(fallbackFetch).toHaveBeenCalledTimes(2);
+
+      // Case 3: Both Retry-After and backoff exceed remaining totalMs -> fails immediately with total timeout
+      const overBudgetFetch = vi.fn(
+        async () =>
+          new Response('slow retry', {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': '60' },
+          }),
+      );
+      const overBudgetProvider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        initialRetryDelayMs: 2000,
+        timeout: { totalMs: 500 },
+        fetch: overBudgetFetch as typeof fetch,
+      });
+      const overBudgetSession = await overBudgetProvider.createSession();
+      const overBudgetErr = await overBudgetSession
+        .prompt('Over budget')
+        .catch((err: unknown) => err);
+      expect(overBudgetErr).toBeInstanceOf(AiProviderTimeoutError);
+      expect((overBudgetErr as AiProviderTimeoutError).kind).toBe('total');
+      expect(overBudgetFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('enforces firstChunkMs timeout on stalled streams and does not commit failed turn to history', async () => {
+      vi.useFakeTimers();
+      const capturedBodies: unknown[] = [];
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        capturedBodies.push(JSON.parse(String(init?.body)));
+        if (capturedBodies.length === 1) {
+          // Stream opens but never emits any bytes
+          const stalledBody = new ReadableStream<Uint8Array>({
+            start() {
+              // intentionally never enqueues
+            },
+          });
+          return new Response(stalledBody, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        }
+        return makeStreamResponse(['data: {"choices":[{"delta":{"content":"Recovered"}}]}\n\n']);
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        timeout: { firstChunkMs: 150 },
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const streamRun = (async () => {
+        const chunks: string[] = [];
+        for await (const c of session.promptStreaming!('Stalled first chunk')) {
+          chunks.push(c);
+        }
+        return chunks;
+      })().catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(150);
+      const err = await streamRun;
+      expect(err).toBeInstanceOf(AiProviderTimeoutError);
+      expect((err as AiProviderTimeoutError).kind).toBe('firstChunk');
+      expect((err as AiProviderTimeoutError).timeoutMs).toBe(150);
+
+      // Next turn confirms stalled turn was never committed to history
+      const nextChunks: string[] = [];
+      for await (const c of session.promptStreaming!('Fresh turn')) {
+        nextChunks.push(c);
+      }
+      expect(nextChunks.join('')).toBe('Recovered');
+      expect(
+        (capturedBodies[1] as { messages: Array<{ role: string; content: string }> }).messages,
+      ).toEqual([{ role: 'user', content: 'Fresh turn' }]);
+    });
+
+    it('enforces chunkMs inter-chunk timeout without retrying after first chunk yields and without committing partial history', async () => {
+      vi.useFakeTimers();
+      const encoder = new TextEncoder();
+      const capturedBodies: unknown[] = [];
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        capturedBodies.push(JSON.parse(String(init?.body)));
+        if (capturedBodies.length === 1) {
+          const partialBody = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode('data: {"choices":[{"delta":{"content":"Partial "}}]}\n\n'),
+              );
+              // Stalls indefinitely before second chunk
+            },
+          });
+          return new Response(partialBody, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        }
+        return makeStreamResponse(['data: {"choices":[{"delta":{"content":"Clean"}}]}\n\n']);
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        maxRetries: 2,
+        timeout: { firstChunkMs: 500, chunkMs: 120 },
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+
+      const receivedChunks: string[] = [];
+      const streamRun = (async () => {
+        for await (const c of session.promptStreaming!('Partial stream')) {
+          receivedChunks.push(c);
+        }
+      })().catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(120);
+      const err = await streamRun;
+      expect(receivedChunks).toEqual(['Partial ']);
+      expect(err).toBeInstanceOf(AiProviderTimeoutError);
+      expect((err as AiProviderTimeoutError).kind).toBe('chunk');
+      expect((err as AiProviderTimeoutError).timeoutMs).toBe(120);
+      // Must NOT retry after first chunk has already yielded
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      // Next turn confirms partial failed turn was never committed to history
+      const nextChunks: string[] = [];
+      for await (const c of session.promptStreaming!('Next turn')) {
+        nextChunks.push(c);
+      }
+      expect(nextChunks.join('')).toBe('Clean');
+      expect(
+        (capturedBodies[1] as { messages: Array<{ role: string; content: string }> }).messages,
+      ).toEqual([{ role: 'user', content: 'Next turn' }]);
+    });
+  });
+
+  describe('native promptToolTurn and Anthropic structured output schemas', () => {
+    function createStandardCitySchema(): StandardSchemaV1<{ city: string }, { city: string }> {
+      return {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate: (value) => ({ value: value as { city: string } }),
+          jsonSchema: {
+            output: () => ({
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            }),
+          },
+        } as StandardSchemaV1<{ city: string }, { city: string }>['~standard'] & {
+          jsonSchema: { output: () => Record<string, unknown> };
+        },
+      };
+    }
+
+    function createWeatherTool() {
+      return defineAiTool({
+        name: 'get_weather',
+        description: 'Look up current weather by city.',
+        inputSchema: createStandardCitySchema(),
+        execute: ({ city }) => ({ city, tempC: 22, condition: 'sunny' }),
+      });
+    }
+
+    it('runs multi-step native tool turns on OpenAI-compatible provider via injectAiAgent', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: 'call_oai_1',
+                      type: 'function',
+                      function: {
+                        name: 'get_weather',
+                        arguments: JSON.stringify({ city: 'Madrid' }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { total_tokens: 64 },
+          });
+        }
+        return makeJsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'Madrid is 22C and sunny.' } }],
+          usage: { total_tokens: 96 },
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          systemPrompt: 'Use tools when needed.',
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Madrid?');
+      expect(finalMsg?.content).toBe('Madrid is 22C and sunny.');
+      expect(agent.contextUsage()).toBe(96);
+      expect(seenBodies).toHaveLength(2);
+
+      expect(seenBodies[0]['stream']).toBe(false);
+      expect(seenBodies[0]['response_format']).toBeUndefined();
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          type: 'function',
+          function: {
+            name: 'get_weather',
+            description: 'Look up current weather by city.',
+            parameters: {
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            },
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['system', 'user', 'assistant', 'tool']);
+      expect(turn2Messages[2]['tool_calls']).toEqual([
+        {
+          id: 'call_oai_1',
+          type: 'function',
+          function: { name: 'get_weather', arguments: '{"city":"Madrid"}' },
+        },
+      ]);
+      expect(turn2Messages[3]['tool_call_id']).toBe('call_oai_1');
+    });
+
+    it('runs multi-step native tool turns on Anthropic provider via injectAiAgent', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            content: [
+              { type: 'text', text: 'Checking weather...' },
+              {
+                type: 'tool_use',
+                id: 'toolu_123',
+                name: 'get_weather',
+                input: { city: 'Paris' },
+              },
+            ],
+            usage: { input_tokens: 30, output_tokens: 12 },
+          });
+        }
+        return makeJsonResponse({
+          content: [{ type: 'text', text: 'Paris is 22C and sunny.' }],
+          usage: { input_tokens: 55, output_tokens: 15 },
+        });
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        apiKey: 'ant-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          systemPrompt: 'Be helpful.',
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Paris?');
+      expect(finalMsg?.content).toBe('Paris is 22C and sunny.');
+      expect(agent.contextUsage()).toBe(70);
+      expect(seenBodies).toHaveLength(2);
+
+      expect(seenBodies[0]['system']).toBe('Be helpful.');
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'get_weather',
+          description: 'Look up current weather by city.',
+          input_schema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages).toHaveLength(3);
+      expect(turn2Messages[1]).toEqual({
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Checking weather...' },
+          { type: 'tool_use', id: 'toolu_123', name: 'get_weather', input: { city: 'Paris' } },
+        ],
+      });
+      expect(turn2Messages[2]['role']).toBe('user');
+      expect((turn2Messages[2]['content'] as Array<Record<string, unknown>>)[0]).toMatchObject({
+        type: 'tool_result',
+        tool_use_id: 'toolu_123',
+      });
+    });
+
+    it('enforces responseConstraint on Anthropic for both promptStructured and promptStructuredStreaming', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let call = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        call += 1;
+        if (call === 1) {
+          return makeJsonResponse({
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_schema_1',
+                name: 'json_response',
+                input: { title: 'Pasta', servings: 4 },
+              },
+            ],
+            usage: { input_tokens: 15, output_tokens: 10 },
+          });
+        }
+        return makeStreamResponse([
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"title\\":\\"Pas"}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"ta\\",\\"servings\\":2}"}}\n\n',
+        ]);
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        apiKey: 'ant-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' }, servings: { type: 'number' } },
+        required: ['title', 'servings'],
+      };
+
+      const session = await provider.createSession();
+      const structured = await session.promptStructured<{ title: string; servings: number }>(
+        'Give me a pasta recipe',
+        schema,
+      );
+      expect(structured).toEqual({ title: 'Pasta', servings: 4 });
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'json_response',
+          description: 'Return the structured JSON response matching the required schema.',
+          input_schema: schema,
+        },
+      ]);
+      expect(seenBodies[0]['tool_choice']).toEqual({ type: 'tool', name: 'json_response' });
+
+      const partials: Array<{ title?: string; servings?: number }> = [];
+      for await (const snap of session.promptStructuredStreaming!<{
+        title: string;
+        servings: number;
+      }>('Stream a pasta recipe', schema)) {
+        partials.push(snap);
+      }
+      expect(seenBodies[1]['stream']).toBe(true);
+      expect(seenBodies[1]['tool_choice']).toEqual({ type: 'tool', name: 'json_response' });
+      expect(partials[partials.length - 1]).toEqual({ title: 'Pasta', servings: 2 });
+    });
+
+    it('runs multi-step native tool turns on Gemini provider and normalizes missing call IDs', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [{ functionCall: { name: 'get_weather', args: { city: 'Lisbon' } } }],
+                },
+              },
+            ],
+            usageMetadata: { totalTokenCount: 40 },
+          });
+        }
+        return makeJsonResponse({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: 'Lisbon is 22C and sunny.' }],
+              },
+            },
+          ],
+          usageMetadata: { totalTokenCount: 72 },
+        });
+      });
+
+      const provider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        apiKey: 'gem-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Lisbon?');
+      expect(finalMsg?.content).toBe('Lisbon is 22C and sunny.');
+      expect(agent.steps()[0].toolCalls[0].id).toMatch(/^gemini-call-\d+$/);
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          functionDeclarations: [
+            {
+              name: 'get_weather',
+              description: 'Look up current weather by city.',
+              parameters: {
+                type: 'object',
+                properties: { city: { type: 'string' } },
+                required: ['city'],
+              },
+            },
+          ],
+        },
+      ]);
+
+      const turn2Contents = seenBodies[1]['contents'] as Array<{
+        role: string;
+        parts: Array<Record<string, unknown>>;
+      }>;
+      expect(turn2Contents.map((c) => c.role)).toEqual(['user', 'model', 'user']);
+      expect(turn2Contents[1].parts[0]).toEqual({
+        functionCall: { name: 'get_weather', args: { city: 'Lisbon' } },
+      });
+      expect(turn2Contents[2].parts[0]).toEqual({
+        functionResponse: {
+          name: 'get_weather',
+          response: { city: 'Lisbon', tempC: 22, condition: 'sunny' },
+        },
+      });
+    });
+
+    it('runs multi-step native tool turns on Ollama provider and normalizes missing call IDs', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            message: {
+              role: 'assistant',
+              content: '',
+              tool_calls: [{ function: { name: 'get_weather', arguments: { city: 'Berlin' } } }],
+            },
+            done: true,
+            prompt_eval_count: 20,
+            eval_count: 10,
+          });
+        }
+        return makeJsonResponse({
+          message: { role: 'assistant', content: 'Berlin is 22C and sunny.' },
+          done: true,
+          prompt_eval_count: 40,
+          eval_count: 12,
+        });
+      });
+
+      const provider = createOllamaProvider({
+        model: 'llama3.2',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Berlin?');
+      expect(finalMsg?.content).toBe('Berlin is 22C and sunny.');
+      expect(agent.steps()[0].toolCalls[0].id).toMatch(/^ollama-call-\d+$/);
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          type: 'function',
+          function: {
+            name: 'get_weather',
+            description: 'Look up current weather by city.',
+            parameters: {
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            },
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['user', 'assistant', 'tool']);
+      expect(turn2Messages[1]['tool_calls']).toEqual([
+        { function: { name: 'get_weather', arguments: { city: 'Berlin' } } },
+      ]);
+      expect(turn2Messages[2]['tool_name']).toBe('get_weather');
+    });
+
+    it('runs multi-step native tool turns on HTTP proxy provider with default and custom extractToolCalls', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            toolCalls: [{ id: 'proxy_1', name: 'get_weather', args: { city: 'Rome' } }],
+          });
+        }
+        return makeJsonResponse({ text: 'Rome is 22C and sunny.' });
+      });
+
+      const provider = createHttpProxyProvider({
+        url: 'https://bff.example.test/api/agent',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Rome?');
+      expect(finalMsg?.content).toBe('Rome is 22C and sunny.');
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'get_weather',
+          description: 'Look up current weather by city.',
+          inputSchema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['user', 'assistant', 'tool']);
+      expect(turn2Messages[1]['toolCalls']).toEqual([
+        { id: 'proxy_1', name: 'get_weather', args: { city: 'Rome' } },
+      ]);
+      expect(turn2Messages[2]['toolResult']).toMatchObject({
+        toolCallId: 'proxy_1',
+        name: 'get_weather',
+      });
+
+      // Custom extractToolCalls callback
+      const customProxy = createHttpProxyProvider({
+        url: 'https://bff.example.test/api/custom-agent',
+        extractToolCalls: (frame) => {
+          if (typeof frame === 'object' && Array.isArray(frame['actions'])) {
+            return frame['actions'] as Array<{
+              id: string;
+              name: string;
+              args: Record<string, unknown>;
+            }>;
+          }
+          return null;
+        },
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            actions: [{ id: 'act_1', name: 'get_weather', args: { city: 'Tokyo' } }],
+          }),
+        ) as typeof fetch,
+      });
+
+      const customSession = await customProxy.createSession();
+      const customTurn = await customSession.promptToolTurn!({
+        messages: [{ id: 'u1', role: 'user', content: 'Hi', createdAt: new Date() }],
+        tools: [createWeatherTool()],
+      });
+      expect(customTurn.toolCalls).toEqual([
+        { id: 'act_1', name: 'get_weather', args: { city: 'Tokyo' } },
+      ]);
+    });
+
+    it('keeps custom drivers without supportsToolCalling backward compatible via promptStructured fallback', async () => {
+      const seenContexts: Array<{ hasTools: boolean; hasConstraint: boolean }> = [];
+      const customDriver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+        id: 'legacy-custom',
+        streamFormat: 'json',
+        buildRequest(ctx) {
+          seenContexts.push({
+            hasTools: Boolean(ctx.tools),
+            hasConstraint: Boolean(ctx.responseConstraint),
+          });
+          return { url: `${ctx.config.baseUrl}/legacy`, method: 'POST', body: {} };
+        },
+        parseFrame(frame) {
+          if (typeof frame === 'string') return null;
+          return typeof frame['text'] === 'string' ? { text: frame['text'] } : null;
+        },
+      });
+
+      const provider = createAiProvider(customDriver, {
+        baseUrl: 'https://legacy.example.test',
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            text: JSON.stringify({ type: 'final', text: 'Legacy fallback reply' }),
+          }),
+        ) as typeof fetch,
+      });
+
+      const session = await provider.createSession();
+      expect(session.promptToolTurn).toBeUndefined();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Hello legacy');
+      expect(finalMsg?.content).toBe('Legacy fallback reply');
+      expect(seenContexts).toEqual([{ hasTools: false, hasConstraint: true }]);
+    });
+  });
+
+  it('passes a defined AbortSignal to Ollama /api/tags probe and enforces availabilityTimeoutMs with timer cleanup', async () => {
+    vi.useFakeTimers();
+    try {
+      let seenSignal: AbortSignal | undefined;
+      const fastFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenSignal = init?.signal ?? undefined;
+        return makeJsonResponse({ models: [] }, 200);
+      });
+
+      const fastOllama = createOllamaProvider({
+        model: 'llama3.2',
+        probeAvailability: true,
+        availabilityTimeoutMs: 500,
+        fetch: fastFetch as typeof fetch,
+      });
+
+      expect(await fastOllama.availability()).toBe('available');
+      expect(seenSignal).toBeInstanceOf(AbortSignal);
+      expect(seenSignal?.aborted).toBe(false);
+      // Settled probe must clear its timeout timer.
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Unresponsive Ollama daemon must abort and resolve 'unavailable' when timeout expires.
+      let stalledSignal: AbortSignal | undefined;
+      const stalledFetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        stalledSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      });
+
+      const stalledOllama = createOllamaProvider({
+        model: 'llama3.2',
+        probeAvailability: true,
+        availabilityTimeoutMs: 250,
+        fetch: stalledFetch as typeof fetch,
+      });
+
+      const pending = stalledOllama.availability();
+      expect(stalledSignal).toBeInstanceOf(AbortSignal);
+      expect(stalledSignal?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(250);
+      expect(await pending).toBe('unavailable');
+      expect(stalledSignal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('forwards external options.signal to driver.checkAvailability() and aborts immediately on cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      let receivedSignal: AbortSignal | undefined;
+      const checkSpy = vi.fn((_config: AiBaseHttpProviderConfig, signal?: AbortSignal) => {
+        receivedSignal = signal;
+        return new Promise<'available'>((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Cancelled', 'AbortError')),
+            { once: true },
+          );
+        });
+      });
+
+      const driver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+        id: 'cancellable-probe',
+        streamFormat: 'json',
+        buildRequest: ({ config }) => ({ url: `${config.baseUrl}/chat`, method: 'POST' }),
+        parseFrame: () => null,
+        checkAvailability: checkSpy,
+      });
+
+      const provider = createAiProvider(driver, {
+        baseUrl: 'https://probe.test',
+        availabilityTimeoutMs: 5000,
+      });
+
+      const abortController = new AbortController();
+      const pending = provider.availability({ signal: abortController.signal });
+      expect(receivedSignal).toBeInstanceOf(AbortSignal);
+      expect(receivedSignal?.aborted).toBe(false);
+
+      abortController.abort();
+      expect(receivedSignal?.aborted).toBe(true);
+      expect(await pending).toBe('unavailable');
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Already-aborted signal short-circuits without calling checkAvailability.
+      checkSpy.mockClear();
+      expect(await provider.availability({ signal: abortController.signal })).toBe('unavailable');
+      expect(checkSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('covers tool-utils edge branches and parseWireStream abort/no-body fallbacks', async () => {
+    expect(
+      resolveToolInputSchema({ name: 'noop', description: 'No schema', execute: () => null }),
+    ).toEqual({
+      type: 'object',
+      properties: {},
+    });
+    expect(
+      resolveToolInputSchema({
+        name: 'bad',
+        description: 'Non-object schema',
+        inputSchema: {
+          '~standard': {
+            version: 1,
+            vendor: 'test',
+            validate: (value) => ({ value }),
+            jsonSchema: { output: () => ['not-an-object'] },
+          },
+        } as unknown as StandardSchemaV1<unknown, unknown>,
+        execute: () => null,
+      }),
+    ).toEqual({ type: 'object', properties: {} });
+
+    expect(parseToolArgs('   ')).toEqual({});
+    expect(parseToolArgs('{invalid')).toEqual({});
+    expect(parseToolArgs('[1,2]')).toEqual({});
+    expect(parseToolArgs(42)).toEqual({});
+    expect(parseToolArgs(null)).toEqual({});
+    expect(parseToolArgs({ ok: true })).toEqual({ ok: true });
+
+    let nextIdx = 0;
+    expect(
+      normalizeDriverToolCalls([{ id: '   ', name: 'fn', args: { a: 1 } }], 'drv', () => ++nextIdx),
+    ).toEqual([{ id: 'drv-call-1', name: 'fn', args: { a: 1 } }]);
+
+    // Pre-aborted json response with generic abort vs timeout error
+    const genericAbort = new AbortController();
+    genericAbort.abort('cancelled');
+    const abortedItems: unknown[] = [];
+    for await (const item of parseWireStream(
+      new Response('{"a":1}'),
+      'json',
+      genericAbort.signal,
+    )) {
+      abortedItems.push(item);
+    }
+    expect(abortedItems).toEqual([]);
+
+    const timeoutAbort = new AbortController();
+    timeoutAbort.abort(new AiProviderTimeoutError('total', 100));
+    await expect(async () => {
+      for await (const _item of parseWireStream(
+        new Response('{"a":1}'),
+        'json',
+        timeoutAbort.signal,
+      )) {
+        // unreachable
+      }
+    }).rejects.toBeInstanceOf(AiProviderTimeoutError);
+
+    // Mid-read abort & rejection on response.text()
+    const midAbort = new AbortController();
+    const hangingResponse = {
+      body: null,
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response;
+    const midPromise = (async () => {
+      const items: unknown[] = [];
+      for await (const item of parseWireStream(hangingResponse, 'text', midAbort.signal)) {
+        items.push(item);
+      }
+      return items;
+    })();
+    midAbort.abort('stop');
+    expect(await midPromise).toEqual([]);
+
+    const midTimeout = new AbortController();
+    const timeoutResponse = {
+      body: null,
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response;
+    const midTimeoutPromise = (async () => {
+      for await (const _item of parseWireStream(timeoutResponse, 'json', midTimeout.signal)) {
+        // unreachable
+      }
+    })();
+    midTimeout.abort(new AiProviderTimeoutError('total', 50));
+    await expect(midTimeoutPromise).rejects.toBeInstanceOf(AiProviderTimeoutError);
+
+    // No-body fallback for text and json/sse
+    const noBodyText: unknown[] = [];
+    for await (const item of parseWireStream(
+      { body: null, text: async () => 'plain text' } as unknown as Response,
+      'text',
+    )) {
+      noBodyText.push(item);
+    }
+    expect(noBodyText).toEqual(['plain text']);
+
+    const noBodyJson: unknown[] = [];
+    for await (const item of parseWireStream(
+      { body: null, text: async () => '{"k":"v"}' } as unknown as Response,
+      'sse',
+    )) {
+      noBodyJson.push(item);
+    }
+    expect(noBodyJson).toEqual([{ k: 'v' }]);
+
+    // Failing response.text()
+    await expect(async () => {
+      for await (const _item of parseWireStream(
+        {
+          body: null,
+          text: async () => {
+            throw new Error('read boom');
+          },
+        } as unknown as Response,
+        'json',
+      )) {
+        // unreachable
+      }
+    }).rejects.toThrow('read boom');
+
+    // Text stream format with body
+    const textFrames: unknown[] = [];
+    for await (const item of parseWireStream(makeStreamResponse(['hello ', 'world']), 'text')) {
+      textFrames.push(item);
+    }
+    expect(textFrames).toEqual(['hello ', 'world']);
   });
 });
