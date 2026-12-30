@@ -450,6 +450,15 @@ function createQueryError(message: string, container: Element): Error {
  * Internal query engine factory shared by `RenderResult` and `within()`.
  */
 export function createQueries(container: Element, onPoll?: () => void): BoundQueries {
+  const waitForQuery = <T>(queryFn: () => T, options?: WaitForOptions): Promise<T> =>
+    waitFor(
+      () => {
+        onPoll?.();
+        return queryFn();
+      },
+      { container, ...options },
+    );
+
   // --- Text queries ---
 
   const queryAllByText = (text: string | RegExp): HTMLElement[] => {
@@ -486,16 +495,10 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByText(text);
-    }, options);
+    waitForQuery(() => getByText(text), options);
 
   const findAllByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByText(text);
-    }, options);
+    waitForQuery(() => getAllByText(text), options);
 
   // --- Role queries ---
 
@@ -554,21 +557,13 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     role: string,
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
-  ): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByRole(role, options);
-    }, waitForOptions);
+  ): Promise<HTMLElement> => waitForQuery(() => getByRole(role, options), waitForOptions);
 
   const findAllByRole = (
     role: string,
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByRole(role, options);
-    }, waitForOptions);
+  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByRole(role, options), waitForOptions);
 
   // --- LabelText queries ---
 
@@ -624,19 +619,12 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByLabelText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByLabelText(text);
-    }, options);
+    waitForQuery(() => getByLabelText(text), options);
 
   const findAllByLabelText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByLabelText(text);
-    }, options);
+  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByLabelText(text), options);
 
   // --- TestId queries ---
 
@@ -671,19 +659,12 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByTestId = (testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByTestId(testId);
-    }, options);
+    waitForQuery(() => getByTestId(testId), options);
 
   const findAllByTestId = (
     testId: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByTestId(testId);
-    }, options);
+  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByTestId(testId), options);
 
   // --- PlaceholderText queries ---
 
@@ -720,20 +701,12 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   const findByPlaceholderText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByPlaceholderText(text);
-    }, options);
+  ): Promise<HTMLElement> => waitForQuery(() => getByPlaceholderText(text), options);
 
   const findAllByPlaceholderText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByPlaceholderText(text);
-    }, options);
+  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByPlaceholderText(text), options);
 
   return {
     queryAllByText,
