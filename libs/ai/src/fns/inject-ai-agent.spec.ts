@@ -1233,7 +1233,8 @@ describe('injectAiAgent', () => {
     expect(agent.pendingApprovals()).toEqual([]);
 
     const reply = await runPromise;
-    expect(executeSpy).toHaveBeenCalledWith({ id: 'rec-42' });
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    expect(executeSpy.mock.calls[0]?.[0]).toEqual({ id: 'rec-42' });
     expect(reply?.content).toBe('Record rec-42 deleted.');
     expect(agent.status()).toBe('ready');
     expect(agent.steps()[0].status).toBe('completed');

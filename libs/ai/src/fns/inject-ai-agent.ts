@@ -1,6 +1,7 @@
 import {
   Injector,
   assertInInjectionContext,
+  computed,
   inject,
   runInInjectionContext,
   signal,

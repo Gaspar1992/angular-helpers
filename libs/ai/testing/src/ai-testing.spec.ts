@@ -526,7 +526,7 @@ describe('@angular-helpers/ai/testing', () => {
       await flushMicrotasks();
 
       const pending = agent.run('What is 2 + 3?');
-      await flushMicrotasks();
+      await flushMicrotasks(12);
 
       const turn1 = controller.expectOne({ method: 'promptToolTurn' });
       expect(turn1.toolTurnInput?.tools.map((t) => t.name)).toEqual(['add']);
@@ -537,7 +537,7 @@ describe('@angular-helpers/ai/testing', () => {
       turn1.flushToolTurn({
         toolCalls: [{ id: 'tc_1', name: 'add', args: { a: 2, b: 3 } }],
       });
-      await flushMicrotasks(8);
+      await flushMicrotasks(20);
 
       const turn2 = controller.expectOne({ method: 'promptToolTurn' });
       expect(turn2.toolTurnInput?.messages.map((m) => m.role)).toEqual([
@@ -556,7 +556,9 @@ describe('@angular-helpers/ai/testing', () => {
 
     it('falls back to promptStructured when supportsToolCalling is false and guards flushToolTurn()', async () => {
       TestBed.configureTestingModule({
-        providers: [provideAiTesting({ supportsToolCalling: false })],
+        providers: [
+          provideAiTesting({ supportsToolCalling: false, supportsStructuredStreaming: false }),
+        ],
       });
 
       const controller = TestBed.inject(AiTestingController);
@@ -574,7 +576,7 @@ describe('@angular-helpers/ai/testing', () => {
       await flushMicrotasks();
 
       const pending = agent.run('Ping please');
-      await flushMicrotasks();
+      await flushMicrotasks(12);
 
       const req = controller.expectOne({ method: 'promptStructured' });
       expect(() => req.flushToolTurn({ text: 'wrong' })).toThrow(/promptToolTurn/);

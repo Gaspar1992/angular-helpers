@@ -383,7 +383,7 @@ describe('@angular-helpers/ai/providers', () => {
     await expect(
       executeWireFetch(
         { url: 'https://example.test/fail' },
-        { fetch: vi.fn(async () => brokenResponse) as typeof fetch },
+        { fetch: vi.fn(async () => brokenResponse) as typeof fetch, maxRetries: 0 },
       ),
     ).rejects.toMatchObject({
       status: 502,
