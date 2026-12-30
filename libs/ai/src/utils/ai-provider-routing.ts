@@ -31,7 +31,16 @@ export interface CreateAiSessionWithFailoverConfig<Session> {
   readonly defaultPolicy: AiRoutingPolicy | null;
   readonly signal: AbortSignal;
   readonly attemptCreate: (entry: AiRegisteredProvider) => Promise<Session>;
-  readonly probeAvailability: (provider: AiProvider) => Promise<AiAvailability>;
+  readonly probeAvailability: (
+    provider: AiProvider,
+    signal?: AbortSignal,
+  ) => Promise<AiAvailability>;
+  readonly probeCandidate?: (
+    candidate: AiRegisteredProvider,
+    signal?: AbortSignal,
+  ) => Promise<AiAvailability>;
+  readonly getProbeSignal?: () => AbortSignal | undefined;
+  readonly isCandidateExcluded?: (candidate: AiRegisteredProvider) => boolean;
   readonly checkLifecycleError: () => Error | null;
   readonly isAbortError?: (err: unknown) => boolean;
   readonly createAbortError?: (signal: AbortSignal) => unknown;
@@ -163,31 +172,178 @@ export function orderAiProviderCandidates(
 }
 
 /**
- * Passively probes candidate providers in order, selecting either the first non-unavailable
- * candidate or the highest-ranked candidate when `readyFirst` is enabled.
+ * Passively probes candidate providers, selecting either the first non-unavailable
+ * candidate in order or running concurrent probes with priority-aware early resolution
+ * when `readyFirst` is enabled.
  */
 export async function resolveAiProviderFromCandidates(
   candidates: readonly AiRegisteredProvider[],
-  probeAvailability: (provider: AiProvider) => Promise<AiAvailability>,
+  probeAvailability: (provider: AiProvider, signal?: AbortSignal) => Promise<AiAvailability>,
   options: {
     readonly readyFirst: boolean;
     readonly isStale?: () => boolean;
+    readonly signal?: AbortSignal;
+    readonly probeCandidate?: (
+      candidate: AiRegisteredProvider,
+      signal?: AbortSignal,
+    ) => Promise<AiAvailability>;
     readonly onResolved?: (matched: ResolvedAiProviderCandidate | null) => void;
   },
 ): Promise<ResolvedAiProviderCandidate | null> {
+  const isAbortedOrStale = (): boolean =>
+    Boolean(options.isStale?.()) || Boolean(options.signal?.aborted);
+  const probe = (candidate: AiRegisteredProvider): Promise<AiAvailability> =>
+    options.probeCandidate
+      ? options.probeCandidate(candidate, options.signal)
+      : probeAvailability(candidate.provider, options.signal);
+
+  if (isAbortedOrStale()) {
+    return null;
+  }
+
+  if (candidates.length === 0) {
+    options.onResolved?.(null);
+    return null;
+  }
+
+  if (options.readyFirst) {
+    interface CandidateOutcome {
+      settled: boolean;
+      status?: AiAvailability;
+      error?: unknown;
+      hasError?: boolean;
+    }
+
+    const outcomes: CandidateOutcome[] = candidates.map(() => ({ settled: false }));
+
+    return new Promise<ResolvedAiProviderCandidate | null>((resolve, reject) => {
+      let finished = false;
+
+      const finish = (result: ResolvedAiProviderCandidate | null, notify = true): void => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        options.signal?.removeEventListener('abort', onAbort);
+        if (notify && !isAbortedOrStale()) {
+          options.onResolved?.(result);
+          resolve(result);
+          return;
+        }
+        resolve(null);
+      };
+
+      const fail = (err: unknown): void => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(err);
+      };
+
+      const onAbort = (): void => {
+        finish(null, false);
+      };
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+
+      const evaluate = (): void => {
+        if (finished) {
+          return;
+        }
+        if (isAbortedOrStale()) {
+          finish(null, false);
+          return;
+        }
+
+        // Priority-aware early resolution: as soon as the highest-priority unsettled
+        // prefix has settled and we hit an `'available'` candidate, it is guaranteed to win.
+        for (let i = 0; i < candidates.length; i += 1) {
+          const outcome = outcomes[i];
+          if (!outcome.settled) {
+            return;
+          }
+          if (outcome.status === 'available') {
+            finish({ entry: candidates[i], status: 'available' });
+            return;
+          }
+        }
+
+        // All candidates have settled and none was `'available'`.
+        // Pick the highest `aiAvailabilityRank`, preserving candidate priority order for ties.
+        let best: ResolvedAiProviderCandidate | null = null;
+        let firstProbeError: unknown;
+        let hasProbeError = false;
+
+        for (let i = 0; i < candidates.length; i += 1) {
+          const outcome = outcomes[i];
+          if (outcome.hasError) {
+            if (!hasProbeError) {
+              firstProbeError = outcome.error;
+              hasProbeError = true;
+            }
+            continue;
+          }
+          const status = outcome.status;
+          if (!status || status === 'unavailable') {
+            continue;
+          }
+          if (!best || aiAvailabilityRank(status) > aiAvailabilityRank(best.status)) {
+            best = { entry: candidates[i], status };
+          }
+        }
+
+        if (best) {
+          finish(best);
+          return;
+        }
+
+        if (hasProbeError) {
+          fail(firstProbeError);
+          return;
+        }
+
+        finish(null);
+      };
+
+      // Launch all candidate probes concurrently.
+      for (let i = 0; i < candidates.length; i += 1) {
+        const idx = i;
+        let probePromise: Promise<AiAvailability>;
+        try {
+          probePromise = probe(candidates[idx]);
+        } catch (err) {
+          probePromise = Promise.reject(err);
+        }
+        probePromise.then(
+          (status) => {
+            outcomes[idx] = { settled: true, status };
+            evaluate();
+          },
+          (err: unknown) => {
+            outcomes[idx] = { settled: true, error: err, hasError: true };
+            evaluate();
+          },
+        );
+      }
+    });
+  }
+
   let firstProbeError: unknown;
   let hasProbeError = false;
-  let best: ResolvedAiProviderCandidate | null = null;
 
   for (const candidate of candidates) {
-    if (options.isStale?.()) {
+    if (isAbortedOrStale()) {
       return null;
     }
 
     let status: AiAvailability;
     try {
-      status = await probeAvailability(candidate.provider);
+      status = await probe(candidate);
     } catch (err) {
+      if (isAbortedOrStale()) {
+        return null;
+      }
       if (!hasProbeError) {
         firstProbeError = err;
         hasProbeError = true;
@@ -195,7 +351,7 @@ export async function resolveAiProviderFromCandidates(
       continue;
     }
 
-    if (options.isStale?.()) {
+    if (isAbortedOrStale()) {
       return null;
     }
 
@@ -203,24 +359,13 @@ export async function resolveAiProviderFromCandidates(
       continue;
     }
 
-    if (!options.readyFirst || status === 'available') {
-      const matched: ResolvedAiProviderCandidate = { entry: candidate, status };
-      options.onResolved?.(matched);
-      return matched;
-    }
-
-    if (!best || aiAvailabilityRank(status) > aiAvailabilityRank(best.status)) {
-      best = { entry: candidate, status };
-    }
+    const matched: ResolvedAiProviderCandidate = { entry: candidate, status };
+    options.onResolved?.(matched);
+    return matched;
   }
 
-  if (options.isStale?.()) {
+  if (isAbortedOrStale()) {
     return null;
-  }
-
-  if (best) {
-    options.onResolved?.(best);
-    return best;
   }
 
   if (hasProbeError) {
@@ -246,6 +391,9 @@ export async function createAiSessionWithFailover<Session>(
     signal,
     attemptCreate,
     probeAvailability,
+    probeCandidate,
+    getProbeSignal,
+    isCandidateExcluded,
     checkLifecycleError,
     onFailoverCandidate,
   } = config;
@@ -287,13 +435,18 @@ export async function createAiSessionWithFailover<Session>(
 
   const readyFirst = isReadyFirstRouting(routingOptions, defaultPolicy);
   let lastError: unknown = firstError;
-  let pool = remaining;
+  let pool = isCandidateExcluded
+    ? remaining.filter((candidate) => !isCandidateExcluded(candidate))
+    : remaining;
 
   while (pool.length > 0) {
+    const probeSignal = getProbeSignal?.();
     let next: ResolvedAiProviderCandidate | null;
     try {
       next = await resolveAiProviderFromCandidates(pool, probeAvailability, {
         readyFirst,
+        signal: probeSignal,
+        probeCandidate,
         isStale: () => checkLifecycleError() !== null,
       });
     } catch {
@@ -312,7 +465,9 @@ export async function createAiSessionWithFailover<Session>(
       break;
     }
 
-    pool = pool.filter((candidate) => candidate.id !== next.entry.id);
+    pool = pool.filter(
+      (candidate) => candidate.id !== next.entry.id && !(isCandidateExcluded?.(candidate) ?? false),
+    );
     onFailoverCandidate?.(next);
 
     try {
