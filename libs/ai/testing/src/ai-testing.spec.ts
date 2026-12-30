@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  defineAiTool,
+  injectAiAgent,
   injectChat,
   injectLanguageModel,
   injectStructuredObject,
@@ -498,6 +500,92 @@ describe('@angular-helpers/ai/testing', () => {
       clonedLm.destroy();
       controller.verify();
     });
+
+    it('intercepts promptToolTurn() from injectAiAgent and resolves multi-step loops via flushToolTurn()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting()],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const calcTool = defineAiTool({
+        name: 'add',
+        description: 'Add two numbers.',
+        inputSchema: {
+          type: 'object',
+          properties: { a: { type: 'number' }, b: { type: 'number' } },
+          required: ['a', 'b'],
+        } as const,
+        execute: ({ a, b }) => a + b,
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [calcTool],
+        }),
+      );
+      await flushMicrotasks();
+
+      const pending = agent.run('What is 2 + 3?');
+      await flushMicrotasks(12);
+
+      const turn1 = controller.expectOne({ method: 'promptToolTurn' });
+      expect(turn1.toolTurnInput?.tools.map((t) => t.name)).toEqual(['add']);
+      expect(turn1.toolTurnInput?.messages).toHaveLength(1);
+      expect(turn1.promptText).toBe('What is 2 + 3?');
+      expect(() => turn1.flush('nope')).toThrow(/flushToolTurn/);
+
+      turn1.flushToolTurn({
+        toolCalls: [{ id: 'tc_1', name: 'add', args: { a: 2, b: 3 } }],
+      });
+      await flushMicrotasks(20);
+
+      const turn2 = controller.expectOne({ method: 'promptToolTurn' });
+      expect(turn2.toolTurnInput?.messages.map((m) => m.role)).toEqual([
+        'user',
+        'assistant',
+        'tool',
+      ]);
+      expect(turn2.toolTurnInput?.messages[2].toolResult?.output).toBe(5);
+
+      turn2.flushToolTurn({ text: '2 + 3 is 5.' });
+      const finalMsg = await pending;
+      expect(finalMsg?.content).toBe('2 + 3 is 5.');
+      expect(agent.steps()).toHaveLength(2);
+      controller.verify();
+    });
+
+    it('falls back to promptStructured when supportsToolCalling is false and guards flushToolTurn()', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({ supportsToolCalling: false, supportsStructuredStreaming: false }),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const pingTool = defineAiTool({
+        name: 'ping',
+        description: 'Ping',
+        execute: () => 'pong',
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [pingTool],
+        }),
+      );
+      await flushMicrotasks();
+
+      const pending = agent.run('Ping please');
+      await flushMicrotasks(12);
+
+      const req = controller.expectOne({ method: 'promptStructured' });
+      expect(() => req.flushToolTurn({ text: 'wrong' })).toThrow(/promptToolTurn/);
+      req.flushStructured({ type: 'final', text: 'Fallback answer' });
+
+      const finalMsg = await pending;
+      expect(finalMsg?.content).toBe('Fallback answer');
+      controller.verify();
+    });
   });
 
   describe('createMockAiSession() & createMockAiProvider() (runner-agnostic)', () => {
@@ -635,6 +723,44 @@ describe('@angular-helpers/ai/testing', () => {
         createSession: async () => factorySession,
       });
       expect(await overrideProvider.createSession({})).toBe(factorySession);
+    });
+
+    it('supports toolTurnResponse (static and callback) and promptToolTurn override on createMockAiSession()', async () => {
+      const defaultSession = createMockAiSession();
+      expect(defaultSession.promptToolTurn).toBeUndefined();
+
+      const staticSession = createMockAiSession({
+        toolTurnResponse: { text: 'Static tool turn reply' },
+      });
+      const turnInput = {
+        messages: [{ id: 'm1', role: 'user' as const, content: 'Hi', createdAt: new Date() }],
+        tools: [],
+      };
+      expect(await staticSession.promptToolTurn?.(turnInput)).toEqual({
+        text: 'Static tool turn reply',
+      });
+      expect(staticSession.calls[0]).toMatchObject({
+        method: 'promptToolTurn',
+        toolTurnInput: turnInput,
+      });
+
+      const dynamicSession = createMockAiSession({
+        toolTurnResponse: (input) => ({
+          text: `Seen ${input.messages.length} message(s)`,
+        }),
+      });
+      expect(await dynamicSession.promptToolTurn?.(turnInput)).toEqual({
+        text: 'Seen 1 message(s)',
+      });
+
+      const overrideSession = createMockAiSession({
+        promptToolTurn: async () => ({
+          toolCalls: [{ id: 'c1', name: 'echo', args: { value: 1 } }],
+        }),
+      });
+      expect(await overrideSession.promptToolTurn?.(turnInput)).toEqual({
+        toolCalls: [{ id: 'c1', name: 'echo', args: { value: 1 } }],
+      });
     });
   });
 });

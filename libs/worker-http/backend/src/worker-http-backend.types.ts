@@ -1,5 +1,6 @@
 import type { Provider } from '@angular/core';
 import type { HttpContextToken } from '@angular/common/http';
+import type { CacheInvalidationFilter } from '@angular-helpers/worker-http/transport';
 
 /**
  * Discriminated union for worker HTTP feature kinds.
@@ -14,7 +15,8 @@ export type WorkerHttpFeatureKind =
   | 'WorkerContextSerializers'
   | 'Telemetry'
   | 'StreamsPolyfill'
-  | 'MinPayloadSize';
+  | 'MinPayloadSize'
+  | 'WorkerResourceDefaults';
 
 /**
  * Maps an Angular `HttpContextToken` to a string key in `SerializableRequest.context`
@@ -88,31 +90,6 @@ export interface WorkerRoute {
 export type WorkerFallbackStrategy = 'main-thread' | 'error';
 
 /**
- * Structured-clone-safe entry for a serialized `FormData` body.
- */
-export interface SerializedFormDataEntry {
-  readonly name: string;
-  readonly value: string | Blob;
-  readonly filename?: string;
-}
-
-/**
- * Structured-clone-safe descriptor for a `FormData` request body.
- */
-export interface SerializedFormDataBody {
-  readonly __workerHttpBodyType: 'form-data';
-  readonly entries: readonly SerializedFormDataEntry[];
-}
-
-/**
- * Structured-clone-safe descriptor for a `URLSearchParams` request body.
- */
-export interface SerializedUrlSearchParamsBody {
-  readonly __workerHttpBodyType: 'url-search-params';
-  readonly value: string;
-}
-
-/**
  * Options for targeting cache invalidation to a specific configured worker
  * (or broadcasting across all active workers and fallback chains when omitted).
  */
@@ -123,6 +100,49 @@ export interface CacheInvalidationOptions {
    * workers and in-process fallback chains.
    */
   worker?: string;
+}
+
+/**
+ * Main-thread cache invalidation event emitted by `WorkerHttpBackend` after
+ * `invalidateCache()` or `clearCache()` finishes evicting worker and fallback caches.
+ */
+export interface WorkerHttpCacheInvalidationEvent {
+  /** Sanitized cache invalidation filter that was applied. */
+  readonly filter: CacheInvalidationFilter;
+  /** Target worker ID passed to `invalidateCache()`, if scoped to a single worker. */
+  readonly worker?: string;
+  /** Total number of cache entries evicted across workers and fallback chains. */
+  readonly evicted: number;
+}
+
+/**
+ * Declarative automatic refetch options for `workerHttpResource`.
+ */
+export interface WorkerHttpResourceRefetchOptions {
+  /**
+   * Automatically reload when `WorkerHttpBackend.invalidateCache()` or `clearCache()`
+   * emits a matching invalidation event.
+   * @default true
+   */
+  refetchOnInvalidate?: boolean;
+  /**
+   * Automatically reload with one-shot `cacheBypass: true` when the browser window
+   * regains focus or the document visibility returns to `'visible'`.
+   * @default false
+   */
+  refetchOnWindowFocus?: boolean;
+  /**
+   * Automatically reload with one-shot `cacheBypass: true` when the browser regains
+   * network connectivity (`window` `'online'` event).
+   * @default false
+   */
+  refetchOnReconnect?: boolean;
+  /**
+   * Automatically reload with one-shot `cacheBypass: true` on a fixed polling interval
+   * in milliseconds. Set to `false` to disable polling.
+   * @default false
+   */
+  refetchInterval?: number | false;
 }
 
 export type {
@@ -137,4 +157,7 @@ export type {
   SerializableProgressEvent,
   SerializableRequest,
   SerializableResponse,
+  SerializedFormDataBody,
+  SerializedFormDataEntry,
+  SerializedUrlSearchParamsBody,
 } from '@angular-helpers/worker-http/interceptors';

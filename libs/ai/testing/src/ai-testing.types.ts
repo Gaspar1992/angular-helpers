@@ -1,4 +1,5 @@
 import type {
+  AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
   AiPromptInput,
@@ -7,6 +8,7 @@ import type {
   AiProviderKind,
   AiSession,
   AiSessionOptions,
+  AiToolTurnInput,
   DeepPartial,
 } from '@angular-helpers/ai';
 import type { AiTestRequest } from './ai-test-request';
@@ -17,6 +19,7 @@ export type AiTestRequestMethod =
   | 'promptStreaming'
   | 'promptStructured'
   | 'promptStructuredStreaming'
+  | 'promptToolTurn'
   | 'measureContextUsage'
   | 'append';
 
@@ -53,6 +56,11 @@ export interface AiTestingConfig {
    */
   readonly supportsStructuredStreaming?: boolean;
   /**
+   * Whether created testing sessions implement `promptToolTurn()`
+   * (defaults to `true`). Set to `false` to test fallback to `promptStructured()`.
+   */
+  readonly supportsToolCalling?: boolean;
+  /**
    * When `true`, `createSession()` remains pending until `controller.flushSession()`
    * or `controller.emitDownloadProgress(100)` is called. Defaults to `false`.
    */
@@ -63,6 +71,7 @@ export interface AiTestingConfig {
 export interface MockAiSessionCall {
   readonly method: AiTestRequestMethod | 'clone' | 'destroy';
   readonly input?: AiPromptInput;
+  readonly toolTurnInput?: AiToolTurnInput;
   readonly schema?: object;
   readonly options?: AiPromptOptions;
 }
@@ -97,6 +106,17 @@ export interface MockAiSessionOptions extends Partial<AiSession> {
         schema: object,
         options?: AiPromptOptions,
       ) => AsyncIterable<DeepPartial<unknown>>);
+  /**
+   * Optional turn result or handler for `promptToolTurn()`.
+   * When omitted (and `promptToolTurn` override is not provided),
+   * `promptToolTurn` is left undefined so fallback behavior can be tested.
+   */
+  readonly toolTurnResponse?:
+    | AiAgentTurnResult
+    | ((
+        input: AiToolTurnInput,
+        options?: AiPromptOptions,
+      ) => AiAgentTurnResult | Promise<AiAgentTurnResult>);
 }
 
 /** Runner-agnostic mock `AiSession` returned by `createMockAiSession()`. */

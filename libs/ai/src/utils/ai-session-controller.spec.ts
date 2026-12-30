@@ -712,4 +712,515 @@ describe('createAiSessionController', () => {
     const secondSession = await controller.ensureSession();
     expect(secondSession).toBe(builtInSession);
   });
+
+  it('acquireIsolatedSession() clones a pristine base session, forwards signal, and destroys late clones on abort or destroy', async () => {
+    const cloneDeferred = createDeferred<AiSession>();
+    const clone1 = createMockAiSession();
+    const clone2 = createMockAiSession();
+    const lateClone = createMockAiSession();
+    const cloneCalls: Array<{ signal?: AbortSignal } | undefined> = [];
+
+    const baseSession: AiSession = {
+      ...createMockAiSession(),
+      clone: vi.fn((opts?: { signal?: AbortSignal }) => {
+        cloneCalls.push(opts);
+        if (cloneCalls.length === 1) {
+          return Promise.resolve(clone1);
+        }
+        if (cloneCalls.length === 2) {
+          return Promise.resolve(clone2);
+        }
+        return cloneDeferred.promise;
+      }),
+    };
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(baseSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('isolatedCloneCaller', {}),
+    );
+
+    const ac1 = new AbortController();
+    const acquired1 = await controller.acquireIsolatedSession(ac1.signal);
+    const ac2 = new AbortController();
+    const acquired2 = await controller.acquireIsolatedSession(ac2.signal);
+
+    expect(acquired1).toBe(clone1);
+    expect(acquired2).toBe(clone2);
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+    expect(controller.getActiveSession()).toBe(baseSession);
+    expect(cloneCalls[0]).toEqual({ signal: ac1.signal });
+    expect(cloneCalls[1]).toEqual({ signal: ac2.signal });
+
+    // Abort while clone() is pending: late clone must be destroyed immediately on resolution.
+    const ac3 = new AbortController();
+    const pendingClone = controller.acquireIsolatedSession(ac3.signal);
+    await Promise.resolve();
+    await Promise.resolve();
+    ac3.abort();
+    cloneDeferred.resolve(lateClone);
+
+    await expect(pendingClone).rejects.toThrow();
+    expect(lateClone.destroyed).toBe(true);
+    expect(lateClone.destroyCount).toBe(1);
+
+    controller.destroy();
+  });
+
+  it('acquireIsolatedSession() detaches a non-cloneable session once and creates fresh sessions on subsequent or concurrent calls', async () => {
+    const created: MockAiSession[] = [];
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const s = createMockAiSession();
+        // Ensure clone is omitted
+        const nonCloneable: AiSession = {
+          prompt: s.prompt,
+          promptStreaming: s.promptStreaming,
+          promptStructured: s.promptStructured,
+          destroy: s.destroy,
+        };
+        created.push(s);
+        return nonCloneable;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('nonCloneableCaller', {}),
+    );
+
+    // Prepare caches session #1; first acquireIsolatedSession detaches it without extra createSession().
+    await controller.ensureSession();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+
+    const first = await controller.acquireIsolatedSession();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+    expect(controller.getActiveSession()).toBeNull();
+    first.destroy();
+
+    // Concurrent calls when activeSession is null must each receive a distinct fresh session.
+    const [second, third] = await Promise.all([
+      controller.acquireIsolatedSession(),
+      controller.acquireIsolatedSession(),
+    ]);
+    expect(second).not.toBe(third);
+    expect(provider.createSession).toHaveBeenCalledTimes(3);
+    second.destroy();
+    third.destroy();
+
+    expect(created.every((s) => s.destroyed)).toBe(true);
+    controller.destroy();
+  });
+
+  it('aborts pending creation via abortPendingSession() during probing and destroys late-resolving sessions', async () => {
+    const availabilityGate = createDeferred<AiAvailability>();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('abortProbeCaller', {}),
+    );
+
+    const pendingProbe = controller.ensureSession();
+    controller.abortPendingSession();
+    availabilityGate.resolve('available');
+
+    await expect(pendingProbe).rejects.toMatchObject({ name: 'AbortError' });
+    expect(provider.createSession).not.toHaveBeenCalled();
+
+    // Also verify abortPendingSession() while createSession() is in flight destroys the late session
+    TestBed.resetTestingModule();
+    const sessionGate = createDeferred<void>();
+    const lateSession = createMockAiSession();
+    const slowProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        await sessionGate.promise;
+        return lateSession;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowProvider))],
+    });
+
+    const ctrl2 = TestBed.runInInjectionContext(() =>
+      createAiSessionController('abortCreateCaller', {}),
+    );
+
+    const pendingCreate = ctrl2.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(slowProvider.createSession).toHaveBeenCalledTimes(1);
+
+    ctrl2.abortPendingSession();
+    sessionGate.resolve();
+
+    await expect(pendingCreate).rejects.toMatchObject({ name: 'AbortError' });
+    expect(lateSession.destroyed).toBe(true);
+    expect(lateSession.destroyCount).toBe(1);
+  });
+
+  it('stops failover when aborted or reset during failover probing or failover session creation', async () => {
+    const backupProbeGate = createDeferred<AiAvailability>();
+    const primaryProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(new Error('Primary failed')),
+    };
+    const backupProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => backupProbeGate.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: primaryProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: backupProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('failoverGuardCaller', {}),
+    );
+
+    const pending = controller.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(backupProvider.availability).toHaveBeenCalledTimes(1);
+
+    controller.abortPendingSession();
+    backupProbeGate.resolve('available');
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(backupProvider.createSession).not.toHaveBeenCalled();
+
+    // Also verify resetSession() during failover createSession() rejection surfaces reset error
+    TestBed.resetTestingModule();
+    const failoverCreateStarted = createDeferred<void>();
+    const failoverCreateGate = createDeferred<AiSession>();
+    const primary2: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(new Error('Primary 2 failed')),
+    };
+    const backup2: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(() => {
+        failoverCreateStarted.resolve();
+        return failoverCreateGate.promise;
+      }),
+    };
+    const thirdProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: primary2 },
+        provideAi(
+          withProvider('backup-2', () => backup2),
+          withProvider('third', () => thirdProvider),
+        ),
+      ],
+    });
+
+    const ctrl2 = TestBed.runInInjectionContext(() =>
+      createAiSessionController('failoverResetCaller', {}),
+    );
+
+    const pending2 = ctrl2.ensureSession();
+    await failoverCreateStarted.promise;
+    expect(backup2.createSession).toHaveBeenCalledTimes(1);
+
+    ctrl2.resetSession();
+    failoverCreateGate.reject(new Error('Backup 2 failed after reset'));
+
+    await expect(pending2).rejects.toThrow(/failoverResetCaller: session was reset/);
+    expect(thirdProvider.createSession).not.toHaveBeenCalled();
+  });
+
+  it('propagates the first probe error when all candidates throw and clears pendingProvider for retry', async () => {
+    let firstAttempt = true;
+    const recoveredSession = createMockAiSession();
+    const firstProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn(async () => {
+        if (firstAttempt) {
+          throw new Error('First probe failure');
+        }
+        return 'available';
+      }),
+      createSession: vi.fn().mockResolvedValue(recoveredSession),
+    };
+    const secondProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockRejectedValue(new Error('Second probe failure')),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: firstProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: secondProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('multiProbeErrCaller', {}),
+    );
+
+    await expect(controller.ensureSession()).rejects.toThrow(/First probe failure/);
+
+    firstAttempt = false;
+    const session = await controller.ensureSession();
+    expect(session).toBe(recoveredSession);
+    expect(controller.activeProviderId()).toBe('built-in');
+  });
+
+  it('probes all candidates concurrently under ready-first and preserves priority order and availabilityRank', async () => {
+    const gates = Array.from({ length: 6 }, () => createDeferred<AiAvailability>());
+    const sessions = Array.from({ length: 6 }, () => createMockAiSession());
+    const providers: AiProvider[] = gates.map((gate, i) => ({
+      kind: 'fallback',
+      availability: vi.fn(() => gate.promise),
+      createSession: vi.fn().mockResolvedValue(sessions[i]),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          ...providers.map((p, i) => withProvider(`p${i}`, () => p)),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('parallelReadyFirst', {}),
+    );
+
+    // All 6 probes must be launched concurrently before any single probe resolves.
+    for (const p of providers) {
+      expect(p.availability).toHaveBeenCalledTimes(1);
+    }
+
+    // Resolve lower-priority p2 as 'available' first; controller must wait for p0 & p1.
+    gates[2].resolve('available');
+    await Promise.resolve();
+    expect(controller.activeProviderId()).toBeNull();
+
+    // Resolve p0 as 'unavailable' and p1 as 'available'; p1 has higher priority than p2 and must win
+    // even while p3..p5 are still pending.
+    gates[0].resolve('unavailable');
+    gates[1].resolve('available');
+    const session = await controller.ensureSession();
+    expect(session).toBe(sessions[1]);
+    expect(controller.activeProviderId()).toBe('p1');
+
+    // Clean up remaining pending gates.
+    gates[3].resolve('unavailable');
+    gates[4].resolve('unavailable');
+    gates[5].resolve('unavailable');
+    controller.destroy();
+
+    // Verify availabilityRank tie-breaking when none are 'available' (earliest highest-rank wins).
+    TestBed.resetTestingModule();
+    const rankGates = [
+      createDeferred<AiAvailability>(),
+      createDeferred<AiAvailability>(),
+      createDeferred<AiAvailability>(),
+    ];
+    const rankProviders: AiProvider[] = rankGates.map((gate) => ({
+      kind: 'fallback',
+      availability: vi.fn(() => gate.promise),
+      createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('r0', () => rankProviders[0]),
+          withProvider('r1', () => rankProviders[1]),
+          withProvider('r2', () => rankProviders[2]),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+
+    const rankCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('rankTieBreak', {}),
+    );
+    rankGates[2].resolve('downloading');
+    rankGates[1].resolve('downloading');
+    rankGates[0].resolve('downloadable');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(rankCtrl.availability()).toBe('downloading');
+    expect(rankCtrl.activeProviderId()).toBe('r1');
+    rankCtrl.destroy();
+  });
+
+  it.each([2, 4, 6])(
+    'executes at most P=%i total availability probes during full failover under ready-first',
+    async (count) => {
+      const finalSession = createMockAiSession();
+      const providers: AiProvider[] = Array.from({ length: count }, (_, i) => ({
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession:
+          i === count - 1
+            ? vi.fn().mockResolvedValue(finalSession)
+            : vi.fn().mockRejectedValue(new Error(`Provider p${i} failed`)),
+      }));
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            ...providers.map((p, i) => withProvider(`p${i}`, () => p)),
+            withRoutingPolicy('ready-first'),
+          ),
+        ],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('fullFailoverReadyFirst', {}),
+      );
+
+      const session = await controller.ensureSession();
+      expect(session).toBe(finalSession);
+      expect(controller.activeProviderId()).toBe(`p${count - 1}`);
+
+      const totalProbes = providers.reduce(
+        (sum, p) => sum + vi.mocked(p.availability).mock.calls.length,
+        0,
+      );
+      expect(totalProbes).toBeLessThanOrEqual(count);
+      for (const p of providers) {
+        expect(p.availability).toHaveBeenCalledTimes(1);
+      }
+
+      controller.destroy();
+    },
+  );
+
+  it('performs zero redundant re-probes of unavailable prefix providers during ordered-ID failover', async () => {
+    const count = 6;
+    const unavailablePrefix = count / 2;
+    const finalSession = createMockAiSession();
+    const ids = Array.from({ length: count }, (_, i) => `p${i}`);
+
+    const providers: AiProvider[] = ids.map((id, i) => ({
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue(i < unavailablePrefix ? 'unavailable' : 'available'),
+      createSession:
+        i === count - 1
+          ? vi.fn().mockResolvedValue(finalSession)
+          : vi.fn().mockRejectedValue(new Error(`${id} createSession failed`)),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          ...providers.map((p, i) => withProvider(ids[i], () => p)),
+          withRoutingPolicy(ids),
+        ),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('orderedFailoverCache', {}),
+    );
+
+    const session = await controller.ensureSession();
+    expect(session).toBe(finalSession);
+    expect(controller.activeProviderId()).toBe(`p${count - 1}`);
+
+    // Every provider (including the P/2 unavailable prefix) must be probed at most once.
+    for (let i = 0; i < count; i += 1) {
+      expect(providers[i].availability).toHaveBeenCalledTimes(1);
+    }
+    const totalProbes = providers.reduce(
+      (sum, p) => sum + vi.mocked(p.availability).mock.calls.length,
+      0,
+    );
+    expect(totalProbes).toBe(count);
+
+    controller.destroy();
+  });
+
+  it('aborts in-flight availability probe signals on destroy(), resetSession(), and abortPendingSession()', async () => {
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+    const gates: Array<Deferred<AiAvailability>> = [];
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn((opts) => {
+        capturedSignals.push(opts?.signal);
+        const gate = createDeferred<AiAvailability>();
+        gates.push(gate);
+        return gate.promise;
+      }),
+      createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('cancelProbeCaller', {}),
+    );
+
+    // 1. Initial passive probe receives a live AbortSignal.
+    expect(capturedSignals[0]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[0]?.aborted).toBe(false);
+
+    // 2. resetSession() aborts the in-flight probe signal and starts a fresh probe.
+    controller.resetSession();
+    expect(capturedSignals[0]?.aborted).toBe(true);
+    expect(capturedSignals[1]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[1]?.aborted).toBe(false);
+
+    // 3. abortPendingSession() aborts the currently active probe signal immediately.
+    controller.abortPendingSession();
+    expect(capturedSignals[1]?.aborted).toBe(true);
+
+    // 4. Starting a new ensureSession() launches a fresh probe that destroy() aborts immediately.
+    const pending = controller.ensureSession();
+    expect(capturedSignals[2]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[2]?.aborted).toBe(false);
+
+    controller.destroy();
+    expect(capturedSignals[2]?.aborted).toBe(true);
+    gates[2].resolve('available');
+    await expect(pending).rejects.toThrow(/destroyed/);
+  });
 });

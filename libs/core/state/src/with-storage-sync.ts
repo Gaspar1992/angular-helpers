@@ -41,6 +41,12 @@ export interface StateStorageTransport {
   read(key: string): Promise<unknown>;
   write(key: string, data: unknown): Promise<void>;
   delete?(key: string): Promise<void>;
+  /**
+   * Optional subscription hook for external changes (multi-tab synchronization).
+   * Passes `undefined` when the key is deleted or storage is cleared.
+   * Returns an unsubscribe function.
+   */
+  onChange?(key: string, callback: (value: unknown) => void): () => void;
 }
 
 /**
@@ -112,6 +118,15 @@ export interface StorageSyncOptions<T extends object> {
    */
   readonly onError?: (error: unknown, operation: StorageSyncOperation) => void;
   /**
+   * Whether to synchronize state updates from other browser tabs.
+   *
+   * Defaults to `true` in browser environments: attaches a `window` `storage`
+   * listener when the resolved backend is `window.localStorage`, or subscribes
+   * to `StateStorageTransport.onChange` when implemented.
+   * Always disabled under SSR.
+   */
+  readonly crossTabSync?: boolean;
+  /**
    * Optional Angular `Injector` when calling `withStorageSync` outside an injection context.
    */
   readonly injector?: Injector;
@@ -152,7 +167,7 @@ export interface StorageSyncRef {
   readonly persist: () => boolean;
   /** Removes the persisted key from storage (if the adapter implements `removeItem`). */
   readonly clear: () => void;
-  /** Stops the automatic persistence effect. */
+  /** Stops the automatic persistence effect and detaches any cross-tab sync listeners. */
   readonly destroy: () => void;
 }
 
@@ -169,7 +184,7 @@ export interface AsyncStorageSyncRef {
   readonly persist: () => Promise<boolean>;
   /** Removes the persisted key from async storage. */
   readonly clear: () => Promise<void>;
-  /** Stops the automatic persistence effect and cancels pending hydration updates. */
+  /** Stops the automatic persistence effect, detaches cross-tab sync listeners, and cancels pending hydration updates. */
   readonly destroy: () => void;
 }
 
@@ -226,6 +241,17 @@ function isStorageTransport(value: unknown): value is StateStorageTransport {
     typeof (value as StateStorageTransport).read === 'function' &&
     typeof (value as StateStorageTransport).write === 'function'
   );
+}
+
+function isLocalStorageBackend(backend: AnyStorageBackend | null): backend is Storage {
+  if (!backend || typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return backend === window.localStorage;
+  } catch {
+    return false;
+  }
 }
 
 function isLikelyAsyncStorage(value: unknown): boolean {
@@ -495,6 +521,7 @@ function createStorageSync<T extends object>(
     skipHydration = false,
     onRehydrateStorage,
     onError,
+    crossTabSync = true,
     injector,
   } = options;
 
@@ -518,12 +545,28 @@ function createStorageSync<T extends object>(
   let lastSerialized: string | null = null;
   let lastPersistedPayload: Partial<T> | null = null;
   let hydrationToken = 0;
+  let externalSyncToken = 0;
   let lastSeenState = getState(state);
+  let crossTabCleanup: (() => void) | null = null;
+  let initialBackendResolution: StorageBackendResolution | null = null;
   const hydratedSignal = signal(false);
+
+  const cleanupCrossTabSync = (): void => {
+    const cleanup = crossTabCleanup;
+    crossTabCleanup = null;
+    if (cleanup) {
+      try {
+        cleanup();
+      } catch {
+        // Ignore teardown errors from external unsubscribe callbacks
+      }
+    }
+  };
 
   const destroyRef = executeInContext(() => inject(DestroyRef, { optional: true }));
   destroyRef?.onDestroy(() => {
     destroyed = true;
+    cleanupCrossTabSync();
   });
 
   const invokePostRehydrationCallback = (
@@ -617,6 +660,67 @@ function createStorageSync<T extends object>(
     return { ok: true, value: parsed };
   };
 
+  const serializePayload = (payload: Partial<T>): string => {
+    if (customSerialize) {
+      const serializedState = customSerialize(payload);
+      return hasVersion
+        ? JSON.stringify({ __ahVersion: version, data: serializedState })
+        : serializedState;
+    }
+    const dataToSerialize: unknown = hasVersion ? { state: payload, version } : payload;
+    return JSON.stringify(dataToSerialize);
+  };
+
+  const applyStatePayload = (
+    payload: Record<string, unknown>,
+    baseState: T,
+    updateSerialized: boolean,
+    raw: unknown,
+  ): { readonly ok: true } | { readonly ok: false; readonly error: unknown } => {
+    if (merge) {
+      let nextState: T;
+      try {
+        nextState = merge(payload, baseState);
+      } catch (error) {
+        onError?.(error, 'read');
+        return { ok: false, error };
+      }
+      if (typeof nextState !== 'object' || nextState === null) {
+        const error = new TypeError(
+          `Custom merge function for key "${key}" must return an object.`,
+        );
+        onError?.(error, 'read');
+        return { ok: false, error };
+      }
+      state[STATE_SOURCE].set(nextState);
+    } else {
+      patchState(state, payload as Partial<T>);
+    }
+
+    lastSeenState = getState(state);
+    try {
+      lastPersistedPayload = select ? select(lastSeenState) : lastSeenState;
+    } catch {
+      lastPersistedPayload = null;
+    }
+
+    if (!updateSerialized) {
+      lastSerialized = null;
+      return { ok: true };
+    }
+
+    if (lastPersistedPayload !== null) {
+      try {
+        lastSerialized = serializePayload(lastPersistedPayload);
+      } catch {
+        lastSerialized = typeof raw === 'string' ? raw : null;
+      }
+    } else {
+      lastSerialized = typeof raw === 'string' ? raw : null;
+    }
+    return { ok: true };
+  };
+
   const commitHydratedState = (
     hydratedPayload: Record<string, unknown>,
     stateBeforeHydrate: T,
@@ -629,34 +733,133 @@ function createStorageSync<T extends object>(
       return { applied: false, stale: false };
     }
 
-    if (merge) {
-      let nextState: T;
-      try {
-        nextState = merge(hydratedPayload, stateBeforeHydrate);
-      } catch (error) {
-        onError?.(error, 'read');
-        return { applied: false, stale: false, error };
-      }
-      if (typeof nextState !== 'object' || nextState === null) {
-        const error = new TypeError(
-          `Custom merge function for key "${key}" must return an object.`,
-        );
-        onError?.(error, 'read');
-        return { applied: false, stale: false, error };
-      }
-      state[STATE_SOURCE].set(nextState);
-    } else {
-      patchState(state, hydratedPayload as Partial<T>);
-    }
-
-    lastSeenState = getState(state);
-    lastSerialized = null;
-    try {
-      lastPersistedPayload = select ? select(lastSeenState) : lastSeenState;
-    } catch {
-      lastPersistedPayload = null;
+    const result = applyStatePayload(hydratedPayload, stateBeforeHydrate, false, null);
+    if (!result.ok) {
+      return { applied: false, stale: false, error: result.error };
     }
     return { applied: true, stale: false };
+  };
+
+  const processVersionedPayload = <R>(
+    parsedValue: Record<string, unknown>,
+    parsedPersistedVersion: number | undefined,
+    hooks: {
+      readonly isStale: () => boolean;
+      readonly onCommit: (payload: Record<string, unknown>, migrated: boolean) => R | Promise<R>;
+      readonly onError: (error: unknown) => R;
+      readonly onStale: () => R;
+    },
+  ): R | Promise<R> => {
+    if (!hasVersion) {
+      return hooks.onCommit(parsedValue, false);
+    }
+
+    let persistedVersion: number;
+    let persistedState: Record<string, unknown>;
+    if (parsedPersistedVersion !== undefined) {
+      persistedVersion = parsedPersistedVersion;
+      persistedState = parsedValue;
+    } else {
+      const isEnvelope = isVersionedEnvelope(parsedValue);
+      persistedVersion = isEnvelope ? parsedValue.version : 0;
+      persistedState = isEnvelope ? parsedValue.state : parsedValue;
+    }
+
+    if (persistedVersion > version) {
+      const error = new Error(
+        `Stored state version (${persistedVersion}) for key "${key}" is newer than configured version (${version}).`,
+      );
+      onError?.(error, 'migrate');
+      return hooks.onError(error);
+    }
+
+    if (persistedVersion === version) {
+      return hooks.onCommit(persistedState, false);
+    }
+
+    if (!migrate) {
+      const error = new Error(
+        `Stored state version (${persistedVersion}) for key "${key}" requires a migrate function to upgrade to version ${version}.`,
+      );
+      onError?.(error, 'migrate');
+      return hooks.onError(error);
+    }
+
+    const finalizeMigrated = (migratedValue: unknown): R | Promise<R> => {
+      if (hooks.isStale()) {
+        return hooks.onStale();
+      }
+      if (!isPlainRecord(migratedValue)) {
+        const error = new TypeError(`Migrated state for key "${key}" must be a plain object.`);
+        onError?.(error, 'migrate');
+        return hooks.onError(error);
+      }
+      return hooks.onCommit(migratedValue, true);
+    };
+
+    let migratedOrPromise: unknown;
+    try {
+      migratedOrPromise = migrate(persistedState, persistedVersion);
+    } catch (error) {
+      onError?.(error, 'migrate');
+      return hooks.onError(error);
+    }
+
+    if (isPromiseLike(migratedOrPromise)) {
+      if (!isAsyncMode) {
+        const error = new TypeError(
+          `Async migrate function for key "${key}" is only supported with withAsyncStorageSync.`,
+        );
+        onError?.(error, 'migrate');
+        return hooks.onError(error);
+      }
+
+      return Promise.resolve(migratedOrPromise)
+        .then((migratedValue) => finalizeMigrated(migratedValue))
+        .catch((error: unknown) => {
+          if (!hooks.isStale()) {
+            onError?.(error, 'migrate');
+            return hooks.onError(error);
+          }
+          return hooks.onStale();
+        });
+    }
+
+    return finalizeMigrated(migratedOrPromise);
+  };
+
+  const applyExternalPayload = (raw: unknown, allowPlainObject: boolean): void => {
+    if (destroyed) {
+      return;
+    }
+
+    const token = ++externalSyncToken;
+
+    if (raw === null || raw === undefined) {
+      lastSerialized = null;
+      lastPersistedPayload = null;
+      return;
+    }
+
+    const parsedResult = parseStoredPayload(raw, allowPlainObject);
+    if (!parsedResult.ok) {
+      onError?.(parsedResult.error, 'read');
+      return;
+    }
+    if (!parsedResult.value) {
+      return;
+    }
+
+    void processVersionedPayload<void>(parsedResult.value, parsedResult.persistedVersion, {
+      isStale: () => destroyed || token !== externalSyncToken,
+      onCommit: (payload) => {
+        if (!destroyed && token === externalSyncToken) {
+          applyStatePayload(payload, getState(state), true, raw);
+        }
+      },
+      onError: () => undefined,
+      onStale: () => undefined,
+    });
   };
 
   const writeState = (currentState: T, force: boolean): boolean | Promise<boolean> => {
@@ -703,14 +906,7 @@ function createStorageSync<T extends object>(
 
     let serialized: string;
     try {
-      if (customSerialize) {
-        const serializedState = customSerialize(payload);
-        serialized = hasVersion
-          ? JSON.stringify({ __ahVersion: version, data: serializedState })
-          : serializedState;
-      } else {
-        serialized = JSON.stringify(dataToSerialize);
-      }
+      serialized = serializePayload(payload);
     } catch (error) {
       onError?.(error, 'write');
       return isAsyncMode ? Promise.resolve(false) : false;
@@ -802,106 +998,31 @@ function createStorageSync<T extends object>(
       return finishHydration(false);
     }
 
-    if (!hasVersion) {
-      const committed = commitHydratedState(parsedResult.value, stateBeforeHydrate, token);
-      if (committed.stale) {
-        return false;
-      }
-      return finishHydration(committed.applied, committed.error);
-    }
-
-    let persistedVersion: number;
-    let persistedState: Record<string, unknown>;
-    if (parsedResult.persistedVersion !== undefined) {
-      persistedVersion = parsedResult.persistedVersion;
-      persistedState = parsedResult.value;
-    } else {
-      const isEnvelope = isVersionedEnvelope(parsedResult.value);
-      persistedVersion = isEnvelope ? parsedResult.value.version : 0;
-      persistedState = isEnvelope ? parsedResult.value.state : parsedResult.value;
-    }
-
-    if (persistedVersion > version) {
-      const error = new Error(
-        `Stored state version (${persistedVersion}) for key "${key}" is newer than configured version (${version}).`,
-      );
-      onError?.(error, 'migrate');
-      return finishHydration(false, error);
-    }
-
-    if (persistedVersion === version) {
-      const committed = commitHydratedState(persistedState, stateBeforeHydrate, token);
-      if (committed.stale) {
-        return false;
-      }
-      return finishHydration(committed.applied, committed.error);
-    }
-
-    if (!migrate) {
-      const error = new Error(
-        `Stored state version (${persistedVersion}) for key "${key}" requires a migrate function to upgrade to version ${version}.`,
-      );
-      onError?.(error, 'migrate');
-      return finishHydration(false, error);
-    }
-
-    const finalizeMigrated = (migratedValue: unknown): boolean | Promise<boolean> => {
-      if (destroyed || token !== hydrationToken) {
-        return false;
-      }
-      if (!Object.is(getState(state), stateBeforeHydrate)) {
-        return finishHydration(false);
-      }
-      if (!isPlainRecord(migratedValue)) {
-        const error = new TypeError(`Migrated state for key "${key}" must be a plain object.`);
-        onError?.(error, 'migrate');
-        return finishHydration(false, error);
-      }
-
-      const committed = commitHydratedState(migratedValue, stateBeforeHydrate, token);
-      if (committed.stale) {
-        return false;
-      }
-      if (committed.error !== undefined) {
-        return finishHydration(false, committed.error);
-      }
-
-      const writeResult = writeState(getState(state), true);
-      if (isPromiseLike<boolean>(writeResult)) {
-        return Promise.resolve(writeResult).then(() => finishHydration(true));
-      }
-      return finishHydration(true);
-    };
-
-    let migratedOrPromise: unknown;
-    try {
-      migratedOrPromise = migrate(persistedState, persistedVersion);
-    } catch (error) {
-      onError?.(error, 'migrate');
-      return finishHydration(false, error);
-    }
-
-    if (isPromiseLike(migratedOrPromise)) {
-      if (!isAsyncMode) {
-        const error = new TypeError(
-          `Async migrate function for key "${key}" is only supported with withAsyncStorageSync.`,
-        );
-        onError?.(error, 'migrate');
-        return finishHydration(false, error);
-      }
-
-      return Promise.resolve(migratedOrPromise)
-        .then((migratedValue) => finalizeMigrated(migratedValue))
-        .catch((error: unknown) => {
-          if (!destroyed && token === hydrationToken) {
-            onError?.(error, 'migrate');
-            return finishHydration(false, error);
-          }
+    return processVersionedPayload<boolean>(parsedResult.value, parsedResult.persistedVersion, {
+      isStale: () => destroyed || token !== hydrationToken,
+      onCommit: (payload, migrated) => {
+        if (!Object.is(getState(state), stateBeforeHydrate)) {
+          return finishHydration(false);
+        }
+        const committed = commitHydratedState(payload, stateBeforeHydrate, token);
+        if (committed.stale) {
           return false;
-        });
-    }
-
-    return finalizeMigrated(migratedOrPromise);
+        }
+        if (committed.error !== undefined) {
+          return finishHydration(false, committed.error);
+        }
+        if (migrated) {
+          const writeResult = writeState(getState(state), true);
+          if (isPromiseLike<boolean>(writeResult)) {
+            return Promise.resolve(writeResult).then(() => finishHydration(true));
+          }
+          return finishHydration(true);
+        }
+        return finishHydration(committed.applied);
+      },
+      onError: (error) => finishHydration(false, error),
+      onStale: () => false,
+    });
   };
 
   const hydrate = (): boolean | Promise<boolean> => {
@@ -910,6 +1031,7 @@ function createStorageSync<T extends object>(
     }
 
     const token = ++hydrationToken;
+    ++externalSyncToken;
     const stateBeforeHydrate = getState(state);
     hydratedSignal.set(false);
     let postRehydrationCallback: RehydrateStorageListener<T> | void;
@@ -923,11 +1045,11 @@ function createStorageSync<T extends object>(
       return isAsyncMode ? Promise.resolve(false) : false;
     }
 
-    const {
-      backend,
-      failed,
-      error: backendError,
-    } = resolveStorageBackend(storage, onError, 'read');
+    const resolution = resolveStorageBackend(storage, onError, 'read');
+    if (initialBackendResolution === null) {
+      initialBackendResolution = resolution;
+    }
+    const { backend, failed, error: backendError } = resolution;
     if (!backend) {
       if (!destroyed && token === hydrationToken) {
         hydratedSignal.set(true);
@@ -1056,9 +1178,56 @@ function createStorageSync<T extends object>(
     }
   };
 
+  const setupCrossTabSync = (): void => {
+    if (!crossTabSync || destroyed) {
+      return;
+    }
+
+    const resolution = initialBackendResolution ?? resolveStorageBackend(storage, onError, 'read');
+    const { backend } = resolution;
+    if (!backend) {
+      return;
+    }
+
+    if (isStorageTransport(backend) && typeof backend.onChange === 'function') {
+      isAsyncMode = true;
+      try {
+        const unsubscribe = backend.onChange(key, (value: unknown) => {
+          applyExternalPayload(value, true);
+        });
+        if (typeof unsubscribe === 'function') {
+          crossTabCleanup = unsubscribe;
+        }
+      } catch (error) {
+        onError?.(error, 'read');
+      }
+      return;
+    }
+
+    if (isLocalStorageBackend(backend) && typeof window !== 'undefined') {
+      const expectedStorage = backend;
+      const handleStorageEvent = (event: StorageEvent): void => {
+        if (event.storageArea !== null && event.storageArea !== expectedStorage) {
+          return;
+        }
+        if (event.key !== null && event.key !== key) {
+          return;
+        }
+        const raw = event.key === null ? null : event.newValue;
+        applyExternalPayload(raw, false);
+      };
+      window.addEventListener('storage', handleStorageEvent);
+      crossTabCleanup = () => {
+        window.removeEventListener('storage', handleStorageEvent);
+      };
+    }
+  };
+
   if (!skipHydration) {
     void hydrate();
   }
+
+  setupCrossTabSync();
 
   lastSeenState = getState(state);
 
@@ -1087,6 +1256,7 @@ function createStorageSync<T extends object>(
     clear,
     destroy: () => {
       destroyed = true;
+      cleanupCrossTabSync();
       effectRef.destroy();
     },
   } as StorageSyncRef | AsyncStorageSyncRef;

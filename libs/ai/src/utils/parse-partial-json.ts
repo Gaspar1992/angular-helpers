@@ -669,7 +669,7 @@ export function createPartialJsonStreamParser<T>(): PartialJsonStreamParser<T> {
  * Checks in O(1) time whether a trimmed string begins with a valid JSON value prefix
  * (`{`, `[`, `"`, `-`, a digit, or a prefix of `true`, `false`, or `null`).
  */
-export function hasValidJsonPrefix(trimmed: string): boolean {
+function hasValidJsonPrefix(trimmed: string): boolean {
   if (!trimmed) {
     return false;
   }
@@ -698,7 +698,7 @@ export function hasValidJsonPrefix(trimmed: string): boolean {
  */
 export function parsePartialJson<T>(raw: string): T | undefined {
   const trimmed = raw.trim();
-  if (!trimmed || !hasValidJsonPrefix(trimmed)) {
+  if (!hasValidJsonPrefix(trimmed)) {
     return undefined;
   }
   return createPartialJsonStreamParser<T>().push(trimmed);

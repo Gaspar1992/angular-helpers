@@ -1,18 +1,11 @@
 // @vitest-environment node
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as path from 'node:path';
 
 describe('testing 22.5.0 ng-update migration', () => {
   const migrationsPath = path.resolve(process.cwd(), 'dist/testing/schematics/migrations.json');
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/testing run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   it('relocates router mock exports to @angular-helpers/testing/router while preserving root exports', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/testing', migrationsPath);

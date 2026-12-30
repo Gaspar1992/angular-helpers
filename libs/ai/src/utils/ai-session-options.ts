@@ -6,6 +6,7 @@ import type {
   LanguageModelOptions,
 } from '../models/ai.types';
 import type { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { markValidatedToolExecutor, wrapValidatedToolExecutor } from './ai-tool-execution';
 
 export interface BuildSessionOptionsOverrides {
   readonly signal?: AbortSignal;
@@ -36,7 +37,7 @@ export function buildAvailabilityOptions(
   };
 }
 
-export function resolveSessionTools(
+function resolveSessionTools(
   options: LanguageModelOptions,
   toolRegistry: AiToolRegistry | null,
 ): readonly AnyAiToolDescriptor[] | undefined {
@@ -46,11 +47,20 @@ export function resolveSessionTools(
     }
     return toolRegistry.tools().map((tool) => ({
       ...tool,
-      execute: (args: never, client?: unknown) => toolRegistry.execute(tool.name, args, client),
+      execute: markValidatedToolExecutor((args: never, client?: unknown) =>
+        toolRegistry.execute(tool.name, args, client),
+      ),
     }));
   }
 
-  return options.tools;
+  if (!options.tools) {
+    return undefined;
+  }
+
+  return options.tools.map((tool) => ({
+    ...tool,
+    execute: wrapValidatedToolExecutor(tool),
+  }));
 }
 
 /**

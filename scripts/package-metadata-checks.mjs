@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 const INTERNAL_DESCRIPTION_PATTERN = /\b(internal|private)\b/i;
 const EXCLUDED_SUB_ENTRIES = new Set(['utils', 'testing', 'experimental', 'core']);
@@ -396,16 +397,10 @@ export function validatePublishableLibraryDocsParity(repoRoot = process.cwd()) {
   const docsNavContent = fs.readFileSync(docsNavPath, 'utf8');
   const readmePackages = extractListedTablePackages(fs.readFileSync(readmePath, 'utf8'));
 
-  const publishableLibs = [];
-  for (const entry of fs.readdirSync(libsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const pkgJsonPath = path.join(libsDir, entry.name, 'package.json');
-    if (!fs.existsSync(pkgJsonPath)) continue;
-    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-    if (pkgJson.private === true || typeof pkgJson.name !== 'string') continue;
-    publishableLibs.push({ id: entry.name, npmName: pkgJson.name });
-  }
-  publishableLibs.sort((a, b) => a.id.localeCompare(b.id));
+  const publishableLibs = discoverWorkspacePackages(repoRoot).all.map((pkg) => ({
+    id: pkg.slug,
+    npmName: pkg.name,
+  }));
 
   for (const { id, npmName } of publishableLibs) {
     const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
