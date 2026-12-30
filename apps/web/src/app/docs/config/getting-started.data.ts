@@ -46,7 +46,7 @@ export function getNpmPackageUrl(npmPackage: string): string {
 export const GETTING_STARTED_GUIDE_ITEMS: readonly GuideNavItem[] = [
   {
     id: 'installation',
-    label: 'Getting Started',
+    label: 'Installation',
     pillLabel: 'Installation',
     route: '/docs/getting-started',
   },

@@ -26,6 +26,7 @@ const TEST_ROUTES = [
       { path: 'core', component: DummyDemoComponent },
       { path: 'testing', component: DummyDemoComponent },
       { path: 'schematics', component: DummyDemoComponent },
+      { path: 'custom-child', component: DummyDemoComponent },
     ],
   },
 ];
@@ -345,7 +346,9 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     ) as HTMLElement;
     expect(mobilePopover).toBeTruthy();
     expect(mobileInstall.getAttribute('aria-controls')).toBe('mobile-install-popover');
-    expect(mobilePopover.textContent).toContain('@angular-helpers/schematics');
+    expect(mobilePopover.querySelector('code')?.textContent?.trim()).toBe(
+      '@angular-helpers/schematics',
+    );
     expect(document.activeElement).toBe(
       mobilePopover.querySelector('button[aria-label="Close install popover"]'),
     );
@@ -521,11 +524,28 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(mobileNav.classList.contains('fixed')).toBe(false);
     expect(mobileNav.classList.contains('bottom-0')).toBe(false);
 
-    const homeLink = mobileNav.querySelector('a[href="/demo"]') as HTMLAnchorElement;
-    expect(homeLink).toBeTruthy();
-    const activeDemo = mobileNav.querySelector('[data-testid="mobile-active-demo"]');
+    const activeDemo = mobileNav.querySelector(
+      '[data-testid="mobile-active-demo"]',
+    ) as HTMLButtonElement;
     expect(activeDemo).toBeTruthy();
-    expect(activeDemo?.textContent).toContain('Browser APIs');
+    expect(activeDemo.textContent).toContain('Browser APIs');
+    expect(activeDemo.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(mobileNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeTruthy();
+    expect(mobileNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeTruthy();
+    expect(mobileNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeTruthy();
+
+    // Non-package child route renders only the left switcher pill
+    await router.navigateByUrl('/demo/custom-child');
+    fixture.detectChanges();
+    const nonPackageNav = main.querySelector(
+      'nav[aria-label="Mobile demo navigation"]',
+    ) as HTMLElement;
+    expect(nonPackageNav).toBeTruthy();
+    expect(nonPackageNav.getAttribute('data-testid')).toBeNull();
+    expect(nonPackageNav.querySelector('[data-testid="mobile-active-demo"]')).toBeTruthy();
+    expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeNull();
+    expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeNull();
+    expect(nonPackageNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeNull();
 
     // Navigating back to /demo with a query string omits mobile demo navigation again
     await router.navigateByUrl('/demo?from=test');
@@ -533,7 +553,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
   });
 
-  it('tags desktop and mobile LinkedIn share links with utm_campaign=demo-share', async () => {
+  it('tags desktop and mobile overflow LinkedIn share links with utm_campaign=demo-share and handles overflow menu interactions', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/demo/browser-apis');
 
@@ -544,12 +564,38 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const desktopLink = host.querySelector<HTMLAnchorElement>(
       '.demo-header [data-testid="share-linkedin"]',
     );
-    const mobileLink = host.querySelector<HTMLAnchorElement>(
-      '[data-testid="mobile-contextual-bar"] [data-testid="share-linkedin"]',
-    );
-
     expect(desktopLink).not.toBeNull();
+
+    const overflowTrigger = host.querySelector<HTMLButtonElement>(
+      '[data-testid="mobile-overflow-trigger"]',
+    );
+    const mobileInstall = host.querySelector<HTMLButtonElement>(
+      '[data-testid="mobile-contextual-install"]',
+    );
+    expect(overflowTrigger).not.toBeNull();
+    expect(mobileInstall).not.toBeNull();
+    expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(overflowTrigger?.getAttribute('aria-controls')).toBeNull();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+
+    // Opening overflow menu reveals Share and Copy link and focuses first menuitem
+    overflowTrigger?.click();
+    fixture.detectChanges();
+
+    expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(overflowTrigger?.getAttribute('aria-controls')).toBe('mobile-overflow-menu');
+    const overflowMenu = host.querySelector<HTMLElement>('[data-testid="mobile-overflow-menu"]');
+    expect(overflowMenu).not.toBeNull();
+
+    const mobileLink = overflowMenu?.querySelector<HTMLAnchorElement>(
+      '[data-testid="share-linkedin"]',
+    );
+    const mobileCopyBtn = overflowMenu?.querySelector<HTMLButtonElement>(
+      '[data-testid="share-copy-link"]',
+    );
     expect(mobileLink).not.toBeNull();
+    expect(mobileCopyBtn).not.toBeNull();
+    expect(document.activeElement).toBe(mobileLink);
 
     for (const link of [desktopLink, mobileLink]) {
       const href = link?.getAttribute('href') ?? '';
@@ -559,6 +605,37 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(sharedTarget.searchParams.get('utm_medium')).toBe('social');
       expect(sharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
     }
+
+    // ArrowDown moves focus from Share to Copy link inside the overflow menu
+    mobileLink?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(mobileCopyBtn);
+
+    // Escape closes overflow menu and restores focus to overflow trigger
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+    expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(overflowTrigger);
+
+    // Mutual exclusivity: opening Install closes overflow menu, and opening overflow closes Install
+    overflowTrigger?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).not.toBeNull();
+
+    mobileInstall?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+    expect(host.querySelector('[data-testid="mobile-install-popover"]')).not.toBeNull();
+
+    overflowTrigger?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).not.toBeNull();
+
+    // Outside click closes overflow menu
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
   });
 
   it('renders compact app-site-footer with all global navigation links on /demo and child demo routes', async () => {

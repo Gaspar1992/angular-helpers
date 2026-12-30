@@ -1,7 +1,7 @@
 import { Component, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleService, SPANISH_ORIGIN_STORAGE_KEY } from './locale.service';
 
 @Component({ template: '' })
@@ -26,6 +26,7 @@ describe('LocaleService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     window.sessionStorage.clear();
     TestBed.resetTestingModule();
   });
@@ -132,6 +133,39 @@ describe('LocaleService', () => {
 
     await router.navigateByUrl('/blog?lang=es');
     expect(service.locale()).toBe('es');
+    expect(service.hasSpanishOrigin()).toBe(false);
+
+    const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem');
+    service.clearSpanishOrigin();
+    expect(service.hasSpanishOrigin()).toBe(false);
+    expect(removeItemSpy).not.toHaveBeenCalled();
+  });
+
+  it('clears Spanish origin state and removes sessionStorage key via clearSpanishOrigin()', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/es');
+    expect(service.hasSpanishOrigin()).toBe(true);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBe('1');
+
+    service.clearSpanishOrigin();
+    expect(service.hasSpanishOrigin()).toBe(false);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('handles sessionStorage errors gracefully in clearSpanishOrigin()', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/es');
+    expect(service.hasSpanishOrigin()).toBe(true);
+
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+
+    expect(() => service.clearSpanishOrigin()).not.toThrow();
     expect(service.hasSpanishOrigin()).toBe(false);
   });
 });

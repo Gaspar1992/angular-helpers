@@ -116,41 +116,44 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
         <!-- Persistent Sticky Guide & API Explorer Links -->
         <div
           #sidebarApiHeader
-          class="flex-none sticky top-[57px] z-[15] flex flex-col justify-center gap-0.5 px-3 py-2 h-[84px] border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
+          class="flex-none sticky top-[57px] z-[15] flex flex-col justify-center gap-0.5 px-3 py-2 border-b border-border-subtle bg-base-100/95 backdrop-blur-md"
+          [class]="activeLibrary() ? 'h-[84px]' : 'h-[52px]'"
         >
-          <a
-            routerLink="/docs/getting-started"
-            [queryParams]="versionQueryParams()"
-            routerLinkActive="bg-primary/10 text-primary border-l-2 border-primary font-bold"
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="{
-              paths: 'exact',
-              queryParams: 'ignored',
-              fragment: 'ignored',
-              matrixParams: 'ignored',
-            }"
-            data-testid="sidebar-getting-started-link"
-            class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-            (click)="closeSidebar()"
-          >
-            <svg
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="w-3.5 h-3.5 shrink-0"
+          @if (activeLibrary()) {
+            <a
+              routerLink="/docs/getting-started"
+              [queryParams]="versionQueryParams()"
+              routerLinkActive="bg-primary/10 text-primary border-l-2 border-primary font-bold"
+              ariaCurrentWhenActive="page"
+              [routerLinkActiveOptions]="{
+                paths: 'exact',
+                queryParams: 'ignored',
+                fragment: 'ignored',
+                matrixParams: 'ignored',
+              }"
+              data-testid="sidebar-getting-started-link"
+              class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 transition-all duration-200 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              (click)="closeSidebar()"
             >
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-            </svg>
-            <span>Getting Started</span>
-          </a>
+              <svg
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="w-3.5 h-3.5 shrink-0"
+              >
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+              </svg>
+              <span>Getting Started</span>
+            </a>
+          }
           <a
             routerLink="/docs/api"
             [queryParams]="versionQueryParams()"

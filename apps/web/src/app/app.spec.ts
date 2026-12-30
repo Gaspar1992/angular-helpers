@@ -20,6 +20,7 @@ describe('App', () => {
     document.documentElement.style.removeProperty('--app-header-offset');
     window.localStorage.removeItem(RELEASE_BANNER_STORAGE_KEY);
     window.localStorage.removeItem(SPANISH_BANNER_STORAGE_KEY);
+    window.sessionStorage.clear();
   });
 
   it('imports LiveAnnouncerService from /a11y and injectKeyStroke from @angular-helpers/browser-web-apis', () => {
@@ -88,7 +89,7 @@ describe('App', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
-  it('renders only one banner at a time on utm_content=es routes and promotes release banner on dismissal or /es navigation', async () => {
+  it('renders only one banner at a time on utm_content=es routes, prioritizing release banner and falling back to Spanish banner on dismissal', async () => {
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -115,10 +116,10 @@ describe('App', () => {
 
     const shell = fixture.nativeElement.querySelector('[data-app-shell]') as HTMLElement;
     expect(shell.querySelectorAll('aside')).toHaveLength(1);
-    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).not.toBeNull();
-    expect(shell.querySelector('app-release-announcement-banner')).toBeNull();
+    expect(shell.querySelector('app-release-announcement-banner')).not.toBeNull();
+    expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
 
-    // Navigating to /es?utm_content=es hides Spanish banner and reveals Release banner
+    // Navigating to /es?utm_content=es localizes skip link and release banner to Spanish
     await router.navigateByUrl('/es?utm_content=es');
     fixture.detectChanges();
     expect(shell.querySelector('a[href="#main-content"]')?.getAttribute('lang')).toBe('es');
@@ -126,12 +127,24 @@ describe('App', () => {
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
     expect(shell.querySelector('aside[aria-label="Aviso de lanzamiento"]')).not.toBeNull();
 
-    // Returning to /?utm_content=es shows Spanish banner again, and dismissing it promotes Release banner
+    // Returning to /?utm_content=es shows Release banner first, and dismissing it promotes Spanish banner
     await router.navigateByUrl('/?utm_content=es');
     fixture.detectChanges();
     expect(shell.querySelector('a[href="#main-content"]')?.getAttribute('lang')).toBe('en');
+    expect(shell.querySelector('aside[aria-label="Release announcement"]')).not.toBeNull();
+
+    const dismissReleaseBtn = shell.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss release announcement"]',
+    );
+    dismissReleaseBtn?.click();
+    fixture.detectChanges();
+
+    expect(window.localStorage.getItem(RELEASE_BANNER_STORAGE_KEY)).toBe('1');
+    expect(shell.querySelectorAll('aside')).toHaveLength(1);
+    expect(shell.querySelector('app-release-announcement-banner')).toBeNull();
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).not.toBeNull();
 
+    // Dismissing the Spanish banner leaves no banners rendered
     const dismissSpanishBtn = shell.querySelector<HTMLButtonElement>(
       'button[aria-label="Cerrar aviso en español"]',
     );
@@ -139,9 +152,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(window.localStorage.getItem(SPANISH_BANNER_STORAGE_KEY)).toBe('1');
-    expect(shell.querySelectorAll('aside')).toHaveLength(1);
+    expect(shell.querySelectorAll('aside')).toHaveLength(0);
     expect(shell.querySelector('[data-testid="spanish-orientation-banner"]')).toBeNull();
-    expect(shell.querySelector('aside[aria-label="Release announcement"]')).not.toBeNull();
   });
 
   it('measures nav and single banner slot height with ResizeObserver and updates --app-header-offset on dismissal and destroy', async () => {

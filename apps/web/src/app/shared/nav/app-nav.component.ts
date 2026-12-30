@@ -144,6 +144,7 @@ function formatReleaseTag(version: string): string {
           [attr.aria-label]="languageSwitch().ariaLabel"
           [attr.hreflang]="languageSwitch().hreflang"
           [attr.lang]="languageSwitch().hreflang"
+          (click)="onLanguageSwitchClick()"
           data-testid="nav-language-link"
           class="inline-flex min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 sm:h-8 px-2 items-center justify-center rounded-lg bg-base-content/[0.04] border border-border-subtle text-xs font-bold tracking-wide text-base-content/85 no-underline hover:text-base-content hover:border-border hover:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-primary"
         >
@@ -485,6 +486,12 @@ export class AppNavComponent {
   protected openSearch(): void {
     this.mobileMenuOpen.set(false);
     this.search.open();
+  }
+
+  protected onLanguageSwitchClick(): void {
+    if (this.languageSwitch().hreflang === 'en') {
+      this.locale.clearSpanishOrigin();
+    }
   }
 
   protected onEscapeKey(): void {

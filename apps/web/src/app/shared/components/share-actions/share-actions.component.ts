@@ -21,9 +21,11 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
   imports: [ExternalLinkIconComponent],
   template: `
     <div
-      class="inline-flex flex-wrap items-center"
-      [class.gap-1.5]="compact()"
-      [class.gap-2]="!compact()"
+      [class]="
+        layout() === 'menu'
+          ? 'flex flex-col gap-1'
+          : 'inline-flex flex-wrap items-center ' + (compact() ? 'gap-1.5' : 'gap-2')
+      "
     >
       <a
         [href]="linkedInShareUrl()"
@@ -31,12 +33,14 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         rel="noopener noreferrer"
         (click)="onLinkedInShareClick()"
         [class]="linkedInClass()"
+        [attr.role]="layout() === 'menu' ? 'menuitem' : null"
+        [attr.tabindex]="layout() === 'menu' ? 0 : null"
         [attr.aria-label]="linkedInAriaLabel()"
         data-testid="share-linkedin"
       >
         <span>{{ linkedInLabel() }}</span>
         <app-external-link-icon
-          [size]="compact() ? 11 : 12"
+          [size]="compact() && layout() !== 'menu' ? 11 : 12"
           [class.opacity-75]="linkedInVariant() !== 'primary'"
         />
       </a>
@@ -44,6 +48,8 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         type="button"
         (click)="copyLink()"
         [class]="copyButtonClass()"
+        [attr.role]="layout() === 'menu' ? 'menuitem' : null"
+        [attr.tabindex]="layout() === 'menu' ? -1 : null"
         [attr.aria-label]="copyAriaLabel()"
         data-testid="share-copy-link"
       >
@@ -57,6 +63,7 @@ export class ShareActionsComponent {
   readonly url = input<string>('');
   readonly subject = input<string>('page');
   readonly compact = input<boolean>(false);
+  readonly layout = input<'row' | 'menu'>('row');
   readonly linkedInVariant = input<'default' | 'primary'>('default');
   readonly utmCampaign = input<string>('');
   readonly locale = input<'en' | 'es'>('en');
@@ -155,6 +162,9 @@ export class ShareActionsComponent {
   });
 
   protected readonly linkedInClass = computed(() => {
+    if (this.layout() === 'menu') {
+      return 'flex w-full items-center justify-between gap-2 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-base-content/90 hover:bg-base-content/5 hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
+    }
     if (this.compact()) {
       return 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2';
     }
@@ -165,6 +175,10 @@ export class ShareActionsComponent {
   });
 
   protected readonly copyButtonClass = computed(() => {
+    if (this.layout() === 'menu') {
+      const tone = this.copyFailed() ? 'text-error' : 'text-base-content/90';
+      return `flex w-full items-center justify-between gap-2 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold ${tone} hover:bg-base-content/5 hover:text-primary transition-colors whitespace-nowrap cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2`;
+    }
     if (this.compact()) {
       const tone = this.copyFailed()
         ? 'border-error/40 text-error'
