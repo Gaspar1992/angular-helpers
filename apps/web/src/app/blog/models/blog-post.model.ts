@@ -18,6 +18,11 @@ export interface BlogPost {
    * Optional BCP-47 language code for the article. Omitted values default to `'en'`.
    */
   lang?: BlogPostLang;
+  /**
+   * Optional slug of the translated counterpart (e.g. EN <-> ES) used for reciprocal
+   * `hreflang` links, in-article language switching, and recommendation filtering.
+   */
+  alternateSlug?: string;
   readingTimeMinutes?: number;
   /**
    * Primary `@angular-helpers/*` package for this post, or `'none'` to explicitly

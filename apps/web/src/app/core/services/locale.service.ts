@@ -1,8 +1,9 @@
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, Location } from '@angular/common';
 import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { BLOG_POSTS } from '../../blog/config/posts.data';
 
 export type AppLocale = 'en' | 'es';
 
@@ -192,9 +193,33 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
   },
 };
 
+const SPANISH_BLOG_SLUGS = new Set(
+  BLOG_POSTS.filter((post) => post.lang === 'es').map((post) => post.slug.toLowerCase()),
+);
+
 function isSpanishRoute(url: string): boolean {
   const cleanPath = url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
-  return cleanPath === '/es' || cleanPath.startsWith('/es/');
+  if (cleanPath === '/es' || cleanPath.startsWith('/es/')) {
+    return true;
+  }
+
+  if (cleanPath.startsWith('/blog/')) {
+    const slug = cleanPath.slice('/blog/'.length).split('/', 1)[0]?.toLowerCase() ?? '';
+    if (slug && (slug.endsWith('-es') || SPANISH_BLOG_SLUGS.has(slug))) {
+      return true;
+    }
+  }
+
+  if (cleanPath === '/blog') {
+    try {
+      const parsed = new URL(url, 'https://angular-helpers.local');
+      return parsed.searchParams.get('lang')?.trim().toLowerCase() === 'es';
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 function hasSpanishUtmParam(url: string): boolean {
@@ -212,6 +237,7 @@ function hasSpanishUtmParam(url: string): boolean {
 export class LocaleService {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly router = inject(Router, { optional: true });
+  private readonly location = inject(Location, { optional: true });
 
   private readonly currentUrl = signal<string>(this.readInitialUrl());
   private readonly _hasSpanishOrigin = signal<boolean>(this.readSpanishOrigin());
@@ -239,6 +265,10 @@ export class LocaleService {
     const routerUrl = this.router?.url;
     if (routerUrl && routerUrl !== '/') {
       return routerUrl;
+    }
+    const locationPath = this.location?.path(false);
+    if (locationPath && locationPath !== '/') {
+      return locationPath.startsWith('/') ? locationPath : `/${locationPath}`;
     }
     if (this.isBrowser && (window.location.pathname !== '/' || window.location.search)) {
       return `${window.location.pathname}${window.location.search}`;

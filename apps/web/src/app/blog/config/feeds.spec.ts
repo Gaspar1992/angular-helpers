@@ -12,6 +12,7 @@ interface ParsedBlogPost {
   publishedAt: string;
   tags: string[];
   excerpt: string;
+  alternateSlug?: string;
   spotlightImage?: string;
 }
 
@@ -613,5 +614,54 @@ describe('generate-feeds.mjs', () => {
       'https://gaspar1992.github.io/angular-helpers/blog/es-flagship-post',
     ]);
     expect(esJson.items.every((item) => item.language === 'es')).toBe(true);
+  });
+
+  it('parses alternateSlug and emits reciprocal xhtml:link alternates only on paired blog posts in sitemap.xml', () => {
+    const postsSource = readFileSync(
+      resolve(process.cwd(), 'apps/web/src/app/blog/config/posts.data.ts'),
+      'utf8',
+    );
+    const parsedPosts = feeds.parseBlogPosts(postsSource);
+    const pairedPosts = parsedPosts.filter((p) => Boolean(p.alternateSlug));
+    expect(pairedPosts).toHaveLength(10);
+
+    const xml = feeds.generateSitemapXml(parsedPosts, { overviewRoutes: [], detailRoutes: [] });
+    const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+
+    for (const post of pairedPosts) {
+      const block = urlBlocks.find((b) =>
+        b.includes(`<loc>https://gaspar1992.github.io/angular-helpers/blog/${post.slug}</loc>`),
+      );
+      expect(block).toBeDefined();
+      const enSlug = post.lang === 'es' ? post.alternateSlug : post.slug;
+      const esSlug = post.lang === 'es' ? post.slug : post.alternateSlug;
+      expect(block).toContain(
+        `<xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/${enSlug}" />`,
+      );
+      expect(block).toContain(
+        `<xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/${esSlug}" />`,
+      );
+      expect(block).toContain(
+        `<xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/${enSlug}" />`,
+      );
+    }
+
+    const unpairedPost = parsedPosts.find((p) => !p.alternateSlug);
+    expect(unpairedPost).toBeDefined();
+    const unpairedBlock = urlBlocks.find((b) =>
+      b.includes(
+        `<loc>https://gaspar1992.github.io/angular-helpers/blog/${unpairedPost?.slug}</loc>`,
+      ),
+    );
+    expect(unpairedBlock).toBeDefined();
+    expect(unpairedBlock).not.toContain('<xhtml:link');
+
+    const formsEs = parsedPosts.find((p) => p.slug === 'core-forms-reactive-signal-bridges-es');
+    expect(formsEs?.spotlightImage).toBe('core-forms');
+    const resolvedFormsImage = feeds.resolvePostImage(
+      formsEs,
+      resolve(process.cwd(), 'apps/web/public'),
+    );
+    expect(resolvedFormsImage.path).toBe('/assets/social/spotlights/core-forms.png');
   });
 });

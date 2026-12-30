@@ -1079,12 +1079,18 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp" />
     <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp" />
     <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
@@ -1097,42 +1103,63 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges" />
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges" />
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives" />
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis" />
     <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal" />
     <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-router-signal-primitives" />
     <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-y-mutation-signal-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/core-rxjs-interop-rx-method-and-mutation-signal" />
     <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
@@ -1301,6 +1328,9 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/blog/browser-web-apis-primitivas-signals-es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog/signal-primitives-for-browser-apis" />
     <lastmod>2026-04-18</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
