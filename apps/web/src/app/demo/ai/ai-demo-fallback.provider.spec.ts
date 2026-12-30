@@ -80,11 +80,29 @@ describe('createSimulatedAiProvider', () => {
     expect(Object.keys(partials[0])).toEqual(['title']);
     expect(partials[partials.length - 1]).toEqual({
       title: 'Ship AI demo',
-      priority: 'high',
+      priority: 'medium',
       assignee: 'Frontend Team',
       tags: ['signals', 'w3c-prompt-api', 'streaming'],
       completed: false,
     });
+
+    const urgentTask = await session.promptStructured<{ priority: string }>(
+      'Urgent blocker: fix streaming race condition ASAP',
+      taskSchema,
+    );
+    expect(urgentTask.priority).toBe('high');
+
+    const lowTask = await session.promptStructured<{ priority: string }>(
+      'Nice to have minor backlog cleanup for later',
+      taskSchema,
+    );
+    expect(lowTask.priority).toBe('low');
+
+    const neutralTask = await session.promptStructured<{ priority: string }>(
+      'Document signal-based forms migration steps',
+      taskSchema,
+    );
+    expect(neutralTask.priority).toBe('medium');
 
     const sentimentSchema = {
       type: 'object',
@@ -112,11 +130,31 @@ describe('createSimulatedAiProvider', () => {
       },
     } as const;
 
-    const entityResult = await session.promptStructured<{ mentionsCount: number }>(
-      'Angular AI',
-      entitySchema,
-    );
-    expect(entityResult.mentionsCount).toBe(3);
+    const customEntityResult = await session.promptStructured<{
+      topic: string;
+      entities: { name: string; type: string }[];
+      mentionsCount: number;
+      requiresFollowUp: boolean;
+    }>('Follow up on @angular-helpers/storage and GraphQL API with Supabase?', entitySchema);
+    expect(customEntityResult.topic).toContain('@angular-helpers/storage');
+    expect(customEntityResult.entities.map((e) => e.name)).toEqual([
+      '@angular-helpers/storage',
+      'GraphQL API',
+      'Supabase',
+    ]);
+    expect(customEntityResult.mentionsCount).toBe(3);
+    expect(customEntityResult.requiresFollowUp).toBe(true);
+
+    const lowercaseEntityResult = await session.promptStructured<{
+      topic: string;
+      entities: { name: string; type: string }[];
+      mentionsCount: number;
+      requiresFollowUp: boolean;
+    }>('redis cache worker', entitySchema);
+    expect(lowercaseEntityResult.topic).toBe('redis cache worker');
+    expect(lowercaseEntityResult.entities.map((e) => e.name)).toEqual(['redis', 'cache', 'worker']);
+    expect(lowercaseEntityResult.mentionsCount).toBe(3);
+    expect(lowercaseEntityResult.requiresFollowUp).toBe(false);
 
     session.destroy();
   });

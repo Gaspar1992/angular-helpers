@@ -5,10 +5,12 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
 import { AiStreamingChatWidgetComponent } from './widgets/ai-streaming-chat-widget.component';
 import { AiStructuredJsonWidgetComponent } from './widgets/ai-structured-json-widget.component';
 import { AiDiagnosticsWidgetComponent } from './widgets/ai-diagnostics-widget.component';
+import { AiPlaygroundStateService } from './ai-playground-state.service';
 
 @Component({
   selector: 'app-ai-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [AiPlaygroundStateService],
   imports: [
     DemoHeroComponent,
     WidgetErrorFallbackComponent,

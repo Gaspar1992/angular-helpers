@@ -47,10 +47,25 @@ describe('AiStreamingChatWidgetComponent', () => {
 
     expect(fixture.componentInstance.chat.status()).toBe('streaming');
 
+    const indicatorsWhileStreaming = host.querySelectorAll(
+      '[data-testid="ai-chat-assistant-indicator"]',
+    );
+    expect(indicatorsWhileStreaming.length).toBe(2);
+    expect(indicatorsWhileStreaming[0].classList.contains('animate-pulse')).toBe(false);
+    expect(indicatorsWhileStreaming[1].classList.contains('animate-pulse')).toBe(true);
+
     req.emitChunk('enhancement via fallback routing.');
     req.complete();
+    await flushMicrotasks();
     await fixture.whenStable();
     fixture.detectChanges();
+
+    const indicatorsAfterComplete = host.querySelectorAll(
+      '[data-testid="ai-chat-assistant-indicator"]',
+    );
+    expect(indicatorsAfterComplete.length).toBe(2);
+    expect(indicatorsAfterComplete[0].classList.contains('animate-pulse')).toBe(false);
+    expect(indicatorsAfterComplete[1].classList.contains('animate-pulse')).toBe(false);
 
     const assistantMessages = host.querySelectorAll('[data-testid="ai-chat-assistant-message"]');
     expect(assistantMessages.length).toBe(2);

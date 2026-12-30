@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -20,6 +21,7 @@ import {
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
+import { AiPlaygroundStateService } from '../ai-playground-state.service';
 
 export interface ChatPromptPreset {
   readonly label: string;
@@ -247,8 +249,9 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                     <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
                       <span
                         class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
-                        [class.animate-pulse]="isBusy()"
+                        [class.animate-pulse]="isBusy() && $last"
                         aria-hidden="true"
+                        data-testid="ai-chat-assistant-indicator"
                       ></span>
                       <span>{{ assistantLabel() }}</span>
                     </div>
@@ -322,6 +325,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
 })
 export class AiStreamingChatWidgetComponent {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly playgroundState = inject(AiPlaygroundStateService, { optional: true });
   protected readonly demo = AI_SNIPPETS.streamingChat;
   protected readonly presets = CHAT_PROMPT_PRESETS;
 
@@ -394,6 +399,16 @@ export class AiStreamingChatWidgetComponent {
       }
       this.scheduleScrollToBottom();
     });
+
+    if (this.playgroundState) {
+      const state = this.playgroundState;
+      effect(() => {
+        state.updateContextMetrics(this.chat.contextUsage(), this.chat.contextWindow());
+      });
+      this.destroyRef.onDestroy(() => {
+        state.resetContextMetrics();
+      });
+    }
   }
 
   protected readonly promptDraft = signal('');
