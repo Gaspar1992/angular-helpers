@@ -13,8 +13,8 @@ import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 /**
  * Discovers all non-private `@angular-helpers/*` packages and orders them topologically
- * by internal `@angular-helpers/*` entries in `dependencies`, with deterministic
- * alphabetical tie-breaking.
+ * by internal `@angular-helpers/*` entries in `dependencies`, `peerDependencies`, and
+ * `optionalDependencies`, with deterministic alphabetical tie-breaking.
  *
  * @param {string} [rootDir]
  * @returns {string[]}
@@ -28,19 +28,23 @@ export function getPublishPackages(rootDir) {
   const nameToSlug = new Map(all.map((pkg) => [pkg.name, pkg.slug]));
   const inDegree = new Map(all.map((pkg) => [pkg.slug, 0]));
   const dependents = new Map(all.map((pkg) => [pkg.slug, []]));
+  const dependencyFields = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
   for (const pkg of all) {
     const pkgJson = JSON.parse(fs.readFileSync(pkg.manifestPath, 'utf8'));
-    const deps =
-      pkgJson.dependencies && typeof pkgJson.dependencies === 'object'
-        ? Object.keys(pkgJson.dependencies)
-        : [];
     const internalDepSlugs = new Set();
 
-    for (const depName of deps) {
-      const depSlug = nameToSlug.get(depName);
-      if (depSlug && depSlug !== pkg.slug) {
-        internalDepSlugs.add(depSlug);
+    for (const field of dependencyFields) {
+      const deps = pkgJson[field];
+      if (!deps || typeof deps !== 'object' || Array.isArray(deps)) {
+        continue;
+      }
+
+      for (const depName of Object.keys(deps)) {
+        const depSlug = nameToSlug.get(depName);
+        if (depSlug && depSlug !== pkg.slug) {
+          internalDepSlugs.add(depSlug);
+        }
       }
     }
 

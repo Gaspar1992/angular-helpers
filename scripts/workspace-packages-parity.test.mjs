@@ -204,6 +204,11 @@ describe('workspace package discovery and CI parity', () => {
         `Expected core to be published before ${dependent}`,
       );
     }
+    const testingIdx = publishPackages.indexOf('testing');
+    const openlayersIdx = publishPackages.indexOf('openlayers');
+    assert.ok(testingIdx !== -1, 'Expected publish packages to include testing');
+    assert.ok(openlayersIdx !== -1, 'Expected publish packages to include openlayers');
+    assert.ok(testingIdx < openlayersIdx, 'Expected testing to be published before openlayers');
 
     const schematicsSpec = buildSchematicsCompatSpec(22, ltsSchematicsPackages);
     for (const pkgName of ltsSchematicsPackages) {
@@ -340,6 +345,80 @@ describe('workspace package discovery and CI parity', () => {
     writeManifest(workspaceDir, 'pkg-b', {
       name: '@angular-helpers/pkg-b',
       dependencies: { '@angular-helpers/pkg-a': '^1.0.0' },
+    });
+
+    assert.throws(
+      () => getPublishPackages(workspaceDir),
+      /Circular internal workspace dependency detected among packages: pkg-a, pkg-b/,
+    );
+  });
+
+  it('orders publish packages using internal peerDependencies and optionalDependencies', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'alpha-peer-consumer', {
+      name: '@angular-helpers/alpha-peer-consumer',
+      peerDependencies: {
+        '@angular-helpers/zeta-peer': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'beta-optional-consumer', {
+      name: '@angular-helpers/beta-optional-consumer',
+      optionalDependencies: {
+        '@angular-helpers/omega-optional': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'zeta-peer', {
+      name: '@angular-helpers/zeta-peer',
+      optionalDependencies: {
+        '@angular-helpers/omega-optional': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'omega-optional', {
+      name: '@angular-helpers/omega-optional',
+    });
+
+    assert.deepEqual(getPublishPackages(workspaceDir), [
+      'omega-optional',
+      'beta-optional-consumer',
+      'zeta-peer',
+      'alpha-peer-consumer',
+    ]);
+  });
+
+  it('deduplicates internal dependencies across fields and ignores devDependencies and self-references', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'alpha-consumer', {
+      name: '@angular-helpers/alpha-consumer',
+      dependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+        '@angular-helpers/alpha-consumer': 'workspace:*',
+      },
+      peerDependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+      },
+      optionalDependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'zeta-shared', {
+      name: '@angular-helpers/zeta-shared',
+      devDependencies: {
+        '@angular-helpers/alpha-consumer': 'workspace:*',
+      },
+    });
+
+    assert.deepEqual(getPublishPackages(workspaceDir), ['zeta-shared', 'alpha-consumer']);
+  });
+
+  it('throws when a cross-field circular internal workspace dependency exists', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'pkg-a', {
+      name: '@angular-helpers/pkg-a',
+      peerDependencies: { '@angular-helpers/pkg-b': 'workspace:*' },
+    });
+    writeManifest(workspaceDir, 'pkg-b', {
+      name: '@angular-helpers/pkg-b',
+      optionalDependencies: { '@angular-helpers/pkg-a': 'workspace:*' },
     });
 
     assert.throws(
