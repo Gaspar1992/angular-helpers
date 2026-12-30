@@ -712,4 +712,224 @@ describe('createAiSessionController', () => {
     const secondSession = await controller.ensureSession();
     expect(secondSession).toBe(builtInSession);
   });
+
+  it('probes all candidates concurrently under ready-first and preserves priority order and availabilityRank', async () => {
+    const gates = Array.from({ length: 6 }, () => createDeferred<AiAvailability>());
+    const sessions = Array.from({ length: 6 }, () => createMockAiSession());
+    const providers: AiProvider[] = gates.map((gate, i) => ({
+      kind: 'fallback',
+      availability: vi.fn(() => gate.promise),
+      createSession: vi.fn().mockResolvedValue(sessions[i]),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          ...providers.map((p, i) => withProvider(`p${i}`, () => p)),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('parallelReadyFirst', {}),
+    );
+
+    // All 6 probes must be launched concurrently before any single probe resolves.
+    for (const p of providers) {
+      expect(p.availability).toHaveBeenCalledTimes(1);
+    }
+
+    // Resolve lower-priority p2 as 'available' first; controller must wait for p0 & p1.
+    gates[2].resolve('available');
+    await Promise.resolve();
+    expect(controller.activeProviderId()).toBeNull();
+
+    // Resolve p0 as 'unavailable' and p1 as 'available'; p1 has higher priority than p2 and must win
+    // even while p3..p5 are still pending.
+    gates[0].resolve('unavailable');
+    gates[1].resolve('available');
+    const session = await controller.ensureSession();
+    expect(session).toBe(sessions[1]);
+    expect(controller.activeProviderId()).toBe('p1');
+
+    // Clean up remaining pending gates.
+    gates[3].resolve('unavailable');
+    gates[4].resolve('unavailable');
+    gates[5].resolve('unavailable');
+    controller.destroy();
+
+    // Verify availabilityRank tie-breaking when none are 'available' (earliest highest-rank wins).
+    TestBed.resetTestingModule();
+    const rankGates = [
+      createDeferred<AiAvailability>(),
+      createDeferred<AiAvailability>(),
+      createDeferred<AiAvailability>(),
+    ];
+    const rankProviders: AiProvider[] = rankGates.map((gate) => ({
+      kind: 'fallback',
+      availability: vi.fn(() => gate.promise),
+      createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('r0', () => rankProviders[0]),
+          withProvider('r1', () => rankProviders[1]),
+          withProvider('r2', () => rankProviders[2]),
+          withRoutingPolicy('ready-first'),
+        ),
+      ],
+    });
+
+    const rankCtrl = TestBed.runInInjectionContext(() =>
+      createAiSessionController('rankTieBreak', {}),
+    );
+    rankGates[2].resolve('downloading');
+    rankGates[1].resolve('downloading');
+    rankGates[0].resolve('downloadable');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(rankCtrl.availability()).toBe('downloading');
+    expect(rankCtrl.activeProviderId()).toBe('r1');
+    rankCtrl.destroy();
+  });
+
+  it.each([2, 4, 6])(
+    'executes at most P=%i total availability probes during full failover under ready-first',
+    async (count) => {
+      const finalSession = createMockAiSession();
+      const providers: AiProvider[] = Array.from({ length: count }, (_, i) => ({
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession:
+          i === count - 1
+            ? vi.fn().mockResolvedValue(finalSession)
+            : vi.fn().mockRejectedValue(new Error(`Provider p${i} failed`)),
+      }));
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            ...providers.map((p, i) => withProvider(`p${i}`, () => p)),
+            withRoutingPolicy('ready-first'),
+          ),
+        ],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('fullFailoverReadyFirst', {}),
+      );
+
+      const session = await controller.ensureSession();
+      expect(session).toBe(finalSession);
+      expect(controller.activeProviderId()).toBe(`p${count - 1}`);
+
+      const totalProbes = providers.reduce(
+        (sum, p) => sum + vi.mocked(p.availability).mock.calls.length,
+        0,
+      );
+      expect(totalProbes).toBeLessThanOrEqual(count);
+      for (const p of providers) {
+        expect(p.availability).toHaveBeenCalledTimes(1);
+      }
+
+      controller.destroy();
+    },
+  );
+
+  it('performs zero redundant re-probes of unavailable prefix providers during ordered-ID failover', async () => {
+    const count = 6;
+    const unavailablePrefix = count / 2;
+    const finalSession = createMockAiSession();
+    const ids = Array.from({ length: count }, (_, i) => `p${i}`);
+
+    const providers: AiProvider[] = ids.map((id, i) => ({
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue(i < unavailablePrefix ? 'unavailable' : 'available'),
+      createSession:
+        i === count - 1
+          ? vi.fn().mockResolvedValue(finalSession)
+          : vi.fn().mockRejectedValue(new Error(`${id} createSession failed`)),
+    }));
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          ...providers.map((p, i) => withProvider(ids[i], () => p)),
+          withRoutingPolicy(ids),
+        ),
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('orderedFailoverCache', {}),
+    );
+
+    const session = await controller.ensureSession();
+    expect(session).toBe(finalSession);
+    expect(controller.activeProviderId()).toBe(`p${count - 1}`);
+
+    // Every provider (including the P/2 unavailable prefix) must be probed at most once.
+    for (let i = 0; i < count; i += 1) {
+      expect(providers[i].availability).toHaveBeenCalledTimes(1);
+    }
+    const totalProbes = providers.reduce(
+      (sum, p) => sum + vi.mocked(p.availability).mock.calls.length,
+      0,
+    );
+    expect(totalProbes).toBe(count);
+
+    controller.destroy();
+  });
+
+  it('aborts in-flight availability probe signals on destroy(), resetSession(), and abortPendingSession()', async () => {
+    const capturedSignals: Array<AbortSignal | undefined> = [];
+    const gates: Array<Deferred<AiAvailability>> = [];
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn((opts) => {
+        capturedSignals.push(opts?.signal);
+        const gate = createDeferred<AiAvailability>();
+        gates.push(gate);
+        return gate.promise;
+      }),
+      createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('cancelProbeCaller', {}),
+    );
+
+    // 1. Initial passive probe receives a live AbortSignal.
+    expect(capturedSignals[0]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[0]?.aborted).toBe(false);
+
+    // 2. resetSession() aborts the in-flight probe signal and starts a fresh probe.
+    controller.resetSession();
+    expect(capturedSignals[0]?.aborted).toBe(true);
+    expect(capturedSignals[1]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[1]?.aborted).toBe(false);
+
+    // 3. abortPendingSession() aborts the currently active probe signal immediately.
+    controller.abortPendingSession();
+    expect(capturedSignals[1]?.aborted).toBe(true);
+
+    // 4. Starting a new ensureSession() launches a fresh probe that destroy() aborts immediately.
+    const pending = controller.ensureSession();
+    expect(capturedSignals[2]).toBeInstanceOf(AbortSignal);
+    expect(capturedSignals[2]?.aborted).toBe(false);
+
+    controller.destroy();
+    expect(capturedSignals[2]?.aborted).toBe(true);
+    gates[2].resolve('available');
+    await expect(pending).rejects.toThrow(/destroyed/);
+  });
 });

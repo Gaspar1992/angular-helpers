@@ -206,6 +206,7 @@ export interface AiAvailabilityOptions {
   readonly samplingMode?: AiSamplingMode;
   readonly expectedInputs?: readonly AiExpectedModality[];
   readonly expectedOutputs?: readonly AiExpectedModality[];
+  readonly signal?: AbortSignal;
   readonly provider?: string;
   readonly model?: string;
   readonly routingPolicy?: AiRoutingPolicy;

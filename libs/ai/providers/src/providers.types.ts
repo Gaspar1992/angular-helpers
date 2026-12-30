@@ -74,6 +74,11 @@ export interface AiBaseHttpProviderConfig {
   readonly fetch?: typeof fetch;
   /** Optional known context window size (tokens) used for `contextUtilization`. */
   readonly contextWindow?: number;
+  /**
+   * Optional timeout in milliseconds for `availability()` probe requests (e.g. Ollama `/api/tags`).
+   * Defaults to `3000`. Set to `0` or a negative value to disable the default timeout.
+   */
+  readonly availabilityTimeoutMs?: number;
 }
 
 /** Configuration for OpenAI-compatible `/v1/chat/completions` endpoints (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`). */

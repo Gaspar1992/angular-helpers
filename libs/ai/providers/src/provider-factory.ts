@@ -2,6 +2,7 @@ import {
   createPartialJsonStreamParser,
   parsePartialJson,
   type AiAvailability,
+  type AiAvailabilityOptions,
   type AiPromptInput,
   type AiPromptOptions,
   type AiProvider,
@@ -166,6 +167,17 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   };
 }
 
+const DEFAULT_AVAILABILITY_TIMEOUT_MS = 3000;
+
+function createTimeoutAbortReason(): unknown {
+  if (typeof DOMException === 'function') {
+    return new DOMException('Availability probe timed out.', 'TimeoutError');
+  }
+  const err = new Error('Availability probe timed out.');
+  err.name = 'TimeoutError';
+  return err;
+}
+
 /**
  * Abstract Factory turning any `AiWireDriver<TConfig>` and typed config into a full
  * `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback,
@@ -177,14 +189,72 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
 ): AiProvider {
   return {
     kind: 'fallback',
-    availability: async (): Promise<AiAvailability> => {
+    availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
       if (!driver.checkAvailability) {
         return 'available';
       }
-      try {
-        return await driver.checkAvailability(config);
-      } catch {
+
+      const callerSignal = options?.signal;
+      if (callerSignal?.aborted) {
         return 'unavailable';
+      }
+
+      const timeoutMs = config.availabilityTimeoutMs ?? DEFAULT_AVAILABILITY_TIMEOUT_MS;
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+
+      if (!hasTimeout && !callerSignal) {
+        try {
+          return await driver.checkAvailability(config);
+        } catch {
+          return 'unavailable';
+        }
+      }
+
+      const timeoutController = hasTimeout ? new AbortController() : null;
+      const effectiveSignal = timeoutController ? timeoutController.signal : callerSignal!;
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
+      let onAbortResolve: (() => void) | undefined;
+
+      if (timeoutController) {
+        timer = setTimeout(() => {
+          timeoutController.abort(createTimeoutAbortReason());
+        }, timeoutMs);
+
+        if (callerSignal) {
+          onCallerAbort = () => {
+            timeoutController.abort(callerSignal.reason);
+          };
+          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+      }
+
+      const abortPromise = new Promise<AiAvailability>((resolve) => {
+        onAbortResolve = () => resolve('unavailable');
+        effectiveSignal.addEventListener('abort', onAbortResolve, { once: true });
+      });
+
+      const probePromise = (async (): Promise<AiAvailability> => {
+        try {
+          return await driver.checkAvailability!(config, effectiveSignal);
+        } catch {
+          return 'unavailable';
+        }
+      })();
+
+      try {
+        return await Promise.race([probePromise, abortPromise]);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        if (onAbortResolve) {
+          effectiveSignal.removeEventListener('abort', onAbortResolve);
+        }
+        if (callerSignal && onCallerAbort) {
+          callerSignal.removeEventListener('abort', onCallerAbort);
+        }
       }
     },
     createSession: async (options: AiSessionOptions = {}): Promise<AiSession> => {

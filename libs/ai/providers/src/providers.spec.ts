@@ -332,4 +332,106 @@ describe('@angular-helpers/ai/providers', () => {
     expect(seenBody).toEqual({ customCount: 1 });
     expect(text).toBe('Proxy OK');
   });
+
+  it('passes a defined AbortSignal to Ollama /api/tags probe and enforces availabilityTimeoutMs with timer cleanup', async () => {
+    vi.useFakeTimers();
+    try {
+      let seenSignal: AbortSignal | undefined;
+      const fastFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenSignal = init?.signal ?? undefined;
+        return makeJsonResponse({ models: [] }, 200);
+      });
+
+      const fastOllama = createOllamaProvider({
+        model: 'llama3.2',
+        probeAvailability: true,
+        availabilityTimeoutMs: 500,
+        fetch: fastFetch as typeof fetch,
+      });
+
+      expect(await fastOllama.availability()).toBe('available');
+      expect(seenSignal).toBeInstanceOf(AbortSignal);
+      expect(seenSignal?.aborted).toBe(false);
+      // Settled probe must clear its timeout timer.
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Unresponsive Ollama daemon must abort and resolve 'unavailable' when timeout expires.
+      let stalledSignal: AbortSignal | undefined;
+      const stalledFetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+        stalledSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      });
+
+      const stalledOllama = createOllamaProvider({
+        model: 'llama3.2',
+        probeAvailability: true,
+        availabilityTimeoutMs: 250,
+        fetch: stalledFetch as typeof fetch,
+      });
+
+      const pending = stalledOllama.availability();
+      expect(stalledSignal).toBeInstanceOf(AbortSignal);
+      expect(stalledSignal?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(250);
+      expect(await pending).toBe('unavailable');
+      expect(stalledSignal?.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('forwards external options.signal to driver.checkAvailability() and aborts immediately on cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      let receivedSignal: AbortSignal | undefined;
+      const checkSpy = vi.fn((_config: AiBaseHttpProviderConfig, signal?: AbortSignal) => {
+        receivedSignal = signal;
+        return new Promise<'available'>((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Cancelled', 'AbortError')),
+            { once: true },
+          );
+        });
+      });
+
+      const driver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+        id: 'cancellable-probe',
+        streamFormat: 'json',
+        buildRequest: ({ config }) => ({ url: `${config.baseUrl}/chat`, method: 'POST' }),
+        parseFrame: () => null,
+        checkAvailability: checkSpy,
+      });
+
+      const provider = createAiProvider(driver, {
+        baseUrl: 'https://probe.test',
+        availabilityTimeoutMs: 5000,
+      });
+
+      const abortController = new AbortController();
+      const pending = provider.availability({ signal: abortController.signal });
+      expect(receivedSignal).toBeInstanceOf(AbortSignal);
+      expect(receivedSignal?.aborted).toBe(false);
+
+      abortController.abort();
+      expect(receivedSignal?.aborted).toBe(true);
+      expect(await pending).toBe('unavailable');
+      expect(vi.getTimerCount()).toBe(0);
+
+      // Already-aborted signal short-circuits without calling checkAvailability.
+      checkSpy.mockClear();
+      expect(await provider.availability({ signal: abortController.signal })).toBe('unavailable');
+      expect(checkSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
