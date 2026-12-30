@@ -99,6 +99,7 @@ export class OlPopupComponent {
   private readonly mapService = inject(OlMapService);
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly featureAnchor = inject(OL_FEATURE_ANCHOR, { optional: true });
 
   /**
@@ -173,6 +174,8 @@ export class OlPopupComponent {
   private currentMap: OLMap | null = null;
   private wasVisible = false;
   private previousActiveElement: HTMLElement | null = null;
+  private unsubscribeReady: (() => void) | undefined;
+  private destroyed = false;
 
   private readonly escapeHandler = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && this.wasVisible) {
@@ -187,7 +190,7 @@ export class OlPopupComponent {
   };
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.dispose());
+    this.destroyRef.onDestroy(() => this.dispose());
 
     // When nested inside a declarative shape with [position] omitted and toggleOnClick enabled,
     // subscribe lazily to parent feature clicks so the vector layer activates click delegation.
@@ -208,7 +211,8 @@ export class OlPopupComponent {
     // Create the overlay lazily when the map becomes ready, then keep it in sync
     // with the inputs. The overlay's element is THIS component's host element so
     // projected content lives inside Angular's view tree.
-    this.mapService.onReady((map) => {
+    const cleanup = this.mapService.onReady((map) => {
+      if (this.destroyed) return;
       this.currentMap = map;
       this.zoneHelper.runOutsideAngular(() => {
         this.overlay = new Overlay({
@@ -217,7 +221,14 @@ export class OlPopupComponent {
         });
       });
       this.applyState();
-    });
+    }, this.destroyRef);
+    if (typeof cleanup === 'function') {
+      if (this.destroyed) {
+        cleanup();
+      } else {
+        this.unsubscribeReady = cleanup;
+      }
+    }
 
     effect(() => {
       // Read every signal so the effect re-runs on any change.
@@ -262,6 +273,7 @@ export class OlPopupComponent {
   }
 
   private applyState(): void {
+    if (this.destroyed) return;
     const overlay = this.overlay;
     const map = this.currentMap;
     if (!overlay || !map) return;
@@ -325,6 +337,9 @@ export class OlPopupComponent {
   }
 
   private dispose(): void {
+    this.destroyed = true;
+    this.unsubscribeReady?.();
+    this.unsubscribeReady = undefined;
     this.document.removeEventListener('keydown', this.escapeHandler);
     this.previousActiveElement = null;
     if (this.wasVisible) {

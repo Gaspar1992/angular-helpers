@@ -185,6 +185,44 @@ describe('OlPopupComponent', () => {
     expect(disposeSpy).toHaveBeenCalledOnce();
   });
 
+  it('leaves zero overlays and zero keydown listeners when destroyed before setMap runs', async () => {
+    const parent = await ensureRootInjector();
+    const env = createEnvironmentInjector(
+      [OlMapService, { provide: OlZoneHelper, useValue: passthroughZone }],
+      parent,
+    );
+    const mapService = env.get(OlMapService);
+    const appRef = parent.get(ApplicationRef);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const addDocListenerSpy = vi.spyOn(document, 'addEventListener');
+    const stub = createMapStub();
+
+    const componentRef = createComponent(OlPopupComponent, {
+      environmentInjector: env,
+      hostElement: host,
+    });
+    appRef.attachView(componentRef.hostView);
+    componentRef.setInput('position', [1, 2]);
+    componentRef.changeDetectorRef.detectChanges();
+
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(1);
+
+    componentRef.destroy();
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+
+    addDocListenerSpy.mockClear();
+    mapService.setMap({ ...stub.map, getView: () => null } as unknown as OLMap);
+
+    expect(stub.map.addOverlay).not.toHaveBeenCalled();
+    expect(stub.map.overlays).toHaveLength(0);
+    expect(addDocListenerSpy).not.toHaveBeenCalledWith('keydown', expect.any(Function));
+
+    addDocListenerSpy.mockRestore();
+    host.remove();
+  });
+
   it('exposes accessible dialog name via ariaLabel and ariaLabelledBy and enforces >=24px close button', () => {
     expect(harness.host.getAttribute('role')).toBe('dialog');
     expect(harness.host.getAttribute('aria-label')).toBe('Map popup');

@@ -184,9 +184,12 @@ export class OlVectorLayerComponent {
 
   constructor() {
     let hadDeclarativeFeatures = false;
+    let destroyed = false;
+    let unsubscribeReady: (() => void) | undefined;
 
     // Initialize layer after DOM is ready
     afterNextRender(() => {
+      if (destroyed) return;
       const clusterCmp = this.clusterComponent();
       const resolvedClusterConfig: ClusterConfig | undefined =
         this.cluster() ??
@@ -223,6 +226,7 @@ export class OlVectorLayerComponent {
       } as VectorLayerConfig);
 
       const attachMap = (map: OLMap) => {
+        if (destroyed) return;
         this.readyMap.set(map);
         const autoFitActive = config.autoFit;
         if (autoFitActive) {
@@ -235,9 +239,16 @@ export class OlVectorLayerComponent {
       if (map) {
         attachMap(map);
       } else {
-        this.mapService.onReady((ready) => {
+        const cleanup = this.mapService.onReady((ready) => {
           attachMap(ready);
-        });
+        }, this.destroyRef);
+        if (typeof cleanup === 'function') {
+          if (destroyed) {
+            cleanup();
+          } else {
+            unsubscribeReady = cleanup;
+          }
+        }
       }
     });
 
@@ -464,6 +475,9 @@ export class OlVectorLayerComponent {
 
     // Cleanup when component is destroyed
     this.destroyRef.onDestroy(() => {
+      destroyed = true;
+      unsubscribeReady?.();
+      unsubscribeReady = undefined;
       this.layerService.removeLayer(this.id());
     });
   }

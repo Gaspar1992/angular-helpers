@@ -430,6 +430,50 @@ describe('OlTooltipDirective', () => {
     expect(harness.stub.map.forEachFeatureAtPixel).not.toHaveBeenCalled();
   });
 
+  it('leaves zero tooltip nodes and zero listeners when destroyed before setMap runs', async () => {
+    const parent = await ensureRootInjector();
+    const env = createEnvironmentInjector(
+      [OlMapService, { provide: OlZoneHelper, useValue: passthroughZone }],
+      parent,
+    );
+    const mapService = env.get(OlMapService);
+    const appRef = parent.get(ApplicationRef);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const stub = createMapStub();
+    const viewportAddListenerSpy = vi.spyOn(stub.viewport, 'addEventListener');
+    const docAddListenerSpy = vi.spyOn(document, 'addEventListener');
+
+    const componentRef = createComponent(HostComponent, {
+      environmentInjector: env,
+      hostElement: host,
+    });
+    appRef.attachView(componentRef.hostView);
+    componentRef.setInput('olTooltip', 'name');
+    componentRef.changeDetectorRef.detectChanges();
+
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(1);
+
+    componentRef.destroy();
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+
+    viewportAddListenerSpy.mockClear();
+    docAddListenerSpy.mockClear();
+    mapService.setMap({ ...stub.map, getView: () => null } as unknown as OLMap);
+
+    expect(stub.viewport.querySelector('.ol-tooltip')).toBeNull();
+    expect(stub.map.on).not.toHaveBeenCalled();
+    expect(viewportAddListenerSpy).not.toHaveBeenCalledWith('focus', expect.any(Function));
+    expect(viewportAddListenerSpy).not.toHaveBeenCalledWith('blur', expect.any(Function));
+    expect(docAddListenerSpy).not.toHaveBeenCalledWith('keydown', expect.any(Function));
+
+    viewportAddListenerSpy.mockRestore();
+    docAddListenerSpy.mockRestore();
+    stub.viewport.remove();
+    host.remove();
+  });
+
   it('supports custom olTooltipClusterLabel formatter and string template', () => {
     const tooltipEl = harness.stub.viewport.querySelector('[role="tooltip"]') as HTMLElement;
     const clusterFeat = new OLFeature();

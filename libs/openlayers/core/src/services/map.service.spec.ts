@@ -1,7 +1,7 @@
 // OlMapService unit tests
 import '@angular/compiler';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Injector, runInInjectionContext } from '@angular/core';
+import { type DestroyRef, Injector, runInInjectionContext } from '@angular/core';
 import type OLMap from 'ol/Map';
 import { OlMapService } from './map.service';
 import { OlZoneHelper } from './zone-helper.service';
@@ -73,6 +73,89 @@ describe('OlMapService', () => {
     const cb = vi.fn();
     svc.onReady(cb);
     expect(cb).toHaveBeenCalledWith(map);
+  });
+
+  it('cancels queued onReady callback and empties readyCallbacks when destroyRef destroys before setMap', () => {
+    let destroyCallback: (() => void) | null = null;
+    const unregister = vi.fn();
+    const destroyRef: DestroyRef = {
+      destroyed: false,
+      onDestroy: vi.fn((cb: () => void) => {
+        destroyCallback = cb;
+        return unregister;
+      }),
+    };
+
+    const cb = vi.fn();
+    svc.onReady(cb, destroyRef);
+    expect((svc as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(1);
+
+    (destroyRef as { destroyed: boolean }).destroyed = true;
+    destroyCallback?.();
+
+    expect((svc as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+
+    svc.setMap(createMap());
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it('skips registration and invocation when destroyRef is already destroyed', () => {
+    const destroyRef: DestroyRef = {
+      destroyed: true,
+      onDestroy: vi.fn(() => vi.fn()),
+    };
+
+    const pendingCb = vi.fn();
+    const unsubPending = svc.onReady(pendingCb, destroyRef);
+    expect(destroyRef.onDestroy).not.toHaveBeenCalled();
+    expect((svc as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+    expect(() => unsubPending()).not.toThrow();
+
+    const map = createMap();
+    svc.setMap(map);
+    expect(pendingCb).not.toHaveBeenCalled();
+
+    const immediateCb = vi.fn();
+    const unsubImmediate = svc.onReady(immediateCb, destroyRef);
+    expect(immediateCb).not.toHaveBeenCalled();
+    expect(() => unsubImmediate()).not.toThrow();
+  });
+
+  it('unregisters destroyRef.onDestroy listener when setMap runs', () => {
+    const unregister = vi.fn();
+    const destroyRef: DestroyRef = {
+      destroyed: false,
+      onDestroy: vi.fn(() => unregister),
+    };
+
+    const cb = vi.fn();
+    svc.onReady(cb, destroyRef);
+    expect(unregister).not.toHaveBeenCalled();
+
+    const map = createMap();
+    svc.setMap(map);
+
+    expect(cb).toHaveBeenCalledWith(map);
+    expect(unregister).toHaveBeenCalledOnce();
+  });
+
+  it('unregisters destroyRef.onDestroy listener when manual unsubscribe is invoked', () => {
+    const unregister = vi.fn();
+    const destroyRef: DestroyRef = {
+      destroyed: false,
+      onDestroy: vi.fn(() => unregister),
+    };
+
+    const cb = vi.fn();
+    const unsubscribe = svc.onReady(cb, destroyRef);
+    unsubscribe();
+    unsubscribe();
+
+    expect(unregister).toHaveBeenCalledOnce();
+    expect((svc as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+
+    svc.setMap(createMap());
+    expect(cb).not.toHaveBeenCalled();
   });
 
   it('setCenter and setZoom delegate to the current view', () => {
