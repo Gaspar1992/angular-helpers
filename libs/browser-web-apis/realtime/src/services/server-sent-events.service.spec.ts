@@ -172,4 +172,215 @@ describe('ServerSentEventsService', () => {
     expect(serverService.isSupported()).toBe(false);
     expect(() => serverService.connect('https://test')).toThrow(/server environment/);
   });
+
+  describe('URL instances, autoReconnect, and custom serializer', () => {
+    let createdInstances: any[];
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      createdInstances = [];
+
+      class ReconnectMockEventSource {
+        static readonly CONNECTING = 0;
+        static readonly OPEN = 1;
+        static readonly CLOSED = 2;
+
+        readonly url: string;
+        readonly withCredentials: boolean;
+        readyState = 0;
+        closed = false;
+        private listeners = new Map<string, Set<EventListener>>();
+
+        constructor(url: string, init?: EventSourceInit) {
+          this.url = url;
+          this.withCredentials = init?.withCredentials ?? false;
+          createdInstances.push(this);
+        }
+
+        addEventListener(type: string, listener: EventListener): void {
+          if (!this.listeners.has(type)) {
+            this.listeners.set(type, new Set());
+          }
+          this.listeners.get(type)!.add(listener);
+        }
+
+        removeEventListener(type: string, listener: EventListener): void {
+          this.listeners.get(type)?.delete(listener);
+        }
+
+        close(): void {
+          this.closed = true;
+          this.readyState = 2;
+        }
+
+        emit(type: string, event: Event): void {
+          for (const listener of this.listeners.get(type) ?? []) {
+            listener(event);
+          }
+        }
+
+        listenerCount(type: string): number {
+          return this.listeners.get(type)?.size ?? 0;
+        }
+      }
+
+      vi.stubGlobal('EventSource', ReconnectMockEventSource);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should accept URL instances for connect, getState, and disconnect', () => {
+      const targetUrl = new URL('https://api.example.com/events?room=42');
+      const sub = service.connect(targetUrl).subscribe();
+
+      expect(createdInstances).toHaveLength(1);
+      expect(createdInstances[0].url).toBe('https://api.example.com/events?room=42');
+      expect(service.getState(targetUrl)).toBe('connecting');
+      expect(service.getActiveConnections()).toContain('https://api.example.com/events?room=42');
+
+      service.disconnect(targetUrl);
+      expect(service.getState(targetUrl)).toBe('closed');
+      expect(createdInstances[0].closed).toBe(true);
+      sub.unsubscribe();
+    });
+
+    it('should schedule reconnects on EventSource.CLOSED, reset on open, and error only after retries exhaust', () => {
+      const onFailed = vi.fn();
+      const errors: Error[] = [];
+      const messages: unknown[] = [];
+
+      const sub = service
+        .connect('https://api.example.com/retry', {
+          autoReconnect: { retries: 2, delay: 500, onFailed },
+        })
+        .subscribe({
+          next: (msg) => messages.push(msg.data),
+          error: (err) => errors.push(err),
+        });
+
+      expect(createdInstances).toHaveLength(1);
+
+      // 1st fatal close -> schedules retry 1
+      createdInstances[0].readyState = 2;
+      createdInstances[0].emit('error', new Event('error'));
+      expect(errors).toHaveLength(0);
+      expect(onFailed).not.toHaveBeenCalled();
+      expect(createdInstances[0].listenerCount('error')).toBe(0);
+
+      vi.advanceTimersByTime(499);
+      expect(createdInstances).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(createdInstances).toHaveLength(2);
+
+      // 2nd connection opens -> resets retry counter
+      createdInstances[1].readyState = 1;
+      createdInstances[1].emit('open', new Event('open'));
+      createdInstances[1].emit('message', {
+        type: 'message',
+        data: JSON.stringify({ ok: true }),
+        lastEventId: '10',
+        origin: 'https://api.example.com',
+      } as MessageEvent);
+      expect(messages).toEqual([{ ok: true }]);
+
+      // Now fail 3 times in a row (2 retries allowed + 1 exhaustion)
+      createdInstances[1].readyState = 2;
+      createdInstances[1].emit('error', new Event('error'));
+      vi.advanceTimersByTime(500);
+      expect(createdInstances).toHaveLength(3);
+
+      createdInstances[2].readyState = 2;
+      createdInstances[2].emit('error', new Event('error'));
+      vi.advanceTimersByTime(500);
+      expect(createdInstances).toHaveLength(4);
+      expect(errors).toHaveLength(0);
+      expect(onFailed).not.toHaveBeenCalled();
+
+      // Exhaustion
+      createdInstances[3].readyState = 2;
+      createdInstances[3].emit('error', new Event('error'));
+      expect(onFailed).toHaveBeenCalledTimes(1);
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toBe('SSE connection closed unexpectedly');
+
+      vi.advanceTimersByTime(2000);
+      expect(createdInstances).toHaveLength(4);
+      sub.unsubscribe();
+    });
+
+    it('should support predicate retries function in autoReconnect', () => {
+      let allowRetry = true;
+      const onFailed = vi.fn();
+      const errors: Error[] = [];
+
+      const sub = service
+        .connect('https://api.example.com/predicate', {
+          autoReconnect: { retries: () => allowRetry, delay: 200, onFailed },
+        })
+        .subscribe({ error: (err) => errors.push(err) });
+
+      createdInstances[0].readyState = 2;
+      createdInstances[0].emit('error', new Event('error'));
+      vi.advanceTimersByTime(200);
+      expect(createdInstances).toHaveLength(2);
+      expect(errors).toHaveLength(0);
+
+      allowRetry = false;
+      createdInstances[1].readyState = 2;
+      createdInstances[1].emit('error', new Event('error'));
+      expect(onFailed).toHaveBeenCalledTimes(1);
+      expect(errors).toHaveLength(1);
+      sub.unsubscribe();
+    });
+
+    it('should cancel pending reconnect timers on unsubscribe and disconnect', () => {
+      const sub1 = service
+        .connect('https://api.example.com/unsub', {
+          autoReconnect: { retries: 3, delay: 500 },
+        })
+        .subscribe();
+
+      createdInstances[0].readyState = 2;
+      createdInstances[0].emit('error', new Event('error'));
+      sub1.unsubscribe();
+
+      vi.advanceTimersByTime(2000);
+      expect(createdInstances).toHaveLength(1);
+
+      const sub2 = service
+        .connect('https://api.example.com/disc', {
+          autoReconnect: { retries: 3, delay: 500 },
+        })
+        .subscribe();
+
+      createdInstances[1].readyState = 2;
+      createdInstances[1].emit('error', new Event('error'));
+      service.disconnect('https://api.example.com/disc');
+
+      vi.advanceTimersByTime(2000);
+      expect(createdInstances).toHaveLength(2);
+      sub2.unsubscribe();
+    });
+
+    it('should use custom serializer when provided', () => {
+      const received: number[] = [];
+      const sub = service
+        .connect<number>('https://api.example.com/custom-serializer', {
+          serializer: (raw) => Number.parseInt(raw, 10) * 2,
+        })
+        .subscribe((msg) => received.push(msg.data));
+
+      createdInstances[0].emit('message', {
+        type: 'message',
+        data: '21',
+        lastEventId: '99',
+        origin: 'https://api.example.com',
+      } as MessageEvent);
+
+      expect(received).toEqual([42]);
+      sub.unsubscribe();
+    });
+  });
 });
