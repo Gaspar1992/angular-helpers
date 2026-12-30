@@ -363,8 +363,7 @@ const GETTING_STARTED_SECTION_METADATA: Record<
   },
   compatibility: {
     title: 'Compatibility & Peers',
-    description:
-      'Angular v20–v22 support matrix and required or optional peer dependencies across all 9 Angular Helpers packages.',
+    description: `Angular v20–v22 support matrix and required or optional peer dependencies across all ${PACKAGES.length} Angular Helpers packages.`,
     secondarySymbols: ['peer dependencies', 'compatibility', 'peers', 'version matrix'],
     tags: [
       'compatibility',
@@ -476,8 +475,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
         symbolName: 'API Explorer',
         subtitle: 'Documentation Reference',
         title: 'API Explorer',
-        description:
-          'Browse, filter, and search all services, functional inject() helpers, directives, and experimental APIs across all 9 packages.',
+        description: `Browse, filter, and search all services, functional inject() helpers, directives, and experimental APIs across all ${PACKAGES.length} packages.`,
         url: '/docs/api',
         icon: '🧭',
         tags: [

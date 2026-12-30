@@ -1,6 +1,7 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Title, Meta } from '@angular/platform-browser';
 import { Router } from '@angular/router';
+import { PACKAGES } from '../config/packages.data';
 
 export {
   getPackageSpotlightImage,
@@ -50,7 +51,7 @@ export class SeoService {
     const fullTitle = config.title ? `${config.title} — ${this.baseTitle}` : this.baseTitle;
     const description =
       config.description ||
-      'Nine focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, Core signals, Testing, and Schematics.';
+      `${PACKAGES.length} focused Angular libraries for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs CRDT, AI Utilities, Core signals, Testing, and Schematics.`;
     const url = this.resolveCanonicalUrl(config.url);
     const normalizedImage = this.normalizeImagePath(config.image);
     const imageUrl = `${this.baseUrl}${normalizedImage}`;
