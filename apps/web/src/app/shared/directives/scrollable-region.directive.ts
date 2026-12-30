@@ -132,7 +132,7 @@ export class ScrollableRegionDirective {
     const overflowX = style?.overflowX || style?.overflow || '';
     const overflowY = style?.overflowY || style?.overflow || '';
 
-    const canScrollX = this.isScrollableAxis(overflowX);
+    const canScrollX = overflowX !== 'hidden' && overflowX !== 'clip';
     const canScrollY = this.isScrollableAxis(overflowY);
     const overflowsX = canScrollX && element.scrollWidth > element.clientWidth + 1;
     const overflowsY = canScrollY && element.scrollHeight > element.clientHeight + 1;
