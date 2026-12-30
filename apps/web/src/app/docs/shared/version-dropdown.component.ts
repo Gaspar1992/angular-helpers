@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import { PopupDismissDirective } from '../../shared/directives/popup-dismiss.directive';
+import { handleComboboxKeydown } from '../../shared/utils/combobox-keyboard';
 
 @Component({
   selector: 'app-version-dropdown',
@@ -100,9 +101,7 @@ export class VersionDropdownComponent {
   protected toggleDropdown() {
     this.isOpen.update((v) => !v);
     if (this.isOpen()) {
-      const currentVal = this.versionService.version();
-      const currentIdx = this.options.findIndex((o) => o.value === currentVal);
-      this.highlightedIndex.set(currentIdx >= 0 ? currentIdx : 0);
+      this.syncHighlightToActive();
     }
   }
 
@@ -115,47 +114,32 @@ export class VersionDropdownComponent {
   }
 
   protected onKeydown(event: KeyboardEvent) {
-    if (!this.isOpen()) {
-      if (event.key === 'ArrowDown' || event.key === ' ' || event.key === 'Enter') {
-        event.preventDefault();
+    handleComboboxKeydown(event, {
+      isOpen: this.isOpen(),
+      optionCount: this.options.length,
+      highlightedIndex: this.highlightedIndex(),
+      onOpen: () => {
         this.isOpen.set(true);
-        const currentVal = this.versionService.version();
-        const currentIdx = this.options.findIndex((o) => o.value === currentVal);
-        this.highlightedIndex.set(currentIdx >= 0 ? currentIdx : 0);
-      }
-      return;
-    }
-
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        this.highlightedIndex.update((i) => (i + 1) % this.options.length);
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        this.highlightedIndex.update((i) => (i - 1 + this.options.length) % this.options.length);
-        break;
-      case 'Home':
-        event.preventDefault();
-        this.highlightedIndex.set(0);
-        break;
-      case 'End':
-        event.preventDefault();
-        this.highlightedIndex.set(this.options.length - 1);
-        break;
-      case 'Enter':
-      case ' ':
-        event.preventDefault();
-        this.selectOption(this.options[this.highlightedIndex()].value);
-        break;
-      case 'Escape':
-      case 'Tab':
-        this.popupDismiss()?.handleKeydown(event);
-        break;
-    }
+        this.syncHighlightToActive();
+      },
+      onHighlightChange: (index) => this.highlightedIndex.set(index),
+      onSelect: (index) => {
+        const option = this.options[index];
+        if (option) {
+          this.selectOption(option.value);
+        }
+      },
+      onDismiss: (dismissEvent) => this.popupDismiss()?.handleKeydown(dismissEvent),
+    });
   }
 
   protected closeDropdown(): void {
     this.isOpen.set(false);
+  }
+
+  private syncHighlightToActive(): void {
+    const currentVal = this.versionService.version();
+    const currentIdx = this.options.findIndex((o) => o.value === currentVal);
+    this.highlightedIndex.set(currentIdx >= 0 ? currentIdx : 0);
   }
 }

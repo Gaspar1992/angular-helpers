@@ -569,4 +569,109 @@ describe('WebStorageTransport', () => {
       unsubSession();
     });
   });
+
+  it('should suppress same-origin local write/delete echoes in WebStorageTransport without JSON.parse while preserving sibling and cross-tab delivery', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      const writerCb = vi.fn();
+
+      const unsubWriter = transport.onChange('origin_ws_key', writerCb, {
+        storageType: 'local',
+        origin: 'store-a',
+      });
+
+      const parseSpy = vi.spyOn(JSON, 'parse');
+      await transport.write(
+        'origin_ws_key',
+        { count: 1 },
+        { storageType: 'local', origin: 'store-a' },
+      );
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(parseSpy).not.toHaveBeenCalled();
+
+      await transport.delete('origin_ws_key', { storageType: 'local', origin: 'store-a' });
+      expect(writerCb).not.toHaveBeenCalled();
+      parseSpy.mockRestore();
+
+      const siblingCb = vi.fn();
+      const untaggedCb = vi.fn();
+      const unsubSibling = transport.onChange('origin_ws_key', siblingCb, {
+        storageType: 'local',
+        origin: 'store-b',
+      });
+      const unsubUntagged = transport.onChange('origin_ws_key', untaggedCb, {
+        storageType: 'local',
+      });
+
+      await transport.write(
+        'origin_ws_key',
+        { count: 2 },
+        { storageType: 'local', origin: 'store-a' },
+      );
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(siblingCb).toHaveBeenCalledWith({ count: 2 });
+      expect(untaggedCb).toHaveBeenCalledWith({ count: 2 });
+
+      await transport.delete('origin_ws_key', { storageType: 'local', origin: 'store-a' });
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+      expect(untaggedCb).toHaveBeenLastCalledWith(undefined);
+
+      // Cross-tab StorageEvent must never be suppressed even for tagged listeners
+      const storageEvent = Object.assign(new Event('storage'), {
+        key: 'origin_ws_key',
+        newValue: JSON.stringify({ count: 3 }),
+        storageArea: mockLocalStorage,
+      });
+      mockWindow.dispatchEvent(storageEvent);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(writerCb).toHaveBeenCalledWith({ count: 3 });
+
+      unsubWriter();
+      unsubSibling();
+      unsubUntagged();
+    });
+  });
+
+  it('should suppress same-origin local write/delete echoes in DefaultStorageTransport without JSON.parse', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new DefaultStorageTransport();
+      const writerCb = vi.fn();
+      const unsubWriter = transport.onChange('origin_default_key', writerCb, {
+        storageType: 'local',
+        origin: 'store-a',
+      });
+
+      const parseSpy = vi.spyOn(JSON, 'parse');
+      await transport.write(
+        'origin_default_key',
+        { count: 1 },
+        { storageType: 'local', origin: 'store-a' },
+      );
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(parseSpy).not.toHaveBeenCalled();
+      parseSpy.mockRestore();
+
+      const siblingCb = vi.fn();
+      const unsubSibling = transport.onChange('origin_default_key', siblingCb, {
+        storageType: 'local',
+        origin: 'store-b',
+      });
+
+      await transport.write(
+        'origin_default_key',
+        { count: 2 },
+        { storageType: 'local', origin: 'store-a' },
+      );
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(siblingCb).toHaveBeenCalledWith({ count: 2 });
+
+      await transport.delete('origin_default_key', { storageType: 'local', origin: 'store-a' });
+      expect(writerCb).not.toHaveBeenCalled();
+      expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+
+      unsubWriter();
+      unsubSibling();
+    });
+  });
 });

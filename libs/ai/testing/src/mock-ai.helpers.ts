@@ -1,10 +1,12 @@
 import type {
+  AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
   AiPromptInput,
   AiPromptOptions,
   AiSession,
   AiSessionOptions,
+  AiToolTurnInput,
   DeepPartial,
 } from '@angular-helpers/ai';
 import type {
@@ -31,10 +33,12 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
     streamChunks = ['Hello ', 'world'],
     structuredResponse = { ok: true },
     structuredStreamPartials,
+    toolTurnResponse,
     prompt: promptOverride,
     promptStreaming: promptStreamingOverride,
     promptStructured: promptStructuredOverride,
     promptStructuredStreaming: promptStructuredStreamingOverride,
+    promptToolTurn: promptToolTurnOverride,
     measureContextUsage: measureContextUsageOverride,
     append: appendOverride,
     onContextOverflow: onContextOverflowOverride,
@@ -131,6 +135,26 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
         >;
       }
       return yieldItems(structuredStreamPartials as readonly DeepPartial<T>[]);
+    };
+  }
+
+  if (promptToolTurnOverride || toolTurnResponse !== undefined) {
+    session.promptToolTurn = async (
+      input: AiToolTurnInput,
+      promptOptions?: AiPromptOptions,
+    ): Promise<AiAgentTurnResult> => {
+      calls.push({
+        method: 'promptToolTurn',
+        toolTurnInput: input,
+        options: promptOptions,
+      });
+      if (promptToolTurnOverride) {
+        return promptToolTurnOverride(input, promptOptions);
+      }
+      if (typeof toolTurnResponse === 'function') {
+        return toolTurnResponse(input, promptOptions);
+      }
+      return toolTurnResponse as AiAgentTurnResult;
     };
   }
 

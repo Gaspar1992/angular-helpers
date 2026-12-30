@@ -1,7 +1,13 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { PLATFORM_ID } from '@angular/core';
+import { PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { CodeBlockComponent } from './code-block.component';
+import { highlightCodeSync } from './code-highlighter-engine';
+import {
+  CODE_HIGHLIGHTER_LOADER,
+  SERVER_CODE_HIGHLIGHTER,
+  createCodeHighlightKey,
+} from './code-highlighter.service';
 
 describe('CodeBlockComponent', () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
@@ -278,5 +284,134 @@ describe('CodeBlockComponent', () => {
     sbBtn.click();
 
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should render highlighted HTML on the server and store it in TransferState', () => {
+    const loaderSpy = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [CodeBlockComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: SERVER_CODE_HIGHLIGHTER, useValue: highlightCodeSync },
+        { provide: CODE_HIGHLIGHTER_LOADER, useValue: loaderSpy },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CodeBlockComponent);
+    const code = 'const count: number = 7;';
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.detectChanges();
+
+    const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
+    expect(codeEl.className).toContain('hljs');
+    expect(codeEl.className).toContain('language-typescript');
+    expect(codeEl.innerHTML).toContain('hljs-keyword');
+    expect(loaderSpy).not.toHaveBeenCalled();
+
+    const transferState = TestBed.inject(TransferState);
+    const stateKey = makeStateKey<string>(createCodeHighlightKey('typescript', code));
+    expect(transferState.hasKey(stateKey)).toBe(true);
+    expect(transferState.get(stateKey, '')).toContain('hljs-keyword');
+  });
+
+  it('should reuse TransferState HTML on client hydration without loading highlight.js', () => {
+    const loaderSpy = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [CodeBlockComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: CODE_HIGHLIGHTER_LOADER, useValue: loaderSpy },
+      ],
+    });
+
+    const code = 'const hydrated = true;';
+    const transferredHtml =
+      '<span class="hljs-keyword">const</span> hydrated = <span class="hljs-literal">true</span>;';
+    const transferState = TestBed.inject(TransferState);
+    transferState.set(
+      makeStateKey<string>(createCodeHighlightKey('typescript', code)),
+      transferredHtml,
+    );
+
+    const fixture = TestBed.createComponent(CodeBlockComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.detectChanges();
+
+    const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
+    expect(codeEl.innerHTML).toBe(transferredHtml);
+    expect(loaderSpy).not.toHaveBeenCalled();
+  });
+
+  it('should render escaped plain code immediately on client miss, then highlight after lazy chunk resolves', async () => {
+    let resolveLoader!: (mod: { highlightCodeSync: typeof highlightCodeSync }) => void;
+    const loaderSpy = vi.fn(
+      () =>
+        new Promise<{ highlightCodeSync: typeof highlightCodeSync }>((resolve) => {
+          resolveLoader = resolve;
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [CodeBlockComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: CODE_HIGHLIGHTER_LOADER, useValue: loaderSpy },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CodeBlockComponent);
+    fixture.componentRef.setInput('code', 'const tag = "<div>hello</div>";');
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.detectChanges();
+
+    const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
+    // Immediately shows escaped plain text before lazy chunk resolves
+    expect(codeEl.textContent).toBe('const tag = "<div>hello</div>";');
+    expect(codeEl.querySelector('div')).toBeNull();
+    expect(codeEl.innerHTML).not.toContain('hljs-keyword');
+    expect(loaderSpy).toHaveBeenCalledTimes(1);
+
+    resolveLoader({ highlightCodeSync });
+    for (let i = 0; i < 5; i += 1) {
+      await Promise.resolve();
+    }
+    fixture.detectChanges();
+
+    expect(codeEl.innerHTML).toContain('hljs-keyword');
+    expect(codeEl.textContent).toBe('const tag = "<div>hello</div>";');
+  });
+
+  it('should keep escaped plain code visible and copy button functional if lazy chunk load fails', async () => {
+    const loaderSpy = vi.fn().mockRejectedValue(new Error('Network error'));
+
+    TestBed.configureTestingModule({
+      imports: [CodeBlockComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: CODE_HIGHLIGHTER_LOADER, useValue: loaderSpy },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CodeBlockComponent);
+    const code = 'const fallback: Signal<string> = signal("<ok>");';
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.detectChanges();
+
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
+    expect(codeEl.textContent).toBe(code);
+    expect(codeEl.querySelector('ok')).toBeNull();
+
+    const cmp = fixture.componentInstance as any;
+    await cmp.copy();
+    fixture.detectChanges();
+    expect(writeTextMock).toHaveBeenCalledWith(code);
+    expect(cmp.copied()).toBe(true);
   });
 });

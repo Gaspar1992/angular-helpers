@@ -410,6 +410,13 @@ export class MapComponent {
         defaultValue: 'undefined',
         description: 'Custom metadata properties attached to the underlying feature.',
       },
+      {
+        name: 'draggable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
+      },
     ],
     outputs: [],
     methods: [],
@@ -479,6 +486,13 @@ export class MarkerMapComponent {}`,
         type: 'Record<string, unknown> | undefined',
         defaultValue: 'undefined',
         description: 'Custom metadata properties attached to the feature.',
+      },
+      {
+        name: 'draggable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
     outputs: [],
@@ -556,6 +570,13 @@ export class RouteMapComponent {
         type: 'Record<string, unknown> | undefined',
         defaultValue: 'undefined',
         description: 'Custom metadata properties attached to the feature.',
+      },
+      {
+        name: 'draggable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
     outputs: [],
@@ -643,6 +664,13 @@ export class ZoneMapComponent {
         type: 'Record<string, unknown> | undefined',
         defaultValue: 'undefined',
         description: 'Custom metadata properties attached to the feature.',
+      },
+      {
+        name: 'draggable',
+        type: 'boolean',
+        defaultValue: 'false',
+        description:
+          "Enables dragging this declarative feature via the parent vector layer's Translate interaction.",
       },
     ],
     outputs: [],

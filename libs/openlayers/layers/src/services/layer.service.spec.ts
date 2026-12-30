@@ -5,7 +5,11 @@ import { Injector, runInInjectionContext, type StaticProvider } from '@angular/c
 import { Feature as OLFeature } from 'ol';
 import { Point } from 'ol/geom';
 import type VectorLayer from 'ol/layer/Vector';
+import type TileLayer from 'ol/layer/Tile';
 import type VectorSource from 'ol/source/Vector';
+import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
+import XYZ from 'ol/source/XYZ';
+import TileWMS from 'ol/source/TileWMS';
 import { Fill, Icon, Style } from 'ol/style';
 import GeoJSON from 'ol/format/GeoJSON';
 import type OLMap from 'ol/Map';
@@ -1001,6 +1005,252 @@ describe('OlLayerService', () => {
       mapService.flushReady(lateMap);
       expect(lateSvc.hasLayer('pending-tile')).toBe(true);
       expect(lateSvc.hasLayer('pending-plain-vec')).toBe(true);
+    });
+  });
+
+  describe('updateTileLayerSource', () => {
+    it('updates TileWMS params via setParams (clearing removed keys) and updates url conditionally without layer disposal or layerState emissions', () => {
+      svc.addLayer({
+        id: 'wms-1',
+        type: 'tile',
+        source: {
+          type: 'wms',
+          url: 'https://wms.example.com/v1',
+          params: { LAYERS: 'weather', TIME: '2026-01-01', STYLES: 'radar' },
+          attributions: 'Weather Data',
+        },
+      });
+
+      const layer = svc.getLayer('wms-1') as TileLayer<TileWMS>;
+      const source = layer.getSource()!;
+      const initialLayersRef = svc.layers();
+      const setParamsSpy = vi.spyOn(source, 'setParams');
+      const setUrlSpy = vi.spyOn(source, 'setUrl');
+      const setAttributionsSpy = vi.spyOn(source, 'setAttributions');
+      const layerDisposeSpy = vi.spyOn(layer, 'dispose');
+      const sourceDisposeSpy = vi.spyOn(source, 'dispose');
+      const zoneSpy = vi.spyOn((svc as any).zoneHelper, 'runOutsideAngular');
+
+      // Update params only (removing STYLES, changing TIME)
+      svc.updateTileLayerSource('wms-1', {
+        type: 'wms',
+        url: 'https://wms.example.com/v1',
+        params: { LAYERS: 'weather', TIME: '2026-01-02' },
+        attributions: 'Weather Data',
+      });
+
+      expect(zoneSpy).toHaveBeenCalled();
+      expect(setParamsSpy).toHaveBeenCalledWith({ LAYERS: 'weather', TIME: '2026-01-02' });
+      expect(source.getParams()).toEqual({ LAYERS: 'weather', TIME: '2026-01-02' });
+      expect('STYLES' in source.getParams()).toBe(false);
+      expect(setUrlSpy).not.toHaveBeenCalled();
+      expect(setAttributionsSpy).not.toHaveBeenCalled();
+      expect(layerDisposeSpy).not.toHaveBeenCalled();
+      expect(sourceDisposeSpy).not.toHaveBeenCalled();
+      expect(map.removeLayer).not.toHaveBeenCalled();
+      expect(svc.layers()).toBe(initialLayersRef);
+
+      // Update URL and clear params (undefined -> {})
+      svc.updateTileLayerSource('wms-1', {
+        type: 'wms',
+        url: 'https://wms.example.com/v2',
+        attributions: 'Weather Data',
+      });
+
+      expect(setParamsSpy).toHaveBeenLastCalledWith({});
+      expect(source.getParams()).toEqual({});
+      expect(setUrlSpy).toHaveBeenCalledTimes(1);
+      expect(setUrlSpy).toHaveBeenCalledWith('https://wms.example.com/v2');
+      expect(source.getUrls()).toEqual(['https://wms.example.com/v2']);
+      expect(setAttributionsSpy).not.toHaveBeenCalled();
+      expect(layer.getSource()).toBe(source);
+      expect(svc.layers()).toBe(initialLayersRef);
+    });
+
+    it('updates XYZ url in place only when url actually changes (including templated subdomain urls)', () => {
+      svc.addLayer({
+        id: 'xyz-1',
+        type: 'tile',
+        source: {
+          type: 'xyz',
+          url: 'https://{a-c}.tiles.example.com/{z}/{x}/{y}.png',
+        },
+      });
+
+      const layer = svc.getLayer('xyz-1') as TileLayer<XYZ>;
+      const source = layer.getSource()!;
+      const initialLayersRef = svc.layers();
+      const setUrlSpy = vi.spyOn(source, 'setUrl');
+      const setAttributionsSpy = vi.spyOn(source, 'setAttributions');
+
+      // Same templated URL -> no-op
+      svc.updateTileLayerSource('xyz-1', {
+        type: 'xyz',
+        url: 'https://{a-c}.tiles.example.com/{z}/{x}/{y}.png',
+      });
+      expect(setUrlSpy).not.toHaveBeenCalled();
+      expect(setAttributionsSpy).not.toHaveBeenCalled();
+
+      // Changed URL -> setUrl called
+      svc.updateTileLayerSource('xyz-1', {
+        type: 'xyz',
+        url: 'https://dark.tiles.example.com/{z}/{x}/{y}.png',
+      });
+      expect(setUrlSpy).toHaveBeenCalledTimes(1);
+      expect(setUrlSpy).toHaveBeenCalledWith('https://dark.tiles.example.com/{z}/{x}/{y}.png');
+      expect(source.getUrls()).toEqual(['https://dark.tiles.example.com/{z}/{x}/{y}.png']);
+      expect(layer.getSource()).toBe(source);
+      expect(map.removeLayer).not.toHaveBeenCalled();
+      expect(svc.layers()).toBe(initialLayersRef);
+    });
+
+    it('calls setAttributions conditionally across OSM, XYZ, and TileWMS and skips no-op updates', () => {
+      svc.addLayer({ id: 'osm-attr', type: 'tile', source: { type: 'osm' } });
+      svc.addLayer({
+        id: 'xyz-attr',
+        type: 'tile',
+        source: { type: 'xyz', url: 'https://t/{z}/{x}/{y}.png', attributions: ['© A', '© B'] },
+      });
+
+      const osmSource = (svc.getLayer('osm-attr') as TileLayer<OSM>).getSource()!;
+      const xyzSource = (svc.getLayer('xyz-attr') as TileLayer<XYZ>).getSource()!;
+      const osmAttrSpy = vi.spyOn(osmSource, 'setAttributions');
+      const xyzAttrSpy = vi.spyOn(xyzSource, 'setAttributions');
+
+      // OSM default attribution (undefined) -> no-op
+      svc.updateTileLayerSource('osm-attr', { type: 'osm' });
+      expect(osmAttrSpy).not.toHaveBeenCalled();
+
+      // OSM custom attribution -> updates
+      svc.updateTileLayerSource('osm-attr', { type: 'osm', attributions: '© Custom' });
+      expect(osmAttrSpy).toHaveBeenCalledTimes(1);
+      expect(osmAttrSpy).toHaveBeenLastCalledWith('© Custom');
+
+      // OSM same custom attribution -> no-op
+      svc.updateTileLayerSource('osm-attr', { type: 'osm', attributions: '© Custom' });
+      expect(osmAttrSpy).toHaveBeenCalledTimes(1);
+
+      // OSM cleared back to undefined -> restores default OSM attribution
+      svc.updateTileLayerSource('osm-attr', { type: 'osm', attributions: undefined });
+      expect(osmAttrSpy).toHaveBeenCalledTimes(2);
+      expect(osmAttrSpy).toHaveBeenLastCalledWith([OSM_ATTRIBUTION]);
+
+      // XYZ identical array (new reference) -> no-op
+      svc.updateTileLayerSource('xyz-attr', {
+        type: 'xyz',
+        url: 'https://t/{z}/{x}/{y}.png',
+        attributions: ['© A', '© B'],
+      });
+      expect(xyzAttrSpy).not.toHaveBeenCalled();
+
+      // XYZ changed attribution -> updates
+      svc.updateTileLayerSource('xyz-attr', {
+        type: 'xyz',
+        url: 'https://t/{z}/{x}/{y}.png',
+        attributions: '© C',
+      });
+      expect(xyzAttrSpy).toHaveBeenCalledTimes(1);
+      expect(xyzAttrSpy).toHaveBeenLastCalledWith('© C');
+    });
+
+    it('swaps source via layer.setSource and disposes the old source when source type changes without removing the TileLayer', () => {
+      svc.addLayer({ id: 'swap-tile', type: 'tile', source: { type: 'osm' } });
+
+      const layer = svc.getLayer('swap-tile') as TileLayer<any>;
+      const initialLayersRef = svc.layers();
+      const osmSource = layer.getSource() as OSM;
+      expect(osmSource).toBeInstanceOf(OSM);
+
+      const setSourceSpy = vi.spyOn(layer, 'setSource');
+      const osmDisposeSpy = vi.spyOn(osmSource, 'dispose');
+      const layerDisposeSpy = vi.spyOn(layer, 'dispose');
+      const zoneSpy = vi.spyOn((svc as any).zoneHelper, 'runOutsideAngular');
+
+      // osm -> xyz
+      svc.updateTileLayerSource('swap-tile', {
+        type: 'xyz',
+        url: 'https://xyz.example.com/{z}/{x}/{y}.png',
+        attributions: '© XYZ',
+      });
+
+      const xyzSource = layer.getSource();
+      expect(zoneSpy).toHaveBeenCalled();
+      expect(setSourceSpy).toHaveBeenCalledTimes(1);
+      expect(xyzSource).toBeInstanceOf(XYZ);
+      expect(xyzSource).not.toBeInstanceOf(OSM);
+      expect(xyzSource.getUrls()).toEqual(['https://xyz.example.com/{z}/{x}/{y}.png']);
+      expect(osmDisposeSpy).toHaveBeenCalledOnce();
+      expect(layerDisposeSpy).not.toHaveBeenCalled();
+      expect(map.removeLayer).not.toHaveBeenCalled();
+      expect(svc.getLayer('swap-tile')).toBe(layer);
+      expect(svc.layers()).toBe(initialLayersRef);
+
+      // xyz -> wms
+      const xyzDisposeSpy = vi.spyOn(xyzSource, 'dispose');
+      svc.updateTileLayerSource('swap-tile', {
+        type: 'wms',
+        url: 'https://wms.example.com',
+        params: { LAYERS: 'topo' },
+      });
+
+      const wmsSource = layer.getSource();
+      expect(wmsSource).toBeInstanceOf(TileWMS);
+      expect(wmsSource.getParams()).toEqual({ LAYERS: 'topo' });
+      expect(xyzDisposeSpy).toHaveBeenCalledOnce();
+      expect(map.removeLayer).not.toHaveBeenCalled();
+    });
+
+    it('updates queued pendingConfigs in place before map readiness without duplicating entries or mutating caller configs', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      const callerSource = {
+        type: 'wms' as const,
+        url: 'https://wms.example.com/old',
+        params: { LAYERS: 'initial' },
+      };
+      lateSvc.addLayer({
+        id: 'pending-tile-src',
+        type: 'tile',
+        source: callerSource,
+      });
+
+      const nextSource = {
+        type: 'wms' as const,
+        url: 'https://wms.example.com/new',
+        params: { LAYERS: 'updated', TIME: '2026-05-01' },
+        attributions: '© Updated',
+      };
+      lateSvc.updateTileLayerSource('pending-tile-src', nextSource);
+      nextSource.params.LAYERS = 'mutated-by-caller';
+
+      expect(callerSource.url).toBe('https://wms.example.com/old');
+      expect(callerSource.params).toEqual({ LAYERS: 'initial' });
+
+      mapService.flushReady(lateMap);
+
+      expect(lateMap.addLayer).toHaveBeenCalledOnce();
+      const layer = lateSvc.getLayer('pending-tile-src') as TileLayer<TileWMS>;
+      const source = layer.getSource()!;
+      expect(source).toBeInstanceOf(TileWMS);
+      expect(source.getUrls()).toEqual(['https://wms.example.com/new']);
+      expect(source.getParams()).toEqual({ LAYERS: 'updated', TIME: '2026-05-01' });
+      expect(source.getAttributions()?.({} as never)).toEqual(['© Updated']);
+    });
+
+    it('safely ignores non-tile layers and missing ids (active and pending)', () => {
+      svc.addLayer({ id: 'vec-only', type: 'vector', features: [] } as VectorLayerConfig);
+      expect(() => {
+        svc.updateTileLayerSource('vec-only', { type: 'osm' });
+        svc.updateTileLayerSource('missing-tile', { type: 'osm' });
+      }).not.toThrow();
+
+      const { svc: lateSvc } = makeService(null);
+      lateSvc.addLayer({ id: 'pending-vec', type: 'vector', features: [] } as VectorLayerConfig);
+      expect(() => {
+        lateSvc.updateTileLayerSource('pending-vec', { type: 'osm' });
+        lateSvc.updateTileLayerSource('missing-pending', { type: 'osm' });
+      }).not.toThrow();
     });
   });
 });

@@ -824,7 +824,7 @@ export class InvoiceExtractorComponent {
       'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (`sessionMode: "stateless"`), skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
-    releaseChannel: 'unreleased',
+    releaseChannel: 'unpublished',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: [
@@ -901,7 +901,7 @@ export class DocSummaryComponent {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
         description:
-          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiAgentHandle',
       },
     ],
@@ -912,7 +912,9 @@ import { injectAiAgent } from '@angular-helpers/ai';
   selector: 'app-ai-agent',
   template: \`
     <p>Status: {{ agent.status() }}</p>
-    @if (agent.activeToolCall(); as tool) {
+    @if (agent.activeToolCalls().length > 1) {
+      <p>Calling {{ agent.activeToolCalls().length }} tools…</p>
+    } @else if (agent.activeToolCall(); as tool) {
       <p>Calling tool: {{ tool.name }}</p>
     }
     <button (click)="ask()" [disabled]="agent.status() !== 'ready'">Run agent</button>
@@ -926,6 +928,7 @@ export class AiAgentComponent {
     systemPrompt: 'Use registered tools to answer user requests accurately.',
     tools: 'registered',
     maxSteps: 5,
+    toolConcurrency: 4,
   });
 
   async ask(): Promise<void> {
@@ -938,6 +941,7 @@ export class AiAgentComponent {
       'Must be called in an Angular injection context; automatically aborts active runs and destroys the session via `DestroyRef`.',
       'Uses `session.promptToolTurn()` when implemented by the active provider and falls back automatically to a `session.promptStructured()` tool-loop adapter otherwise.',
       'Captures per-tool execution errors as structured tool results so the model can recover on the next turn, and enforces `maxSteps` (default `5`) deterministically.',
+      'Set `toolConcurrency` (default `1`; accepts positive integers or `Infinity`) to run independent tool calls in a turn concurrently while keeping `messages()`, `steps()`, and `onToolCall` hooks in deterministic `toolCalls` order. Bind to `activeToolCalls()` to display all in-flight tools (`activeToolCall()` remains derived as `activeToolCalls()[0] ?? null`).',
     ],
   },
   {
@@ -1841,9 +1845,18 @@ export class WebMcpStatusComponent {
       {
         name: 'AiProviderHttpError',
         signature:
-          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string)',
-        description: 'Typed HTTP error thrown when a provider endpoint returns a non-2xx response.',
+          'new AiProviderHttpError(status: number, statusText: string, body: string, message?: string, options?: AiProviderHttpErrorOptions)',
+        description:
+          'Typed HTTP error thrown when a provider endpoint returns a non-2xx response, exposing normalized response `headers`, parsed `retryAfterMs`, and `isRetryable`.',
         returns: 'AiProviderHttpError',
+      },
+      {
+        name: 'AiProviderTimeoutError',
+        signature:
+          'new AiProviderTimeoutError(kind: AiProviderTimeoutKind, timeoutMs: number, message?: string)',
+        description:
+          'Typed timeout error thrown when a provider request or stream exceeds its configured `totalMs`, `firstChunkMs`, or `chunkMs` timeout budget.',
+        returns: 'AiProviderTimeoutError',
       },
       {
         name: 'createAiSessionHistory',
@@ -1855,8 +1868,9 @@ export class WebMcpStatusComponent {
       {
         name: 'parseWireStream',
         signature:
-          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal): AsyncIterable<string | Record<string, unknown>>',
-        description: 'Parses SSE, NDJSON, JSON, or text response streams into normalized frames.',
+          'parseWireStream(response: Response, format: AiStreamFormat, signal?: AbortSignal, options?: ParseWireStreamOptions): AsyncIterable<string | Record<string, unknown>>',
+        description:
+          'Parses SSE, NDJSON, JSON, or text response streams into normalized frames with optional first-chunk and inter-chunk timeout watchdogs.',
         returns: 'AsyncIterable<string | Record<string, unknown>>',
       },
     ],

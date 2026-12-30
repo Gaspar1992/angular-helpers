@@ -20,6 +20,7 @@ import {
   WORKER_HTTP_STREAMS_POLYFILL_TOKEN,
   WORKER_HTTP_TELEMETRY_TOKEN,
   WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN,
+  WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
 } from './worker-http-tokens';
 import type { WorkerInterceptorSpecsMap } from './worker-http-tokens';
 import type { WorkerHttpTelemetry } from './worker-http-telemetry';
@@ -31,6 +32,7 @@ import type {
   WorkerFallbackStrategy,
   WorkerHttpFeature,
   WorkerHttpFeatureKind,
+  WorkerHttpResourceRefetchOptions,
   WorkerRoute,
 } from './worker-http-backend.types';
 
@@ -343,5 +345,41 @@ export function withWorkerContextSerializers(
       useValue: serializer,
       multi: true,
     })),
+  };
+}
+
+/**
+ * Configures application-wide default refetch options for `workerHttpResource`.
+ *
+ * Individual `workerHttpResource` calls can override any option explicitly.
+ *
+ * @example
+ * ```typescript
+ * provideWorkerHttpClient(
+ *   withWorkerConfigs([...]),
+ *   withWorkerResourceDefaults({
+ *     refetchOnInvalidate: true,
+ *     refetchOnWindowFocus: true,
+ *     refetchOnReconnect: true,
+ *   }),
+ * );
+ * ```
+ */
+export function withWorkerResourceDefaults(
+  defaults: WorkerHttpResourceRefetchOptions,
+): WorkerHttpFeature<'WorkerResourceDefaults'> {
+  return {
+    kind: 'WorkerResourceDefaults',
+    providers: [
+      {
+        provide: WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
+        useValue: {
+          refetchOnInvalidate: defaults.refetchOnInvalidate ?? true,
+          refetchOnWindowFocus: defaults.refetchOnWindowFocus ?? false,
+          refetchOnReconnect: defaults.refetchOnReconnect ?? false,
+          refetchInterval: defaults.refetchInterval ?? false,
+        },
+      },
+    ],
   };
 }

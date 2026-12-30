@@ -16,6 +16,10 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import {
+  HorizontalScrollStripDirective,
+  type HorizontalScrollState,
+} from '../../directives/horizontal-scroll-strip.directive';
 import { PopupDismissDirective } from '../../directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 
@@ -32,7 +36,12 @@ export interface CodeTab {
 @Component({
   selector: 'app-code-window',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PopupDismissDirective, RovingFocusDirective],
+  imports: [
+    RouterLink,
+    PopupDismissDirective,
+    RovingFocusDirective,
+    HorizontalScrollStripDirective,
+  ],
   template: `
     <div class="code-window-container group">
       <!-- Glossy Top Highlight -->
@@ -50,14 +59,16 @@ export interface CodeTab {
 
           <div
             #tabsContainer
+            appHorizontalScroll
+            #tabsScroll="appHorizontalScroll"
             class="code-tabs"
-            [class.fade-left]="canScrollLeft()"
-            [class.fade-right]="canScrollRight()"
+            [class.fade-left]="tabsScroll.canScrollLeft()"
+            [class.fade-right]="tabsScroll.canScrollRight()"
             role="tablist"
             aria-label="Code examples"
             appRovingFocus="horizontal"
             (activeIndexChange)="activeTab.set($event)"
-            (scroll)="onTabsScroll()"
+            (scrollStateChange)="onTabsScrollStateChange($event)"
           >
             @for (tab of tabs(); track tab.title; let i = $index) {
               <button
@@ -80,14 +91,14 @@ export interface CodeTab {
 
         <!-- Inline Overflow Controls & Copy Button -->
         <div class="header-controls">
-          @if (hasOverflow()) {
+          @if (tabsScroll.hasOverflow()) {
             <button
               type="button"
               class="scroll-btn"
               data-testid="tabs-scroll-left"
               aria-label="Scroll tabs left"
-              [disabled]="!canScrollLeft()"
-              (click)="scrollTabs('left')"
+              [disabled]="!tabsScroll.canScrollLeft()"
+              (click)="tabsScroll.scrollByDirection('left')"
             >
               <svg
                 aria-hidden="true"
@@ -110,8 +121,8 @@ export interface CodeTab {
               class="scroll-btn"
               data-testid="tabs-scroll-right"
               aria-label="Scroll tabs right"
-              [disabled]="!canScrollRight()"
-              (click)="scrollTabs('right')"
+              [disabled]="!tabsScroll.canScrollRight()"
+              (click)="tabsScroll.scrollByDirection('right')"
             >
               <svg
                 aria-hidden="true"
@@ -707,6 +718,7 @@ export class CodeWindowComponent {
   readonly activeTab = model(0);
   protected readonly currentTab = computed(() => this.tabs()[this.activeTab()]);
   private readonly tabsContainer = viewChild<ElementRef<HTMLDivElement>>('tabsContainer');
+  private readonly tabsScroll = viewChild<HorizontalScrollStripDirective>('tabsScroll');
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
   private readonly overflowTrigger = viewChild<ElementRef<HTMLButtonElement>>('overflowTrigger');
   private readonly overflowMenuItems =
@@ -714,9 +726,6 @@ export class CodeWindowComponent {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private lastActiveTab: number | null = null;
 
-  protected readonly hasOverflow = signal(false);
-  protected readonly canScrollLeft = signal(false);
-  protected readonly canScrollRight = signal(false);
   protected readonly hiddenCount = signal(0);
   protected readonly overflowMenuOpen = signal(false);
 
@@ -728,36 +737,20 @@ export class CodeWindowComponent {
     effect(() => {
       const idx = this.activeTab();
       const buttons = this.tabButtons();
-      if (!this.isBrowser) return;
+      const strip = this.tabsScroll();
       if (this.lastActiveTab !== null && this.lastActiveTab !== idx) {
-        const el = buttons[idx]?.nativeElement;
-        if (el && typeof el.scrollIntoView === 'function') {
-          el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
+        strip?.scrollElementIntoView(buttons[idx]?.nativeElement);
+      } else {
+        strip?.refresh();
       }
       this.lastActiveTab = idx;
-      this.scheduleOverflowMeasure();
     });
 
-    effect((onCleanup) => {
-      const container = this.tabsContainer()?.nativeElement;
+    effect(() => {
       // Re-measure when the list of tabs changes.
       this.tabs();
       this.tabButtons();
-      if (!this.isBrowser || !container) return;
-
-      this.updateOverflowState();
-
-      if (typeof ResizeObserver === 'undefined') return;
-
-      const observer = new ResizeObserver(() => {
-        this.updateOverflowState();
-      });
-      observer.observe(container);
-
-      onCleanup(() => {
-        observer.disconnect();
-      });
+      this.tabsScroll()?.refresh();
     });
 
     effect(() => {
@@ -769,28 +762,6 @@ export class CodeWindowComponent {
       const target = items[activeIdx]?.nativeElement ?? items[0]?.nativeElement;
       target?.focus();
     });
-  }
-
-  protected onTabsScroll(): void {
-    this.updateOverflowState();
-  }
-
-  protected scrollTabs(direction: 'left' | 'right'): void {
-    if (!this.isBrowser) return;
-    const container = this.tabsContainer()?.nativeElement;
-    if (!container) return;
-
-    const step = Math.max(120, Math.round(container.clientWidth * 0.7));
-    const delta = direction === 'right' ? step : -step;
-
-    if (typeof container.scrollBy === 'function') {
-      container.scrollBy({ left: delta, behavior: 'smooth' });
-    } else {
-      const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-      container.scrollLeft = Math.max(0, Math.min(maxScrollLeft, container.scrollLeft + delta));
-    }
-
-    this.scheduleOverflowMeasure();
   }
 
   protected toggleOverflowMenu(): void {
@@ -812,41 +783,29 @@ export class CodeWindowComponent {
     if (this.isBrowser) {
       const btn = this.tabButtons()[index]?.nativeElement;
       if (btn) {
-        if (typeof btn.scrollIntoView === 'function') {
-          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
+        this.tabsScroll()?.scrollElementIntoView(btn);
         btn.focus();
+      } else {
+        this.tabsScroll()?.refresh();
       }
-      this.scheduleOverflowMeasure();
     }
   }
 
   updateOverflowState(): void {
-    if (!this.isBrowser) return;
-    const container = this.tabsContainer()?.nativeElement;
-    if (!container) return;
+    this.tabsScroll()?.refresh();
+  }
 
-    const scrollWidth = container.scrollWidth;
-    const clientWidth = container.clientWidth;
-    const scrollLeft = container.scrollLeft;
-
-    const overflowing = scrollWidth > clientWidth + 1;
-    const left = overflowing && scrollLeft > 1;
-    const right = overflowing && scrollLeft + clientWidth < scrollWidth - 1;
-
-    this.hasOverflow.set(overflowing);
-    this.canScrollLeft.set(left);
-    this.canScrollRight.set(right);
-
-    if (!overflowing) {
+  protected onTabsScrollStateChange(state: HorizontalScrollState): void {
+    if (!state.hasOverflow) {
       this.hiddenCount.set(0);
-      if (this.overflowMenuOpen()) {
-        this.overflowMenuOpen.set(false);
-      }
+      this.overflowMenuOpen.set(false);
       return;
     }
 
-    this.hiddenCount.set(this.computeHiddenTabCount(container));
+    const container = this.tabsContainer()?.nativeElement;
+    if (container) {
+      this.hiddenCount.set(this.computeHiddenTabCount(container));
+    }
   }
 
   private computeHiddenTabCount(container: HTMLDivElement): number {
@@ -877,14 +836,6 @@ export class CodeWindowComponent {
     // Fallback when layout geometry is mocked without bounding rects (e.g. jsdom).
     const hiddenRatio = Math.max(0, 1 - container.clientWidth / container.scrollWidth);
     return Math.max(1, Math.min(total - 1, Math.round(total * hiddenRatio)));
-  }
-
-  private scheduleOverflowMeasure(): void {
-    if (!this.isBrowser) return;
-    this.updateOverflowState();
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => this.updateOverflowState());
-    }
   }
 
   async copyCode(): Promise<void> {

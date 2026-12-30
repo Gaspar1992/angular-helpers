@@ -1,4 +1,4 @@
-import { Component, computed, forwardRef, input, linkedSignal, type Signal } from '@angular/core';
+import { Component, computed, forwardRef, input, type Signal } from '@angular/core';
 import {
   OL_FEATURE_ANCHOR,
   type Coordinate,
@@ -7,11 +7,9 @@ import {
   type Style,
 } from '@angular-helpers/openlayers/core';
 import {
-  areCoordinatesEqual,
-  createDeclarativeFeatureId,
+  createSingleCoordinateDragState,
   OL_VECTOR_FEATURE,
   OlInteractiveFeatureBase,
-  tryReadRequiredInput,
 } from './vector-feature.token';
 
 @Component({
@@ -23,27 +21,16 @@ import {
   ],
 })
 export class OlMarkerComponent extends OlInteractiveFeatureBase {
-  private readonly defaultId = createDeclarativeFeatureId('marker');
+  protected override readonly defaultIdPrefix = 'marker';
 
-  id = input<string | undefined>(undefined);
   position = input.required<Coordinate>();
   icon = input<string | Style['icon'] | undefined>(undefined);
   label = input<string | Style['text'] | undefined>(undefined);
-  style = input<Style | undefined>(undefined);
-  properties = input<Record<string, unknown> | undefined>(undefined);
 
-  private readonly positionSource = computed<Coordinate | undefined>(
-    () => tryReadRequiredInput(this.position),
-    { equal: areCoordinatesEqual },
-  );
+  private readonly positionDrag = createSingleCoordinateDragState(this.position, 'Point');
 
-  private readonly currentPosition = linkedSignal<Coordinate | undefined>(() =>
-    this.positionSource(),
-  );
-
-  protected override readonly baseAnchorCoordinate: Signal<Coordinate | null> = computed(
-    () => this.currentPosition() ?? null,
-  );
+  protected override readonly baseAnchorCoordinate: Signal<Coordinate | null> =
+    this.positionDrag.baseAnchorCoordinate;
 
   private readonly resolvedStyle = computed<Style | undefined>(() => {
     const baseStyle = this.style();
@@ -76,32 +63,21 @@ export class OlMarkerComponent extends OlInteractiveFeatureBase {
   });
 
   override readonly feature: Signal<Feature | null> = computed<Feature | null>(() => {
-    const position = this.currentPosition();
+    const position = this.positionDrag.current();
     if (!position) {
       return null;
     }
 
-    const explicitId = this.id();
-    const id = explicitId && explicitId.length > 0 ? explicitId : this.defaultId;
-    const props = this.properties();
-    const style = this.resolvedStyle();
-
-    return {
-      id,
-      geometry: {
+    return this.assembleFeature(
+      {
         type: 'Point',
         coordinates: position,
       },
-      ...(props !== undefined ? { properties: props } : {}),
-      ...(style !== undefined ? { style } : {}),
-    };
+      this.resolvedStyle(),
+    );
   });
 
   protected override applyDraggedGeometry(geometry: Geometry, anchorCoordinate: Coordinate): void {
-    const coords =
-      geometry.type === 'Point' && Array.isArray(geometry.coordinates)
-        ? (geometry.coordinates as Coordinate)
-        : anchorCoordinate;
-    this.currentPosition.set([coords[0], coords[1]]);
+    this.positionDrag.applyDraggedGeometry(geometry, anchorCoordinate);
   }
 }

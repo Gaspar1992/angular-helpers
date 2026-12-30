@@ -21,6 +21,13 @@ import { DemoStylesComponent } from '../../../demo/services/demo-styles.componen
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsPageHeaderComponent } from '../../../docs/shared/page-header/docs-page-header.component';
 import { DocsApiTableComponent } from '../../../docs/shared/api-table/docs-api-table.component';
+import {
+  type ApiSymbolMap,
+  type ApiSymbolTarget,
+  isValidSymbolIdentifier,
+  stripGenericParams,
+} from '../../../docs/shared/api-table/docs-api-symbol.utils';
+import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { DocsTabsComponent, type DocTab } from '../../../docs/shared/tabs/docs-tabs.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
@@ -31,6 +38,7 @@ import {
   slugifyHeading,
 } from '../../../docs/shared/toc/docs-toc.utils';
 import { PACKAGES } from '../../../core/config/packages.data';
+import { resolveReleaseChannel, type ReleaseChannel } from '../../../core/config/release-channel';
 import {
   ApiVariantPreferenceService,
   type ApiVariant,
@@ -52,6 +60,7 @@ import {
 } from '../../services/docs-markdown.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import type { ServiceDetailResolution } from '../../services/service-detail.resolver';
+import { resolveDocsSourceUrl } from '../../data/docs-source-map.generated';
 import {
   type ServiceDoc,
   type ApiRow,
@@ -194,9 +203,10 @@ const INTERFACE_COLUMNS = [
                 [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [shareUrl]="shareUrl()"
+                [sourceUrl]="sourceUrl()"
               />
 
-              @if (s.releaseChannel === 'unreleased') {
+              @if (s.releaseChannel === 'unpublished') {
                 <div
                   role="note"
                   data-testid="unreleased-api-banner"
@@ -221,7 +231,11 @@ const INTERFACE_COLUMNS = [
 
               @if (npmPackage(); as pkg) {
                 <div class="mb-6">
-                  <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
+                  <app-package-manager-switcher
+                    [pkg]="pkg"
+                    [releaseChannel]="releaseChannel()"
+                    [compact]="true"
+                  />
                 </div>
               }
               @if (hasBrowserSupport() || hasNotes()) {
@@ -358,7 +372,12 @@ const INTERFACE_COLUMNS = [
                         <span>Inputs</span>
                         <app-docs-heading-anchor fragment="inputs" label="Inputs" />
                       </h2>
-                      <app-docs-api-table [columns]="INPUTS_COLUMNS" [rows]="inputRows()" />
+                      <app-docs-api-table
+                        [columns]="INPUTS_COLUMNS"
+                        [rows]="inputRows()"
+                        anchorPrefix="inputs"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (hasOutputs()) {
@@ -369,7 +388,12 @@ const INTERFACE_COLUMNS = [
                         <span>Outputs</span>
                         <app-docs-heading-anchor fragment="outputs" label="Outputs" />
                       </h2>
-                      <app-docs-api-table [columns]="OUTPUTS_COLUMNS" [rows]="outputRows()" />
+                      <app-docs-api-table
+                        [columns]="OUTPUTS_COLUMNS"
+                        [rows]="outputRows()"
+                        anchorPrefix="outputs"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (hasMethods()) {
@@ -383,7 +407,12 @@ const INTERFACE_COLUMNS = [
                           [label]="methodsHeadingLabel()"
                         />
                       </h2>
-                      <app-docs-api-table [columns]="currentColumns()" [rows]="methodRows()" />
+                      <app-docs-api-table
+                        [columns]="currentColumns()"
+                        [rows]="methodRows()"
+                        [anchorPrefix]="methodsHeadingId()"
+                        [symbolMap]="apiSymbolMap()"
+                      />
                     }
 
                     @if (interfaceEntries().length > 0) {
@@ -404,6 +433,8 @@ const INTERFACE_COLUMNS = [
                           <app-docs-api-table
                             [columns]="INTERFACE_COLUMNS"
                             [rows]="iface.properties"
+                            [anchorPrefix]="iface.id"
+                            [symbolMap]="apiSymbolMap()"
                           />
                         </div>
                       }
@@ -481,6 +512,7 @@ const INTERFACE_COLUMNS = [
                       filename="usage.example.ts"
                       [code]="exampleCode()"
                       [showStackBlitz]="canOpenExampleInStackBlitz()"
+                      [stackBlitzBadge]="exampleUnpublishedBadge()"
                       [stackBlitzLabel]="'Open in StackBlitz: ' + s.name"
                       (stackBlitzClick)="openExampleInStackBlitz()"
                     />
@@ -582,6 +614,7 @@ const INTERFACE_COLUMNS = [
                                   [filename]="vm.activeFile.name"
                                   [code]="vm.activeFile.content"
                                   [showStackBlitz]="vm.canOpenInStackBlitz"
+                                  [stackBlitzBadge]="vm.unpublishedBadge"
                                   [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
                                   (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                                 />
@@ -594,6 +627,7 @@ const INTERFACE_COLUMNS = [
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="vm.guide.code || ''"
                             [showStackBlitz]="vm.canOpenInStackBlitz"
+                            [stackBlitzBadge]="vm.unpublishedBadge"
                             [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
                             (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                           />
@@ -836,14 +870,16 @@ export class UnifiedServiceDetailComponent {
     return cfg ? `${cfg.backRoute}/${cfg.service.id}` : '';
   });
 
+  protected readonly sourceUrl = computed<string | undefined>(() => {
+    const cfg = this.resolvedConfig();
+    if (!cfg) return undefined;
+    return resolveDocsSourceUrl(`/docs/${cfg.section}/${cfg.service.id}`, this.apiVariant());
+  });
+
   protected readonly npmPackage = computed(() => {
-    const channel = this.service()?.releaseChannel;
-    if (channel === 'unreleased') return null;
     const section = this.resolvedConfig()?.section;
     if (!section) return null;
-    const basePkg = PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
-    if (!basePkg) return null;
-    return channel === 'next' ? `${basePkg}@next` : basePkg;
+    return PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
   });
 
   protected readonly activeFiles = linkedSignal<string | undefined, Record<number, string>>({
@@ -985,22 +1021,45 @@ export class UnifiedServiceDetailComponent {
     () => this.npmPackage() ?? this.service()?.importPath ?? null,
   );
 
+  protected readonly releaseChannel = computed<ReleaseChannel>(() =>
+    resolveReleaseChannel(
+      this.service()?.releaseChannel,
+      this.resolvedPackageName() ?? this.resolvedConfig()?.section,
+    ),
+  );
+
+  protected readonly isUnpublished = computed(() => this.releaseChannel() === 'unpublished');
+
   protected readonly canOpenExampleInStackBlitz = computed(() => {
     return (
-      Boolean(this.resolvedPackageName()) && this.isRunnableComponentSnippet(this.exampleCode())
+      !this.isUnpublished() &&
+      Boolean(this.resolvedPackageName()) &&
+      this.isRunnableComponentSnippet(this.exampleCode())
     );
   });
 
-  protected canOpenGuideInStackBlitz(guide: GuideDoc): boolean {
-    if (!this.resolvedPackageName()) {
-      return false;
-    }
+  protected readonly exampleUnpublishedBadge = computed<string | undefined>(() =>
+    this.isUnpublished() &&
+    Boolean(this.resolvedPackageName()) &&
+    this.isRunnableComponentSnippet(this.exampleCode())
+      ? 'Coming in next release'
+      : undefined,
+  );
+
+  private isRunnableGuide(guide: GuideDoc): boolean {
     if (guide.files && guide.files.length > 0) {
       return guide.files.some(
         (file) => this.isTypeScriptFile(file) && this.isRunnableComponentSnippet(file.content),
       );
     }
     return this.isRunnableComponentSnippet(guide.code ?? '');
+  }
+
+  protected canOpenGuideInStackBlitz(guide: GuideDoc): boolean {
+    if (this.isUnpublished() || !this.resolvedPackageName()) {
+      return false;
+    }
+    return this.isRunnableGuide(guide);
   }
 
   protected openExampleInStackBlitz(): void {
@@ -1020,8 +1079,14 @@ export class UnifiedServiceDetailComponent {
   private buildExampleStackBlitzOptions(): StackBlitzDemoOptions | null {
     const s = this.service();
     const packageName = this.resolvedPackageName();
+    const releaseChannel = this.releaseChannel();
     const tsCode = this.exampleCode();
-    if (!s || !packageName || !this.isRunnableComponentSnippet(tsCode)) {
+    if (
+      !s ||
+      !packageName ||
+      releaseChannel === 'unpublished' ||
+      !this.isRunnableComponentSnippet(tsCode)
+    ) {
       return null;
     }
     const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
@@ -1029,6 +1094,7 @@ export class UnifiedServiceDetailComponent {
       title: s.name,
       description: s.description,
       packageName,
+      ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
       tsCode,
       htmlCode: '',
       ...(providers.length > 0 ? { providers } : {}),
@@ -1038,7 +1104,8 @@ export class UnifiedServiceDetailComponent {
   private buildGuideStackBlitzOptions(guide: GuideDoc): StackBlitzDemoOptions | null {
     const s = this.service();
     const packageName = this.resolvedPackageName();
-    if (!s || !packageName) {
+    const releaseChannel = this.releaseChannel();
+    if (!s || !packageName || releaseChannel === 'unpublished') {
       return null;
     }
 
@@ -1067,6 +1134,7 @@ export class UnifiedServiceDetailComponent {
         title: `${s.name} — ${guide.title}`,
         description: guide.description,
         packageName,
+        ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
         tsCode: primaryTsFile.content,
         htmlCode: primaryHtmlFile?.content ?? '',
         ...(providers.length > 0 ? { providers } : {}),
@@ -1084,6 +1152,7 @@ export class UnifiedServiceDetailComponent {
       title: `${s.name} — ${guide.title}`,
       description: guide.description,
       packageName,
+      ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
       tsCode,
       htmlCode: '',
       ...(providers.length > 0 ? { providers } : {}),
@@ -1145,6 +1214,50 @@ export class UnifiedServiceDetailComponent {
     }));
   });
 
+  protected readonly apiSymbolMap = computed<ApiSymbolMap>(() => {
+    const cfg = this.resolvedConfig();
+    if (!cfg) {
+      return new Map();
+    }
+
+    const map = new Map<string, ApiSymbolTarget>();
+    const currentRoute = `${cfg.backRoute}/${cfg.service.id}`;
+    const version = this.docsVersion.version();
+    const queryParams = this.versionQueryParams();
+
+    // Tier 2: Version-aware portal APIs from docs navigation
+    for (const lib of getNavLibrariesForVersion(version)) {
+      for (const navSection of lib.sections) {
+        for (const item of navSection.items) {
+          if (item.route === currentRoute) {
+            continue;
+          }
+          if (isValidSymbolIdentifier(item.label) && !map.has(item.label)) {
+            map.set(item.label, {
+              route: [item.route],
+              queryParams,
+            });
+          }
+        }
+      }
+    }
+
+    // Tier 1: Same-page interface anchors (highest priority; overrides Tier 2)
+    const seenSamePage = new Set<string>();
+    for (const iface of this.interfaceEntries()) {
+      const baseName = stripGenericParams(iface.name);
+      if (isValidSymbolIdentifier(baseName) && !seenSamePage.has(baseName)) {
+        seenSamePage.add(baseName);
+        map.set(baseName, {
+          route: [],
+          fragment: iface.id,
+        });
+      }
+    }
+
+    return map;
+  });
+
   protected readonly guideEntries = computed(() => {
     const guides = this.service()?.guides ?? [];
     if (guides.length === 0) return [];
@@ -1167,15 +1280,22 @@ export class UnifiedServiceDetailComponent {
     const guides = this.guideEntries();
     if (guides.length === 0) return [];
     const hasPackage = Boolean(this.resolvedPackageName());
+    const unpublished = this.isUnpublished();
     // Track activeFiles signal so file-tab switches recompute view models
     this.activeFiles();
 
     return guides.map((guide, idx) => {
       const files = guide.files && guide.files.length > 0 ? guide.files : null;
+      const canOpenInStackBlitz = hasPackage ? this.canOpenGuideInStackBlitz(guide) : false;
+      const unpublishedBadge =
+        unpublished && hasPackage && this.isRunnableGuide(guide)
+          ? 'Coming in next release'
+          : undefined;
       return {
         guide,
         activeFile: files ? this.getActiveFile(idx, files) : null,
-        canOpenInStackBlitz: hasPackage ? this.canOpenGuideInStackBlitz(guide) : false,
+        canOpenInStackBlitz,
+        unpublishedBadge,
       };
     });
   });

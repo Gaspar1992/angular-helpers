@@ -30,4 +30,9 @@ export interface StorageSignalOptions<T = any> {
   ttl?: number;
   version?: number;
   migrate?: StorageMigrateFn<T>;
+  /**
+   * Optional caller-scoped origin token used to suppress same-tab self-write echoes
+   * when passed to both `onChange()` and `write()`/`delete()` calls.
+   */
+  origin?: string;
 }

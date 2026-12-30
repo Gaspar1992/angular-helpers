@@ -84,6 +84,20 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
         }
 
         <div class="header-actions sm:ms-auto">
+          @if (sourceUrl(); as srcUrl) {
+            <a
+              [href]="srcUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="'View source for ' + title() + ' on GitHub (opens in a new tab)'"
+              data-testid="view-source-link"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              <span>View source</span>
+              <span aria-hidden="true" class="text-[10px] opacity-75">↗</span>
+            </a>
+          }
+
           @if (showShareActions()) {
             <app-share-actions
               [title]="title()"
@@ -266,6 +280,7 @@ export class DocsPageHeaderComponent {
   readonly versionQueryParams = input<Record<string, string> | null>(null);
   readonly showShareActions = input(false);
   readonly shareUrl = input<string>();
+  readonly sourceUrl = input<string>();
 
   private readonly router = inject(Router);
   private readonly historyService = inject(DocsHistoryService);

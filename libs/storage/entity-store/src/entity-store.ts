@@ -35,6 +35,8 @@ export interface InjectEntityStoreOptions {
   injector?: Injector;
 }
 
+let nextEntityStoreOriginId = 0;
+
 function sameId<Id>(a: Id, b: Id): boolean {
   return a === b || (Number.isNaN(a) && Number.isNaN(b));
 }
@@ -89,6 +91,7 @@ export class EntityStore<Id, Entity> {
   private _unsubscribeOnChange: (() => void) | null = null;
   private readonly _transport: StorageTransport | undefined;
   private readonly _logger = resolveStorageLogger();
+  private readonly _origin = `entity-store:${++nextEntityStoreOriginId}`;
 
   constructor(private readonly options: EntityStoreOptions<Id, Entity>) {
     const idKey = options.idKey;
@@ -460,6 +463,17 @@ export class EntityStore<Id, Entity> {
     return toTransportOptions(storageOpts as unknown as WorkerStorageSignalOptions<unknown>);
   }
 
+  private getOriginTransportOptions(): WorkerStorageSignalOptions<unknown> {
+    const baseOpts = this.getTransportOptions();
+    if (!baseOpts) {
+      return { origin: this._origin };
+    }
+    return {
+      ...baseOpts,
+      origin: baseOpts.origin ?? this._origin,
+    };
+  }
+
   private filterValidEntities(
     items: readonly unknown[],
     prefixedKey: string,
@@ -548,7 +562,7 @@ export class EntityStore<Id, Entity> {
     if (result.expired) {
       this.clearAllForIncomingRemoval();
       if (this._transport) {
-        void this._transport.delete(prefixedKey, this.getTransportOptions()).catch((err) => {
+        void this._transport.delete(prefixedKey, this.getOriginTransportOptions()).catch((err) => {
           this._logger.warn(
             `[EntityStore] Error deleting expired key for store: ${prefixedKey}.`,
             err,
@@ -610,12 +624,14 @@ export class EntityStore<Id, Entity> {
 
     if (result.migrated && this._transport) {
       const payload = encodeForTransport(validData, storageOpts?.serializer, storageOpts);
-      void this._transport.write(prefixedKey, payload, this.getTransportOptions()).catch((err) => {
-        this._logger.warn(
-          `[EntityStore] Error persisting migrated cross-tab payload for store: ${prefixedKey}.`,
-          err,
-        );
-      });
+      void this._transport
+        .write(prefixedKey, payload, this.getOriginTransportOptions())
+        .catch((err) => {
+          this._logger.warn(
+            `[EntityStore] Error persisting migrated cross-tab payload for store: ${prefixedKey}.`,
+            err,
+          );
+        });
     }
 
     const nextEntries = new Map<Id, Entity>();
@@ -715,6 +731,7 @@ export class EntityStore<Id, Entity> {
     const storageOpts = this.options.storageOptions;
     const prefixedKey = applyStorageKeyPrefix(key, storageOpts?.prefix);
     const transportOpts = this.getTransportOptions();
+    const originTransportOpts = this.getOriginTransportOptions();
     let needsRepair = false;
 
     if (
@@ -724,7 +741,7 @@ export class EntityStore<Id, Entity> {
       this._unsubscribeOnChange = transport.onChange<unknown>(
         prefixedKey,
         (raw) => this.reconcileIncomingChange(raw, prefixedKey),
-        transportOpts,
+        originTransportOpts,
       );
     }
 
@@ -744,7 +761,7 @@ export class EntityStore<Id, Entity> {
 
           if (result.expired) {
             this._error.set(null);
-            await transport.delete(prefixedKey, transportOpts).catch((err) => {
+            await transport.delete(prefixedKey, originTransportOpts).catch((err) => {
               this._logger.warn(
                 `[EntityStore] Error deleting expired key for store: ${prefixedKey}.`,
                 err,
@@ -837,7 +854,7 @@ export class EntityStore<Id, Entity> {
 
       const storageOpts = this.options.storageOptions;
       const prefixedKey = applyStorageKeyPrefix(this.options.persistKey, storageOpts?.prefix);
-      const transportOpts = this.getTransportOptions();
+      const transportOpts = this.getOriginTransportOptions();
       const payload = encodeForTransport(this.list(), storageOpts?.serializer, storageOpts);
 
       this._transport

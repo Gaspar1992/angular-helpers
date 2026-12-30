@@ -206,10 +206,16 @@ export class StorageTransportRouter implements StorageTransport {
       return;
     }
 
+    const writerOrigin = options?.origin;
     const message = this.buildBroadcastMessage(isWrite ? 'write' : 'delete', key, options);
-    const matching = Array.from(entries).filter((entry) =>
-      this.matchesBroadcastMessage(entry.options, message),
+    const matching = Array.from(entries).filter(
+      (entry) =>
+        this.matchesBroadcastMessage(entry.options, message) &&
+        (writerOrigin === undefined || entry.options?.origin !== writerOrigin),
     );
+    if (matching.length === 0) {
+      return;
+    }
     for (const entry of matching) {
       if (entries.has(entry)) {
         try {

@@ -40,7 +40,11 @@ export class DefaultStorageTransport implements StorageTransport {
   private readonly inMemory = new InMemoryStorageTransport(undefined, this.logger, {});
   private readonly storageListeners = new Map<
     string,
-    Set<{ callback: (value: unknown) => void; expectedStorage: Storage | null }>
+    Set<{
+      callback: (value: unknown) => void;
+      expectedStorage: Storage | null;
+      origin: string | undefined;
+    }>
   >();
   private storageListenerAttached = false;
   private readonly handleStorageEvent = (event: StorageEvent): void => {
@@ -134,7 +138,12 @@ export class DefaultStorageTransport implements StorageTransport {
     return storageType === 'session' ? this.sessionStorageRef : this.localStorageRef;
   }
 
-  private notifyLocalWrite(key: string, storage: Storage, serialized: string | undefined): void {
+  private notifyLocalWrite(
+    key: string,
+    storage: Storage,
+    serialized: string | undefined,
+    writerOrigin: string | undefined,
+  ): void {
     if (serialized === undefined) {
       return;
     }
@@ -145,7 +154,9 @@ export class DefaultStorageTransport implements StorageTransport {
     }
 
     const matching = Array.from(callbacks).filter(
-      (entry) => entry.expectedStorage === null || entry.expectedStorage === storage,
+      (entry) =>
+        (entry.expectedStorage === null || entry.expectedStorage === storage) &&
+        (writerOrigin === undefined || entry.origin !== writerOrigin),
     );
     if (matching.length === 0) {
       return;
@@ -171,7 +182,7 @@ export class DefaultStorageTransport implements StorageTransport {
     }
   }
 
-  private notifyLocalDelete(key: string, storage: Storage): void {
+  private notifyLocalDelete(key: string, storage: Storage, writerOrigin: string | undefined): void {
     const callbacks = this.storageListeners.get(key);
     if (!callbacks || callbacks.size === 0) {
       return;
@@ -180,7 +191,8 @@ export class DefaultStorageTransport implements StorageTransport {
     for (const entry of Array.from(callbacks)) {
       if (
         callbacks.has(entry) &&
-        (entry.expectedStorage === null || entry.expectedStorage === storage)
+        (entry.expectedStorage === null || entry.expectedStorage === storage) &&
+        (writerOrigin === undefined || entry.origin !== writerOrigin)
       ) {
         try {
           entry.callback(undefined);
@@ -229,7 +241,7 @@ export class DefaultStorageTransport implements StorageTransport {
     const serialized = JSON.stringify(data);
     storage.setItem(key, serialized);
     await Promise.resolve();
-    this.notifyLocalWrite(key, storage, serialized);
+    this.notifyLocalWrite(key, storage, serialized, options?.origin);
   }
 
   async delete(key: string, options?: StorageSignalOptions): Promise<void> {
@@ -245,7 +257,7 @@ export class DefaultStorageTransport implements StorageTransport {
 
     storage.removeItem(key);
     await Promise.resolve();
-    this.notifyLocalDelete(key, storage);
+    this.notifyLocalDelete(key, storage, options?.origin);
   }
 
   onChange<T>(
@@ -263,6 +275,7 @@ export class DefaultStorageTransport implements StorageTransport {
     const entry = {
       callback: callback as (value: unknown) => void,
       expectedStorage,
+      origin: options?.origin,
     };
     let callbacks = this.storageListeners.get(key);
     if (!callbacks) {

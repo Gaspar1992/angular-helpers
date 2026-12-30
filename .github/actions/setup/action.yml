@@ -46,11 +46,11 @@ runs:
       with:
         node-version-file: .nvmrc
 
-    - name: Resolve pnpm store path
+    - name: Get pnpm store directory
       id: pnpm-store
       if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true'
       shell: bash
-      run: echo "store_path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      run: echo "dir=$(pnpm store path | tail -n 1)" >> "$GITHUB_OUTPUT"
 
     - name: Cache workspace node_modules
       id: node-modules-cache
@@ -61,7 +61,7 @@ runs:
           node_modules
           apps/*/node_modules
           libs/*/node_modules
-          ${{ steps.pnpm-store.outputs.store_path }}/links
+          ${{ steps.pnpm-store.outputs.dir }}/links
         key: ${{ runner.os }}-node-modules-v2-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
     - name: Install dependencies
