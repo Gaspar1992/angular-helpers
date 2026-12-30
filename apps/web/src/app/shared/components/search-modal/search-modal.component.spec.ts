@@ -1064,9 +1064,11 @@ describe('SearchModalComponent', () => {
     expect(packageStrip.contains(pkgLeft)).toBe(false);
     expect(packageStrip.contains(pkgRight)).toBe(false);
 
-    // At start: left disabled, right enabled, right fade only
-    expect(pkgLeft.disabled).toBe(true);
+    // At start: left aria-disabled, right enabled, right fade only
+    expect(pkgLeft.disabled).toBe(false);
+    expect(pkgLeft.getAttribute('aria-disabled')).toBe('true');
     expect(pkgRight.disabled).toBe(false);
+    expect(pkgRight.getAttribute('aria-disabled')).toBeNull();
     expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeNull();
     expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeTruthy();
 
@@ -1076,17 +1078,21 @@ describe('SearchModalComponent', () => {
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
+    expect(pkgLeft.getAttribute('aria-disabled')).toBeNull();
     expect(pkgRight.disabled).toBe(false);
+    expect(pkgRight.getAttribute('aria-disabled')).toBeNull();
     expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeTruthy();
 
-    // At end boundary: left enabled, right disabled, left fade only
+    // At end boundary: left enabled, right aria-disabled, left fade only
     packageStrip.scrollLeft = 615;
     packageStrip.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
-    expect(pkgRight.disabled).toBe(true);
+    expect(pkgLeft.getAttribute('aria-disabled')).toBeNull();
+    expect(pkgRight.disabled).toBe(false);
+    expect(pkgRight.getAttribute('aria-disabled')).toBe('true');
     expect(el.querySelector('[data-testid="search-package-fade-left"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeNull();
   });
@@ -1131,6 +1137,7 @@ describe('SearchModalComponent', () => {
     expect(scrollBySpy).toHaveBeenCalledWith({ left: 210, behavior: 'smooth' });
     expect(packageStrip.scrollLeft).toBe(210);
     expect(pkgLeft.disabled).toBe(false);
+    expect(pkgLeft.getAttribute('aria-disabled')).toBeNull();
     expect(fixture.componentInstance.selectedPackage()).toBe('all');
 
     pkgLeft.click();
@@ -1138,7 +1145,8 @@ describe('SearchModalComponent', () => {
 
     expect(scrollBySpy).toHaveBeenLastCalledWith({ left: -210, behavior: 'smooth' });
     expect(packageStrip.scrollLeft).toBe(0);
-    expect(pkgLeft.disabled).toBe(true);
+    expect(pkgLeft.disabled).toBe(false);
+    expect(pkgLeft.getAttribute('aria-disabled')).toBe('true');
 
     // Test scrollLeft fallback on category strip when scrollBy is unavailable
     mockHorizontalScrollMetrics(categoryStrip, {
@@ -1273,5 +1281,184 @@ describe('SearchModalComponent', () => {
     fixture.detectChanges();
     expect(pkgScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
     expect(fixture.componentInstance.selectedPackage()).toBe('storage');
+  });
+
+  it('retains focus on scroll buttons at boundaries, ignores disabled activation, and preserves Tab order', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
+
+      const categoryStrip = el.querySelector<HTMLElement>(
+        '[data-testid="search-category-filters"]',
+      )!;
+      const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
+      const searchInput = el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+
+      mockHorizontalScrollMetrics(categoryStrip, {
+        clientWidth: 200,
+        scrollWidth: 320,
+        scrollLeft: 0,
+      });
+      mockHorizontalScrollMetrics(packageStrip, {
+        clientWidth: 300,
+        scrollWidth: 500,
+        scrollLeft: 0,
+      });
+
+      const makeScrollBySpy = (stripEl: HTMLElement) =>
+        vi.fn((options?: ScrollToOptions) => {
+          const delta = options?.left ?? 0;
+          const maxScrollLeft = stripEl.scrollWidth - stripEl.clientWidth;
+          stripEl.scrollLeft = Math.max(0, Math.min(maxScrollLeft, stripEl.scrollLeft + delta));
+        });
+
+      const catScrollBy = makeScrollBySpy(categoryStrip);
+      const pkgScrollBy = makeScrollBySpy(packageStrip);
+      categoryStrip.scrollBy = catScrollBy as unknown as typeof categoryStrip.scrollBy;
+      packageStrip.scrollBy = pkgScrollBy as unknown as typeof packageStrip.scrollBy;
+
+      categoryStrip.dispatchEvent(new Event('scroll'));
+      packageStrip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      const catLeft = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-category-scroll-left"]',
+      )!;
+      const catRight = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-category-scroll-right"]',
+      )!;
+      const pkgLeft = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-package-scroll-left"]',
+      )!;
+      const pkgRight = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-package-scroll-right"]',
+      )!;
+
+      // Initially at left boundary: clicking aria-disabled left buttons is a no-op
+      expect(catLeft.getAttribute('aria-disabled')).toBe('true');
+      expect(pkgLeft.getAttribute('aria-disabled')).toBe('true');
+      catLeft.click();
+      pkgLeft.click();
+      expect(catScrollBy).not.toHaveBeenCalled();
+      expect(pkgScrollBy).not.toHaveBeenCalled();
+      expect(categoryStrip.scrollLeft).toBe(0);
+      expect(packageStrip.scrollLeft).toBe(0);
+
+      // Focus right button and scroll to the right boundary
+      pkgRight.focus();
+      expect(document.activeElement).toBe(pkgRight);
+
+      pkgRight.click();
+      fixture.detectChanges();
+
+      // Reached end boundary: aria-disabled="true", native disabled stays false, focus remains on pkgRight
+      expect(packageStrip.scrollLeft).toBe(200);
+      expect(pkgRight.disabled).toBe(false);
+      expect(pkgRight.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(pkgRight);
+
+      // Synthetic keyboard activation (click dispatched after Enter/Space) while aria-disabled is a no-op
+      pkgScrollBy.mockClear();
+      pkgRight.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(pkgScrollBy).not.toHaveBeenCalled();
+      expect(packageStrip.scrollLeft).toBe(200);
+      expect(document.activeElement).toBe(pkgRight);
+
+      // Tab from the aria-disabled button is not hijacked back to the search input by DialogFocusTrapDirective
+      const tabEvent = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+      });
+      document.dispatchEvent(tabEvent);
+      expect(tabEvent.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(pkgRight);
+      expect(document.activeElement).not.toBe(searchInput);
+
+      // Category right button behaves identically at its boundary
+      catRight.focus();
+      catRight.click();
+      fixture.detectChanges();
+      expect(categoryStrip.scrollLeft).toBe(120);
+      expect(catRight.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(catRight);
+
+      catScrollBy.mockClear();
+      catRight.click();
+      expect(catScrollBy).not.toHaveBeenCalled();
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
+  });
+
+  it('moves focus to the search input when resize removes overflow while a scroll button holds focus', () => {
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
+
+      const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
+      const searchInput = el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+
+      // Create overflow on package strip
+      mockHorizontalScrollMetrics(packageStrip, {
+        clientWidth: 300,
+        scrollWidth: 600,
+        scrollLeft: 0,
+      });
+      packageStrip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      const pkgRight = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-package-scroll-right"]',
+      )!;
+      pkgRight.focus();
+      expect(document.activeElement).toBe(pkgRight);
+
+      // Viewport resize removes overflow -> unmounts scroll buttons, recovers focus to search input
+      mockHorizontalScrollMetrics(packageStrip, {
+        clientWidth: 700,
+        scrollWidth: 600,
+        scrollLeft: 0,
+      });
+      packageStrip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
+      expect(document.activeElement).toBe(searchInput);
+
+      // When overflow is removed while a different element holds focus, focus is not stolen
+      mockHorizontalScrollMetrics(packageStrip, {
+        clientWidth: 300,
+        scrollWidth: 600,
+        scrollLeft: 0,
+      });
+      packageStrip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      const packageChip = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-pkg-storage"]',
+      )!;
+      packageChip.focus();
+      expect(document.activeElement).toBe(packageChip);
+
+      mockHorizontalScrollMetrics(packageStrip, {
+        clientWidth: 700,
+        scrollWidth: 600,
+        scrollLeft: 0,
+      });
+      packageStrip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(packageChip);
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
   });
 });

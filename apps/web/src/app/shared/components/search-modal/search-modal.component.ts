@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   PLATFORM_ID,
   inject,
   ElementRef,
@@ -172,9 +173,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-left"
                       aria-label="Scroll category filters left"
-                      [disabled]="!categoryCanScrollLeft()"
+                      [attr.aria-disabled]="categoryCanScrollLeft() ? null : 'true'"
                       (click)="scrollFilterStrip('category', 'left')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -241,9 +242,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-right"
                       aria-label="Scroll category filters right"
-                      [disabled]="!categoryCanScrollRight()"
+                      [attr.aria-disabled]="categoryCanScrollRight() ? null : 'true'"
                       (click)="scrollFilterStrip('category', 'right')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -269,9 +270,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-left"
                       aria-label="Scroll package filters left"
-                      [disabled]="!packageCanScrollLeft()"
+                      [attr.aria-disabled]="packageCanScrollLeft() ? null : 'true'"
                       (click)="scrollFilterStrip('package', 'left')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -339,9 +340,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-right"
                       aria-label="Scroll package filters right"
-                      [disabled]="!packageCanScrollRight()"
+                      [attr.aria-disabled]="packageCanScrollRight() ? null : 'true'"
                       (click)="scrollFilterStrip('package', 'right')"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -739,6 +740,7 @@ export class SearchModalComponent {
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
 
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly document = inject(DOCUMENT);
   private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
@@ -954,7 +956,7 @@ export class SearchModalComponent {
   }
 
   protected scrollFilterStrip(strip: FilterStripKey, direction: 'left' | 'right'): void {
-    if (!this.isBrowser) return;
+    if (!this.isBrowser || !this.canScrollFilterStrip(strip, direction)) return;
     const container = this.getFilterStripElement(strip);
     if (!container) return;
 
@@ -980,11 +982,17 @@ export class SearchModalComponent {
     }
 
     const tolerance = 1;
+    const wasOverflowing =
+      strip === 'category' ? this.categoryHasOverflow() : this.packageHasOverflow();
     const overflowing = container.scrollWidth > container.clientWidth + tolerance;
     const canLeft = overflowing && container.scrollLeft > tolerance;
     const canRight =
       overflowing &&
       container.scrollLeft + container.clientWidth < container.scrollWidth - tolerance;
+
+    if (wasOverflowing && !overflowing) {
+      this.recoverFocusIfScrollButtonUnmounting(strip);
+    }
 
     if (strip === 'category') {
       this.categoryHasOverflow.set(overflowing);
@@ -994,6 +1002,23 @@ export class SearchModalComponent {
       this.packageHasOverflow.set(overflowing);
       this.packageCanScrollLeft.set(canLeft);
       this.packageCanScrollRight.set(canRight);
+    }
+  }
+
+  private canScrollFilterStrip(strip: FilterStripKey, direction: 'left' | 'right'): boolean {
+    if (strip === 'category') {
+      return direction === 'left' ? this.categoryCanScrollLeft() : this.categoryCanScrollRight();
+    }
+    return direction === 'left' ? this.packageCanScrollLeft() : this.packageCanScrollRight();
+  }
+
+  private recoverFocusIfScrollButtonUnmounting(strip: FilterStripKey): void {
+    const activeTestId = this.document.activeElement?.getAttribute('data-testid');
+    if (
+      activeTestId === `search-${strip}-scroll-left` ||
+      activeTestId === `search-${strip}-scroll-right`
+    ) {
+      this.inputEl()?.nativeElement.focus();
     }
   }
 
