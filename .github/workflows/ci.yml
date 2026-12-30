@@ -411,6 +411,7 @@ jobs:
 
   cross-browser-smoke:
     name: Cross-browser smoke (firefox)
+    needs: build-web
     # Only run on pushes to main (post-merge validation) to save PR minutes.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -428,19 +429,38 @@ jobs:
           playwright-cache: 'true'
           playwright-cache-key: 'firefox'
 
-      - name: Build web app (SSR)
-        run: pnpm nx build web --configuration production
+      - name: Download web SSR bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-ssr-dist
+          path: dist/angular-helpers
 
       - name: Install Playwright Firefox
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps firefox
 
-      - name: Install Playwright Firefox OS dependencies
+      - name: Install Playwright Firefox OS dependencies (if missing)
         if: steps.setup.outputs.playwright-cache-hit == 'true'
-        run: pnpm exec playwright install-deps firefox
+        run: |
+          MISSING=0
+          FOUND=0
+          while IFS= read -r bin; do
+            FOUND=1
+            bin_dir="$(dirname "$bin")"
+            if LD_LIBRARY_PATH="${bin_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ldd "$bin" 2>/dev/null | grep -q "not found"; then
+              echo "Missing shared libraries detected for $bin"
+              MISSING=1
+              break
+            fi
+          done < <(find "${HOME}/.cache/ms-playwright"/firefox* -maxdepth 3 -type f \( \( -executable \( -name "firefox" -o -name "firefox-bin" \) \) -o -name "libxul.so" \) 2>/dev/null)
+          if [ "$FOUND" -eq 0 ] || [ "$MISSING" -eq 1 ]; then
+            pnpm exec playwright install-deps firefox
+          else
+            echo "All Playwright Firefox shared libraries are already installed; skipping install-deps."
+          fi
 
       - name: Run cross-browser smoke suite
-        run: pnpm nx e2e web-e2e --configuration cross
+        run: node scripts/task-runner.js test:browser cross
 
       - name: Upload cross-browser Playwright report
         if: failure()
