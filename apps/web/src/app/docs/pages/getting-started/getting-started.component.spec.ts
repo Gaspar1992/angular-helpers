@@ -380,4 +380,18 @@ describe('GettingStartedComponent', () => {
       globalThis.IntersectionObserver = originalIO;
     }
   });
+
+  it('registers @angular-helpers/ai@next in DocsMarkdownService when @angular-helpers/ai is selected', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const select = el.querySelector<HTMLSelectElement>('app-package-manager-switcher select');
+    expect(select).toBeTruthy();
+
+    select!.value = '@angular-helpers/ai';
+    select!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const markdownService = TestBed.inject(DocsMarkdownService);
+    const md = markdownService.toMarkdown('https://example.com/docs/getting-started');
+    expect(md).toContain('pnpm add @angular-helpers/ai@next');
+  });
 });

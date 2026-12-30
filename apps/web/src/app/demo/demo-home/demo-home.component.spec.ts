@@ -7,6 +7,10 @@ import { PUBLIC_DEMO_SECTIONS } from '../config/demo.config';
 import { PACKAGES } from '../../core/config/packages.data';
 import { AnalyticsService } from '../../core/services/analytics.service';
 import { PackageManagerService } from '../../core/services/package-manager.service';
+import {
+  formatPackageWithChannel,
+  getPackageReleaseChannel,
+} from '../../core/config/release-channel';
 
 describe('DemoHomeComponent', () => {
   let announceMock: ReturnType<typeof vi.fn>;
@@ -68,8 +72,23 @@ describe('DemoHomeComponent', () => {
     expect(new Set(installCommands).size).toBe(packagesWithDemos.length);
 
     for (const pkg of packagesWithDemos) {
-      expect(installCommands).toContain(`pnpm add ${pkg.npmPackage}`);
+      const expectedTarget = formatPackageWithChannel(
+        pkg.npmPackage,
+        getPackageReleaseChannel(pkg.npmPackage),
+      );
+      expect(installCommands).toContain(`pnpm add ${expectedTarget}`);
     }
+
+    const channelBadges = host.querySelectorAll<HTMLElement>(
+      '[data-testid="demo-package-channel-badge"]',
+    );
+    expect(channelBadges).toHaveLength(1);
+    expect(channelBadges[0].textContent?.trim()).toBe('@next');
+    expect(
+      host
+        .querySelector('[data-testid="demo-card-ai"] [data-testid="demo-card-install-strip"] code')
+        ?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
 
     const securitySubLinks = Array.from(
       host.querySelectorAll(

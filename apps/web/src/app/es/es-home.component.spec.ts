@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { EsHomeComponent } from './es-home.component';
 import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
+import { formatPackageWithChannel, getPackageReleaseChannel } from '../core/config/release-channel';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
@@ -105,10 +106,14 @@ describe('EsHomeComponent', () => {
 
     for (const pkg of ES_PACKAGES) {
       const card = cards.find((el) => el.textContent?.includes(pkg.npmPackage));
+      const expectedTarget = formatPackageWithChannel(
+        pkg.npmPackage,
+        getPackageReleaseChannel(pkg.npmPackage),
+      );
       expect(card, `Expected card for ${pkg.npmPackage}`).toBeTruthy();
       expect(
         card?.querySelector('[data-testid="es-package-install-cmd"]')?.textContent?.trim(),
-      ).toBe(`pnpm add ${pkg.npmPackage}`);
+      ).toBe(`pnpm add ${expectedTarget}`);
       expect(card?.querySelector('[data-testid="es-package-copy-btn"]')?.textContent?.trim()).toBe(
         'Copiar',
       );
@@ -117,6 +122,12 @@ describe('EsHomeComponent', () => {
         expect(card?.querySelector(`a[href="${pkg.demoLink}"]`)).not.toBeNull();
       }
     }
+
+    const channelBadges = host.querySelectorAll<HTMLElement>(
+      '[data-testid="es-package-channel-badge"]',
+    );
+    expect(channelBadges).toHaveLength(1);
+    expect(channelBadges[0].textContent?.trim()).toContain('@next');
 
     const coreCard = cards.find((el) => el.textContent?.includes('@angular-helpers/core'));
     expect(coreCard?.textContent).toContain('@angular-helpers/core/forms');
@@ -177,7 +188,11 @@ describe('EsHomeComponent', () => {
     );
     expect(cardCmds).toHaveLength(ES_PACKAGES.length);
     for (const [index, pkg] of ES_PACKAGES.entries()) {
-      expect(cardCmds[index].textContent?.trim()).toBe(`npm install ${pkg.npmPackage}`);
+      const expectedTarget = formatPackageWithChannel(
+        pkg.npmPackage,
+        getPackageReleaseChannel(pkg.npmPackage),
+      );
+      expect(cardCmds[index].textContent?.trim()).toBe(`npm install ${expectedTarget}`);
     }
 
     const firstCopyBtn = host.querySelector<HTMLButtonElement>(

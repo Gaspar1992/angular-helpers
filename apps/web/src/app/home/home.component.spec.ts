@@ -624,4 +624,41 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
     expect(firstPill.textContent).not.toContain('Copied!');
   });
+
+  it('renders and copies @next install command and shows a compact @next badge only on next-channel package cards', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const channelBadges = fixture.nativeElement.querySelectorAll(
+      '[data-testid="package-channel-badge"]',
+    ) as NodeListOf<HTMLElement>;
+    expect(channelBadges).toHaveLength(1);
+    expect(channelBadges[0].textContent?.trim()).toBe('@next');
+
+    const aiCard = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="package-card"]'),
+    ).find((card) =>
+      (card as HTMLElement).querySelector('[data-testid="package-channel-badge"]'),
+    ) as HTMLElement;
+    expect(aiCard).toBeTruthy();
+
+    const aiPill = aiCard.querySelector(
+      '[data-testid="package-copy-install"]',
+    ) as HTMLButtonElement;
+    expect(aiPill.querySelector('[data-testid="package-npm-badge"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+    expect(aiPill.getAttribute('title')).toBe('pnpm add @angular-helpers/ai@next');
+
+    aiPill.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/ai@next');
+  });
 });
