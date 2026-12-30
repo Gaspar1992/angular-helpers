@@ -421,14 +421,25 @@ describe('generate-feeds.mjs', () => {
     expect(parsed.items[2].date_published).toBe('2026-04-01T00:00:00Z');
   });
 
-  it('resolves an existing local PNG asset for every published blog post in both RSS and JSON Feed', () => {
+  it('resolves an existing local PNG asset for every stable blog post in both RSS and JSON Feed', () => {
     const publicDir = resolve(process.cwd(), 'apps/web/public');
     const rss = feeds.generateRssXml(BLOG_POSTS);
+    const esRss = feeds.generateSpanishRssXml(BLOG_POSTS);
     const jsonFeed = JSON.parse(feeds.generateJsonFeed(BLOG_POSTS)) as JsonFeedDocument;
 
+    const stablePosts = BLOG_POSTS.filter((p) => (p.channel ?? 'stable') === 'stable');
+    const nonStablePosts = BLOG_POSTS.filter((p) => (p.channel ?? 'stable') !== 'stable');
+    expect(nonStablePosts.length).toBeGreaterThan(0);
+
     const itemBlocks = rss.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-    expect(itemBlocks).toHaveLength(BLOG_POSTS.filter((p) => (p.lang ?? 'en') !== 'es').length);
-    expect(jsonFeed.items).toHaveLength(BLOG_POSTS.length);
+    expect(itemBlocks).toHaveLength(stablePosts.filter((p) => (p.lang ?? 'en') !== 'es').length);
+    expect(jsonFeed.items).toHaveLength(stablePosts.length);
+
+    for (const post of nonStablePosts) {
+      expect(rss).not.toContain(`/blog/${post.slug}</link>`);
+      expect(esRss).not.toContain(`/blog/${post.slug}</link>`);
+      expect(jsonFeed.items.some((item) => item.url.endsWith(`/blog/${post.slug}`))).toBe(false);
+    }
 
     for (const block of itemBlocks) {
       const enclosureMatch = block.match(
