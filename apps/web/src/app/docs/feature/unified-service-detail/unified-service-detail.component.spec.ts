@@ -1499,4 +1499,109 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(cmp.activeFiles()).toEqual({});
     expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.ts');
   });
+
+  it('appends @next to install command and threads releaseChannel: next into StackBlitz for next-channel APIs', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const componentSnippet = [
+      "import { Component } from '@angular/core';",
+      "import { injectAiAgent } from '@angular-helpers/ai';",
+      '',
+      '@Component({',
+      "  selector: 'app-ai-agent',",
+      "  template: '<p>Agent</p>',",
+      '})',
+      'export class AiAgentComponent {',
+      '  protected readonly agent = injectAiAgent();',
+      '}',
+    ].join('\n');
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-ai-agent',
+        name: 'injectAiAgent',
+        description: 'Multi-step agent loop',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'next',
+        example: componentSnippet,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '#panel-example .stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    sbBtn?.click();
+
+    expect(openDemoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'injectAiAgent',
+        packageName: '@angular-helpers/ai',
+        releaseChannel: 'next',
+      }),
+    );
+  });
+
+  it('suppresses StackBlitz CTA and renders Coming in next release badges for unpublished APIs', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const componentSnippet = [
+      "import { Component } from '@angular/core';",
+      "import { aiResource } from '@angular-helpers/ai';",
+      '',
+      '@Component({',
+      "  selector: 'app-ai-resource',",
+      "  template: '<p>Resource</p>',",
+      '})',
+      'export class AiResourceComponent {',
+      '  protected readonly res = aiResource({ request: () => undefined });',
+      '}',
+    ].join('\n');
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'ai-resource',
+        name: 'aiResource',
+        description: 'Declarative AI resource',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'unpublished',
+        example: componentSnippet,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="install-channel-badge"]')
+        ?.textContent?.trim(),
+    ).toBe('Coming in next release');
+    expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('#panel-example [data-testid="stackblitz-unpublished-badge"]')
+        ?.textContent?.trim(),
+    ).toBe('Coming in next release');
+
+    (component as any).openExampleInStackBlitz();
+    expect(openDemoSpy).not.toHaveBeenCalled();
+  });
 });

@@ -31,6 +31,7 @@ import {
   slugifyHeading,
 } from '../../../docs/shared/toc/docs-toc.utils';
 import { PACKAGES } from '../../../core/config/packages.data';
+import { resolveReleaseChannel, type ReleaseChannel } from '../../../core/config/release-channel';
 import {
   ApiVariantPreferenceService,
   type ApiVariant,
@@ -198,7 +199,11 @@ const INTERFACE_COLUMNS = [
 
               @if (npmPackage(); as pkg) {
                 <div class="mb-6">
-                  <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
+                  <app-package-manager-switcher
+                    [pkg]="pkg"
+                    [releaseChannel]="releaseChannel()"
+                    [compact]="true"
+                  />
                 </div>
               }
               @if (hasBrowserSupport() || hasNotes()) {
@@ -458,6 +463,7 @@ const INTERFACE_COLUMNS = [
                       filename="usage.example.ts"
                       [code]="exampleCode()"
                       [showStackBlitz]="canOpenExampleInStackBlitz()"
+                      [stackBlitzBadge]="exampleUnpublishedBadge()"
                       [stackBlitzLabel]="'Open in StackBlitz: ' + s.name"
                       (stackBlitzClick)="openExampleInStackBlitz()"
                     />
@@ -559,6 +565,7 @@ const INTERFACE_COLUMNS = [
                                   [filename]="vm.activeFile.name"
                                   [code]="vm.activeFile.content"
                                   [showStackBlitz]="vm.canOpenInStackBlitz"
+                                  [stackBlitzBadge]="vm.unpublishedBadge"
                                   [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
                                   (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                                 />
@@ -571,6 +578,7 @@ const INTERFACE_COLUMNS = [
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="vm.guide.code || ''"
                             [showStackBlitz]="vm.canOpenInStackBlitz"
+                            [stackBlitzBadge]="vm.unpublishedBadge"
                             [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
                             (stackBlitzClick)="openGuideInStackBlitz(vm.guide)"
                           />
@@ -958,22 +966,45 @@ export class UnifiedServiceDetailComponent {
     () => this.npmPackage() ?? this.service()?.importPath ?? null,
   );
 
+  protected readonly releaseChannel = computed<ReleaseChannel>(() =>
+    resolveReleaseChannel(
+      this.service()?.releaseChannel,
+      this.resolvedPackageName() ?? this.resolvedConfig()?.section,
+    ),
+  );
+
+  protected readonly isUnpublished = computed(() => this.releaseChannel() === 'unpublished');
+
   protected readonly canOpenExampleInStackBlitz = computed(() => {
     return (
-      Boolean(this.resolvedPackageName()) && this.isRunnableComponentSnippet(this.exampleCode())
+      !this.isUnpublished() &&
+      Boolean(this.resolvedPackageName()) &&
+      this.isRunnableComponentSnippet(this.exampleCode())
     );
   });
 
-  protected canOpenGuideInStackBlitz(guide: GuideDoc): boolean {
-    if (!this.resolvedPackageName()) {
-      return false;
-    }
+  protected readonly exampleUnpublishedBadge = computed<string | undefined>(() =>
+    this.isUnpublished() &&
+    Boolean(this.resolvedPackageName()) &&
+    this.isRunnableComponentSnippet(this.exampleCode())
+      ? 'Coming in next release'
+      : undefined,
+  );
+
+  private isRunnableGuide(guide: GuideDoc): boolean {
     if (guide.files && guide.files.length > 0) {
       return guide.files.some(
         (file) => this.isTypeScriptFile(file) && this.isRunnableComponentSnippet(file.content),
       );
     }
     return this.isRunnableComponentSnippet(guide.code ?? '');
+  }
+
+  protected canOpenGuideInStackBlitz(guide: GuideDoc): boolean {
+    if (this.isUnpublished() || !this.resolvedPackageName()) {
+      return false;
+    }
+    return this.isRunnableGuide(guide);
   }
 
   protected openExampleInStackBlitz(): void {
@@ -993,8 +1024,14 @@ export class UnifiedServiceDetailComponent {
   private buildExampleStackBlitzOptions(): StackBlitzDemoOptions | null {
     const s = this.service();
     const packageName = this.resolvedPackageName();
+    const releaseChannel = this.releaseChannel();
     const tsCode = this.exampleCode();
-    if (!s || !packageName || !this.isRunnableComponentSnippet(tsCode)) {
+    if (
+      !s ||
+      !packageName ||
+      releaseChannel === 'unpublished' ||
+      !this.isRunnableComponentSnippet(tsCode)
+    ) {
       return null;
     }
     const providers = resolveDocStackBlitzProviders(s, this.apiVariant(), tsCode);
@@ -1002,6 +1039,7 @@ export class UnifiedServiceDetailComponent {
       title: s.name,
       description: s.description,
       packageName,
+      ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
       tsCode,
       htmlCode: '',
       ...(providers.length > 0 ? { providers } : {}),
@@ -1011,7 +1049,8 @@ export class UnifiedServiceDetailComponent {
   private buildGuideStackBlitzOptions(guide: GuideDoc): StackBlitzDemoOptions | null {
     const s = this.service();
     const packageName = this.resolvedPackageName();
-    if (!s || !packageName) {
+    const releaseChannel = this.releaseChannel();
+    if (!s || !packageName || releaseChannel === 'unpublished') {
       return null;
     }
 
@@ -1040,6 +1079,7 @@ export class UnifiedServiceDetailComponent {
         title: `${s.name} — ${guide.title}`,
         description: guide.description,
         packageName,
+        ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
         tsCode: primaryTsFile.content,
         htmlCode: primaryHtmlFile?.content ?? '',
         ...(providers.length > 0 ? { providers } : {}),
@@ -1057,6 +1097,7 @@ export class UnifiedServiceDetailComponent {
       title: `${s.name} — ${guide.title}`,
       description: guide.description,
       packageName,
+      ...(releaseChannel !== 'latest' ? { releaseChannel } : {}),
       tsCode,
       htmlCode: '',
       ...(providers.length > 0 ? { providers } : {}),
@@ -1140,15 +1181,22 @@ export class UnifiedServiceDetailComponent {
     const guides = this.guideEntries();
     if (guides.length === 0) return [];
     const hasPackage = Boolean(this.resolvedPackageName());
+    const unpublished = this.isUnpublished();
     // Track activeFiles signal so file-tab switches recompute view models
     this.activeFiles();
 
     return guides.map((guide, idx) => {
       const files = guide.files && guide.files.length > 0 ? guide.files : null;
+      const canOpenInStackBlitz = hasPackage ? this.canOpenGuideInStackBlitz(guide) : false;
+      const unpublishedBadge =
+        unpublished && hasPackage && this.isRunnableGuide(guide)
+          ? 'Coming in next release'
+          : undefined;
       return {
         guide,
         activeFile: files ? this.getActiveFile(idx, files) : null,
-        canOpenInStackBlitz: hasPackage ? this.canOpenGuideInStackBlitz(guide) : false,
+        canOpenInStackBlitz,
+        unpublishedBadge,
       };
     });
   });

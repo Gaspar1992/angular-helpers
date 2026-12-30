@@ -1897,6 +1897,7 @@ export class SearchResultsComponent {
       'Reactively lazy-loads and mounts components into a `ViewContainerRef` by key with `AbortSignal` cancellation, bounded LRU type caching, typed `inputBinding`/`outputBinding`/`twoWayBinding`, and `errorComponent` + `ERROR_BOUNDARY` integration.',
     scope: 'provided',
     importPath: '@angular-helpers/core',
+    releaseChannel: 'unpublished',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',

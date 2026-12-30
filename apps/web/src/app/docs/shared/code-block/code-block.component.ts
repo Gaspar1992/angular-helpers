@@ -72,6 +72,13 @@ const LANGUAGE_ALIASES: Record<string, string> = {
               </svg>
               <span>Open in StackBlitz</span>
             </button>
+          } @else if (stackBlitzBadge(); as badgeText) {
+            <span
+              class="badge badge-sm badge-warning font-mono shrink-0"
+              data-testid="stackblitz-unpublished-badge"
+            >
+              {{ badgeText }}
+            </span>
           }
           <button
             type="button"
@@ -190,6 +197,7 @@ export class CodeBlockComponent {
   readonly language = input<string>('typescript');
   readonly filename = input<string | undefined>(undefined);
   readonly showStackBlitz = input<boolean>(false);
+  readonly stackBlitzBadge = input<string | undefined>(undefined);
   readonly stackBlitzLabel = input<string | undefined>(undefined);
   readonly stackBlitzClick = output<void>();
 

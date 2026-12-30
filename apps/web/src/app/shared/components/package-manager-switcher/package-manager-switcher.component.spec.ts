@@ -542,4 +542,68 @@ describe('PackageManagerSwitcherComponent', () => {
       }
     });
   });
+
+  describe('release channel formatting and indicators', () => {
+    it('keeps bare package names and omits channel badge for latest packages', () => {
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/core');
+      fixture.componentRef.setInput('releaseChannel', 'latest');
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+      ).toBe('pnpm add @angular-helpers/core');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="install-channel-badge"]'),
+      ).toBeNull();
+    });
+
+    it('appends @next across all five managers and shows prerelease badge for next channel', () => {
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/ai');
+      fixture.componentRef.setInput('releaseChannel', 'next');
+      fixture.detectChanges();
+
+      const badge = fixture.nativeElement.querySelector(
+        '[data-testid="install-channel-badge"]',
+      ) as HTMLElement | null;
+      expect(badge?.textContent?.trim()).toBe('Prerelease (@next)');
+
+      const tabs = Array.from(
+        fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+      ) as HTMLButtonElement[];
+      const expectedCommands = [
+        'ng add @angular-helpers/ai@next',
+        'pnpm add @angular-helpers/ai@next',
+        'npm install @angular-helpers/ai@next',
+        'yarn add @angular-helpers/ai@next',
+        'bun add @angular-helpers/ai@next',
+      ];
+
+      tabs.forEach((tab, idx) => {
+        tab.click();
+        fixture.detectChanges();
+        expect(
+          fixture.nativeElement
+            .querySelector('[data-testid="install-command"]')
+            ?.textContent?.trim(),
+        ).toBe(expectedCommands[idx]);
+      });
+    });
+
+    it('shows Coming in next release badge without @next tag for unpublished channel', () => {
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/core');
+      fixture.componentRef.setInput('releaseChannel', 'unpublished');
+      fixture.detectChanges();
+
+      const badge = fixture.nativeElement.querySelector(
+        '[data-testid="install-channel-badge"]',
+      ) as HTMLElement | null;
+      expect(badge?.textContent?.trim()).toBe('Coming in next release');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+      ).toBe('pnpm add @angular-helpers/core');
+    });
+  });
 });

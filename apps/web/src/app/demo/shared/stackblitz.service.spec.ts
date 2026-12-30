@@ -444,4 +444,51 @@ export class AiToolDemoComponent {}`,
       );
     }
   });
+
+  it('resolves root package dependency to next when releaseChannel is next and defaults to latest', () => {
+    const baseTs = `@Component({ selector: 'app-demo', template: '' }) export class AppComponent {}`;
+
+    const nextPayload = service.buildPayload({
+      title: 'AI Agent',
+      packageName: '@angular-helpers/ai/tasks',
+      releaseChannel: 'next',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(nextPayload.dependencies['@angular-helpers/ai']).toBe('next');
+
+    const latestPayload = service.buildPayload({
+      title: 'Core Demo',
+      packageName: '@angular-helpers/core',
+      releaseChannel: 'latest',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(latestPayload.dependencies['@angular-helpers/core']).toBe('latest');
+
+    const omittedPayload = service.buildPayload({
+      title: 'Core Default',
+      packageName: '@angular-helpers/core',
+      tsCode: baseTs,
+      htmlCode: '',
+    });
+    expect(omittedPayload.dependencies['@angular-helpers/core']).toBe('latest');
+  });
+
+  it('does not submit a StackBlitz form when releaseChannel is unpublished', () => {
+    const submitSpy = vi
+      .spyOn(HTMLFormElement.prototype, 'submit')
+      .mockImplementation(() => undefined);
+
+    service.openDemo({
+      title: 'Unpublished API',
+      packageName: '@angular-helpers/core',
+      releaseChannel: 'unpublished',
+      tsCode: `@Component({ selector: 'app-demo', template: '' }) export class AppComponent {}`,
+      htmlCode: '',
+    });
+
+    expect(submitSpy).not.toHaveBeenCalled();
+    submitSpy.mockRestore();
+  });
 });
