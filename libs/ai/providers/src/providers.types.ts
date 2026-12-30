@@ -30,7 +30,6 @@ export interface AiWireChunk {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
   readonly usage?: AiWireUsage;
-  readonly done?: boolean;
 }
 
 /** Context passed to `AiWireDriver.buildRequest()`. */

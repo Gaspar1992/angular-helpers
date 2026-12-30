@@ -1,8 +1,7 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as path from 'node:path';
 
 describe('browser-web-apis 22.12.0 ng-update migration', () => {
@@ -10,12 +9,6 @@ describe('browser-web-apis 22.12.0 ng-update migration', () => {
     process.cwd(),
     'dist/browser-web-apis/schematics/migrations.json',
   );
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/browser-web-apis run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   it('rewrites root barrel imports to their domain secondary entry points', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', migrationsPath);

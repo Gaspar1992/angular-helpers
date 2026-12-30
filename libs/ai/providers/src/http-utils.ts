@@ -8,7 +8,7 @@ export function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
-export async function mergeWireHeaders(
+async function mergeWireHeaders(
   base: AiBaseHttpProviderConfig,
   driverHeaders?: Record<string, string>,
   hasBody?: boolean,

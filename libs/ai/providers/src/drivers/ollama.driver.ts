@@ -106,7 +106,6 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
     const message = frame['message'] as Record<string, unknown> | undefined;
     const text = typeof message?.['content'] === 'string' ? message['content'] : undefined;
     const toolCalls = parseOllamaToolCalls(message?.['tool_calls']);
-    const done = frame['done'] === true;
 
     const promptEvalCount =
       typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : 0;
@@ -122,7 +121,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined && !done) {
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
       return null;
     }
 
@@ -130,7 +129,6 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
       ...(text !== undefined ? { text } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(usage ? { usage } : {}),
-      ...(done ? { done: true } : {}),
     };
   },
   async checkAvailability(config, signal): Promise<AiAvailability> {
