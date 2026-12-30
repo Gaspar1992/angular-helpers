@@ -47,6 +47,7 @@ export class OlTooltipDirective {
   private readonly mapService = inject(OlMapService);
   private readonly zoneHelper = inject(OlZoneHelper);
   private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Property key to read from the hovered feature. */
   readonly olTooltip = input.required<string>();
@@ -75,6 +76,8 @@ export class OlTooltipDirective {
   private lastText: string | null = null;
   private lastX: number | null = null;
   private lastY: number | null = null;
+  private unsubscribeReady: (() => void) | undefined;
+  private destroyed = false;
 
   private readonly onTooltipMouseEnter = (): void => {
     this.isPointerOverTooltip = true;
@@ -113,11 +116,13 @@ export class OlTooltipDirective {
   };
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.dispose());
+    this.destroyRef.onDestroy(() => this.dispose());
 
-    this.mapService.onReady((map) => {
+    const cleanup = this.mapService.onReady((map) => {
+      if (this.destroyed) return;
       this.currentMap = map;
       this.zoneHelper.runOutsideAngular(() => {
+        if (this.destroyed) return;
         const viewport = map.getViewport();
         if (!viewport) return;
         this.viewport = viewport;
@@ -165,7 +170,14 @@ export class OlTooltipDirective {
         (map as unknown as EventfulMap).on('pointermove', handler);
         this.listener = handler;
       });
-    });
+    }, this.destroyRef);
+    if (typeof cleanup === 'function') {
+      if (this.destroyed) {
+        cleanup();
+      } else {
+        this.unsubscribeReady = cleanup;
+      }
+    }
   }
 
   private handlePointerMove(event: PointerMoveEvent, map: OLMap): void {
@@ -352,6 +364,9 @@ export class OlTooltipDirective {
   }
 
   private dispose(): void {
+    this.destroyed = true;
+    this.unsubscribeReady?.();
+    this.unsubscribeReady = undefined;
     this.clearHideTimer();
     this.cancelPendingFrame();
     const map = this.currentMap;

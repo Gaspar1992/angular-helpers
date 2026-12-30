@@ -1,7 +1,12 @@
 // OlInteractionService unit tests
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Injector, runInInjectionContext } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  Injector,
+  runInInjectionContext,
+} from '@angular/core';
 import VectorSource from 'ol/source/Vector';
 import { OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from '@angular-helpers/openlayers/layers';
@@ -408,5 +413,94 @@ describe('OlInteractionService', () => {
       { id: 's1', type: 'select', active: true },
       { id: 'd1', type: 'draw', active: true },
     ]);
+  });
+
+  describe('enableSelect pre-ready cancellation', () => {
+    const buildRealMapServiceHarness = () => {
+      const stateService = new InteractionStateService();
+      const selectService = {
+        createSelectInteraction: vi.fn(),
+      };
+      const layerService = { getLayer: vi.fn() };
+      const env = createEnvironmentInjector(
+        [
+          OlMapService,
+          OlInteractionService,
+          { provide: OlZoneHelper, useValue: passthroughZone },
+          { provide: InteractionStateService, useValue: stateService },
+          { provide: SelectInteractionService, useValue: selectService },
+          { provide: OlLayerService, useValue: layerService },
+        ],
+        Injector.create({ providers: [] }) as EnvironmentInjector,
+      );
+      const mapService = env.get(OlMapService);
+      const svc = env.get(OlInteractionService);
+      return { env, mapService, svc, selectService };
+    };
+
+    it('cancels queued enableSelect via returned cleanup() before setMap runs', () => {
+      const { env, mapService, svc, selectService } = buildRealMapServiceHarness();
+      const handle = svc.enableSelect('s-cleanup');
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        1,
+      );
+
+      handle.cleanup();
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        0,
+      );
+
+      mapService.setMap({ getView: () => null } as never);
+      expect(selectService.createSelectInteraction).not.toHaveBeenCalled();
+      env.destroy();
+    });
+
+    it('cancels queued enableSelect via disableInteraction(id) before setMap runs', () => {
+      const { env, mapService, svc, selectService } = buildRealMapServiceHarness();
+      svc.enableSelect('s-disable');
+      svc.disableInteraction('s-disable');
+
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        0,
+      );
+
+      mapService.setMap({ getView: () => null } as never);
+      expect(selectService.createSelectInteraction).not.toHaveBeenCalled();
+      env.destroy();
+    });
+
+    it('cancels queued enableSelect via disableAll() before setMap runs', () => {
+      const { env, mapService, svc, selectService } = buildRealMapServiceHarness();
+      svc.enableSelect('s-all-1');
+      svc.enableSelect('s-all-2');
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        2,
+      );
+
+      svc.disableAll();
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        0,
+      );
+
+      mapService.setMap({ getView: () => null } as never);
+      expect(selectService.createSelectInteraction).not.toHaveBeenCalled();
+      env.destroy();
+    });
+
+    it('cancels queued enableSelect on service DestroyRef teardown before setMap runs', () => {
+      const { env, mapService, svc, selectService } = buildRealMapServiceHarness();
+      svc.enableSelect('s-destroy');
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        1,
+      );
+
+      env.destroy();
+      expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(
+        0,
+      );
+
+      mapService.setMap({ getView: () => null } as never);
+      expect(selectService.createSelectInteraction).not.toHaveBeenCalled();
+    });
   });
 });

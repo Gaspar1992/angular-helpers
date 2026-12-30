@@ -11,6 +11,7 @@ import { OlAccessibleInteractionBridge } from './accessible-interaction-bridge.s
 
 interface PendingActivation {
   cancelled: boolean;
+  unsubscribeReady?: () => void;
 }
 
 interface LazyInteractionDeps {
@@ -89,6 +90,8 @@ export class OlInteractionService {
     this.destroyRef?.onDestroy(() => {
       for (const pending of this.pendingActivations.values()) {
         pending.cancelled = true;
+        pending.unsubscribeReady?.();
+        pending.unsubscribeReady = undefined;
       }
       this.pendingActivations.clear();
     });
@@ -120,7 +123,7 @@ export class OlInteractionService {
           return;
         }
         const layerService = this.injector.get(OlLayerService);
-        this.mapService.onReady((map: OLMap) => {
+        const unsub = this.mapService.onReady((map: OLMap) => {
           clearPending();
           if (activation.cancelled || this.stateService.findInteraction(id)) {
             return;
@@ -135,7 +138,14 @@ export class OlInteractionService {
             },
             map,
           );
-        });
+        }, this.destroyRef ?? undefined);
+        if (typeof unsub === 'function') {
+          if (activation.cancelled || this.pendingActivations.get(id) !== activation) {
+            unsub();
+          } else {
+            activation.unsubscribeReady = unsub;
+          }
+        }
       })
       .catch(() => {
         clearPending();
@@ -151,19 +161,45 @@ export class OlInteractionService {
    * @returns Object with cleanup method
    */
   enableSelect(id: string, config: SelectConfig = {}): { cleanup: () => void } {
-    if (this.stateService.findInteraction(id)) {
-      return { cleanup: () => this.disableInteraction(id) };
+    const cleanup = () => this.disableInteraction(id);
+    if (
+      this.destroyRef?.destroyed ||
+      this.stateService.findInteraction(id) ||
+      this.pendingActivations.has(id)
+    ) {
+      return { cleanup };
     }
 
-    this.mapService.onReady((map: OLMap) => {
+    const activation: PendingActivation = { cancelled: false };
+    this.pendingActivations.set(id, activation);
+
+    const clearPending = () => {
+      if (this.pendingActivations.get(id) === activation) {
+        this.pendingActivations.delete(id);
+      }
+    };
+
+    const unsub = this.mapService.onReady((map: OLMap) => {
+      clearPending();
+      if (activation.cancelled || this.stateService.findInteraction(id)) {
+        return;
+      }
       if (this.injectedBridge) {
         this.selectService.createSelectInteraction(id, config, map);
       } else {
         this.selectService.createSelectInteraction(id, config, map, this.accessibleBridge);
       }
-    });
+    }, this.destroyRef ?? undefined);
 
-    return { cleanup: () => this.disableInteraction(id) };
+    if (typeof unsub === 'function') {
+      if (activation.cancelled || this.pendingActivations.get(id) !== activation) {
+        unsub();
+      } else {
+        activation.unsubscribeReady = unsub;
+      }
+    }
+
+    return { cleanup };
   }
 
   /**
@@ -208,6 +244,8 @@ export class OlInteractionService {
     const pending = this.pendingActivations.get(id);
     if (pending) {
       pending.cancelled = true;
+      pending.unsubscribeReady?.();
+      pending.unsubscribeReady = undefined;
       this.pendingActivations.delete(id);
     }
 
@@ -234,6 +272,8 @@ export class OlInteractionService {
   disableAll(): void {
     for (const pending of this.pendingActivations.values()) {
       pending.cancelled = true;
+      pending.unsubscribeReady?.();
+      pending.unsubscribeReady = undefined;
     }
     this.pendingActivations.clear();
 
