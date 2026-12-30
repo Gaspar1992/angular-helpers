@@ -100,17 +100,38 @@ function toPromptMessages(chatMessages: readonly AiChatMessage[]): readonly AiPr
   }));
 }
 
-function formatStructuredTurnPrompt(
-  messages: readonly AiChatMessage[],
-  tools: readonly AnyAiToolDescriptor[],
-): string {
+const STRUCTURED_TURN_PREAMBLE =
+  'You are a tool-using assistant. Decide whether to call one or more available tools or provide a final answer.';
+
+const STRUCTURED_TURN_SCHEMA_INSTRUCTION =
+  'Respond with JSON matching the schema: either {"type":"tool_call","toolCalls":[{"name":"...","args":{}}]} or {"type":"final","text":"..."}.';
+
+const STRUCTURED_DELTA_SCHEMA_REMINDER =
+  'Respond with JSON matching the schema ({"type":"tool_call",...} or {"type":"final","text":"..."}).';
+
+interface StructuredSessionSyncState {
+  session: AiSession | null;
+  syncedMessageCount: number;
+  lastToolCatalogFingerprint: string | null;
+  hasSentStructuredPreamble: boolean;
+}
+
+interface ExecutedModelTurn {
+  readonly result: AiAgentTurnResult;
+  readonly structuredToolCatalogFingerprint?: string;
+}
+
+function serializeToolCatalog(tools: readonly AnyAiToolDescriptor[]): string {
   const toolCatalog = tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
     ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
   }));
+  return serializeValue(toolCatalog);
+}
 
-  const transcript = messages.map((msg) => {
+function formatTranscriptMessages(messages: readonly AiChatMessage[]): readonly string[] {
+  return messages.map((msg) => {
     if (msg.role === 'tool' && msg.toolResult) {
       return `TOOL_RESULT(${msg.toolResult.name}, id=${msg.toolResult.toolCallId}): ${msg.content}`;
     }
@@ -124,14 +145,31 @@ function formatStructuredTurnPrompt(
     }
     return `${msg.role.toUpperCase()}: ${msg.content}`;
   });
+}
 
+function formatInitialStructuredTurnPrompt(
+  deltaMessages: readonly AiChatMessage[],
+  serializedToolCatalog: string,
+): string {
   return [
-    'You are a tool-using assistant. Decide whether to call one or more available tools or provide a final answer.',
-    `Available tools: ${serializeValue(toolCatalog)}`,
+    STRUCTURED_TURN_PREAMBLE,
+    `Available tools: ${serializedToolCatalog}`,
     'Conversation:',
-    ...transcript,
-    'Respond with JSON matching the schema: either {"type":"tool_call","toolCalls":[{"name":"...","args":{}}]} or {"type":"final","text":"..."}.',
+    ...formatTranscriptMessages(deltaMessages),
+    STRUCTURED_TURN_SCHEMA_INSTRUCTION,
   ].join('\n');
+}
+
+function formatDeltaStructuredTurnPrompt(
+  deltaMessages: readonly AiChatMessage[],
+  updatedToolCatalog?: string,
+): string {
+  const lines = [...formatTranscriptMessages(deltaMessages)];
+  if (updatedToolCatalog !== undefined) {
+    lines.push(`Updated available tools: ${updatedToolCatalog}`);
+  }
+  lines.push(STRUCTURED_DELTA_SCHEMA_REMINDER);
+  return lines.join('\n');
 }
 
 function normalizeToolCalls(
@@ -230,6 +268,41 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
   let activeAbortController: AbortController | null = null;
   let hasCleared = false;
+  const sessionSyncState: StructuredSessionSyncState = {
+    session: null,
+    syncedMessageCount: 0,
+    lastToolCatalogFingerprint: null,
+    hasSentStructuredPreamble: false,
+  };
+
+  function resetSessionSyncState(): void {
+    sessionSyncState.session = null;
+    sessionSyncState.syncedMessageCount = 0;
+    sessionSyncState.lastToolCatalogFingerprint = null;
+    sessionSyncState.hasSentStructuredPreamble = false;
+  }
+
+  function ensureSessionSyncState(session: AiSession, seededMessageCount: number): void {
+    if (sessionSyncState.session === session) {
+      return;
+    }
+    sessionSyncState.session = session;
+    sessionSyncState.syncedMessageCount = seededMessageCount;
+    sessionSyncState.lastToolCatalogFingerprint = null;
+    sessionSyncState.hasSentStructuredPreamble = false;
+  }
+
+  function commitStructuredTurnSync(
+    session: AiSession,
+    toolCatalogFingerprint: string | undefined,
+  ): void {
+    if (toolCatalogFingerprint === undefined || sessionSyncState.session !== session) {
+      return;
+    }
+    sessionSyncState.syncedMessageCount = messages().length;
+    sessionSyncState.lastToolCatalogFingerprint = toolCatalogFingerprint;
+    sessionSyncState.hasSentStructuredPreamble = true;
+  }
 
   function resolveInitialPrompts(
     priorMessages: readonly AiChatMessage[],
@@ -321,6 +394,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   const controller = createAiSessionController('injectAiAgent', options, stop);
 
   function destroy(): void {
+    resetSessionSyncState();
     syncContextMetrics(null);
     controller.destroy();
   }
@@ -328,6 +402,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   function clear(): void {
     stop();
     hasCleared = true;
+    resetSessionSyncState();
     messages.set([]);
     steps.set([]);
     activeToolCall.set(null);
@@ -340,7 +415,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      const session = await controller.ensureSession(resolveInitialPrompts(messages()));
+      const initialMessagesSnapshot = messages();
+      const session = await controller.ensureSession(
+        resolveInitialPrompts(initialMessagesSnapshot),
+      );
+      ensureSessionSyncState(session, initialMessagesSnapshot.length);
       syncContextMetrics(session);
     } catch (err) {
       error.set(err);
@@ -402,6 +481,9 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       messages.update((current) => [...current, assistantMessage as AiChatMessage]);
     }
 
+    if (sessionSyncState.session === session) {
+      sessionSyncState.syncedMessageCount = messages().length;
+    }
     updateStep(stepIndex, (step) => ({
       ...step,
       status: 'completed',
@@ -417,7 +499,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     session: AiSession,
     availableTools: readonly AnyAiToolDescriptor[],
     signal: AbortSignal,
-  ): Promise<AiAgentTurnResult> {
+  ): Promise<ExecutedModelTurn> {
     if (typeof session.promptToolTurn === 'function') {
       const result = await session.promptToolTurn(
         { messages: messages(), tools: availableTools },
@@ -426,18 +508,33 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       const rawCalls = result.toolCalls ?? [];
       const normalizedCalls = rawCalls.length > 0 ? normalizeToolCalls(rawCalls, generateId) : [];
       return {
-        ...(result.text !== undefined ? { text: result.text } : {}),
-        ...(normalizedCalls.length > 0 ? { toolCalls: normalizedCalls } : {}),
+        result: {
+          ...(result.text !== undefined ? { text: result.text } : {}),
+          ...(normalizedCalls.length > 0 ? { toolCalls: normalizedCalls } : {}),
+        },
       };
     }
 
-    const structuredPrompt = formatStructuredTurnPrompt(messages(), availableTools);
+    const deltaMessages = messages().slice(sessionSyncState.syncedMessageCount);
+    const toolCatalogFingerprint = serializeToolCatalog(availableTools);
+    const structuredPrompt = sessionSyncState.hasSentStructuredPreamble
+      ? formatDeltaStructuredTurnPrompt(
+          deltaMessages,
+          toolCatalogFingerprint !== sessionSyncState.lastToolCatalogFingerprint
+            ? toolCatalogFingerprint
+            : undefined,
+        )
+      : formatInitialStructuredTurnPrompt(deltaMessages, toolCatalogFingerprint);
+
     const structuredResponse = await session.promptStructured<StructuredAgentTurnResponse>(
       structuredPrompt,
       AGENT_TURN_RESPONSE_SCHEMA,
       { signal },
     );
-    return normalizeStructuredTurnResponse(structuredResponse, generateId);
+    return {
+      result: normalizeStructuredTurnResponse(structuredResponse, generateId),
+      structuredToolCatalogFingerprint: toolCatalogFingerprint,
+    };
   }
 
   async function run(input: AiPromptInput): Promise<AiChatMessage | null> {
@@ -469,6 +566,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
     try {
       const session = await controller.ensureSession(resolveInitialPrompts(priorMessages));
+      ensureSessionSyncState(session, priorMessages.length);
       syncContextMetrics(session);
       if (abortController.signal.aborted) {
         return null;
@@ -504,7 +602,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         steps.update((current) => [...current, stepEntry]);
         status.set('submitted');
 
-        const turnResult = await executeModelTurn(session, currentTools, abortController.signal);
+        const executedTurn = await executeModelTurn(session, currentTools, abortController.signal);
         syncContextMetrics(session);
 
         if (abortController.signal.aborted) {
@@ -516,6 +614,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           return null;
         }
 
+        const turnResult = executedTurn.result;
         const toolCalls = turnResult.toolCalls ?? [];
         if (toolCalls.length === 0) {
           const finalText = turnResult.text ?? '';
@@ -526,6 +625,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             createdAt: new Date(),
           };
           messages.update((current) => [...current, assistantMessage]);
+          commitStructuredTurnSync(session, executedTurn.structuredToolCatalogFingerprint);
           updateStep(stepIndex, (step) => ({
             ...step,
             status: 'completed',
@@ -544,6 +644,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           createdAt: new Date(),
         };
         messages.update((current) => [...current, assistantToolCallMessage]);
+        commitStructuredTurnSync(session, executedTurn.structuredToolCatalogFingerprint);
         updateStep(stepIndex, (step) => ({
           ...step,
           ...(turnResult.text !== undefined ? { assistantText: turnResult.text } : {}),

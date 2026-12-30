@@ -740,4 +740,368 @@ describe('injectAiAgent', () => {
     expect(agent.error()).toBeInstanceOf(Error);
     expect(agent.steps()[0].status).toBe('error');
   });
+
+  it('sends tool catalog once and only delta TOOL_RESULT entries across a 5-step static-tool structured run', async () => {
+    const capturedPrompts: string[] = [];
+    const promptStructured = vi.fn().mockImplementation(async (prompt: string) => {
+      capturedPrompts.push(prompt);
+      const step = capturedPrompts.length - 1;
+      if (step === 0) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-1', name: 'get_stock', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      if (step === 1) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-2', name: 'get_price', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      if (step === 2) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-3', name: 'get_warehouse', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      if (step === 3) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-4', name: 'get_shipping', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      return { type: 'final', text: 'All 4 checks complete.' };
+    });
+
+    const session = makeMockSession({ promptStructured });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const tools = [
+      defineAiTool({
+        name: 'get_stock',
+        description: 'Get stock count for a SKU',
+        inputSchema: {
+          type: 'object',
+          properties: { sku: { type: 'string' } },
+          required: ['sku'],
+        } as const,
+        execute: ({ sku }) => ({ sku, stock: 17 }),
+      }),
+      defineAiTool({
+        name: 'get_price',
+        description: 'Get unit price for a SKU',
+        inputSchema: {
+          type: 'object',
+          properties: { sku: { type: 'string' } },
+          required: ['sku'],
+        } as const,
+        execute: ({ sku }) => ({ sku, price: 29.99 }),
+      }),
+      defineAiTool({
+        name: 'get_warehouse',
+        description: 'Get warehouse location for a SKU',
+        inputSchema: {
+          type: 'object',
+          properties: { sku: { type: 'string' } },
+          required: ['sku'],
+        } as const,
+        execute: ({ sku }) => ({ sku, warehouse: 'WEST-2' }),
+      }),
+      defineAiTool({
+        name: 'get_shipping',
+        description: 'Get shipping estimate for a SKU',
+        inputSchema: {
+          type: 'object',
+          properties: { sku: { type: 'string' } },
+          required: ['sku'],
+        } as const,
+        execute: ({ sku }) => ({ sku, etaDays: 2 }),
+      }),
+    ];
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools, maxSteps: 5 }));
+    const reply = await agent.run('Inspect AGENT-1 end to end');
+
+    expect(reply?.content).toBe('All 4 checks complete.');
+    expect(capturedPrompts).toHaveLength(5);
+
+    // Step 0 includes full preamble, tool catalog, and initial user message
+    expect(capturedPrompts[0]).toContain('Available tools:');
+    expect(capturedPrompts[0]).toContain('get_stock');
+    expect(capturedPrompts[0]).toContain('get_price');
+    expect(capturedPrompts[0]).toContain('get_warehouse');
+    expect(capturedPrompts[0]).toContain('get_shipping');
+    expect(capturedPrompts[0]).toContain('USER: Inspect AGENT-1 end to end');
+
+    // Steps 1..4 send only the newly produced TOOL_RESULT delta without repeating the catalog or earlier turns
+    const expectedDeltaTools = ['get_stock', 'get_price', 'get_warehouse', 'get_shipping'];
+    for (let step = 1; step < 5; step += 1) {
+      expect(capturedPrompts[step]).not.toContain('Available tools:');
+      expect(capturedPrompts[step]).not.toContain('Updated available tools:');
+      expect(capturedPrompts[step]).not.toContain('Inspect AGENT-1 end to end');
+      expect(capturedPrompts[step]).toContain(`TOOL_RESULT(${expectedDeltaTools[step - 1]}`);
+      for (let prev = 0; prev < step - 1; prev += 1) {
+        expect(capturedPrompts[step]).not.toContain(`TOOL_RESULT(${expectedDeltaTools[prev]}`);
+      }
+    }
+  });
+
+  it('sends only the new USER delta message on subsequent run() calls on the same session', async () => {
+    const capturedPrompts: string[] = [];
+    const promptStructured = vi.fn().mockImplementation(async (prompt: string) => {
+      capturedPrompts.push(prompt);
+      if (capturedPrompts.length === 1) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-1', name: 'get_stock', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      if (capturedPrompts.length === 2) {
+        return { type: 'final', text: '17 in stock.' };
+      }
+      return { type: 'final', text: 'Follow-up answered.' };
+    });
+
+    const session = makeMockSession({ promptStructured });
+    const fallback = makeMockProvider('fallback', 'available', session);
+    const getStockTool = defineAiTool({
+      name: 'get_stock',
+      description: 'Get stock count',
+      execute: () => 17,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [getStockTool] }));
+    await agent.run('First question');
+    const secondReply = await agent.run('Second question');
+
+    expect(secondReply?.content).toBe('Follow-up answered.');
+    expect(capturedPrompts).toHaveLength(3);
+    expect(capturedPrompts[2]).toContain('USER: Second question');
+    expect(capturedPrompts[2]).not.toContain('First question');
+    expect(capturedPrompts[2]).not.toContain('TOOL_RESULT');
+    expect(capturedPrompts[2]).not.toContain('Available tools:');
+  });
+
+  it('does not double-send initialMessages seeded into a newly created session', async () => {
+    const initialMessages: readonly AiChatMessage[] = [
+      { id: 'init-1', role: 'user', content: 'Seeded context question', createdAt: new Date() },
+      { id: 'init-2', role: 'assistant', content: 'Seeded context answer', createdAt: new Date() },
+    ];
+    const pingTool = defineAiTool({ name: 'ping', description: 'Ping', execute: () => 'pong' });
+
+    // Without prepare()
+    const directPrompts: string[] = [];
+    const directSession = makeMockSession({
+      promptStructured: vi.fn().mockImplementation(async (prompt: string) => {
+        directPrompts.push(prompt);
+        return { type: 'final', text: 'Direct reply' };
+      }),
+    });
+    const directProvider = makeMockProvider('fallback', 'available', directSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => directProvider))],
+    });
+
+    const directAgent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({ initialMessages, tools: [pingTool] }),
+    );
+    await directAgent.run('New question without prepare');
+
+    expect(directProvider.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialPrompts: [
+          { role: 'user', content: 'Seeded context question' },
+          { role: 'assistant', content: 'Seeded context answer' },
+        ],
+      }),
+      expect.any(Function),
+    );
+    expect(directPrompts[0]).toContain('USER: New question without prepare');
+    expect(directPrompts[0]).not.toContain('Seeded context question');
+    expect(directPrompts[0]).not.toContain('Seeded context answer');
+
+    // With prepare() before run()
+    TestBed.resetTestingModule();
+    const preparedPrompts: string[] = [];
+    const preparedSession = makeMockSession({
+      promptStructured: vi.fn().mockImplementation(async (prompt: string) => {
+        preparedPrompts.push(prompt);
+        return { type: 'final', text: 'Prepared reply' };
+      }),
+    });
+    const preparedProvider = makeMockProvider('fallback', 'available', preparedSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => preparedProvider))],
+    });
+
+    const preparedAgent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({ initialMessages, tools: [pingTool] }),
+    );
+    await preparedAgent.prepare();
+    await preparedAgent.run('New question after prepare');
+
+    expect(preparedPrompts[0]).toContain('USER: New question after prepare');
+    expect(preparedPrompts[0]).not.toContain('Seeded context question');
+    expect(preparedPrompts[0]).not.toContain('Seeded context answer');
+  });
+
+  it('appends an updated tool catalog to the delta prompt when AiToolRegistry changes between steps', async () => {
+    const capturedPrompts: string[] = [];
+    const promptStructured = vi.fn().mockImplementation(async (prompt: string) => {
+      capturedPrompts.push(prompt);
+      if (capturedPrompts.length === 1) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-1', name: 'get_stock', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      if (capturedPrompts.length === 2) {
+        return {
+          type: 'tool_call',
+          toolCalls: [{ id: 'tc-2', name: 'get_price', args: { sku: 'AGENT-1' } }],
+        };
+      }
+      return { type: 'final', text: 'Stock 17 and price 29.99.' };
+    });
+
+    const session = makeMockSession({ promptStructured });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => fallback),
+          withToolRegistry(),
+        ),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const getPriceTool = defineAiTool({
+      name: 'get_price',
+      description: 'Get unit price for a SKU',
+      execute: () => 29.99,
+    });
+    registry.register(
+      defineAiTool({
+        name: 'get_stock',
+        description: 'Get stock count for a SKU',
+        execute: () => {
+          registry.register(getPriceTool);
+          return 17;
+        },
+      }),
+    );
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: 'registered' }));
+    const reply = await agent.run('Check stock then price');
+
+    expect(reply?.content).toBe('Stock 17 and price 29.99.');
+    expect(capturedPrompts).toHaveLength(3);
+
+    expect(capturedPrompts[0]).toContain('Available tools:');
+    expect(capturedPrompts[0]).toContain('get_stock');
+    expect(capturedPrompts[0]).not.toContain('get_price');
+
+    expect(capturedPrompts[1]).toContain('TOOL_RESULT(get_stock');
+    expect(capturedPrompts[1]).toContain('Updated available tools:');
+    expect(capturedPrompts[1]).toContain('get_price');
+
+    expect(capturedPrompts[2]).toContain('TOOL_RESULT(get_price');
+    expect(capturedPrompts[2]).not.toContain('Updated available tools:');
+    expect(capturedPrompts[2]).not.toContain('Available tools:');
+  });
+
+  it('keeps sync cursor unchanged on rejected or aborted structured turns and resets sync state on clear()', async () => {
+    const capturedPrompts: string[] = [];
+    let attempt = 0;
+    const promptStructured = vi
+      .fn()
+      .mockImplementation((prompt: string, _schema: object, opts?: { signal?: AbortSignal }) => {
+        capturedPrompts.push(prompt);
+        attempt += 1;
+        if (attempt === 1) {
+          return Promise.resolve({
+            type: 'tool_call',
+            toolCalls: [{ id: 'tc-1', name: 'get_stock', args: { sku: 'AGENT-1' } }],
+          });
+        }
+        if (attempt === 2) {
+          return Promise.reject(new Error('Transient network error'));
+        }
+        if (attempt === 3) {
+          return Promise.resolve({ type: 'final', text: 'Recovered with full delta.' });
+        }
+        if (attempt === 4) {
+          return new Promise((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+        }
+        return Promise.resolve({ type: 'final', text: 'Fresh session reply.' });
+      });
+
+    const session1 = makeMockSession({ promptStructured });
+    const session2 = makeMockSession({ promptStructured });
+    let createdCount = 0;
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockImplementation(async () => {
+        createdCount += 1;
+        return createdCount === 1 ? session1 : session2;
+      }),
+    };
+
+    const getStockTool = defineAiTool({
+      name: 'get_stock',
+      description: 'Get stock count',
+      execute: () => 17,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [getStockTool] }));
+
+    // Step 0 succeeds, step 1 rejects -> sync cursor stays before TOOL_RESULT(get_stock)
+    await expect(agent.run('Check stock')).rejects.toThrow('Transient network error');
+
+    // Retry resends unsynced TOOL_RESULT(get_stock) along with the new USER message
+    const recovered = await agent.run('Please continue');
+    expect(recovered?.content).toBe('Recovered with full delta.');
+    expect(capturedPrompts[2]).toContain('TOOL_RESULT(get_stock');
+    expect(capturedPrompts[2]).toContain('USER: Please continue');
+    expect(capturedPrompts[2]).not.toContain('Available tools:');
+
+    // Reset via clear(), then abort step 0 -> sync state stays uninitialized for the new session
+    agent.clear();
+    const abortedRun = agent.run('Aborted first prompt');
+    await vi.waitFor(() => {
+      expect(capturedPrompts).toHaveLength(4);
+    });
+    expect(capturedPrompts[3]).toContain('Available tools:');
+    expect(capturedPrompts[3]).toContain('USER: Aborted first prompt');
+    agent.stop();
+    await expect(abortedRun).resolves.toBeNull();
+
+    // Next run on the same new session still sends full preamble + tool catalog + both unsynced user messages
+    const freshReply = await agent.run('Retry after abort');
+    expect(freshReply?.content).toBe('Fresh session reply.');
+    expect(capturedPrompts[4]).toContain('Available tools:');
+    expect(capturedPrompts[4]).toContain('USER: Aborted first prompt');
+    expect(capturedPrompts[4]).toContain('USER: Retry after abort');
+  });
 });
