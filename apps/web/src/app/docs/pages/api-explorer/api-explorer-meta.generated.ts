@@ -1489,7 +1489,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-resource',
     description:
-      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when request() returns undefined, and supports runtime schema validation via const JSON Schema or Standard Schema v1.',
+      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (sessionMode: "stateless"), skips execution when request() returns undefined, and supports runtime schema validation via const JSON Schema or Standard Schema v1.',
     fnName: null,
     apiName: 'LanguageModel / Reactive Resource',
     ssrSupport: 'ssr-noop',

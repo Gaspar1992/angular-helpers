@@ -455,6 +455,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'aiAvailabilityRank',
     'collectRegisteredAiProviders',
     'createAiSessionWithFailover',
+    'executeAiTool',
     'isReadyFirstRouting',
     'isStandardSchema',
     'orderAiProviderCandidates',
@@ -462,6 +463,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'resolveJsonSchemaConstraint',
     'validateAiSchema',
     'validateJsonSchema',
+    'wrapValidatedToolExecutor',
   ]),
 };
 

@@ -35,6 +35,7 @@ export type {
   AiResourceHandle,
   AiResourceOptions,
   AiResourceSchemaOptions,
+  AiResourceSessionMode,
   AiResourceStatus,
   AiResourceTextOptions,
   AiRoutingPolicy,
@@ -91,6 +92,7 @@ export {
   type ResolvedAiProviderCandidate,
 } from './utils/ai-provider-routing';
 export { defineAiTool } from './utils/define-ai-tool';
+export { executeAiTool, wrapValidatedToolExecutor } from './utils/ai-tool-execution';
 export { promptInputToText } from './utils/prompt-input';
 export {
   createPartialJsonStreamParser,

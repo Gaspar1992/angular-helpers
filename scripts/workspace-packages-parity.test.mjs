@@ -5,7 +5,9 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import eslintConfig from '../eslint.config.js';
+import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
 import {
+  CANONICAL_PACKAGE_ORDER,
   assertWorkspacePackageParity,
   discoverWorkspacePackages,
   parseReleaseWorkflowPackageOptions,
@@ -144,6 +146,144 @@ function assertEslintScopeParity(rootDir, config) {
   );
 }
 
+function parseVitestCoverageThresholdGlobs(rootDir) {
+  const vitestConfigPath = path.join(rootDir, 'vitest.config.ts');
+  assert.ok(
+    fs.existsSync(vitestConfigPath),
+    `Expected vitest.config.ts to exist at ${vitestConfigPath}`,
+  );
+  const source = fs.readFileSync(vitestConfigPath, 'utf8');
+  const startMatch = /const\s+coverageThresholds\s*=\s*\{/.exec(source);
+  assert.ok(startMatch, 'Expected coverageThresholds object in vitest.config.ts');
+
+  const globs = [];
+  let i = startMatch.index + startMatch[0].length;
+  let depth = 1;
+  let quote = null;
+
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+    const prev = source[i - 1];
+
+    if (quote) {
+      if (ch === quote && prev !== '\\') {
+        quote = null;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      i = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? source.length : end + 2;
+      continue;
+    }
+
+    if (ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+
+    if (ch === '}') {
+      depth--;
+      i++;
+      continue;
+    }
+
+    if (depth === 1 && (ch === "'" || ch === '"')) {
+      const start = i + 1;
+      let end = start;
+      while (end < source.length && !(source[end] === ch && source[end - 1] !== '\\')) {
+        end++;
+      }
+      const key = source.slice(start, end);
+      let next = end + 1;
+      while (next < source.length && /\s/.test(source[next])) {
+        next++;
+      }
+      if (source[next] === ':' && key.startsWith('libs/')) {
+        globs.push(key);
+      }
+      i = end + 1;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    }
+    i++;
+  }
+
+  return globs;
+}
+
+function extractExportedSrcDirs(pkgSlug, exportsField) {
+  if (!exportsField || typeof exportsField !== 'object') {
+    return [];
+  }
+
+  const dirs = new Set();
+  const collectTarget = (target) => {
+    if (typeof target === 'string') {
+      const normalized = path.posix.join('libs', pkgSlug, target);
+      const dir = path.posix.dirname(normalized);
+      if (dir === `libs/${pkgSlug}/src` || dir.endsWith('/src') || dir.includes('/src/')) {
+        dirs.add(dir);
+      }
+      return;
+    }
+    if (target && typeof target === 'object') {
+      for (const nested of Object.values(target)) {
+        collectTarget(nested);
+      }
+    }
+  };
+
+  for (const target of Object.values(exportsField)) {
+    collectTarget(target);
+  }
+
+  return [...dirs].sort();
+}
+
+function assertVitestCoverageThresholdParity(rootDir, thresholdGlobs) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  const libGlobs = thresholdGlobs.filter(
+    (glob) => typeof glob === 'string' && glob.startsWith('libs/'),
+  );
+  const missingDirs = [];
+
+  for (const pkg of discovered.apfPackages) {
+    const pkgJson = JSON.parse(fs.readFileSync(pkg.manifestPath, 'utf8'));
+    const exportedSrcDirs = extractExportedSrcDirs(pkg.slug, pkgJson.exports);
+    assert.ok(
+      exportedSrcDirs.length > 0,
+      `Expected libs/${pkg.slug}/package.json to declare at least one exported src entry point`,
+    );
+
+    for (const srcDir of exportedSrcDirs) {
+      const probeFile = `${srcDir}/index.ts`;
+      const isCovered = libGlobs.some((glob) => path.posix.matchesGlob(probeFile, glob));
+      if (!isCovered) {
+        missingDirs.push(`${srcDir} (from libs/${pkg.slug}/package.json)`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    missingDirs,
+    [],
+    `vitest.config.ts coverageThresholds is missing libs/ glob(s) covering exported src directories: ${missingDirs.join(', ')}. Add a package-wide or subpath glob in vitest.config.ts.`,
+  );
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
@@ -204,6 +344,11 @@ describe('workspace package discovery and CI parity', () => {
         `Expected core to be published before ${dependent}`,
       );
     }
+    const testingIdx = publishPackages.indexOf('testing');
+    const openlayersIdx = publishPackages.indexOf('openlayers');
+    assert.ok(testingIdx !== -1, 'Expected publish packages to include testing');
+    assert.ok(openlayersIdx !== -1, 'Expected publish packages to include openlayers');
+    assert.ok(testingIdx < openlayersIdx, 'Expected testing to be published before openlayers');
 
     const schematicsSpec = buildSchematicsCompatSpec(22, ltsSchematicsPackages);
     for (const pkgName of ltsSchematicsPackages) {
@@ -247,6 +392,57 @@ describe('workspace package discovery and CI parity', () => {
       (error) => {
         assert.match(error.message, /scope:unconfigured-lib/);
         assert.match(error.message, /eslint\.config\.js/);
+        return true;
+      },
+    );
+  });
+
+  it('keeps vitest.config.ts coverageThresholds in parity with APF package exports under libs/*/package.json', () => {
+    const thresholdGlobs = parseVitestCoverageThresholdGlobs(REPO_ROOT);
+
+    assert.ok(
+      thresholdGlobs.includes('libs/ai/providers/src/**/*.ts'),
+      'Expected vitest.config.ts coverageThresholds to include libs/ai/providers/src/**/*.ts',
+    );
+    assert.doesNotThrow(() => {
+      assertVitestCoverageThresholdParity(REPO_ROOT, thresholdGlobs);
+    });
+  });
+
+  it('reports missing coverage threshold globs clearly when vitest.config.ts omits an exported subpath', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'core', {
+      name: '@angular-helpers/core',
+      exports: {
+        '.': './src/public-api.ts',
+        './forms': './forms/src/index.ts',
+      },
+    });
+    writeManifest(workspaceDir, 'ai', {
+      name: '@angular-helpers/ai',
+      exports: {
+        '.': './src/index.ts',
+        './tasks': './tasks/src/index.ts',
+        './untracked': './untracked/src/index.ts',
+      },
+    });
+    writeManifest(workspaceDir, 'schematics', {
+      name: '@angular-helpers/schematics',
+      schematics: './collection.json',
+    });
+
+    assert.throws(
+      () =>
+        assertVitestCoverageThresholdParity(workspaceDir, [
+          'libs/core/**/*.ts',
+          'libs/ai/src/**/*.ts',
+          'libs/ai/tasks/src/**/*.ts',
+        ]),
+      (error) => {
+        assert.match(error.message, /libs\/ai\/untracked\/src/);
+        assert.match(error.message, /vitest\.config\.ts/);
+        assert.doesNotMatch(error.message, /libs\/core/);
+        assert.doesNotMatch(error.message, /schematics/);
         return true;
       },
     );
@@ -302,6 +498,80 @@ describe('workspace package discovery and CI parity', () => {
     assert.deepEqual(publishPackages, ['core', 'schematics', 'synthetic-feature']);
   });
 
+  it('supports includePrivate, requireScope, sortByCanonicalOrder, and ignoreInvalidJson options', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'ai', {
+      name: '@angular-helpers/ai',
+      version: '22.1.0',
+      description: 'AI helpers',
+    });
+    writeManifest(workspaceDir, 'core', {
+      name: '@angular-helpers/core',
+      version: '22.10.0',
+      description: 'Core helpers',
+    });
+    writeManifest(workspaceDir, 'storage', {
+      name: '@angular-helpers/storage',
+      version: '22.9.0',
+    });
+    writeManifest(workspaceDir, 'security', {
+      name: '@angular-helpers/security',
+      version: '22.13.0',
+    });
+    writeManifest(workspaceDir, 'zeta-custom', {
+      name: '@angular-helpers/zeta-custom',
+      version: '1.0.0',
+    });
+    writeManifest(workspaceDir, 'internal-only', {
+      name: '@angular-helpers/internal-only',
+      version: '0.1.0',
+      private: true,
+    });
+    writeManifest(workspaceDir, 'other-scope', {
+      name: '@other/pkg',
+      version: '3.2.1',
+    });
+    const brokenManifestPath = path.join(workspaceDir, 'libs', 'broken-json', 'package.json');
+    fs.mkdirSync(path.dirname(brokenManifestPath), { recursive: true });
+    fs.writeFileSync(brokenManifestPath, '{ invalid json', 'utf8');
+
+    assert.throws(() => discoverWorkspacePackages(workspaceDir), SyntaxError);
+
+    const canonical = discoverWorkspacePackages(workspaceDir, {
+      sortByCanonicalOrder: true,
+      ignoreInvalidJson: true,
+    });
+    assert.deepEqual(canonical.allSlugs, ['core', 'storage', 'security', 'ai', 'zeta-custom']);
+    assert.equal(canonical.all[0].version, '22.10.0');
+    assert.equal(canonical.all[0].manifest.description, 'Core helpers');
+    assert.equal(canonical.all[0].libDir, path.join(workspaceDir, 'libs', 'core'));
+
+    const allWithPrivateAndUnscoped = discoverWorkspacePackages(workspaceDir, {
+      includePrivate: true,
+      requireScope: false,
+      ignoreInvalidJson: true,
+    });
+    assert.deepEqual(allWithPrivateAndUnscoped.allSlugs, [
+      'ai',
+      'core',
+      'internal-only',
+      'other-scope',
+      'security',
+      'storage',
+      'zeta-custom',
+    ]);
+    assert.equal(
+      allWithPrivateAndUnscoped.all.find((pkg) => pkg.slug === 'internal-only')?.version,
+      '0.1.0',
+    );
+    assert.equal(
+      allWithPrivateAndUnscoped.all.find((pkg) => pkg.slug === 'other-scope')?.version,
+      '3.2.1',
+    );
+
+    assert.equal(PUBLISHED_PACKAGES, CANONICAL_PACKAGE_ORDER);
+  });
+
   it('orders publish packages topologically with deterministic alphabetical tie-breaking', () => {
     const workspaceDir = createTempWorkspace();
     writeManifest(workspaceDir, 'alpha-consumer', {
@@ -340,6 +610,80 @@ describe('workspace package discovery and CI parity', () => {
     writeManifest(workspaceDir, 'pkg-b', {
       name: '@angular-helpers/pkg-b',
       dependencies: { '@angular-helpers/pkg-a': '^1.0.0' },
+    });
+
+    assert.throws(
+      () => getPublishPackages(workspaceDir),
+      /Circular internal workspace dependency detected among packages: pkg-a, pkg-b/,
+    );
+  });
+
+  it('orders publish packages using internal peerDependencies and optionalDependencies', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'alpha-peer-consumer', {
+      name: '@angular-helpers/alpha-peer-consumer',
+      peerDependencies: {
+        '@angular-helpers/zeta-peer': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'beta-optional-consumer', {
+      name: '@angular-helpers/beta-optional-consumer',
+      optionalDependencies: {
+        '@angular-helpers/omega-optional': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'zeta-peer', {
+      name: '@angular-helpers/zeta-peer',
+      optionalDependencies: {
+        '@angular-helpers/omega-optional': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'omega-optional', {
+      name: '@angular-helpers/omega-optional',
+    });
+
+    assert.deepEqual(getPublishPackages(workspaceDir), [
+      'omega-optional',
+      'beta-optional-consumer',
+      'zeta-peer',
+      'alpha-peer-consumer',
+    ]);
+  });
+
+  it('deduplicates internal dependencies across fields and ignores devDependencies and self-references', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'alpha-consumer', {
+      name: '@angular-helpers/alpha-consumer',
+      dependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+        '@angular-helpers/alpha-consumer': 'workspace:*',
+      },
+      peerDependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+      },
+      optionalDependencies: {
+        '@angular-helpers/zeta-shared': 'workspace:*',
+      },
+    });
+    writeManifest(workspaceDir, 'zeta-shared', {
+      name: '@angular-helpers/zeta-shared',
+      devDependencies: {
+        '@angular-helpers/alpha-consumer': 'workspace:*',
+      },
+    });
+
+    assert.deepEqual(getPublishPackages(workspaceDir), ['zeta-shared', 'alpha-consumer']);
+  });
+
+  it('throws when a cross-field circular internal workspace dependency exists', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'pkg-a', {
+      name: '@angular-helpers/pkg-a',
+      peerDependencies: { '@angular-helpers/pkg-b': 'workspace:*' },
+    });
+    writeManifest(workspaceDir, 'pkg-b', {
+      name: '@angular-helpers/pkg-b',
+      optionalDependencies: { '@angular-helpers/pkg-a': 'workspace:*' },
     });
 
     assert.throws(
