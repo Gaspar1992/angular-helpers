@@ -87,6 +87,18 @@ export {
   validateAiSchema,
   validateJsonSchema,
 } from './utils/ai-schema';
+export {
+  aiAvailabilityRank,
+  collectRegisteredAiProviders,
+  createAiSessionWithFailover,
+  isReadyFirstRouting,
+  orderAiProviderCandidates,
+  resolveAiProviderFromCandidates,
+  type AiProviderRoutingOptions,
+  type CreateAiSessionWithFailoverConfig,
+  type CreatedAiProviderSession,
+  type ResolvedAiProviderCandidate,
+} from './utils/ai-provider-routing';
 export { defineAiTool } from './utils/define-ai-tool';
 export { executeAiTool, wrapValidatedToolExecutor } from './utils/ai-tool-execution';
 export { promptInputToText } from './utils/prompt-input';

@@ -19,6 +19,14 @@ import {
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import {
+  type ResolvedAiProviderCandidate,
+  collectRegisteredAiProviders,
+  createAiSessionWithFailover,
+  isReadyFirstRouting,
+  orderAiProviderCandidates,
+  resolveAiProviderFromCandidates,
+} from './ai-provider-routing';
 import { buildAvailabilityOptions, buildSessionOptions } from './ai-session-options';
 
 export interface AiSessionControllerDeps {
@@ -85,82 +93,6 @@ export function createAbortError(signal: AbortSignal): unknown {
   return err;
 }
 
-function availabilityRank(status: AiAvailability): number {
-  switch (status) {
-    case 'available':
-      return 3;
-    case 'downloading':
-      return 2;
-    case 'downloadable':
-      return 1;
-    default:
-      return 0;
-  }
-}
-
-function collectRegisteredProviders(
-  builtInProvider: AiProvider | null,
-  fallbackProvider: AiProvider | null,
-  registeredProviders: readonly AiRegisteredProvider[] | null,
-): readonly AiRegisteredProvider[] {
-  const byId = new Map<string, AiRegisteredProvider>();
-  if (builtInProvider) {
-    byId.set('built-in', { id: 'built-in', provider: builtInProvider });
-  }
-  if (fallbackProvider) {
-    byId.set('fallback', { id: 'fallback', provider: fallbackProvider });
-  }
-  if (registeredProviders) {
-    for (const entry of registeredProviders) {
-      byId.set(entry.id, entry);
-    }
-  }
-  return Array.from(byId.values());
-}
-
-function orderCandidates(
-  providers: readonly AiRegisteredProvider[],
-  options: LanguageModelOptions,
-  defaultPolicy: AiRoutingPolicy | null,
-): readonly AiRegisteredProvider[] {
-  if (options.provider !== undefined) {
-    const match = providers.find((entry) => entry.id === options.provider);
-    return match ? [match] : [];
-  }
-
-  const effectivePolicy: AiRoutingPolicy =
-    options.routingPolicy ?? defaultPolicy ?? 'built-in-first';
-
-  if (Array.isArray(effectivePolicy)) {
-    const byId = new Map(providers.map((entry) => [entry.id, entry]));
-    const ordered: AiRegisteredProvider[] = [];
-    const seen = new Set<string>();
-    for (const id of effectivePolicy) {
-      if (seen.has(id)) {
-        continue;
-      }
-      seen.add(id);
-      const entry = byId.get(id);
-      if (entry) {
-        ordered.push(entry);
-      }
-    }
-    return ordered;
-  }
-
-  if (effectivePolicy === 'fallback-first') {
-    return [
-      ...providers.filter((entry) => entry.provider.kind !== 'built-in'),
-      ...providers.filter((entry) => entry.provider.kind === 'built-in'),
-    ];
-  }
-
-  return [
-    ...providers.filter((entry) => entry.provider.kind === 'built-in'),
-    ...providers.filter((entry) => entry.provider.kind !== 'built-in'),
-  ];
-}
-
 /**
  * Internal factory creating an `AiSessionController` from pre-resolved DI dependencies.
  * Used directly by `injectLanguageModel()` (including `clone()` outside an injection context)
@@ -192,7 +124,7 @@ export function createAiSessionControllerFromDeps(
 
   let activeProvider: AiRegisteredProvider | null = deps.initialProvider ?? null;
   let activeSession: AiSession | null = deps.initialSession ?? null;
-  let pendingProvider: Promise<AiRegisteredProvider | null> | null = null;
+  let pendingProvider: Promise<ResolvedAiProviderCandidate | null> | null = null;
   let pendingSession: Promise<AiSession> | null = null;
   let sessionAbortController: AbortController | null = null;
   let probeAbortController: AbortController | null = null;
@@ -203,14 +135,12 @@ export function createAiSessionControllerFromDeps(
 
   const isBrowser = isPlatformBrowser(platformId);
   const availabilityOpts = buildAvailabilityOptions(options);
-  const allProviders = collectRegisteredProviders(
+  const allProviders = collectRegisteredAiProviders(
     builtInProvider,
     fallbackProvider,
     registeredProviders,
   );
-  const effectivePolicy: AiRoutingPolicy =
-    options.routingPolicy ?? routingPolicy ?? 'built-in-first';
-  const isReadyFirst = options.provider === undefined && effectivePolicy === 'ready-first';
+  const isReadyFirst = isReadyFirstRouting(options, routingPolicy);
 
   function getOrCreateProbeAbortController(): AbortController {
     if (!probeAbortController || probeAbortController.signal.aborted) {
@@ -287,215 +217,7 @@ export function createAiSessionControllerFromDeps(
     return rawPromise;
   }
 
-  type ResolvedCandidate = {
-    readonly entry: AiRegisteredProvider;
-    readonly status: AiAvailability;
-  };
-
-  function resolveReadyFirstCandidates<T>(
-    candidates: readonly AiRegisteredProvider[],
-    epoch: number,
-    signal: AbortSignal,
-    project: (winner: ResolvedCandidate | null) => T,
-    abortedValue: T,
-  ): Promise<T> {
-    if (candidates.length === 0 || destroyed || epoch !== sessionEpoch || signal.aborted) {
-      return Promise.resolve(abortedValue);
-    }
-
-    interface CandidateOutcome {
-      settled: boolean;
-      status?: AiAvailability;
-      error?: unknown;
-      hasError?: boolean;
-    }
-
-    const outcomes: CandidateOutcome[] = candidates.map(() => ({ settled: false }));
-
-    return new Promise<T>((resolve, reject) => {
-      let finished = false;
-
-      const finish = (result: ResolvedCandidate | null, notify = true): void => {
-        if (finished) {
-          return;
-        }
-        finished = true;
-        signal.removeEventListener('abort', onAbort);
-        if (notify && !destroyed && epoch === sessionEpoch && !signal.aborted) {
-          resolve(project(result));
-          return;
-        }
-        resolve(abortedValue);
-      };
-
-      const fail = (err: unknown): void => {
-        if (finished) {
-          return;
-        }
-        finished = true;
-        signal.removeEventListener('abort', onAbort);
-        reject(err);
-      };
-
-      const onAbort = (): void => {
-        finish(null, false);
-      };
-      signal.addEventListener('abort', onAbort, { once: true });
-
-      const evaluate = (): void => {
-        if (finished) {
-          return;
-        }
-        if (destroyed || epoch !== sessionEpoch || signal.aborted) {
-          finish(null, false);
-          return;
-        }
-
-        // Priority-aware early resolution: as soon as the highest-priority unsettled
-        // prefix has settled and we hit an `'available'` candidate, it is guaranteed to win.
-        for (let i = 0; i < candidates.length; i += 1) {
-          const outcome = outcomes[i];
-          if (!outcome.settled) {
-            return;
-          }
-          if (outcome.status === 'available') {
-            finish({ entry: candidates[i], status: 'available' });
-            return;
-          }
-        }
-
-        // All candidates have settled and none was `'available'`.
-        // Pick the highest `availabilityRank`, preserving candidate priority order for ties.
-        let best: ResolvedCandidate | null = null;
-        let firstProbeError: unknown;
-        let hasProbeError = false;
-
-        for (let i = 0; i < candidates.length; i += 1) {
-          const outcome = outcomes[i];
-          if (outcome.hasError) {
-            if (!hasProbeError) {
-              firstProbeError = outcome.error;
-              hasProbeError = true;
-            }
-            continue;
-          }
-          const status = outcome.status;
-          if (!status || status === 'unavailable') {
-            continue;
-          }
-          if (!best || availabilityRank(status) > availabilityRank(best.status)) {
-            best = { entry: candidates[i], status };
-          }
-        }
-
-        if (best) {
-          finish(best);
-          return;
-        }
-
-        if (hasProbeError) {
-          fail(firstProbeError);
-          return;
-        }
-
-        finish(null);
-      };
-
-      // Launch all candidate probes concurrently.
-      for (let i = 0; i < candidates.length; i += 1) {
-        const idx = i;
-        probeCandidate(candidates[idx], epoch, signal).then(
-          (status) => {
-            outcomes[idx] = { settled: true, status };
-            evaluate();
-          },
-          (err: unknown) => {
-            outcomes[idx] = { settled: true, error: err, hasError: true };
-            evaluate();
-          },
-        );
-      }
-    });
-  }
-
-  async function resolveOrderedCandidates<T>(
-    candidates: readonly AiRegisteredProvider[],
-    epoch: number,
-    signal: AbortSignal,
-    project: (winner: ResolvedCandidate | null) => T,
-    abortedValue: T,
-  ): Promise<T> {
-    let firstProbeError: unknown;
-    let hasProbeError = false;
-
-    for (const candidate of candidates) {
-      if (destroyed || epoch !== sessionEpoch || signal.aborted) {
-        return abortedValue;
-      }
-
-      let status: AiAvailability;
-      try {
-        status = await probeCandidate(candidate, epoch, signal);
-      } catch (err) {
-        if (destroyed || epoch !== sessionEpoch || signal.aborted) {
-          return abortedValue;
-        }
-        if (!hasProbeError) {
-          firstProbeError = err;
-          hasProbeError = true;
-        }
-        continue;
-      }
-
-      if (destroyed || epoch !== sessionEpoch || signal.aborted) {
-        return abortedValue;
-      }
-
-      if (status === 'unavailable') {
-        continue;
-      }
-
-      return project({ entry: candidate, status });
-    }
-
-    if (destroyed || epoch !== sessionEpoch || signal.aborted) {
-      return abortedValue;
-    }
-
-    if (hasProbeError) {
-      throw firstProbeError;
-    }
-
-    return project(null);
-  }
-
-  function resolveFromCandidates(
-    candidates: readonly AiRegisteredProvider[],
-    readyFirst: boolean,
-    epoch: number,
-    signal: AbortSignal,
-  ): Promise<ResolvedCandidate | null> {
-    return readyFirst
-      ? resolveReadyFirstCandidates(candidates, epoch, signal, (winner) => winner, null)
-      : resolveOrderedCandidates(candidates, epoch, signal, (winner) => winner, null);
-  }
-
-  function applyResolvedWinner(winner: ResolvedCandidate | null): AiRegisteredProvider | null {
-    if (winner) {
-      availability.set(winner.status);
-      providerKind.set(winner.entry.provider.kind);
-      activeProviderId.set(winner.entry.id);
-      activeProvider = winner.entry;
-      return winner.entry;
-    }
-    availability.set('unavailable');
-    providerKind.set('none');
-    activeProviderId.set(null);
-    activeProvider = null;
-    return null;
-  }
-
-  function resolveProvider(): Promise<AiRegisteredProvider | null> {
+  function resolveProvider(): Promise<ResolvedAiProviderCandidate | null> {
     if (destroyed) {
       return Promise.resolve(null);
     }
@@ -511,7 +233,7 @@ export function createAiSessionControllerFromDeps(
       return pendingProvider;
     }
 
-    const candidates = orderCandidates(allProviders, options, routingPolicy);
+    const candidates = orderAiProviderCandidates(allProviders, options, routingPolicy);
     if (candidates.length === 0) {
       availability.set('unavailable');
       providerKind.set('none');
@@ -522,9 +244,25 @@ export function createAiSessionControllerFromDeps(
 
     const epoch = sessionEpoch;
     const probeSignal = getOrCreateProbeAbortController().signal;
-    const probe = isReadyFirst
-      ? resolveReadyFirstCandidates(candidates, epoch, probeSignal, applyResolvedWinner, null)
-      : resolveOrderedCandidates(candidates, epoch, probeSignal, applyResolvedWinner, null);
+    const probe = resolveAiProviderFromCandidates(candidates, probeAvailability, {
+      readyFirst: isReadyFirst,
+      signal: probeSignal,
+      probeCandidate: (candidate, sig) => probeCandidate(candidate, epoch, sig ?? probeSignal),
+      isStale: () => destroyed || epoch !== sessionEpoch,
+      onResolved: (matched) => {
+        if (matched) {
+          availability.set(matched.status);
+          providerKind.set(matched.entry.provider.kind);
+          activeProviderId.set(matched.entry.id);
+          activeProvider = matched.entry;
+        } else {
+          availability.set('unavailable');
+          providerKind.set('none');
+          activeProviderId.set(null);
+          activeProvider = null;
+        }
+      },
+    });
 
     pendingProvider = probe;
     const clearPendingProvider = (): void => {
@@ -536,111 +274,49 @@ export function createAiSessionControllerFromDeps(
     return probe;
   }
 
-  async function createSessionWithFailover(
+  function createSessionWithFailover(
     primary: AiRegisteredProvider,
     sessionOptions: AiSessionOptions,
     epoch: number,
     abortController: AbortController,
   ): Promise<{ readonly session: AiSession; readonly entry: AiRegisteredProvider }> {
-    const attemptCreate = (entry: AiRegisteredProvider): Promise<AiSession> =>
-      entry.provider.createSession(sessionOptions, (percent) => {
-        if (destroyed || epoch !== sessionEpoch || abortController.signal.aborted) {
-          return;
-        }
-        downloadProgress.set(percent);
-        availability.set(percent >= 100 ? 'available' : 'downloading');
-      });
-
-    let firstError: unknown;
-    try {
-      const session = await attemptCreate(primary);
-      return { session, entry: primary };
-    } catch (err) {
-      firstError = err;
-    }
-
-    if (destroyed) {
-      throw new Error(`${callerName}: handle was destroyed during session creation.`);
-    }
-    if (epoch !== sessionEpoch) {
-      throw new Error(`${callerName}: session was reset during session creation.`);
-    }
-    if (abortController.signal.aborted) {
-      throw createAbortError(abortController.signal);
-    }
-    if (isAbortError(firstError)) {
-      throw firstError;
-    }
-
-    // Explicit provider pinning does not fail over to other providers.
-    if (options.provider !== undefined) {
-      throw firstError;
-    }
-
-    const remaining = orderCandidates(allProviders, options, routingPolicy).filter(
-      (candidate) => candidate.id !== primary.id,
-    );
-
-    if (remaining.length === 0) {
-      throw firstError;
-    }
-
-    let lastError: unknown = firstError;
-    let pool = remaining.filter((candidate) => probeCache.get(candidate.id) !== 'unavailable');
-
-    while (pool.length > 0) {
-      const probeSignal = getOrCreateProbeAbortController().signal;
-      let next: { readonly entry: AiRegisteredProvider; readonly status: AiAvailability } | null;
-      try {
-        next = await resolveFromCandidates(pool, isReadyFirst, epoch, probeSignal);
-      } catch {
-        break;
-      }
-
-      if (destroyed) {
-        throw new Error(`${callerName}: handle was destroyed during session creation.`);
-      }
-      if (epoch !== sessionEpoch) {
-        throw new Error(`${callerName}: session was reset during session creation.`);
-      }
-      if (abortController.signal.aborted) {
-        throw createAbortError(abortController.signal);
-      }
-
-      if (!next) {
-        break;
-      }
-
-      pool = pool.filter(
-        (candidate) =>
-          candidate.id !== next.entry.id && probeCache.get(candidate.id) !== 'unavailable',
-      );
-      downloadProgress.set(null);
-      availability.set(next.status);
-      providerKind.set(next.entry.provider.kind);
-      activeProviderId.set(next.entry.id);
-
-      try {
-        const session = await attemptCreate(next.entry);
-        return { session, entry: next.entry };
-      } catch (err) {
+    return createAiSessionWithFailover<AiSession>({
+      primary,
+      allProviders,
+      routingOptions: options,
+      defaultPolicy: routingPolicy,
+      signal: abortController.signal,
+      attemptCreate: (entry) =>
+        entry.provider.createSession(sessionOptions, (percent) => {
+          if (destroyed || epoch !== sessionEpoch || abortController.signal.aborted) {
+            return;
+          }
+          downloadProgress.set(percent);
+          availability.set(percent >= 100 ? 'available' : 'downloading');
+        }),
+      probeAvailability,
+      probeCandidate: (candidate, sig) =>
+        probeCandidate(candidate, epoch, sig ?? getOrCreateProbeAbortController().signal),
+      getProbeSignal: () => getOrCreateProbeAbortController().signal,
+      isCandidateExcluded: (candidate) => probeCache.get(candidate.id) === 'unavailable',
+      checkLifecycleError: () => {
         if (destroyed) {
-          throw new Error(`${callerName}: handle was destroyed during session creation.`);
+          return new Error(`${callerName}: handle was destroyed during session creation.`);
         }
         if (epoch !== sessionEpoch) {
-          throw new Error(`${callerName}: session was reset during session creation.`);
+          return new Error(`${callerName}: session was reset during session creation.`);
         }
-        if (abortController.signal.aborted) {
-          throw createAbortError(abortController.signal);
-        }
-        if (isAbortError(err)) {
-          throw err;
-        }
-        lastError = err;
-      }
-    }
-
-    throw lastError;
+        return null;
+      },
+      isAbortError,
+      createAbortError,
+      onFailoverCandidate: (next) => {
+        downloadProgress.set(null);
+        availability.set(next.status);
+        providerKind.set(next.entry.provider.kind);
+        activeProviderId.set(next.entry.id);
+      },
+    });
   }
 
   function ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession> {
@@ -659,7 +335,7 @@ export function createAiSessionControllerFromDeps(
     sessionAbortController = abortController;
 
     const creation = (async (): Promise<AiSession> => {
-      const provider = activeProvider ?? (await resolveProvider());
+      const provider = activeProvider ?? (await resolveProvider())?.entry ?? null;
       if (destroyed) {
         throw new Error(`${callerName}: handle was destroyed during session creation.`);
       }
@@ -751,7 +427,7 @@ export function createAiSessionControllerFromDeps(
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
 
-    const provider = activeProvider ?? (await resolveProvider());
+    const provider = activeProvider ?? (await resolveProvider())?.entry ?? null;
     if (destroyed) {
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
@@ -849,7 +525,7 @@ export function createAiSessionControllerFromDeps(
       return baseSession;
     }
 
-    const provider = activeProvider ?? (await resolveProvider());
+    const provider = activeProvider ?? (await resolveProvider())?.entry ?? null;
     if (destroyed) {
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
