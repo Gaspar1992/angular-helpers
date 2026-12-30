@@ -18,6 +18,7 @@ export {
   checkPeerDependencyRange,
   findAppConfigPath,
   getDefaultProject,
+  getProjectRoot,
   getProjectSourceRoot,
   insertProviderExpression,
   readJson,
