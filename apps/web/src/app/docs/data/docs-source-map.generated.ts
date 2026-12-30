@@ -182,7 +182,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/barcode-detector': {
     sourcePath: 'libs/browser-web-apis/experimental/src/services/barcode-detector.service.ts',
     startLine: 39,
-    endLine: 197,
+    endLine: 199,
   },
   '/docs/browser-web-apis/battery': {
     sourcePath: 'libs/browser-web-apis/sensors/src/services/battery.service.ts',
@@ -527,12 +527,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/web-bluetooth': {
     sourcePath: 'libs/browser-web-apis/hardware/src/services/web-bluetooth.service.ts',
     startLine: 143,
-    endLine: 293,
+    endLine: 295,
   },
   '/docs/browser-web-apis/web-hid': {
     sourcePath: 'libs/browser-web-apis/hardware/src/services/web-hid.service.ts',
     startLine: 116,
-    endLine: 248,
+    endLine: 250,
   },
   '/docs/browser-web-apis/web-locks': {
     sourcePath: 'libs/browser-web-apis/system/src/services/web-locks.service.ts',
@@ -552,7 +552,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/web-serial': {
     sourcePath: 'libs/browser-web-apis/hardware/src/services/web-serial.service.ts',
     startLine: 81,
-    endLine: 279,
+    endLine: 281,
   },
   '/docs/browser-web-apis/web-share': {
     sourcePath: 'libs/browser-web-apis/system/src/services/web-share.service.ts',
