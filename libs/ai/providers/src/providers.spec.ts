@@ -332,4 +332,172 @@ describe('@angular-helpers/ai/providers', () => {
     expect(seenBody).toEqual({ customCount: 1 });
     expect(text).toBe('Proxy OK');
   });
+
+  it('applies per-handle options.model overrides across all five built-in drivers and cloned sessions', async () => {
+    const captured: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      captured.push({
+        url: String(url),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      return makeJsonResponse({
+        choices: [{ message: { content: 'ok' } }],
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+        content: [{ type: 'text', text: 'ok' }],
+        message: { content: 'ok' },
+        text: 'ok',
+      });
+    });
+
+    // OpenAI
+    const openAi = createOpenAiCompatibleProvider({
+      model: 'gpt-default',
+      fetch: mockFetch as typeof fetch,
+    });
+    const openAiSession = await openAi.createSession({ model: 'override-model' });
+    await openAiSession.prompt('Hi');
+    const openAiCloned = await openAiSession.clone!();
+    await openAiCloned.prompt('Hi again');
+    expect(captured[0].body['model']).toBe('override-model');
+    expect(captured[1].body['model']).toBe('override-model');
+
+    // Anthropic
+    const anthropic = createAnthropicProvider({
+      model: 'claude-default',
+      fetch: mockFetch as typeof fetch,
+    });
+    const anthropicSession = await anthropic.createSession({ model: 'override-model' });
+    await anthropicSession.prompt('Hi');
+    const anthropicCloned = await anthropicSession.clone!();
+    await anthropicCloned.prompt('Hi again');
+    expect(captured[2].body['model']).toBe('override-model');
+    expect(captured[3].body['model']).toBe('override-model');
+
+    // Gemini
+    const gemini = createGeminiProvider({
+      model: 'gemini-default',
+      fetch: mockFetch as typeof fetch,
+    });
+    const geminiSession = await gemini.createSession({ model: 'override-model' });
+    await geminiSession.prompt('Hi');
+    const geminiCloned = await geminiSession.clone!();
+    await geminiCloned.prompt('Hi again');
+    expect(captured[4].url).toContain('/models/override-model:generateContent');
+    expect(captured[5].url).toContain('/models/override-model:generateContent');
+
+    // Ollama
+    const ollama = createOllamaProvider({
+      model: 'llama-default',
+      fetch: mockFetch as typeof fetch,
+    });
+    const ollamaSession = await ollama.createSession({ model: 'override-model' });
+    await ollamaSession.prompt('Hi');
+    const ollamaCloned = await ollamaSession.clone!();
+    await ollamaCloned.prompt('Hi again');
+    expect(captured[6].body['model']).toBe('override-model');
+    expect(captured[7].body['model']).toBe('override-model');
+
+    // HTTP proxy (default body & custom mapRequest seeing both ctx.config.model and ctx.options)
+    const proxy = createHttpProxyProvider({
+      url: 'https://bff.example.test/api/ai',
+      model: 'proxy-default',
+      fetch: mockFetch as typeof fetch,
+    });
+    const proxySession = await proxy.createSession({ model: 'override-model' });
+    await proxySession.prompt('Hi');
+    const proxyCloned = await proxySession.clone!();
+    await proxyCloned.prompt('Hi again');
+    expect(captured[8].body['model']).toBe('override-model');
+    expect(captured[9].body['model']).toBe('override-model');
+
+    let seenOptionsModel: string | undefined;
+    let seenConfigModel: string | undefined;
+    const customProxy = createHttpProxyProvider({
+      url: 'https://bff.example.test/api/ai',
+      model: 'proxy-default',
+      mapRequest: (ctx) => {
+        seenOptionsModel = ctx.options.model;
+        seenConfigModel = ctx.config.model;
+        return { model: ctx.config.model };
+      },
+      fetch: mockFetch as typeof fetch,
+    });
+    const customProxySession = await customProxy.createSession({ model: 'override-model' });
+    await customProxySession.prompt('Hi');
+    expect(seenConfigModel).toBe('override-model');
+    expect(seenOptionsModel).toBe('override-model');
+  });
+
+  it('preserves config.model when options.model is omitted, empty, or whitespace-only', async () => {
+    const seenModels: unknown[] = [];
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      seenModels.push(body['model']);
+      return makeJsonResponse({ choices: [{ message: { content: 'ok' } }] });
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      model: 'gpt-default',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const s1 = await provider.createSession();
+    await s1.prompt('One');
+    const s2 = await provider.createSession({ model: '' });
+    await s2.prompt('Two');
+    const s3 = await provider.createSession({ model: '   ' });
+    await s3.prompt('Three');
+
+    expect(seenModels).toEqual(['gpt-default', 'gpt-default', 'gpt-default']);
+  });
+
+  it('merges Anthropic SSE message_start input_tokens with message_delta output_tokens and resets per turn', async () => {
+    let callIndex = 0;
+    const mockFetch = vi.fn(async () => {
+      callIndex++;
+      if (callIndex === 1) {
+        return makeStreamResponse([
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":20,"output_tokens":0}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"Turn 1"}}\n\n',
+          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":10}}\n\n',
+        ]);
+      }
+      if (callIndex === 2) {
+        return makeStreamResponse([
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":45,"output_tokens":0}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"Turn 2"}}\n\n',
+          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":15}}\n\n',
+        ]);
+      }
+      return makeJsonResponse({
+        content: [{ type: 'text', text: 'Non-streaming reply' }],
+        usage: { input_tokens: 12, output_tokens: 8 },
+      });
+    });
+
+    const provider = createAnthropicProvider({
+      model: 'claude-sonnet-4-20250514',
+      apiKey: 'ant-key',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    let turn1 = '';
+    for await (const chunk of session.promptStreaming!('First')) {
+      turn1 += chunk;
+    }
+    expect(turn1).toBe('Turn 1');
+    expect(session.contextUsage).toBe(30);
+
+    let turn2 = '';
+    for await (const chunk of session.promptStreaming!('Second')) {
+      turn2 += chunk;
+    }
+    expect(turn2).toBe('Turn 2');
+    expect(session.contextUsage).toBe(60);
+
+    const turn3 = await session.prompt('Third');
+    expect(turn3).toBe('Non-streaming reply');
+    expect(session.contextUsage).toBe(20);
+  });
 });
