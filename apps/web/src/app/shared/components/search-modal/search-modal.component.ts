@@ -1,17 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  PLATFORM_ID,
   inject,
   ElementRef,
-  signal,
   viewChild,
   effect,
   linkedSignal,
   computed,
 } from '@angular/core';
 import { type NavigationExtras, Router, RouterLink } from '@angular/router';
-import { isPlatformBrowser, NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage } from '@angular/common';
 import {
   SearchService,
   type SearchFilterCategory,
@@ -30,6 +28,7 @@ import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
+import { HorizontalScrollStripDirective } from '../../directives/horizontal-scroll-strip.directive';
 
 interface CategoryFilterChip {
   id: SearchFilterCategory;
@@ -50,14 +49,12 @@ interface PackageFilterChip {
   label: string;
 }
 
-type FilterStripKey = 'category' | 'package';
-
 const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
 @Component({
   selector: 'app-search-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective],
+  imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective, HorizontalScrollStripDirective],
   template: `
     @if (search.isOpen()) {
       @let results = filteredResults();
@@ -167,13 +164,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             @if (hasQuery) {
               <div class="space-y-2 pl-1">
                 <div class="flex items-center gap-1.5">
-                  @if (categoryHasOverflow()) {
+                  @if (categoryScroll.hasOverflow()) {
                     <button
                       type="button"
                       data-testid="search-category-scroll-left"
                       aria-label="Scroll category filters left"
-                      [disabled]="!categoryCanScrollLeft()"
-                      (click)="scrollFilterStrip('category', 'left')"
+                      [disabled]="!categoryScroll.canScrollLeft()"
+                      (click)="categoryScroll.scrollByDirection('left')"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -195,11 +192,12 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   <div class="relative flex-1 min-w-0">
                     <div
                       #categoryFilters
+                      appHorizontalScroll
+                      #categoryScroll="appHorizontalScroll"
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
                       aria-label="Filter search results by category"
                       data-testid="search-category-filters"
-                      (scroll)="onFilterStripScroll('category')"
                     >
                       @for (chip of filterChips; track chip.id) {
                         <button
@@ -214,21 +212,21 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           [class.hover:text-base-content]="selectedCategory() !== chip.id"
                           [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
                           [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
-                          (focus)="onFilterChipFocus($event, 'category')"
+                          (focus)="onFilterChipFocus($event, categoryScroll)"
                           (click)="onCategoryChipClick(chip.id, $event)"
                         >
                           {{ chip.label }}
                         </button>
                       }
                     </div>
-                    @if (categoryCanScrollLeft()) {
+                    @if (categoryScroll.canScrollLeft()) {
                       <div
                         aria-hidden="true"
                         data-testid="search-category-fade-left"
                         class="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-base-100 via-base-100/80 to-transparent"
                       ></div>
                     }
-                    @if (categoryCanScrollRight()) {
+                    @if (categoryScroll.canScrollRight()) {
                       <div
                         aria-hidden="true"
                         data-testid="search-category-fade-right"
@@ -236,13 +234,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       ></div>
                     }
                   </div>
-                  @if (categoryHasOverflow()) {
+                  @if (categoryScroll.hasOverflow()) {
                     <button
                       type="button"
                       data-testid="search-category-scroll-right"
                       aria-label="Scroll category filters right"
-                      [disabled]="!categoryCanScrollRight()"
-                      (click)="scrollFilterStrip('category', 'right')"
+                      [disabled]="!categoryScroll.canScrollRight()"
+                      (click)="categoryScroll.scrollByDirection('right')"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -264,13 +262,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 </div>
 
                 <div class="flex items-center gap-1.5">
-                  @if (packageHasOverflow()) {
+                  @if (packageScroll.hasOverflow()) {
                     <button
                       type="button"
                       data-testid="search-package-scroll-left"
                       aria-label="Scroll package filters left"
-                      [disabled]="!packageCanScrollLeft()"
-                      (click)="scrollFilterStrip('package', 'left')"
+                      [disabled]="!packageScroll.canScrollLeft()"
+                      (click)="packageScroll.scrollByDirection('left')"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -292,11 +290,12 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   <div class="relative flex-1 min-w-0">
                     <div
                       #packageFilters
+                      appHorizontalScroll
+                      #packageScroll="appHorizontalScroll"
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
                       aria-label="Filter search results by package"
                       data-testid="search-package-filters"
-                      (scroll)="onFilterStripScroll('package')"
                     >
                       @for (pkgChip of packageFilterChips(); track pkgChip.id) {
                         <button
@@ -312,21 +311,21 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
                           [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
                           [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
-                          (focus)="onFilterChipFocus($event, 'package')"
+                          (focus)="onFilterChipFocus($event, packageScroll)"
                           (click)="onPackageChipClick(pkgChip.id, $event)"
                         >
                           {{ pkgChip.label }}
                         </button>
                       }
                     </div>
-                    @if (packageCanScrollLeft()) {
+                    @if (packageScroll.canScrollLeft()) {
                       <div
                         aria-hidden="true"
                         data-testid="search-package-fade-left"
                         class="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-base-100 via-base-100/80 to-transparent"
                       ></div>
                     }
-                    @if (packageCanScrollRight()) {
+                    @if (packageScroll.canScrollRight()) {
                       <div
                         aria-hidden="true"
                         data-testid="search-package-fade-right"
@@ -334,13 +333,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       ></div>
                     }
                   </div>
-                  @if (packageHasOverflow()) {
+                  @if (packageScroll.hasOverflow()) {
                     <button
                       type="button"
                       data-testid="search-package-scroll-right"
                       aria-label="Scroll package filters right"
-                      [disabled]="!packageCanScrollRight()"
-                      (click)="scrollFilterStrip('package', 'right')"
+                      [disabled]="!packageScroll.canScrollRight()"
+                      (click)="packageScroll.scrollByDirection('right')"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-35 disabled:bg-base-200/40 disabled:border-base-content/10 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -738,7 +737,6 @@ export class SearchModalComponent {
   protected readonly filterChips = CATEGORY_FILTER_CHIPS;
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
 
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
@@ -758,16 +756,8 @@ export class SearchModalComponent {
   ]);
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-  private readonly categoryFiltersRef = viewChild<ElementRef<HTMLDivElement>>('categoryFilters');
-  private readonly packageFiltersRef = viewChild<ElementRef<HTMLDivElement>>('packageFilters');
-
-  protected readonly categoryHasOverflow = signal(false);
-  protected readonly categoryCanScrollLeft = signal(false);
-  protected readonly categoryCanScrollRight = signal(false);
-
-  protected readonly packageHasOverflow = signal(false);
-  protected readonly packageCanScrollLeft = signal(false);
-  protected readonly packageCanScrollRight = signal(false);
+  private readonly categoryScroll = viewChild<HorizontalScrollStripDirective>('categoryScroll');
+  private readonly packageScroll = viewChild<HorizontalScrollStripDirective>('packageScroll');
 
   readonly selectedCategory = linkedSignal({
     source: () => this.search.isOpen(),
@@ -867,51 +857,10 @@ export class SearchModalComponent {
       }
     });
 
-    // Track horizontal overflow on both filter strips via ResizeObserver
-    effect((onCleanup) => {
-      const isOpen = this.search.isOpen();
-      const hasQuery = this.search.query().trim().length > 0;
+    // Re-measure package strip overflow when visible package chips change (e.g. version switch)
+    effect(() => {
       this.packageFilterChips();
-      const categoryContainer = this.categoryFiltersRef()?.nativeElement;
-      const packageContainer = this.packageFiltersRef()?.nativeElement;
-
-      if (!this.isBrowser || !isOpen || !hasQuery) {
-        this.resetFilterStripScrollState('category');
-        this.resetFilterStripScrollState('package');
-        return;
-      }
-
-      this.updateFilterStripScrollState('category');
-      this.updateFilterStripScrollState('package');
-
-      let frameId: number | null = null;
-      if (typeof requestAnimationFrame === 'function') {
-        frameId = requestAnimationFrame(() => {
-          this.updateFilterStripScrollState('category');
-          this.updateFilterStripScrollState('package');
-        });
-      }
-
-      let observer: ResizeObserver | null = null;
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => {
-          this.updateFilterStripScrollState('category');
-          this.updateFilterStripScrollState('package');
-        });
-        if (categoryContainer) {
-          observer.observe(categoryContainer);
-        }
-        if (packageContainer) {
-          observer.observe(packageContainer);
-        }
-      }
-
-      onCleanup(() => {
-        if (frameId !== null && typeof cancelAnimationFrame === 'function') {
-          cancelAnimationFrame(frameId);
-        }
-        observer?.disconnect();
-      });
+      this.packageScroll()?.refresh();
     });
   }
 
@@ -937,97 +886,28 @@ export class SearchModalComponent {
 
   protected onCategoryChipClick(category: SearchFilterCategory, event: Event): void {
     this.selectCategory(category);
-    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, 'category');
+    this.scrollChipIntoView(event.currentTarget, this.categoryScroll());
   }
 
   protected onPackageChipClick(packageId: string, event: Event): void {
     this.selectPackage(packageId);
-    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, 'package');
+    this.scrollChipIntoView(event.currentTarget, this.packageScroll());
   }
 
-  protected onFilterChipFocus(event: FocusEvent, strip: FilterStripKey): void {
-    this.scrollChipIntoView(event.currentTarget as HTMLElement | null, strip);
+  protected onFilterChipFocus(
+    event: FocusEvent,
+    strip: HorizontalScrollStripDirective | undefined,
+  ): void {
+    this.scrollChipIntoView(event.currentTarget, strip);
   }
 
-  protected onFilterStripScroll(strip: FilterStripKey): void {
-    this.updateFilterStripScrollState(strip);
-  }
-
-  protected scrollFilterStrip(strip: FilterStripKey, direction: 'left' | 'right'): void {
-    if (!this.isBrowser) return;
-    const container = this.getFilterStripElement(strip);
-    if (!container) return;
-
-    const step = Math.max(120, Math.round(container.clientWidth * 0.7));
-    const delta = direction === 'right' ? step : -step;
-
-    if (typeof container.scrollBy === 'function') {
-      container.scrollBy({ left: delta, behavior: 'smooth' });
-    } else {
-      const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-      container.scrollLeft = Math.max(0, Math.min(maxScrollLeft, container.scrollLeft + delta));
+  private scrollChipIntoView(
+    target: EventTarget | null,
+    strip: HorizontalScrollStripDirective | undefined,
+  ): void {
+    if (target instanceof HTMLElement) {
+      strip?.scrollElementIntoView(target);
     }
-
-    this.scheduleFilterStripScrollStateUpdate(strip);
-  }
-
-  protected updateFilterStripScrollState(strip: FilterStripKey): void {
-    if (!this.isBrowser) return;
-    const container = this.getFilterStripElement(strip);
-    if (!container) {
-      this.resetFilterStripScrollState(strip);
-      return;
-    }
-
-    const tolerance = 1;
-    const overflowing = container.scrollWidth > container.clientWidth + tolerance;
-    const canLeft = overflowing && container.scrollLeft > tolerance;
-    const canRight =
-      overflowing &&
-      container.scrollLeft + container.clientWidth < container.scrollWidth - tolerance;
-
-    if (strip === 'category') {
-      this.categoryHasOverflow.set(overflowing);
-      this.categoryCanScrollLeft.set(canLeft);
-      this.categoryCanScrollRight.set(canRight);
-    } else {
-      this.packageHasOverflow.set(overflowing);
-      this.packageCanScrollLeft.set(canLeft);
-      this.packageCanScrollRight.set(canRight);
-    }
-  }
-
-  private scrollChipIntoView(element: HTMLElement | null, strip: FilterStripKey): void {
-    if (!this.isBrowser || !element) return;
-    if (typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-    this.scheduleFilterStripScrollStateUpdate(strip);
-  }
-
-  private scheduleFilterStripScrollStateUpdate(strip: FilterStripKey): void {
-    this.updateFilterStripScrollState(strip);
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => this.updateFilterStripScrollState(strip));
-    }
-  }
-
-  private resetFilterStripScrollState(strip: FilterStripKey): void {
-    if (strip === 'category') {
-      this.categoryHasOverflow.set(false);
-      this.categoryCanScrollLeft.set(false);
-      this.categoryCanScrollRight.set(false);
-    } else {
-      this.packageHasOverflow.set(false);
-      this.packageCanScrollLeft.set(false);
-      this.packageCanScrollRight.set(false);
-    }
-  }
-
-  private getFilterStripElement(strip: FilterStripKey): HTMLDivElement | null {
-    return strip === 'category'
-      ? (this.categoryFiltersRef()?.nativeElement ?? null)
-      : (this.packageFiltersRef()?.nativeElement ?? null);
   }
 
   resetModalFilters(): void {
