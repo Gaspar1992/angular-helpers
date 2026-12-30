@@ -57,6 +57,11 @@ export type {
   LoggingConfig,
   ContentIntegrityConfig,
 } from './worker-interceptor.types';
+export type {
+  SerializedFormDataEntry,
+  SerializedFormDataBody,
+  SerializedUrlSearchParamsBody,
+} from './serialized-body';
 export { offlineCacheInterceptor } from './offline-cache-interceptor';
 export { offlineSyncQueueInterceptor } from './offline-sync-queue';
 export { IndexedDBQueueStore, InMemoryQueueStore } from './offline-queue-store';
