@@ -9,6 +9,7 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { resolveReleaseChannel, type ReleaseChannel } from '../../../core/config/release-channel';
 import { SeoService, getPackageSpotlightImage } from '../../../core/services/seo.service';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DocsHeadingAnchorComponent } from '../../../docs/shared/heading-anchor/docs-heading-anchor.component';
@@ -48,6 +49,7 @@ export interface OverviewEntryPointFilter {
 export interface OverviewConfig {
   packageName: string;
   npmPackage: string;
+  releaseChannel?: ReleaseChannel;
   lead: string;
   providerExample: string;
   providerLanguage?: string;
@@ -165,7 +167,10 @@ export interface OverviewConfig {
             }
 
             <div class="mt-6 mb-8">
-              <app-package-manager-switcher [pkg]="config().npmPackage" />
+              <app-package-manager-switcher
+                [pkg]="config().npmPackage"
+                [releaseChannel]="resolvedReleaseChannel()"
+              />
             </div>
 
             @if (tocItems().length > 0) {
@@ -279,6 +284,9 @@ export interface OverviewConfig {
 export class UnifiedOverviewComponent {
   readonly config = input.required<OverviewConfig>();
   protected readonly npmUrl = computed(() => getNpmPackageUrl(this.config().npmPackage));
+  protected readonly resolvedReleaseChannel = computed<ReleaseChannel>(() =>
+    resolveReleaseChannel(this.config().releaseChannel, this.config().npmPackage),
+  );
   private readonly seo = inject(SeoService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly docsVersion = inject(DocsVersionService);

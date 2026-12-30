@@ -1,5 +1,6 @@
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { formatPackageWithChannel, type ReleaseChannel } from '../config/release-channel';
 
 export type PackageManager = 'ng add' | 'pnpm' | 'npm' | 'yarn' | 'bun';
 
@@ -37,19 +38,20 @@ export class PackageManagerService {
     }
   }
 
-  getInstallCommand(npmPackage: string): string {
+  getInstallCommand(npmPackage: string, releaseChannel: ReleaseChannel = 'latest'): string {
+    const target = formatPackageWithChannel(npmPackage, releaseChannel);
     switch (this.current()) {
       case 'ng add':
-        return `ng add ${npmPackage}`;
+        return `ng add ${target}`;
       case 'npm':
-        return `npm install ${npmPackage}`;
+        return `npm install ${target}`;
       case 'yarn':
-        return `yarn add ${npmPackage}`;
+        return `yarn add ${target}`;
       case 'bun':
-        return `bun add ${npmPackage}`;
+        return `bun add ${target}`;
       case 'pnpm':
       default:
-        return `pnpm add ${npmPackage}`;
+        return `pnpm add ${target}`;
     }
   }
 }

@@ -58,8 +58,11 @@ describe('YjsDemoComponent', () => {
       synced: hydrated.asReadonly(),
       isHydrated: hydrated.asReadonly(),
       isHydrating: hydrating.asReadonly(),
+      error: signal<Error | null>(null).asReadonly(),
       isSupported: options.isSupported,
+      providerSignal: signal(null).asReadonly(),
       provider: null,
+      whenSynced: () => Promise.resolve(),
       clearData,
     };
 

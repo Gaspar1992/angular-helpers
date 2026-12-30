@@ -408,4 +408,61 @@ export class AppComponent {}`,
     expect(el.querySelector('[data-testid="demo-focused-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="demo-back-to-docs"]')).toBeNull();
   });
+
+  it('threads releaseChannel: next into StackBlitzService.openDemo for next-channel demos', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demo', {
+      id: 'ai-agent-demo',
+      title: 'AI Agent',
+      sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
+      packageName: '@angular-helpers/ai',
+      releaseChannel: 'next',
+      tsCode: 'export class AiAgentDemoComponent {}',
+      htmlCode: '<p>Agent</p>',
+    } satisfies DemoCardConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="stackblitz-unpublished-badge"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('button[aria-label^="Open in StackBlitz:"]')?.click();
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'AI Agent',
+        packageName: '@angular-helpers/ai',
+        releaseChannel: 'next',
+      }),
+    );
+    openSpy.mockRestore();
+  });
+
+  it('hides StackBlitz CTA and displays Coming in next release badge when releaseChannel is unpublished', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => {});
+
+    const fixture = TestBed.createComponent(DemoCardComponent);
+    fixture.componentRef.setInput('demo', {
+      id: 'core-component-resource',
+      title: 'componentResource() Dynamic Widget Dashboard',
+      sourcePath: 'libs/core/src/fns/component-resource.ts',
+      packageName: '@angular-helpers/core',
+      releaseChannel: 'unpublished',
+      tsCode: 'export class ComponentResourceDemoComponent {}',
+      htmlCode: '<p>Preview</p>',
+    } satisfies DemoCardConfig);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('button[aria-label^="Open in StackBlitz:"]')).toBeNull();
+    const badge = el.querySelector<HTMLElement>('[data-testid="stackblitz-unpublished-badge"]');
+    expect(badge?.textContent?.trim()).toBe('Coming in next release');
+
+    // Programmatic guard also prevents StackBlitz launch
+    (fixture.componentInstance as unknown as { openInStackBlitz: () => void }).openInStackBlitz();
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
 });

@@ -1,3 +1,7 @@
+import type { ReleaseChannel } from '../../core/config/release-channel';
+
+export type { ReleaseChannel };
+
 export interface DemoProviderConfig {
   readonly importFrom: string;
   readonly imports: readonly string[];
@@ -12,6 +16,7 @@ export interface StackBlitzDemoOptions {
   title: string;
   description?: string;
   packageName: string;
+  releaseChannel?: ReleaseChannel;
   tsCode: string;
   htmlCode: string;
   extraDependencies?: Readonly<Record<string, string>>;
@@ -424,10 +429,11 @@ function escapeHtml(value: string): string {
 
 export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBlitzPayload {
   const rootPackageName = resolveRootPackageName(options.packageName);
+  const rootPackageDistTag = options.releaseChannel === 'next' ? 'next' : 'latest';
   const dependencies: Record<string, string> = {
     ...BASE_ANGULAR_DEPENDENCIES,
     ...PACKAGE_PEER_DEPENDENCIES[rootPackageName],
-    ...(rootPackageName ? { [rootPackageName]: 'latest' } : {}),
+    ...(rootPackageName ? { [rootPackageName]: rootPackageDistTag } : {}),
     ...options.extraDependencies,
   };
 

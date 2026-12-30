@@ -367,4 +367,37 @@ describe('InMemoryStorageTransport', () => {
     expect(asyncThrow).toHaveBeenCalledWith({ ok: true });
     expect(healthy).toHaveBeenCalledWith({ ok: true });
   });
+
+  it('should suppress same-origin local write/delete echoes without deserializing while notifying sibling and untagged listeners', async () => {
+    const writerCb = vi.fn();
+    const unsubWriter = transport.onChange('memOriginKey', writerCb, { origin: 'store-a' });
+
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    await transport.write('memOriginKey', { count: 1 }, { origin: 'store-a' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(parseSpy).not.toHaveBeenCalled();
+    parseSpy.mockRestore();
+
+    const siblingCb = vi.fn();
+    const untaggedCb = vi.fn();
+    const unsubSibling = transport.onChange('memOriginKey', siblingCb, { origin: 'store-b' });
+    const unsubUntagged = transport.onChange('memOriginKey', untaggedCb);
+
+    await transport.write('memOriginKey', { count: 2 }, { origin: 'store-a' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledWith({ count: 2 });
+    expect(untaggedCb).toHaveBeenCalledWith({ count: 2 });
+
+    await transport.delete('memOriginKey', { origin: 'store-a' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+    expect(untaggedCb).toHaveBeenLastCalledWith(undefined);
+
+    unsubWriter();
+    unsubSibling();
+    unsubUntagged();
+  });
 });

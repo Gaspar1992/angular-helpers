@@ -25,6 +25,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
           #passwordField
           fieldId="validators-password"
           label="Password (min score 3)"
+          hintId="validators-password-checklist"
           [errors]="passwordErrors()"
           errorTestId="validators-password-weak"
         >
@@ -37,11 +38,12 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
             class="demo-input w-full font-mono"
             data-testid="validators-password"
           />
-          <div
-            class="flex flex-wrap items-center gap-4 text-xs"
+          <ul
+            id="validators-password-checklist"
+            class="flex flex-wrap items-center gap-4 text-xs list-none m-0 p-0"
             data-testid="validators-password-checklist"
           >
-            <span
+            <li
               class="inline-flex items-center gap-1.5 transition-colors"
               [class.text-success]="passwordHasValue()"
               [class.font-semibold]="passwordHasValue()"
@@ -49,20 +51,34 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
               [attr.data-satisfied]="passwordHasValue() ? 'true' : 'false'"
               data-testid="validators-rule-required"
             >
-              <svg
-                class="w-3.5 h-3.5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9"></circle>
-                <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
-              </svg>
+              @if (passwordHasValue()) {
+                <svg
+                  class="w-3.5 h-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              } @else {
+                <svg
+                  class="w-3.5 h-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9"></circle>
+                </svg>
+              }
+              <span class="sr-only">{{ passwordHasValue() ? 'Met: ' : 'Not met: ' }}</span>
               <span>Required</span>
-            </span>
-            <span
+            </li>
+            <li
               class="inline-flex items-center gap-1.5 transition-colors"
               [class.text-success]="passwordMeetsScore()"
               [class.font-semibold]="passwordMeetsScore()"
@@ -70,20 +86,34 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
               [attr.data-satisfied]="passwordMeetsScore() ? 'true' : 'false'"
               data-testid="validators-rule-score"
             >
-              <svg
-                class="w-3.5 h-3.5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9"></circle>
-                <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
-              </svg>
+              @if (passwordMeetsScore()) {
+                <svg
+                  class="w-3.5 h-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              } @else {
+                <svg
+                  class="w-3.5 h-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9"></circle>
+                </svg>
+              }
+              <span class="sr-only">{{ passwordMeetsScore() ? 'Met: ' : 'Not met: ' }}</span>
               <span>Strength score 3+</span>
-            </span>
-          </div>
+            </li>
+          </ul>
         </app-demo-field>
 
         <app-demo-field

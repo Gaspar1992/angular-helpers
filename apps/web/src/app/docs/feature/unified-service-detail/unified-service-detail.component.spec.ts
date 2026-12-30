@@ -23,6 +23,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
 import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
+import { resolveDocsSourceUrl } from '../../data/docs-source-map.generated';
 import { DemoCardComponent, type DemoCardConfig } from '../../../demo/shared/demo-card.component';
 import { StackBlitzService } from '../../../demo/shared/stackblitz.service';
 
@@ -1498,5 +1499,256 @@ describe('UnifiedServiceDetailComponent', () => {
     fixture.detectChanges();
     expect(cmp.activeFiles()).toEqual({});
     expect(cmp.guideViewModels()[0].activeFile?.name).toBe('comp.ts');
+  });
+
+  it('appends @next to install command and threads releaseChannel: next into StackBlitz for next-channel APIs', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const componentSnippet = [
+      "import { Component } from '@angular/core';",
+      "import { injectAiAgent } from '@angular-helpers/ai';",
+      '',
+      '@Component({',
+      "  selector: 'app-ai-agent',",
+      "  template: '<p>Agent</p>',",
+      '})',
+      'export class AiAgentComponent {',
+      '  protected readonly agent = injectAiAgent();',
+      '}',
+    ].join('\n');
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'inject-ai-agent',
+        name: 'injectAiAgent',
+        description: 'Multi-step agent loop',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'next',
+        example: componentSnippet,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+
+    const sbBtn = fixture.nativeElement.querySelector(
+      '#panel-example .stackblitz-btn',
+    ) as HTMLButtonElement | null;
+    expect(sbBtn).toBeTruthy();
+    sbBtn?.click();
+
+    expect(openDemoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'injectAiAgent',
+        packageName: '@angular-helpers/ai',
+        releaseChannel: 'next',
+      }),
+    );
+  });
+
+  it('suppresses StackBlitz CTA and renders Coming in next release badges for unpublished APIs', () => {
+    const stackBlitz = TestBed.inject(StackBlitzService);
+    const openDemoSpy = vi.spyOn(stackBlitz, 'openDemo').mockImplementation(() => undefined);
+
+    const componentSnippet = [
+      "import { Component } from '@angular/core';",
+      "import { aiResource } from '@angular-helpers/ai';",
+      '',
+      '@Component({',
+      "  selector: 'app-ai-resource',",
+      "  template: '<p>Resource</p>',",
+      '})',
+      'export class AiResourceComponent {',
+      '  protected readonly res = aiResource({ request: () => undefined });',
+      '}',
+    ].join('\n');
+
+    queryParamMap$.next(convertToParamMap({ tab: 'example' }));
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'ai-resource',
+        name: 'aiResource',
+        description: 'Declarative AI resource',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'unpublished',
+        example: componentSnippet,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="install-channel-badge"]')
+        ?.textContent?.trim(),
+    ).toBe('Coming in next release');
+    expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('#panel-example [data-testid="stackblitz-unpublished-badge"]')
+        ?.textContent?.trim(),
+    ).toBe('Coming in next release');
+
+    (component as any).openExampleInStackBlitz();
+    expect(openDemoSpy).not.toHaveBeenCalled();
+  });
+
+  it('passes exact blob/main sourceUrl to DocsPageHeaderComponent and switches to fnSource on fn variant', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const expectedServiceUrl = resolveDocsSourceUrl('/docs/browser-web-apis/clipboard', 'service');
+    const expectedFnUrl = resolveDocsSourceUrl('/docs/browser-web-apis/clipboard', 'fn');
+    expect(expectedServiceUrl).toMatch(
+      /^https:\/\/github\.com\/Gaspar1992\/angular-helpers\/blob\/main\/libs\/.+\.ts#L\d+-L\d+$/,
+    );
+    expect(expectedFnUrl).toMatch(
+      /^https:\/\/github\.com\/Gaspar1992\/angular-helpers\/blob\/main\/libs\/.+\.ts#L\d+-L\d+$/,
+    );
+    expect(expectedFnUrl).not.toBe(expectedServiceUrl);
+
+    const viewSourceLink = fixture.nativeElement.querySelector(
+      '[data-testid="view-source-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(viewSourceLink).toBeTruthy();
+    expect(viewSourceLink?.getAttribute('href')).toBe(expectedServiceUrl);
+
+    (component as any).selectApiVariant('fn');
+    fixture.detectChanges();
+
+    const updatedLink = fixture.nativeElement.querySelector(
+      '[data-testid="view-source-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(updatedLink?.getAttribute('href')).toBe(expectedFnUrl);
+  });
+
+  it('builds a two-tier version-aware apiSymbolMap prioritizing same-page interfaces over portal APIs', () => {
+    const versionSignal = TestBed.inject(DocsVersionService).version as ReturnType<
+      typeof signal<AngularVersion>
+    >;
+    const queryParamsSignal = TestBed.inject(DocsVersionService).versionQueryParams as ReturnType<
+      typeof signal<Record<string, string> | null>
+    >;
+
+    const configWithGenericInterface: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        methods: [
+          {
+            name: 'createResource',
+            signature:
+              'createResource<T, R>(opts: StorageResourceOptions<T, R>): WorkerPool | null',
+            returns: 'StorageResourceOptions<T, R>',
+            description: 'Uses same-page interface and portal API.',
+          },
+        ],
+      },
+      interfaces: [
+        {
+          name: 'StorageResourceOptions<T, R>',
+          description: 'Options interface with generic params',
+          properties: [{ name: 'key', type: 'string', description: 'Storage key' }],
+        },
+        {
+          name: 'WorkerPool',
+          description: 'Same-page interface colliding with portal API name',
+          properties: [{ name: 'size', type: 'number', description: 'Pool size' }],
+        },
+      ],
+    };
+
+    // Under v21 (default in this spec): v22-only APIs like debouncedSignal must be excluded
+    versionSignal.set(AngularVersion.v21);
+    queryParamsSignal.set({ v: '21' });
+    fixture.componentRef.setInput('config', configWithGenericInterface);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    const v21Map = cmp.apiSymbolMap();
+
+    // Tier 1 strips <T, R> and links to same-page fragment
+    expect(v21Map.get('StorageResourceOptions')).toEqual({
+      route: [],
+      fragment: 'storage-resource-options-t-r',
+    });
+    // Tier 1 overrides Tier 2 portal API of the same name
+    expect(v21Map.get('WorkerPool')).toEqual({
+      route: [],
+      fragment: 'worker-pool',
+    });
+    // Tier 2 includes v21 portal APIs with versionQueryParams
+    expect(v21Map.get('injectPlatform')).toEqual({
+      route: ['/docs/core/inject-platform'],
+      queryParams: { v: '21' },
+    });
+    // Tier 2 excludes v22-only APIs when viewing v21
+    expect(v21Map.has('debouncedSignal')).toBe(false);
+    // Tier 2 skips self-route (/docs/browser-web-apis/clipboard -> label 'Clipboard')
+    expect(v21Map.has('Clipboard')).toBe(false);
+
+    // Under v22: v22-only APIs become available
+    versionSignal.set(AngularVersion.v22);
+    queryParamsSignal.set({ v: '22' });
+    fixture.detectChanges();
+
+    const v22Map = cmp.apiSymbolMap();
+    expect(v22Map.get('debouncedSignal')).toEqual({
+      route: ['/docs/core/debounced-signal'],
+      queryParams: { v: '22' },
+    });
+  });
+
+  it('renders section-scoped row IDs, row permalinks, and inline symbol links across all API tables', () => {
+    const richConfig: ServiceDetailConfig = {
+      ...fullConfig,
+      service: {
+        ...mockServiceDoc,
+        methods: [
+          {
+            name: 'configure',
+            signature: 'configure(opts: ClipboardConfig): injectPlatform',
+            returns: 'ClipboardConfig',
+            description: 'Configures clipboard options.',
+          },
+        ],
+      },
+    };
+
+    fixture.componentRef.setInput('config', richConfig);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('tr#inputs-target')).not.toBeNull();
+    expect(host.querySelector('tr#outputs-copied')).not.toBeNull();
+    expect(host.querySelector('tr#methods-configure')).not.toBeNull();
+    expect(host.querySelector('tr#clipboard-config-timeout')).not.toBeNull();
+
+    // Every anchored row renders a permalink trigger
+    expect(
+      host.querySelector('tr#methods-configure a[data-testid="heading-permalink"]'),
+    ).not.toBeNull();
+    expect(
+      host.querySelector('tr#clipboard-config-timeout a[data-testid="heading-permalink"]'),
+    ).not.toBeNull();
+
+    // Method row renders symbol links for both same-page interface and portal API
+    const methodLinks = Array.from(
+      host.querySelectorAll('tr#methods-configure a.api-symbol-link'),
+    ).map((el) => el.textContent);
+    expect(methodLinks).toEqual(['ClipboardConfig', 'injectPlatform', 'ClipboardConfig']);
   });
 });

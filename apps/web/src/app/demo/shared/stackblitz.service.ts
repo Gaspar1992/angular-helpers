@@ -36,7 +36,7 @@ export class StackBlitzService {
   }
 
   openDemo(options: StackBlitzDemoOptions): void {
-    if (!isPlatformBrowser(this.platformId)) {
+    if (!isPlatformBrowser(this.platformId) || options.releaseChannel === 'unpublished') {
       return;
     }
 

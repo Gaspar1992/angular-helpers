@@ -4,6 +4,7 @@ import {
   inject,
   InjectionToken,
   input,
+  linkedSignal,
   signal,
   type OutputRef,
   type Signal,
@@ -17,6 +18,7 @@ import type {
   OlFeatureAnchor,
   OlFeatureDragEvent,
   OlFeatureEvent,
+  Style,
 } from '@angular-helpers/openlayers/core';
 
 export type DeclarativePointerEventType = 'click' | 'dblclick' | 'pointerenter' | 'pointerleave';
@@ -43,7 +45,7 @@ export const OL_VECTOR_LAYER_PROJECTION = new InjectionToken<Signal<string>>(
 
 let nextDeclarativeFeatureId = 0;
 
-export function createDeclarativeFeatureId(prefix: string): string {
+function createDeclarativeFeatureId(prefix: string): string {
   nextDeclarativeFeatureId += 1;
   return `ol-${prefix}-${nextDeclarativeFeatureId}`;
 }
@@ -61,10 +63,43 @@ export function tryReadRequiredInput<T>(inputSignal: () => T): T | undefined {
   }
 }
 
-export function areCoordinatesEqual(a: Coordinate | undefined, b: Coordinate | undefined): boolean {
+function areCoordinatesEqual(a: Coordinate | undefined, b: Coordinate | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return a[0] === b[0] && a[1] === b[1];
+}
+
+export interface SingleCoordinateDragState {
+  readonly current: Signal<Coordinate | undefined>;
+  readonly baseAnchorCoordinate: Signal<Coordinate | null>;
+  readonly applyDraggedGeometry: (geometry: Geometry, anchorCoordinate: Coordinate) => void;
+}
+
+export function createSingleCoordinateDragState(
+  sourceInput: () => Coordinate,
+  geometryType: 'Point' | 'Circle',
+): SingleCoordinateDragState {
+  const source = computed<Coordinate | undefined>(() => tryReadRequiredInput(sourceInput), {
+    equal: areCoordinatesEqual,
+  });
+
+  const current = linkedSignal<Coordinate | undefined>(() => source());
+
+  const baseAnchorCoordinate: Signal<Coordinate | null> = computed(() => current() ?? null);
+
+  const applyDraggedGeometry = (geometry: Geometry, anchorCoordinate: Coordinate): void => {
+    const coords =
+      geometry.type === geometryType && Array.isArray(geometry.coordinates)
+        ? (geometry.coordinates as Coordinate)
+        : anchorCoordinate;
+    current.set([coords[0], coords[1]]);
+  };
+
+  return {
+    current: current.asReadonly(),
+    baseAnchorCoordinate,
+    applyDraggedGeometry,
+  };
 }
 
 export function areCoordinateListsEqual(
@@ -159,6 +194,14 @@ export abstract class OlInteractiveFeatureBase implements OlVectorFeatureProvide
 
   private readonly dragAnchorCoordinateSignal = signal<Coordinate | null>(null);
 
+  private defaultIdValue: string | null = null;
+
+  protected abstract readonly defaultIdPrefix: string;
+
+  readonly id = input<string | undefined>(undefined);
+  readonly style = input<Style | undefined>(undefined);
+  readonly properties = input<Record<string, unknown> | undefined>(undefined);
+
   /** Enables dragging this declarative feature via the parent vector layer's `Translate` interaction. */
   readonly draggable = input<boolean>(false);
 
@@ -243,6 +286,23 @@ export abstract class OlInteractiveFeatureBase implements OlVectorFeatureProvide
   }
 
   protected abstract applyDraggedGeometry(geometry: Geometry, anchorCoordinate: Coordinate): void;
+
+  protected assembleFeature(geometry: Geometry, style: Style | undefined = this.style()): Feature {
+    const explicitId = this.id();
+    const id = explicitId && explicitId.length > 0 ? explicitId : this.getDefaultId();
+    const props = this.properties();
+
+    return {
+      id,
+      geometry,
+      ...(props !== undefined ? { properties: props } : {}),
+      ...(style !== undefined ? { style } : {}),
+    };
+  }
+
+  private getDefaultId(): string {
+    return (this.defaultIdValue ??= createDeclarativeFeatureId(this.defaultIdPrefix));
+  }
 
   private createLazyPointerStream(type: DeclarativePointerEventType): Observable<OlFeatureEvent> {
     return this.createLazyStream(type, this.pointerSubjects[type]);

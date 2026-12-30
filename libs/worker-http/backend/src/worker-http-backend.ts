@@ -9,7 +9,7 @@ import {
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { catchError, map, Observable, type Subscription, tap, throwError } from 'rxjs';
+import { catchError, map, Observable, Subject, type Subscription, tap, throwError } from 'rxjs';
 
 import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
 import type {
@@ -50,6 +50,7 @@ import type {
   SerializableRequest,
   SerializableResponse,
   WorkerConfig,
+  WorkerHttpCacheInvalidationEvent,
 } from './worker-http-backend.types';
 import type {
   WorkerHttpErrorEvent,
@@ -283,6 +284,14 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     WorkerTransport<SerializableRequest, SerializableResponse | SerializableProgressEvent>
   >();
   private readonly fallbackChains = new Map<string, FallbackChainEntry>();
+  private readonly cacheInvalidationsSubject = new Subject<WorkerHttpCacheInvalidationEvent>();
+
+  /**
+   * Read-only main-thread stream of cache invalidation events emitted after
+   * `invalidateCache()` or `clearCache()` finishes evicting worker and fallback caches.
+   */
+  readonly cacheInvalidations$: Observable<WorkerHttpCacheInvalidationEvent> =
+    this.cacheInvalidationsSubject.asObservable();
 
   constructor() {
     super();
@@ -291,9 +300,16 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     });
   }
 
+  /**
+   * Resolves the effective worker ID for a request URL, preferring an explicit
+   * `WORKER_TARGET` over configured URL-pattern routes.
+   */
+  resolveWorkerTarget(url: string, explicitWorker?: string | null): string | null {
+    return explicitWorker ?? matchCompiledWorkerRoute(url, this.compiledRoutes);
+  }
+
   override handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
-    const resolvedWorkerId =
-      req.context.get(WORKER_TARGET) ?? matchCompiledWorkerRoute(req.url, this.compiledRoutes);
+    const resolvedWorkerId = this.resolveWorkerTarget(req.url, req.context.get(WORKER_TARGET));
 
     if (typeof Worker === 'undefined') {
       return this.handleFallback(
@@ -451,14 +467,17 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       }
     }
 
-    if (tasks.length === 0) {
-      return { evicted: 0 };
-    }
+    const evicted =
+      tasks.length === 0 ? 0 : (await Promise.all(tasks)).reduce((sum, count) => sum + count, 0);
 
-    const counts = await Promise.all(tasks);
-    return {
-      evicted: counts.reduce((sum, count) => sum + count, 0),
+    const event: WorkerHttpCacheInvalidationEvent = {
+      filter: sanitized,
+      ...(targetWorker !== undefined ? { worker: targetWorker } : {}),
+      evicted,
     };
+    this.cacheInvalidationsSubject.next(event);
+
+    return { evicted };
   }
 
   /**
@@ -478,6 +497,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       fallbackEntry.registry.clear();
     }
     this.fallbackChains.clear();
+    this.cacheInvalidationsSubject.complete();
   }
 
   ngOnDestroy(): void {

@@ -91,6 +91,11 @@ function createTimestampedResponse(response: Response, bodyText: string): Respon
   });
 }
 
+interface CacheMatchResult {
+  response?: Response;
+  pendingDelete?: Promise<void>;
+}
+
 async function openVectorCache(cacheName: string): Promise<Cache | undefined> {
   try {
     return await caches.open(cacheName);
@@ -103,28 +108,31 @@ async function matchValidCachedResponse(
   cache: Cache,
   fetchUrl: string,
   ttlMs: number,
-): Promise<Response | undefined> {
+): Promise<CacheMatchResult> {
   let cachedResponse: Response | undefined;
   try {
     cachedResponse = await cache.match(fetchUrl);
   } catch {
-    return undefined;
+    return {};
   }
 
   if (!cachedResponse) {
-    return undefined;
+    return {};
   }
 
   if (isCachedResponseExpired(cachedResponse, ttlMs)) {
+    let pendingDelete: Promise<void>;
     try {
-      await cache.delete(fetchUrl);
+      pendingDelete = Promise.resolve(cache.delete(fetchUrl))
+        .then(() => undefined)
+        .catch(() => undefined);
     } catch {
-      // Ignore cache deletion errors and fall through to network fetch.
+      pendingDelete = Promise.resolve();
     }
-    return undefined;
+    return { pendingDelete };
   }
 
-  return cachedResponse;
+  return { response: cachedResponse };
 }
 
 async function storeAndEvictCacheEntry(
@@ -133,12 +141,16 @@ async function storeAndEvictCacheEntry(
   response: Response,
   bodyText: string,
   maxEntries: number,
+  pendingDelete?: Promise<void>,
 ): Promise<void> {
   if (maxEntries <= 0) {
     return;
   }
 
   try {
+    if (pendingDelete) {
+      await pendingDelete;
+    }
     const cacheableResponse = createTimestampedResponse(response, bodyText);
     await cache.put(fetchUrl, cacheableResponse);
   } catch {
@@ -149,13 +161,11 @@ async function storeAndEvictCacheEntry(
     const keys = await cache.keys();
     if (keys.length > maxEntries) {
       const excessCount = keys.length - maxEntries;
-      for (let i = 0; i < excessCount; i++) {
-        try {
-          await cache.delete(keys[i]);
-        } catch {
-          // Ignore individual eviction failures.
-        }
-      }
+      await Promise.allSettled(
+        keys.slice(0, excessCount).map(async (key) => {
+          await cache.delete(key);
+        }),
+      );
     }
   } catch {
     // Ignore cache.keys() failures.
@@ -175,6 +185,19 @@ export function createVectorResource(
   options?: VectorResourceOptions,
 ): ResourceRef<Feature[] | undefined> {
   const cacheConfig = resolveCacheConfig(options?.cache);
+  let cachePromise: Promise<Cache | undefined> | undefined;
+
+  const getCache = (): Promise<Cache | undefined> => {
+    if (!cachePromise) {
+      cachePromise = openVectorCache(cacheConfig.cacheName).then((openedCache) => {
+        if (!openedCache) {
+          cachePromise = undefined;
+        }
+        return openedCache;
+      });
+    }
+    return cachePromise;
+  };
 
   return resource<Feature[] | undefined, string | undefined>({
     params: () => url(),
@@ -185,12 +208,15 @@ export function createVectorResource(
       const shouldUseCache = cacheConfig.enabled && typeof caches !== 'undefined';
       let response: Response | undefined;
       let cache: Cache | undefined;
+      let pendingDelete: Promise<void> | undefined;
       let fromCache = false;
 
       if (shouldUseCache) {
-        cache = await openVectorCache(cacheConfig.cacheName);
+        cache = await getCache();
         if (cache) {
-          response = await matchValidCachedResponse(cache, fetchUrl, cacheConfig.ttlMs);
+          const matchResult = await matchValidCachedResponse(cache, fetchUrl, cacheConfig.ttlMs);
+          response = matchResult.response;
+          pendingDelete = matchResult.pendingDelete;
           fromCache = response !== undefined;
         }
       }
@@ -210,8 +236,15 @@ export function createVectorResource(
       // Doing text() might be slightly faster before passing to OL's parser.
       const data = await response.text();
 
-      if (shouldUseCache && cache && !fromCache) {
-        await storeAndEvictCacheEntry(cache, fetchUrl, response, data, cacheConfig.maxEntries);
+      if (shouldUseCache && cache && !fromCache && !abortSignal.aborted) {
+        void storeAndEvictCacheEntry(
+          cache,
+          fetchUrl,
+          response,
+          data,
+          cacheConfig.maxEntries,
+          pendingDelete,
+        );
       }
 
       const format = new GeoJSON();

@@ -240,4 +240,29 @@ describe('DocsPageHeaderComponent', () => {
     expect(links[1].textContent).toContain('Web Worker');
     expect(links[1].getAttribute('href')).toBe('/docs/browser-web-apis/web-worker?v=22');
   });
+
+  it('should omit the View source link when sourceUrl is not provided', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="view-source-link"]')).toBeNull();
+  });
+
+  it('should render an accessible View source link in .header-actions when sourceUrl is provided', () => {
+    const expectedUrl =
+      'https://github.com/Gaspar1992/angular-helpers/blob/main/libs/core/src/workers/worker-pool.ts#L111-L337';
+    fixture.componentRef.setInput('sourceUrl', expectedUrl);
+    fixture.detectChanges();
+
+    const headerActions = fixture.nativeElement.querySelector('.header-actions') as HTMLElement;
+    const link = headerActions.querySelector(
+      '[data-testid="view-source-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(link).toBeTruthy();
+    expect(link?.getAttribute('href')).toBe(expectedUrl);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.getAttribute('aria-label')).toBe(
+      'View source for Worker Pool on GitHub (opens in a new tab)',
+    );
+    expect(link?.textContent).toContain('View source');
+  });
 });
