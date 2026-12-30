@@ -1,6 +1,11 @@
 export {
   AiProviderHttpError,
+  AiProviderTimeoutError,
   type AiBaseHttpProviderConfig,
+  type AiProviderHttpErrorOptions,
+  type AiProviderTimeoutBudget,
+  type AiProviderTimeoutConfig,
+  type AiProviderTimeoutKind,
   type AiStreamFormat,
   type AiWireChunk,
   type AiWireDriver,
@@ -15,7 +20,7 @@ export {
 } from './providers.types';
 
 export { createAiSessionHistory, type AiSessionHistory } from './session-history';
-export { parseWireStream } from './stream-parsers';
+export { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
 export { createAiProvider, defineAiProviderDriver } from './provider-factory';
 
 export { createOpenAiCompatibleProvider, openAiWireDriver } from './drivers/openai.driver';

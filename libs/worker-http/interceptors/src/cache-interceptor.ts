@@ -1,5 +1,16 @@
+import {
+  isResponseCacheable,
+  normalizeCachePolicy,
+  resolveCacheKeyIsolation,
+  shouldBypassRequestCache,
+} from './cache-policy';
 import { buildCanonicalRequestUrl } from './canonical-request-url';
 import { cloneSerializableResponse, isNonCacheableStreamBody } from './clone-serializable-response';
+import {
+  createInFlightTracker,
+  isCacheableResponse,
+  type InFlightRecord,
+} from './in-flight-tracker';
 import {
   compileCacheInvalidationFilter,
   extractCacheTags,
@@ -17,20 +28,6 @@ interface CacheEntry {
   url: string;
   rawUrl: string;
   tags: readonly string[];
-}
-
-interface InFlightRecord {
-  cacheKey: string;
-  url: string;
-  rawUrl: string;
-  tags: readonly string[];
-  invalidated: boolean;
-  promise?: Promise<SerializableResponse>;
-}
-
-interface InFlightEntry {
-  promise: Promise<SerializableResponse>;
-  shared: boolean;
 }
 
 /**
@@ -55,10 +52,10 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
   const maxEntries = config?.maxEntries ?? 100;
   const methods = config?.methods ?? ['GET'];
   const deduplicate = config?.deduplicate ?? true;
+  const cachePolicy = normalizeCachePolicy(config);
 
   const cache = new Map<string, CacheEntry>();
-  const inFlight = new Map<string, InFlightEntry>();
-  const activeFlights = new Set<InFlightRecord>();
+  const tracker = createInFlightTracker();
 
   getWorkerCacheRegistry().register((filter) => {
     const compiled = compileCacheInvalidationFilter(filter);
@@ -71,14 +68,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       }
     }
 
-    for (const flight of activeFlights) {
-      if (compiled.matches(flight)) {
-        flight.invalidated = true;
-        if (flight.promise && inFlight.get(flight.cacheKey)?.promise === flight.promise) {
-          inFlight.delete(flight.cacheKey);
-        }
-      }
-    }
+    tracker.invalidate(compiled);
 
     return evicted;
   });
@@ -106,6 +96,22 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return next(req);
     }
 
+    if (shouldBypassRequestCache(req, cachePolicy)) {
+      return next(req);
+    }
+
+    const isolation = resolveCacheKeyIsolation(req, cachePolicy);
+    let keySuffix: string;
+    if (isolation.sync) {
+      keySuffix = isolation.suffix;
+    } else {
+      const resolvedSuffix = await isolation.promise;
+      if (resolvedSuffix === null) {
+        return next(req);
+      }
+      keySuffix = resolvedSuffix;
+    }
+
     let bodyKey = '';
     if (req.body !== undefined && req.body !== null) {
       if (typeof req.body === 'string') {
@@ -122,7 +128,8 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
     const canonicalUrl = buildCanonicalRequestUrl(req.url, req.params);
     const tags = extractCacheTags(ctx);
     const responseType = req.responseType ?? 'json';
-    const cacheKey = `${req.method.toUpperCase()}:${responseType}:${canonicalUrl}${bodyKey}`;
+    const isolationSegment = keySuffix.length > 0 ? `:${keySuffix}` : '';
+    const cacheKey = `${req.method.toUpperCase()}:${responseType}:${canonicalUrl}${bodyKey}${isolationSegment}`;
     const now = Date.now();
 
     const cached = cache.get(cacheKey);
@@ -139,11 +146,9 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       flight: InFlightRecord,
     ): SerializableResponse => {
       if (
-        !flight.invalidated &&
-        response.ok !== false &&
-        response.status >= 200 &&
-        response.status < 300 &&
-        !isNonCacheableStreamBody(response.body)
+        isCacheableResponse(response, flight.invalidated) &&
+        !isNonCacheableStreamBody(response.body) &&
+        isResponseCacheable(response, cachePolicy)
       ) {
         if (cache.size >= maxEntries && !cache.has(cacheKey)) {
           const firstKey = cache.keys().next().value;
@@ -162,30 +167,6 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       return response;
     };
 
-    const shouldDeduplicate = deduplicate && !req.reportProgress;
-    if (!shouldDeduplicate) {
-      const flight: InFlightRecord = {
-        cacheKey,
-        url: canonicalUrl,
-        rawUrl: req.url,
-        tags,
-        invalidated: false,
-      };
-      activeFlights.add(flight);
-      try {
-        const response = await next(req);
-        return storeIfCacheable(response, flight);
-      } finally {
-        activeFlights.delete(flight);
-      }
-    }
-
-    const existingInFlight = inFlight.get(cacheKey);
-    if (existingInFlight) {
-      existingInFlight.shared = true;
-      return existingInFlight.promise.then(cloneSerializableResponse);
-    }
-
     const flight: InFlightRecord = {
       cacheKey,
       url: canonicalUrl,
@@ -193,33 +174,9 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
       tags,
       invalidated: false,
     };
-    activeFlights.add(flight);
 
-    let requestPromise: Promise<SerializableResponse>;
-    try {
-      requestPromise = next(req).then((response) => storeIfCacheable(response, flight));
-    } catch (err) {
-      activeFlights.delete(flight);
-      return Promise.reject(err);
-    }
-
-    const entry: InFlightEntry = {
-      promise: requestPromise,
-      shared: false,
-    };
-
-    const trackedPromise = requestPromise.finally(() => {
-      activeFlights.delete(flight);
-      if (inFlight.get(cacheKey) === entry) {
-        inFlight.delete(cacheKey);
-      }
-    });
-
-    flight.promise = trackedPromise;
-    entry.promise = trackedPromise;
-    inFlight.set(cacheKey, entry);
-    return trackedPromise.then((response) =>
-      entry.shared ? cloneSerializableResponse(response) : response,
+    return tracker.run(flight, deduplicate && !req.reportProgress, (activeFlight) =>
+      next(req).then((response) => storeIfCacheable(response, activeFlight)),
     );
   };
 }

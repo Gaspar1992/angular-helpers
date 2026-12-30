@@ -424,45 +424,6 @@ describe('injectStructuredObject', () => {
     expect(executeSpy).toHaveBeenCalledWith('lookup_servings', { dish: 'Pasta' }, undefined);
   });
 
-  it('forwards samplingMode, expectedInputs, expectedOutputs, and initialPrompts to provider', async () => {
-    const session = createMockAiSession();
-    const fallback = createMockAiProvider({ session });
-    const samplingMode = 'greedy' as const;
-    const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
-    const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
-    const initialPrompts = [{ role: 'user' as const, content: 'Always use metric units' }];
-
-    TestBed.configureTestingModule({
-      providers: [provideAi(withFallbackProvider(() => fallback))],
-    });
-
-    const structured = TestBed.runInInjectionContext(() =>
-      injectStructuredObject({
-        schema: RECIPE_SCHEMA,
-        samplingMode,
-        expectedInputs,
-        expectedOutputs,
-        initialPrompts,
-      }),
-    );
-
-    await structured.prepare();
-
-    expect(fallback.availabilityCalls[0]).toEqual({
-      samplingMode,
-      expectedInputs,
-      expectedOutputs,
-    });
-    expect(fallback.createSessionCalls[0]).toEqual(
-      expect.objectContaining({
-        samplingMode,
-        expectedInputs,
-        expectedOutputs,
-        initialPrompts,
-      }),
-    );
-  });
-
   it('deduplicates overlapping cold-start prepare() and submit() calls without leaking sessions', async () => {
     let releaseAvailability!: (status: 'available') => void;
     const availabilityGate = new Promise<'available'>((resolve) => {

@@ -2,7 +2,7 @@ import '@angular/compiler';
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { DOCUMENT, PLATFORM_ID } from '@angular/core';
+import { DOCUMENT, NgZone, PLATFORM_ID } from '@angular/core';
 import { SecureMessageService, SecureMessageConfig, SecureMessage } from './secure-message.service';
 import { WebCryptoService } from './web-crypto.service';
 
@@ -435,6 +435,372 @@ describe('SecureMessageService', () => {
     } finally {
       dateNowSpy.mockRestore();
     }
+  });
+
+  // ─── 4.8d min-heap out-of-order expiry, reused nonce, & post-HMAC pruning ─
+  it('should prune out-of-order clock-skewed nonces in exact expiry order via min-heap', async () => {
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    const baseTime = 1_700_000_000_000;
+    let currentTime = baseTime;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      // Deliver messages with non-monotonic expiresAt values:
+      // 1. future-skewed (+4,500 ms) -> expiresAt = baseTime + 34,500
+      // 2. past-timestamp (-5,000 ms) -> expiresAt = baseTime + 25,000
+      // 3. zero-skew (0 ms) -> expiresAt = baseTime + 30,000
+      // 4. slightly-future (+1,000 ms) -> expiresAt = baseTime + 31,000
+      const envelopes = [
+        { nonce: 'n-future-4500', timestamp: baseTime + 4_500 },
+        { nonce: 'n-past-5000', timestamp: baseTime - 5_000 },
+        { nonce: 'n-zero-skew', timestamp: baseTime },
+        { nonce: 'n-future-1000', timestamp: baseTime + 1_000 },
+      ];
+
+      for (const [idx, env] of envelopes.entries()) {
+        await handler!({
+          origin: allowedOrigin,
+          data: {
+            __signed: true,
+            payload: { seq: idx },
+            timestamp: env.timestamp,
+            nonce: env.nonce,
+            signature: 'mock-signature',
+          },
+        } as MessageEvent);
+      }
+
+      const seenNonces = (service as unknown as { seenNonces: Map<string, number> }).seenNonces;
+      expect(seenNonces.size).toBe(4);
+
+      // At baseTime + 25,001: only n-past-5000 is expired
+      currentTime = baseTime + 25_001;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 10 },
+          timestamp: currentTime,
+          nonce: 'trigger-1',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+      expect(seenNonces.has('n-past-5000')).toBe(false);
+      expect(seenNonces.has('n-zero-skew')).toBe(true);
+      expect(seenNonces.has('n-future-1000')).toBe(true);
+      expect(seenNonces.has('n-future-4500')).toBe(true);
+
+      // At baseTime + 31,001: n-zero-skew and n-future-1000 expire, n-future-4500 remains
+      currentTime = baseTime + 31_001;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 11 },
+          timestamp: currentTime,
+          nonce: 'trigger-2',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+      expect(seenNonces.has('n-zero-skew')).toBe(false);
+      expect(seenNonces.has('n-future-1000')).toBe(false);
+      expect(seenNonces.has('n-future-4500')).toBe(true);
+
+      // At baseTime + 34,501: n-future-4500 expires
+      currentTime = baseTime + 34_501;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 12 },
+          timestamp: currentTime,
+          nonce: 'trigger-3',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+      expect(seenNonces.has('n-future-4500')).toBe(false);
+      expect(seenNonces.has('trigger-3')).toBe(true);
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('should not delete a newer entry when popping a stale heap entry for a reused nonce', async () => {
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    const baseTime = 1_700_000_000_000;
+    let currentTime = baseTime;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      // Accept nonce at t = baseTime (expiresAt = baseTime + 30,000)
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { attempt: 1 },
+          timestamp: baseTime,
+          nonce: 'reusable-nonce',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+
+      // Advance past expiry and reuse the same nonce
+      currentTime = baseTime + 30_001;
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { attempt: 2 },
+          timestamp: currentTime,
+          nonce: 'reusable-nonce',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+
+      const seenNonces = (service as unknown as { seenNonces: Map<string, number> }).seenNonces;
+      expect(seenNonces.get('reusable-nonce')).toBe(currentTime + 30_000);
+      expect(service.lastMessage()()?.data).toEqual({ attempt: 2 });
+
+      // Simulate a stale heap entry for the same nonce with an older expiresAt and trigger pruning
+      const internal = service as unknown as {
+        nonceExpiryHeap: Array<{ nonce: string; expiresAt: number }>;
+        pruneExpiredNonces: (now: number) => void;
+      };
+      internal.nonceExpiryHeap.unshift({ nonce: 'reusable-nonce', expiresAt: baseTime + 30_000 });
+      internal.pruneExpiredNonces(currentTime);
+
+      expect(seenNonces.get('reusable-nonce')).toBe(currentTime + 30_000);
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('should not prune expired nonces when signature verification fails', async () => {
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    const baseTime = 1_700_000_000_000;
+    let currentTime = baseTime;
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      // Seed a valid nonce at t = baseTime
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { seq: 1 },
+          timestamp: baseTime,
+          nonce: 'seeded-nonce',
+          signature: 'mock-signature',
+        },
+      } as MessageEvent);
+
+      const seenNonces = (service as unknown as { seenNonces: Map<string, number> }).seenNonces;
+      expect(seenNonces.has('seeded-nonce')).toBe(true);
+
+      const pruneSpy = vi.spyOn(
+        service as unknown as { pruneExpiredNonces: (now: number) => void },
+        'pruneExpiredNonces',
+      );
+
+      // Advance past expiry and send an unverified envelope (invalid HMAC)
+      currentTime = baseTime + 35_000;
+      cryptoSpy.verify.mockResolvedValueOnce(false);
+      await handler!({
+        origin: allowedOrigin,
+        data: {
+          __signed: true,
+          payload: { forged: true },
+          timestamp: currentTime,
+          nonce: 'forged-nonce',
+          signature: 'invalid-signature',
+        },
+      } as MessageEvent);
+
+      expect(pruneSpy).not.toHaveBeenCalled();
+      expect(seenNonces.has('seeded-nonce')).toBe(true);
+      expect(seenNonces.has('forged-nonce')).toBe(false);
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('should clear both seenNonces and nonceExpiryHeap on destroy()', async () => {
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    await handler!({
+      origin: allowedOrigin,
+      data: {
+        __signed: true,
+        payload: { ok: true },
+        timestamp: Date.now(),
+        nonce: 'clear-me',
+        signature: 'mock-signature',
+      },
+    } as MessageEvent);
+
+    const internal = service as unknown as {
+      seenNonces: Map<string, number>;
+      nonceExpiryHeap: Array<{ nonce: string; expiresAt: number }>;
+    };
+    expect(internal.seenNonces.size).toBe(1);
+    expect(internal.nonceExpiryHeap.length).toBe(1);
+
+    service.destroy();
+    expect(internal.seenNonces.size).toBe(0);
+    expect(internal.nonceExpiryHeap.length).toBe(0);
+  });
+
+  // ─── 4.8e NgZone isolation & zoneless compatibility ──────────────────────
+  it('should register window listener inside runOutsideAngular and emit verified messages inside ngZone.run', async () => {
+    const ngZone = TestBed.inject(NgZone);
+    const runOutsideSpy = vi.spyOn(ngZone, 'runOutsideAngular');
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    let listenerRegisteredOutside = false;
+    runOutsideSpy.mockImplementation((fn) => {
+      listenerRegisteredOutside = true;
+      return fn();
+    });
+
+    const allowedOrigin = 'https://trusted.com';
+    service.configure({
+      allowedOrigins: [allowedOrigin],
+      signingKey: fakeKey,
+    });
+
+    expect(runOutsideSpy).toHaveBeenCalledTimes(1);
+    expect(listenerRegisteredOutside).toBe(true);
+    expect(mockDoc._win.addEventListener).toHaveBeenCalledWith('message', expect.any(Function));
+
+    const handler = (
+      mockDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    // Unrelated origin & invalid signature should NOT enter NgZone
+    await handler!({ origin: 'https://untrusted.com', data: { foo: 'bar' } } as MessageEvent);
+    cryptoSpy.verify.mockResolvedValueOnce(false);
+    await handler!({
+      origin: allowedOrigin,
+      data: {
+        __signed: true,
+        payload: { bad: true },
+        timestamp: Date.now(),
+        nonce: 'bad-sig-nonce',
+        signature: 'bad',
+      },
+    } as MessageEvent);
+    expect(runSpy).not.toHaveBeenCalled();
+
+    // Verified message enters NgZone once and updates both signal and observable
+    let received: SecureMessage | undefined;
+    service.messages$().subscribe((m) => (received = m));
+
+    await handler!({
+      origin: allowedOrigin,
+      data: {
+        __signed: true,
+        payload: { zone: 'ok' },
+        timestamp: Date.now(),
+        nonce: 'valid-zone-nonce',
+        signature: 'mock-signature',
+      },
+    } as MessageEvent);
+
+    expect(runSpy).toHaveBeenCalledTimes(1);
+    expect(received).toMatchObject({ data: { zone: 'ok' }, origin: allowedOrigin });
+    expect(service.lastMessage()()).toMatchObject({ data: { zone: 'ok' }, origin: allowedOrigin });
+  });
+
+  it('should work without NgZone in zoneless applications', async () => {
+    TestBed.resetTestingModule();
+    const zonelessDoc = makeMockDocument();
+    TestBed.configureTestingModule({
+      providers: [
+        SecureMessageService,
+        { provide: WebCryptoService, useValue: cryptoSpy },
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: DOCUMENT, useValue: zonelessDoc },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const zonelessService = TestBed.inject(SecureMessageService);
+    const allowedOrigin = 'https://trusted.com';
+    zonelessService.configure({ allowedOrigins: [allowedOrigin], signingKey: fakeKey });
+
+    const handler = (
+      zonelessDoc._win.addEventListener.mock.calls.find((c: string[]) => c[0] === 'message') as
+        | [string, (event: MessageEvent) => Promise<void> | void]
+        | undefined
+    )?.[1];
+    expect(handler).toBeTruthy();
+
+    let received: SecureMessage | undefined;
+    zonelessService.messages$().subscribe((m) => (received = m));
+
+    await handler!({
+      origin: allowedOrigin,
+      data: {
+        __signed: true,
+        payload: { zoneless: true },
+        timestamp: Date.now(),
+        nonce: 'zoneless-nonce',
+        signature: 'mock-signature',
+      },
+    } as MessageEvent);
+
+    expect(received).toMatchObject({ data: { zoneless: true }, origin: allowedOrigin });
+    expect(zonelessService.lastMessage()()).toMatchObject({ data: { zoneless: true } });
   });
 
   // ─── 4.9 SSR safety ───────────────────────────────────────────────────────
