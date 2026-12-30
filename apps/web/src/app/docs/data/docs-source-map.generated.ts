@@ -16,28 +16,28 @@ const GITHUB_BLOB_BASE = 'https://github.com/Gaspar1992/angular-helpers/blob/mai
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
-    startLine: 40,
-    endLine: 308,
+    startLine: 46,
+    endLine: 363,
   },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
-    startLine: 21,
-    endLine: 102,
+    startLine: 14,
+    endLine: 90,
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 87,
-    endLine: 89,
+    startLine: 159,
+    endLine: 161,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 174,
-    endLine: 195,
+    startLine: 311,
+    endLine: 390,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
-    startLine: 499,
-    endLine: 583,
+    startLine: 501,
+    endLine: 585,
   },
   '/docs/ai/define-ai-tool': {
     sourcePath: 'libs/ai/src/utils/define-ai-tool.ts',
@@ -46,18 +46,18 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/expose-signal-as-tool': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
-    startLine: 238,
-    endLine: 251,
+    startLine: 244,
+    endLine: 257,
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 190,
-    endLine: 677,
+    startLine: 241,
+    endLine: 1303,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 39,
-    endLine: 293,
+    startLine: 28,
+    endLine: 255,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -66,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    startLine: 405,
-    endLine: 418,
+    startLine: 393,
+    endLine: 406,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
-    startLine: 126,
-    endLine: 182,
+    startLine: 14,
+    endLine: 29,
   },
   '/docs/ai/inject-structured-object': {
     sourcePath: 'libs/ai/src/fns/inject-structured-object.ts',
@@ -81,8 +81,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-summarizer': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-summarizer.ts',
-    startLine: 126,
-    endLine: 182,
+    startLine: 14,
+    endLine: 29,
   },
   '/docs/ai/inject-translator': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-translator.ts',
@@ -91,18 +91,18 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-web-mcp-support': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
-    startLine: 257,
-    endLine: 271,
+    startLine: 263,
+    endLine: 277,
   },
   '/docs/ai/inject-writer': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-writer.ts',
-    startLine: 126,
-    endLine: 182,
+    startLine: 14,
+    endLine: 29,
   },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
-    startLine: 90,
-    endLine: 105,
+    startLine: 91,
+    endLine: 106,
   },
   '/docs/ai/parse-partial-json': {
     sourcePath: 'libs/ai/src/utils/parse-partial-json.ts',
@@ -116,13 +116,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/provide-ai-tools': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
-    startLine: 166,
-    endLine: 197,
+    startLine: 172,
+    endLine: 203,
   },
   '/docs/ai/register-ai-tool': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
-    startLine: 205,
-    endLine: 232,
+    startLine: 211,
+    endLine: 238,
   },
   '/docs/ai/with-built-in-prompt': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
@@ -146,8 +146,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-web-mcp-bridge': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
-    startLine: 95,
-    endLine: 158,
+    startLine: 99,
+    endLine: 164,
   },
   '/docs/browser-web-apis/barcode-detector': {
     sourcePath: 'libs/browser-web-apis/experimental/src/services/barcode-detector.service.ts',
@@ -446,8 +446,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/server-sent-events': {
     sourcePath: 'libs/browser-web-apis/realtime/src/services/server-sent-events.service.ts',
-    startLine: 20,
-    endLine: 109,
+    startLine: 40,
+    endLine: 228,
   },
   '/docs/browser-web-apis/speech-recognition': {
     sourcePath: 'libs/browser-web-apis/media/src/services/speech-recognition.service.ts',
@@ -536,8 +536,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/component-resource': {
     sourcePath: 'libs/core/src/fns/component-resource.ts',
-    startLine: 221,
-    endLine: 542,
+    startLine: 243,
+    endLine: 709,
   },
   '/docs/core/control-events-signal': {
     sourcePath: 'libs/core/forms/src/control-events-signal.ts',
@@ -691,13 +691,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 448,
-    endLine: 453,
+    startLine: 474,
+    endLine: 479,
   },
   '/docs/core/with-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 402,
-    endLine: 420,
+    startLine: 428,
+    endLine: 446,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
@@ -716,8 +716,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/circle': {
     sourcePath: 'libs/openlayers/layers/src/features/circle.component.ts',
-    startLine: 17,
-    endLine: 75,
+    startLine: 14,
+    endLine: 49,
   },
   '/docs/openlayers/cluster': {
     sourcePath: 'libs/openlayers/layers/src/features/cluster.component.ts',
@@ -751,18 +751,18 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/marker': {
     sourcePath: 'libs/openlayers/layers/src/features/marker.component.ts',
-    startLine: 17,
-    endLine: 107,
+    startLine: 15,
+    endLine: 83,
   },
   '/docs/openlayers/polygon': {
     sourcePath: 'libs/openlayers/layers/src/features/polygon.component.ts',
-    startLine: 29,
-    endLine: 94,
+    startLine: 27,
+    endLine: 79,
   },
   '/docs/openlayers/polyline': {
     sourcePath: 'libs/openlayers/layers/src/features/polyline.component.ts',
-    startLine: 18,
-    endLine: 77,
+    startLine: 16,
+    endLine: 62,
   },
   '/docs/openlayers/popup': {
     sourcePath: 'libs/openlayers/overlays/src/features/popup.component.ts',
@@ -781,8 +781,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/tile-layer.component.ts',
-    startLine: 7,
-    endLine: 77,
+    startLine: 15,
+    endLine: 100,
   },
   '/docs/openlayers/time-service': {
     sourcePath: 'libs/openlayers/core/src/services/time.service.ts',
@@ -846,8 +846,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/security/input-sanitizer': {
     sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',
-    startLine: 94,
-    endLine: 421,
+    startLine: 95,
+    endLine: 427,
   },
   '/docs/security/jwt': {
     sourcePath: 'libs/security/auth/src/services/jwt.service.ts',
@@ -901,8 +901,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/storage/inject-entity-store': {
     sourcePath: 'libs/storage/entity-store/src/entity-store.ts',
-    startLine: 863,
-    endLine: 873,
+    startLine: 880,
+    endLine: 890,
   },
   '/docs/storage/inject-storage-resource': {
     sourcePath: 'libs/storage/src/fns/inject-storage-resource.ts',
@@ -917,7 +917,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/local-transport': {
     sourcePath: 'libs/storage/transports/src/local.transport.ts',
     startLine: 58,
-    endLine: 435,
+    endLine: 441,
   },
   '/docs/storage/offline-sync': {
     sourcePath: 'libs/storage/offline-sync/src/offline-sync.service.ts',
@@ -937,7 +937,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
     startLine: 22,
-    endLine: 342,
+    endLine: 362,
   },
   '/docs/testing/environment-mocks': {
     sourcePath: 'libs/testing/src/environment-mocks.ts',
@@ -976,8 +976,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/testing/render': {
     sourcePath: 'libs/testing/src/render.ts',
-    startLine: 559,
-    endLine: 730,
+    startLine: 661,
+    endLine: 837,
   },
   '/docs/testing/render-with-router': {
     sourcePath: 'libs/testing/router/src/render-with-router.ts',
@@ -991,8 +991,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/worker-http/backend': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-providers.ts',
-    startLine: 62,
-    endLine: 85,
+    startLine: 64,
+    endLine: 87,
   },
   '/docs/worker-http/crypto': {
     sourcePath: 'libs/worker-http/crypto/src/hmac-signer.ts',
@@ -1031,8 +1031,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
-    startLine: 113,
-    endLine: 159,
+    startLine: 213,
+    endLine: 473,
   },
   '/docs/yjs/inject-yjs-awareness': {
     sourcePath: 'libs/yjs/awareness/src/index.ts',
@@ -1041,8 +1041,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
-    startLine: 26,
-    endLine: 73,
+    startLine: 66,
+    endLine: 377,
   },
   '/docs/yjs/inject-yjs-undo-manager': {
     sourcePath: 'libs/yjs/src/yjs-undo.ts',
@@ -1051,8 +1051,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-websocket': {
     sourcePath: 'libs/yjs/websocket/src/index.ts',
-    startLine: 36,
-    endLine: 95,
+    startLine: 85,
+    endLine: 379,
   },
   '/docs/yjs/yjs-provider': {
     sourcePath: 'libs/yjs/src/yjs-provider.service.ts',
