@@ -145,8 +145,11 @@ describe('DocsLayoutComponent', () => {
 
     const guideLinks = Array.from(asideNavs[0].querySelectorAll('a'));
     expect(guideLinks.length).toBe(4);
+    expect(guideLinks[0].textContent?.trim()).toBe('Installation');
     expect(guideLinks[0].getAttribute('aria-current')).toBe('page');
     expect(guideLinks[1].getAttribute('aria-current')).toBeNull();
+    expect(el.querySelector('[data-testid="sidebar-getting-started-link"]')).toBeNull();
+    expect(el.querySelectorAll('aside a[aria-current="page"]').length).toBe(1);
 
     const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]');
     expect(breadcrumb?.textContent).toContain('Getting Started');
@@ -899,15 +902,22 @@ describe('DocsLayoutComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.sidebarOpen()).toBe(false);
 
-    // On /docs (root catalog), still exactly one API Explorer link (no duplicate in @else branch)
+    // On /docs (root catalog), sticky Getting Started link is hidden and API Explorer sits in compact 52px header
     routerEvents$.next(new NavigationEnd(1, '/docs', '/docs'));
     fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-getting-started-link"]').length).toBe(0);
     expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+    expect(explorerWrapper.className).toContain('h-[52px]');
+    expect(explorerWrapper.className).not.toContain('h-[84px]');
+    expect(el.querySelectorAll('aside a[aria-current="page"]').length).toBeLessThanOrEqual(1);
 
-    // On /docs/api, breadcrumb and package switcher trigger both reflect API Explorer
+    // On /docs/api, sticky Getting Started link remains hidden and breadcrumb + package switcher reflect API Explorer
     routerEvents$.next(new NavigationEnd(2, '/docs/api', '/docs/api'));
     fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="sidebar-getting-started-link"]').length).toBe(0);
     expect(el.querySelectorAll('[data-testid="sidebar-api-explorer-link"]').length).toBe(1);
+    expect(explorerWrapper.className).toContain('h-[52px]');
+    expect(el.querySelectorAll('aside a[aria-current="page"]').length).toBeLessThanOrEqual(1);
 
     const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
     expect(switcherTrigger.textContent).toContain('API Explorer');
@@ -980,18 +990,55 @@ describe('DocsLayoutComponent', () => {
     expect(explorerLink.getAttribute('href')).toBe('/docs/api?v=21');
     expect(explorerLink.getAttribute('aria-current')).toBeNull();
 
+    await router.navigateByUrl('/docs/getting-started?v=21');
+    hostFixture.detectChanges();
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="sidebar-getting-started-link"]'),
+    ).toBeNull();
+    const gsActiveLinks = Array.from(
+      hostFixture.nativeElement.querySelectorAll('aside a[aria-current="page"]'),
+    ) as HTMLAnchorElement[];
+    expect(gsActiveLinks.length).toBe(1);
+    expect(gsActiveLinks[0].textContent?.trim()).toBe('Installation');
+    expect(gsActiveLinks[0].getAttribute('href')).toBe('/docs/getting-started?v=21');
+
     await router.navigateByUrl('/docs/getting-started?v=21#compatibility');
     hostFixture.detectChanges();
-    expect(gsLink.getAttribute('aria-current')).toBe('page');
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="sidebar-getting-started-link"]'),
+    ).toBeNull();
+    const compatActiveLinks = Array.from(
+      hostFixture.nativeElement.querySelectorAll('aside a[aria-current="page"]'),
+    ) as HTMLAnchorElement[];
+    expect(compatActiveLinks.length).toBe(1);
+    expect(compatActiveLinks[0].textContent?.trim()).toBe('Compatibility & Peers');
+    expect(compatActiveLinks[0].getAttribute('href')).toBe(
+      '/docs/getting-started?v=21#compatibility',
+    );
     const gsSwitcherTrigger = hostFixture.nativeElement.querySelector(
       '#package-switcher-trigger',
     ) as HTMLButtonElement;
     expect(gsSwitcherTrigger.textContent).toContain('Getting Started');
 
+    await router.navigateByUrl('/docs?v=21');
+    hostFixture.detectChanges();
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="sidebar-getting-started-link"]'),
+    ).toBeNull();
+    expect(hostFixture.nativeElement.querySelectorAll('aside a[aria-current="page"]').length).toBe(
+      0,
+    );
+
     await router.navigateByUrl('/docs/api?v=21');
     hostFixture.detectChanges();
 
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="sidebar-getting-started-link"]'),
+    ).toBeNull();
     expect(explorerLink.getAttribute('aria-current')).toBe('page');
+    expect(hostFixture.nativeElement.querySelectorAll('aside a[aria-current="page"]').length).toBe(
+      1,
+    );
     const switcherTrigger = hostFixture.nativeElement.querySelector(
       '#package-switcher-trigger',
     ) as HTMLButtonElement;
