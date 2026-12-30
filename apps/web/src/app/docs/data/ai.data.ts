@@ -2057,6 +2057,13 @@ export const myProvider = createAiProvider(myDriver, {
         returns: 'AiProvider',
       },
       {
+        name: 'createAdkProxyProvider',
+        signature: 'createAdkProxyProvider(config: AdkProxyProviderConfig): AdkProxyProviderHandle',
+        description:
+          'Client-safe BFF proxy adapter for `@angular-helpers/ai/adk` SSR endpoints with automatic `sessionId` management, `resetSession()`, and `stateless` mode.',
+        returns: 'AdkProxyProviderHandle',
+      },
+      {
         name: 'openAiWireDriver',
         signature: 'openAiWireDriver: AiWireDriver<OpenAiCompatibleProviderConfig>',
         description: 'OpenAI-compatible `/v1/chat/completions` SSE wire driver.',
@@ -2117,6 +2124,96 @@ export const aiProviders = provideAi(
     notes: [
       'Local endpoints like Ollama (`http://localhost:11434`) require no API key (configure CORS on the local server).',
       'Never embed secret cloud API keys in public Angular client bundles; proxy cloud providers through your backend.',
+    ],
+  },
+  {
+    id: 'adk-ssr',
+    name: 'Google ADK SSR Integration',
+    apiName: '@angular-helpers/ai/adk',
+    description:
+      'Server-only secondary entry point (`@angular-helpers/ai/adk`) that bridges Google ADK (`@google/adk`) `Runner` instances to Angular SSR via standard Web Fetch (`createAdkWebHandler`) and Express (`createAdkExpressHandler`) SSE handlers, plus `toAdkFunctionTool` for adapting `AiToolDescriptor` tools.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/adk',
+    releaseChannel: 'next',
+    category: 'ai-providers',
+    ssrSupport: 'ssr-safe',
+    related: ['builtin-ai-providers', 'create-ai-provider', 'inject-chat', 'define-ai-tool'],
+    methods: [
+      {
+        name: 'createAdkWebHandler',
+        signature: 'createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler',
+        description:
+          'Creates a Web Fetch `(req: Request) => Promise<Response>` handler backed by `runner.runAsync` (stateful) or `runner.runEphemeral` (stateless) with SSE streaming and `AbortSignal` cancellation.',
+        returns: 'AdkWebHandler',
+      },
+      {
+        name: 'createAdkExpressHandler',
+        signature: 'createAdkExpressHandler(config: AdkHandlerConfig): RequestHandler',
+        description:
+          'Thin Express `RequestHandler` adapter over `createAdkWebHandler()` that flushes SSE headers immediately and aborts the ADK runner on client disconnect.',
+        returns: 'RequestHandler',
+      },
+      {
+        name: 'toAdkFunctionTool',
+        signature:
+          'toAdkFunctionTool<TInput, TOutput>(descriptor: AiToolDescriptor<TInput, TOutput>): FunctionTool<AdkToolParametersSchema>',
+        description:
+          'Adapts an `@angular-helpers/ai` `AiToolDescriptor` (JSON Schema or Standard Schema v1) into a Google ADK `FunctionTool` with runtime argument validation.',
+        returns: 'FunctionTool<AdkToolParametersSchema>',
+      },
+    ],
+    example: `import type { ApplicationConfig } from '@angular/core';
+import { InMemoryRunner, LlmAgent } from '@google/adk';
+import { defineAiTool, provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
+import { createAdkExpressHandler, toAdkFunctionTool } from '@angular-helpers/ai/adk';
+import { createAdkProxyProvider } from '@angular-helpers/ai/providers';
+
+// 1. Server (server.ts): mount ADK agent behind Express BFF
+const weatherTool = toAdkFunctionTool(
+  defineAiTool({
+    name: 'get_weather',
+    description: 'Returns the current weather for a city',
+    inputSchema: {
+      type: 'object',
+      properties: { city: { type: 'string' } },
+      required: ['city'],
+    } as const,
+    execute: ({ city }) => ({ city, tempC: 22 }),
+  }),
+);
+
+const runner = new InMemoryRunner({
+  appName: 'my-angular-app',
+  agent: new LlmAgent({
+    name: 'assistant',
+    model: 'gemini-2.5-flash',
+    instruction: 'You are a concise Angular assistant.',
+    tools: [weatherTool],
+  }),
+});
+
+export const adkRouteHandler = createAdkExpressHandler({
+  runner,
+  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+  maxLlmCalls: 8,
+});
+
+// 2. Client (app.config.ts): zero @google/adk imports in browser bundle
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('adk', () => createAdkProxyProvider({ url: '/api/ai/adk' })),
+    ),
+  ],
+};`,
+    browserSupport:
+      'Server: Node.js 20+ / Angular SSR; Client: all modern browsers via createAdkProxyProvider()',
+    requiresSecureContext: false,
+    notes: [
+      'Keep `@angular-helpers/ai/adk` imports strictly in server files (`server.ts`, route handlers) so `@google/adk` never enters browser bundles.',
+      'Resolve `userId` and API credentials (`GEMINI_API_KEY`) strictly on the server; client-supplied `userId` or `apiKey` fields are ignored.',
+      'Omit `sessionId` (or set `stateless: true` on `createAdkProxyProvider`) to run single-turn requests via `runner.runEphemeral()`.',
     ],
   },
   {

@@ -28,3 +28,8 @@ export { createGeminiProvider, geminiWireDriver } from './drivers/gemini.driver'
 export { createAnthropicProvider, anthropicWireDriver } from './drivers/anthropic.driver';
 export { createOllamaProvider, ollamaWireDriver } from './drivers/ollama.driver';
 export { createHttpProxyProvider, httpProxyWireDriver } from './drivers/http-proxy.driver';
+export {
+  createAdkProxyProvider,
+  type AdkProxyProviderConfig,
+  type AdkProxyProviderHandle,
+} from './drivers/adk-proxy.driver';

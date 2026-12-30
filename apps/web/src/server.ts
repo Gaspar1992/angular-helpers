@@ -23,16 +23,51 @@ app.use((_req, res, next) => {
 const angularApp = new AngularNodeAppEngine();
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Guarded, opt-in Google ADK SSR example route (`POST /api/ai/adk`).
+ * Remains disabled unless `GEMINI_API_KEY` is set in the server environment, so SSR builds
+ * and tests never require credentials or load `@google/adk` into browser bundles.
  */
+let adkExampleHandlerPromise: Promise<express.RequestHandler> | undefined;
+
+async function getAdkExampleHandler(): Promise<express.RequestHandler> {
+  if (!adkExampleHandlerPromise) {
+    adkExampleHandlerPromise = (async () => {
+      const adkModuleId = '@google/adk';
+      const helperModuleId = '@angular-helpers/ai/adk';
+      const [{ InMemoryRunner, LlmAgent }, { createAdkExpressHandler }] = await Promise.all([
+        import(/* @vite-ignore */ adkModuleId),
+        import(/* @vite-ignore */ helperModuleId),
+      ]);
+      const agent = new LlmAgent({
+        name: 'angular_helpers_assistant',
+        model: process.env['ADK_MODEL'] || 'gemini-2.5-flash',
+        instruction: 'You are a concise, helpful Angular assistant.',
+      });
+      const runner = new InMemoryRunner({
+        agent,
+        appName: 'angular-helpers-web',
+      });
+      return createAdkExpressHandler({
+        runner,
+        resolveUserId: () => 'demo-user',
+        maxLlmCalls: 5,
+      });
+    })();
+  }
+  return adkExampleHandlerPromise;
+}
+
+app.post('/api/ai/adk', express.json({ limit: '256kb' }), (req, res, next) => {
+  if (!process.env['GEMINI_API_KEY']) {
+    res.status(503).json({
+      error: 'ADK example endpoint is disabled. Set GEMINI_API_KEY on the SSR server to enable.',
+    });
+    return;
+  }
+  getAdkExampleHandler()
+    .then((handler) => handler(req, res, next))
+    .catch(next);
+});
 
 /**
  * Serve static files from /browser

@@ -13,7 +13,10 @@ export const ENTRY_POINT_MIN_ANGULAR_MAJOR = {
   '@angular-helpers/ai/webmcp': 22,
 };
 
-const NODE_ONLY_ENTRY_POINTS = new Set(['@angular-helpers/worker-http/esbuild-plugin']);
+const NODE_ONLY_ENTRY_POINTS = new Set([
+  '@angular-helpers/worker-http/esbuild-plugin',
+  '@angular-helpers/ai/adk',
+]);
 
 export function getLtsPackages(rootDir) {
   return discoverWorkspacePackages(rootDir).allSlugs;

@@ -1,7 +1,37 @@
 import { promptInputToText, type AiProvider, type AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { HttpProxyProviderConfig } from '../providers.types';
+import type { AiWireUsage, HttpProxyProviderConfig } from '../providers.types';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+
+function parseProxyUsage(
+  rawUsage: unknown,
+  contextWindow: number | undefined,
+): AiWireUsage | undefined {
+  if (typeof rawUsage !== 'object' || rawUsage === null || Array.isArray(rawUsage)) {
+    return undefined;
+  }
+  const u = rawUsage as Record<string, unknown>;
+  const inputTokens = typeof u['inputTokens'] === 'number' ? u['inputTokens'] : undefined;
+  const outputTokens = typeof u['outputTokens'] === 'number' ? u['outputTokens'] : undefined;
+  const contextUsage = typeof u['contextUsage'] === 'number' ? u['contextUsage'] : undefined;
+  const frameWindow = typeof u['contextWindow'] === 'number' ? u['contextWindow'] : contextWindow;
+
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    contextUsage === undefined &&
+    frameWindow === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(contextUsage !== undefined ? { contextUsage } : {}),
+    ...(frameWindow !== undefined ? { contextWindow: frameWindow } : {}),
+  };
+}
 
 function parseProxyToolCalls(rawToolCalls: unknown): AiToolCall[] {
   if (!Array.isArray(rawToolCalls)) {
@@ -105,13 +135,19 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
       toolCalls = parseProxyToolCalls(frame['toolCalls']);
     }
 
-    if (text === undefined && toolCalls.length === 0) {
+    const usage =
+      typeof frame === 'object' && frame !== null
+        ? parseProxyUsage(frame['usage'], config.contextWindow)
+        : undefined;
+
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
       return null;
     }
 
     return {
       ...(text !== undefined ? { text } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      ...(usage !== undefined ? { usage } : {}),
     };
   },
 });

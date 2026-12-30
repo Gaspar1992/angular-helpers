@@ -3,7 +3,7 @@
 
 export const GENERATED_METADATA = {
   version: '22.13.0',
-  nextVersion: '22.14.0-next.0',
+  nextVersion: '22.14.0-next.1',
   browserWebApis: {
     serviceCount: 47,
     injectFnCount: 50,
