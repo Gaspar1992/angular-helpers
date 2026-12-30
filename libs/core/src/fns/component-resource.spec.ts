@@ -15,6 +15,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
   COMPONENT_RESOURCE_ERROR,
+  COMPONENT_RESOURCE_LOADING,
   componentResource,
   type ComponentResourceRef,
   type ComponentResourceStatus,
@@ -977,5 +978,450 @@ describe('componentResource', () => {
     expect(() => res.reload()).not.toThrow();
     expect(() => res.clearCache()).not.toThrow();
     expect(() => res.destroy()).not.toThrow();
+  });
+
+  it('should mount loadingComponent with COMPONENT_RESOURCE_LOADING during async loads and destroy it on resolve, error, idle, and destroy', async () => {
+    let loadingCreated = 0;
+    let loadingDestroyed = 0;
+
+    @Component({ template: `<span class="loading">Loading {{ ctx.key }}</span>` })
+    class LoadingFallbackComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_LOADING);
+
+      constructor() {
+        loadingCreated++;
+        inject(DestroyRef).onDestroy(() => {
+          loadingDestroyed++;
+        });
+      }
+    }
+
+    @Component({ template: `<span class="loaded">Loaded</span>` })
+    class LoadedComponent {}
+
+    @Component({ template: `<span class="err">Failed {{ ctx.key }}</span>` })
+    class ErrorFallbackComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_ERROR);
+    }
+
+    const d1 = createDeferred<Type<unknown>>();
+    const d2 = createDeferred<Type<unknown>>();
+    const d3 = createDeferred<Type<unknown>>();
+    const d4 = createDeferred<Type<unknown>>();
+    const key = signal<string | null>('first');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loadingComponent: LoadingFallbackComponent,
+        errorComponent: ErrorFallbackComponent,
+        loader: (k) => {
+          if (k === 'first') return d1.promise;
+          if (k === 'second') return d2.promise;
+          if (k === 'third') return d3.promise;
+          return d4.promise;
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    // 1. Initial load mounts loadingComponent with active key.
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(fixture.nativeElement.querySelector('.loading')?.textContent).toBe('Loading first');
+    expect(loadingCreated).toBe(1);
+    expect(loadingDestroyed).toBe(0);
+
+    // Resolve -> loadingComponent is destroyed and resolved component mounts.
+    d1.resolve(LoadedComponent);
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.loaded')?.textContent).toBe('Loaded');
+    expect(loadingDestroyed).toBe(1);
+
+    // 2. Switch to failing key -> loadingComponent mounts, then is destroyed before errorComponent mounts.
+    key.set('second');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loaded')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.loading')?.textContent).toBe('Loading second');
+    expect(loadingCreated).toBe(2);
+
+    d2.reject(new Error('load-failed'));
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.err')?.textContent).toBe('Failed second');
+    expect(loadingDestroyed).toBe(2);
+
+    // 3. Switch to third key then to null (idle) -> loadingComponent is destroyed on idle.
+    key.set('third');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading')?.textContent).toBe('Loading third');
+    expect(loadingCreated).toBe(3);
+
+    key.set(null);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('idle');
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(loadingDestroyed).toBe(3);
+
+    // 4. Switch to fourth key then call destroy() -> loadingComponent is destroyed.
+    key.set('fourth');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading')?.textContent).toBe('Loading fourth');
+    expect(loadingCreated).toBe(4);
+
+    fixture.componentInstance.res.destroy();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(loadingDestroyed).toBe(4);
+  });
+
+  it('should mount loadingComponent on initial load when keepPreviousComponent is true, but not during subsequent switches', async () => {
+    let loadingCreated = 0;
+
+    @Component({
+      selector: 'test-loading-keep',
+      template: `<span class="loading">{{ ctx.key }}</span>`,
+    })
+    class LoadingComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_LOADING);
+
+      constructor() {
+        loadingCreated++;
+      }
+    }
+
+    @Component({ selector: 'test-keep-a', template: `<span class="v">A</span>` })
+    class CompA {}
+    @Component({ selector: 'test-keep-b', template: `<span class="v">B</span>` })
+    class CompB {}
+
+    const dA = createDeferred<Type<unknown>>();
+    const dB = createDeferred<Type<unknown>>();
+    const key = signal<string | null>('a');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        keepPreviousComponent: true,
+        loadingComponent: LoadingComponent,
+        loader: (k) => (k === 'a' ? dA.promise : dB.promise),
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    // Initial load has no activeRef -> loadingComponent mounts.
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(fixture.nativeElement.querySelector('.loading')?.textContent).toBe('a');
+    expect(loadingCreated).toBe(1);
+
+    dA.resolve(CompA);
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('A');
+
+    // Subsequent switch has activeRef -> keep CompA visible, do NOT mount loadingComponent.
+    key.set('b');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(fixture.nativeElement.querySelector('.loading')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('A');
+    expect(loadingCreated).toBe(1);
+
+    dB.resolve(CompB);
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('B');
+    expect(loadingCreated).toBe(1);
+  });
+
+  it('should pre-warm LRU cache with typed prefetch(key) for synchronous hits in loader and registry modes', async () => {
+    @Component({ selector: 'test-pref-overview', template: `<span class="view">Overview</span>` })
+    class OverviewComponent {}
+    @Component({ selector: 'test-pref-settings', template: `<span class="view">Settings</span>` })
+    class SettingsComponent {}
+
+    type TabKey = 'overview' | 'settings';
+    const loader = vi.fn(async (k: TabKey) =>
+      k === 'overview' ? OverviewComponent : SettingsComponent,
+    );
+    const registryOverview = vi.fn(async () => OverviewComponent);
+    const registrySettings = vi.fn(async () => SettingsComponent);
+    const activeTab = signal<TabKey | null>('overview');
+    const activeRegKey = signal<'overview' | 'settings' | null>('overview');
+
+    @Component({
+      template: `<ng-container #slotA></ng-container><ng-container #slotB></ng-container>`,
+    })
+    class HostComponent {
+      readonly slotA = viewChild('slotA', { read: ViewContainerRef });
+      readonly slotB = viewChild('slotB', { read: ViewContainerRef });
+
+      readonly loaderRes = componentResource<OverviewComponent | SettingsComponent, TabKey>({
+        container: this.slotA,
+        key: activeTab,
+        loader,
+      });
+
+      readonly registryRes = componentResource({
+        container: this.slotB,
+        key: activeRegKey,
+        registry: {
+          overview: registryOverview,
+          settings: registrySettings,
+        },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(registryOverview).toHaveBeenCalledTimes(1);
+
+    // Prefetch 'settings' in both loader and registry modes.
+    await fixture.componentInstance.loaderRes.prefetch('settings');
+    await fixture.componentInstance.registryRes.prefetch('settings');
+
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(registrySettings).toHaveBeenCalledTimes(1);
+
+    // Prefetching an already-cached key resolves immediately without calling loader again.
+    await fixture.componentInstance.loaderRes.prefetch('settings');
+    await fixture.componentInstance.registryRes.prefetch('settings');
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(registrySettings).toHaveBeenCalledTimes(1);
+
+    // Switching key hits LRU cache synchronously without entering 'loading'.
+    activeTab.set('settings');
+    activeRegKey.set('settings');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.loaderRes.status()).toBe('resolved');
+    expect(fixture.componentInstance.loaderRes.isLoading()).toBe(false);
+    expect(fixture.componentInstance.registryRes.status()).toBe('resolved');
+    expect(fixture.componentInstance.registryRes.isLoading()).toBe(false);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(registrySettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('should deduplicate concurrent prefetch(key) calls and share in-flight prefetch when key activates', async () => {
+    @Component({ selector: 'test-dedup-a', template: `<span class="v">A</span>` })
+    class CompA {}
+    @Component({ selector: 'test-dedup-b', template: `<span class="v">B</span>` })
+    class CompB {}
+
+    const deferredB = createDeferred<Type<unknown>>();
+    const loader = vi.fn((k: string) => (k === 'a' ? Promise.resolve(CompA) : deferredB.promise));
+    const key = signal<string | null>('a');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // Call prefetch('b') twice concurrently -> only one loader call.
+    const p1 = fixture.componentInstance.res.prefetch('b');
+    const p2 = fixture.componentInstance.res.prefetch('b');
+    expect(p1).toBe(p2);
+    expect(loader).toHaveBeenCalledTimes(2);
+
+    // Activate 'b' while prefetch is still in flight -> reuses the in-flight promise.
+    key.set('b');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+    expect(loader).toHaveBeenCalledTimes(2);
+
+    // Resolve the shared promise -> mounts cleanly and caches 'b'.
+    deferredB.resolve(CompB);
+    await p1;
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('B');
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('should swallow prefetch errors without mutating status, error, or mounted component', async () => {
+    @Component({ selector: 'test-pref-ok', template: `<span class="v">OK</span>` })
+    class OkComponent {}
+
+    const loader = vi.fn((k: string) => {
+      if (k === 'ok') return Promise.resolve(OkComponent);
+      if (k === 'sync-throw') {
+        throw new Error('sync-prefetch-boom');
+      }
+      return Promise.reject(new Error('async-prefetch-boom'));
+    });
+    const key = signal<string | null>('ok');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const activeRefBefore = fixture.componentInstance.res.componentRef();
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+
+    await expect(fixture.componentInstance.res.prefetch('async-fail')).resolves.toBeUndefined();
+    await expect(fixture.componentInstance.res.prefetch('sync-throw')).resolves.toBeUndefined();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.componentInstance.res.error()).toBeUndefined();
+    expect(fixture.componentInstance.res.componentRef()).toBe(activeRefBefore);
+    expect(fixture.nativeElement.querySelector('.v')?.textContent).toBe('OK');
+  });
+
+  it('should abort all in-flight prefetches on clearCache() and destroy(), and no-op when cacheSize is 0 or destroyed', async () => {
+    const signals = new Map<string, AbortSignal>();
+    const deferreds = new Map<string, ReturnType<typeof createDeferred<Type<unknown>>>>();
+    const loader = vi.fn((k: string, abortSignal: AbortSignal) => {
+      signals.set(k, abortSignal);
+      const d = createDeferred<Type<unknown>>();
+      deferreds.set(k, d);
+      return d.promise;
+    });
+
+    @Component({
+      template: `<ng-container #slot></ng-container><ng-container #slotZero></ng-container>`,
+    })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly slotZero = viewChild('slotZero', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key: signal<string | null>(null),
+        loader,
+      });
+      readonly noCacheRes = componentResource({
+        container: this.slotZero,
+        key: signal<string | null>(null),
+        cacheSize: 0,
+        loader,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    // cacheSize: 0 -> prefetch resolves immediately without invoking loader.
+    await fixture.componentInstance.noCacheRes.prefetch('zero');
+    expect(loader).not.toHaveBeenCalled();
+
+    // Start two prefetches and call clearCache() -> both AbortControllers are aborted.
+    void fixture.componentInstance.res.prefetch('p1');
+    void fixture.componentInstance.res.prefetch('p2');
+    expect(signals.get('p1')?.aborted).toBe(false);
+    expect(signals.get('p2')?.aborted).toBe(false);
+
+    fixture.componentInstance.res.clearCache();
+    expect(signals.get('p1')?.aborted).toBe(true);
+    expect(signals.get('p2')?.aborted).toBe(true);
+
+    // Start another prefetch and call destroy() -> AbortController is aborted.
+    void fixture.componentInstance.res.prefetch('p3');
+    expect(signals.get('p3')?.aborted).toBe(false);
+
+    fixture.componentInstance.res.destroy();
+    expect(signals.get('p3')?.aborted).toBe(true);
+
+    // Calling prefetch after destroy() is a no-op.
+    const callsBefore = loader.mock.calls.length;
+    await fixture.componentInstance.res.prefetch('p4');
+    expect(loader).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it('should return a resolved no-op promise for prefetch(key) in SSR environments', async () => {
+    const loader = vi.fn(async () => {
+      class SsrPrefetchDummy {}
+      return SsrPrefetchDummy;
+    });
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const res = TestBed.runInInjectionContext(() =>
+      componentResource({
+        key: signal<'hero' | 'footer'>('hero'),
+        loader,
+      }),
+    );
+
+    await expect(res.prefetch('footer')).resolves.toBeUndefined();
+    expect(loader).not.toHaveBeenCalled();
   });
 });

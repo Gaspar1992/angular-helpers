@@ -13,7 +13,7 @@ import {
   STORAGE_TRANSPORT,
   type StorageSerializer,
 } from '@angular-helpers/storage';
-import { InMemoryStorageTransport } from '@angular-helpers/storage/transports';
+import { InMemoryStorageTransport, WebStorageTransport } from '@angular-helpers/storage/transports';
 import type { StorageTransport } from '@angular-helpers/storage/worker';
 
 interface User {
@@ -652,7 +652,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
           { id: '3', name: 'Charlie Untouched', age: 35 },
           { id: '4', name: 'Dana', age: 41 },
         ]),
-        undefined,
+        { origin: expect.any(String) },
       );
     });
 
@@ -691,7 +691,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(mockTransport.write).toHaveBeenCalledWith(
         'race_clear_store',
         [{ id: '9', name: 'Fresh After Clear', age: 18 }],
-        undefined,
+        { origin: expect.any(String) },
       );
     });
 
@@ -730,7 +730,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(mockTransport.write).toHaveBeenCalledWith(
         'race_setall_store',
         [{ id: '10', name: 'Ten', age: 10 }],
-        undefined,
+        { origin: expect.any(String) },
       );
     });
   });
@@ -1060,7 +1060,9 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(listEvaluations).toBe(2);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(mockTransport.write).toHaveBeenCalledTimes(1);
-      expect(mockTransport.write).toHaveBeenCalledWith('set_all_empty_store', [], undefined);
+      expect(mockTransport.write).toHaveBeenCalledWith('set_all_empty_store', [], {
+        origin: expect.any(String),
+      });
     });
   });
 
@@ -1120,6 +1122,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(mockTransport.read).toHaveBeenCalledWith('featureA:users', { storageType: 'local' });
       expect(mockTransport.onChange).toHaveBeenCalledWith('featureA:users', expect.any(Function), {
         storageType: 'local',
+        origin: expect.any(String),
       });
       expect(store.get('1')).toEqual({ id: '1', name: 'Prefixed', age: 28 });
 
@@ -1132,7 +1135,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
           { id: '1', name: 'Prefixed', age: 28 },
           { id: '2', name: 'Second', age: 31 },
         ],
-        { storageType: 'local' },
+        { storageType: 'local', origin: expect.any(String) },
       );
 
       // Verify prefix is stripped from every transport options object
@@ -1529,6 +1532,7 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(mockTransport.write).toHaveBeenCalledWith('events', expectedWritePayload, {
         storageType: 'local',
         serializer: 'json',
+        origin: expect.any(String),
       });
 
       // Cross-tab onChange decodes via inline serializer.read
@@ -1883,6 +1887,167 @@ describe('EntityStore Hardening & Ergonomics', () => {
       expect(store.list()).toEqual([]);
       expect(store.error()?.name).toBe('StorageMigrationError');
       expect(mockTransport.write).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Self-Write Echo Suppression (Origin Tokens)', () => {
+    it('should evaluate only 1 entitySignal, bump _version once, freeze once, and perform 0 JSON.parse calls on local patch of 1,000 persisted entities', async () => {
+      localStorage.removeItem('echo_regression_1000');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new WebStorageTransport() }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'echo_regression_1000',
+            storageOptions: { storageType: 'local' },
+          }),
+      );
+
+      await vi.waitFor(() => {
+        expect(store.isHydrated()).toBe(true);
+      });
+
+      const initialUsers: User[] = Array.from({ length: 1_000 }, (_, i) => ({
+        id: `u-${i}`,
+        name: `User ${i}`,
+        age: 20 + (i % 50),
+      }));
+      store.setMany(initialUsers);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      let totalEvaluations = 0;
+      const derivedSignals = initialUsers.map((u) => {
+        const sig = store.entitySignal(u.id);
+        const derived = computed(() => {
+          totalEvaluations++;
+          return sig();
+        });
+        derived();
+        return derived;
+      });
+
+      const unrelatedRefBefore = store.entitySignal('u-10')();
+      const versionBefore = (store as any)._version() as number;
+      totalEvaluations = 0;
+
+      const parseSpy = vi.spyOn(JSON, 'parse');
+      const freezeSpy = vi.spyOn(Object, 'freeze');
+
+      store.patch('u-500', { age: 99 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      for (const derived of derivedSignals) {
+        derived();
+      }
+
+      expect(totalEvaluations).toBe(1);
+      expect((store as any)._version() - versionBefore).toBe(1);
+      expect(freezeSpy).toHaveBeenCalledTimes(1);
+      expect(parseSpy).not.toHaveBeenCalled();
+      expect(Object.is(store.entitySignal('u-10')(), unrelatedRefBefore)).toBe(true);
+      expect(store.entitySignal('u-500')()?.age).toBe(99);
+
+      parseSpy.mockRestore();
+      freezeSpy.mockRestore();
+      store.destroy();
+      localStorage.removeItem('echo_regression_1000');
+    });
+
+    it('should synchronize two same-tab persisted EntityStore instances sharing a persistKey without self-echo', async () => {
+      localStorage.removeItem('shared_same_tab_key');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new WebStorageTransport() }],
+      });
+
+      const storeA = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'shared_same_tab_key',
+            storageOptions: { storageType: 'local' },
+          }),
+      );
+      const storeB = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'shared_same_tab_key',
+            storageOptions: { storageType: 'local' },
+          }),
+      );
+
+      await vi.waitFor(() => {
+        expect(storeA.isHydrated()).toBe(true);
+        expect(storeB.isHydrated()).toBe(true);
+      });
+
+      storeA.setOne({ id: '1', name: 'Alice', age: 25 });
+      await vi.waitFor(() => {
+        expect(storeB.get('1')).toEqual({ id: '1', name: 'Alice', age: 25 });
+      });
+
+      const refA1 = storeA.entitySignal('1')();
+      const versionABefore = (storeA as any)._version() as number;
+
+      storeA.setOne({ id: '2', name: 'Bob', age: 30 });
+      await vi.waitFor(() => {
+        expect(storeB.get('2')).toEqual({ id: '2', name: 'Bob', age: 30 });
+      });
+
+      // storeA skipped its own echo (only 1 version bump and entity '1' reference unchanged)
+      expect((storeA as any)._version() - versionABefore).toBe(1);
+      expect(Object.is(storeA.entitySignal('1')(), refA1)).toBe(true);
+
+      storeA.destroy();
+      storeB.destroy();
+      localStorage.removeItem('shared_same_tab_key');
+    });
+
+    it('should still reconcile remote cross-tab StorageEvent updates into a persisted EntityStore', async () => {
+      localStorage.removeItem('cross_tab_origin_key');
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new WebStorageTransport() }],
+      });
+
+      const store = TestBed.runInInjectionContext(
+        () =>
+          new EntityStore<string, User>({
+            idKey: 'id',
+            persistKey: 'cross_tab_origin_key',
+            storageOptions: { storageType: 'local' },
+          }),
+      );
+
+      await vi.waitFor(() => {
+        expect(store.isHydrated()).toBe(true);
+      });
+
+      store.setOne({ id: '1', name: 'Local', age: 20 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'cross_tab_origin_key',
+          newValue: JSON.stringify([
+            { id: '1', name: 'Local', age: 20 },
+            { id: '2', name: 'From Tab B', age: 40 },
+          ]),
+          storageArea: window.localStorage,
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(store.get('2')).toEqual({ id: '2', name: 'From Tab B', age: 40 });
+      });
+
+      store.destroy();
+      localStorage.removeItem('cross_tab_origin_key');
     });
   });
 });

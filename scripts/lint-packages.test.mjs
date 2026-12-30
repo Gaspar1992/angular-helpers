@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import { validatePackageDependencies, validateSchematicsDependencies } from './lint-packages.mjs';
+import {
+  validateNgUpdate,
+  validatePackageDependencies,
+  validatePackageSchematics,
+  validateSchematicsDependencies,
+} from './lint-packages.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -319,5 +324,277 @@ describe('validateSchematicsDependencies runtime require() guard', () => {
     );
 
     assert.equal(validateSchematicsDependencies(distDir), false);
+  });
+});
+
+describe('validatePackageSchematics APF collection validation', () => {
+  it('passes for a valid APF collection with schemas and entries omitting optional schema', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/ai',
+        schematics: './schematics/collection.json',
+      }),
+    );
+    writeFile(
+      distDir,
+      'schematics/collection.json',
+      JSON.stringify({
+        schematics: {
+          'ng-add': {
+            description: 'Add @angular-helpers/ai',
+            factory: './ng-add/index.cjs#ngAdd',
+            schema: './ng-add/schema.json',
+          },
+          'ai-tool': {
+            description: 'Generate AI tool without optional schema',
+            factory: './ai-tool/index.cjs#aiTool',
+          },
+        },
+      }),
+    );
+    writeFile(distDir, 'schematics/ng-add/index.cjs', 'exports.ngAdd = () => {};\n');
+    writeFile(distDir, 'schematics/ng-add/schema.json', JSON.stringify({ type: 'object' }));
+    writeFile(distDir, 'schematics/ai-tool/index.cjs', 'exports.aiTool = () => {};\n');
+
+    assert.equal(validatePackageSchematics('ai', distDir), true);
+  });
+
+  it('fails when package.json schematics field is missing, empty, or non-string', () => {
+    for (const schematicsValue of [undefined, '', '   ', 123, {}]) {
+      const distDir = createTempDist();
+      const pkg = { name: '@angular-helpers/core' };
+      if (schematicsValue !== undefined) {
+        pkg.schematics = schematicsValue;
+      }
+      writeFile(distDir, 'package.json', JSON.stringify(pkg));
+
+      assert.equal(validatePackageSchematics('core', distDir), false);
+    }
+  });
+
+  it('fails when referenced collection.json does not exist', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        schematics: './schematics/collection.json',
+      }),
+    );
+
+    assert.equal(validatePackageSchematics('core', distDir), false);
+  });
+
+  it('fails when schematics, factory, or schema paths escape distDir via path traversal', () => {
+    const outerDir = createTempDist();
+    const distDir = path.join(outerDir, 'dist-pkg');
+    fs.mkdirSync(distDir, { recursive: true });
+    writeFile(outerDir, 'escape-collection.json', JSON.stringify({ schematics: {} }));
+    writeFile(outerDir, 'escape-factory.cjs', 'exports.ngAdd = () => {};\n');
+    writeFile(outerDir, 'escape-schema.json', JSON.stringify({ type: 'object' }));
+
+    // 1. collection.json path traversal
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        schematics: '../escape-collection.json',
+      }),
+    );
+    assert.equal(validatePackageSchematics('core', distDir), false);
+
+    // 2. factory path traversal
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        schematics: './schematics/collection.json',
+      }),
+    );
+    writeFile(
+      distDir,
+      'schematics/collection.json',
+      JSON.stringify({
+        schematics: {
+          'ng-add': {
+            factory: '../../escape-factory.cjs#ngAdd',
+          },
+        },
+      }),
+    );
+    assert.equal(validatePackageSchematics('core', distDir), false);
+
+    // 3. schema path traversal
+    writeFile(distDir, 'schematics/ng-add/index.cjs', 'exports.ngAdd = () => {};\n');
+    writeFile(
+      distDir,
+      'schematics/collection.json',
+      JSON.stringify({
+        schematics: {
+          'ng-add': {
+            factory: './ng-add/index.cjs#ngAdd',
+            schema: '../../escape-schema.json',
+          },
+        },
+      }),
+    );
+    assert.equal(validatePackageSchematics('core', distDir), false);
+  });
+
+  it('fails when compiled factory is missing or factory field is empty/non-string', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        schematics: './schematics/collection.json',
+      }),
+    );
+
+    for (const factory of ['./ng-add/index.cjs#ngAdd', '', '   ', '#ngAdd', null, 42]) {
+      writeFile(
+        distDir,
+        'schematics/collection.json',
+        JSON.stringify({
+          schematics: {
+            'ng-add': {
+              factory,
+            },
+          },
+        }),
+      );
+      assert.equal(validatePackageSchematics('core', distDir), false);
+    }
+  });
+
+  it('fails when declared schema file is missing or contains invalid JSON', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        schematics: './schematics/collection.json',
+      }),
+    );
+    writeFile(distDir, 'schematics/ng-add/index.cjs', 'exports.ngAdd = () => {};\n');
+    writeFile(
+      distDir,
+      'schematics/collection.json',
+      JSON.stringify({
+        schematics: {
+          'ng-add': {
+            factory: './ng-add/index.cjs#ngAdd',
+            schema: './ng-add/schema.json',
+          },
+        },
+      }),
+    );
+
+    // Missing schema file
+    assert.equal(validatePackageSchematics('core', distDir), false);
+
+    // Invalid JSON schema file
+    writeFile(distDir, 'schematics/ng-add/schema.json', '{ invalid json');
+    assert.equal(validatePackageSchematics('core', distDir), false);
+  });
+});
+
+describe('validateNgUpdate optional schema validation', () => {
+  it('passes for migrations with valid schema or omitted schema', () => {
+    const distDir = createTempDist();
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        'ng-update': {
+          migrations: './schematics/migrations.json',
+        },
+      }),
+    );
+    writeFile(
+      distDir,
+      'schematics/migrations.json',
+      JSON.stringify({
+        schematics: {
+          'migration-v21': {
+            version: '21.0.0',
+            factory: './migrations/v21/index.cjs#migrate',
+          },
+          'migration-v22': {
+            version: '22.0.0',
+            factory: './migrations/v22/index.cjs#migrate',
+            schema: './migrations/v22/schema.json',
+          },
+        },
+      }),
+    );
+    writeFile(distDir, 'schematics/migrations/v21/index.cjs', 'exports.migrate = () => {};\n');
+    writeFile(distDir, 'schematics/migrations/v22/index.cjs', 'exports.migrate = () => {};\n');
+    writeFile(distDir, 'schematics/migrations/v22/schema.json', JSON.stringify({ type: 'object' }));
+
+    assert.equal(validateNgUpdate('core', distDir), true);
+  });
+
+  it('fails when migration schema is missing, invalid JSON, or escapes distDir', () => {
+    const outerDir = createTempDist();
+    const distDir = path.join(outerDir, 'dist-pkg');
+    fs.mkdirSync(distDir, { recursive: true });
+    writeFile(outerDir, 'escape-schema.json', JSON.stringify({ type: 'object' }));
+    writeFile(
+      distDir,
+      'package.json',
+      JSON.stringify({
+        name: '@angular-helpers/core',
+        'ng-update': {
+          migrations: './schematics/migrations.json',
+        },
+      }),
+    );
+    writeFile(distDir, 'schematics/migrations/v22/index.cjs', 'exports.migrate = () => {};\n');
+    writeFile(
+      distDir,
+      'schematics/migrations.json',
+      JSON.stringify({
+        schematics: {
+          'migration-v22': {
+            version: '22.0.0',
+            factory: './migrations/v22/index.cjs#migrate',
+            schema: './migrations/v22/schema.json',
+          },
+        },
+      }),
+    );
+
+    // Missing schema
+    assert.equal(validateNgUpdate('core', distDir), false);
+
+    // Invalid JSON schema
+    writeFile(distDir, 'schematics/migrations/v22/schema.json', '{ bad json');
+    assert.equal(validateNgUpdate('core', distDir), false);
+
+    // Path traversal schema
+    writeFile(
+      distDir,
+      'schematics/migrations.json',
+      JSON.stringify({
+        schematics: {
+          'migration-v22': {
+            version: '22.0.0',
+            factory: './migrations/v22/index.cjs#migrate',
+            schema: '../../escape-schema.json',
+          },
+        },
+      }),
+    );
+    assert.equal(validateNgUpdate('core', distDir), false);
   });
 });
