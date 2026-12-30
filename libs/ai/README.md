@@ -330,6 +330,71 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
+### Multi-Model Support (Anthropic, OpenAI / OpenAI-Compatible, Ollama)
+
+Adapt any `@angular-helpers/ai/providers` wire driver to `@google/adk`'s `BaseLlm` — either by passing a model instance directly to `LlmAgent` or by registering model string patterns with `LLMRegistry`:
+
+```typescript
+// server.ts (Angular SSR)
+import { InMemoryRunner, LlmAgent } from '@google/adk';
+import {
+  createAdkAnthropicModel,
+  createAdkOllamaModel,
+  createAdkOpenAiModel,
+  createAdkWebHandler,
+  registerAdkAnthropicModels,
+  registerAdkOllamaModels,
+  registerAdkOpenAiModels,
+} from '@angular-helpers/ai/adk';
+
+// 1. Direct BaseLlm instances (Anthropic, OpenAI / LM Studio / vLLM / Groq / Together, or local Ollama)
+const claudeAgent = new LlmAgent({
+  name: 'claude_assistant',
+  model: createAdkAnthropicModel({
+    model: 'claude-sonnet-4-5',
+    apiKey: process.env['ANTHROPIC_API_KEY'],
+  }),
+  instruction: 'You are a concise Angular assistant.',
+});
+
+const groqAgent = new LlmAgent({
+  name: 'groq_assistant',
+  model: createAdkOpenAiModel({
+    model: 'llama-3.3-70b-versatile',
+    baseUrl: 'https://api.groq.com/openai/v1', // or LM Studio http://localhost:1234/v1, vLLM, Together
+    apiKey: process.env['GROQ_API_KEY'],
+  }),
+  instruction: 'You are a fast code reviewer.',
+});
+
+const localOllamaAgent = new LlmAgent({
+  name: 'ollama_assistant',
+  model: createAdkOllamaModel({
+    model: 'llama3.2', // defaults to http://localhost:11434, no API key required
+  }),
+  instruction: 'Answer locally without leaving the machine.',
+});
+
+// 2. Or register patterns with ADK's LLMRegistry so LlmAgent resolves models by string
+registerAdkAnthropicModels({ apiKey: process.env['ANTHROPIC_API_KEY'] });
+registerAdkOpenAiModels({ apiKey: process.env['OPENAI_API_KEY'] });
+registerAdkOllamaModels({ baseUrl: 'http://localhost:11434' });
+
+const registryRunner = new InMemoryRunner({
+  appName: 'my-angular-app',
+  agent: new LlmAgent({
+    name: 'multi_model_assistant',
+    model: 'openai/gpt-4o-mini', // or 'claude-sonnet-4-5' or 'ollama/llama3.2'
+    instruction: 'You are a helpful Angular assistant.',
+  }),
+});
+
+export const adkWebHandler = createAdkWebHandler({
+  runner: registryRunner,
+  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+});
+```
+
 ## Interactive Documentation & Demo
 
 - **[AI Package Docs](https://gaspar1992.github.io/angular-helpers/docs/ai)**
