@@ -740,4 +740,446 @@ describe('injectAiAgent', () => {
     expect(agent.error()).toBeInstanceOf(Error);
     expect(agent.steps()[0].status).toBe('error');
   });
+
+  it('bounds concurrent tool execution to toolConcurrency and exposes activeToolCalls()', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const observedActiveLengths: number[] = [];
+    const gates = Array.from({ length: 5 }, () => {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { promise, release };
+    });
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: gates.map((_, index) => ({
+            id: `tc-${index + 1}`,
+            name: 'async_worker',
+            args: { index },
+          })),
+        };
+      }
+      return { text: 'All five tools completed.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const asyncWorkerTool = defineAiTool({
+      name: 'async_worker',
+      description: 'Waits for its indexed gate',
+      inputSchema: {
+        type: 'object',
+        properties: { index: { type: 'number' } },
+        required: ['index'],
+      } as const,
+      execute: async ({ index }) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        observedActiveLengths.push(agent.activeToolCalls().length);
+        try {
+          await gates[index].promise;
+          return `result-${index}`;
+        } finally {
+          inFlight -= 1;
+        }
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({ tools: [asyncWorkerTool], toolConcurrency: 3 }),
+    );
+
+    const runPromise = agent.run('Run five parallel tools');
+
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls()).toHaveLength(3);
+    });
+    expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['tc-1', 'tc-2', 'tc-3']);
+    expect(agent.activeToolCall()?.id).toBe('tc-1');
+    expect(maxInFlight).toBe(3);
+
+    // Release first wave; remaining two queued tools should start immediately.
+    gates[0].release();
+    gates[1].release();
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['tc-3', 'tc-4', 'tc-5']);
+    });
+    expect(agent.activeToolCall()?.id).toBe('tc-3');
+    expect(maxInFlight).toBe(3);
+
+    gates[2].release();
+    gates[3].release();
+    gates[4].release();
+
+    const reply = await runPromise;
+    expect(reply?.content).toBe('All five tools completed.');
+    expect(maxInFlight).toBe(3);
+    expect(Math.max(...observedActiveLengths)).toBe(3);
+    expect(agent.activeToolCalls()).toEqual([]);
+    expect(agent.activeToolCall()).toBeNull();
+    expect(agent.steps()[0].toolResults.map((r) => r.output)).toEqual([
+      'result-0',
+      'result-1',
+      'result-2',
+      'result-3',
+      'result-4',
+    ]);
+  });
+
+  it('commits messages, step toolResults, and sequential onToolCall hooks in original toolCalls order when later tools finish first', async () => {
+    const releaseGates: Record<string, () => void> = {};
+    const makeGate = (id: string) =>
+      new Promise<void>((resolve) => {
+        releaseGates[id] = resolve;
+      });
+    const gates = {
+      t1: makeGate('t1'),
+      t2: makeGate('t2'),
+      t3: makeGate('t3'),
+    };
+
+    const hookOrder: string[] = [];
+    let activeHooks = 0;
+    let maxConcurrentHooks = 0;
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [
+            { id: 't1', name: 'gated_tool', args: { id: 't1' } },
+            { id: 't2', name: 'gated_tool', args: { id: 't2' } },
+            { id: 't3', name: 'gated_tool', args: { id: 't3' } },
+          ],
+        };
+      }
+      return { text: 'Ordered results.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const gatedTool = defineAiTool({
+      name: 'gated_tool',
+      description: 'Resolves when its gate is released',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+      } as const,
+      execute: async ({ id }) => {
+        await gates[id as keyof typeof gates];
+        return `done-${id}`;
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [gatedTool],
+        toolConcurrency: 3,
+        onToolCall: async (event) => {
+          activeHooks += 1;
+          maxConcurrentHooks = Math.max(maxConcurrentHooks, activeHooks);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          hookOrder.push(event.toolCall.id);
+          activeHooks -= 1;
+        },
+      }),
+    );
+
+    const runPromise = agent.run('Out-of-order completion');
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls()).toHaveLength(3);
+    });
+
+    // Finish in reverse order: t3, then t2, then t1.
+    releaseGates['t3']();
+    await Promise.resolve();
+    releaseGates['t2']();
+    await Promise.resolve();
+    // Neither t3 nor t2 should be committed before t1 finishes.
+    expect(agent.steps()[0].toolResults).toEqual([]);
+    expect(hookOrder).toEqual([]);
+
+    releaseGates['t1']();
+    const reply = await runPromise;
+
+    expect(reply?.content).toBe('Ordered results.');
+    expect(maxConcurrentHooks).toBe(1);
+    expect(hookOrder).toEqual(['t1', 't2', 't3']);
+    expect(agent.steps()[0].toolResults.map((r) => r.toolCallId)).toEqual(['t1', 't2', 't3']);
+    const toolMessages = agent.messages().filter((m) => m.role === 'tool');
+    expect(toolMessages.map((m) => m.toolResult?.toolCallId)).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('isolates per-tool failures during parallel execution without cancelling sibling tools', async () => {
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [
+            { id: 'ok-1', name: 'ok_tool', args: { label: 'first' } },
+            { id: 'fail-2', name: 'fail_tool', args: {} },
+            { id: 'ok-3', name: 'ok_tool', args: { label: 'third' } },
+          ],
+        };
+      }
+      return { text: 'Recovered from partial failure.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const okTool = defineAiTool({
+      name: 'ok_tool',
+      description: 'Resolves after a short delay',
+      inputSchema: {
+        type: 'object',
+        properties: { label: { type: 'string' } },
+        required: ['label'],
+      } as const,
+      execute: async ({ label }) => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return `ok-${label}`;
+      },
+    });
+
+    const failTool = defineAiTool({
+      name: 'fail_tool',
+      description: 'Rejects immediately',
+      execute: async () => {
+        throw new Error('Sibling failure');
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({ tools: [okTool, failTool], toolConcurrency: 3 }),
+    );
+
+    const reply = await agent.run('Run mixed batch');
+    expect(reply?.content).toBe('Recovered from partial failure.');
+    expect(agent.status()).toBe('ready');
+    expect(agent.error()).toBeNull();
+    expect(agent.steps()[0].toolResults).toEqual([
+      { toolCallId: 'ok-1', name: 'ok_tool', output: 'ok-first' },
+      { toolCallId: 'fail-2', name: 'fail_tool', error: 'Sibling failure', isError: true },
+      { toolCallId: 'ok-3', name: 'ok_tool', output: 'ok-third' },
+    ]);
+  });
+
+  it('aborts in-flight parallel batch on stop(), prevents queued tools from starting, and discards late results', async () => {
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const thirdToolSpy = vi.fn().mockReturnValue('should-never-run');
+
+    const promptToolTurn = vi.fn().mockResolvedValue({
+      toolCalls: [
+        { id: 'p-1', name: 'slow_first', args: {} },
+        { id: 'p-2', name: 'slow_second', args: {} },
+        { id: 'p-3', name: 'queued_third', args: {} },
+      ],
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const slowFirst = defineAiTool({
+      name: 'slow_first',
+      description: 'First active tool',
+      execute: async () => {
+        await firstGate;
+        return 'late-1';
+      },
+    });
+    const slowSecond = defineAiTool({
+      name: 'slow_second',
+      description: 'Second active tool',
+      execute: async () => {
+        await secondGate;
+        return 'late-2';
+      },
+    });
+    const queuedThird = defineAiTool({
+      name: 'queued_third',
+      description: 'Queued behind concurrency limit',
+      execute: thirdToolSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({ tools: [slowFirst, slowSecond, queuedThird], toolConcurrency: 2 }),
+    );
+
+    const runPromise = agent.run('Cancel parallel batch');
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.name)).toEqual(['slow_first', 'slow_second']);
+      expect(agent.activeToolCall()?.name).toBe('slow_first');
+    });
+
+    agent.stop();
+    expect(agent.status()).toBe('ready');
+    expect(agent.activeToolCalls()).toEqual([]);
+    expect(agent.activeToolCall()).toBeNull();
+    expect(agent.steps()[0].status).toBe('aborted');
+
+    releaseFirst();
+    releaseSecond();
+    const result = await runPromise;
+
+    expect(result).toBeNull();
+    expect(thirdToolSpy).not.toHaveBeenCalled();
+    expect(promptToolTurn).toHaveBeenCalledTimes(1);
+    expect(agent.activeToolCalls()).toEqual([]);
+    expect(agent.activeToolCall()).toBeNull();
+    expect(agent.steps()[0].status).toBe('aborted');
+    expect(agent.steps()[0].toolResults).toEqual([]);
+    expect(agent.messages().filter((m) => m.role === 'tool')).toEqual([]);
+  });
+
+  it('supports Infinity for unbounded parallelism and normalizes invalid or fractional toolConcurrency values', async () => {
+    const runWithConcurrency = async (toolConcurrency: number | undefined): Promise<number> => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let turn = 0;
+      const promptToolTurn = vi.fn().mockImplementation(async () => {
+        turn += 1;
+        if (turn === 1) {
+          return {
+            toolCalls: [
+              { id: 'c-1', name: 'delay_tool', args: {} },
+              { id: 'c-2', name: 'delay_tool', args: {} },
+              { id: 'c-3', name: 'delay_tool', args: {} },
+              { id: 'c-4', name: 'delay_tool', args: {} },
+            ],
+          };
+        }
+        return { text: 'Done' };
+      });
+      const session = makeMockSession({ promptToolTurn });
+      const fallback = makeMockProvider('fallback', 'available', session);
+      const delayTool = defineAiTool({
+        name: 'delay_tool',
+        description: 'Delays briefly',
+        execute: async () => {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          inFlight -= 1;
+          return 'ok';
+        },
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({ tools: [delayTool], toolConcurrency }),
+      );
+      await agent.run('Test concurrency');
+      return maxInFlight;
+    };
+
+    expect(await runWithConcurrency(Infinity)).toBe(4);
+    expect(await runWithConcurrency(2.9)).toBe(2);
+    expect(await runWithConcurrency(0)).toBe(1);
+    expect(await runWithConcurrency(-3)).toBe(1);
+    expect(await runWithConcurrency(Number.NaN)).toBe(1);
+    expect(await runWithConcurrency(-Infinity)).toBe(1);
+  });
+
+  it('propagates errors thrown in onToolCall and prevents queued tools from starting', async () => {
+    const thirdToolSpy = vi.fn().mockReturnValue('should-not-run');
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+
+    const promptToolTurn = vi.fn().mockResolvedValue({
+      toolCalls: [
+        { id: 'h-1', name: 'fast_first', args: {} },
+        { id: 'h-2', name: 'slow_second', args: {} },
+        { id: 'h-3', name: 'queued_third', args: {} },
+      ],
+    });
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const fastFirst = defineAiTool({
+      name: 'fast_first',
+      description: 'Resolves immediately',
+      execute: () => 'ok-1',
+    });
+    const slowSecond = defineAiTool({
+      name: 'slow_second',
+      description: 'Waits for gate',
+      execute: async () => {
+        await secondGate;
+        return 'ok-2';
+      },
+    });
+    const queuedThird = defineAiTool({
+      name: 'queued_third',
+      description: 'Queued behind concurrency limit',
+      execute: thirdToolSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [fastFirst, slowSecond, queuedThird],
+        toolConcurrency: 2,
+        onToolCall: () => {
+          throw new Error('Hook failure');
+        },
+      }),
+    );
+
+    const runPromise = agent.run('Trigger hook error');
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.name)).toEqual(['slow_second']);
+    });
+    releaseSecond();
+
+    await expect(runPromise).rejects.toThrow('Hook failure');
+    expect(thirdToolSpy).not.toHaveBeenCalled();
+    expect(agent.status()).toBe('error');
+    expect(agent.activeToolCalls()).toEqual([]);
+    expect(agent.activeToolCall()).toBeNull();
+    expect(agent.steps()[0].status).toBe('error');
+  });
 });

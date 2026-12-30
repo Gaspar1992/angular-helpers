@@ -497,6 +497,12 @@ export interface AiAgentToolCallEvent {
 export interface AiAgentOptions extends LanguageModelOptions {
   /** Maximum number of model/tool loop iterations per `run()` call. Defaults to `5`. */
   readonly maxSteps?: number;
+  /**
+   * Maximum number of tool calls from a single model turn to execute in parallel.
+   * Defaults to `1` (serial execution) when omitted, non-finite (except `Infinity`), or less than `1`.
+   * Positive finite values are floored; pass `Infinity` for unbounded parallelism.
+   */
+  readonly toolConcurrency?: number;
   /** Optional initial conversation history. */
   readonly initialMessages?: readonly AiChatMessage[];
   /** Custom ID generator for messages and tool calls. */
@@ -511,6 +517,7 @@ export interface AiAgentHandle {
   readonly steps: Signal<readonly AiAgentStep[]>;
   readonly status: Signal<AiAgentStatus>;
   readonly activeToolCall: Signal<AiToolCall | null>;
+  readonly activeToolCalls: Signal<readonly AiToolCall[]>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
