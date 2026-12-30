@@ -21,6 +21,7 @@ import {
 import {
   AiToolRegistry,
   resolveJsonSchemaConstraint,
+  wrapValidatedToolExecutor,
   type AiFeature,
   type AiSchema,
   type AiToolDescriptor,
@@ -74,13 +75,16 @@ function hasNativeWebMcp(platformId: object): boolean {
   return Boolean(g.document?.modelContext ?? g.window?.toolManager ?? g.navigator?.modelContext);
 }
 
-function toWebMcpToolDescriptor(tool: AnyAiToolDescriptor): WebMcpToolDescriptor {
+function toWebMcpToolDescriptor(
+  tool: AnyAiToolDescriptor,
+  executor?: (args: never, client?: unknown) => unknown,
+): WebMcpToolDescriptor {
   return {
     name: tool.name,
     description: tool.description,
     ...(tool.inputSchema ? { inputSchema: resolveJsonSchemaConstraint(tool.inputSchema) } : {}),
     ...(tool.outputSchema ? { outputSchema: resolveJsonSchemaConstraint(tool.outputSchema) } : {}),
-    execute: tool.execute as WebMcpToolDescriptor['execute'],
+    execute: (executor ?? wrapValidatedToolExecutor(tool)) as WebMcpToolDescriptor['execute'],
   };
 }
 
@@ -130,7 +134,9 @@ export function withWebMcpBridge(): AiFeature {
                 }
                 const toolInjector = createEnvironmentInjector([], environmentInjector);
                 const cleanup: unknown = declareExperimentalWebMcpTool(
-                  toWebMcpToolDescriptor(tool),
+                  toWebMcpToolDescriptor(tool, (args, client) =>
+                    registry.execute(tool.name, args, client),
+                  ),
                   toolInjector,
                 );
                 bridgedTools.set(tool.name, {
@@ -168,7 +174,7 @@ export function provideAiTools(tools: readonly AnyAiToolDescriptor[]): Environme
     return makeEnvironmentProviders([]);
   }
 
-  const webMcpDescriptors = tools.map(toWebMcpToolDescriptor);
+  const webMcpDescriptors = tools.map((tool) => toWebMcpToolDescriptor(tool));
 
   return makeEnvironmentProviders([
     provideEnvironmentInitializer(() => {

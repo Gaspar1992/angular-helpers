@@ -1,7 +1,62 @@
-import { promptInputToText, type AiProvider } from '@angular-helpers/ai';
+import {
+  promptInputToText,
+  type AiChatMessage,
+  type AiProvider,
+  type AiToolCall,
+} from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { OpenAiCompatibleProviderConfig } from '../providers.types';
+import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+
+function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown> {
+  if (msg.role === 'tool') {
+    return {
+      role: 'tool',
+      tool_call_id: msg.toolResult?.toolCallId ?? msg.id,
+      content: msg.content,
+    };
+  }
+  if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+    return {
+      role: 'assistant',
+      content: msg.content.length > 0 ? msg.content : null,
+      tool_calls: msg.toolCalls.map((call) => ({
+        id: call.id,
+        type: 'function',
+        function: {
+          name: call.name,
+          arguments: JSON.stringify(call.args ?? {}),
+        },
+      })),
+    };
+  }
+  return {
+    role: msg.role,
+    content: msg.content,
+  };
+}
+
+function parseOpenAiToolCalls(rawToolCalls: unknown): AiToolCall[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+  const calls: AiToolCall[] = [];
+  for (const entry of rawToolCalls) {
+    const tc = entry as Record<string, unknown> | undefined;
+    const fn = tc?.['function'] as Record<string, unknown> | undefined;
+    const name = typeof fn?.['name'] === 'string' ? fn['name'] : undefined;
+    if (!name) {
+      continue;
+    }
+    calls.push({
+      id: typeof tc?.['id'] === 'string' ? tc['id'] : '',
+      name,
+      args: parseToolArgs(fn?.['arguments']),
+    });
+  }
+  return calls;
+}
 
 /**
  * Protocol driver for OpenAI-compatible `/v1/chat/completions` SSE endpoints
@@ -10,12 +65,15 @@ import type { OpenAiCompatibleProviderConfig } from '../providers.types';
 export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderConfig>({
   id: 'openai-compatible',
   streamFormat: 'sse',
-  buildRequest({ config, messages, responseConstraint, stream }) {
+  supportsToolCalling: true,
+  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
-    const serializedMessages = messages.map((msg) => ({
-      role: msg.role,
-      content: promptInputToText(msg),
-    }));
+    const serializedMessages = chatMessages
+      ? chatMessages.map(serializeOpenAiChatMessage)
+      : messages.map((msg) => ({
+          role: msg.role,
+          content: promptInputToText(msg),
+        }));
 
     const body: Record<string, unknown> = {
       model: config.model,
@@ -23,6 +81,17 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
       stream,
       ...(stream ? { stream_options: { include_usage: true } } : {}),
     };
+
+    if (tools && tools.length > 0) {
+      body['tools'] = tools.map((tool) => ({
+        type: 'function',
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: resolveToolInputSchema(tool),
+        },
+      }));
+    }
 
     if (responseConstraint) {
       body['response_format'] = {
@@ -57,6 +126,8 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           ? message['content']
           : undefined;
 
+    const toolCalls = parseOpenAiToolCalls(message?.['tool_calls']);
+
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
     const totalTokens =
       typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined;
@@ -69,12 +140,13 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           }
         : undefined;
 
-    if (text === undefined && usage === undefined) {
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
       return null;
     }
 
     return {
       ...(text !== undefined ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(usage ? { usage } : {}),
     };
   },

@@ -38,6 +38,7 @@ export class WebStorageTransport implements StorageTransport {
       encryptData: boolean;
       serializerName: string | undefined;
       passphrase: string | undefined;
+      origin: string | undefined;
     }>
   >();
   private storageListenerAttached = false;
@@ -203,6 +204,7 @@ export class WebStorageTransport implements StorageTransport {
       encryptData: boolean;
       serializerName: string | undefined;
       passphrase: string | undefined;
+      origin: string | undefined;
     }>,
     group: Array<{
       callback: (value: unknown) => void;
@@ -210,6 +212,7 @@ export class WebStorageTransport implements StorageTransport {
       encryptData: boolean;
       serializerName: string | undefined;
       passphrase: string | undefined;
+      origin: string | undefined;
     }>,
     value: unknown,
     plainText: string | undefined,
@@ -248,6 +251,7 @@ export class WebStorageTransport implements StorageTransport {
     writerEncrypt: boolean,
     writerSerializer: string | undefined,
     writerPassphrase: string | undefined,
+    writerOrigin: string | undefined,
   ): Promise<void> {
     if (plainText === undefined) {
       return;
@@ -259,7 +263,9 @@ export class WebStorageTransport implements StorageTransport {
     }
 
     const matching = Array.from(callbacks).filter(
-      (entry) => entry.expectedStorage === null || entry.expectedStorage === storage,
+      (entry) =>
+        (entry.expectedStorage === null || entry.expectedStorage === storage) &&
+        (writerOrigin === undefined || entry.origin !== writerOrigin),
     );
     if (matching.length === 0) {
       return;
@@ -320,7 +326,7 @@ export class WebStorageTransport implements StorageTransport {
     }
   }
 
-  private notifyLocalDelete(key: string, storage: Storage): void {
+  private notifyLocalDelete(key: string, storage: Storage, writerOrigin: string | undefined): void {
     const callbacks = this.storageListeners.get(key);
     if (!callbacks || callbacks.size === 0) {
       return;
@@ -329,7 +335,8 @@ export class WebStorageTransport implements StorageTransport {
     for (const entry of Array.from(callbacks)) {
       if (
         callbacks.has(entry) &&
-        (entry.expectedStorage === null || entry.expectedStorage === storage)
+        (entry.expectedStorage === null || entry.expectedStorage === storage) &&
+        (writerOrigin === undefined || entry.origin !== writerOrigin)
       ) {
         try {
           entry.callback(undefined);
@@ -441,6 +448,7 @@ export class WebStorageTransport implements StorageTransport {
       encryptData,
       serializerName,
       resolvedPassphrase,
+      options?.origin,
     );
   }
 
@@ -453,7 +461,7 @@ export class WebStorageTransport implements StorageTransport {
 
     storage.removeItem(key);
     await Promise.resolve();
-    this.notifyLocalDelete(key, storage);
+    this.notifyLocalDelete(key, storage, options?.origin);
   }
 
   onChange<T>(
@@ -474,6 +482,7 @@ export class WebStorageTransport implements StorageTransport {
       encryptData,
       serializerName,
       passphrase: options?.passphrase,
+      origin: options?.origin,
     };
     let callbacks = this.storageListeners.get(key);
     if (!callbacks) {

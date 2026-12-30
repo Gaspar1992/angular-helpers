@@ -1,15 +1,21 @@
 import {
   createPartialJsonStreamParser,
   parsePartialJson,
+  type AiAgentTurnResult,
   type AiAvailability,
+  type AiAvailabilityOptions,
+  type AiChatMessage,
   type AiPromptInput,
+  type AiPromptMessage,
   type AiPromptOptions,
   type AiProvider,
   type AiSession,
   type AiSessionOptions,
+  type AiToolCall,
+  type AiToolTurnInput,
   type DeepPartial,
 } from '@angular-helpers/ai';
-import { executeWireFetch } from './http-utils';
+import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
 import type {
   AiBaseHttpProviderConfig,
   AiWireDriver,
@@ -17,6 +23,7 @@ import type {
 } from './providers.types';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream } from './stream-parsers';
+import { normalizeDriverToolCalls } from './tool-utils';
 
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
@@ -60,34 +67,75 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     };
 
     const request = await driver.buildRequest(ctx);
-    const response = await executeWireFetch(request, config, promptOptions?.signal);
-    const format = stream ? driver.streamFormat : 'json';
+    const timeoutContext = createRequestTimeoutContext(config.timeout, promptOptions?.signal);
+    const streamWatchdog =
+      stream &&
+      (timeoutContext.budget.firstChunkMs !== undefined ||
+        timeoutContext.budget.chunkMs !== undefined)
+        ? {
+            ...(timeoutContext.budget.firstChunkMs !== undefined
+              ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
+              : {}),
+            ...(timeoutContext.budget.chunkMs !== undefined
+              ? { chunkMs: timeoutContext.budget.chunkMs }
+              : {}),
+            onTimeout: (error: Parameters<typeof timeoutContext.triggerTimeout>[0]) => {
+              timeoutContext.triggerTimeout(error);
+            },
+          }
+        : undefined;
 
-    let accumulated = '';
-    for await (const frame of parseWireStream(response, format, promptOptions?.signal)) {
-      if (promptOptions?.signal?.aborted) {
-        return;
-      }
-      const parsed = driver.parseFrame(frame, config);
-      if (!parsed) {
-        continue;
-      }
-      if (parsed.usage) {
-        if (typeof parsed.usage.contextUsage === 'number') {
-          currentContextUsage = parsed.usage.contextUsage;
-        }
-        if (typeof parsed.usage.contextWindow === 'number') {
-          currentContextWindow = parsed.usage.contextWindow;
-        }
-      }
-      if (parsed.text && parsed.text.length > 0) {
-        accumulated += parsed.text;
-        yield parsed.text;
-      }
-    }
+    try {
+      const response = await executeWireFetch(
+        request,
+        config,
+        promptOptions?.signal,
+        timeoutContext,
+      );
+      const format = stream ? driver.streamFormat : 'json';
 
-    if (!promptOptions?.signal?.aborted) {
-      history.commitTurn(input, accumulated);
+      let accumulated = '';
+      for await (const frame of parseWireStream(
+        response,
+        format,
+        timeoutContext.signal,
+        streamWatchdog,
+      )) {
+        const timeoutError = timeoutContext.getTimeoutError();
+        if (timeoutError) {
+          throw timeoutError;
+        }
+        if (promptOptions?.signal?.aborted) {
+          return;
+        }
+        const parsed = driver.parseFrame(frame, config);
+        if (!parsed) {
+          continue;
+        }
+        if (parsed.usage) {
+          if (typeof parsed.usage.contextUsage === 'number') {
+            currentContextUsage = parsed.usage.contextUsage;
+          }
+          if (typeof parsed.usage.contextWindow === 'number') {
+            currentContextWindow = parsed.usage.contextWindow;
+          }
+        }
+        if (parsed.text && parsed.text.length > 0) {
+          accumulated += parsed.text;
+          yield parsed.text;
+        }
+      }
+
+      const timeoutError = timeoutContext.getTimeoutError();
+      if (timeoutError) {
+        throw timeoutError;
+      }
+
+      if (!promptOptions?.signal?.aborted) {
+        history.commitTurn(input, accumulated);
+      }
+    } finally {
+      timeoutContext.dispose();
     }
   }
 
@@ -141,7 +189,82 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     }
   };
 
-  return {
+  let toolCallSequence = 0;
+
+  const promptToolTurn = async (
+    input: AiToolTurnInput,
+    options?: AiPromptOptions,
+  ): Promise<AiAgentTurnResult> => {
+    ensureAlive();
+
+    const chatMessages: AiChatMessage[] = [];
+    if (sessionOptions.systemPrompt && sessionOptions.systemPrompt.trim().length > 0) {
+      chatMessages.push({
+        id: 'system',
+        role: 'system',
+        content: sessionOptions.systemPrompt,
+        createdAt: new Date(0),
+      });
+    }
+    chatMessages.push(...input.messages);
+
+    const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
+      role: msg.role === 'tool' ? 'user' : msg.role,
+      content: msg.content,
+    }));
+
+    const ctx: AiWireRequestContext<TConfig> = {
+      config,
+      messages,
+      chatMessages,
+      tools: input.tools,
+      options: sessionOptions,
+      promptOptions: options,
+      stream: false,
+    };
+
+    const request = await driver.buildRequest(ctx);
+    const response = await executeWireFetch(request, config, options?.signal);
+
+    let text = '';
+    const toolCalls: AiToolCall[] = [];
+
+    for await (const frame of parseWireStream(response, 'json', options?.signal)) {
+      if (options?.signal?.aborted) {
+        return {};
+      }
+      const parsed = driver.parseFrame(frame, config);
+      if (!parsed) {
+        continue;
+      }
+      if (parsed.usage) {
+        if (typeof parsed.usage.contextUsage === 'number') {
+          currentContextUsage = parsed.usage.contextUsage;
+        }
+        if (typeof parsed.usage.contextWindow === 'number') {
+          currentContextWindow = parsed.usage.contextWindow;
+        }
+      }
+      if (parsed.text && parsed.text.length > 0) {
+        text += parsed.text;
+      }
+      if (parsed.toolCalls && parsed.toolCalls.length > 0) {
+        toolCalls.push(
+          ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, () => {
+            toolCallSequence += 1;
+            return toolCallSequence;
+          }),
+        );
+      }
+    }
+
+    return {
+      ...(text.length > 0 ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    };
+  };
+
+  const session: AiSession = {
     get contextUsage() {
       return currentContextUsage;
     },
@@ -152,6 +275,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     promptStreaming,
     promptStructured,
     promptStructuredStreaming,
+    ...(driver.supportsToolCalling ? { promptToolTurn } : {}),
     append: async (input: AiPromptInput): Promise<void> => {
       ensureAlive();
       history.append(input);
@@ -164,6 +288,19 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       destroyed = true;
     },
   };
+
+  return session;
+}
+
+const DEFAULT_AVAILABILITY_TIMEOUT_MS = 3000;
+
+function createTimeoutAbortReason(): unknown {
+  if (typeof DOMException === 'function') {
+    return new DOMException('Availability probe timed out.', 'TimeoutError');
+  }
+  const err = new Error('Availability probe timed out.');
+  err.name = 'TimeoutError';
+  return err;
 }
 
 /**
@@ -177,14 +314,72 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
 ): AiProvider {
   return {
     kind: 'fallback',
-    availability: async (): Promise<AiAvailability> => {
+    availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
       if (!driver.checkAvailability) {
         return 'available';
       }
-      try {
-        return await driver.checkAvailability(config);
-      } catch {
+
+      const callerSignal = options?.signal;
+      if (callerSignal?.aborted) {
         return 'unavailable';
+      }
+
+      const timeoutMs = config.availabilityTimeoutMs ?? DEFAULT_AVAILABILITY_TIMEOUT_MS;
+      const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+
+      if (!hasTimeout && !callerSignal) {
+        try {
+          return await driver.checkAvailability(config);
+        } catch {
+          return 'unavailable';
+        }
+      }
+
+      const timeoutController = hasTimeout ? new AbortController() : null;
+      const effectiveSignal = timeoutController ? timeoutController.signal : callerSignal!;
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
+      let onAbortResolve: (() => void) | undefined;
+
+      if (timeoutController) {
+        timer = setTimeout(() => {
+          timeoutController.abort(createTimeoutAbortReason());
+        }, timeoutMs);
+
+        if (callerSignal) {
+          onCallerAbort = () => {
+            timeoutController.abort(callerSignal.reason);
+          };
+          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+      }
+
+      const abortPromise = new Promise<AiAvailability>((resolve) => {
+        onAbortResolve = () => resolve('unavailable');
+        effectiveSignal.addEventListener('abort', onAbortResolve, { once: true });
+      });
+
+      const probePromise = (async (): Promise<AiAvailability> => {
+        try {
+          return await driver.checkAvailability!(config, effectiveSignal);
+        } catch {
+          return 'unavailable';
+        }
+      })();
+
+      try {
+        return await Promise.race([probePromise, abortPromise]);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        if (onAbortResolve) {
+          effectiveSignal.removeEventListener('abort', onAbortResolve);
+        }
+        if (callerSignal && onCallerAbort) {
+          callerSignal.removeEventListener('abort', onCallerAbort);
+        }
       }
     },
     createSession: async (options: AiSessionOptions = {}): Promise<AiSession> => {

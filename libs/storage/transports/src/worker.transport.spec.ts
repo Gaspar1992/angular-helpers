@@ -496,4 +496,64 @@ describe('WorkerStorageTransport', () => {
 
     unsubs.forEach((u) => u());
   });
+
+  it('should strip origin before postMessage and suppress same-origin local echoes while delivering sibling and cross-tab changes', async () => {
+    mockWorker.postMessage.mockImplementation((msg: any) => {
+      setTimeout(() => {
+        mockWorker.onmessage({
+          data: { type: 'response', requestId: msg.requestId },
+        } as MessageEvent);
+      }, 0);
+    });
+
+    const writerCb = vi.fn();
+    const siblingCb = vi.fn();
+    const untaggedCb = vi.fn();
+
+    const unsubWriter = transport.onChange('worker-origin', writerCb, {
+      storageType: 'indexeddb',
+      origin: 'store-a',
+    });
+    const unsubSibling = transport.onChange('worker-origin', siblingCb, {
+      storageType: 'indexeddb',
+      origin: 'store-b',
+    });
+    const unsubUntagged = transport.onChange('worker-origin', untaggedCb, {
+      storageType: 'indexeddb',
+    });
+
+    await transport.write(
+      'worker-origin',
+      { v: 1 },
+      { storageType: 'indexeddb', origin: 'store-a' },
+    );
+
+    const writeMsg = mockWorker.postMessage.mock.calls.at(-1)?.[0];
+    expect(writeMsg.options).not.toHaveProperty('origin');
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledWith({ v: 1 });
+    expect(untaggedCb).toHaveBeenCalledWith({ v: 1 });
+
+    await transport.delete('worker-origin', { storageType: 'indexeddb', origin: 'store-a' });
+    const deleteMsg = mockWorker.postMessage.mock.calls.at(-1)?.[0];
+    expect(deleteMsg.options).not.toHaveProperty('origin');
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+    expect(untaggedCb).toHaveBeenLastCalledWith(undefined);
+
+    // Cross-tab change message from worker still delivers to all listeners including writer
+    mockWorker.onmessage({
+      data: {
+        type: 'change',
+        key: 'worker-origin',
+        payload: { v: 2 },
+        storageType: 'indexeddb',
+      },
+    } as MessageEvent);
+    expect(writerCb).toHaveBeenCalledWith({ v: 2 });
+
+    unsubWriter();
+    unsubSibling();
+    unsubUntagged();
+  });
 });

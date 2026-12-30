@@ -50,6 +50,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      dist_manifest_sha256: ${{ steps.pack_artifacts.outputs.manifest_sha256 }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,6 +74,49 @@ jobs:
       - name: Validate built packages with publint and attw
         run: pnpm run lint:packages
 
+      - name: Pack release tarballs and generate SHA-256 manifests
+        id: pack_artifacts
+        run: |
+          set -euo pipefail
+          STAGING_ROOT="dist/release-tarballs"
+          rm -rf "$STAGING_ROOT"
+          mkdir -p "$STAGING_ROOT"
+
+          PACKAGES="$(node --input-type=module -e "import { discoverWorkspacePackages } from './scripts/lib/workspace-packages.mjs'; console.log(discoverWorkspacePackages().allSlugs.join(' '));")"
+          if [ -z "$PACKAGES" ]; then
+            echo "::error::No publishable workspace packages discovered."
+            exit 1
+          fi
+
+          for pkg in $PACKAGES; do
+            pkg_dir="dist/${pkg}"
+            if [ ! -f "${pkg_dir}/package.json" ]; then
+              echo "::error::Missing built package directory or package.json: ${pkg_dir}"
+              exit 1
+            fi
+            pkg_staging="${STAGING_ROOT}/${pkg}"
+            mkdir -p "$pkg_staging"
+            abs_staging="$(cd "$pkg_staging" && pwd)"
+            tarball="$(cd "$pkg_dir" && npm pack --silent --pack-destination "$abs_staging" | tail -n 1)"
+            if [ -z "$tarball" ] || [ ! -f "${pkg_staging}/${tarball}" ]; then
+              echo "::error::Failed to pack tarball for ${pkg} in ${pkg_staging}"
+              exit 1
+            fi
+            (cd "$pkg_staging" && sha256sum "$tarball" > SHA256SUMS)
+          done
+
+          (
+            cd dist
+            rm -f dist-packages.sha256
+            find . -type f ! -name 'dist-packages.sha256' -print0 \
+              | LC_ALL=C sort -z \
+              | xargs -0 sha256sum > dist-packages.sha256
+          )
+
+          MANIFEST_SHA256="$(sha256sum dist/dist-packages.sha256 | awk '{print $1}')"
+          echo "manifest_sha256=${MANIFEST_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Generated dist/dist-packages.sha256 (${MANIFEST_SHA256})"
+
       - name: Upload built packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -88,6 +133,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     environment:
       name: npm-release
     steps:
@@ -108,9 +154,43 @@ jobs:
           name: dist-packages
           path: dist
 
+      - name: Verify dist-packages artifact integrity
+        env:
+          EXPECTED_MANIFEST_SHA256: ${{ needs.build.outputs.dist_manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPECTED_MANIFEST_SHA256" ]; then
+            echo "::error::Missing expected dist-packages.sha256 digest from build job outputs."
+            exit 1
+          fi
+          if [ ! -f dist/dist-packages.sha256 ]; then
+            echo "::error::Missing dist/dist-packages.sha256 manifest in downloaded artifact."
+            exit 1
+          fi
+          ACTUAL_MANIFEST_SHA256="$(sha256sum dist/dist-packages.sha256 | awk '{print $1}')"
+          if [ "$ACTUAL_MANIFEST_SHA256" != "$EXPECTED_MANIFEST_SHA256" ]; then
+            echo "::error::dist-packages.sha256 digest mismatch! Expected ${EXPECTED_MANIFEST_SHA256}, got ${ACTUAL_MANIFEST_SHA256}."
+            exit 1
+          fi
+          (cd dist && sha256sum -c dist-packages.sha256)
+          EXPECTED_COUNT="$(wc -l < dist/dist-packages.sha256 | tr -d '[:space:]')"
+          ACTUAL_COUNT="$(cd dist && find . -type f ! -name 'dist-packages.sha256' | wc -l | tr -d '[:space:]')"
+          if [ "$ACTUAL_COUNT" != "$EXPECTED_COUNT" ]; then
+            echo "::error::Unexpected file count in dist/! Manifest has ${EXPECTED_COUNT} files, found ${ACTUAL_COUNT}."
+            exit 1
+          fi
+          echo "Verified ${ACTUAL_COUNT} files in dist/ against dist-packages.sha256 (${ACTUAL_MANIFEST_SHA256})."
+
       - name: Publish new versions to npm with Provenance & Create GitHub Releases
+        id: publish
         run: node scripts/publish-packages.mjs
         env:
           TARGET_PACKAGE: ${{ github.event.inputs.package || 'all' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           GH_TOKEN: ${{ github.token }}
+
+      - name: Generate SLSA build provenance attestations for published tarballs
+        if: ${{ inputs.dry_run != true && github.event.inputs.dry_run != 'true' && steps.publish.outputs.published_tarballs != '' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.publish.outputs.published_tarballs }}

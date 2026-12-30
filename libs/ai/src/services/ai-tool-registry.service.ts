@@ -1,13 +1,6 @@
-import {
-  Injectable,
-  Injector,
-  computed,
-  inject,
-  runInInjectionContext,
-  signal,
-} from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import type { AnyAiToolDescriptor } from '../models/ai.types';
-import { validateAiSchema } from '../utils/ai-schema';
+import { executeAiTool } from '../utils/ai-tool-execution';
 
 interface RegisteredToolEntry {
   readonly descriptor: AnyAiToolDescriptor;
@@ -87,12 +80,7 @@ export class AiToolRegistry {
         }
       })();
 
-    const validatedArgs = entry.descriptor.inputSchema
-      ? await validateAiSchema(entry.descriptor.inputSchema, args)
-      : args;
-
-    const invoke = () => entry.descriptor.execute(validatedArgs as never, client);
-    return activeInjector ? await runInInjectionContext(activeInjector, invoke) : await invoke();
+    return executeAiTool(entry.descriptor, args, client, activeInjector);
   }
 
   /** Removes all registered tools. */
