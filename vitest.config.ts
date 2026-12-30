@@ -37,6 +37,12 @@ const coverageThresholds = {
     branches: 80,
     statements: 90,
   },
+  'libs/ai/providers/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
   'libs/ai/tasks/src/**/*.ts': {
     lines: 90,
     functions: 90,

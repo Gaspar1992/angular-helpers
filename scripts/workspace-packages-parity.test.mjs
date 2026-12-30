@@ -144,6 +144,144 @@ function assertEslintScopeParity(rootDir, config) {
   );
 }
 
+function parseVitestCoverageThresholdGlobs(rootDir) {
+  const vitestConfigPath = path.join(rootDir, 'vitest.config.ts');
+  assert.ok(
+    fs.existsSync(vitestConfigPath),
+    `Expected vitest.config.ts to exist at ${vitestConfigPath}`,
+  );
+  const source = fs.readFileSync(vitestConfigPath, 'utf8');
+  const startMatch = /const\s+coverageThresholds\s*=\s*\{/.exec(source);
+  assert.ok(startMatch, 'Expected coverageThresholds object in vitest.config.ts');
+
+  const globs = [];
+  let i = startMatch.index + startMatch[0].length;
+  let depth = 1;
+  let quote = null;
+
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+    const prev = source[i - 1];
+
+    if (quote) {
+      if (ch === quote && prev !== '\\') {
+        quote = null;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && source[i + 1] === '/') {
+      const nl = source.indexOf('\n', i);
+      i = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+
+    if (ch === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? source.length : end + 2;
+      continue;
+    }
+
+    if (ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+
+    if (ch === '}') {
+      depth--;
+      i++;
+      continue;
+    }
+
+    if (depth === 1 && (ch === "'" || ch === '"')) {
+      const start = i + 1;
+      let end = start;
+      while (end < source.length && !(source[end] === ch && source[end - 1] !== '\\')) {
+        end++;
+      }
+      const key = source.slice(start, end);
+      let next = end + 1;
+      while (next < source.length && /\s/.test(source[next])) {
+        next++;
+      }
+      if (source[next] === ':' && key.startsWith('libs/')) {
+        globs.push(key);
+      }
+      i = end + 1;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    }
+    i++;
+  }
+
+  return globs;
+}
+
+function extractExportedSrcDirs(pkgSlug, exportsField) {
+  if (!exportsField || typeof exportsField !== 'object') {
+    return [];
+  }
+
+  const dirs = new Set();
+  const collectTarget = (target) => {
+    if (typeof target === 'string') {
+      const normalized = path.posix.join('libs', pkgSlug, target);
+      const dir = path.posix.dirname(normalized);
+      if (dir === `libs/${pkgSlug}/src` || dir.endsWith('/src') || dir.includes('/src/')) {
+        dirs.add(dir);
+      }
+      return;
+    }
+    if (target && typeof target === 'object') {
+      for (const nested of Object.values(target)) {
+        collectTarget(nested);
+      }
+    }
+  };
+
+  for (const target of Object.values(exportsField)) {
+    collectTarget(target);
+  }
+
+  return [...dirs].sort();
+}
+
+function assertVitestCoverageThresholdParity(rootDir, thresholdGlobs) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  const libGlobs = thresholdGlobs.filter(
+    (glob) => typeof glob === 'string' && glob.startsWith('libs/'),
+  );
+  const missingDirs = [];
+
+  for (const pkg of discovered.apfPackages) {
+    const pkgJson = JSON.parse(fs.readFileSync(pkg.manifestPath, 'utf8'));
+    const exportedSrcDirs = extractExportedSrcDirs(pkg.slug, pkgJson.exports);
+    assert.ok(
+      exportedSrcDirs.length > 0,
+      `Expected libs/${pkg.slug}/package.json to declare at least one exported src entry point`,
+    );
+
+    for (const srcDir of exportedSrcDirs) {
+      const probeFile = `${srcDir}/index.ts`;
+      const isCovered = libGlobs.some((glob) => path.posix.matchesGlob(probeFile, glob));
+      if (!isCovered) {
+        missingDirs.push(`${srcDir} (from libs/${pkg.slug}/package.json)`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    missingDirs,
+    [],
+    `vitest.config.ts coverageThresholds is missing libs/ glob(s) covering exported src directories: ${missingDirs.join(', ')}. Add a package-wide or subpath glob in vitest.config.ts.`,
+  );
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
@@ -247,6 +385,57 @@ describe('workspace package discovery and CI parity', () => {
       (error) => {
         assert.match(error.message, /scope:unconfigured-lib/);
         assert.match(error.message, /eslint\.config\.js/);
+        return true;
+      },
+    );
+  });
+
+  it('keeps vitest.config.ts coverageThresholds in parity with APF package exports under libs/*/package.json', () => {
+    const thresholdGlobs = parseVitestCoverageThresholdGlobs(REPO_ROOT);
+
+    assert.ok(
+      thresholdGlobs.includes('libs/ai/providers/src/**/*.ts'),
+      'Expected vitest.config.ts coverageThresholds to include libs/ai/providers/src/**/*.ts',
+    );
+    assert.doesNotThrow(() => {
+      assertVitestCoverageThresholdParity(REPO_ROOT, thresholdGlobs);
+    });
+  });
+
+  it('reports missing coverage threshold globs clearly when vitest.config.ts omits an exported subpath', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'core', {
+      name: '@angular-helpers/core',
+      exports: {
+        '.': './src/public-api.ts',
+        './forms': './forms/src/index.ts',
+      },
+    });
+    writeManifest(workspaceDir, 'ai', {
+      name: '@angular-helpers/ai',
+      exports: {
+        '.': './src/index.ts',
+        './tasks': './tasks/src/index.ts',
+        './untracked': './untracked/src/index.ts',
+      },
+    });
+    writeManifest(workspaceDir, 'schematics', {
+      name: '@angular-helpers/schematics',
+      schematics: './collection.json',
+    });
+
+    assert.throws(
+      () =>
+        assertVitestCoverageThresholdParity(workspaceDir, [
+          'libs/core/**/*.ts',
+          'libs/ai/src/**/*.ts',
+          'libs/ai/tasks/src/**/*.ts',
+        ]),
+      (error) => {
+        assert.match(error.message, /libs\/ai\/untracked\/src/);
+        assert.match(error.message, /vitest\.config\.ts/);
+        assert.doesNotMatch(error.message, /libs\/core/);
+        assert.doesNotMatch(error.message, /schematics/);
         return true;
       },
     );
