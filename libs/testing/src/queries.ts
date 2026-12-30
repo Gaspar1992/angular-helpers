@@ -1140,7 +1140,7 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   const findByLabelText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
     findSingle(
       () => queryByLabelText(text),
-      () => `Unable to find element with label text: ${String(text)}`,
+      () => `Unable to find form control with label: ${String(text)}`,
       options,
     );
 
@@ -1150,7 +1150,7 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   ): Promise<HTMLElement[]> =>
     findMultiple(
       () => queryAllByLabelText(text),
-      () => `Unable to find any elements with label text: ${String(text)}`,
+      () => `Unable to find any form controls with label: ${String(text)}`,
       options,
     );
 
