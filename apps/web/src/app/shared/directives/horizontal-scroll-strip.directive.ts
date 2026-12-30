@@ -122,6 +122,7 @@ export class HorizontalScrollStripDirective {
    */
   scrollByDirection(direction: HorizontalScrollDirection): void {
     if (!this.isBrowser) return;
+    if (direction === 'left' ? !this._canScrollLeft() : !this._canScrollRight()) return;
 
     const element = this.el.nativeElement;
     const step = Math.max(

@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { marked } from 'marked';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { AiStreamingChatWidgetComponent } from './ai-streaming-chat-widget.component';
 
 async function flushMicrotasks(count = 4): Promise<void> {

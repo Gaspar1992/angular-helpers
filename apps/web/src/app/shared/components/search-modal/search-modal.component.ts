@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   inject,
   ElementRef,
   viewChild,
@@ -194,6 +195,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       #categoryFilters
                       appHorizontalScroll
                       #categoryScroll="appHorizontalScroll"
+                      (scrollStateChange)="
+                        onFilterStripScrollStateChange('category', $event.hasOverflow)
+                      "
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
                       aria-label="Filter search results by category"
@@ -292,6 +296,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       #packageFilters
                       appHorizontalScroll
                       #packageScroll="appHorizontalScroll"
+                      (scrollStateChange)="
+                        onFilterStripScrollStateChange('package', $event.hasOverflow)
+                      "
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
                       aria-label="Filter search results by package"
@@ -737,9 +744,11 @@ export class SearchModalComponent {
   protected readonly filterChips = CATEGORY_FILTER_CHIPS;
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
 
+  private readonly document = inject(DOCUMENT);
   private readonly docsVersion = inject(DocsVersionService);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly router = inject(Router);
+  private readonly stripOverflowState = { category: false, package: false };
 
   protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
 
@@ -892,6 +901,23 @@ export class SearchModalComponent {
   protected onPackageChipClick(packageId: string, event: Event): void {
     this.selectPackage(packageId);
     this.scrollChipIntoView(event.currentTarget, this.packageScroll());
+  }
+
+  protected onFilterStripScrollStateChange(
+    strip: 'category' | 'package',
+    hasOverflow: boolean,
+  ): void {
+    const wasOverflowing = this.stripOverflowState[strip];
+    this.stripOverflowState[strip] = hasOverflow;
+    if (wasOverflowing && !hasOverflow) {
+      const activeTestId = this.document.activeElement?.getAttribute('data-testid');
+      if (
+        activeTestId === `search-${strip}-scroll-left` ||
+        activeTestId === `search-${strip}-scroll-right`
+      ) {
+        this.inputEl()?.nativeElement.focus();
+      }
+    }
   }
 
   protected onFilterChipFocus(
