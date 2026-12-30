@@ -484,6 +484,271 @@ describe('cacheInterceptor', () => {
       }
     }
   });
+
+  describe('RFC 9111 credential and Cache-Control/Vary defaults', () => {
+    const makeCredReq = (
+      headers: Record<string, string[]> = {},
+      withCredentials = false,
+    ): SerializableRequest => ({
+      ...req,
+      url: 'https://api.example.com/account/profile',
+      headers,
+      withCredentials,
+    });
+
+    it('bypasses cache lookup and storage for Authorization, Cookie, Proxy-Authorization (case-insensitive) and withCredentials: true by default', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce(makeResponse({ principal: 'auth-1' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'auth-2' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'cookie-1' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'cookie-2' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'proxy-1' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'proxy-2' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'wc-1' }))
+        .mockResolvedValueOnce(makeResponse({ principal: 'wc-2' }));
+      const interceptor = cacheInterceptor({ ttl: 60_000 });
+
+      const a1 = await interceptor(makeCredReq({ Authorization: ['Bearer user-a'] }), next);
+      const a2 = await interceptor(makeCredReq({ authorization: ['Bearer user-a'] }), next);
+      const c1 = await interceptor(makeCredReq({ Cookie: ['sid=abc'] }), next);
+      const c2 = await interceptor(makeCredReq({ cookie: ['sid=abc'] }), next);
+      const p1 = await interceptor(makeCredReq({ 'Proxy-Authorization': ['Basic xyz'] }), next);
+      const p2 = await interceptor(makeCredReq({ 'proxy-authorization': ['Basic xyz'] }), next);
+      const w1 = await interceptor(makeCredReq({}, true), next);
+      const w2 = await interceptor(makeCredReq({}, true), next);
+
+      expect(next).toHaveBeenCalledTimes(8);
+      expect(a1.body).toEqual({ principal: 'auth-1' });
+      expect(a2.body).toEqual({ principal: 'auth-2' });
+      expect(c1.body).toEqual({ principal: 'cookie-1' });
+      expect(c2.body).toEqual({ principal: 'cookie-2' });
+      expect(p1.body).toEqual({ principal: 'proxy-1' });
+      expect(p2.body).toEqual({ principal: 'proxy-2' });
+      expect(w1.body).toEqual({ principal: 'wc-1' });
+      expect(w2.body).toEqual({ principal: 'wc-2' });
+    });
+
+    it('never leaks User A authenticated private/no-store response to a subsequent unauthenticated caller', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...makeResponse({ secret: 'user-a-private' }),
+          headers: { 'Cache-Control': ['private, no-store'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ public: 'anonymous' }));
+      const interceptor = cacheInterceptor({ ttl: 60_000 });
+
+      const resA = await interceptor(
+        makeCredReq({ Authorization: ['Bearer marker-user-a'] }, true),
+        next,
+      );
+      const resB = await interceptor(makeCredReq({}, false), next);
+
+      expect(next).toHaveBeenCalledTimes(2);
+      expect(resA.body).toEqual({ secret: 'user-a-private' });
+      expect(resB.body).toEqual({ public: 'anonymous' });
+    });
+
+    it('does not coalesce concurrent in-flight requests with distinct Authorization headers or withCredentials: true by default', async () => {
+      const resolvers: Array<(res: SerializableResponse) => void> = [];
+      const next = vi.fn().mockImplementation(
+        () =>
+          new Promise<SerializableResponse>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+      const interceptor = cacheInterceptor({ ttl: 60_000, deduplicate: true });
+
+      const pA = interceptor(makeCredReq({ Authorization: ['Bearer marker-user-a'] }), next);
+      const pB = interceptor(makeCredReq({ Authorization: ['Bearer marker-user-b'] }), next);
+
+      expect(next).toHaveBeenCalledTimes(2);
+      resolvers[0](makeResponse({ principal: 'user-a' }));
+      resolvers[1](makeResponse({ principal: 'user-b' }));
+
+      const [resA, resB] = await Promise.all([pA, pB]);
+      expect(resA.body).toEqual({ principal: 'user-a' });
+      expect(resB.body).toEqual({ principal: 'user-b' });
+    });
+
+    it('bypasses cache lookup, storage, and in-flight deduplication when request Cache-Control has no-store or no-cache', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce(makeResponse({ v: 1 }))
+        .mockResolvedValueOnce(makeResponse({ v: 2 }))
+        .mockResolvedValueOnce(makeResponse({ v: 3 }));
+      const interceptor = cacheInterceptor({ ttl: 60_000 });
+
+      // Seed public cache entry
+      expect((await interceptor(req, next)).body).toEqual({ v: 1 });
+
+      // Request with Cache-Control: no-store or no-cache bypasses cached entry and does not overwrite it
+      expect(
+        (await interceptor({ ...req, headers: { 'Cache-Control': ['no-store'] } }, next)).body,
+      ).toEqual({ v: 2 });
+      expect(
+        (await interceptor({ ...req, headers: { 'cache-control': ['NO-CACHE, max-age=0'] } }, next))
+          .body,
+      ).toEqual({ v: 3 });
+      expect(next).toHaveBeenCalledTimes(3);
+
+      // Original cached entry remains intact for normal request
+      expect((await interceptor(req, next)).body).toEqual({ v: 1 });
+      expect(next).toHaveBeenCalledTimes(3);
+    });
+
+    it('refuses to store responses with Cache-Control: no-store, no-cache, or private (including quoted directives)', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...makeResponse({ kind: 'no-store-1' }),
+          headers: { 'Cache-Control': ['public, NO-STORE'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ kind: 'no-store-2' }))
+        .mockResolvedValueOnce({
+          ...makeResponse({ kind: 'no-cache-1' }),
+          headers: { 'cache-control': ['no-cache="Set-Cookie, Authorization", max-age=60'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ kind: 'no-cache-2' }))
+        .mockResolvedValueOnce({
+          ...makeResponse({ kind: 'private-1' }),
+          headers: { 'Cache-Control': ['private="Set-Cookie", max-age=60'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ kind: 'private-2' }));
+      const interceptor = cacheInterceptor({ ttl: 60_000 });
+
+      const noStoreReq = { ...req, url: 'https://api.example.com/no-store' };
+      const noCacheReq = { ...req, url: 'https://api.example.com/no-cache' };
+      const privateReq = { ...req, url: 'https://api.example.com/private' };
+
+      expect((await interceptor(noStoreReq, next)).body).toEqual({ kind: 'no-store-1' });
+      expect((await interceptor(noStoreReq, next)).body).toEqual({ kind: 'no-store-2' });
+
+      expect((await interceptor(noCacheReq, next)).body).toEqual({ kind: 'no-cache-1' });
+      expect((await interceptor(noCacheReq, next)).body).toEqual({ kind: 'no-cache-2' });
+
+      expect((await interceptor(privateReq, next)).body).toEqual({ kind: 'private-1' });
+      expect((await interceptor(privateReq, next)).body).toEqual({ kind: 'private-2' });
+
+      expect(next).toHaveBeenCalledTimes(6);
+    });
+
+    it('refuses to store responses with Vary: * and uncovered Vary headers, but caches when varyHeaders covers them', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...makeResponse({ v: 'star-1' }),
+          headers: { Vary: ['*'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ v: 'star-2' }))
+        .mockResolvedValueOnce({
+          ...makeResponse({ v: 'uncovered-1' }),
+          headers: { Vary: ['Accept-Language'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ v: 'uncovered-2' }));
+
+      const defaultInterceptor = cacheInterceptor({ ttl: 60_000 });
+      const starReq = { ...req, url: 'https://api.example.com/vary-star' };
+      const langReq = {
+        ...req,
+        url: 'https://api.example.com/vary-lang',
+        headers: { 'Accept-Language': ['en-US'] },
+      };
+
+      expect((await defaultInterceptor(starReq, next)).body).toEqual({ v: 'star-1' });
+      expect((await defaultInterceptor(starReq, next)).body).toEqual({ v: 'star-2' });
+      expect((await defaultInterceptor(langReq, next)).body).toEqual({ v: 'uncovered-1' });
+      expect((await defaultInterceptor(langReq, next)).body).toEqual({ v: 'uncovered-2' });
+      expect(next).toHaveBeenCalledTimes(4);
+
+      // With varyHeaders configured, isolates by header value and caches safely
+      const varyNext = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...makeResponse({ lang: 'en' }),
+          headers: { Vary: ['Accept-Language'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ lang: 'es' }),
+          headers: { Vary: ['Accept-Language'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ star: 1 }),
+          headers: { Vary: ['Accept-Language, *'] },
+        })
+        .mockResolvedValueOnce(makeResponse({ star: 2 }));
+
+      const varyInterceptor = cacheInterceptor({
+        ttl: 60_000,
+        varyHeaders: ['Accept-Language'],
+      });
+
+      const enReq = { ...langReq, headers: { 'Accept-Language': ['en-US'] } };
+      const enLowerReq = { ...langReq, headers: { 'accept-language': ['en-US'] } };
+      const esReq = { ...langReq, headers: { 'Accept-Language': ['es-ES'] } };
+
+      expect((await varyInterceptor(enReq, varyNext)).body).toEqual({ lang: 'en' });
+      expect((await varyInterceptor(enLowerReq, varyNext)).body).toEqual({ lang: 'en' });
+      expect((await varyInterceptor(esReq, varyNext)).body).toEqual({ lang: 'es' });
+      expect(varyNext).toHaveBeenCalledTimes(2);
+
+      // Vary: * is still refused even when varyHeaders is set
+      expect((await varyInterceptor(starReq, varyNext)).body).toEqual({ star: 1 });
+      expect((await varyInterceptor(starReq, varyNext)).body).toEqual({ star: 2 });
+      expect(varyNext).toHaveBeenCalledTimes(4);
+    });
+
+    it('isolates distinct credentials via SHA-256 and allows Cache-Control: private when allowAuthenticatedCache is true', async () => {
+      const next = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...makeResponse({ user: 'alice' }),
+          headers: { 'Cache-Control': ['private, max-age=60'], Vary: ['Authorization'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ user: 'bob' }),
+          headers: { 'Cache-Control': ['private, max-age=60'], Vary: ['Authorization'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ user: 'anon' }),
+          headers: { 'Cache-Control': ['public, max-age=60'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ secret: 'no-store-1' }),
+          headers: { 'Cache-Control': ['private, no-store'] },
+        })
+        .mockResolvedValueOnce({
+          ...makeResponse({ secret: 'no-store-2' }),
+          headers: { 'Cache-Control': ['private, no-store'] },
+        });
+
+      const interceptor = cacheInterceptor({ ttl: 60_000, allowAuthenticatedCache: true });
+
+      const aliceReq = makeCredReq({ Authorization: ['Bearer alice-token'] });
+      const bobReq = makeCredReq({ Authorization: ['Bearer bob-token'] });
+      const anonReq = makeCredReq({}, false);
+
+      expect((await interceptor(aliceReq, next)).body).toEqual({ user: 'alice' });
+      expect((await interceptor(bobReq, next)).body).toEqual({ user: 'bob' });
+      expect((await interceptor(anonReq, next)).body).toEqual({ user: 'anon' });
+
+      // Subsequent hits return each caller's isolated entry without calling next again
+      expect((await interceptor(aliceReq, next)).body).toEqual({ user: 'alice' });
+      expect((await interceptor(bobReq, next)).body).toEqual({ user: 'bob' });
+      expect((await interceptor(anonReq, next)).body).toEqual({ user: 'anon' });
+      expect(next).toHaveBeenCalledTimes(3);
+
+      // Even with allowAuthenticatedCache: true, Cache-Control: no-store is never cached
+      const sensitiveReq = {
+        ...aliceReq,
+        url: 'https://api.example.com/account/secrets',
+      };
+      expect((await interceptor(sensitiveReq, next)).body).toEqual({ secret: 'no-store-1' });
+      expect((await interceptor(sensitiveReq, next)).body).toEqual({ secret: 'no-store-2' });
+      expect(next).toHaveBeenCalledTimes(5);
+    });
+  });
 });
 
 function createTransferDetachingPort() {
