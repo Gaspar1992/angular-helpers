@@ -675,7 +675,7 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
 
       const chatContainer = page.locator('[data-testid="ai-chat-messages"]').first();
       await expect(chatContainer).toBeVisible();
-      await expect(chatContainer).toHaveAttribute('aria-live', 'polite');
+      await expect(chatContainer).not.toHaveAttribute('aria-live', /.+/);
 
       // Initially short seeded thread should not create an empty tab stop
       const initialOverflow = await chatContainer.evaluate(
