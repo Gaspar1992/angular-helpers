@@ -23,6 +23,14 @@ describe('AiDemoComponent', () => {
     expect(host.querySelector('app-ai-structured-json-widget')).toBeTruthy();
     expect(host.querySelector('app-ai-diagnostics-widget')).toBeTruthy();
 
+    const secondaryGrid = host.querySelector('[data-testid="ai-demo-secondary-grid"]');
+    expect(secondaryGrid).toBeTruthy();
+    expect(secondaryGrid?.classList.contains('lg:grid-cols-2')).toBe(true);
+    expect(secondaryGrid?.classList.contains('items-stretch')).toBe(true);
+    expect(secondaryGrid?.querySelector('app-ai-streaming-chat-widget')).toBeNull();
+    expect(secondaryGrid?.querySelector('app-ai-structured-json-widget')).toBeTruthy();
+    expect(secondaryGrid?.querySelector('app-ai-diagnostics-widget')).toBeTruthy();
+
     fixture.destroy();
   });
 });

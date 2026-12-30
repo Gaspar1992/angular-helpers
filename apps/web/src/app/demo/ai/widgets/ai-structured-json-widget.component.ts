@@ -103,14 +103,14 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
   selector: 'app-ai-structured-json-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, ScrollableRegionDirective],
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
   template: `
-    <app-demo-card [demo]="demo">
+    <app-demo-card class="h-full" [demo]="demo">
       <ng-container demo-badges>
         <span class="badge badge-sm badge-secondary font-mono">INJECTSTRUCTUREDOBJECT</span>
       </ng-container>
 
-      <div class="space-y-4" data-testid="ai-structured-json-widget">
+      <div class="flex-1 flex flex-col gap-4" data-testid="ai-structured-json-widget">
         <!-- Schema Selector & Action Row -->
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
@@ -195,7 +195,7 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
 
         <!-- Progressive Monospace JSON Card -->
         <div
-          class="rounded-xl bg-neutral text-neutral-content p-4 border border-base-content/15 overflow-x-auto"
+          class="flex-1 rounded-xl bg-neutral text-neutral-content p-4 border border-base-content/15 overflow-x-auto"
           aria-live="polite"
         >
           <div

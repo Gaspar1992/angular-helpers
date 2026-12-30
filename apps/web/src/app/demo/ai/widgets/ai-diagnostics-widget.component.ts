@@ -23,9 +23,9 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
   selector: 'app-ai-diagnostics-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent],
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
   template: `
-    <app-demo-card [demo]="demo">
+    <app-demo-card class="h-full" [demo]="demo">
       <ng-container demo-badges>
         <span
           class="badge badge-sm font-mono font-bold"
@@ -38,49 +38,52 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
         </span>
       </ng-container>
 
-      <div class="space-y-4" data-testid="ai-diagnostics-widget">
+      <div class="flex-1 flex flex-col" data-testid="ai-diagnostics-widget">
         <!-- Diagnostics Surface Box -->
         <div
-          class="rounded-xl bg-base-200/70 border border-base-content/10 p-4 space-y-3.5"
+          class="flex-1 flex flex-col justify-between gap-4 rounded-xl bg-base-200/70 border border-base-content/10 p-4"
           aria-live="polite"
         >
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span class="text-base-content/70 font-medium">W3C Prompt API</span>
-            <span
-              class="font-semibold"
-              [class.text-success]="builtInAvailability() === 'available'"
-              [class.text-warning]="
-                builtInAvailability() === 'downloadable' || builtInAvailability() === 'downloading'
-              "
-              [class.text-error]="builtInAvailability() === 'unavailable'"
-              data-testid="ai-diagnostics-prompt-api-status"
-            >
-              {{ promptApiStatusLabel() }}
-            </span>
-          </div>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-base-content/70 font-medium">W3C Prompt API</span>
+              <span
+                class="font-semibold"
+                [class.text-success]="builtInAvailability() === 'available'"
+                [class.text-warning]="
+                  builtInAvailability() === 'downloadable' ||
+                  builtInAvailability() === 'downloading'
+                "
+                [class.text-error]="builtInAvailability() === 'unavailable'"
+                data-testid="ai-diagnostics-prompt-api-status"
+              >
+                {{ promptApiStatusLabel() }}
+              </span>
+            </div>
 
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span class="text-base-content/70 font-medium">Active Provider</span>
-            <span
-              class="font-semibold text-base-content"
-              data-testid="ai-diagnostics-provider-kind"
-            >
-              {{ activeProviderLabel() }}
-            </span>
-          </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-base-content/70 font-medium">Active Provider</span>
+              <span
+                class="font-semibold text-base-content"
+                data-testid="ai-diagnostics-provider-kind"
+              >
+                {{ activeProviderLabel() }}
+              </span>
+            </div>
 
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span class="text-base-content/70 font-medium">Model Availability</span>
-            <span
-              class="font-mono font-semibold text-base-content"
-              data-testid="ai-diagnostics-availability"
-            >
-              {{ model.availability() }}
-            </span>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-base-content/70 font-medium">Model Availability</span>
+              <span
+                class="font-mono font-semibold text-base-content"
+                data-testid="ai-diagnostics-availability"
+              >
+                {{ model.availability() }}
+              </span>
+            </div>
           </div>
 
           <!-- User-Gesture Prepare Model Action -->
-          <div class="pt-1 space-y-2">
+          <div class="space-y-2">
             <button
               type="button"
               class="btn btn-sm w-full font-semibold"
@@ -107,46 +110,48 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
                 ></progress>
               </div>
             }
+
+            @if (errorMessage(); as errText) {
+              <div
+                role="alert"
+                class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
+                data-testid="ai-diagnostics-error"
+              >
+                {{ errText }}
+              </div>
+            }
           </div>
 
-          @if (errorMessage(); as errText) {
-            <div
-              role="alert"
-              class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
-              data-testid="ai-diagnostics-error"
-            >
-              {{ errText }}
+          <div class="space-y-3">
+            <!-- Context Window Usage -->
+            <div class="pt-3 border-t border-base-content/10 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-base-content/70">Context Window</span>
+                <span
+                  class="font-mono font-semibold text-base-content"
+                  data-testid="ai-context-usage"
+                >
+                  {{ contextUsageLabel() }}
+                </span>
+              </div>
+              <progress
+                class="progress progress-primary w-full h-2"
+                [value]="contextUsageValue()"
+                [max]="contextWindowValue()"
+                aria-label="Context window token usage"
+              ></progress>
             </div>
-          }
 
-          <!-- Context Window Usage -->
-          <div class="pt-3 border-t border-base-content/10 space-y-1.5">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-medium text-base-content/70">Context Window</span>
-              <span
-                class="font-mono font-semibold text-base-content"
-                data-testid="ai-context-usage"
-              >
-                {{ contextUsageLabel() }}
+            <!-- Read-Only WebMCP Bridge Capability Readout -->
+            <div
+              class="pt-3 border-t border-base-content/10 flex items-center justify-between gap-2 text-xs"
+              data-testid="ai-webmcp-status"
+            >
+              <span class="font-medium text-base-content/70">WebMCP Bridge</span>
+              <span class="font-mono text-base-content/80">
+                {{ webMcpStatusLabel() }}
               </span>
             </div>
-            <progress
-              class="progress progress-primary w-full h-2"
-              [value]="contextUsageValue()"
-              [max]="contextWindowValue()"
-              aria-label="Context window token usage"
-            ></progress>
-          </div>
-
-          <!-- Read-Only WebMCP Bridge Capability Readout -->
-          <div
-            class="pt-3 border-t border-base-content/10 flex items-center justify-between gap-2 text-xs"
-            data-testid="ai-webmcp-status"
-          >
-            <span class="font-medium text-base-content/70">WebMCP Bridge</span>
-            <span class="font-mono text-base-content/80">
-              {{ webMcpStatusLabel() }}
-            </span>
           </div>
         </div>
       </div>

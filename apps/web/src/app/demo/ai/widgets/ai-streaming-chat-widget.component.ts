@@ -130,7 +130,6 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
     <app-demo-card [demo]="demo">
       <ng-container demo-badges>
         <span class="badge badge-sm badge-primary font-mono">INJECTCHAT</span>
-        <span class="badge badge-sm badge-warning font-mono">NEXT</span>
       </ng-container>
 
       <div class="space-y-4" data-testid="ai-streaming-chat-widget">
@@ -139,7 +138,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-base-content/10 bg-base-200/50 px-3 py-2 text-xs"
           data-testid="ai-chat-status-bar"
         >
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
             <span
               class="w-2 h-2 rounded-full shrink-0"
               [class.bg-success]="chat.availability() === 'available'"
@@ -149,10 +148,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
               [class.bg-base-content]="chat.availability() === 'unavailable'"
               aria-hidden="true"
             ></span>
-            <span
-              class="font-semibold text-base-content truncate"
-              data-testid="ai-chat-model-label"
-            >
+            <span class="font-semibold text-base-content" data-testid="ai-chat-model-label">
               {{ modelLabel() }}
             </span>
             <span class="badge badge-xs badge-outline font-mono">{{ chat.availability() }}</span>
@@ -167,7 +163,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           </div>
 
           <div class="flex items-center gap-2" data-testid="ai-chat-context-meter">
-            @if (contextPercent(); as pct) {
+            @let pct = contextPercent();
+            @if (pct !== null) {
               <span class="font-mono text-base-content/80">
                 {{ chat.contextUsage() }} / {{ chat.contextWindow() }} tok ({{ pct }}%)
               </span>
@@ -187,6 +184,8 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                   [style.width.%]="pct"
                 ></div>
               </div>
+            } @else if (seededMessageLabel(); as seededLabel) {
+              <span class="font-mono text-base-content/70">{{ seededLabel }}</span>
             } @else {
               <span class="font-mono text-base-content/60">Context: idle</span>
             }
@@ -410,6 +409,13 @@ export class AiStreamingChatWidgetComponent {
   protected readonly contextPercent = computed<number | null>(() => {
     const ratio = this.chat.contextUtilization();
     return ratio === null ? null : Math.round(ratio * 100);
+  });
+  protected readonly seededMessageLabel = computed<string | null>(() => {
+    const count = this.chat.messages().length;
+    if (count === 0) {
+      return null;
+    }
+    return `${count} seeded ${count === 1 ? 'message' : 'messages'}`;
   });
   protected readonly assistantLabel = computed(() =>
     this.chat.providerKind() === 'built-in'
