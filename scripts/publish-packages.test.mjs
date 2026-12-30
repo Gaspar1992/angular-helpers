@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   buildGhReleaseArgs,
   buildNpmPublishArgs,
+  getTarballFilename,
   isPrereleaseVersion,
   resolveNpmDistTag,
+  resolveReleaseAssetPaths,
 } from './publish-packages.mjs';
 import {
   extractPackageEntries,
@@ -53,6 +56,30 @@ describe('publish-packages prerelease helpers', () => {
     });
   });
 
+  describe('getTarballFilename and resolveReleaseAssetPaths', () => {
+    it('normalizes scoped package names to npm pack tarball filenames', () => {
+      assert.equal(
+        getTarballFilename('@angular-helpers/core', '22.13.0'),
+        'angular-helpers-core-22.13.0.tgz',
+      );
+      assert.equal(
+        getTarballFilename('@angular-helpers/ai', '22.0.0-next.0'),
+        'angular-helpers-ai-22.0.0-next.0.tgz',
+      );
+    });
+
+    it('resolves stagingDir, tarballPath, and checksumsPath inside dist/release-tarballs/<pkg>', () => {
+      const resolved = resolveReleaseAssetPaths('core', '@angular-helpers/core', '22.13.0', 'dist');
+      const expectedDir = path.resolve('dist', 'release-tarballs', 'core');
+      assert.equal(resolved.stagingDir, expectedDir);
+      assert.equal(
+        resolved.tarballPath,
+        path.join(expectedDir, 'angular-helpers-core-22.13.0.tgz'),
+      );
+      assert.equal(resolved.checksumsPath, path.join(expectedDir, 'SHA256SUMS'));
+    });
+  });
+
   describe('buildNpmPublishArgs', () => {
     it('omits --tag for stable versions', () => {
       assert.deepEqual(buildNpmPublishArgs('22.13.0'), [
@@ -79,6 +106,26 @@ describe('publish-packages prerelease helpers', () => {
         'public',
         '--tag',
         'rc',
+      ]);
+    });
+
+    it('passes the verified tarball path when provided', () => {
+      const tarball = '/tmp/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
+      assert.deepEqual(buildNpmPublishArgs('22.13.0', tarball), [
+        'publish',
+        tarball,
+        '--provenance',
+        '--access',
+        'public',
+      ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', tarball), [
+        'publish',
+        tarball,
+        '--provenance',
+        '--access',
+        'public',
+        '--tag',
+        'next',
       ]);
     });
   });
@@ -119,6 +166,71 @@ describe('publish-packages prerelease helpers', () => {
         '--prerelease',
       ]);
       assert.equal(args.includes('--generate-notes'), false);
+    });
+
+    it('appends assetPaths for stable and prerelease releases when provided', () => {
+      const assets = [
+        '/tmp/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz',
+        '/tmp/dist/release-tarballs/core/SHA256SUMS',
+      ];
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0',
+          releaseNotes: 'notes',
+          isPrerelease: false,
+          assetPaths: assets,
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0',
+          '--title',
+          '@angular-helpers/core@22.13.0',
+          '--notes',
+          'notes',
+          ...assets,
+        ],
+      );
+
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0-next.0',
+          releaseNotes: 'notes',
+          isPrerelease: true,
+          assetPaths: assets,
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0-next.0',
+          '--title',
+          '@angular-helpers/core@22.13.0-next.0',
+          '--notes',
+          'notes',
+          '--prerelease',
+          ...assets,
+        ],
+      );
+    });
+
+    it('ignores empty or falsy entries in assetPaths', () => {
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0',
+          releaseNotes: 'notes',
+          isPrerelease: false,
+          assetPaths: ['', null, undefined],
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0',
+          '--title',
+          '@angular-helpers/core@22.13.0',
+          '--notes',
+          'notes',
+        ],
+      );
     });
   });
 });

@@ -423,4 +423,46 @@ jobs:
       /Publish job isolation violation.*node-version-file: \.nvmrc/,
     );
   });
+
+  it('enforces artifact digest verification and SHA-pinned SLSA attestations in .github/workflows/release.yml', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    const buildJobYaml = extractJobSection(workflowYaml, 'build');
+    const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+    const publishSteps = extractPublishSteps(publishJobYaml);
+
+    assert.match(workflowYaml, /^permissions:\s*\{\}\s*$/m);
+    assert.match(buildJobYaml, /dist_manifest_sha256:/);
+    assert.match(buildJobYaml, /dist-packages\.sha256/);
+    assert.match(buildJobYaml, /SHA256SUMS/);
+
+    assert.match(publishJobYaml, /contents:\s*write/);
+    assert.match(publishJobYaml, /id-token:\s*write/);
+    assert.match(publishJobYaml, /attestations:\s*write/);
+
+    const downloadIdx = publishSteps.findIndex((s) =>
+      s.uses?.startsWith('actions/download-artifact@'),
+    );
+    const verifyIdx = publishSteps.findIndex((s) =>
+      s.run.includes('sha256sum -c dist-packages.sha256'),
+    );
+    const publishIdx = publishSteps.findIndex((s) =>
+      s.run.includes('node scripts/publish-packages.mjs'),
+    );
+    const attestIdx = publishSteps.findIndex((s) =>
+      s.uses?.startsWith('actions/attest-build-provenance@'),
+    );
+
+    assert.ok(downloadIdx !== -1, 'Expected publish job to download dist-packages artifact.');
+    assert.ok(
+      verifyIdx > downloadIdx,
+      'Expected digest verification step after download-artifact.',
+    );
+    assert.ok(publishIdx > verifyIdx, 'Expected publish script step after digest verification.');
+    assert.ok(attestIdx > publishIdx, 'Expected SLSA attestation step after publish script.');
+    assert.match(
+      publishSteps[attestIdx].uses,
+      /^actions\/attest-build-provenance@[0-9a-f]{40}$/,
+      'Expected actions/attest-build-provenance to be pinned to a 40-character commit SHA.',
+    );
+  });
 });
