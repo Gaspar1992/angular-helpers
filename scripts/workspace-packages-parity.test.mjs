@@ -5,7 +5,9 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import eslintConfig from '../eslint.config.js';
+import { PUBLISHED_PACKAGES } from './lib/published-packages.mjs';
 import {
+  CANONICAL_PACKAGE_ORDER,
   assertWorkspacePackageParity,
   discoverWorkspacePackages,
   parseReleaseWorkflowPackageOptions,
@@ -305,6 +307,80 @@ describe('workspace package discovery and CI parity', () => {
       '@angular-helpers/synthetic-feature',
     ]);
     assert.deepEqual(publishPackages, ['core', 'schematics', 'synthetic-feature']);
+  });
+
+  it('supports includePrivate, requireScope, sortByCanonicalOrder, and ignoreInvalidJson options', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'ai', {
+      name: '@angular-helpers/ai',
+      version: '22.1.0',
+      description: 'AI helpers',
+    });
+    writeManifest(workspaceDir, 'core', {
+      name: '@angular-helpers/core',
+      version: '22.10.0',
+      description: 'Core helpers',
+    });
+    writeManifest(workspaceDir, 'storage', {
+      name: '@angular-helpers/storage',
+      version: '22.9.0',
+    });
+    writeManifest(workspaceDir, 'security', {
+      name: '@angular-helpers/security',
+      version: '22.13.0',
+    });
+    writeManifest(workspaceDir, 'zeta-custom', {
+      name: '@angular-helpers/zeta-custom',
+      version: '1.0.0',
+    });
+    writeManifest(workspaceDir, 'internal-only', {
+      name: '@angular-helpers/internal-only',
+      version: '0.1.0',
+      private: true,
+    });
+    writeManifest(workspaceDir, 'other-scope', {
+      name: '@other/pkg',
+      version: '3.2.1',
+    });
+    const brokenManifestPath = path.join(workspaceDir, 'libs', 'broken-json', 'package.json');
+    fs.mkdirSync(path.dirname(brokenManifestPath), { recursive: true });
+    fs.writeFileSync(brokenManifestPath, '{ invalid json', 'utf8');
+
+    assert.throws(() => discoverWorkspacePackages(workspaceDir), SyntaxError);
+
+    const canonical = discoverWorkspacePackages(workspaceDir, {
+      sortByCanonicalOrder: true,
+      ignoreInvalidJson: true,
+    });
+    assert.deepEqual(canonical.allSlugs, ['core', 'storage', 'security', 'ai', 'zeta-custom']);
+    assert.equal(canonical.all[0].version, '22.10.0');
+    assert.equal(canonical.all[0].manifest.description, 'Core helpers');
+    assert.equal(canonical.all[0].libDir, path.join(workspaceDir, 'libs', 'core'));
+
+    const allWithPrivateAndUnscoped = discoverWorkspacePackages(workspaceDir, {
+      includePrivate: true,
+      requireScope: false,
+      ignoreInvalidJson: true,
+    });
+    assert.deepEqual(allWithPrivateAndUnscoped.allSlugs, [
+      'ai',
+      'core',
+      'internal-only',
+      'other-scope',
+      'security',
+      'storage',
+      'zeta-custom',
+    ]);
+    assert.equal(
+      allWithPrivateAndUnscoped.all.find((pkg) => pkg.slug === 'internal-only')?.version,
+      '0.1.0',
+    );
+    assert.equal(
+      allWithPrivateAndUnscoped.all.find((pkg) => pkg.slug === 'other-scope')?.version,
+      '3.2.1',
+    );
+
+    assert.equal(PUBLISHED_PACKAGES, CANONICAL_PACKAGE_ORDER);
   });
 
   it('orders publish packages topologically with deterministic alphabetical tie-breaking', () => {

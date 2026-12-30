@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
-  discoverWorkspacePackages,
+  discoverDocumentedLlmPackages,
   generateLlmsFullTxt,
   generateLlmsTxt,
 } from './generate-llms-txt.mjs';
@@ -29,8 +29,8 @@ function writeHtml(rootDir, routePath) {
 }
 
 describe('published catalog & prerender SEO parity checks', () => {
-  it('discoverWorkspacePackages emits all 10 published packages including libs/ai', () => {
-    const packages = discoverWorkspacePackages();
+  it('discoverDocumentedLlmPackages emits all 10 published packages including libs/ai', () => {
+    const packages = discoverDocumentedLlmPackages();
     assert.deepEqual(
       packages.map((p) => p.id),
       [...PUBLISHED_PACKAGES],

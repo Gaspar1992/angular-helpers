@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseDocsRoutes } from './generate-feeds.mjs';
-import { PUBLISHED_PACKAGES, PUBLISHED_PACKAGE_SET } from './lib/published-packages.mjs';
+import { PUBLISHED_PACKAGE_SET } from './lib/published-packages.mjs';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 const ROOT_DIR = process.cwd();
 const PUBLIC_DIR = path.resolve(ROOT_DIR, 'apps/web/public');
@@ -74,23 +75,17 @@ function getDocumentedOverviewRoutes(rootDir) {
   return new Set(overviewRoutes);
 }
 
-export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
-  const libsDir = path.resolve(rootDir, 'libs');
-  if (!fs.existsSync(libsDir)) {
+export function discoverDocumentedLlmPackages(rootDir = ROOT_DIR) {
+  const { all } = discoverWorkspacePackages(rootDir, { sortByCanonicalOrder: true });
+  if (all.length === 0) {
     return [];
   }
 
   const documentedOverviewRoutes = getDocumentedOverviewRoutes(rootDir);
-
-  const pkgDirs = fs
-    .readdirSync(libsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-
   const discovered = [];
 
-  for (const id of pkgDirs) {
+  for (const pkg of all) {
+    const id = pkg.slug;
     if (!PUBLISHED_PACKAGE_SET.has(id)) {
       continue;
     }
@@ -99,36 +94,26 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
       continue;
     }
 
-    const pkgJsonPath = path.join(libsDir, id, 'package.json');
-    if (!fs.existsSync(pkgJsonPath)) {
-      continue;
-    }
-
-    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-    if (pkgJson.private === true || typeof pkgJson.name !== 'string') {
-      continue;
-    }
-
     const secondaryEntryPoints = [];
     const subEntries = fs
-      .readdirSync(path.join(libsDir, id), { withFileTypes: true })
+      .readdirSync(pkg.libDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
 
     for (const sub of subEntries) {
-      const ngPkgPath = path.join(libsDir, id, sub, 'ng-package.json');
+      const ngPkgPath = path.join(pkg.libDir, sub, 'ng-package.json');
       if (!fs.existsSync(ngPkgPath)) {
         continue;
       }
 
       const ngPkg = JSON.parse(fs.readFileSync(ngPkgPath, 'utf8'));
       const entryFileRel = ngPkg?.lib?.entryFile ?? 'src/index.ts';
-      const entryFileAbs = path.resolve(path.join(libsDir, id, sub), entryFileRel);
+      const entryFileAbs = path.resolve(path.join(pkg.libDir, sub), entryFileRel);
 
       secondaryEntryPoints.push({
         subpath: sub,
-        importPath: `${pkgJson.name}/${sub}`,
+        importPath: `${pkg.name}/${sub}`,
         entryFile: path.relative(rootDir, entryFileAbs).replace(/\\/g, '/'),
       });
     }
@@ -137,24 +122,16 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
 
     discovered.push({
       id,
-      name: pkgJson.name,
-      version: pkgJson.version ?? '0.0.0',
+      name: pkg.name,
+      version: pkg.version ?? '0.0.0',
       title: meta?.title ?? id,
-      summary: meta?.summary ?? pkgJson.description ?? '',
+      summary: meta?.summary ?? pkg.manifest.description ?? '',
       docsUrl: `${BASE_URL}/docs/${id}`,
       readmePath: `libs/${id}/README.md`,
       canonicalCode: CANONICAL_CODE[id] ?? '',
       secondaryEntryPoints,
     });
   }
-
-  // Preserve canonical ordering from PUBLISHED_PACKAGES
-  const orderIndex = new Map(PUBLISHED_PACKAGES.map((pkgId, idx) => [pkgId, idx]));
-  discovered.sort((a, b) => {
-    const ai = orderIndex.has(a.id) ? orderIndex.get(a.id) : Number.MAX_SAFE_INTEGER;
-    const bi = orderIndex.has(b.id) ? orderIndex.get(b.id) : Number.MAX_SAFE_INTEGER;
-    return ai !== bi ? ai - bi : a.id.localeCompare(b.id);
-  });
 
   return discovered;
 }
@@ -373,7 +350,7 @@ export class CollaborativeEditorComponent {
 };
 
 export function generateLlmsTxt(rootDir = ROOT_DIR) {
-  const packages = discoverWorkspacePackages(rootDir);
+  const packages = discoverDocumentedLlmPackages(rootDir);
   const allSecondary = packages.flatMap((pkg) => pkg.secondaryEntryPoints);
 
   let content = `# @angular-helpers
@@ -412,7 +389,7 @@ export function generateLlmsTxt(rootDir = ROOT_DIR) {
 }
 
 export function generateLlmsFullTxt(rootDir = ROOT_DIR) {
-  const packages = discoverWorkspacePackages(rootDir);
+  const packages = discoverDocumentedLlmPackages(rootDir);
   const allSecondary = packages.flatMap((pkg) => pkg.secondaryEntryPoints);
 
   let content = `# @angular-helpers — Full Technical Reference for AI Agents
