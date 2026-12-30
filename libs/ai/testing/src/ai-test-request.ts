@@ -1,4 +1,10 @@
-import { type AiPromptInput, type DeepPartial, promptInputToText } from '@angular-helpers/ai';
+import {
+  type AiAgentTurnResult,
+  type AiPromptInput,
+  type AiToolTurnInput,
+  type DeepPartial,
+  promptInputToText,
+} from '@angular-helpers/ai';
 import type { AiTestRequestMethod } from './ai-testing.types';
 
 interface StreamWaiter<T> {
@@ -14,6 +20,7 @@ function createAbortError(signal?: AbortSignal): unknown {
 export interface AiTestRequestInternalOptions {
   readonly method: AiTestRequestMethod;
   readonly input: AiPromptInput;
+  readonly toolTurnInput?: AiToolTurnInput;
   readonly schema?: object;
   readonly signal?: AbortSignal;
   readonly onSettled: (request: AiTestRequest) => void;
@@ -27,6 +34,7 @@ export interface AiTestRequestInternalOptions {
 export class AiTestRequest {
   readonly method: AiTestRequestMethod;
   readonly input: AiPromptInput;
+  readonly toolTurnInput?: AiToolTurnInput;
   readonly promptText: string;
   readonly schema?: object;
   readonly signal?: AbortSignal;
@@ -54,6 +62,7 @@ export class AiTestRequest {
   constructor(options: AiTestRequestInternalOptions) {
     this.method = options.method;
     this.input = options.input;
+    this.toolTurnInput = options.toolTurnInput;
     this.promptText = promptInputToText(options.input);
     this.schema = options.schema;
     this.signal = options.signal;
@@ -116,6 +125,12 @@ export class AiTestRequest {
     if (this.method === 'promptStructured' || this.method === 'promptStructuredStreaming') {
       throw new Error(
         `AiTestRequest.flush() cannot be used with "${this.method}". Use flushStructured() instead.`,
+      );
+    }
+
+    if (this.method === 'promptToolTurn') {
+      throw new Error(
+        `AiTestRequest.flush() cannot be used with "promptToolTurn". Use flushToolTurn() instead.`,
       );
     }
 
@@ -190,6 +205,22 @@ export class AiTestRequest {
 
     this.markSettled();
     this.resolvePromise?.(value);
+  }
+
+  /**
+   * Resolves a `promptToolTurn()` request with `result`.
+   */
+  flushToolTurn(result: AiAgentTurnResult): void {
+    this.assertOpen('flushToolTurn');
+
+    if (this.method !== 'promptToolTurn') {
+      throw new Error(
+        `AiTestRequest.flushToolTurn() is only supported for "promptToolTurn" requests (received "${this.method}").`,
+      );
+    }
+
+    this.markSettled();
+    this.resolvePromise?.(result);
   }
 
   /**

@@ -1,8 +1,11 @@
 import type {
   AiAvailability,
+  AiChatMessage,
   AiPromptMessage,
   AiPromptOptions,
   AiSessionOptions,
+  AiToolCall,
+  AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 
 /** Wire streaming transport format supported by `parseWireStream()` and `AiWireDriver`. */
@@ -25,6 +28,7 @@ export interface AiWireUsage {
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
+  readonly toolCalls?: readonly AiToolCall[];
   readonly usage?: AiWireUsage;
 }
 
@@ -32,6 +36,8 @@ export interface AiWireChunk {
 export interface AiWireRequestContext<TConfig> {
   readonly config: TConfig;
   readonly messages: readonly AiPromptMessage[];
+  readonly chatMessages?: readonly AiChatMessage[];
+  readonly tools?: readonly AnyAiToolDescriptor[];
   readonly options: AiSessionOptions;
   readonly promptOptions?: AiPromptOptions;
   readonly responseConstraint?: object;
@@ -47,6 +53,11 @@ export interface AiWireRequestContext<TConfig> {
 export interface AiWireDriver<TConfig> {
   readonly id: string;
   readonly streamFormat: AiStreamFormat;
+  /**
+   * When `true`, `createAiProvider()` attaches `AiSession.promptToolTurn()` so `injectAiAgent()`
+   * uses native provider tool calling instead of prompt-serialized JSON fallback.
+   */
+  readonly supportsToolCalling?: boolean;
   buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;
   parseFrame(frame: string | Record<string, unknown>, config: TConfig): AiWireChunk | null;
   checkAvailability?(config: TConfig, signal?: AbortSignal): Promise<AiAvailability>;
@@ -141,6 +152,10 @@ export interface HttpProxyProviderConfig extends AiBaseHttpProviderConfig {
   readonly mapRequest?: (ctx: AiWireRequestContext<HttpProxyProviderConfig>) => unknown;
   /** Custom text extractor for parsed response frames. */
   readonly extractText?: (frame: string | Record<string, unknown>) => string | null;
+  /** Custom tool call extractor for parsed response frames. */
+  readonly extractToolCalls?: (
+    frame: string | Record<string, unknown>,
+  ) => readonly AiToolCall[] | null;
 }
 
 /** Additional metadata attached to an `AiProviderHttpError`. */
