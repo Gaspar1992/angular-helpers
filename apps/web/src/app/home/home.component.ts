@@ -13,6 +13,7 @@ import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
 import { PackageManagerService } from '../core/services/package-manager.service';
+import { getPackageReleaseChannel } from '../core/config/release-channel';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
@@ -339,6 +340,15 @@ import {
               @if (p.badge) {
                 <span class="badge badge-primary font-black">{{ p.badge }}</span>
               }
+              @if (isNextChannel(p.npmPackage)) {
+                <span
+                  class="badge badge-sm badge-warning font-mono shrink-0"
+                  data-testid="package-channel-badge"
+                  title="Prerelease (@next)"
+                >
+                  &#64;next
+                </span>
+              }
             </h3>
           </div>
 
@@ -606,6 +616,10 @@ export class HomeComponent {
   protected readonly activeNpmPackage = linkedSignal(
     () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
   );
+
+  protected isNextChannel(npmPackage: string): boolean {
+    return getPackageReleaseChannel(npmPackage) === 'next';
+  }
 
   protected isCardExpanded(npmPackage: string): boolean {
     return this.expandedCards().has(npmPackage);

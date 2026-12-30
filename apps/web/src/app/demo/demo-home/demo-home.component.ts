@@ -17,6 +17,7 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../core/services/package-manager.service';
+import { getPackageReleaseChannel } from '../../core/config/release-channel';
 import { AnalyticsService } from '../../core/services/analytics.service';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -83,8 +84,19 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
             </div>
 
             <div>
-              <h2 class="text-lg font-black text-base-content m-0 mb-1.5 tracking-tight">
+              <h2
+                class="text-lg font-black text-base-content m-0 mb-1.5 tracking-tight flex flex-wrap items-center gap-2"
+              >
                 {{ section.title }}
+                @if (isNextChannel(section.npmPackage)) {
+                  <span
+                    class="badge badge-sm badge-warning font-mono shrink-0"
+                    data-testid="demo-package-channel-badge"
+                    title="Prerelease (@next)"
+                  >
+                    &#64;next
+                  </span>
+                }
               </h2>
               <code
                 class="inline-block text-[11px] font-mono text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg"
@@ -199,6 +211,10 @@ export class DemoHomeComponent {
       this.isDestroyed = true;
       this.clearFailureResetTimer();
     });
+  }
+
+  protected isNextChannel(npmPackage: string): boolean {
+    return getPackageReleaseChannel(npmPackage) === 'next';
   }
 
   protected selectManager(pm: PackageManager): void {
