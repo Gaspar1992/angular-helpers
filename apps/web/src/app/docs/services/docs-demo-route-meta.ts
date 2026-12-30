@@ -137,6 +137,7 @@ const CORE_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
   'create-injection-token': 'core-platform-detection',
   'is-transferable': 'core-worker-pool',
   'worker-pool': 'core-worker-pool',
+  'component-resource': 'core-component-resource',
 };
 
 const TESTING_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
