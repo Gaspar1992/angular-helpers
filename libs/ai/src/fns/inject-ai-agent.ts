@@ -32,6 +32,17 @@ import { executeAiTool } from '../utils/ai-tool-execution';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const DEFAULT_MAX_STEPS = 5;
+const DEFAULT_TOOL_CONCURRENCY = 1;
+
+function resolveToolConcurrency(value: number | undefined): number {
+  if (value === Infinity) {
+    return Infinity;
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 1) {
+    return Math.floor(value);
+  }
+  return DEFAULT_TOOL_CONCURRENCY;
+}
 
 const AGENT_TURN_RESPONSE_SCHEMA = {
   type: 'object',
@@ -238,13 +249,15 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     options.maxSteps >= 1
       ? Math.floor(options.maxSteps)
       : DEFAULT_MAX_STEPS;
+  const toolConcurrency = resolveToolConcurrency(options.toolConcurrency);
 
   const messages = signal<readonly AiChatMessage[]>(
     options.initialMessages ? [...options.initialMessages] : [],
   );
   const steps = signal<readonly AiAgentStep[]>([]);
   const status = signal<AiAgentStatus>('ready');
-  const activeToolCall = signal<AiToolCall | null>(null);
+  const activeToolCalls = signal<readonly AiToolCall[]>([]);
+  const activeToolCall = computed<AiToolCall | null>(() => activeToolCalls()[0] ?? null);
   const pendingApprovals = signal<readonly AiToolApprovalRequest[]>([]);
   const error = signal<unknown>(null);
   const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
@@ -471,7 +484,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       activeAbortController.abort();
       activeAbortController = null;
     }
-    activeToolCall.set(null);
+    activeToolCalls.set([]);
     markActiveStep('aborted');
     const currentStatus = status();
     if (
@@ -498,7 +511,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     resetSessionSyncState();
     messages.set([]);
     steps.set([]);
-    activeToolCall.set(null);
+    activeToolCalls.set([]);
     pendingApprovals.set([]);
     error.set(null);
     status.set('ready');
@@ -747,6 +760,178 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     };
   }
 
+  async function executeToolBatch(
+    toolCalls: readonly AiToolCall[],
+    currentTools: readonly AnyAiToolDescriptor[],
+    usedPreparedTools: boolean,
+    stepIndex: number,
+    abortController: AbortController,
+    isCurrentRun: () => boolean,
+  ): Promise<boolean> {
+    const stepResults: AiToolResult[] = [];
+    const completedResults = Array.from<AiToolResult | undefined>({ length: toolCalls.length });
+    let nextDispatchIndex = 0;
+    let nextCommitIndex = 0;
+    let commitError: unknown;
+    let hasCommitError = false;
+    let isDraining = false;
+    let drainPromise: Promise<void> = Promise.resolve();
+
+    const triggerDrain = (): Promise<void> => {
+      if (isDraining) {
+        return drainPromise;
+      }
+      isDraining = true;
+      drainPromise = (async () => {
+        try {
+          while (
+            !abortController.signal.aborted &&
+            !hasCommitError &&
+            nextCommitIndex < toolCalls.length &&
+            completedResults[nextCommitIndex] !== undefined
+          ) {
+            const currentIndex = nextCommitIndex;
+            const toolCall = toolCalls[currentIndex];
+            const result = completedResults[currentIndex] as AiToolResult;
+            nextCommitIndex += 1;
+
+            stepResults.push(result);
+            const toolMessage: AiChatMessage = {
+              id: generateId(),
+              role: 'tool',
+              content: serializeToolResult(result),
+              toolResult: result,
+              createdAt: new Date(),
+            };
+            messages.update((current) => [...current, toolMessage]);
+            updateStep(stepIndex, (step) => ({
+              ...step,
+              toolResults: [...stepResults],
+            }));
+
+            if (options.onToolCall) {
+              try {
+                await options.onToolCall({ stepIndex, toolCall, result });
+              } catch (err) {
+                hasCommitError = true;
+                commitError = err;
+                return;
+              }
+            }
+          }
+        } finally {
+          isDraining = false;
+        }
+      })();
+      return drainPromise;
+    };
+
+    const workerCount = Math.min(toolCalls.length, toolConcurrency);
+
+    const runWorker = async (): Promise<void> => {
+      while (!abortController.signal.aborted && !hasCommitError) {
+        const currentIndex = nextDispatchIndex;
+        if (currentIndex >= toolCalls.length) {
+          return;
+        }
+        nextDispatchIndex += 1;
+
+        const toolCall = toolCalls[currentIndex];
+        const descriptor = resolveToolDescriptor(toolCall.name, currentTools, usedPreparedTools);
+        const needsApproval = await checkApprovalRequired(stepIndex, toolCall, descriptor);
+
+        if (abortController.signal.aborted || hasCommitError) {
+          return;
+        }
+
+        let result: AiToolResult;
+        if (needsApproval) {
+          status.set('awaiting-approval');
+          updateStep(stepIndex, (step) => ({
+            ...step,
+            status: 'awaiting-approval',
+          }));
+
+          const decision = await requestToolApproval(
+            {
+              toolCallId: toolCall.id,
+              stepIndex,
+              toolCall,
+              ...(descriptor ? { tool: descriptor } : {}),
+              requestedAt: new Date(),
+            },
+            abortController.signal,
+          );
+
+          if (decision.kind === 'aborted' || abortController.signal.aborted || hasCommitError) {
+            return;
+          }
+
+          updateStep(stepIndex, (step) => ({
+            ...step,
+            status: 'running',
+          }));
+
+          if (!decision.response.approved) {
+            const denialReason = decision.response.reason?.trim() || undefined;
+            result = {
+              toolCallId: toolCall.id,
+              name: toolCall.name,
+              denied: true,
+              ...(denialReason ? { denialReason } : {}),
+            };
+          } else {
+            activeToolCalls.update((current) => [...current, toolCall]);
+            status.set('calling-tool');
+            result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
+          }
+        } else {
+          activeToolCalls.update((current) => [...current, toolCall]);
+          status.set('calling-tool');
+          result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
+        }
+
+        if (activeAbortController === abortController) {
+          activeToolCalls.update((current) => current.filter((call) => call !== toolCall));
+        }
+
+        if (abortController.signal.aborted || hasCommitError) {
+          return;
+        }
+
+        completedResults[currentIndex] = result;
+        const pendingDrain = triggerDrain();
+        if (toolConcurrency === 1) {
+          await pendingDrain;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    await triggerDrain();
+
+    if (hasCommitError) {
+      throw commitError;
+    }
+
+    if (abortController.signal.aborted) {
+      if (activeAbortController === abortController) {
+        activeToolCalls.set([]);
+      }
+      if (isCurrentRun()) {
+        updateStep(stepIndex, (step) => ({
+          ...step,
+          status: 'aborted',
+          toolResults: stepResults,
+          finishedAt: new Date(),
+        }));
+      }
+      return false;
+    }
+
+    return true;
+  }
+
   async function run(input: AiPromptInput): Promise<AiChatMessage | null> {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
@@ -773,7 +958,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     const isCurrentRun = () => runId === activeRunId;
     const abortController = new AbortController();
     activeAbortController = abortController;
-    activeToolCall.set(null);
+    activeToolCalls.set([]);
     steps.set([]);
     status.set('submitted');
 
@@ -1001,136 +1186,16 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           toolCalls,
         }));
 
-        const stepResults: AiToolResult[] = [];
-        for (const toolCall of toolCalls) {
-          if (abortController.signal.aborted) {
-            if (isCurrentRun()) {
-              activeToolCall.set(null);
-              updateStep(stepIndex, (step) => ({
-                ...step,
-                status: 'aborted',
-                toolResults: stepResults,
-                finishedAt: new Date(),
-              }));
-            }
-            return null;
-          }
-
-          const descriptor = resolveToolDescriptor(toolCall.name, currentTools, usedPreparedTools);
-          const needsApproval = await checkApprovalRequired(stepIndex, toolCall, descriptor);
-
-          if (abortController.signal.aborted) {
-            if (isCurrentRun()) {
-              activeToolCall.set(null);
-              updateStep(stepIndex, (step) => ({
-                ...step,
-                status: 'aborted',
-                toolResults: stepResults,
-                finishedAt: new Date(),
-              }));
-            }
-            return null;
-          }
-
-          let result: AiToolResult;
-          if (needsApproval) {
-            status.set('awaiting-approval');
-            updateStep(stepIndex, (step) => ({
-              ...step,
-              status: 'awaiting-approval',
-            }));
-
-            const decision = await requestToolApproval(
-              {
-                toolCallId: toolCall.id,
-                stepIndex,
-                toolCall,
-                ...(descriptor ? { tool: descriptor } : {}),
-                requestedAt: new Date(),
-              },
-              abortController.signal,
-            );
-
-            if (decision.kind === 'aborted' || abortController.signal.aborted) {
-              if (isCurrentRun()) {
-                activeToolCall.set(null);
-                updateStep(stepIndex, (step) => ({
-                  ...step,
-                  status: 'aborted',
-                  toolResults: stepResults,
-                  finishedAt: new Date(),
-                }));
-              }
-              return null;
-            }
-
-            updateStep(stepIndex, (step) => ({
-              ...step,
-              status: 'running',
-            }));
-
-            if (!decision.response.approved) {
-              const denialReason = decision.response.reason?.trim() || undefined;
-              result = {
-                toolCallId: toolCall.id,
-                name: toolCall.name,
-                denied: true,
-                ...(denialReason ? { denialReason } : {}),
-              };
-            } else {
-              activeToolCall.set(toolCall);
-              status.set('calling-tool');
-              result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
-            }
-          } else {
-            activeToolCall.set(toolCall);
-            status.set('calling-tool');
-            result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
-          }
-
-          if (activeAbortController === abortController) {
-            activeToolCall.set(null);
-          }
-
-          if (abortController.signal.aborted) {
-            if (isCurrentRun()) {
-              updateStep(stepIndex, (step) => ({
-                ...step,
-                status: 'aborted',
-                toolResults: stepResults,
-                finishedAt: new Date(),
-              }));
-            }
-            return null;
-          }
-
-          stepResults.push(result);
-          const toolMessage: AiChatMessage = {
-            id: generateId(),
-            role: 'tool',
-            content: serializeToolResult(result),
-            toolResult: result,
-            createdAt: new Date(),
-          };
-          messages.update((current) => [...current, toolMessage]);
-          updateStep(stepIndex, (step) => ({
-            ...step,
-            toolResults: [...stepResults],
-          }));
-
-          if (options.onToolCall) {
-            await options.onToolCall({ stepIndex, toolCall, result });
-            if (abortController.signal.aborted) {
-              if (isCurrentRun()) {
-                updateStep(stepIndex, (step) => ({
-                  ...step,
-                  status: 'aborted',
-                  finishedAt: new Date(),
-                }));
-              }
-              return null;
-            }
-          }
+        const batchCompleted = await executeToolBatch(
+          toolCalls,
+          currentTools,
+          usedPreparedTools,
+          stepIndex,
+          abortController,
+          isCurrentRun,
+        );
+        if (!batchCompleted) {
+          return null;
         }
 
         const isLastAllowedStep = stepIndex === maxSteps - 1;
@@ -1190,14 +1255,14 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     } catch (err) {
       if (abortController.signal.aborted) {
         if (activeAbortController === abortController) {
-          activeToolCall.set(null);
+          activeToolCalls.set([]);
           markActiveStep('aborted');
           status.set('ready');
         }
         return null;
       }
       if (activeAbortController === abortController) {
-        activeToolCall.set(null);
+        activeToolCalls.set([]);
       }
       if (isCurrentRun()) {
         markActiveStep('error');
@@ -1207,7 +1272,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       throw err;
     } finally {
       if (activeAbortController === abortController) {
-        activeToolCall.set(null);
+        activeToolCalls.set([]);
         activeAbortController = null;
       }
     }
@@ -1217,7 +1282,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     messages: messages.asReadonly(),
     steps: steps.asReadonly(),
     status: status.asReadonly(),
-    activeToolCall: activeToolCall.asReadonly(),
+    activeToolCall,
+    activeToolCalls: activeToolCalls.asReadonly(),
     pendingApprovals: pendingApprovals.asReadonly(),
     error: error.asReadonly(),
     availability: controller.availability,

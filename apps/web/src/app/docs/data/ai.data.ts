@@ -897,7 +897,7 @@ export class DocSummaryComponent {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
         description:
-          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiAgentHandle',
       },
     ],
@@ -908,7 +908,9 @@ import { injectAiAgent } from '@angular-helpers/ai';
   selector: 'app-ai-agent',
   template: \`
     <p>Status: {{ agent.status() }}</p>
-    @if (agent.activeToolCall(); as tool) {
+    @if (agent.activeToolCalls().length > 1) {
+      <p>Calling {{ agent.activeToolCalls().length }} tools…</p>
+    } @else if (agent.activeToolCall(); as tool) {
       <p>Calling tool: {{ tool.name }}</p>
     }
     <button (click)="ask()" [disabled]="agent.status() !== 'ready'">Run agent</button>
@@ -922,6 +924,7 @@ export class AiAgentComponent {
     systemPrompt: 'Use registered tools to answer user requests accurately.',
     tools: 'registered',
     maxSteps: 5,
+    toolConcurrency: 4,
   });
 
   async ask(): Promise<void> {
@@ -934,6 +937,7 @@ export class AiAgentComponent {
       'Must be called in an Angular injection context; automatically aborts active runs and destroys the session via `DestroyRef`.',
       'Uses `session.promptToolTurn()` when implemented by the active provider and falls back automatically to a `session.promptStructured()` tool-loop adapter otherwise.',
       'Captures per-tool execution errors as structured tool results so the model can recover on the next turn, and enforces `maxSteps` (default `5`) deterministically.',
+      'Set `toolConcurrency` (default `1`; accepts positive integers or `Infinity`) to run independent tool calls in a turn concurrently while keeping `messages()`, `steps()`, and `onToolCall` hooks in deterministic `toolCalls` order. Bind to `activeToolCalls()` to display all in-flight tools (`activeToolCall()` remains derived as `activeToolCalls()[0] ?? null`).',
     ],
   },
   {
