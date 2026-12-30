@@ -1808,4 +1808,430 @@ describe('withStorageSync & withAsyncStorageSync migrations, merge, and hydratio
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({ theme: 'fresh' }, undefined);
   });
+
+  it('wraps custom-serialized versioned state in { __ahVersion, data } and passes Partial<T> to serialize/deserialize in sync and async modes', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    interface TypedPrefs {
+      theme: 'light' | 'dark';
+      count: number;
+    }
+
+    const encode = vi.fn((partial: Partial<TypedPrefs>): string => {
+      // Directly access typed fields on Partial<T> — would fail if passed { state, version }
+      return `v_custom:${partial.theme ?? 'none'}:${partial.count ?? -1}`;
+    });
+
+    const decode = vi.fn((raw: string): Partial<TypedPrefs> => {
+      if (!raw.startsWith('v_custom:')) {
+        throw new Error(`Unexpected raw format: ${raw}`);
+      }
+      const [, theme, countStr] = raw.split(':');
+      return {
+        theme: theme as 'light' | 'dark',
+        count: Number(countStr),
+      };
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      // 1. Synchronous withStorageSync: persist, hydrate, and migrate v1 -> v2
+      const mem = createMemoryStorage({
+        'app:custom-sync': JSON.stringify({
+          __ahVersion: 1,
+          data: 'v_custom:dark:4',
+        }),
+      });
+
+      const migrateSync = vi.fn((persisted: unknown, fromVersion: number): Partial<TypedPrefs> => {
+        const prev = persisted as Partial<TypedPrefs>;
+        if (fromVersion === 1) {
+          return { theme: prev.theme ?? 'light', count: (prev.count ?? 0) * 10 };
+        }
+        return prev;
+      });
+
+      const syncState = signalState<TypedPrefs>({ theme: 'light', count: 0 });
+      const syncRef = withStorageSync(syncState, {
+        key: 'app:custom-sync',
+        storage: mem.adapter,
+        version: 2,
+        serialize: encode,
+        deserialize: decode,
+        migrate: migrateSync,
+      });
+
+      expect(decode).toHaveBeenCalledWith('v_custom:dark:4');
+      expect(migrateSync).toHaveBeenCalledWith({ theme: 'dark', count: 4 }, 1);
+      expect(syncState()).toEqual({ theme: 'dark', count: 40 });
+      expect(syncRef.isHydrated()).toBe(true);
+      expect(encode).toHaveBeenCalledWith({ theme: 'dark', count: 40 });
+      expect(mem.store.get('app:custom-sync')).toBe(
+        JSON.stringify({
+          __ahVersion: 2,
+          data: 'v_custom:dark:40',
+        }),
+      );
+
+      // Subsequent patchState persists using { __ahVersion, data } with Partial<T> passed to serialize
+      encode.mockClear();
+      patchState(syncState, { count: 41 });
+      TestBed.tick();
+      expect(encode).toHaveBeenCalledWith({ theme: 'dark', count: 41 });
+      expect(mem.store.get('app:custom-sync')).toBe(
+        JSON.stringify({
+          __ahVersion: 2,
+          data: 'v_custom:dark:41',
+        }),
+      );
+
+      // Re-hydrating at the same version skips migrate and passes only envelope.data to deserialize
+      decode.mockClear();
+      migrateSync.mockClear();
+      const syncState2 = signalState<TypedPrefs>({ theme: 'light', count: 0 });
+      withStorageSync(syncState2, {
+        key: 'app:custom-sync',
+        storage: mem.adapter,
+        version: 2,
+        serialize: encode,
+        deserialize: decode,
+        migrate: migrateSync,
+      });
+      expect(decode).toHaveBeenCalledWith('v_custom:dark:41');
+      expect(migrateSync).not.toHaveBeenCalled();
+      expect(syncState2()).toEqual({ theme: 'dark', count: 41 });
+
+      // 2. Asynchronous withAsyncStorageSync with AsyncStateStorageAdapter + async migrate
+      encode.mockClear();
+      decode.mockClear();
+      const asyncStore = new Map<string, string>([
+        [
+          'app:custom-async',
+          JSON.stringify({
+            __ahVersion: 1,
+            data: 'v_custom:light:7',
+          }),
+        ],
+      ]);
+      const asyncAdapter: AsyncStateStorageAdapter = {
+        getItem: vi.fn(async (k: string) => asyncStore.get(k) ?? null),
+        setItem: vi.fn(async (k: string, v: string) => {
+          asyncStore.set(k, v);
+        }),
+      };
+      const migrateAsync = vi.fn(
+        async (persisted: unknown, fromVersion: number): Promise<Partial<TypedPrefs>> => {
+          await Promise.resolve();
+          const prev = persisted as Partial<TypedPrefs>;
+          return fromVersion === 1 ? { theme: 'dark', count: (prev.count ?? 0) + 100 } : prev;
+        },
+      );
+
+      const asyncState = signalState<TypedPrefs>({ theme: 'light', count: 0 });
+      const asyncRef = withAsyncStorageSync(asyncState, {
+        key: 'app:custom-async',
+        storage: asyncAdapter,
+        version: 2,
+        serialize: encode,
+        deserialize: decode,
+        migrate: migrateAsync,
+      });
+
+      await vi.waitFor(() => {
+        expect(asyncRef.isHydrated()).toBe(true);
+      });
+      expect(decode).toHaveBeenCalledWith('v_custom:light:7');
+      expect(migrateAsync).toHaveBeenCalledWith({ theme: 'light', count: 7 }, 1);
+      expect(asyncState()).toEqual({ theme: 'dark', count: 107 });
+      expect(encode).toHaveBeenCalledWith({ theme: 'dark', count: 107 });
+      expect(asyncStore.get('app:custom-async')).toBe(
+        JSON.stringify({
+          __ahVersion: 2,
+          data: 'v_custom:dark:107',
+        }),
+      );
+
+      // 3. Asynchronous withAsyncStorageSync with StateStorageTransport
+      encode.mockClear();
+      decode.mockClear();
+      const transportStore = new Map<string, unknown>([
+        [
+          'app:custom-transport',
+          JSON.stringify({
+            __ahVersion: 2,
+            data: 'v_custom:dark:99',
+          }),
+        ],
+      ]);
+      const transport: StateStorageTransport = {
+        read: vi.fn(async (k: string) => transportStore.get(k)),
+        write: vi.fn(async (k: string, v: unknown) => {
+          transportStore.set(k, v);
+        }),
+      };
+
+      const transportState = signalState<TypedPrefs>({ theme: 'light', count: 0 });
+      const transportRef = TestBed.runInInjectionContext(() =>
+        withAsyncStorageSync(transportState, {
+          key: 'app:custom-transport',
+          storage: transport,
+          version: 2,
+          serialize: encode,
+          deserialize: decode,
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(transportRef.isHydrated()).toBe(true);
+      });
+      expect(decode).toHaveBeenCalledWith('v_custom:dark:99');
+      expect(transportState()).toEqual({ theme: 'dark', count: 99 });
+
+      patchState(transportState, { count: 100 });
+      TestBed.tick();
+      await vi.waitFor(() => {
+        expect(transport.write).toHaveBeenCalledTimes(1);
+      });
+      expect(transportStore.get('app:custom-transport')).toBe(
+        JSON.stringify({
+          __ahVersion: 2,
+          data: 'v_custom:dark:100',
+        }),
+      );
+    });
+  });
+
+  it('hydrates legacy unversioned custom-serialized strings as version 0 and upgrades into { __ahVersion, data }', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    interface AppSettings {
+      theme: 'light' | 'dark';
+      fontSize: number;
+    }
+
+    // Legacy non-JSON custom format stored before `version` was enabled
+    const mem = createMemoryStorage({
+      'app:legacy-custom': 'legacy|dark|14',
+    });
+
+    const serialize = vi.fn(
+      (state: Partial<AppSettings>) => `v1|${state.theme ?? 'light'}|${state.fontSize ?? 12}`,
+    );
+    const deserialize = vi.fn((raw: string): Partial<AppSettings> => {
+      const parts = raw.split('|');
+      return {
+        theme: parts[1] as 'light' | 'dark',
+        fontSize: Number(parts[2]),
+      };
+    });
+    const migrate = vi.fn((persisted: unknown, fromVersion: number): Partial<AppSettings> => {
+      const prev = persisted as Partial<AppSettings>;
+      if (fromVersion === 0) {
+        return {
+          theme: prev.theme ?? 'light',
+          fontSize: (prev.fontSize ?? 12) + 2,
+        };
+      }
+      return prev;
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const state = signalState<AppSettings>({ theme: 'light', fontSize: 12 });
+      const sync = withStorageSync(state, {
+        key: 'app:legacy-custom',
+        storage: mem.adapter,
+        version: 1,
+        serialize,
+        deserialize,
+        migrate,
+      });
+
+      expect(deserialize).toHaveBeenCalledWith('legacy|dark|14');
+      expect(migrate).toHaveBeenCalledWith({ theme: 'dark', fontSize: 14 }, 0);
+      expect(state()).toEqual({ theme: 'dark', fontSize: 16 });
+      expect(sync.isHydrated()).toBe(true);
+      expect(serialize).toHaveBeenCalledWith({ theme: 'dark', fontSize: 16 });
+      expect(mem.store.get('app:legacy-custom')).toBe(
+        JSON.stringify({
+          __ahVersion: 1,
+          data: 'v1|dark|16',
+        }),
+      );
+    });
+  });
+
+  it('catches synchronous throws in onRehydrateStorage, settles isHydrated, reports onError, and keeps auto-persistence working', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      // 1. Synchronous withStorageSync
+      const syncHookError = new Error('SyncOnRehydrateBoom');
+      const syncOnError = vi.fn();
+      const mem = createMemoryStorage({
+        'app:hook-throw-sync': JSON.stringify({ count: 5 }),
+      });
+      const syncState = signalState({ count: 0 });
+
+      const syncRef = withStorageSync(syncState, {
+        key: 'app:hook-throw-sync',
+        storage: mem.adapter,
+        onRehydrateStorage: () => {
+          throw syncHookError;
+        },
+        onError: syncOnError,
+      });
+
+      expect(syncOnError).toHaveBeenCalledWith(syncHookError, 'read');
+      expect(syncRef.isHydrated()).toBe(true);
+      expect(syncState.count()).toBe(0);
+
+      // Subsequent patchState must still persist because isHydrated() settled to true
+      mem.setItem.mockClear();
+      patchState(syncState, { count: 42 });
+      TestBed.tick();
+      expect(mem.setItem).toHaveBeenCalledTimes(1);
+      expect(mem.store.get('app:hook-throw-sync')).toBe(JSON.stringify({ count: 42 }));
+
+      // Calling hydrate() manually also returns false instead of throwing
+      syncOnError.mockClear();
+      expect(syncRef.hydrate()).toBe(false);
+      expect(syncOnError).toHaveBeenCalledWith(syncHookError, 'read');
+      expect(syncRef.isHydrated()).toBe(true);
+
+      // 2. Asynchronous withAsyncStorageSync
+      const asyncHookError = new Error('AsyncOnRehydrateBoom');
+      const asyncOnError = vi.fn();
+      const asyncStore = new Map<string, string>();
+      const asyncAdapter: AsyncStateStorageAdapter = {
+        getItem: vi.fn(async (k: string) => asyncStore.get(k) ?? null),
+        setItem: vi.fn(async (k: string, v: string) => {
+          asyncStore.set(k, v);
+        }),
+      };
+      const asyncState = signalState({ count: 1 });
+
+      const asyncRef = withAsyncStorageSync(asyncState, {
+        key: 'app:hook-throw-async',
+        storage: asyncAdapter,
+        onRehydrateStorage: () => {
+          throw asyncHookError;
+        },
+        onError: asyncOnError,
+      });
+
+      expect(asyncOnError).toHaveBeenCalledWith(asyncHookError, 'read');
+      expect(asyncRef.isHydrated()).toBe(true);
+
+      // Manual async hydrate() resolves to false rather than throwing or rejecting
+      asyncOnError.mockClear();
+      await expect(asyncRef.hydrate()).resolves.toBe(false);
+      expect(asyncOnError).toHaveBeenCalledWith(asyncHookError, 'read');
+      expect(asyncRef.isHydrated()).toBe(true);
+
+      // Subsequent patchState persists normally
+      patchState(asyncState, { count: 99 });
+      TestBed.tick();
+      await vi.waitFor(() => {
+        expect(asyncAdapter.setItem).toHaveBeenCalledTimes(1);
+      });
+      expect(asyncStore.get('app:hook-throw-async')).toBe(JSON.stringify({ count: 99 }));
+    });
+  });
+
+  it('catches throws in the post-rehydration listener in sync and async modes without unhandled rejections', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      // 1. Sync success path: listener throws
+      const syncListenerError = new Error('SyncListenerBoom');
+      const syncOnError = vi.fn();
+      const mem = createMemoryStorage({
+        'app:listener-throw-sync': JSON.stringify({ theme: 'dark' }),
+      });
+      const syncState = signalState({ theme: 'light' });
+
+      const syncRef = withStorageSync(syncState, {
+        key: 'app:listener-throw-sync',
+        storage: mem.adapter,
+        onRehydrateStorage: () => () => {
+          throw syncListenerError;
+        },
+        onError: syncOnError,
+      });
+
+      expect(syncState.theme()).toBe('dark');
+      expect(syncRef.isHydrated()).toBe(true);
+      expect(syncOnError).toHaveBeenCalledTimes(1);
+      expect(syncOnError).toHaveBeenCalledWith(syncListenerError, 'read');
+
+      // 2. Async success path: listener throws (must not cause unhandled rejection)
+      const asyncListenerError = new Error('AsyncListenerBoom');
+      const asyncOnError = vi.fn();
+      const asyncAdapter: AsyncStateStorageAdapter = {
+        getItem: async () => JSON.stringify({ theme: 'dark' }),
+        setItem: vi.fn(async () => {}),
+      };
+      const asyncState = signalState({ theme: 'light' });
+
+      const asyncRef = withAsyncStorageSync(asyncState, {
+        key: 'app:listener-throw-async',
+        storage: asyncAdapter,
+        onRehydrateStorage: () => () => {
+          throw asyncListenerError;
+        },
+        onError: asyncOnError,
+      });
+
+      await vi.waitFor(() => {
+        expect(asyncRef.isHydrated()).toBe(true);
+      });
+      expect(asyncState.theme()).toBe('dark');
+      expect(asyncOnError).toHaveBeenCalledTimes(1);
+      expect(asyncOnError).toHaveBeenCalledWith(asyncListenerError, 'read');
+
+      // Explicit hydrate() resolves cleanly to true
+      asyncOnError.mockClear();
+      patchState(asyncState, { theme: 'light' });
+      await expect(asyncRef.hydrate()).resolves.toBe(true);
+      expect(asyncRef.isHydrated()).toBe(true);
+      expect(asyncOnError).toHaveBeenCalledWith(asyncListenerError, 'read');
+
+      // 3. Async read error path: getItem rejects AND listener also throws
+      const readError = new Error('AsyncReadFail');
+      const errorListenerBoom = new Error('ErrorListenerBoom');
+      const bothOnError = vi.fn();
+      const failingAdapter: AsyncStateStorageAdapter = {
+        getItem: async () => {
+          throw readError;
+        },
+        setItem: async () => {},
+      };
+      const failState = signalState({ theme: 'light' });
+
+      const failRef = TestBed.runInInjectionContext(() =>
+        withAsyncStorageSync(failState, {
+          key: 'app:listener-throw-on-err',
+          storage: failingAdapter,
+          onRehydrateStorage: () => () => {
+            throw errorListenerBoom;
+          },
+          onError: bothOnError,
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(failRef.isHydrated()).toBe(true);
+      });
+      expect(bothOnError).toHaveBeenNthCalledWith(1, readError, 'read');
+      expect(bothOnError).toHaveBeenNthCalledWith(2, errorListenerBoom, 'read');
+      await expect(failRef.hydrate()).resolves.toBe(false);
+    });
+  });
 });
