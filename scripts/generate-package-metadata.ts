@@ -18,6 +18,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 export interface PackageMetadata {
   serviceCount: number;
@@ -94,26 +95,21 @@ function getLatestStableGitTagVersion(): string | null {
   }
 }
 
-function getWorkspaceReleaseVersions(libsDir: string): {
+function getWorkspaceReleaseVersions(rootDir: string): {
   version: string;
   nextVersion: string | null;
 } {
-  if (!fs.existsSync(libsDir)) {
+  if (!fs.existsSync(path.join(rootDir, 'libs'))) {
     return { version: 'unknown', nextVersion: null };
   }
 
+  const { all } = discoverWorkspacePackages(rootDir, {
+    includePrivate: true,
+    requireScope: false,
+  });
+
   const versions: ParsedSemver[] = [];
-  for (const entry of fs.readdirSync(libsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-
-    const pkgPath = path.join(libsDir, entry.name, 'package.json');
-    if (!fs.existsSync(pkgPath)) {
-      continue;
-    }
-
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: unknown };
+  for (const pkg of all) {
     if (typeof pkg.version !== 'string') {
       continue;
     }
@@ -246,7 +242,7 @@ export function buildPackageMetadata(
     .sort();
   const injectFunctions = [...injectFunctionSet].sort();
 
-  const { version, nextVersion } = getWorkspaceReleaseVersions(libsDir);
+  const { version, nextVersion } = getWorkspaceReleaseVersions(rootDir);
 
   return {
     serviceCount: services.length + experimentalServices.length,

@@ -1,3 +1,4 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,11 +7,13 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
+  PLATFORM_ID,
   SecurityContext,
   signal,
   viewChild,
 } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { marked } from 'marked';
 import { type AiChatMessage, defineAiTool, injectChat } from '@angular-helpers/ai';
 import {
@@ -18,6 +21,7 @@ import {
   injectWebMcpSupport,
   registerAiTool,
 } from '@angular-helpers/ai/webmcp';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -27,6 +31,21 @@ export interface ChatPromptPreset {
   readonly label: string;
   readonly prompt: string;
 }
+
+interface RenderedUserMessage {
+  readonly kind: 'user';
+  readonly message: AiChatMessage;
+  readonly content: string;
+}
+
+interface RenderedAssistantMessage {
+  readonly kind: 'assistant';
+  readonly message: AiChatMessage;
+  readonly content: string;
+  readonly html: SafeHtml;
+}
+
+type RenderedChatMessage = RenderedUserMessage | RenderedAssistantMessage;
 
 const CHAT_PROMPT_PRESETS: readonly ChatPromptPreset[] = [
   {
@@ -174,7 +193,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                 {{ chat.contextUsage() }} / {{ chat.contextWindow() }} tok ({{ pct }}%)
               </span>
               <div
-                class="w-20 h-1.5 rounded-full bg-base-content/15 overflow-hidden"
+                class="w-20 h-2 rounded-full bg-base-100 border border-border-control overflow-hidden"
                 role="progressbar"
                 aria-label="Context window utilization"
                 [attr.aria-valuenow]="pct"
@@ -206,7 +225,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           @for (preset of presets; track preset.label) {
             <button
               type="button"
-              class="rounded-full border border-base-content/15 bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary/40 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               [disabled]="isBusy()"
               (click)="runPreset(preset.prompt)"
             >
@@ -218,52 +237,52 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
         <!-- Conversation Thread -->
         <div
           #chatScrollContainer
-          class="space-y-3 min-h-[160px] max-h-[420px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
+          class="min-h-[160px] max-h-[420px] overflow-y-auto rounded-xl border border-base-content/10 bg-base-100/70 p-4"
           [appScrollableRegion]="'Streaming chat conversation'"
-          aria-live="polite"
-          aria-relevant="additions text"
           data-testid="ai-chat-messages"
           (scroll)="onMessagesScroll()"
         >
-          @if (chat.messages().length === 0) {
+          @if (renderedMessages().length === 0) {
             <p class="text-xs text-base-content/60 text-center py-8 m-0">
               Conversation cleared. Select a preset or send a prompt to start streaming.
             </p>
           } @else {
-            @for (msg of chat.messages(); track msg.id) {
-              @if (msg.role === 'user') {
-                <div class="flex justify-end">
-                  <div
-                    class="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-content px-3.5 py-2.5 text-sm font-medium shadow-sm whitespace-pre-wrap"
-                    data-testid="ai-chat-user-message"
-                  >
-                    {{ msg.content }}
-                  </div>
-                </div>
-              } @else {
-                <div class="flex justify-start">
-                  <div
-                    class="max-w-[92%] min-w-0 overflow-hidden rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
-                    data-testid="ai-chat-assistant-message"
-                  >
-                    <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                      <span
-                        class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
-                        [class.animate-pulse]="isBusy() && $last"
-                        aria-hidden="true"
-                        data-testid="ai-chat-assistant-indicator"
-                      ></span>
-                      <span>{{ assistantLabel() }}</span>
-                    </div>
+            <ul aria-label="Chat conversation" class="list-none p-0 m-0 space-y-3">
+              @for (item of renderedMessages(); track item.message.id) {
+                @if (item.kind === 'user') {
+                  <li class="flex justify-end">
                     <div
-                      class="ai-markdown leading-relaxed text-base-content/90"
-                      data-testid="ai-chat-assistant-markdown"
-                      [innerHTML]="renderMarkdown(msg.content)"
-                    ></div>
-                  </div>
-                </div>
+                      class="max-w-[85%] rounded-2xl rounded-br-sm bg-primary text-primary-content px-3.5 py-2.5 text-sm font-medium shadow-sm whitespace-pre-wrap"
+                      data-testid="ai-chat-user-message"
+                    >
+                      <span class="sr-only">You: </span>{{ item.message.content }}
+                    </div>
+                  </li>
+                } @else {
+                  <li class="flex justify-start">
+                    <div
+                      class="max-w-[92%] min-w-0 overflow-hidden rounded-2xl rounded-bl-sm bg-base-200/80 border border-base-content/10 text-base-content px-4 py-3 text-sm space-y-1.5"
+                      data-testid="ai-chat-assistant-message"
+                    >
+                      <div class="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <span
+                          class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                          [class.animate-pulse]="isBusy() && $last"
+                          aria-hidden="true"
+                          data-testid="ai-chat-assistant-indicator"
+                        ></span>
+                        <span>{{ assistantLabel() }}</span>
+                      </div>
+                      <div
+                        class="ai-markdown leading-relaxed text-base-content/90"
+                        data-testid="ai-chat-assistant-markdown"
+                        [innerHTML]="item.html"
+                      ></div>
+                    </div>
+                  </li>
+                }
               }
-            }
+            </ul>
           }
         </div>
 
@@ -302,9 +321,9 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
           </button>
           <button
             type="button"
-            class="btn btn-ghost btn-sm border border-base-content/20 font-semibold"
+            class="btn btn-outline btn-sm font-semibold"
             [disabled]="!isBusy()"
-            (click)="chat.stop()"
+            (click)="stop()"
             data-testid="ai-chat-stop-btn"
           >
             Stop
@@ -313,7 +332,7 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
             type="button"
             class="btn btn-outline btn-error btn-sm font-semibold"
             [disabled]="chat.messages().length === 0 && !isBusy()"
-            (click)="chat.clear()"
+            (click)="clear()"
             data-testid="ai-chat-clear-btn"
           >
             Clear
@@ -325,10 +344,14 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
 })
 export class AiStreamingChatWidgetComponent {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly playgroundState = inject(AiPlaygroundStateService, { optional: true });
+  private pendingCodeBlockFrameId: number | null = null;
   protected readonly demo = AI_SNIPPETS.streamingChat;
   protected readonly presets = CHAT_PROMPT_PRESETS;
+  private activeSendId = 0;
 
   readonly chat = injectChat({
     systemPrompt: 'You are a concise Angular 22 and @angular-helpers/ai assistant.',
@@ -385,7 +408,7 @@ export class AiStreamingChatWidgetComponent {
           properties: {},
         } as const,
         execute: () => {
-          this.chat.clear();
+          this.clear();
           return { cleared: true };
         },
       }),
@@ -394,6 +417,7 @@ export class AiStreamingChatWidgetComponent {
     effect(() => {
       this.chat.messages();
       this.chat.status();
+      this.scheduleCodeBlockSync();
       if (!this.stickToBottom()) {
         return;
       }
@@ -409,6 +433,29 @@ export class AiStreamingChatWidgetComponent {
         state.resetContextMetrics();
       });
     }
+
+    effect((onCleanup) => {
+      const container = this.chatScrollContainer()?.nativeElement;
+      if (
+        !container ||
+        !isPlatformBrowser(this.platformId) ||
+        typeof ResizeObserver === 'undefined'
+      ) {
+        return;
+      }
+      const observer = new ResizeObserver(() => {
+        this.scheduleCodeBlockSync();
+      });
+      observer.observe(container);
+      onCleanup(() => observer.disconnect());
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.pendingCodeBlockFrameId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.pendingCodeBlockFrameId);
+        this.pendingCodeBlockFrameId = null;
+      }
+    });
   }
 
   protected readonly promptDraft = signal('');
@@ -435,6 +482,45 @@ export class AiStreamingChatWidgetComponent {
     const err = this.chat.error();
     if (!err) return null;
     return err instanceof Error ? err.message : String(err);
+  });
+
+  protected readonly renderedMessages = linkedSignal<
+    readonly AiChatMessage[],
+    readonly RenderedChatMessage[]
+  >({
+    source: this.chat.messages,
+    computation: (messages, previous) => {
+      const prevById = new Map<string, RenderedChatMessage>();
+      if (previous) {
+        for (const entry of previous.value) {
+          prevById.set(entry.message.id, entry);
+        }
+      }
+
+      return messages.map((message) => {
+        const kind = message.role === 'user' ? 'user' : 'assistant';
+        const cached = prevById.get(message.id);
+        if (cached && cached.kind === kind && cached.content === message.content) {
+          return cached;
+        }
+
+        if (kind === 'user') {
+          return {
+            kind: 'user',
+            message,
+            content: message.content,
+          };
+        }
+
+        const sanitizedHtml = this.renderMarkdown(message.content);
+        return {
+          kind: 'assistant',
+          message,
+          content: message.content,
+          html: this.sanitizer.bypassSecurityTrustHtml(sanitizedHtml),
+        };
+      });
+    },
   });
 
   renderMarkdown(content: string): string {
@@ -467,6 +553,62 @@ export class AiStreamingChatWidgetComponent {
     }
   }
 
+  private scheduleCodeBlockSync(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      if (this.pendingCodeBlockFrameId !== null) {
+        return;
+      }
+      this.pendingCodeBlockFrameId = requestAnimationFrame(() => {
+        this.pendingCodeBlockFrameId = null;
+        this.syncMarkdownCodeBlocks();
+      });
+      return;
+    }
+    this.syncMarkdownCodeBlocks();
+  }
+
+  private syncMarkdownCodeBlocks(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    const container = this.chatScrollContainer()?.nativeElement;
+    if (!container) {
+      return;
+    }
+    const preElements = container.querySelectorAll<HTMLPreElement>('.ai-markdown pre');
+    let overflowingIndex = 0;
+
+    for (const pre of preElements) {
+      const isOverflowing = pre.scrollWidth > pre.clientWidth + 1;
+      if (isOverflowing) {
+        overflowingIndex += 1;
+        const label = `Chat code block ${overflowingIndex}`;
+        if (pre.getAttribute('tabindex') !== '0') {
+          pre.setAttribute('tabindex', '0');
+        }
+        if (pre.getAttribute('role') !== 'region') {
+          pre.setAttribute('role', 'region');
+        }
+        if (pre.getAttribute('aria-label') !== label) {
+          pre.setAttribute('aria-label', label);
+        }
+      } else {
+        if (pre.hasAttribute('tabindex')) {
+          pre.removeAttribute('tabindex');
+        }
+        if (pre.hasAttribute('role')) {
+          pre.removeAttribute('role');
+        }
+        if (pre.hasAttribute('aria-label')) {
+          pre.removeAttribute('aria-label');
+        }
+      }
+    }
+  }
+
   protected onPromptInput(event: Event): void {
     const target = event.target as HTMLInputElement | null;
     if (target) {
@@ -492,12 +634,35 @@ export class AiStreamingChatWidgetComponent {
     await this.send(prompt);
   }
 
+  protected stop(): void {
+    if (!this.isBusy()) {
+      return;
+    }
+    this.activeSendId += 1;
+    this.chat.stop();
+    this.liveAnnouncer.announce('Streaming stopped.');
+  }
+
+  protected clear(): void {
+    const hadContentOrBusy = this.chat.messages().length > 0 || this.isBusy();
+    this.activeSendId += 1;
+    this.chat.clear();
+    if (hadContentOrBusy) {
+      this.liveAnnouncer.announce('Conversation cleared.');
+    }
+  }
+
   private async send(prompt: string): Promise<void> {
+    const sendId = ++this.activeSendId;
     this.stickToBottom.set(true);
+    this.liveAnnouncer.announce('Prompt submitted. Generating response.');
     try {
       await this.chat.sendMessage(prompt);
+      if (this.activeSendId === sendId && this.chat.status() === 'ready' && !this.chat.error()) {
+        this.liveAnnouncer.announce('Assistant response complete.');
+      }
     } catch {
-      // Error state is already captured reactively in chat.error().
+      // Error state is already captured reactively in chat.error() and announced via role="alert".
     }
   }
 }

@@ -25,6 +25,8 @@ export {
   type SSEConnectionState,
   type SSEMessage,
   type SSEConfig,
+  type SSEAutoReconnectOptions,
+  type SSESerializer,
 } from './services/server-sent-events.service';
 export { BroadcastChannelService } from './services/broadcast-channel.service';
 export {

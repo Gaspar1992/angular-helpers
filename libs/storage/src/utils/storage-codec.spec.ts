@@ -42,6 +42,20 @@ describe('storage-codec TTL envelope & migrations', () => {
       expect('migrate' in transportOpts).toBe(false);
       expect(() => structuredClone(transportOpts)).not.toThrow();
     });
+
+    it('should forward origin through toTransportOptions while remaining structuredClone-safe', () => {
+      const transportOpts = toTransportOptions({
+        storageType: 'local',
+        prefix: 'app',
+        origin: 'entity-store:1',
+      });
+
+      expect(transportOpts).toEqual({
+        storageType: 'local',
+        origin: 'entity-store:1',
+      });
+      expect(() => structuredClone(transportOpts)).not.toThrow();
+    });
   });
 
   describe('encodeForTransport & envelope guards', () => {

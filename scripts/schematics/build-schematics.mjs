@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* oxlint-disable no-console */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -82,6 +82,44 @@ function resolveFactorySourcePath(baseDir, factorySpec) {
   return null;
 }
 
+async function copyValidatedSchema(kind, entryName, schemaSpec, srcDir, distDir) {
+  if (schemaSpec === undefined) {
+    return;
+  }
+  if (typeof schemaSpec !== 'string' || schemaSpec.trim().length === 0) {
+    console.error(`${kind} "${entryName}" declares an invalid "schema" path.`);
+    process.exit(1);
+  }
+
+  const resolvedSrcDir = path.resolve(srcDir);
+  const schemaSrcPath = path.resolve(resolvedSrcDir, schemaSpec);
+  if (!schemaSrcPath.startsWith(`${resolvedSrcDir}${path.sep}`)) {
+    console.error(`${kind} "${entryName}" schema path "${schemaSpec}" escapes ${resolvedSrcDir}.`);
+    process.exit(1);
+  }
+
+  if (!existsSync(schemaSrcPath) || !statSync(schemaSrcPath).isFile()) {
+    console.error(
+      `${kind} "${entryName}" schema file not found for "${schemaSpec}" at ${schemaSrcPath}.`,
+    );
+    process.exit(1);
+  }
+
+  let schemaRaw;
+  try {
+    schemaRaw = await readFile(schemaSrcPath, 'utf8');
+    JSON.parse(schemaRaw);
+  } catch (err) {
+    console.error(
+      `${kind} "${entryName}" schema "${schemaSpec}" is not valid JSON (${schemaSrcPath}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+    process.exit(1);
+  }
+
+  const schemaOutPath = path.join(distDir, path.relative(resolvedSrcDir, schemaSrcPath));
+  await writeFileAtomic(schemaOutPath, schemaRaw);
+}
+
 const pkgJsonPath = path.join(cwd, 'package.json');
 if (!existsSync(pkgJsonPath)) {
   console.error(`Package manifest not found: ${pkgJsonPath}`);
@@ -143,16 +181,13 @@ for (const [schematicName, schematicDef] of Object.entries(collectionSchematics)
   });
   await writeFileAtomic(schematicOutFile, schematicBuild.outputFiles[0].contents);
 
-  if (typeof schematicDef.schema === 'string') {
-    const schemaSrcPath = path.resolve(srcSchematicsDir, schematicDef.schema);
-    if (existsSync(schemaSrcPath)) {
-      const schemaOutPath = path.join(
-        distSchematicsDir,
-        path.relative(srcSchematicsDir, schemaSrcPath),
-      );
-      await copyFileAtomic(schemaSrcPath, schemaOutPath);
-    }
-  }
+  await copyValidatedSchema(
+    'Schematic',
+    schematicName,
+    schematicDef.schema,
+    srcSchematicsDir,
+    distSchematicsDir,
+  );
 
   const filesSrcDir = path.join(path.dirname(factorySrcPath), 'files');
   if (existsSync(filesSrcDir)) {
@@ -207,16 +242,13 @@ if (existsSync(srcMigrationsJsonPath)) {
     });
     await writeFileAtomic(migrationOutFile, migrationBuild.outputFiles[0].contents);
 
-    if (typeof migrationDef.schema === 'string') {
-      const schemaSrcPath = path.resolve(srcSchematicsDir, migrationDef.schema);
-      if (existsSync(schemaSrcPath)) {
-        const schemaOutPath = path.join(
-          distSchematicsDir,
-          path.relative(srcSchematicsDir, schemaSrcPath),
-        );
-        await copyFileAtomic(schemaSrcPath, schemaOutPath);
-      }
-    }
+    await copyValidatedSchema(
+      'Migration',
+      migrationName,
+      migrationDef.schema,
+      srcSchematicsDir,
+      distSchematicsDir,
+    );
   }
 
   const distMigrationsJsonPath = path.join(distSchematicsDir, 'migrations.json');

@@ -279,6 +279,40 @@ describe('cacheInterceptor — cache invalidation & in-flight races', () => {
     expect(next).toHaveBeenCalledTimes(2);
     expect(second.body).toEqual({ version: 'after-invalidation' });
   });
+
+  it('keeps reportProgress requests invalidatable mid-flight while bypassing deduplication', async () => {
+    const registry = createWorkerCacheRegistry();
+    const interceptor = runWithCacheRegistry(registry, () =>
+      cacheInterceptor({ ttl: 60_000, deduplicate: true }),
+    );
+
+    const resolvers: Array<(res: SerializableResponse) => void> = [];
+    const next = vi.fn(
+      () =>
+        new Promise<SerializableResponse>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    const progressReq = makeReq({ url: '/api/download', reportProgress: true });
+    const p1 = interceptor(progressReq, next);
+    const p2 = interceptor(progressReq, next);
+    expect(next).toHaveBeenCalledTimes(2);
+
+    await registry.invalidate({ url: '/api/download' });
+
+    resolvers[0](makeRes({ chunk: 'stale-1' }, '/api/download'));
+    resolvers[1](makeRes({ chunk: 'stale-2' }, '/api/download'));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.body).toEqual({ chunk: 'stale-1' });
+    expect(r2.body).toEqual({ chunk: 'stale-2' });
+
+    // Neither invalidated progress response should have populated the cache
+    next.mockResolvedValueOnce(makeRes({ chunk: 'fresh' }, '/api/download'));
+    const fresh = await interceptor(makeReq({ url: '/api/download' }), next);
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(fresh.body).toEqual({ chunk: 'fresh' });
+  });
 });
 
 describe('offlineCacheInterceptor — Cache API eviction & in-flight races', () => {

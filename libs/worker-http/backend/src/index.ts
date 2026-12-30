@@ -17,6 +17,8 @@ export type {
   CacheInvalidationFilter,
   CacheInvalidationOptions,
   CacheInvalidationResult,
+  WorkerHttpCacheInvalidationEvent,
+  WorkerHttpResourceRefetchOptions,
 } from './worker-http-backend.types';
 
 export {
@@ -30,6 +32,7 @@ export {
   WORKER_HTTP_STREAMS_POLYFILL_TOKEN,
   WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN,
   WORKER_HTTP_REPORT_TO_BOUNDARY,
+  WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
 } from './worker-http-tokens';
 export type { WorkerInterceptorSpecsMap } from './worker-http-tokens';
 
@@ -44,6 +47,7 @@ export {
   withTelemetry,
   withWorkerStreamsPolyfill,
   withMinPayloadSizeForWorker,
+  withWorkerResourceDefaults,
 } from './worker-http-providers';
 export type {
   WorkerHttpTelemetry,

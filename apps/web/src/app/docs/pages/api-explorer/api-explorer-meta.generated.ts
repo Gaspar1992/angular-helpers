@@ -1390,7 +1390,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/yjs/inject-yjs-websocket',
     description:
-      'Connects a Y.Doc to a y-websocket server. Exposes status() and isSynced() read-only Signals to track real-time WebSocket connection state.',
+      'Connects a Y.Doc to a y-websocket server with static or reactive Signal inputs. Exposes 5-state status(), syncStatus(), error(), lastCloseEvent(), reconnectAttempts(), lostConnection(), and providerSignal() read-only Signals.',
     fnName: 'injectYjsWebsocket',
     apiName: null,
     ssrSupport: 'browser-only',
@@ -1399,7 +1399,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/yjs/inject-yjs-indexeddb',
     description:
-      'Persists a Y.Doc to local IndexedDB storage using y-indexeddb. Exposes reactive isHydrated, isHydrating, and synced Signals to easily guard SSR hydration and @defer blocks.',
+      'Persists a Y.Doc to local IndexedDB storage using y-indexeddb with static or reactive Signal inputs. Exposes isHydrated, isHydrating, synced, error, and providerSignal Signals plus whenSynced() for async hydration.',
     fnName: 'injectYjsIndexeddb',
     apiName: null,
     ssrSupport: 'browser-only',
@@ -1489,7 +1489,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-resource',
     description:
-      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when request() returns undefined, and supports runtime schema validation via const JSON Schema or Standard Schema v1.',
+      'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (sessionMode: "stateless"), skips execution when request() returns undefined, and supports runtime schema validation via const JSON Schema or Standard Schema v1.',
     fnName: null,
     apiName: 'LanguageModel / Reactive Resource',
     ssrSupport: 'ssr-noop',

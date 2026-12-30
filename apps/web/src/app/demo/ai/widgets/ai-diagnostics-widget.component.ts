@@ -5,6 +5,7 @@ import {
   DestroyRef,
   PLATFORM_ID,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -14,6 +15,7 @@ import {
   injectLanguageModel,
 } from '@angular-helpers/ai';
 import { injectWebMcpSupport } from '@angular-helpers/ai/webmcp';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
 import { AiPlaygroundStateService } from '../ai-playground-state.service';
@@ -43,7 +45,7 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
         <!-- Diagnostics Surface Box -->
         <div
           class="rounded-xl bg-base-200/70 border border-base-content/10 p-4 space-y-3.5"
-          aria-live="polite"
+          data-testid="ai-diagnostics-surface"
         >
           <div class="flex items-center justify-between gap-2 text-xs">
             <span class="text-base-content/70 font-medium">W3C Prompt API</span>
@@ -161,6 +163,8 @@ export class AiDiagnosticsWidgetComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly builtInProvider = inject(AI_BUILT_IN_PROVIDER, { optional: true });
   private readonly playgroundState = inject(AiPlaygroundStateService, { optional: true });
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private lastAnnouncedProgressMilestone = 0;
 
   readonly model = injectLanguageModel({
     systemPrompt: 'Diagnostics handle for @angular-helpers/ai playground.',
@@ -258,6 +262,18 @@ export class AiDiagnosticsWidgetComponent {
   });
 
   constructor() {
+    effect(() => {
+      const progress = this.downloadProgressPercent();
+      if (!this.isPreparing() || progress === null) {
+        return;
+      }
+      const milestone = Math.min(100, Math.floor(progress / 25) * 25);
+      if (milestone > this.lastAnnouncedProgressMilestone) {
+        this.lastAnnouncedProgressMilestone = milestone;
+        this.liveAnnouncer.announce(`Model download ${milestone}%.`);
+      }
+    });
+
     // Passive capability probe only — NEVER creates a Prompt API session automatically.
     if (isPlatformBrowser(this.platformId) && this.builtInProvider) {
       let alive = true;
@@ -287,15 +303,22 @@ export class AiDiagnosticsWidgetComponent {
     if (this.isPreparing() || this.isPrepared()) {
       return;
     }
+    this.lastAnnouncedProgressMilestone = 0;
     this.isPreparing.set(true);
+    this.liveAnnouncer.announce('Preparing AI model.');
     try {
       await this.model.prepare();
       this.isPrepared.set(true);
       if (this.model.providerKind() === 'built-in') {
         this.builtInAvailability.set('available');
       }
+      this.liveAnnouncer.announce(
+        this.model.providerKind() === 'built-in'
+          ? 'AI model ready (Built-in).'
+          : 'AI model ready (Simulated).',
+      );
     } catch {
-      // Error state is already captured reactively in model.error().
+      // Error state is already captured reactively in model.error() and announced via role="alert".
     } finally {
       this.isPreparing.set(false);
     }

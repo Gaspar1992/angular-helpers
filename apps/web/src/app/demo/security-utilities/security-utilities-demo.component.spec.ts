@@ -102,6 +102,9 @@ describe('SecurityUtilitiesDemoComponent', () => {
     const homepageInput = el.querySelector(
       '[data-testid="validators-homepage"]',
     ) as HTMLInputElement;
+    const checklist = el.querySelector(
+      '[data-testid="validators-password-checklist"]',
+    ) as HTMLElement;
     const ruleRequired = el.querySelector(
       '[data-testid="validators-rule-required"]',
     ) as HTMLElement;
@@ -112,9 +115,20 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(validatorsCardEl.querySelectorAll('[role="alert"]')).toHaveLength(0);
     expect(validatorsCardEl.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
     expect(passwordInput.getAttribute('aria-invalid')).toBeNull();
-    expect(passwordInput.getAttribute('aria-describedby')).toBeNull();
+    expect(passwordInput.getAttribute('aria-describedby')).toBe('validators-password-checklist');
+    expect(checklist.tagName).toBe('UL');
+    expect(checklist.id).toBe('validators-password-checklist');
+    expect(checklist.getAttribute('aria-live')).toBeNull();
+    expect(ruleRequired.tagName).toBe('LI');
+    expect(ruleScore.tagName).toBe('LI');
     expect(ruleRequired.getAttribute('data-satisfied')).toBe('false');
     expect(ruleScore.getAttribute('data-satisfied')).toBe('false');
+    expect(ruleRequired.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(ruleRequired.querySelector('svg path')).toBeNull();
+    expect(ruleScore.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(ruleScore.querySelector('svg path')).toBeNull();
+    expect(ruleRequired.querySelector('.sr-only')?.textContent).toBe('Not met: ');
+    expect(ruleScore.querySelector('.sr-only')?.textContent).toBe('Not met: ');
 
     // Focus and blur empty password reveals required error immediately
     passwordInput.dispatchEvent(new FocusEvent('focus'));
@@ -123,7 +137,9 @@ describe('SecurityUtilitiesDemoComponent', () => {
 
     expect(statusBadge.textContent).toContain('INVALID');
     expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
-    expect(passwordInput.getAttribute('aria-describedby')).toBe('validators-password-error');
+    expect(passwordInput.getAttribute('aria-describedby')).toBe(
+      'validators-password-checklist validators-password-error',
+    );
     const passwordError = el.querySelector(
       '[data-testid="validators-password-weak"]',
     ) as HTMLElement;
@@ -136,7 +152,13 @@ describe('SecurityUtilitiesDemoComponent', () => {
     fixture.detectChanges();
 
     expect(ruleRequired.getAttribute('data-satisfied')).toBe('true');
+    expect(ruleRequired.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(ruleRequired.querySelector('svg path')).toBeTruthy();
+    expect(ruleRequired.querySelector('.sr-only')?.textContent).toBe('Met: ');
     expect(ruleScore.getAttribute('data-satisfied')).toBe('false');
+    expect(ruleScore.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(ruleScore.querySelector('svg path')).toBeNull();
+    expect(ruleScore.querySelector('.sr-only')?.textContent).toBe('Not met: ');
     expect(el.querySelector('[data-testid="validators-password-weak"]')?.textContent).toContain(
       'Score',
     );
@@ -165,7 +187,13 @@ describe('SecurityUtilitiesDemoComponent', () => {
     fixture.detectChanges();
 
     expect(ruleRequired.getAttribute('data-satisfied')).toBe('true');
+    expect(ruleRequired.querySelector('svg path')).toBeTruthy();
+    expect(ruleRequired.querySelector('.sr-only')?.textContent).toBe('Met: ');
     expect(ruleScore.getAttribute('data-satisfied')).toBe('true');
+    expect(ruleScore.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(ruleScore.querySelector('svg path')).toBeTruthy();
+    expect(ruleScore.querySelector('.sr-only')?.textContent).toBe('Met: ');
+    expect(passwordInput.getAttribute('aria-describedby')).toBe('validators-password-checklist');
     expect(statusBadge.textContent).toContain('VALID');
     expect(validatorsCardEl.querySelectorAll('[role="alert"]')).toHaveLength(0);
     expect(validatorsCardEl.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);

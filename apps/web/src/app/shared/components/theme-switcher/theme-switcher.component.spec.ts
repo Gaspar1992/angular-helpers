@@ -109,6 +109,41 @@ describe('ThemeSwitcherComponent', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('opens popover on ArrowDown (focusing first item) and ArrowUp (focusing last item) from trigger', async () => {
+    const fixture = TestBed.createComponent(ThemeSwitcherComponent);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+
+    const downEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
+    trigger.dispatchEvent(downEvent);
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(downEvent.defaultPrevented).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    let items = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="menuitemradio"]'),
+    ) as HTMLButtonElement[];
+    expect(document.activeElement).toBe(items[0]);
+
+    // Close and reopen with ArrowUp -> focuses last item (Dark)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    const upEvent = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
+    trigger.dispatchEvent(upEvent);
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(upEvent.defaultPrevented).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    items = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="menuitemradio"]'),
+    ) as HTMLButtonElement[];
+    expect(document.activeElement).toBe(items[items.length - 1]);
+  });
+
   it('selects theme from popover, announces change via LiveAnnouncerService, and closes on outside click', async () => {
     const fixture = TestBed.createComponent(ThemeSwitcherComponent);
     fixture.detectChanges();
