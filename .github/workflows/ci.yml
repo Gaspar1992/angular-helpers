@@ -104,9 +104,9 @@ jobs:
       - name: Verify Node.js runtime parity
         run: |
           NVMRC_VERSION="$(tr -d '[:space:]' < .nvmrc)"
-          DEV_ENGINES_VERSION="$(pnpm exec node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).devEngines.runtime.version")"
+          DEV_ENGINES_VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).devEngines.runtime.version")"
           PATH_NODE_VERSION="$(node -v)"
-          PNPM_NODE_VERSION="$(pnpm exec node -v)"
+          PNPM_NODE_VERSION="$(pnpm exec node -v | tail -n 1)"
           EXPECTED="v${NVMRC_VERSION}"
 
           echo ".nvmrc: ${NVMRC_VERSION}"

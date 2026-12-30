@@ -17,6 +17,7 @@ import {
   withRoutingPolicy,
   withToolRegistry,
 } from '../providers/ai.providers';
+import { AiSchemaValidationError } from '../utils/ai-schema';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { injectLanguageModel } from './inject-language-model';
 
@@ -308,7 +309,7 @@ describe('injectLanguageModel', () => {
     const session = createMockAiSession();
     const fallback = createMockAiProvider({ session });
     const initialPrompts = [{ role: 'user' as const, content: 'Remember my name is Ada' }];
-    const samplingMode = { mode: 'top-k' as const, topK: 4, temperature: 0.5 };
+    const samplingMode = 'predictable';
     const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
     const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
 
@@ -1133,5 +1134,46 @@ describe('injectLanguageModel', () => {
 
     const reply2 = await lm.prompt('Second try');
     expect(reply2).toBe('Local reply');
+  });
+
+  it('validates explicit tools forwarded through resolveSessionTools before invoking tool.execute', async () => {
+    const session = createMockAiSession();
+    const fallback = createMockAiProvider({ session });
+    const calls: unknown[] = [];
+
+    const setRoleTool = defineAiTool({
+      name: 'set_role',
+      description: 'Sets a user role to viewer or editor',
+      inputSchema: {
+        type: 'object',
+        properties: { role: { type: 'string', enum: ['viewer', 'editor'] } },
+        required: ['role'],
+      } as const,
+      execute: (args) => {
+        calls.push(args);
+        return { assigned: args.role };
+      },
+    }) as unknown as AnyAiToolDescriptor;
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel({ tools: [setRoleTool] }));
+    await lm.prepare();
+
+    const capturedTools = fallback.createSessionCalls[0]?.tools;
+    expect(Array.isArray(capturedTools)).toBe(true);
+    const forwardedTool = (capturedTools as readonly AnyAiToolDescriptor[])[0];
+
+    await expect(forwardedTool.execute({ role: 'admin' } as never)).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(calls).toHaveLength(0);
+
+    await expect(forwardedTool.execute({ role: 'editor' } as never)).resolves.toEqual({
+      assigned: 'editor',
+    });
+    expect(calls).toEqual([{ role: 'editor' }]);
   });
 });
