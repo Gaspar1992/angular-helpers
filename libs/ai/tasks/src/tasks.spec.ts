@@ -7,6 +7,11 @@ import {
   withBuiltInPrompt,
   withFallbackProvider,
 } from '@angular-helpers/ai';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
+import {
+  createPromptLanguageDetectorAdapter,
+  createPromptSummarizerAdapter,
+} from './utils/prompt-fallback-adapters';
 import {
   AI_LANGUAGE_DETECTOR_ADAPTER,
   AI_REWRITER_ADAPTER,
@@ -806,11 +811,13 @@ describe('@angular-helpers/ai/tasks', () => {
       await writer.write('topic', { context: 'writer context' });
       await rewriter.rewrite('draft', { context: 'rewriter context' });
       expect(await detector.detect('unknown')).toEqual([]);
-      expect(capturedPrompts.length).toBe(4);
-      expect(capturedPrompts[0]).toContain('headline');
-      expect(capturedPrompts[0]).toContain('News desk');
-      expect(capturedPrompts[1]).toContain('formal');
-      expect(capturedPrompts[2]).toContain('longer');
+      expect(capturedPrompts.length).toBe(8);
+      const uniquePrompts = [...new Set(capturedPrompts)];
+      expect(uniquePrompts.length).toBe(4);
+      expect(uniquePrompts[0]).toContain('headline');
+      expect(uniquePrompts[0]).toContain('News desk');
+      expect(uniquePrompts[1]).toContain('formal');
+      expect(uniquePrompts[2]).toContain('longer');
 
       // Native sessions without *Streaming methods fall back to single-chunk stream
       g.Translator = {
@@ -848,6 +855,449 @@ describe('@angular-helpers/ai/tasks', () => {
       expect(t.text()).toBe('');
       expect(w.text()).toBe('');
       expect(r.text()).toBe('');
+    });
+  });
+
+  describe('prompt fallback per-call session isolation', () => {
+    it('keeps HTTP request payload constant at 2 messages and 1.00x wire bytes over 20 sequential calls for all five adapters', async () => {
+      interface CapturedRequest {
+        readonly bytes: number;
+        readonly messages: readonly { readonly role: string; readonly content: string }[];
+      }
+
+      const runAdapterSeries = async (
+        runCall: (index: number) => Promise<void>,
+        responseContent: string,
+      ): Promise<CapturedRequest[]> => {
+        const requests: CapturedRequest[] = [];
+        const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+          const rawBody = String(init?.body ?? '');
+          const parsed = JSON.parse(rawBody) as {
+            messages: { role: string; content: string }[];
+          };
+          requests.push({
+            bytes: new TextEncoder().encode(rawBody).byteLength,
+            messages: parsed.messages,
+          });
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: responseContent } }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        });
+
+        const httpProvider = createOpenAiCompatibleProvider({
+          baseUrl: 'https://api.example.test/v1',
+          model: 'gpt-4.1-mini',
+          apiKey: 'sk-test',
+          fetch: mockFetch as typeof fetch,
+        });
+
+        configureTestBed([
+          provideAi(
+            withFallbackProvider(() => httpProvider),
+            withTaskPromptFallback(),
+          ),
+        ]);
+
+        for (let i = 0; i < 20; i++) {
+          await runCall(i);
+        }
+        return requests;
+      };
+
+      const assertStateless20Calls = (requests: CapturedRequest[]): void => {
+        expect(requests).toHaveLength(20);
+        for (const req of requests) {
+          expect(req.messages).toHaveLength(2);
+          expect(req.messages.map((m) => m.role)).toEqual(['system', 'user']);
+        }
+        // Each call uses equal-length input ("input-00" .. "input-19"), so every request
+        // has the exact same wire byte size and cumulative bytes equal 1.00x stateless baseline.
+        const singleRequestBytes = requests[0].bytes;
+        const totalBytes = requests.reduce((sum, req) => sum + req.bytes, 0);
+        expect(totalBytes).toBe(singleRequestBytes * 20);
+      };
+
+      let summarizer!: ReturnType<typeof injectSummarizer>;
+      const summarizerReqs = await runAdapterSeries(async (i) => {
+        if (i === 0) {
+          summarizer = TestBed.runInInjectionContext(() =>
+            injectSummarizer({ type: 'tldr', length: 'short' }),
+          );
+        }
+        await summarizer.summarize(`input-${String(i).padStart(2, '0')}`);
+      }, 'Summary response');
+      assertStateless20Calls(summarizerReqs);
+
+      let translator!: ReturnType<typeof injectTranslator>;
+      const translatorReqs = await runAdapterSeries(async (i) => {
+        if (i === 0) {
+          translator = TestBed.runInInjectionContext(() =>
+            injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+          );
+        }
+        await translator.translate(`input-${String(i).padStart(2, '0')}`);
+      }, 'Translated response');
+      assertStateless20Calls(translatorReqs);
+
+      let detector!: ReturnType<typeof injectLanguageDetector>;
+      const detectorReqs = await runAdapterSeries(async (i) => {
+        if (i === 0) {
+          detector = TestBed.runInInjectionContext(() =>
+            injectLanguageDetector({ expectedInputLanguages: ['en', 'es'] }),
+          );
+        }
+        const res = await detector.detect(`input-${String(i).padStart(2, '0')}`);
+        expect(res[0]?.detectedLanguage).toBe('en');
+      }, '{"detections":[{"detectedLanguage":"en","confidence":0.98}]}');
+      assertStateless20Calls(detectorReqs);
+
+      let writer!: ReturnType<typeof injectWriter>;
+      const writerReqs = await runAdapterSeries(async (i) => {
+        if (i === 0) {
+          writer = TestBed.runInInjectionContext(() =>
+            injectWriter({ tone: 'neutral', length: 'short' }),
+          );
+        }
+        await writer.write(`input-${String(i).padStart(2, '0')}`);
+      }, 'Written response');
+      assertStateless20Calls(writerReqs);
+
+      let rewriter!: ReturnType<typeof injectRewriter>;
+      const rewriterReqs = await runAdapterSeries(async (i) => {
+        if (i === 0) {
+          rewriter = TestBed.runInInjectionContext(() =>
+            injectRewriter({ tone: 'more-formal', length: 'as-is' }),
+          );
+        }
+        await rewriter.rewrite(`input-${String(i).padStart(2, '0')}`);
+      }, 'Rewritten response');
+      assertStateless20Calls(rewriterReqs);
+    });
+
+    it('clones the clean base session per call when clone() is available and never invokes prompt methods on baseSession', async () => {
+      const clonedSessions: {
+        prompt: ReturnType<typeof vi.fn>;
+        promptStreaming: ReturnType<typeof vi.fn>;
+        promptStructured: ReturnType<typeof vi.fn>;
+        destroy: ReturnType<typeof vi.fn>;
+      }[] = [];
+
+      const basePrompt = vi.fn().mockRejectedValue(new Error('baseSession.prompt must not run'));
+      const basePromptStreaming = vi.fn().mockImplementation(() => {
+        throw new Error('baseSession.promptStreaming must not run');
+      });
+      const basePromptStructured = vi
+        .fn()
+        .mockRejectedValue(new Error('baseSession.promptStructured must not run'));
+      const baseDestroy = vi.fn();
+      const baseClone = vi.fn().mockImplementation(async () => {
+        const cloneSession = {
+          prompt: vi.fn().mockResolvedValue('cloned-result'),
+          promptStreaming: vi.fn().mockImplementation(async function* () {
+            yield 'cloned-';
+            yield 'stream';
+          }),
+          promptStructured: vi.fn().mockResolvedValue({
+            detections: [{ detectedLanguage: 'fr', confidence: 0.99 }],
+          }),
+          destroy: vi.fn(),
+        };
+        clonedSessions.push(cloneSession);
+        return cloneSession satisfies AiSession;
+      });
+
+      const baseSession: AiSession = {
+        prompt: basePrompt,
+        promptStreaming: basePromptStreaming,
+        promptStructured: basePromptStructured,
+        clone: baseClone,
+        destroy: baseDestroy,
+      };
+
+      const provider: AiProvider = {
+        kind: 'built-in',
+        availability: vi.fn().mockResolvedValue('downloadable'),
+        createSession: vi.fn().mockImplementation(async (_opts, onDownloadProgress) => {
+          onDownloadProgress?.(50);
+          onDownloadProgress?.(100);
+          return baseSession;
+        }),
+      };
+
+      configureTestBed([
+        provideAi(
+          withFallbackProvider(() => provider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+
+      // prepare() creates baseSession once and forwards download progress
+      await summarizer.prepare();
+      expect(provider.createSession).toHaveBeenCalledTimes(1);
+      expect(summarizer.downloadProgress()).toBe(100);
+      expect(baseClone).not.toHaveBeenCalled();
+
+      expect(await summarizer.summarize('doc-1')).toBe('cloned-result');
+      expect(await summarizer.summarizeStreaming('doc-2')).toBe('cloned-stream');
+
+      expect(baseClone).toHaveBeenCalledTimes(2);
+      expect(baseClone.mock.calls[0][0]).toEqual({ signal: expect.any(AbortSignal) });
+      expect(baseClone.mock.calls[1][0]).toEqual({ signal: expect.any(AbortSignal) });
+      expect(basePrompt).not.toHaveBeenCalled();
+      expect(basePromptStreaming).not.toHaveBeenCalled();
+      expect(basePromptStructured).not.toHaveBeenCalled();
+      expect(clonedSessions).toHaveLength(2);
+      expect(clonedSessions[0].destroy).toHaveBeenCalledTimes(1);
+      expect(clonedSessions[1].destroy).toHaveBeenCalledTimes(1);
+      expect(baseDestroy).not.toHaveBeenCalled();
+
+      // reset() destroys baseSession exactly once
+      summarizer.reset();
+      expect(baseDestroy).toHaveBeenCalledTimes(1);
+      // destroy() after reset() does not double-destroy baseSession
+      summarizer.destroy();
+      expect(baseDestroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to provider.createSession() per call when clone() is absent and destroys each temporary session', async () => {
+      const createdSessions: {
+        prompt: ReturnType<typeof vi.fn>;
+        destroy: ReturnType<typeof vi.fn>;
+      }[] = [];
+      const seenSystemPrompts: (string | undefined)[] = [];
+      const seenSignals: (AbortSignal | undefined)[] = [];
+
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockImplementation(async (options) => {
+          seenSystemPrompts.push(options.systemPrompt);
+          seenSignals.push(options.signal);
+          const session = {
+            prompt: vi.fn().mockResolvedValue(`reply-${createdSessions.length}`),
+            promptStreaming: vi.fn().mockImplementation(async function* () {
+              yield 'chunk';
+            }),
+            promptStructured: vi.fn().mockResolvedValue({ detections: [] }),
+            destroy: vi.fn(),
+          };
+          createdSessions.push(session);
+          return session satisfies AiSession;
+        }),
+      };
+
+      configureTestBed([
+        provideAi(
+          withFallbackProvider(() => provider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const translator = TestBed.runInInjectionContext(() =>
+        injectTranslator({ sourceLanguage: 'en', targetLanguage: 'de' }),
+      );
+      await flushMicrotasks();
+
+      expect(await translator.translate('Hello')).toBe('reply-1');
+      expect(await translator.translate('World')).toBe('reply-2');
+
+      // 1 baseSession + 2 disposable per-call sessions
+      expect(createdSessions).toHaveLength(3);
+      expect(seenSystemPrompts[1]).toBe(seenSystemPrompts[0]);
+      expect(seenSystemPrompts[2]).toBe(seenSystemPrompts[0]);
+      expect(seenSignals[1]).toBeInstanceOf(AbortSignal);
+      expect(seenSignals[2]).toBeInstanceOf(AbortSignal);
+
+      // Base session never executes prompts and remains alive until destroy()
+      expect(createdSessions[0].prompt).not.toHaveBeenCalled();
+      expect(createdSessions[0].destroy).not.toHaveBeenCalled();
+
+      // Temporary per-call sessions were each destroyed once
+      expect(createdSessions[1].destroy).toHaveBeenCalledTimes(1);
+      expect(createdSessions[2].destroy).toHaveBeenCalledTimes(1);
+
+      translator.destroy();
+      expect(createdSessions[0].destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('destroys disposable streaming sessions on completion, thrown error, and early abort across all four streaming adapters', async () => {
+      type StreamMode = 'complete' | 'error' | 'abort';
+
+      const verifyStreamingDisposal = async (
+        createHandle: () => {
+          stream: (input: string) => Promise<string>;
+          abort: () => void;
+          destroy: () => void;
+        },
+      ): Promise<void> => {
+        let mode: StreamMode = 'complete';
+        let releaseMidStream!: () => void;
+        let onFirstChunk!: () => void;
+        const cloneDestroys: ReturnType<typeof vi.fn>[] = [];
+        const baseDestroy = vi.fn();
+
+        const baseSession: AiSession = {
+          prompt: vi.fn().mockRejectedValue(new Error('unused')),
+          promptStreaming: vi.fn().mockImplementation(() => {
+            throw new Error('baseSession.promptStreaming must not run');
+          }),
+          promptStructured: vi.fn().mockRejectedValue(new Error('unused')),
+          clone: vi.fn().mockImplementation(async () => {
+            const destroySpy = vi.fn();
+            cloneDestroys.push(destroySpy);
+            const currentMode = mode;
+            return {
+              prompt: vi.fn().mockResolvedValue('ok'),
+              promptStreaming: vi.fn().mockImplementation(async function* () {
+                yield 'part-1 ';
+                if (currentMode === 'error') {
+                  throw new Error('Mid-stream failure');
+                }
+                if (currentMode === 'abort') {
+                  onFirstChunk();
+                  await new Promise<void>((resolve) => {
+                    releaseMidStream = resolve;
+                  });
+                }
+                yield 'part-2';
+              }),
+              promptStructured: vi.fn().mockResolvedValue({ detections: [] }),
+              destroy: destroySpy,
+            } satisfies AiSession;
+          }),
+          destroy: baseDestroy,
+        };
+
+        const provider: AiProvider = {
+          kind: 'fallback',
+          availability: vi.fn().mockResolvedValue('available'),
+          createSession: vi.fn().mockResolvedValue(baseSession),
+        };
+
+        configureTestBed([
+          provideAi(
+            withFallbackProvider(() => provider),
+            withTaskPromptFallback(),
+          ),
+        ]);
+
+        const handle = createHandle();
+        await flushMicrotasks();
+
+        // 1. Normal completion
+        mode = 'complete';
+        expect(await handle.stream('call-1')).toBe('part-1 part-2');
+        expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+
+        // 2. Thrown error mid-stream
+        mode = 'error';
+        await expect(handle.stream('call-2')).rejects.toThrow('Mid-stream failure');
+        expect(cloneDestroys[1]).toHaveBeenCalledTimes(1);
+
+        // 3. Early abort mid-stream
+        mode = 'abort';
+        const firstChunkReached = new Promise<void>((resolve) => {
+          onFirstChunk = resolve;
+        });
+        const abortedPromise = handle.stream('call-3');
+        await firstChunkReached;
+        handle.abort();
+        // Disposable session is destroyed immediately on abort
+        expect(cloneDestroys[2]).toHaveBeenCalledTimes(1);
+        releaseMidStream();
+        expect(await abortedPromise).toBe('part-1 ');
+        // Destroy remains idempotent (called once total)
+        expect(cloneDestroys[2]).toHaveBeenCalledTimes(1);
+
+        // 4. Subsequent call still succeeds cleanly on untouched baseSession
+        mode = 'complete';
+        expect(await handle.stream('call-4')).toBe('part-1 part-2');
+        expect(cloneDestroys[3]).toHaveBeenCalledTimes(1);
+        expect(baseDestroy).not.toHaveBeenCalled();
+
+        handle.destroy();
+        expect(baseDestroy).toHaveBeenCalledTimes(1);
+      };
+
+      await verifyStreamingDisposal(() => {
+        const h = TestBed.runInInjectionContext(() => injectSummarizer());
+        return {
+          stream: (input) => h.summarizeStreaming(input),
+          abort: () => h.abort(),
+          destroy: () => h.destroy(),
+        };
+      });
+
+      await verifyStreamingDisposal(() => {
+        const h = TestBed.runInInjectionContext(() =>
+          injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+        );
+        return {
+          stream: (input) => h.translateStreaming(input),
+          abort: () => h.abort(),
+          destroy: () => h.destroy(),
+        };
+      });
+
+      await verifyStreamingDisposal(() => {
+        const h = TestBed.runInInjectionContext(() => injectWriter());
+        return {
+          stream: (input) => h.writeStreaming(input),
+          abort: () => h.abort(),
+          destroy: () => h.destroy(),
+        };
+      });
+
+      await verifyStreamingDisposal(() => {
+        const h = TestBed.runInInjectionContext(() => injectRewriter());
+        return {
+          stream: (input) => h.rewriteStreaming(input),
+          abort: () => h.abort(),
+          destroy: () => h.destroy(),
+        };
+      });
+    });
+
+    it('rejects late calls on a destroyed prompt fallback adapter session without cloning baseSession', async () => {
+      const baseClone = vi.fn();
+      const baseDestroy = vi.fn();
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue({
+          prompt: vi.fn(),
+          promptStreaming: vi.fn(),
+          promptStructured: vi.fn(),
+          clone: baseClone,
+          destroy: baseDestroy,
+        } satisfies AiSession),
+      };
+
+      const summarizerAdapter = createPromptSummarizerAdapter(provider);
+      const summarizerSession = await summarizerAdapter.createSession({});
+      summarizerSession.destroy();
+      summarizerSession.destroy(); // idempotent
+
+      expect(baseDestroy).toHaveBeenCalledTimes(1);
+      await expect(summarizerSession.summarize('late')).rejects.toThrow(/destroyed/);
+      await expect(async () => {
+        for await (const _chunk of summarizerSession.summarizeStreaming!('late')) {
+          // unreachable
+        }
+      }).rejects.toThrow(/destroyed/);
+      expect(baseClone).not.toHaveBeenCalled();
+
+      const detectorAdapter = createPromptLanguageDetectorAdapter(provider);
+      const detectorSession = await detectorAdapter.createSession({});
+      detectorSession.destroy();
+      await expect(detectorSession.detect('late')).rejects.toThrow(/destroyed/);
+      expect(baseClone).not.toHaveBeenCalled();
     });
   });
 });
