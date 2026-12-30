@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  discoverWorkspacePackages,
+  discoverDocumentedLlmPackages,
   generateLlmsFullTxt,
   generateLlmsTxt,
 } from './generate-llms-txt.mjs';
@@ -56,8 +56,8 @@ afterEach(() => {
 });
 
 describe('generate-llms-txt', () => {
-  it('discoverWorkspacePackages resolves PACKAGE_METADATA titles/summaries, CANONICAL_CODE snippets, and preserves PUBLISHED_PACKAGES order', () => {
-    const packages = discoverWorkspacePackages(REPO_ROOT);
+  it('discoverDocumentedLlmPackages resolves PACKAGE_METADATA titles/summaries, CANONICAL_CODE snippets, and preserves PUBLISHED_PACKAGES order', () => {
+    const packages = discoverDocumentedLlmPackages(REPO_ROOT);
 
     assert.deepEqual(
       packages.map((pkg) => pkg.id),
@@ -110,7 +110,7 @@ describe('generate-llms-txt', () => {
   });
 
   it('generateLlmsTxt renders PACKAGE_METADATA titles and summaries in canonical PUBLISHED_PACKAGES order', () => {
-    const packages = discoverWorkspacePackages(REPO_ROOT);
+    const packages = discoverDocumentedLlmPackages(REPO_ROOT);
     const llmsTxt = generateLlmsTxt(REPO_ROOT);
 
     let lastIndex = -1;
@@ -124,7 +124,7 @@ describe('generate-llms-txt', () => {
   });
 
   it('generateLlmsFullTxt attaches CANONICAL_CODE snippets, skips empty snippets cleanly, and preserves package ordering', () => {
-    const packages = discoverWorkspacePackages(REPO_ROOT);
+    const packages = discoverDocumentedLlmPackages(REPO_ROOT);
     const llmsFullTxt = generateLlmsFullTxt(REPO_ROOT);
 
     let lastHeadingIndex = -1;
@@ -188,7 +188,7 @@ describe('generate-llms-txt', () => {
       private: true,
     });
 
-    const packages = discoverWorkspacePackages(workspaceDir);
+    const packages = discoverDocumentedLlmPackages(workspaceDir);
     assert.deepEqual(
       packages.map((pkg) => pkg.id),
       ['core', 'ai'],
