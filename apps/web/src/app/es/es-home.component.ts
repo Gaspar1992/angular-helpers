@@ -9,6 +9,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { AnalyticsService } from '../core/services/analytics.service';
+import { LocaleService } from '../core/services/locale.service';
 import { PackageManagerService } from '../core/services/package-manager.service';
 import { getPackageReleaseChannel } from '../core/config/release-channel';
 import { SeoService } from '../core/services/seo.service';
@@ -63,8 +64,8 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
             >
               Suite de {{ packages.length }} librerías enfocadas y orientadas a Signals para
               aplicaciones zoneless: APIs del navegador, seguridad cliente tree-shakable,
-              almacenamiento L1/L2, HTTP en Web Workers, OpenLayers, CRDTs con Yjs, primitivas Core,
-              testing y schematics.
+              almacenamiento L1/L2, HTTP en Web Workers, OpenLayers, CRDTs con Yjs, utilidades de
+              IA, primitivas Core, testing y schematics.
             </p>
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -226,7 +227,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
         </div>
       </section>
 
-      <!-- ALL 9 PACKAGES SECTION -->
+      <!-- ALL PACKAGES SECTION -->
       <section aria-labelledby="es-packages-title" class="py-14 sm:py-20 border-b border-base-300">
         <div class="max-width-container">
           <div class="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
@@ -410,6 +411,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               routerLink="/"
               hreflang="en"
               lang="en"
+              (click)="locale.clearSpanishOrigin()"
               class="btn btn-ghost min-h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
             >
               Inicio en inglés
@@ -428,6 +430,7 @@ export class EsHomeComponent {
   private readonly clipboard = injectClipboard();
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly locale = inject(LocaleService);
   protected readonly pmService = inject(PackageManagerService);
 
   protected readonly packages = ES_PACKAGES;
@@ -447,12 +450,11 @@ export class EsHomeComponent {
       title: 'Suite modular de utilidades para Angular 20–22',
       description: `${ES_PACKAGES.length} librerías enfocadas y orientadas a Signals para APIs del navegador, seguridad, almacenamiento reactivo, HTTP en Web Workers, OpenLayers, Yjs CRDT, IA (Prompt API y WebMCP), Core, Testing y Schematics.`,
       keywords:
-        'Angular en español, Angular Signals, Web Workers, WebCrypto, OpenLayers, Yjs, CRDT, almacenamiento reactivo, seguridad Angular',
+        'Angular en español, Angular Signals, Web Workers, WebCrypto, OpenLayers, Yjs, CRDT, IA, Prompt API, WebMCP, almacenamiento reactivo, seguridad Angular',
       image: '/og-card-es.png',
       imageWidth: '1200',
       imageHeight: '627',
-      imageAlt:
-        'Angular Helpers — Suite modular de 9 librerías orientadas a Signals para Angular 20–22',
+      imageAlt: `Angular Helpers — Suite modular de ${ES_PACKAGES.length} librerías orientadas a Signals para Angular 20–22`,
       url: '/es',
       locale: 'es_ES',
       alternates: [

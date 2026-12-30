@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LocaleService, SPANISH_ORIGIN_STORAGE_KEY } from '../../../core/services/locale.service';
 import { SiteFooterComponent } from './site-footer.component';
 
 @Component({ template: '' })
@@ -174,5 +175,39 @@ describe('SiteFooterComponent', () => {
     expect(rssLink?.getAttribute('aria-label')).toBe('Feed RSS');
 
     expect(host.textContent).toContain('Licencia MIT');
+  });
+
+  it('clears Spanish origin when clicking the footer English link on /es', async () => {
+    TestBed.configureTestingModule({
+      imports: [SiteFooterComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+        ]),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+    await router.navigateByUrl('/es');
+
+    expect(locale.hasSpanishOrigin()).toBe(true);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBe('1');
+
+    const fixture = TestBed.createComponent(SiteFooterComponent);
+    fixture.detectChanges();
+
+    const enLink = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a'),
+    ).find((a) => a.textContent?.trim() === 'English');
+    expect(enLink).toBeTruthy();
+
+    enLink!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(locale.hasSpanishOrigin()).toBe(false);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
   });
 });

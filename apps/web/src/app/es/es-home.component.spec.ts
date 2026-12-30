@@ -4,6 +4,7 @@ import { Meta } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { LocaleService, SPANISH_ORIGIN_STORAGE_KEY } from '../core/services/locale.service';
 import { EsHomeComponent } from './es-home.component';
 import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 import { formatPackageWithChannel, getPackageReleaseChannel } from '../core/config/release-channel';
@@ -75,6 +76,13 @@ describe('EsHomeComponent', () => {
     expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
     expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
     expect(meta.getTag('property="og:image:alt"')?.content).toContain('Angular Helpers');
+    expect(meta.getTag('property="og:image:alt"')?.content).toContain(
+      `${ES_PACKAGES.length} librerías`,
+    );
+    const keywords = meta.getTag('name="keywords"')?.content ?? '';
+    expect(keywords).toContain('IA');
+    expect(keywords).toContain('Prompt API');
+    expect(keywords).toContain('WebMCP');
     expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://gaspar1992.github.io/angular-helpers/es',
     );
@@ -99,6 +107,7 @@ describe('EsHomeComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     const heroHeader = host.querySelector('header');
     expect(heroHeader?.textContent).toContain('Angular 20–22 · Zoneless');
+    expect(heroHeader?.textContent).toContain('utilidades de IA');
     expect(heroHeader?.textContent).not.toContain('Ver versión en inglés (EN)');
 
     const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
@@ -229,5 +238,30 @@ describe('EsHomeComponent', () => {
     fixture.detectChanges();
 
     expect(command?.textContent?.trim()).toContain('@angular-helpers/security');
+  });
+
+  it('clears Spanish origin in LocaleService and sessionStorage when clicking Inicio en inglés', async () => {
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+    await router.navigateByUrl('/es');
+
+    expect(locale.hasSpanishOrigin()).toBe(true);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBe('1');
+
+    const fixture = TestBed.createComponent(EsHomeComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const englishHomeLink = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>('main a[href="/"][hreflang="en"]'),
+    ).find((el) => el.textContent?.includes('Inicio en inglés'));
+
+    expect(englishHomeLink).toBeTruthy();
+    englishHomeLink!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(locale.hasSpanishOrigin()).toBe(false);
+    expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
   });
 });
