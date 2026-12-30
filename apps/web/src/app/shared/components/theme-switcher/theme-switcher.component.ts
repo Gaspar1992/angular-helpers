@@ -102,6 +102,8 @@ interface ThemeOption {
           <div
             id="theme-switcher-menu"
             role="menu"
+            appRovingFocus="vertical"
+            itemSelector="[role='menuitemradio']"
             [attr.aria-label]="locale.messages().themeSwitcher.menuAriaLabel"
             class="absolute right-0 mt-2 w-40 bg-bg-elevated border border-border rounded-xl p-1.5 shadow-[var(--ah-shadow-elevated)] z-50"
           >
@@ -119,7 +121,6 @@ interface ThemeOption {
                 [class.hover:bg-base-content/[0.06]]="theme.preference() !== option.id"
                 [class.hover:text-base-content]="theme.preference() !== option.id"
                 (click)="selectTheme(option.id, true)"
-                (keydown)="onMenuKeydown($event)"
               >
                 <span class="flex items-center gap-2.5">
                   <ng-container
@@ -282,41 +283,6 @@ export class ThemeSwitcherComponent {
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       this.openMenuAndFocus(this.options().length - 1);
-    }
-  }
-
-  protected onMenuKeydown(event: KeyboardEvent): void {
-    const items = this.menuItems();
-    if (items.length === 0) {
-      return;
-    }
-
-    const currentIndex = items.findIndex((item) => item.nativeElement === document.activeElement);
-
-    switch (event.key) {
-      case 'ArrowDown': {
-        event.preventDefault();
-        const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % items.length : 0;
-        items[nextIndex].nativeElement.focus();
-        break;
-      }
-      case 'ArrowUp': {
-        event.preventDefault();
-        const prevIndex =
-          currentIndex >= 0 ? (currentIndex - 1 + items.length) % items.length : items.length - 1;
-        items[prevIndex].nativeElement.focus();
-        break;
-      }
-      case 'Home': {
-        event.preventDefault();
-        items[0].nativeElement.focus();
-        break;
-      }
-      case 'End': {
-        event.preventDefault();
-        items[items.length - 1].nativeElement.focus();
-        break;
-      }
     }
   }
 

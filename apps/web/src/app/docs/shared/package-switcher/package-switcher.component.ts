@@ -14,6 +14,7 @@ import type { LibraryNav } from '../../config/docs-nav.data';
 import { DocsVersionService } from '../../services/docs-version.service';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import { PopupDismissDirective } from '../../../shared/directives/popup-dismiss.directive';
+import { handleComboboxKeydown } from '../../../shared/utils/combobox-keyboard';
 
 interface SwitcherOption {
   readonly id: string;
@@ -192,51 +193,23 @@ export class PackageSwitcherComponent {
 
   protected onKeydown(event: KeyboardEvent): void {
     const opts = this.options();
-    if (!this.isOpen()) {
-      if (
-        event.key === 'ArrowDown' ||
-        event.key === 'ArrowUp' ||
-        event.key === ' ' ||
-        event.key === 'Enter'
-      ) {
-        event.preventDefault();
+    handleComboboxKeydown(event, {
+      isOpen: this.isOpen(),
+      optionCount: opts.length,
+      highlightedIndex: this.highlightedIndex(),
+      onOpen: () => {
         this.isOpen.set(true);
         this.syncHighlightToActive();
-      }
-      return;
-    }
-
-    switch (event.key) {
-      case 'ArrowDown':
-        event.preventDefault();
-        this.highlightedIndex.update((i) => (i + 1) % opts.length);
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        this.highlightedIndex.update((i) => (i - 1 + opts.length) % opts.length);
-        break;
-      case 'Home':
-        event.preventDefault();
-        this.highlightedIndex.set(0);
-        break;
-      case 'End':
-        event.preventDefault();
-        this.highlightedIndex.set(opts.length - 1);
-        break;
-      case 'Enter':
-      case ' ': {
-        event.preventDefault();
-        const selected = opts[this.highlightedIndex()];
+      },
+      onHighlightChange: (index) => this.highlightedIndex.set(index),
+      onSelect: (index) => {
+        const selected = opts[index];
         if (selected) {
           this.selectOption(selected);
         }
-        break;
-      }
-      case 'Escape':
-      case 'Tab':
-        this.popupDismiss()?.handleKeydown(event);
-        break;
-    }
+      },
+      onDismiss: (dismissEvent) => this.popupDismiss()?.handleKeydown(dismissEvent),
+    });
   }
 
   protected closeDropdown(): void {
