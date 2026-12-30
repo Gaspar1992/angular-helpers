@@ -40,6 +40,7 @@ import { DocsMarkdownService } from '../services/docs-markdown.service';
 import { GettingStartedSectionService } from '../services/getting-started-section.service';
 import { DOCS_DEMO_RESOLVER, type DocsDemoSection } from '../services/docs-demo-registry';
 import { resolveDocsSourceUrl } from '../data/docs-source-map.generated';
+import { ExternalLinkIconComponent } from '../../shared/components/external-link-icon/external-link-icon.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
@@ -63,6 +64,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
     PackageSwitcherComponent,
     VitalsPanelComponent,
     PackageIconComponent,
+    ExternalLinkIconComponent,
     WidgetErrorFallbackComponent,
     SiteFooterComponent,
     ResetBoundaryOnNavDirective,
@@ -726,9 +728,10 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                         [href]="editOnGithubUrl()"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="hover:text-primary no-underline font-medium transition-colors"
+                        class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
                       >
-                        Edit this page on GitHub ↗
+                        <span>Edit this page on GitHub</span>
+                        <app-external-link-icon class="opacity-75" />
                       </a>
                     }
                     @if (librarySourceUrl(); as sourceUrl) {
@@ -736,9 +739,10 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                         [href]="sourceUrl"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="hover:text-primary no-underline font-medium transition-colors"
+                        class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
                       >
-                        Library Source ↗
+                        <span>Library Source</span>
+                        <app-external-link-icon class="opacity-75" />
                       </a>
                     }
                     @if (activeDemoLink(); as demoLink) {
@@ -755,9 +759,10 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                       [href]="reportIssueUrl()"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="hover:text-primary no-underline font-medium transition-colors"
+                      class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
                     >
-                      Report Issue ↗
+                      <span>Report Issue</span>
+                      <app-external-link-icon class="opacity-75" />
                     </a>
                   </div>
                   <a

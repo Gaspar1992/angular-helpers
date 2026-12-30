@@ -12,6 +12,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { ExternalLinkIconComponent } from '../../shared/components/external-link-icon/external-link-icon.component';
 import {
   type ApiPermissionState,
   type NormalizedApiError,
@@ -24,6 +25,7 @@ type ApiSupportState = 'checking' | 'supported' | 'unsupported';
 @Component({
   selector: 'app-api-support-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ExternalLinkIconComponent],
   template: `
     <div class="api-banner-head">
       @if (!embedded() && apiName()) {
@@ -70,20 +72,7 @@ type ApiSupportState = 'checking' | 'supported' | 'unsupported';
             [attr.aria-label]="'MDN Docs for ' + apiName() + ' (opens in a new tab)'"
           >
             <span>MDN Docs</span>
-            <svg
-              class="api-mdn-icon"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-              />
-            </svg>
+            <app-external-link-icon [size]="12" />
           </a>
         }
       </div>
@@ -127,7 +116,8 @@ type ApiSupportState = 'checking' | 'supported' | 'unsupported';
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View MDN Compatibility ↗
+                <span>View MDN Compatibility</span>
+                <app-external-link-icon [size]="12" />
               </a>
             </div>
           }
@@ -275,12 +265,6 @@ type ApiSupportState = 'checking' | 'supported' | 'unsupported';
         color: var(--ah-primary);
       }
 
-      .api-mdn-icon {
-        width: 0.75rem;
-        height: 0.75rem;
-        flex-shrink: 0;
-      }
-
       .api-banner-desc {
         font-size: 0.875rem;
         color: var(--ah-text-secondary);
@@ -373,6 +357,7 @@ type ApiSupportState = 'checking' | 'supported' | 'unsupported';
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        gap: 0.375rem;
         padding: 0.375rem 0.75rem;
         border-radius: 0.375rem;
         font-size: 0.75rem;

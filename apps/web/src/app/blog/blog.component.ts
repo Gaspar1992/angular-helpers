@@ -11,6 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { HorizontalScrollStripDirective } from '../shared/directives/horizontal-scroll-strip.directive';
 import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
@@ -56,7 +57,13 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
 @Component({
   selector: 'app-blog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SiteFooterComponent, RovingFocusDirective, HorizontalScrollStripDirective],
+  imports: [
+    RouterLink,
+    ExternalLinkIconComponent,
+    SiteFooterComponent,
+    RovingFocusDirective,
+    HorizontalScrollStripDirective,
+  ],
   template: `
     <main
       id="main-content"
@@ -115,7 +122,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
                 </svg>
                 <span>RSS Feed</span>
-                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
               <a
                 href="feed.json"
@@ -139,7 +146,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   />
                 </svg>
                 <span>JSON Feed</span>
-                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
               <a
                 href="rss-es.xml"
@@ -165,7 +172,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
                 </svg>
                 <span>RSS (ES)</span>
-                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
               <a
                 href="feed-es.json"
@@ -190,7 +197,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   />
                 </svg>
                 <span>JSON (ES)</span>
-                <span aria-hidden="true" class="text-[11px] opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
             </nav>
           </div>

@@ -48,6 +48,9 @@
 }
 
 @theme {
+  /* Typography */
+  --font-sans: 'Inter', system-ui, sans-serif;
+
   /* Radius Scale */
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
@@ -149,7 +152,7 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
   body {
     background-color: var(--ah-bg-main);
     color: var(--ah-text-main);
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: var(--font-sans);
     font-size: var(--ah-fs-base);
     line-height: 1.6;
     margin: 0;

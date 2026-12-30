@@ -11,12 +11,14 @@ import { Router } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { AnalyticsService } from '../../../core/services/analytics.service';
+import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 
 @Component({
   selector: 'app-share-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ExternalLinkIconComponent],
   template: `
     <div
       class="inline-flex flex-wrap items-center"
@@ -33,13 +35,10 @@ const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
         data-testid="share-linkedin"
       >
         <span>{{ linkedInLabel() }}</span>
-        <span
-          aria-hidden="true"
-          [class.text-[10px]]="compact()"
-          [class.text-xs]="!compact()"
+        <app-external-link-icon
+          [size]="compact() ? 11 : 12"
           [class.opacity-75]="linkedInVariant() !== 'primary'"
-          >↗</span
-        >
+        />
       </a>
       <button
         type="button"

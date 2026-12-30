@@ -5,6 +5,7 @@ import {
   GlobalBannerCoordinatorService,
   SPANISH_BANNER_STORAGE_KEY,
 } from '../../../core/services/global-banner-coordinator.service';
+import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
 export { SPANISH_BANNER_STORAGE_KEY };
 const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob/main/README.es.md';
@@ -12,7 +13,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
 @Component({
   selector: 'app-spanish-orientation-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, ExternalLinkIconComponent],
   template: `
     @if (visible()) {
       <aside
@@ -49,7 +50,7 @@ const README_ES_GITHUB_URL = 'https://github.com/Gaspar1992/angular-helpers/blob
                 class="a11y-target-min inline-flex items-center gap-1 font-semibold text-base-content/80 underline underline-offset-2 hover:text-base-content transition-colors whitespace-nowrap rounded-sm focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <span>README.es.md</span>
-                <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
             </div>
           </div>
