@@ -20,7 +20,7 @@ import { TestBed, type ComponentFixture, type MetadataOverride } from '@angular/
 import { By } from '@angular/platform-browser';
 import { prettyDOM } from './pretty-dom';
 import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
-import { createUserEvent, type UserEvent } from './user-event';
+import { createUserEvent, type UserEvent, type UserEventOptions } from './user-event';
 import { type WaitForOptions } from './wait-for';
 
 export type UnwrapSignalInput<V> =
@@ -79,6 +79,8 @@ export interface RenderOptions<T> {
   hostProperties?: Record<string, unknown>;
   detectInitialChanges?: boolean;
   template?: string;
+  /** Optional timer configuration (`advanceTimers`, `delay`) forwarded to `createUserEvent()`. */
+  userEventOptions?: UserEventOptions;
 }
 
 function flattenProviders(providers: readonly Provider[]): Provider[] {
@@ -279,11 +281,12 @@ export class RenderResult<T> implements BoundQueries {
     public fixture: ComponentFixture<unknown>,
     public component: T,
     private readonly updateInputs?: (inputs: ComponentInputs<T>) => void,
+    userEventOptions?: UserEventOptions,
   ) {
     this.queries = createQueries(this.fixture.nativeElement as Element, () => {
       this.fixture.detectChanges();
     });
-    this.user = createUserEvent(this.fixture);
+    this.user = createUserEvent(this.fixture, userEventOptions);
 
     this.query = this.query.bind(this);
     this.queryAll = this.queryAll.bind(this);
@@ -323,6 +326,27 @@ export class RenderResult<T> implements BoundQueries {
     this.queryAllByPlaceholderText = this.queryAllByPlaceholderText.bind(this);
     this.findByPlaceholderText = this.findByPlaceholderText.bind(this);
     this.findAllByPlaceholderText = this.findAllByPlaceholderText.bind(this);
+
+    this.getByDisplayValue = this.getByDisplayValue.bind(this);
+    this.queryByDisplayValue = this.queryByDisplayValue.bind(this);
+    this.getAllByDisplayValue = this.getAllByDisplayValue.bind(this);
+    this.queryAllByDisplayValue = this.queryAllByDisplayValue.bind(this);
+    this.findByDisplayValue = this.findByDisplayValue.bind(this);
+    this.findAllByDisplayValue = this.findAllByDisplayValue.bind(this);
+
+    this.getByAltText = this.getByAltText.bind(this);
+    this.queryByAltText = this.queryByAltText.bind(this);
+    this.getAllByAltText = this.getAllByAltText.bind(this);
+    this.queryAllByAltText = this.queryAllByAltText.bind(this);
+    this.findByAltText = this.findByAltText.bind(this);
+    this.findAllByAltText = this.findAllByAltText.bind(this);
+
+    this.getByTitle = this.getByTitle.bind(this);
+    this.queryByTitle = this.queryByTitle.bind(this);
+    this.getAllByTitle = this.getAllByTitle.bind(this);
+    this.queryAllByTitle = this.queryAllByTitle.bind(this);
+    this.findByTitle = this.findByTitle.bind(this);
+    this.findAllByTitle = this.findAllByTitle.bind(this);
 
     this.rerender = this.rerender.bind(this);
     this.click = this.click.bind(this);
@@ -485,6 +509,84 @@ export class RenderResult<T> implements BoundQueries {
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> {
     return this.queries.findAllByPlaceholderText(text, options);
+  }
+
+  // --- DisplayValue queries ---
+
+  queryAllByDisplayValue(value: string | RegExp): HTMLElement[] {
+    return this.queries.queryAllByDisplayValue(value);
+  }
+
+  queryByDisplayValue(value: string | RegExp): HTMLElement | null {
+    return this.queries.queryByDisplayValue(value);
+  }
+
+  getByDisplayValue(value: string | RegExp): HTMLElement {
+    return this.queries.getByDisplayValue(value);
+  }
+
+  getAllByDisplayValue(value: string | RegExp): HTMLElement[] {
+    return this.queries.getAllByDisplayValue(value);
+  }
+
+  findByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
+    return this.queries.findByDisplayValue(value, options);
+  }
+
+  findAllByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
+    return this.queries.findAllByDisplayValue(value, options);
+  }
+
+  // --- AltText queries ---
+
+  queryAllByAltText(text: string | RegExp): HTMLElement[] {
+    return this.queries.queryAllByAltText(text);
+  }
+
+  queryByAltText(text: string | RegExp): HTMLElement | null {
+    return this.queries.queryByAltText(text);
+  }
+
+  getByAltText(text: string | RegExp): HTMLElement {
+    return this.queries.getByAltText(text);
+  }
+
+  getAllByAltText(text: string | RegExp): HTMLElement[] {
+    return this.queries.getAllByAltText(text);
+  }
+
+  findByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
+    return this.queries.findByAltText(text, options);
+  }
+
+  findAllByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
+    return this.queries.findAllByAltText(text, options);
+  }
+
+  // --- Title queries ---
+
+  queryAllByTitle(text: string | RegExp): HTMLElement[] {
+    return this.queries.queryAllByTitle(text);
+  }
+
+  queryByTitle(text: string | RegExp): HTMLElement | null {
+    return this.queries.queryByTitle(text);
+  }
+
+  getByTitle(text: string | RegExp): HTMLElement {
+    return this.queries.getByTitle(text);
+  }
+
+  getAllByTitle(text: string | RegExp): HTMLElement[] {
+    return this.queries.getAllByTitle(text);
+  }
+
+  findByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
+    return this.queries.findByTitle(text, options);
+  }
+
+  findAllByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
+    return this.queries.findAllByTitle(text, options);
   }
 
   async rerender(inputs: ComponentInputs<T>): Promise<void> {
@@ -726,5 +828,10 @@ export async function render<T>(
     await fixture.whenStable();
   }
 
-  return new RenderResult(fixture, componentInstance, updateTemplateInputs);
+  return new RenderResult(
+    fixture,
+    componentInstance,
+    updateTemplateInputs,
+    options.userEventOptions,
+  );
 }
