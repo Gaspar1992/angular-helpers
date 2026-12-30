@@ -13,8 +13,7 @@
     },
     "workerPath": {
       "type": "string",
-      "description": "Path where the worker file will be created",
-      "default": "src/app/workers/http-api.worker.ts"
+      "description": "Path where the worker file will be created (defaults to <projectSourceRoot>/app/workers/http-api.worker.ts)"
     },
     "installEsbuildPlugin": {
       "type": "boolean",

@@ -8,8 +8,8 @@ export interface Schema {
   project?: string;
 
   /**
-   * Path where the worker file will be created
-   * @default "src/app/workers/http-api.worker.ts"
+   * Path where the worker file will be created.
+   * Defaults to `<projectSourceRoot>/app/workers/http-api.worker.ts`.
    */
   workerPath?: string;
 
