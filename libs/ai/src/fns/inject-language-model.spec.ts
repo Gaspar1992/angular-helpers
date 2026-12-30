@@ -308,7 +308,7 @@ describe('injectLanguageModel', () => {
     const session = createMockAiSession();
     const fallback = createMockAiProvider({ session });
     const initialPrompts = [{ role: 'user' as const, content: 'Remember my name is Ada' }];
-    const samplingMode = { mode: 'top-k' as const, topK: 4, temperature: 0.5 };
+    const samplingMode = 'predictable';
     const expectedInputs = [{ type: 'text' as const, languages: ['en'] }];
     const expectedOutputs = [{ type: 'text' as const, languages: ['en'] }];
 
