@@ -1808,4 +1808,631 @@ describe('withStorageSync & withAsyncStorageSync migrations, merge, and hydratio
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({ theme: 'fresh' }, undefined);
   });
+
+  describe('cross-tab synchronization', () => {
+    it('updates signalState on matching window localStorage StorageEvent without echoing back to setItem', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const storageKey = 'angular-helpers:state:cross-tab-ls';
+      globalThis.localStorage.removeItem(storageKey);
+
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        TestBed.runInInjectionContext(() => {
+          const state = signalState({ theme: 'light', pageSize: 25 });
+          const sync = withStorageSync(state, { key: storageKey });
+
+          // Simulate another tab updating theme in localStorage
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: storageKey,
+              newValue: JSON.stringify({ theme: 'dark', pageSize: 25 }),
+              storageArea: window.localStorage,
+            }),
+          );
+
+          expect(state()).toEqual({ theme: 'dark', pageSize: 25 });
+
+          // Flushing effects must not echo the incoming update back to storage
+          TestBed.tick();
+          expect(setItemSpy).not.toHaveBeenCalled();
+
+          // Subsequent local edit preserves tab B's change and persists cleanly
+          patchState(state, { pageSize: 50 });
+          TestBed.tick();
+          expect(setItemSpy).toHaveBeenCalledTimes(1);
+          expect(setItemSpy).toHaveBeenCalledWith(
+            storageKey,
+            JSON.stringify({ theme: 'dark', pageSize: 50 }),
+          );
+
+          sync.destroy();
+        });
+      } finally {
+        setItemSpy.mockRestore();
+        globalThis.localStorage.removeItem(storageKey);
+      }
+    });
+
+    it('ignores StorageEvent for a different key or different storageArea', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const storageKey = 'angular-helpers:state:cross-tab-filter';
+      globalThis.localStorage.removeItem(storageKey);
+
+      try {
+        TestBed.runInInjectionContext(() => {
+          const state = signalState({ theme: 'light' });
+          const sync = withStorageSync(state, { key: storageKey });
+
+          // Different key on localStorage
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: 'angular-helpers:state:other-key',
+              newValue: JSON.stringify({ theme: 'dark' }),
+              storageArea: window.localStorage,
+            }),
+          );
+          expect(state.theme()).toBe('light');
+
+          // Same key on sessionStorage (different storageArea)
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: storageKey,
+              newValue: JSON.stringify({ theme: 'contrast' }),
+              storageArea: window.sessionStorage,
+            }),
+          );
+          expect(state.theme()).toBe('light');
+
+          sync.destroy();
+        });
+      } finally {
+        globalThis.localStorage.removeItem(storageKey);
+      }
+    });
+
+    it('resets deduplication state on external key removal (newValue: null) and clear (key: null) without writing back', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const storageKey = 'angular-helpers:state:cross-tab-delete';
+      globalThis.localStorage.removeItem(storageKey);
+
+      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        TestBed.runInInjectionContext(() => {
+          const state = signalState({ theme: 'light', ephemeral: 0 });
+          const sync = withStorageSync(state, {
+            key: storageKey,
+            select: (s) => ({ theme: s.theme }),
+          });
+
+          patchState(state, { theme: 'dark' });
+          TestBed.tick();
+          expect(setItemSpy).toHaveBeenCalledTimes(1);
+          setItemSpy.mockClear();
+
+          // Unselected field mutation is deduplicated before external removal
+          patchState(state, { ephemeral: 1 });
+          TestBed.tick();
+          expect(setItemSpy).not.toHaveBeenCalled();
+
+          // External tab removes the key
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: storageKey,
+              newValue: null,
+              storageArea: window.localStorage,
+            }),
+          );
+          TestBed.tick();
+          expect(state.theme()).toBe('dark');
+          expect(setItemSpy).not.toHaveBeenCalled();
+
+          // Next state change persists the same selected value because deduplication cache was reset
+          patchState(state, { ephemeral: 2 });
+          TestBed.tick();
+          expect(setItemSpy).toHaveBeenCalledTimes(1);
+          setItemSpy.mockClear();
+
+          // External tab clears all localStorage (key: null)
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: null,
+              newValue: null,
+              storageArea: window.localStorage,
+            }),
+          );
+          TestBed.tick();
+          expect(state.theme()).toBe('dark');
+          expect(setItemSpy).not.toHaveBeenCalled();
+
+          patchState(state, { ephemeral: 3 });
+          TestBed.tick();
+          expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+          sync.destroy();
+        });
+      } finally {
+        setItemSpy.mockRestore();
+        globalThis.localStorage.removeItem(storageKey);
+      }
+    });
+
+    it('does not attach window storage listeners for sessionStorage or custom adapters without onChange', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+      try {
+        TestBed.runInInjectionContext(() => {
+          const sessionState = signalState({ theme: 'light' });
+          const syncSession = withStorageSync(sessionState, {
+            key: 'app:session-only',
+            storage: window.sessionStorage,
+          });
+
+          const mem = createMemoryStorage();
+          const memState = signalState({ theme: 'light' });
+          const syncMem = withStorageSync(memState, {
+            key: 'app:mem-only',
+            storage: mem.adapter,
+          });
+
+          const storageCalls = addEventListenerSpy.mock.calls.filter(
+            ([eventName]) => eventName === 'storage',
+          );
+          expect(storageCalls).toHaveLength(0);
+
+          syncSession.destroy();
+          syncMem.destroy();
+        });
+      } finally {
+        addEventListenerSpy.mockRestore();
+      }
+    });
+
+    it('subscribes once to StateStorageTransport.onChange, applies version/migrate/merge, and never echoes back to write', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const unsubscribe = vi.fn();
+      const write = vi.fn(async () => {});
+      const onChange = vi.fn((_key: string, cb: (value: unknown) => void) => {
+        onChangeCallback = cb;
+        return unsubscribe;
+      });
+      const transport: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write,
+        delete: vi.fn(async () => {}),
+        onChange,
+      };
+
+      const state = signalState({
+        theme: 'light',
+        filters: { query: '', pageSize: 25 },
+        ephemeral: 0,
+      });
+
+      const sync = TestBed.runInInjectionContext(() =>
+        withAsyncStorageSync(state, {
+          key: 'app:transport-sync',
+          storage: transport,
+          select: (s) => ({ theme: s.theme, filters: s.filters }),
+          version: 2,
+          migrate: (persisted, fromVersion) => {
+            if (fromVersion === 1) {
+              const old = persisted as { search?: string };
+              return { filters: { query: old.search ?? '' } } as Partial<typeof state>;
+            }
+            return persisted as Partial<typeof state>;
+          },
+          merge: deepMergeState,
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(sync.isHydrated()).toBe(true);
+      });
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith('app:transport-sync', expect.any(Function));
+
+      // Emit external v1 payload through transport.onChange
+      onChangeCallback?.({ state: { search: 'signals' }, version: 1 });
+
+      expect(state()).toEqual({
+        theme: 'light',
+        filters: { query: 'signals', pageSize: 25 },
+        ephemeral: 0,
+      });
+
+      // Must never echo incoming values back to transport.write
+      TestBed.tick();
+      expect(write).not.toHaveBeenCalled();
+
+      // Local write persists normally
+      patchState(state, { theme: 'dark' });
+      TestBed.tick();
+      await vi.waitFor(() => {
+        expect(write).toHaveBeenCalledTimes(1);
+      });
+      write.mockClear();
+
+      // External deletion via onChange(undefined) resets deduplication without calling write
+      onChangeCallback?.(undefined);
+      TestBed.tick();
+      expect(write).not.toHaveBeenCalled();
+      expect(state.theme()).toBe('dark');
+
+      patchState(state, { ephemeral: 1 });
+      TestBed.tick();
+      await vi.waitFor(() => {
+        expect(write).toHaveBeenCalledTimes(1);
+      });
+
+      sync.destroy();
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards async external migrations with a monotonic sequence token so stale updates cannot overwrite newer updates', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      let onChangeCallback: ((value: unknown) => void) | undefined;
+      const write = vi.fn(async () => {});
+      const transport: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write,
+        onChange: (_key, cb) => {
+          onChangeCallback = cb;
+          return () => {};
+        },
+      };
+
+      const resolvers: Array<(value: { label: string }) => void> = [];
+      const state = signalState({ label: 'initial' });
+      const sync = TestBed.runInInjectionContext(() =>
+        withAsyncStorageSync(state, {
+          key: 'app:async-ext-seq',
+          storage: transport,
+          version: 2,
+          migrate: () =>
+            new Promise<{ label: string }>((resolve) => {
+              resolvers.push(resolve);
+            }),
+        }),
+      );
+
+      await vi.waitFor(() => {
+        expect(sync.isHydrated()).toBe(true);
+      });
+
+      // Trigger external update #1 (slow) and #2 (fast)
+      onChangeCallback?.({ state: { oldLabel: 'first' }, version: 1 });
+      onChangeCallback?.({ state: { oldLabel: 'second' }, version: 1 });
+      expect(resolvers).toHaveLength(2);
+
+      // Update #2 resolves first
+      resolvers[1]({ label: 'second' });
+      await vi.waitFor(() => {
+        expect(state.label()).toBe('second');
+      });
+
+      // Stale update #1 resolves later — must NOT overwrite 'second'
+      resolvers[0]({ label: 'stale-first' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(state.label()).toBe('second');
+
+      // Update #3 starts, then external deletion arrives before #3 settles
+      onChangeCallback?.({ state: { oldLabel: 'third' }, version: 1 });
+      expect(resolvers).toHaveLength(3);
+      onChangeCallback?.(undefined);
+
+      resolvers[2]({ label: 'stale-third' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(state.label()).toBe('second');
+
+      TestBed.tick();
+      expect(write).not.toHaveBeenCalled();
+      sync.destroy();
+    });
+
+    it('disables window storage listener and transport.onChange when crossTabSync is false', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const storageKey = 'angular-helpers:state:cross-tab-disabled';
+      const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+      const onChange = vi.fn(() => () => {});
+      const transport: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write: vi.fn(async () => {}),
+        onChange,
+      };
+
+      try {
+        await TestBed.runInInjectionContext(async () => {
+          const lsState = signalState({ theme: 'light' });
+          const syncLs = withStorageSync(lsState, {
+            key: storageKey,
+            crossTabSync: false,
+          });
+
+          const storageListenerCalls = addEventListenerSpy.mock.calls.filter(
+            ([eventName]) => eventName === 'storage',
+          );
+          expect(storageListenerCalls).toHaveLength(0);
+
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: storageKey,
+              newValue: JSON.stringify({ theme: 'dark' }),
+              storageArea: window.localStorage,
+            }),
+          );
+          expect(lsState.theme()).toBe('light');
+
+          const transportState = signalState({ theme: 'light' });
+          const syncTransport = withAsyncStorageSync(transportState, {
+            key: 'app:transport-disabled',
+            storage: transport,
+            crossTabSync: false,
+          });
+          await vi.waitFor(() => {
+            expect(syncTransport.isHydrated()).toBe(true);
+          });
+          expect(onChange).not.toHaveBeenCalled();
+
+          syncLs.destroy();
+          syncTransport.destroy();
+        });
+      } finally {
+        addEventListenerSpy.mockRestore();
+      }
+    });
+
+    it('detaches window listener and unsubscribes transport.onChange on syncRef.destroy() and injector destruction', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+
+      // 1. Explicit syncRef.destroy()
+      const storageKey1 = 'angular-helpers:state:destroy-manual';
+      let transportCb1: ((value: unknown) => void) | undefined;
+      const unsub1 = vi.fn();
+      const transport1: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write: vi.fn(async () => {}),
+        onChange: (_key, cb) => {
+          transportCb1 = cb;
+          return unsub1;
+        },
+      };
+
+      const state1 = signalState({ theme: 'light' });
+      const state2 = signalState({ theme: 'light' });
+      const [sync1, sync2] = TestBed.runInInjectionContext(() => [
+        withStorageSync(state1, { key: storageKey1 }),
+        withAsyncStorageSync(state2, { key: 'app:destroy-transport', storage: transport1 }),
+      ]);
+
+      await vi.waitFor(() => {
+        expect(sync2.isHydrated()).toBe(true);
+      });
+
+      sync1.destroy();
+      sync2.destroy();
+      sync2.destroy(); // Idempotent
+      expect(unsub1).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: storageKey1,
+          newValue: JSON.stringify({ theme: 'dark' }),
+          storageArea: window.localStorage,
+        }),
+      );
+      transportCb1?.({ theme: 'dark' });
+      expect(state1.theme()).toBe('light');
+      expect(state2.theme()).toBe('light');
+
+      // 2. Angular injection context (DestroyRef) destruction
+      const child = createEnvironmentInjector([], parent);
+      const storageKey2 = 'angular-helpers:state:destroy-ctx';
+      let transportCb2: ((value: unknown) => void) | undefined;
+      const unsub2 = vi.fn();
+      const transport2: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write: vi.fn(async () => {}),
+        onChange: (_key, cb) => {
+          transportCb2 = cb;
+          return unsub2;
+        },
+      };
+
+      const state3 = signalState({ theme: 'light' });
+      const state4 = signalState({ theme: 'light' });
+      withStorageSync(state3, { key: storageKey2, injector: child });
+      const sync4 = withAsyncStorageSync(state4, {
+        key: 'app:destroy-ctx-transport',
+        storage: transport2,
+        injector: child,
+      });
+      await vi.waitFor(() => {
+        expect(sync4.isHydrated()).toBe(true);
+      });
+
+      child.destroy();
+      expect(unsub2).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: storageKey2,
+          newValue: JSON.stringify({ theme: 'dark' }),
+          storageArea: window.localStorage,
+        }),
+      );
+      transportCb2?.({ theme: 'dark' });
+      expect(state3.theme()).toBe('light');
+      expect(state4.theme()).toBe('light');
+    });
+
+    it('reports malformed external payloads, migration errors, and merge errors to onError without mutating state', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const onError = vi.fn();
+      const storageKey = 'angular-helpers:state:cross-tab-errors';
+
+      await TestBed.runInInjectionContext(async () => {
+        // 1. Malformed JSON and non-plain-object on localStorage StorageEvent
+        const state1 = signalState({ count: 1 });
+        const sync1 = withStorageSync(state1, { key: storageKey, onError });
+
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: storageKey,
+            newValue: '{not-valid-json',
+            storageArea: window.localStorage,
+          }),
+        );
+        expect(state1.count()).toBe(1);
+        expect(onError).toHaveBeenLastCalledWith(expect.any(SyntaxError), 'read');
+
+        onError.mockClear();
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: storageKey,
+            newValue: '[1,2,3]',
+            storageArea: window.localStorage,
+          }),
+        );
+        expect(state1.count()).toBe(1);
+        expect(onError).toHaveBeenLastCalledWith(expect.any(TypeError), 'read');
+        sync1.destroy();
+
+        // 2. Version mismatch, missing migrate, and rejected async migrate on transport.onChange
+        let transportCb: ((value: unknown) => void) | undefined;
+        const transport: StateStorageTransport = {
+          read: vi.fn(async () => undefined),
+          write: vi.fn(async () => {}),
+          onChange: (_key, cb) => {
+            transportCb = cb;
+            return () => {};
+          },
+        };
+
+        const migError = new Error('ExternalMigFailed');
+        const state2 = signalState({ count: 2 });
+        const sync2 = withAsyncStorageSync(state2, {
+          key: 'app:ext-mig-err',
+          storage: transport,
+          version: 2,
+          migrate: async () => {
+            throw migError;
+          },
+          onError,
+        });
+        await vi.waitFor(() => {
+          expect(sync2.isHydrated()).toBe(true);
+        });
+
+        // Newer version
+        onError.mockClear();
+        transportCb?.({ state: { count: 99 }, version: 5 });
+        expect(state2.count()).toBe(2);
+        expect(onError).toHaveBeenLastCalledWith(expect.any(Error), 'migrate');
+
+        // Rejected async migrate
+        onError.mockClear();
+        transportCb?.({ state: { count: 10 }, version: 1 });
+        await vi.waitFor(() => {
+          expect(onError).toHaveBeenCalledWith(migError, 'migrate');
+        });
+        expect(state2.count()).toBe(2);
+        sync2.destroy();
+
+        // 3. Throwing merge on external update
+        onError.mockClear();
+        const mergeError = new Error('MergeBoom');
+        const state3 = signalState({ count: 3 });
+        const sync3 = TestBed.runInInjectionContext(() =>
+          withStorageSync(state3, {
+            key: storageKey,
+            merge: () => {
+              throw mergeError;
+            },
+            onError,
+          }),
+        );
+
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: storageKey,
+            newValue: JSON.stringify({ count: 42 }),
+            storageArea: window.localStorage,
+          }),
+        );
+        expect(state3.count()).toBe(3);
+        expect(onError).toHaveBeenLastCalledWith(mergeError, 'read');
+        sync3.destroy();
+      });
+    });
+
+    it('is a safe no-op under SSR without registering window listeners or calling transport.onChange', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+      const onChange = vi.fn(() => () => {});
+      const transport: StateStorageTransport = {
+        read: vi.fn(async () => undefined),
+        write: vi.fn(async () => {}),
+        onChange,
+      };
+
+      try {
+        const serverInjector = TestBed.inject(EnvironmentInjector);
+        runInInjectionContext(serverInjector, () => {
+          const state1 = signalState({ theme: 'light' });
+          const sync1 = withStorageSync(state1, { key: 'app:ssr-ls' });
+          expect(sync1.isHydrated()).toBe(false);
+
+          const state2 = signalState({ theme: 'light' });
+          const sync2 = withAsyncStorageSync(state2, {
+            key: 'app:ssr-transport',
+            storage: transport,
+          });
+          expect(sync2.isHydrated()).toBe(false);
+        });
+
+        const storageListenerCalls = addEventListenerSpy.mock.calls.filter(
+          ([eventName]) => eventName === 'storage',
+        );
+        expect(storageListenerCalls).toHaveLength(0);
+        expect(onChange).not.toHaveBeenCalled();
+      } finally {
+        addEventListenerSpy.mockRestore();
+      }
+    });
+  });
 });
