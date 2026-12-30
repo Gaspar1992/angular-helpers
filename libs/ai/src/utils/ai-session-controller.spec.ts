@@ -932,4 +932,116 @@ describe('createAiSessionController', () => {
     gates[2].resolve('available');
     await expect(pending).rejects.toThrow(/destroyed/);
   });
+
+  it('acquireIsolatedSession() clones a pristine base session, forwards signal, and destroys late clones on abort or destroy', async () => {
+    const cloneDeferred = createDeferred<AiSession>();
+    const clone1 = createMockAiSession();
+    const clone2 = createMockAiSession();
+    const lateClone = createMockAiSession();
+    const cloneCalls: Array<{ signal?: AbortSignal } | undefined> = [];
+
+    const baseSession: AiSession = {
+      ...createMockAiSession(),
+      clone: vi.fn((opts?: { signal?: AbortSignal }) => {
+        cloneCalls.push(opts);
+        if (cloneCalls.length === 1) {
+          return Promise.resolve(clone1);
+        }
+        if (cloneCalls.length === 2) {
+          return Promise.resolve(clone2);
+        }
+        return cloneDeferred.promise;
+      }),
+    };
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockResolvedValue(baseSession),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('isolatedCloneCaller', {}),
+    );
+
+    const ac1 = new AbortController();
+    const acquired1 = await controller.acquireIsolatedSession(ac1.signal);
+    const ac2 = new AbortController();
+    const acquired2 = await controller.acquireIsolatedSession(ac2.signal);
+
+    expect(acquired1).toBe(clone1);
+    expect(acquired2).toBe(clone2);
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+    expect(controller.getActiveSession()).toBe(baseSession);
+    expect(cloneCalls[0]).toEqual({ signal: ac1.signal });
+    expect(cloneCalls[1]).toEqual({ signal: ac2.signal });
+
+    // Abort while clone() is pending: late clone must be destroyed immediately on resolution.
+    const ac3 = new AbortController();
+    const pendingClone = controller.acquireIsolatedSession(ac3.signal);
+    await Promise.resolve();
+    await Promise.resolve();
+    ac3.abort();
+    cloneDeferred.resolve(lateClone);
+
+    await expect(pendingClone).rejects.toThrow();
+    expect(lateClone.destroyed).toBe(true);
+    expect(lateClone.destroyCount).toBe(1);
+
+    controller.destroy();
+  });
+
+  it('acquireIsolatedSession() detaches a non-cloneable session once and creates fresh sessions on subsequent or concurrent calls', async () => {
+    const created: MockAiSession[] = [];
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const s = createMockAiSession();
+        // Ensure clone is omitted
+        const nonCloneable: AiSession = {
+          prompt: s.prompt,
+          promptStreaming: s.promptStreaming,
+          promptStructured: s.promptStructured,
+          destroy: s.destroy,
+        };
+        created.push(s);
+        return nonCloneable;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('nonCloneableCaller', {}),
+    );
+
+    // Prepare caches session #1; first acquireIsolatedSession detaches it without extra createSession().
+    await controller.ensureSession();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+
+    const first = await controller.acquireIsolatedSession();
+    expect(provider.createSession).toHaveBeenCalledTimes(1);
+    expect(controller.getActiveSession()).toBeNull();
+    first.destroy();
+
+    // Concurrent calls when activeSession is null must each receive a distinct fresh session.
+    const [second, third] = await Promise.all([
+      controller.acquireIsolatedSession(),
+      controller.acquireIsolatedSession(),
+    ]);
+    expect(second).not.toBe(third);
+    expect(provider.createSession).toHaveBeenCalledTimes(3);
+    second.destroy();
+    third.destroy();
+
+    expect(created.every((s) => s.destroyed)).toBe(true);
+    controller.destroy();
+  });
 });
