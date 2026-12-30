@@ -201,6 +201,9 @@ export function validatePackageDependencies(pkg, distDir) {
 
 function resolveBuiltFactoryPath(migrationsDir, factorySpec) {
   const [rawPath] = factorySpec.split('#');
+  if (!rawPath || rawPath.trim().length === 0) {
+    return null;
+  }
   const basePath = path.resolve(migrationsDir, rawPath);
   const candidates = [
     basePath,
@@ -217,7 +220,41 @@ function resolveBuiltFactoryPath(migrationsDir, factorySpec) {
   return null;
 }
 
-function validateNgUpdate(pkg, distDir) {
+function validateOptionalSchemaFile(kind, name, schemaSpec, baseDir, resolvedDistDir, pkgName) {
+  if (schemaSpec === undefined) {
+    return true;
+  }
+  if (typeof schemaSpec !== 'string' || schemaSpec.trim().length === 0) {
+    console.error(
+      `❌ ${kind} "${name}" in ${pkgName} has an invalid "schema" path (expected non-empty string).`,
+    );
+    return false;
+  }
+  const schemaPath = path.resolve(baseDir, schemaSpec);
+  if (!schemaPath.startsWith(`${resolvedDistDir}${path.sep}`)) {
+    console.error(
+      `❌ ${kind} "${name}" schema path "${schemaSpec}" escapes dist directory in ${pkgName}.`,
+    );
+    return false;
+  }
+  if (!fs.existsSync(schemaPath) || !fs.statSync(schemaPath).isFile()) {
+    console.error(
+      `❌ ${kind} "${name}" schema "${schemaSpec}" does not exist in ${resolvedDistDir} for ${pkgName}.`,
+    );
+    return false;
+  }
+  try {
+    JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${kind.toLowerCase()} "${name}" schema ${schemaPath} for ${pkgName}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+  return true;
+}
+
+export function validateNgUpdate(pkg, distDir) {
   const pkgJsonPath = path.join(distDir, 'package.json');
   if (!fs.existsSync(pkgJsonPath)) {
     console.error(`❌ Missing package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`);
@@ -279,13 +316,125 @@ function validateNgUpdate(pkg, distDir) {
     if (typeof def.factory !== 'string' || def.factory.trim().length === 0) {
       console.error(`❌ Migration "${name}" in ${pkgJson.name} is missing a valid "factory".`);
       ok = false;
+    } else {
+      const factoryFile = resolveBuiltFactoryPath(migrationsDir, def.factory);
+      if (!factoryFile || !factoryFile.startsWith(`${resolvedDistDir}${path.sep}`)) {
+        console.error(
+          `❌ Migration "${name}" factory "${def.factory}" does not exist in ${distDir} for ${pkgJson.name}.`,
+        );
+        ok = false;
+      }
+    }
+    if (
+      !validateOptionalSchemaFile(
+        'Migration',
+        name,
+        def.schema,
+        migrationsDir,
+        resolvedDistDir,
+        pkgJson.name,
+      )
+    ) {
+      ok = false;
+    }
+  }
+
+  return ok;
+}
+
+export function validatePackageSchematics(pkg, distDir) {
+  const pkgJsonPath = path.join(distDir, 'package.json');
+  if (!fs.existsSync(pkgJsonPath)) {
+    console.error(`❌ Missing package.json for @angular-helpers/${pkg} at ${pkgJsonPath}.`);
+    return false;
+  }
+
+  let pkgJson;
+  try {
+    pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${pkgJsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  const pkgName = pkgJson.name ?? `@angular-helpers/${pkg}`;
+  const schematicsRelPath = pkgJson.schematics;
+  if (typeof schematicsRelPath !== 'string' || schematicsRelPath.trim().length === 0) {
+    console.error(`❌ Missing "schematics" declaration in ${pkgName} (${pkgJsonPath}).`);
+    return false;
+  }
+
+  const resolvedDistDir = path.resolve(distDir);
+  const collectionJsonPath = path.resolve(resolvedDistDir, schematicsRelPath);
+  if (!collectionJsonPath.startsWith(`${resolvedDistDir}${path.sep}`)) {
+    console.error(
+      `❌ "schematics" path "${schematicsRelPath}" escapes dist directory in ${pkgName}.`,
+    );
+    return false;
+  }
+
+  if (!fs.existsSync(collectionJsonPath) || !fs.statSync(collectionJsonPath).isFile()) {
+    console.error(
+      `❌ Referenced schematics collection file not found for ${pkgName}: ${collectionJsonPath}.`,
+    );
+    return false;
+  }
+
+  let collectionJson;
+  try {
+    collectionJson = JSON.parse(fs.readFileSync(collectionJsonPath, 'utf8'));
+  } catch (err) {
+    console.error(
+      `❌ Failed to parse ${collectionJsonPath} for ${pkgName}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+
+  if (
+    !collectionJson ||
+    typeof collectionJson !== 'object' ||
+    !collectionJson.schematics ||
+    typeof collectionJson.schematics !== 'object' ||
+    Array.isArray(collectionJson.schematics)
+  ) {
+    console.error(`❌ Invalid collection.json (missing "schematics" object) in ${pkgName}.`);
+    return false;
+  }
+
+  let ok = true;
+  const collectionDir = path.dirname(collectionJsonPath);
+  for (const [name, def] of Object.entries(collectionJson.schematics)) {
+    if (!def || typeof def !== 'object' || Array.isArray(def)) {
+      console.error(`❌ Invalid schematic entry "${name}" in ${pkgName}.`);
+      ok = false;
       continue;
     }
-    const factoryFile = resolveBuiltFactoryPath(migrationsDir, def.factory);
-    if (!factoryFile || !factoryFile.startsWith(`${resolvedDistDir}${path.sep}`)) {
-      console.error(
-        `❌ Migration "${name}" factory "${def.factory}" does not exist in ${distDir} for ${pkgJson.name}.`,
-      );
+
+    if (typeof def.factory !== 'string' || def.factory.trim().length === 0) {
+      console.error(`❌ Schematic "${name}" in ${pkgName} is missing a valid "factory".`);
+      ok = false;
+    } else {
+      const factoryFile = resolveBuiltFactoryPath(collectionDir, def.factory);
+      if (!factoryFile || !factoryFile.startsWith(`${resolvedDistDir}${path.sep}`)) {
+        console.error(
+          `❌ Schematic "${name}" factory "${def.factory}" does not exist in ${distDir} for ${pkgName}.`,
+        );
+        ok = false;
+      }
+    }
+
+    if (
+      !validateOptionalSchemaFile(
+        'Schematic',
+        name,
+        def.schema,
+        collectionDir,
+        resolvedDistDir,
+        pkgName,
+      )
+    ) {
       ok = false;
     }
   }
@@ -496,6 +645,7 @@ function main() {
         peers: 'MISSING',
         ngUpdate: 'MISSING',
         metadata: metadataOk ? 'PASS' : 'FAIL',
+        schematics: 'MISSING',
       });
       hasError = true;
       continue;
@@ -535,7 +685,10 @@ function main() {
     // 4. Validate ng-update migrations manifest and referenced factory files
     const ngUpdateOk = validateNgUpdate(pkg, distDir);
 
-    if (!publintOk || !attwOk || !peersOk || !ngUpdateOk || !metadataOk) {
+    // 5. Validate APF schematics collection manifest, factories, and schemas
+    const schematicsOk = validatePackageSchematics(pkg, distDir);
+
+    if (!publintOk || !attwOk || !peersOk || !ngUpdateOk || !metadataOk || !schematicsOk) {
       hasError = true;
     }
 
@@ -546,6 +699,7 @@ function main() {
       peers: peersOk ? 'PASS' : 'FAIL',
       ngUpdate: ngUpdateOk ? 'PASS' : 'FAIL',
       metadata: metadataOk ? 'PASS' : 'FAIL',
+      schematics: schematicsOk ? 'PASS' : 'FAIL',
     });
   }
 

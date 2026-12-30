@@ -50,6 +50,7 @@ export interface AiSessionController {
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
+  acquireIsolatedSession(signal?: AbortSignal): Promise<AiSession>;
   abortPendingSession(): void;
   resetSession(): void;
   cloneSession(): Promise<ClonedAiSession>;
@@ -565,6 +566,87 @@ export function createAiSessionControllerFromDeps(
     return { session: created.session, provider: created.entry };
   }
 
+  async function acquireIsolatedSession(signal?: AbortSignal): Promise<AiSession> {
+    if (destroyed) {
+      throw new Error(`${callerName}: handle has been destroyed.`);
+    }
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+
+    const baseSession = await ensureSession();
+    if (destroyed) {
+      throw new Error(`${callerName}: handle was destroyed during session acquisition.`);
+    }
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+
+    if (typeof baseSession.clone === 'function') {
+      const cloned = await baseSession.clone(signal ? { signal } : undefined);
+      if (destroyed) {
+        cloned.destroy();
+        throw new Error(`${callerName}: handle was destroyed during session clone.`);
+      }
+      if (signal?.aborted) {
+        cloned.destroy();
+        throw createAbortError(signal);
+      }
+      return cloned;
+    }
+
+    // Provider omits clone(): detach an unused cached session on first acquisition so
+    // prepare() or downloadable reload() does not incur a duplicate createSession() call,
+    // while subsequent acquisitions create fresh isolated sessions.
+    if (activeSession === baseSession) {
+      activeSession = null;
+      return baseSession;
+    }
+
+    const provider = activeProvider ?? (await resolveProvider());
+    if (destroyed) {
+      throw new Error(`${callerName}: handle has been destroyed.`);
+    }
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+    if (!provider) {
+      throw new Error('No AI provider is available in the current environment.');
+    }
+
+    const epoch = sessionEpoch;
+    const abortController = new AbortController();
+    const onAbort = (): void => {
+      abortController.abort(signal?.reason);
+    };
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    try {
+      const sessionOptions = buildSessionOptions(options, toolRegistry, {
+        signal: abortController.signal,
+      });
+      const created = await createSessionWithFailover(
+        provider,
+        sessionOptions,
+        epoch,
+        abortController,
+      );
+      if (destroyed) {
+        created.session.destroy();
+        throw new Error(`${callerName}: handle was destroyed during session creation.`);
+      }
+      if (signal?.aborted) {
+        created.session.destroy();
+        throw createAbortError(signal);
+      }
+      return created.session;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
   function destroy(): void {
     if (destroyed) {
       return;
@@ -595,6 +677,7 @@ export function createAiSessionControllerFromDeps(
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
     ensureSession,
+    acquireIsolatedSession,
     abortPendingSession,
     resetSession,
     cloneSession,
