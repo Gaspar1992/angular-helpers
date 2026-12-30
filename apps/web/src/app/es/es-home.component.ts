@@ -10,6 +10,7 @@ import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { AnalyticsService } from '../core/services/analytics.service';
 import { PackageManagerService } from '../core/services/package-manager.service';
+import { getPackageReleaseChannel } from '../core/config/release-channel';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
@@ -259,8 +260,19 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                     <app-package-icon [pkg]="pkg.name" [size]="26" />
                   </div>
                   <div class="min-w-0">
-                    <h3 class="text-lg font-black text-base-content m-0 leading-snug break-words">
+                    <h3
+                      class="text-lg font-black text-base-content m-0 leading-snug break-words flex flex-wrap items-center gap-2"
+                    >
                       {{ pkg.title }}
+                      @if (isNextChannel(pkg.npmPackage)) {
+                        <span
+                          class="badge badge-sm badge-warning font-mono shrink-0"
+                          data-testid="es-package-channel-badge"
+                          title="Prelanzamiento (@next)"
+                        >
+                          Prelanzamiento (&#64;next)
+                        </span>
+                      }
                     </h3>
                     <code
                       class="inline-block mt-1 max-w-full rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary break-words"
@@ -460,6 +472,10 @@ export class EsHomeComponent {
         clearTimeout(this.copyResetTimer);
       }
     });
+  }
+
+  protected isNextChannel(npmPackage: string): boolean {
+    return getPackageReleaseChannel(npmPackage) === 'next';
   }
 
   protected async copyPackageCommand(npmPackage: string): Promise<boolean> {

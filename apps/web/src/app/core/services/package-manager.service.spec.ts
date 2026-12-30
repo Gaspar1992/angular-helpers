@@ -88,4 +88,60 @@ describe('PackageManagerService', () => {
       'bun add @angular-helpers/core',
     );
   });
+
+  it('resolves @next by default for next-channel packages across all five package managers without duplicating tags', () => {
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(PackageManagerService);
+
+    service.setPackageManager('pnpm');
+    expect(service.getInstallCommand('@angular-helpers/ai')).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+    expect(service.getInstallCommand('@angular-helpers/ai@next')).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('npm');
+    expect(service.getInstallCommand('@angular-helpers/ai')).toBe(
+      'npm install @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('yarn');
+    expect(service.getInstallCommand('@angular-helpers/ai')).toBe(
+      'yarn add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('bun');
+    expect(service.getInstallCommand('@angular-helpers/ai')).toBe(
+      'bun add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('ng add');
+    expect(service.getInstallCommand('@angular-helpers/ai')).toBe(
+      'ng add @angular-helpers/ai@next',
+    );
+  });
+
+  it('keeps latest packages untagged by default and honors explicit releaseChannel overrides', () => {
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(PackageManagerService);
+
+    // Latest-channel package stays untagged by default
+    expect(service.getInstallCommand('@angular-helpers/core')).toBe(
+      'pnpm add @angular-helpers/core',
+    );
+
+    // Explicit 'latest' or 'unpublished' overrides take precedence over registry 'next' default
+    expect(service.getInstallCommand('@angular-helpers/ai', 'latest')).toBe(
+      'pnpm add @angular-helpers/ai',
+    );
+    expect(service.getInstallCommand('@angular-helpers/ai', 'unpublished')).toBe(
+      'pnpm add @angular-helpers/ai',
+    );
+
+    // Explicit 'next' override takes precedence over registry 'latest' default
+    expect(service.getInstallCommand('@angular-helpers/core', 'next')).toBe(
+      'pnpm add @angular-helpers/core@next',
+    );
+  });
 });

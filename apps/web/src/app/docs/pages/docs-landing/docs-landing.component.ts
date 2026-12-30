@@ -12,6 +12,7 @@ import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-
 import { SeoService } from '../../../core/services/seo.service';
 import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
+import { getPackageReleaseChannel } from '../../../core/config/release-channel';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import {
@@ -157,6 +158,15 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
                 <div class="flex flex-wrap gap-2">
                   @if (pkg.badge) {
                     <span class="badge badge-primary font-bold">{{ pkg.badge }}</span>
+                  }
+                  @if (isNextChannel(pkg.npmPackage)) {
+                    <span
+                      class="badge badge-sm badge-warning font-mono shrink-0 self-center"
+                      data-testid="docs-package-channel-badge"
+                      title="Prerelease (@next)"
+                    >
+                      &#64;next
+                    </span>
                   }
                   @for (tag of pkg.tags; track tag) {
                     <span class="badge font-bold" [class.badge-primary]="$first && !pkg.badge">{{
@@ -335,6 +345,10 @@ export class DocsLandingComponent {
         this.docsMarkdown.clear(this.registeredPage);
       }
     });
+  }
+
+  protected isNextChannel(npmPackage: string): boolean {
+    return getPackageReleaseChannel(npmPackage) === 'next';
   }
 
   protected npmUrl(npmPackage: string): string {

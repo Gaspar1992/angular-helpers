@@ -29,6 +29,7 @@ describe('DocsLandingComponent', () => {
   let announceMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    window.localStorage.clear();
     writeTextMock = vi.fn().mockResolvedValue(true);
     announceMock = vi.fn();
 
@@ -292,5 +293,29 @@ describe('DocsLandingComponent', () => {
       expect(demoLink?.textContent).toContain('Live Demo');
       expect(demoLink?.classList.contains('min-h-11')).toBe(true);
     }
+  });
+
+  it('renders and copies @next install command and shows a compact @next badge only on next-channel package cards', async () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const channelBadges = el.querySelectorAll<HTMLElement>(
+      '[data-testid="docs-package-channel-badge"]',
+    );
+    expect(channelBadges).toHaveLength(1);
+    expect(channelBadges[0].textContent?.trim()).toBe('@next');
+
+    const aiCard = Array.from(el.querySelectorAll('article')).find((card) =>
+      card.querySelector('[data-testid="docs-package-channel-badge"]'),
+    ) as HTMLElement;
+    expect(aiCard).toBeTruthy();
+    expect(aiCard.querySelector('code')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+
+    const copyBtn = aiCard.querySelector('button[type="button"]') as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/ai@next');
   });
 });
