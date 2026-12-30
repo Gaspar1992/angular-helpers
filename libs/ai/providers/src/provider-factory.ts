@@ -9,7 +9,7 @@ import {
   type AiSessionOptions,
   type DeepPartial,
 } from '@angular-helpers/ai';
-import { executeWireFetch } from './http-utils';
+import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
 import type {
   AiBaseHttpProviderConfig,
   AiWireDriver,
@@ -60,34 +60,75 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     };
 
     const request = await driver.buildRequest(ctx);
-    const response = await executeWireFetch(request, config, promptOptions?.signal);
-    const format = stream ? driver.streamFormat : 'json';
+    const timeoutContext = createRequestTimeoutContext(config.timeout, promptOptions?.signal);
+    const streamWatchdog =
+      stream &&
+      (timeoutContext.budget.firstChunkMs !== undefined ||
+        timeoutContext.budget.chunkMs !== undefined)
+        ? {
+            ...(timeoutContext.budget.firstChunkMs !== undefined
+              ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
+              : {}),
+            ...(timeoutContext.budget.chunkMs !== undefined
+              ? { chunkMs: timeoutContext.budget.chunkMs }
+              : {}),
+            onTimeout: (error: Parameters<typeof timeoutContext.triggerTimeout>[0]) => {
+              timeoutContext.triggerTimeout(error);
+            },
+          }
+        : undefined;
 
-    let accumulated = '';
-    for await (const frame of parseWireStream(response, format, promptOptions?.signal)) {
-      if (promptOptions?.signal?.aborted) {
-        return;
-      }
-      const parsed = driver.parseFrame(frame, config);
-      if (!parsed) {
-        continue;
-      }
-      if (parsed.usage) {
-        if (typeof parsed.usage.contextUsage === 'number') {
-          currentContextUsage = parsed.usage.contextUsage;
-        }
-        if (typeof parsed.usage.contextWindow === 'number') {
-          currentContextWindow = parsed.usage.contextWindow;
-        }
-      }
-      if (parsed.text && parsed.text.length > 0) {
-        accumulated += parsed.text;
-        yield parsed.text;
-      }
-    }
+    try {
+      const response = await executeWireFetch(
+        request,
+        config,
+        promptOptions?.signal,
+        timeoutContext,
+      );
+      const format = stream ? driver.streamFormat : 'json';
 
-    if (!promptOptions?.signal?.aborted) {
-      history.commitTurn(input, accumulated);
+      let accumulated = '';
+      for await (const frame of parseWireStream(
+        response,
+        format,
+        timeoutContext.signal,
+        streamWatchdog,
+      )) {
+        const timeoutError = timeoutContext.getTimeoutError();
+        if (timeoutError) {
+          throw timeoutError;
+        }
+        if (promptOptions?.signal?.aborted) {
+          return;
+        }
+        const parsed = driver.parseFrame(frame, config);
+        if (!parsed) {
+          continue;
+        }
+        if (parsed.usage) {
+          if (typeof parsed.usage.contextUsage === 'number') {
+            currentContextUsage = parsed.usage.contextUsage;
+          }
+          if (typeof parsed.usage.contextWindow === 'number') {
+            currentContextWindow = parsed.usage.contextWindow;
+          }
+        }
+        if (parsed.text && parsed.text.length > 0) {
+          accumulated += parsed.text;
+          yield parsed.text;
+        }
+      }
+
+      const timeoutError = timeoutContext.getTimeoutError();
+      if (timeoutError) {
+        throw timeoutError;
+      }
+
+      if (!promptOptions?.signal?.aborted) {
+        history.commitTurn(input, accumulated);
+      }
+    } finally {
+      timeoutContext.dispose();
     }
   }
 
