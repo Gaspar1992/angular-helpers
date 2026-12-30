@@ -823,4 +823,46 @@ describe('createBuiltInPromptProvider', () => {
       responseConstraint: { type: 'object' },
     });
   });
+
+  it('validates explicit tool arguments before invoking tool.execute on mapped native tools', async () => {
+    let capturedTools: { name: string; execute: (args: unknown) => unknown }[] = [];
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn(
+        async (opts: { tools?: { name: string; execute: (args: unknown) => unknown }[] }) => {
+          capturedTools = opts.tools ?? [];
+          return { prompt: vi.fn().mockResolvedValue('ok') };
+        },
+      ),
+    });
+
+    const calls: unknown[] = [];
+    const setRoleTool = defineAiTool({
+      name: 'set_role',
+      description: 'Sets a user role to viewer or editor',
+      inputSchema: {
+        type: 'object',
+        properties: { role: { type: 'string', enum: ['viewer', 'editor'] } },
+        required: ['role'],
+      } as const,
+      execute: (args) => {
+        calls.push(args);
+        return { assigned: args.role };
+      },
+    }) as unknown as AnyAiToolDescriptor;
+
+    const provider = createBuiltInPromptProvider('browser');
+    await provider.createSession({ tools: [setRoleTool] });
+
+    expect(capturedTools).toHaveLength(1);
+    await expect(capturedTools[0].execute({ role: 'admin' })).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(calls).toHaveLength(0);
+
+    await expect(capturedTools[0].execute({ role: 'viewer' })).resolves.toEqual({
+      assigned: 'viewer',
+    });
+    expect(calls).toEqual([{ role: 'viewer' }]);
+  });
 });
