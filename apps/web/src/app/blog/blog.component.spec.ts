@@ -156,7 +156,7 @@ describe('BlogComponent', () => {
     expect(router.url).toBe('/blog');
   });
 
-  it('renders visible, accessible RSS and JSON Feed links in the blog header', () => {
+  it('renders a single Feeds popover trigger in the blog header that reveals all four feed links', () => {
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
@@ -167,10 +167,28 @@ describe('BlogComponent', () => {
     const feedNav = header?.querySelector('nav[aria-label="Blog syndication feeds"]');
     expect(feedNav).not.toBeNull();
 
-    const rssLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
-    const jsonLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
-    const rssEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
-    const jsonEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
+    const trigger = feedNav?.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.textContent).toContain('Feeds');
+    expect(trigger?.className).toContain('min-h-11');
+    expect(trigger?.className).toContain('focus-visible:outline-2');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger?.getAttribute('aria-controls')).toBeNull();
+    expect(feedNav?.querySelector('#blog-feeds-menu')).toBeNull();
+
+    trigger?.click();
+    fixture.detectChanges();
+
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger?.getAttribute('aria-controls')).toBe('blog-feeds-menu');
+
+    const menu = feedNav?.querySelector<HTMLElement>('#blog-feeds-menu[role="menu"]');
+    expect(menu).not.toBeNull();
+
+    const rssLink = menu?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
+    const jsonLink = menu?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
+    const rssEsLink = menu?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
+    const jsonEsLink = menu?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
 
     expect(rssLink).not.toBeNull();
     expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
@@ -201,6 +219,53 @@ describe('BlogComponent', () => {
     expect(jsonEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonEsLink?.className).toContain('min-h-11');
     expect(jsonEsLink?.className).toContain('focus-visible:outline-2');
+  });
+
+  it('dismisses the Feeds popover on Escape, outside click, and route navigation', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigate(['/blog']);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]')!;
+
+    // Open via ArrowDown and dismiss with Escape (restoring focus to trigger)
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#blog-feeds-menu')).not.toBeNull();
+
+    const focusSpy = vi.spyOn(trigger, 'focus');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+    expect(focusSpy).toHaveBeenCalled();
+
+    // Open and dismiss with outside click
+    trigger.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#blog-feeds-menu')).not.toBeNull();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+
+    // Open and dismiss on route navigation
+    trigger.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#blog-feeds-menu')).not.toBeNull();
+
+    await router.navigate(['/blog'], { queryParams: { lang: 'es' } });
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
   });
 
   it('supports horizontal arrow keyboard navigation across topic filter chips', () => {
@@ -476,5 +541,157 @@ describe('BlogComponent', () => {
 
     expect(spanishCardCount).toBe(5);
     expect(englishCardCount).toBeGreaterThan(0);
+  });
+
+  it('renders distinct segmented language labels (All languages, EN, ES) and an All topics rail', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const langGroup = el.querySelector<HTMLElement>('[data-testid="language-segmented-control"]');
+    expect(langGroup).not.toBeNull();
+    expect(langGroup?.getAttribute('role')).toBe('group');
+    expect(langGroup?.getAttribute('aria-label')).toBe('Filter articles by language');
+
+    const langLabels = Array.from(
+      langGroup?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).map((btn) => btn.textContent?.trim());
+    expect(langLabels).toEqual(['All languages', 'EN', 'ES']);
+
+    const firstTopic = el.querySelector<HTMLButtonElement>(
+      '[role="group"][aria-label="Filter articles by topic"] button[data-topic="all"]',
+    );
+    const firstTopicSpans = Array.from(firstTopic?.querySelectorAll('span') ?? []).map((span) =>
+      span.textContent?.trim(),
+    );
+    expect(firstTopicSpans).toEqual(['All topics', String(BLOG_POSTS.length)]);
+  });
+
+  it('updates topic counts dynamically for ES and hides zero-count topics', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
+    esBtn?.click();
+    fixture.detectChanges();
+
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const topicMap = new Map(
+      topicButtons.map((btn) => {
+        const spans = Array.from(btn.querySelectorAll('span')).map((s) => s.textContent?.trim());
+        return [btn.getAttribute('data-topic') ?? '', spans.join(' ')];
+      }),
+    );
+
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(topicMap.get('all')).toBe(`All topics ${expectedEsCount}`);
+    // 1 "All topics" + 7 Spanish topics; 10 zero-count topics hidden
+    expect(topicButtons.length).toBe(8);
+    expect(topicMap.has('web-workers')).toBe(false);
+    expect(topicMap.has('worker-http')).toBe(false);
+    expect(topicMap.has('yjs')).toBe(false);
+    expect(topicMap.has('testing')).toBe(false);
+
+    // Every remaining Spanish topic returns matching articles when clicked
+    for (const btn of topicButtons) {
+      const value = btn.getAttribute('data-topic')!;
+      if (value === 'all') continue;
+      btn.click();
+      fixture.detectChanges();
+      const expected = BLOG_POSTS.filter(
+        (p) => p.lang === 'es' && p.tags.some((t) => t.toLowerCase() === value),
+      ).length;
+      expect(expected).toBeGreaterThan(0);
+      expect(btn.textContent).toContain(String(expected));
+      expect(el.querySelectorAll('article').length).toBe(expected);
+    }
+  });
+
+  it('resets unavailable selectedTopic to all and syncs URL when switching to ES', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigate(['/blog']);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const webWorkersBtn = el.querySelector<HTMLButtonElement>(
+      '[role="group"] button[data-topic="web-workers"]',
+    );
+    expect(webWorkersBtn).not.toBeNull();
+    webWorkersBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toContain('topic=web-workers');
+
+    announceMock.mockClear();
+    const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
+    esBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+    expect(router.url).toContain('lang=es');
+    expect(router.url).not.toContain('topic=');
+    expect(el.querySelectorAll('article').length).toBe(
+      BLOG_POSTS.filter((p) => p.lang === 'es').length,
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      expect.stringContaining('Filtered by Spanish (ES). Topic reset to All topics. Showing 5'),
+    );
+  });
+
+  it('renders mobile topic scroll arrow buttons and scrolls the strip when clicked', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const strip = el.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Filter articles by topic"]',
+    )!;
+
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
+    Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+
+    const scrollBySpy = vi.fn(({ left }: { left?: number }) => {
+      strip.scrollLeft = Math.max(0, Math.min(842, strip.scrollLeft + (left ?? 0)));
+    });
+    strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
+
+    strip.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-scroll-arrow="left"]')).toBeNull();
+    const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]');
+    expect(rightArrow).not.toBeNull();
+    expect(rightArrow?.getAttribute('aria-label')).toBe('Scroll topics right');
+    expect(rightArrow?.className).toContain('min-w-11');
+    expect(rightArrow?.className).toContain('min-h-11');
+    expect(rightArrow?.className).toContain('sm:hidden');
+
+    rightArrow?.click();
+    fixture.detectChanges();
+
+    expect(scrollBySpy).toHaveBeenCalledWith(
+      expect.objectContaining({ left: expect.any(Number), behavior: 'smooth' }),
+    );
+    expect(strip.scrollLeft).toBeGreaterThan(0);
+
+    const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]');
+    expect(leftArrow).not.toBeNull();
+    expect(leftArrow?.getAttribute('aria-label')).toBe('Scroll topics left');
+    expect(leftArrow?.className).toContain('min-w-11');
+    expect(leftArrow?.className).toContain('min-h-11');
+
+    const scrollBeforeLeft = strip.scrollLeft;
+    leftArrow?.click();
+    fixture.detectChanges();
+    expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
   });
 });
