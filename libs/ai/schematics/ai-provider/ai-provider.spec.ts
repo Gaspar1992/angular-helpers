@@ -41,6 +41,8 @@ describe('@angular-helpers/ai ai-provider schematic', () => {
       "import { createOpenaiProxyAiProvider } from './openai-proxy.provider';",
     );
     expect(specContent).toContain("expect(provider.kind).toBe('fallback');");
+    expect(specContent).not.toContain('.resolves');
+    expect(specContent).toContain("expect(await provider.availability()).toBe('available');");
   });
 
   it('supports flat, custom path, and skipTests options', async () => {

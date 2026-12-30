@@ -271,6 +271,84 @@ assert.deepEqual(provider.useValue.ping.calls, [['ok']]);
   );
 });
 
+describe('isolated @angular-helpers/browser-web-apis root and media bundle import', () => {
+  const distBrowserWebApisDir = path.join(REPO_ROOT, 'dist/browser-web-apis');
+  const distCoreDir = path.join(REPO_ROOT, 'dist/core');
+
+  it(
+    'imports @angular-helpers/browser-web-apis and ./media without @angular/forms or @angular/router installed',
+    { skip: !fs.existsSync(distBrowserWebApisDir) || !fs.existsSync(distCoreDir) },
+    () => {
+      const rootBundle = fs.readFileSync(
+        path.join(distBrowserWebApisDir, 'fesm2022/angular-helpers-browser-web-apis.mjs'),
+        'utf8',
+      );
+      const mediaBundle = fs.readFileSync(
+        path.join(distBrowserWebApisDir, 'fesm2022/angular-helpers-browser-web-apis-media.mjs'),
+        'utf8',
+      );
+      assert.doesNotMatch(rootBundle, /['"]@angular\/forms(?:\/[^'"]*)?['"]/);
+      assert.doesNotMatch(mediaBundle, /['"]@angular\/forms(?:\/[^'"]*)?['"]/);
+
+      const isolatedDir = createTempDist();
+      const nm = path.join(isolatedDir, 'node_modules');
+      fs.mkdirSync(path.join(nm, '@angular'), { recursive: true });
+      fs.mkdirSync(path.join(nm, '@angular-helpers'), { recursive: true });
+
+      fs.cpSync(distCoreDir, path.join(nm, '@angular-helpers/core'), { recursive: true });
+      fs.cpSync(distBrowserWebApisDir, path.join(nm, '@angular-helpers/browser-web-apis'), {
+        recursive: true,
+      });
+
+      // Copy ONLY required peers — explicitly excluding @angular/forms and @angular/router
+      for (const pkg of [
+        '@angular/core',
+        '@angular/common',
+        '@angular/compiler',
+        'rxjs',
+        'tslib',
+      ]) {
+        fs.cpSync(path.join(REPO_ROOT, 'node_modules', pkg), path.join(nm, pkg), {
+          recursive: true,
+          dereference: true,
+        });
+      }
+
+      writeFile(isolatedDir, 'package.json', JSON.stringify({ type: 'module' }));
+      writeFile(
+        isolatedDir,
+        'verify.mjs',
+        `import '@angular/compiler';
+import assert from 'node:assert/strict';
+
+for (const excludedPeer of ['@angular/forms', '@angular/router']) {
+  let missing = false;
+  try {
+    await import(excludedPeer);
+  } catch (err) {
+    missing = err?.code === 'ERR_MODULE_NOT_FOUND';
+  }
+  assert.equal(missing, true, 'Expected ' + excludedPeer + ' to be absent in isolated environment');
+}
+
+const rootEntry = await import('@angular-helpers/browser-web-apis');
+assert.equal(typeof rootEntry.provideBrowserWebApis, 'function');
+assert.equal(typeof rootEntry.VoiceInputDirective, 'function');
+
+const mediaEntry = await import('@angular-helpers/browser-web-apis/media');
+assert.equal(typeof mediaEntry.VoiceInputDirective, 'function');
+assert.equal(rootEntry.VoiceInputDirective, mediaEntry.VoiceInputDirective);
+`,
+      );
+
+      execFileSync(process.execPath, [path.join(isolatedDir, 'verify.mjs')], {
+        cwd: isolatedDir,
+        stdio: 'inherit',
+      });
+    },
+  );
+});
+
 describe('validateSchematicsDependencies runtime require() guard', () => {
   it('passes when all external require() calls are declared in dependencies or peerDependencies', () => {
     const distDir = createTempDist();

@@ -556,4 +556,161 @@ describe('WorkerStorageTransport', () => {
     unsubSibling();
     unsubUntagged();
   });
+
+  it('should post ArrayBuffer, Uint8Array, and nested binary payloads without a transfer list', async () => {
+    const rawBuffer = new Uint8Array([1, 2, 3, 4]).buffer;
+    const rawWrite = transport.write('bin_array_buffer', rawBuffer);
+
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
+    expect(mockWorker.postMessage.mock.calls[0]).toHaveLength(1);
+    expect(lastMessageSent.payload).toBe(rawBuffer);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await expect(rawWrite).resolves.toBeUndefined();
+
+    const typedArray = new Uint8Array([5, 6, 7, 8]);
+    const typedWrite = transport.write('bin_uint8_array', typedArray);
+
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
+    expect(mockWorker.postMessage.mock.calls[1]).toHaveLength(1);
+    expect(lastMessageSent.payload).toBe(typedArray);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await expect(typedWrite).resolves.toBeUndefined();
+
+    const nestedPayload = {
+      label: 'nested',
+      raw: new Uint8Array([9, 10]).buffer,
+      view: new Uint8Array([11, 12, 13]),
+    };
+    const nestedWrite = transport.write('bin_nested', nestedPayload);
+
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(3);
+    expect(mockWorker.postMessage.mock.calls[2]).toHaveLength(1);
+    expect(lastMessageSent.payload).toBe(nestedPayload);
+
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await expect(nestedWrite).resolves.toBeUndefined();
+  });
+
+  it('should keep caller binary buffers attached with intact bytes under browser structuredClone transfer semantics', async () => {
+    const receivedByWorker: WorkerStorageRequest[] = [];
+    const transferringWorker: any = {
+      postMessage: vi.fn((message: WorkerStorageRequest, transfer?: Transferable[]) => {
+        const cloned = structuredClone(message, transfer ? { transfer } : undefined);
+        receivedByWorker.push(cloned);
+        queueMicrotask(() => {
+          transferringWorker.onmessage?.({
+            data: { type: 'response', requestId: cloned.requestId },
+          } as MessageEvent);
+        });
+      }),
+      onmessage: null,
+      onerror: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      terminate: vi.fn(),
+    };
+
+    const cloneTransport = WorkerStorageTransport.create(
+      () => transferringWorker as unknown as Worker,
+    );
+
+    const rawBuffer = new Uint8Array([10, 20, 30, 40]).buffer;
+    await cloneTransport.write('raw_buf', rawBuffer);
+
+    expect(rawBuffer.byteLength).toBe(4);
+    expect(Array.from(new Uint8Array(rawBuffer))).toEqual([10, 20, 30, 40]);
+    expect(Array.from(new Uint8Array(receivedByWorker[0].payload as ArrayBuffer))).toEqual([
+      10, 20, 30, 40,
+    ]);
+
+    const uint8 = new Uint8Array([42, 43, 44]);
+    await cloneTransport.write('typed_buf', uint8);
+
+    expect(uint8.byteLength).toBe(3);
+    expect(uint8.buffer.byteLength).toBe(3);
+    expect(Array.from(uint8)).toEqual([42, 43, 44]);
+    expect(Array.from(receivedByWorker[1].payload as Uint8Array)).toEqual([42, 43, 44]);
+
+    const nested = {
+      id: 'blob-1',
+      raw: new Uint8Array([1, 3, 5]).buffer,
+      view: new Uint8Array([2, 4, 6]),
+    };
+    await cloneTransport.write('nested_buf', nested);
+
+    expect(nested.raw.byteLength).toBe(3);
+    expect(Array.from(new Uint8Array(nested.raw))).toEqual([1, 3, 5]);
+    expect(nested.view.byteLength).toBe(3);
+    expect(Array.from(nested.view)).toEqual([2, 4, 6]);
+    const workerNested = receivedByWorker[2].payload as typeof nested;
+    expect(Array.from(new Uint8Array(workerNested.raw))).toEqual([1, 3, 5]);
+    expect(Array.from(workerNested.view)).toEqual([2, 4, 6]);
+  });
+
+  it('should deliver valid isolated binary clones to same-tab onChange subscribers after write', async () => {
+    const transferringWorker: any = {
+      postMessage: vi.fn((message: WorkerStorageRequest, transfer?: Transferable[]) => {
+        const cloned = structuredClone(message, transfer ? { transfer } : undefined);
+        queueMicrotask(() => {
+          transferringWorker.onmessage?.({
+            data: { type: 'response', requestId: cloned.requestId },
+          } as MessageEvent);
+        });
+      }),
+      onmessage: null,
+      onerror: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      terminate: vi.fn(),
+    };
+
+    const cloneTransport = WorkerStorageTransport.create(
+      () => transferringWorker as unknown as Worker,
+    );
+
+    const subscriber1Values: Array<Uint8Array | undefined> = [];
+    const subscriber2Values: Array<Uint8Array | undefined> = [];
+
+    const unsub1 = cloneTransport.onChange<Uint8Array>('binary_sync', (val) => {
+      subscriber1Values.push(val);
+      if (val) {
+        val[0] = 255;
+      }
+    });
+    const unsub2 = cloneTransport.onChange<Uint8Array>('binary_sync', (val) => {
+      subscriber2Values.push(val);
+    });
+
+    const written = new Uint8Array([7, 8, 9]);
+    await cloneTransport.write('binary_sync', written);
+
+    expect(written.byteLength).toBe(3);
+    expect(Array.from(written)).toEqual([7, 8, 9]);
+
+    expect(subscriber1Values).toHaveLength(1);
+    expect(ArrayBuffer.isView(subscriber1Values[0])).toBe(true);
+    expect(Object.prototype.toString.call(subscriber1Values[0])).toBe('[object Uint8Array]');
+    expect(subscriber1Values[0]!.byteLength).toBe(3);
+    expect(subscriber1Values[0]).not.toBe(written);
+    expect(Array.from(subscriber1Values[0]!)).toEqual([255, 8, 9]);
+
+    expect(subscriber2Values).toHaveLength(1);
+    expect(ArrayBuffer.isView(subscriber2Values[0])).toBe(true);
+    expect(Object.prototype.toString.call(subscriber2Values[0])).toBe('[object Uint8Array]');
+    expect(subscriber2Values[0]!.byteLength).toBe(3);
+    expect(subscriber2Values[0]).not.toBe(written);
+    expect(subscriber2Values[0]).not.toBe(subscriber1Values[0]);
+    expect(Array.from(subscriber2Values[0]!)).toEqual([7, 8, 9]);
+
+    unsub1();
+    unsub2();
+  });
 });

@@ -416,4 +416,78 @@ describe('OlVectorLayerComponent', () => {
 
     componentRef.destroy();
   });
+
+  it('cancels queued onReady and skips attachMap/setupFitListener when destroyed before setMap runs', async () => {
+    const parent = await ensureRootInjector();
+    const env = createEnvironmentInjector(
+      [
+        OlMapService,
+        { provide: OlLayerService, useValue: layerServiceMock },
+        { provide: OlZoneHelper, useValue: passthroughZone },
+      ],
+      parent,
+    );
+    const mapService = env.get(OlMapService);
+    const appRef = parent.get(ApplicationRef);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const mockSource = { on: vi.fn() };
+    layerServiceMock.getLayer.mockReturnValue({ getSource: () => mockSource });
+
+    const componentRef = createComponent(OlVectorLayerComponent, {
+      environmentInjector: env,
+      hostElement: host,
+    });
+    componentRef.setInput('id', 'v-pre-ready');
+    componentRef.setInput('url', 'https://example.com/data.geojson');
+    componentRef.setInput('autoFit', true);
+
+    appRef.attachView(componentRef.hostView);
+    componentRef.changeDetectorRef.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(1);
+
+    componentRef.destroy();
+    expect((mapService as unknown as { readyCallbacks: unknown[] }).readyCallbacks).toHaveLength(0);
+
+    layerServiceMock.fitToLayer.mockClear();
+    mockSource.on.mockClear();
+
+    mapService.setMap({ getView: () => null } as never);
+
+    expect(mockSource.on).not.toHaveBeenCalled();
+    expect(layerServiceMock.fitToLayer).not.toHaveBeenCalled();
+    host.remove();
+  });
+
+  it('skips addLayer and attachMap when destroyed before afterNextRender completes', async () => {
+    const parent = await ensureRootInjector();
+    const env = createEnvironmentInjector(
+      [
+        { provide: OlMapService, useValue: mapServiceMock },
+        { provide: OlLayerService, useValue: layerServiceMock },
+        { provide: OlZoneHelper, useValue: passthroughZone },
+      ],
+      parent,
+    );
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const componentRef = createComponent(OlVectorLayerComponent, {
+      environmentInjector: env,
+      hostElement: host,
+    });
+    componentRef.setInput('id', 'v-early-destroy');
+    componentRef.setInput('autoFit', true);
+    componentRef.destroy();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(layerServiceMock.addLayer).not.toHaveBeenCalled();
+    expect(layerServiceMock.fitToLayer).not.toHaveBeenCalled();
+    expect(mapServiceMock.onReady).not.toHaveBeenCalled();
+    host.remove();
+  });
 });

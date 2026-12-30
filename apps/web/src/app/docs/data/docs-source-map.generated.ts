@@ -537,7 +537,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/core/component-resource': {
     sourcePath: 'libs/core/src/fns/component-resource.ts',
     startLine: 243,
-    endLine: 709,
+    endLine: 747,
   },
   '/docs/core/control-events-signal': {
     sourcePath: 'libs/core/forms/src/control-events-signal.ts',
@@ -691,13 +691,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 474,
-    endLine: 479,
+    startLine: 500,
+    endLine: 505,
   },
   '/docs/core/with-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 428,
-    endLine: 446,
+    startLine: 454,
+    endLine: 472,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
@@ -767,7 +767,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/popup': {
     sourcePath: 'libs/openlayers/overlays/src/features/popup.component.ts',
     startLine: 52,
-    endLine: 344,
+    endLine: 359,
   },
   '/docs/openlayers/scale-line-control': {
     sourcePath: 'libs/openlayers/controls/src/features/scale-line-control.component.ts',
@@ -797,12 +797,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/tooltip': {
     sourcePath: 'libs/openlayers/overlays/src/features/tooltip.directive.ts',
     startLine: 43,
-    endLine: 389,
+    endLine: 404,
   },
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',
     startLine: 74,
-    endLine: 626,
+    endLine: 640,
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
@@ -936,8 +936,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
-    startLine: 22,
-    endLine: 362,
+    startLine: 21,
+    endLine: 360,
   },
   '/docs/testing/environment-mocks': {
     sourcePath: 'libs/testing/src/environment-mocks.ts',

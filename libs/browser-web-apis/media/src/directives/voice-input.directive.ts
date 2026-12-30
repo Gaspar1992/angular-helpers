@@ -9,7 +9,6 @@ import {
   untracked,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { NgControl } from '@angular/forms';
 import { injectKeyStroke } from '@angular-helpers/browser-web-apis/dom';
 import { injectSpeechRecognition } from '../fns/inject-speech-recognition';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
@@ -20,7 +19,6 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 export class VoiceInputDirective {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly elementRef = inject(ElementRef);
-  private readonly ngControl = inject(NgControl, { optional: true });
   private readonly renderer = inject(Renderer2);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
 
@@ -97,14 +95,9 @@ export class VoiceInputDirective {
     const currentValue = inputEl.value || '';
     const newValue = currentValue ? `${currentValue.trim()} ${value}` : value;
 
-    if (this.ngControl && this.ngControl.control) {
-      this.ngControl.control.setValue(newValue);
-      this.ngControl.control.markAsDirty();
-    } else {
-      inputEl.value = newValue;
-      // Dispatch input event for external integrations
-      const event = new Event('input', { bubbles: true });
-      inputEl.dispatchEvent(event);
-    }
+    inputEl.value = newValue;
+    // Dispatch bubbling input event so Angular DefaultValueAccessor and external listeners update
+    const event = new Event('input', { bubbles: true });
+    inputEl.dispatchEvent(event);
   }
 }

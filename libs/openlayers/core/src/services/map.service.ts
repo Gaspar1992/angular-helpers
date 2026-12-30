@@ -1,6 +1,6 @@
 // OlMapService
 
-import { Injectable, inject, signal, type Signal } from '@angular/core';
+import { type DestroyRef, Injectable, inject, signal, type Signal } from '@angular/core';
 import type OLMap from 'ol/Map';
 import type { View } from 'ol';
 import type { Coordinate as OLCoordinate } from 'ol/coordinate';
@@ -63,18 +63,48 @@ export class OlMapService {
     return this.map;
   }
 
-  onReady(callback: (map: OLMap) => void): () => void {
+  onReady(callback: (map: OLMap) => void, destroyRef?: DestroyRef): () => void {
+    if (destroyRef?.destroyed) {
+      return () => {};
+    }
     if (this.map) {
       callback(this.map);
       return () => {};
     }
-    this.readyCallbacks.push(callback);
-    return () => {
-      const idx = this.readyCallbacks.indexOf(callback);
+
+    let unregisterDestroy: (() => void) | undefined;
+    let active = true;
+
+    const entry = (map: OLMap): void => {
+      if (!active) return;
+      active = false;
+      const unreg = unregisterDestroy;
+      unregisterDestroy = undefined;
+      unreg?.();
+      callback(map);
+    };
+
+    const unsubscribe = (): void => {
+      if (!active) return;
+      active = false;
+      const unreg = unregisterDestroy;
+      unregisterDestroy = undefined;
+      unreg?.();
+      const idx = this.readyCallbacks.indexOf(entry);
       if (idx !== -1) {
         this.readyCallbacks.splice(idx, 1);
       }
     };
+
+    this.readyCallbacks.push(entry);
+    if (destroyRef) {
+      unregisterDestroy = destroyRef.onDestroy(() => {
+        unregisterDestroy = undefined;
+        unsubscribe();
+      });
+    }
+
+    return unsubscribe;
   }
   getView(): View | null {
     return this.map?.getView() ?? null;

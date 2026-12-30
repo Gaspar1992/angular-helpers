@@ -1,7 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { generateId } from '@angular-helpers/core/utils';
 import {
-  detectTransferables,
   type StorageSignalOptions,
   type StorageTransport,
   type WorkerStorageAction,
@@ -350,8 +349,7 @@ export class WorkerStorageTransport implements StorageTransport {
 
       this.pendingRequests.set(requestId, { resolve, reject, timer });
       try {
-        const transferables = detectTransferables(payload);
-        this.worker!.postMessage({ type, requestId, key, payload, options }, transferables);
+        this.worker!.postMessage({ type, requestId, key, payload, options });
       } catch (err) {
         clearTimeout(timer);
         this.pendingRequests.delete(requestId);

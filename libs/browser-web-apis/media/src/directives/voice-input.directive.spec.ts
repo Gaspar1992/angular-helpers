@@ -2,7 +2,8 @@ import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormsModule, NgModel, ReactiveFormsModule } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { VoiceInputDirective } from './voice-input.directive';
 import { render, RenderResult } from '@angular-helpers/testing';
 import * as injectSpeechMock from '../fns/inject-speech-recognition';
@@ -140,5 +141,25 @@ describe('VoiceInputDirective', () => {
 
     expect(inputEl.value).toBe('standalone text');
     expect(inputSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should update template-driven ngModel value and dirty state via native input events', async () => {
+    TestBed.resetTestingModule();
+    const ngModelResult = await render(VoiceInputDirective, {
+      template: `<input type="text" [(ngModel)]="value" voiceInput />`,
+      imports: [FormsModule],
+      hostProperties: {
+        value: '',
+      },
+    });
+    const inputDebugEl = ngModelResult.fixture.debugElement.query(By.css('input'));
+    const ngModel = inputDebugEl.injector.get(NgModel);
+
+    mockTranscript.set('template driven');
+    ngModelResult.fixture.detectChanges();
+
+    expect(ngModel.value).toBe('template driven');
+    expect(ngModel.dirty).toBe(true);
+    expect(ngModelResult.fixture.componentInstance.value).toBe('template driven');
   });
 });

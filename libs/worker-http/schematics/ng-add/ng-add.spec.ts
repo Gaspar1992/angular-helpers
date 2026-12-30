@@ -512,4 +512,272 @@ describe('worker-http ng-add schematic', () => {
       expect(secondRun.readContent(expectedFile)).toBe(afterFirst);
     },
   );
+
+  it.each([
+    ['projects/admin', 'projects/admin/src', 'tsconfig.json', '../../tsconfig.json'],
+    ['apps/admin', 'apps/admin/src', 'tsconfig.base.json', '../../tsconfig.base.json'],
+  ] as const)(
+    'creates project-scoped worker and tsconfig.worker.json for multi-project workspace at %s',
+    async (projectRoot, sourceRoot, rootTsConfigName, expectedExtends) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = Tree.empty();
+      tree.create(
+        'package.json',
+        JSON.stringify({
+          name: 'multi-project-workspace',
+          dependencies: { '@angular/core': '^22.0.0', '@angular/common': '^22.0.0' },
+        }),
+      );
+      tree.create(
+        rootTsConfigName,
+        JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }),
+      );
+      tree.create(
+        'angular.json',
+        JSON.stringify({
+          version: 1,
+          projects: {
+            shell: {
+              root: '',
+              sourceRoot: 'src',
+              projectType: 'application',
+              architect: {
+                build: {
+                  builder: '@angular/build:application',
+                  options: { browser: 'src/main.ts' },
+                },
+              },
+            },
+            admin: {
+              root: projectRoot,
+              sourceRoot,
+              projectType: 'application',
+              architect: {
+                build: {
+                  builder: '@nx/angular:application',
+                  options: { browser: `${sourceRoot}/main.ts` },
+                },
+                test: {
+                  builder: '@angular/build:karma',
+                  options: {},
+                },
+              },
+            },
+          },
+        }),
+      );
+      tree.create(
+        `${sourceRoot}/main.ts`,
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, appConfig);\n`,
+      );
+      tree.create(
+        `${sourceRoot}/app/app.config.ts`,
+        `import { ApplicationConfig } from '@angular/core';\nexport const appConfig: ApplicationConfig = { providers: [] };\n`,
+      );
+
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const firstRun = await runner.runSchematic('ng-add', { project: 'admin' }, tree);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      expect(firstRun.exists(`${sourceRoot}/app/workers/http-api.worker.ts`)).toBe(true);
+      expect(firstRun.exists('src/app/workers/http-api.worker.ts')).toBe(false);
+
+      const workerTsConfigPath = `${projectRoot}/tsconfig.worker.json`;
+      expect(firstRun.exists(workerTsConfigPath)).toBe(true);
+      expect(firstRun.exists('tsconfig.worker.json')).toBe(false);
+
+      const workerTsConfig = JSON.parse(firstRun.readContent(workerTsConfigPath));
+      expect(workerTsConfig.extends).toBe(expectedExtends);
+      expect(workerTsConfig.include).toEqual(['src/**/*.worker.ts']);
+      expect(workerTsConfig.compilerOptions.lib).toContain('webworker');
+
+      const rootTsConfig = JSON.parse(firstRun.readContent(rootTsConfigName));
+      expect(rootTsConfig.compilerOptions.lib).not.toContain('webworker');
+
+      const angularJson = JSON.parse(firstRun.readContent('angular.json'));
+      expect(angularJson.projects.admin.architect.build.options.webWorkerTsConfig).toBe(
+        workerTsConfigPath,
+      );
+      expect(angularJson.projects.admin.architect.test.options.webWorkerTsConfig).toBe(
+        workerTsConfigPath,
+      );
+
+      const appConfig = firstRun.readContent(`${sourceRoot}/app/app.config.ts`);
+      expect(appConfig).toContain("new URL('./workers/http-api.worker', import.meta.url)");
+      expect(appConfig).toContain('provideWorkerHttpClient');
+
+      // Idempotency
+      const secondRun = await runner.runSchematic('ng-add', { project: 'admin' }, firstRun);
+      expect(secondRun.readContent(`${sourceRoot}/app/app.config.ts`)).toBe(appConfig);
+      expect(secondRun.readContent(workerTsConfigPath)).toBe(
+        firstRun.readContent(workerTsConfigPath),
+      );
+      expect(secondRun.readContent('angular.json')).toBe(firstRun.readContent('angular.json'));
+    },
+  );
+
+  it('includes explicit custom workerPath in project-scoped tsconfig.worker.json', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+    const tree = Tree.empty();
+    tree.create(
+      'package.json',
+      JSON.stringify({
+        name: 'multi-project-workspace',
+        dependencies: { '@angular/core': '^22.0.0', '@angular/common': '^22.0.0' },
+      }),
+    );
+    tree.create('tsconfig.json', JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }));
+    tree.create(
+      'angular.json',
+      JSON.stringify({
+        version: 1,
+        projects: {
+          admin: {
+            root: 'projects/admin',
+            sourceRoot: 'projects/admin/src',
+            projectType: 'application',
+            architect: {
+              build: {
+                builder: '@angular-builders/custom-esbuild:application',
+                options: { browser: 'projects/admin/src/main.ts' },
+              },
+            },
+          },
+        },
+      }),
+    );
+    tree.create(
+      'projects/admin/src/main.ts',
+      `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, appConfig);\n`,
+    );
+    tree.create(
+      'projects/admin/src/app/app.config.ts',
+      `import { ApplicationConfig } from '@angular/core';\nexport const appConfig: ApplicationConfig = { providers: [] };\n`,
+    );
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        project: 'admin',
+        workerPath: 'projects/admin/src/custom/api.worker.ts',
+      },
+      tree,
+    );
+
+    expect(resultTree.exists('projects/admin/src/custom/api.worker.ts')).toBe(true);
+    const workerTsConfig = JSON.parse(
+      resultTree.readContent('projects/admin/tsconfig.worker.json'),
+    );
+    expect(workerTsConfig.extends).toBe('../../tsconfig.json');
+    expect(workerTsConfig.include).toEqual(['src/**/*.worker.ts', 'src/custom/api.worker.ts']);
+
+    const appConfig = resultTree.readContent('projects/admin/src/app/app.config.ts');
+    expect(appConfig).toContain("new URL('../custom/api.worker', import.meta.url)");
+  });
+
+  it.each(['@nx/jest:jest', '@nx/vite:test', '@angular/build:unit-test'])(
+    'does not write webWorkerTsConfig into architect.test.options for non-Karma builder %s and logs info',
+    async (testBuilder) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0', {
+        version: 1,
+        projects: {
+          app: {
+            root: '',
+            sourceRoot: 'src',
+            projectType: 'application',
+            architect: {
+              build: {
+                builder: '@nx/angular:application',
+                options: { browser: 'src/main.ts' },
+              },
+              test: {
+                builder: testBuilder,
+                options: {},
+              },
+            },
+          },
+        },
+      });
+      tree.create(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, appConfig);\n`,
+      );
+
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const resultTree = await runner.runSchematic('ng-add', {}, tree);
+      const angularJson = JSON.parse(resultTree.readContent('angular.json'));
+
+      expect(angularJson.projects.app.architect.build.options.webWorkerTsConfig).toBe(
+        'tsconfig.worker.json',
+      );
+      expect(angularJson.projects.app.architect.test.options.webWorkerTsConfig).toBeUndefined();
+      expect(logs.some((line) => line.startsWith('info:') && line.includes(testBuilder))).toBe(
+        true,
+      );
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+    },
+  );
+
+  it.each(['@nx/angular:application', '@angular-builders/custom-esbuild:application'])(
+    'wires provideWorkerHttpClient cleanly via AST on %s without warnings',
+    async (builder) => {
+      const runner = new SchematicTestRunner('@angular-helpers/worker-http', collectionPath);
+      const tree = Tree.empty();
+      tree.create(
+        'package.json',
+        JSON.stringify({
+          name: 'custom-builder-app',
+          dependencies: { '@angular/core': '^22.0.0', '@angular/common': '^22.0.0' },
+        }),
+      );
+      tree.create('tsconfig.json', JSON.stringify({ compilerOptions: { lib: ['es2024', 'dom'] } }));
+      tree.create(
+        'angular.json',
+        JSON.stringify({
+          version: 1,
+          projects: {
+            app: {
+              root: '',
+              sourceRoot: 'src',
+              projectType: 'application',
+              architect: {
+                build: {
+                  builder,
+                  options: { browser: 'src/main.ts' },
+                },
+              },
+            },
+          },
+        }),
+      );
+      tree.create(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { nestedConfig } from './app/config/nested.config';\nimport { App } from './app/app';\nbootstrapApplication(App, nestedConfig);\n`,
+      );
+      tree.create(
+        'src/app/config/nested.config.ts',
+        `import { ApplicationConfig } from '@angular/core';\nexport const nestedConfig: ApplicationConfig = { providers: [] };\n`,
+      );
+
+      const logs: string[] = [];
+      runner.logger.subscribe((entry) => logs.push(`${entry.level}:${entry.message}`));
+
+      const firstRun = await runner.runSchematic('ng-add', {}, tree);
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+
+      const nestedConfig = firstRun.readContent('src/app/config/nested.config.ts');
+      expect(nestedConfig).toContain(
+        "import { provideWorkerHttpClient, withWorkerConfigs, withWorkerRoutes } from '@angular-helpers/worker-http/backend';",
+      );
+      expect(nestedConfig).toContain("new URL('../workers/http-api.worker', import.meta.url)");
+
+      const secondRun = await runner.runSchematic('ng-add', {}, firstRun);
+      expect(secondRun.readContent('src/app/config/nested.config.ts')).toBe(nestedConfig);
+    },
+  );
 });

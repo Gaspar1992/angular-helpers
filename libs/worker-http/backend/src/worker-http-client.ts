@@ -699,17 +699,27 @@ export class WorkerHttpClient {
   }
 
   private withWorker(options?: WorkerRequestOptions): AngularRequestOptions {
-    const { worker = null, signal, timeout, workerContext, context, ...rest } = options ?? {};
-    let ctx = (context ?? new HttpContext()).set(WORKER_TARGET, worker);
+    const { worker, signal, timeout, workerContext, context, ...rest } = options ?? {};
+    const ctx = new HttpContext();
+    if (context) {
+      for (const token of context.keys()) {
+        ctx.set(token, context.get(token));
+      }
+    }
+    if (worker !== undefined) {
+      ctx.set(WORKER_TARGET, worker);
+    } else if (!ctx.has(WORKER_TARGET)) {
+      ctx.set(WORKER_TARGET, null);
+    }
     if (signal !== undefined) {
-      ctx = ctx.set(WORKER_HTTP_SIGNAL, signal);
+      ctx.set(WORKER_HTTP_SIGNAL, signal);
     }
     if (timeout !== undefined) {
-      ctx = ctx.set(WORKER_HTTP_TIMEOUT, timeout);
+      ctx.set(WORKER_HTTP_TIMEOUT, timeout);
     }
     if (workerContext !== undefined) {
       const existing = ctx.has(WORKER_HTTP_CONTEXT) ? ctx.get(WORKER_HTTP_CONTEXT) : {};
-      ctx = ctx.set(WORKER_HTTP_CONTEXT, { ...existing, ...workerContext });
+      ctx.set(WORKER_HTTP_CONTEXT, { ...existing, ...workerContext });
     }
     return { ...rest, context: ctx };
   }
