@@ -4,6 +4,7 @@ import {
   DEFAULT_ALLOWED_ATTRIBUTES,
   DEFAULT_ALLOWED_TAGS,
   sanitizeHtmlString,
+  sanitizeUrlAttributesInSubtree,
   sanitizeUrlString,
 } from '../internal/validators-core';
 
@@ -192,6 +193,10 @@ export class InputSanitizerService {
           tempDiv = this.getScratchDiv() as unknown as ElementWithSetHTML;
           const config = this.getNativeSanitizerConfig();
           tempDiv.setHTML(input, { sanitizer: config });
+          sanitizeUrlAttributesInSubtree(
+            tempDiv as unknown as HTMLElement,
+            this.document ?? undefined,
+          );
           return tempDiv.innerHTML;
         } catch {
           // Fallback on error
@@ -212,6 +217,7 @@ export class InputSanitizerService {
           if (typeof sanitizer.sanitizeToString === 'function') {
             tempDiv = this.getScratchDiv();
             tempDiv.innerHTML = sanitizer.sanitizeToString(input);
+            sanitizeUrlAttributesInSubtree(tempDiv, this.document ?? undefined);
             return tempDiv.innerHTML;
           }
         } catch {
