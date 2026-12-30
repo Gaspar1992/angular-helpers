@@ -181,4 +181,124 @@ describe('AiStreamingChatWidgetComponent', () => {
     controller.verify();
     fixture.destroy();
   });
+
+  it('applies tabindex, role, and unique aria-label only to horizontally overflowing Markdown pre blocks', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    const markdownWithCodeBlocks = [
+      'Here are three code examples:',
+      '',
+      '```ts',
+      'const shortLine = 1;',
+      '```',
+      '',
+      '```ts',
+      'const veryLongLineOne = "abcdefghijklmnopqrstuvwxyz0123456789_very_long_code_line_overflow_1";',
+      '```',
+      '',
+      '```ts',
+      'const veryLongLineTwo = "abcdefghijklmnopqrstuvwxyz0123456789_very_long_code_line_overflow_2";',
+      '```',
+    ].join('\n');
+
+    const sendPromise = fixture.componentInstance.chat.sendMessage('Show code blocks');
+    await flushMicrotasks();
+    controller.expectOne('Show code blocks').flush(markdownWithCodeBlocks);
+    await sendPromise;
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const preBlocks = Array.from(host.querySelectorAll<HTMLPreElement>('.ai-markdown pre'));
+    expect(preBlocks.length).toBe(3);
+
+    // Block 0 fits; blocks 1 and 2 overflow horizontally
+    Object.defineProperty(preBlocks[0], 'clientWidth', { value: 320, configurable: true });
+    Object.defineProperty(preBlocks[0], 'scrollWidth', { value: 320, configurable: true });
+    Object.defineProperty(preBlocks[1], 'clientWidth', { value: 320, configurable: true });
+    Object.defineProperty(preBlocks[1], 'scrollWidth', { value: 640, configurable: true });
+    Object.defineProperty(preBlocks[2], 'clientWidth', { value: 320, configurable: true });
+    Object.defineProperty(preBlocks[2], 'scrollWidth', { value: 780, configurable: true });
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    fixture.detectChanges();
+
+    expect(preBlocks[0].getAttribute('tabindex')).toBeNull();
+    expect(preBlocks[0].getAttribute('role')).toBeNull();
+    expect(preBlocks[0].getAttribute('aria-label')).toBeNull();
+
+    expect(preBlocks[1].getAttribute('tabindex')).toBe('0');
+    expect(preBlocks[1].getAttribute('role')).toBe('region');
+    expect(preBlocks[1].getAttribute('aria-label')).toBe('Chat code block 1');
+
+    expect(preBlocks[2].getAttribute('tabindex')).toBe('0');
+    expect(preBlocks[2].getAttribute('role')).toBe('region');
+    expect(preBlocks[2].getAttribute('aria-label')).toBe('Chat code block 2');
+
+    controller.verify();
+    fixture.destroy();
+  });
+
+  it('toggles scrollable region attributes on #chatScrollContainer as messages overflow and clear', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+
+    const container = fixture.nativeElement.querySelector(
+      '[data-testid="ai-chat-messages"]',
+    ) as HTMLDivElement;
+    container.style.overflowY = 'auto';
+
+    let scrollHeight = 240;
+    Object.defineProperty(container, 'clientHeight', { value: 420, configurable: true });
+    Object.defineProperty(container, 'scrollHeight', {
+      get: () => scrollHeight,
+      configurable: true,
+    });
+
+    fixture.detectChanges();
+    expect(container.getAttribute('tabindex')).toBeNull();
+    expect(container.getAttribute('role')).toBeNull();
+
+    // Appending a message increases scrollHeight past 420px
+    scrollHeight = 620;
+    const sendPromise = fixture.componentInstance.chat.sendMessage('Longer conversation');
+    await flushMicrotasks();
+    controller.expectOne('Longer conversation').flush('Detailed response.');
+    await sendPromise;
+    fixture.detectChanges();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    fixture.detectChanges();
+
+    expect(container.getAttribute('tabindex')).toBe('0');
+    expect(container.getAttribute('role')).toBe('region');
+    expect(container.getAttribute('aria-label')).toBe('Streaming chat conversation');
+
+    // Clearing messages shrinks scrollHeight back below 420px
+    scrollHeight = 160;
+    fixture.componentInstance.chat.clear();
+    fixture.detectChanges();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    fixture.detectChanges();
+
+    expect(container.getAttribute('tabindex')).toBeNull();
+    expect(container.getAttribute('role')).toBeNull();
+    expect(container.getAttribute('aria-label')).toBeNull();
+
+    controller.verify();
+    fixture.destroy();
+  });
 });

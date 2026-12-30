@@ -1,10 +1,13 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
+  PLATFORM_ID,
   SecurityContext,
   signal,
   viewChild,
@@ -322,6 +325,9 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
 })
 export class AiStreamingChatWidgetComponent {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+  private pendingCodeBlockFrameId: number | null = null;
   protected readonly demo = AI_SNIPPETS.streamingChat;
   protected readonly presets = CHAT_PROMPT_PRESETS;
 
@@ -389,10 +395,34 @@ export class AiStreamingChatWidgetComponent {
     effect(() => {
       this.chat.messages();
       this.chat.status();
+      this.scheduleCodeBlockSync();
       if (!this.stickToBottom()) {
         return;
       }
       this.scheduleScrollToBottom();
+    });
+
+    effect((onCleanup) => {
+      const container = this.chatScrollContainer()?.nativeElement;
+      if (
+        !container ||
+        !isPlatformBrowser(this.platformId) ||
+        typeof ResizeObserver === 'undefined'
+      ) {
+        return;
+      }
+      const observer = new ResizeObserver(() => {
+        this.scheduleCodeBlockSync();
+      });
+      observer.observe(container);
+      onCleanup(() => observer.disconnect());
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.pendingCodeBlockFrameId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this.pendingCodeBlockFrameId);
+        this.pendingCodeBlockFrameId = null;
+      }
     });
   }
 
@@ -449,6 +479,62 @@ export class AiStreamingChatWidgetComponent {
       requestAnimationFrame(scroll);
     } else {
       scroll();
+    }
+  }
+
+  private scheduleCodeBlockSync(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      if (this.pendingCodeBlockFrameId !== null) {
+        return;
+      }
+      this.pendingCodeBlockFrameId = requestAnimationFrame(() => {
+        this.pendingCodeBlockFrameId = null;
+        this.syncMarkdownCodeBlocks();
+      });
+      return;
+    }
+    this.syncMarkdownCodeBlocks();
+  }
+
+  private syncMarkdownCodeBlocks(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    const container = this.chatScrollContainer()?.nativeElement;
+    if (!container) {
+      return;
+    }
+    const preElements = container.querySelectorAll<HTMLPreElement>('.ai-markdown pre');
+    let overflowingIndex = 0;
+
+    for (const pre of preElements) {
+      const isOverflowing = pre.scrollWidth > pre.clientWidth + 1;
+      if (isOverflowing) {
+        overflowingIndex += 1;
+        const label = `Chat code block ${overflowingIndex}`;
+        if (pre.getAttribute('tabindex') !== '0') {
+          pre.setAttribute('tabindex', '0');
+        }
+        if (pre.getAttribute('role') !== 'region') {
+          pre.setAttribute('role', 'region');
+        }
+        if (pre.getAttribute('aria-label') !== label) {
+          pre.setAttribute('aria-label', label);
+        }
+      } else {
+        if (pre.hasAttribute('tabindex')) {
+          pre.removeAttribute('tabindex');
+        }
+        if (pre.hasAttribute('role')) {
+          pre.removeAttribute('role');
+        }
+        if (pre.hasAttribute('aria-label')) {
+          pre.removeAttribute('aria-label');
+        }
+      }
     }
   }
 
