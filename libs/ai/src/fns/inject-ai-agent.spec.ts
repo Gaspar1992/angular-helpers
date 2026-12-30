@@ -1171,4 +1171,611 @@ describe('injectAiAgent', () => {
     expect(capturedPrompts[4]).toContain('USER: Aborted first prompt');
     expect(capturedPrompts[4]).toContain('USER: Retry after abort');
   });
+
+  it('pauses for approval when tool has needsApproval: true and resumes after approval', async () => {
+    const executeSpy = vi.fn().mockReturnValue({ deleted: true });
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [{ id: 'del-1', name: 'delete_record', args: { id: 'rec-42' } }],
+        };
+      }
+      return { text: 'Record rec-42 deleted.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const deleteTool = defineAiTool({
+      name: 'delete_record',
+      description: 'Deletes a record permanently',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+      } as const,
+      needsApproval: true,
+      execute: executeSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [deleteTool] }));
+    expect(agent.pendingApprovals()).toEqual([]);
+
+    const runPromise = agent.run('Delete rec-42');
+
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+    });
+
+    expect(executeSpy).not.toHaveBeenCalled();
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+    expect(agent.pendingApprovals()[0]).toEqual(
+      expect.objectContaining({
+        toolCallId: 'del-1',
+        stepIndex: 0,
+        toolCall: { id: 'del-1', name: 'delete_record', args: { id: 'rec-42' } },
+        tool: deleteTool,
+      }),
+    );
+
+    // Unknown toolCallId is a safe no-op
+    agent.respondToToolApproval({ toolCallId: 'non-existent', approved: false });
+    expect(agent.pendingApprovals()).toHaveLength(1);
+
+    agent.respondToToolApproval({ toolCallId: 'del-1', approved: true });
+    expect(agent.pendingApprovals()).toEqual([]);
+
+    const reply = await runPromise;
+    expect(executeSpy).toHaveBeenCalledWith({ id: 'rec-42' });
+    expect(reply?.content).toBe('Record rec-42 deleted.');
+    expect(agent.status()).toBe('ready');
+    expect(agent.steps()[0].status).toBe('completed');
+    expect(agent.steps()[0].toolResults).toEqual([
+      { toolCallId: 'del-1', name: 'delete_record', output: { deleted: true } },
+    ]);
+  });
+
+  it('supports async needsApproval predicates and agent-level requiresApproval policies', async () => {
+    const executedIds: string[] = [];
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [
+            { id: 'ord-small', name: 'place_order', args: { amount: 20 } },
+            { id: 'ord-large', name: 'place_order', args: { amount: 500 } },
+            { id: 'audit-1', name: 'read_audit', args: {} },
+          ],
+        };
+      }
+      return { text: 'All actions processed.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const placeOrderTool = defineAiTool({
+      name: 'place_order',
+      description: 'Places an order',
+      inputSchema: {
+        type: 'object',
+        properties: { amount: { type: 'number' } },
+        required: ['amount'],
+      } as const,
+      needsApproval: async ({ amount }) => amount > 100,
+      execute: ({ amount }) => {
+        executedIds.push(`order:${amount}`);
+        return { ok: true, amount };
+      },
+    });
+
+    const readAuditTool = defineAiTool({
+      name: 'read_audit',
+      description: 'Reads audit log',
+      execute: () => {
+        executedIds.push('audit');
+        return { entries: 3 };
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [placeOrderTool, readAuditTool],
+        requiresApproval: ({ toolCall }) => toolCall.name === 'read_audit',
+      }),
+    );
+
+    const runPromise = agent.run('Submit orders and read audit');
+
+    // Small order executes automatically; large order pauses for approval
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals().map((p) => p.toolCallId)).toEqual(['ord-large']);
+    });
+    expect(executedIds).toEqual(['order:20']);
+
+    agent.respondToToolApproval({ toolCallId: 'ord-large', approved: true });
+
+    // Agent-level requiresApproval pauses read_audit
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals().map((p) => p.toolCallId)).toEqual(['audit-1']);
+    });
+    expect(executedIds).toEqual(['order:20', 'order:500']);
+
+    agent.respondToToolApproval({ toolCallId: 'audit-1', approved: true });
+
+    const reply = await runPromise;
+    expect(reply?.content).toBe('All actions processed.');
+    expect(executedIds).toEqual(['order:20', 'order:500', 'audit']);
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.status()).toBe('ready');
+  });
+
+  it('skips tool execution on denial, records denied AiToolResult, and passes denial context to next model turn', async () => {
+    const executeSpy = vi.fn();
+    const hookEvents: AiAgentToolCallEvent[] = [];
+    let turn = 0;
+
+    const promptToolTurn = vi.fn().mockImplementation(async (input: AiToolTurnInput) => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [{ id: 'del-2', name: 'delete_record', args: { id: 'rec-99' } }],
+        };
+      }
+      const toolMsg = input.messages.find((m) => m.role === 'tool');
+      expect(toolMsg?.toolResult).toEqual({
+        toolCallId: 'del-2',
+        name: 'delete_record',
+        denied: true,
+        denialReason: 'User declined deletion',
+      });
+      expect(toolMsg?.content).toContain('"denied":true');
+      expect(toolMsg?.content).toContain('User declined deletion');
+      return { text: 'Understood, I did not delete rec-99.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const deleteTool = defineAiTool({
+      name: 'delete_record',
+      description: 'Deletes a record',
+      needsApproval: true,
+      execute: executeSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [deleteTool],
+        onToolCall: (event) => {
+          hookEvents.push(event);
+        },
+      }),
+    );
+
+    const runPromise = agent.run('Delete rec-99');
+
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+    });
+
+    agent.respondToToolApproval({
+      toolCallId: 'del-2',
+      approved: false,
+      reason: 'User declined deletion',
+    });
+
+    const reply = await runPromise;
+    expect(executeSpy).not.toHaveBeenCalled();
+    expect(reply?.content).toBe('Understood, I did not delete rec-99.');
+    expect(agent.status()).toBe('ready');
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.steps()[0].toolResults).toEqual([
+      {
+        toolCallId: 'del-2',
+        name: 'delete_record',
+        denied: true,
+        denialReason: 'User declined deletion',
+      },
+    ]);
+    expect(hookEvents).toHaveLength(1);
+    expect(hookEvents[0].result.denied).toBe(true);
+  });
+
+  it('aborts cleanly during awaiting-approval on stop(), clear(), destroy(), and a new run()', async () => {
+    const executeSpy = vi.fn();
+    const promptToolTurn = vi.fn().mockResolvedValue({
+      toolCalls: [{ id: 'gate-1', name: 'sensitive_op', args: {} }],
+    });
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const sensitiveTool = defineAiTool({
+      name: 'sensitive_op',
+      description: 'Sensitive operation',
+      needsApproval: true,
+      execute: executeSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [sensitiveTool] }));
+
+    // 1. Abort via stop()
+    const run1 = agent.run('First attempt');
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+    });
+
+    agent.stop();
+    await expect(run1).resolves.toBeNull();
+    expect(agent.status()).toBe('ready');
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.steps()[0].status).toBe('aborted');
+    expect(executeSpy).not.toHaveBeenCalled();
+
+    // 2. Abort via clear()
+    const run2 = agent.run('Second attempt');
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+    });
+
+    agent.clear();
+    await expect(run2).resolves.toBeNull();
+    expect(agent.status()).toBe('ready');
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.messages()).toEqual([]);
+    expect(agent.steps()).toEqual([]);
+
+    // 3. Abort via new run()
+    let callIdx = 0;
+    promptToolTurn.mockImplementation(async () => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return { toolCalls: [{ id: 'gate-old', name: 'sensitive_op', args: {} }] };
+      }
+      return { text: 'New run completed directly.' };
+    });
+
+    const run3 = agent.run('Third attempt');
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()[0]?.toolCallId).toBe('gate-old');
+    });
+
+    const run4 = agent.run('Fourth attempt overrides');
+    await expect(run3).resolves.toBeNull();
+    const reply4 = await run4;
+    expect(reply4?.content).toBe('New run completed directly.');
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.status()).toBe('ready');
+
+    // 4. Abort via destroy()
+    promptToolTurn.mockResolvedValue({
+      toolCalls: [{ id: 'gate-destroy', name: 'sensitive_op', args: {} }],
+    });
+    const run5 = agent.run('Fifth attempt before destroy');
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+    });
+
+    agent.destroy();
+    await expect(run5).resolves.toBeNull();
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(executeSpy).not.toHaveBeenCalled();
+  });
+
+  it('invokes prepareStep, onStepStart, onStepFinish, and stopWhen in order and stops cleanly when stopWhen returns true', async () => {
+    const lifecycleOrder: string[] = [];
+    const seenToolNamesPerTurn: string[][] = [];
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async (input: AiToolTurnInput) => {
+      turn += 1;
+      seenToolNamesPerTurn.push(input.tools.map((t) => t.name));
+      if (turn === 1) {
+        return { toolCalls: [{ id: 's-1', name: 'step_one', args: {} }] };
+      }
+      return { toolCalls: [{ id: 's-2', name: 'step_two', args: {} }] };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const stepOneTool = defineAiTool({
+      name: 'step_one',
+      description: 'First tool',
+      execute: () => ({ phase: 1 }),
+    });
+    const stepTwoTool = defineAiTool({
+      name: 'step_two',
+      description: 'Second tool',
+      execute: () => ({ phase: 2, done: true }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [stepOneTool, stepTwoTool],
+        maxSteps: 2,
+        prepareStep: ({ stepIndex, tools }) => {
+          lifecycleOrder.push(`prepareStep:${stepIndex}`);
+          if (stepIndex === 1) {
+            return { tools: tools.filter((t) => t.name === 'step_two') };
+          }
+          return undefined;
+        },
+        onStepStart: ({ stepIndex }) => {
+          lifecycleOrder.push(`onStepStart:${stepIndex}`);
+        },
+        onStepFinish: ({ stepIndex }) => {
+          lifecycleOrder.push(`onStepFinish:${stepIndex}`);
+        },
+        stopWhen: ({ stepIndex, step }) => {
+          lifecycleOrder.push(`stopWhen:${stepIndex}`);
+          return step.toolResults.some((r) => r.name === 'step_two');
+        },
+      }),
+    );
+
+    const result = await agent.run('Run multi-step workflow');
+
+    expect(result).toBeNull();
+    expect(agent.status()).toBe('ready');
+    expect(agent.error()).toBeNull();
+    expect(seenToolNamesPerTurn).toEqual([['step_one', 'step_two'], ['step_two']]);
+    expect(lifecycleOrder).toEqual([
+      'prepareStep:0',
+      'onStepStart:0',
+      'onStepFinish:0',
+      'stopWhen:0',
+      'prepareStep:1',
+      'onStepStart:1',
+      'onStepFinish:1',
+      'stopWhen:1',
+    ]);
+    expect(agent.steps()).toHaveLength(2);
+    expect(agent.steps()[0].status).toBe('completed');
+    expect(agent.steps()[1].status).toBe('completed');
+  });
+
+  it('enforces maxSteps as an upper safety cap even when stopWhen always returns false', async () => {
+    const promptToolTurn = vi.fn().mockResolvedValue({
+      toolCalls: [{ id: 'inf-1', name: 'ping', args: {} }],
+    });
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const pingTool = defineAiTool({
+      name: 'ping',
+      description: 'Ping',
+      execute: () => 'pong',
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [pingTool],
+        maxSteps: 2,
+        stopWhen: () => false,
+      }),
+    );
+
+    const result = await agent.run('Keep pinging');
+    expect(result).toBeNull();
+    expect(promptToolTurn).toHaveBeenCalledTimes(2);
+    expect(agent.status()).toBe('error');
+    expect(agent.steps()[1].status).toBe('max-steps-reached');
+  });
+
+  it('streams final answers progressively when tools are configured and session supports promptStructuredStreaming', async () => {
+    const observedStatuses: AiAgentStatus[] = [];
+    const observedPartialContents: string[] = [];
+
+    let turn = 0;
+    const promptStructuredStreaming = vi.fn().mockImplementation(async function* () {
+      turn += 1;
+      if (turn === 1) {
+        yield { type: 'tool_call' };
+        yield {
+          type: 'tool_call',
+          toolCalls: [{ name: 'get_stock', args: { sku: 'AGENT-1' } }],
+        };
+        return;
+      }
+      yield { type: 'final' };
+      yield { type: 'final', text: 'Stock is ' };
+      observedStatuses.push(agent.status());
+      observedPartialContents.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
+      yield { type: 'final', text: 'Stock is 17 units.' };
+      observedStatuses.push(agent.status());
+      observedPartialContents.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
+    });
+
+    const session = makeMockSession({ promptStructuredStreaming });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const getStockTool = defineAiTool({
+      name: 'get_stock',
+      description: 'Gets stock for SKU',
+      execute: () => 17,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [getStockTool] }));
+
+    const reply = await agent.run('Check AGENT-1 stock');
+
+    expect(promptStructuredStreaming).toHaveBeenCalledTimes(2);
+    expect(session.promptStructured).not.toHaveBeenCalled();
+    expect(observedStatuses).toEqual(['streaming', 'streaming']);
+    expect(observedPartialContents).toEqual(['Stock is ', 'Stock is 17 units.']);
+    expect(reply?.content).toBe('Stock is 17 units.');
+    expect(agent.status()).toBe('ready');
+
+    // No duplicate assistant message appended at the end of streaming
+    const assistantMessages = agent.messages().filter((m) => m.role === 'assistant');
+    expect(assistantMessages).toHaveLength(2);
+    expect(assistantMessages[1].content).toBe('Stock is 17 units.');
+  });
+
+  it('streams final answers progressively when session implements promptToolTurnStreaming', async () => {
+    const observedPartials: string[] = [];
+    const observedStatuses: AiAgentStatus[] = [];
+
+    const promptToolTurnStreaming = vi.fn().mockImplementation(async function* () {
+      yield { text: 'Hello ' };
+      observedStatuses.push(agent.status());
+      observedPartials.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
+      yield { text: 'Hello streaming world!' };
+      observedStatuses.push(agent.status());
+      observedPartials.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
+    });
+
+    const session = makeMockSession({ promptToolTurnStreaming });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const noopTool = defineAiTool({
+      name: 'noop',
+      description: 'No-op tool',
+      execute: () => null,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [noopTool] }));
+    const reply = await agent.run('Say hello');
+
+    expect(promptToolTurnStreaming).toHaveBeenCalledTimes(1);
+    expect(observedStatuses).toEqual(['streaming', 'streaming']);
+    expect(observedPartials).toEqual(['Hello ', 'Hello streaming world!']);
+    expect(reply?.content).toBe('Hello streaming world!');
+    expect(agent.status()).toBe('ready');
+    expect(agent.messages().filter((m) => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('invokes step hooks on direct streaming and supports prepareStep message overrides with registered tools', async () => {
+    const directEvents: string[] = [];
+    const directSession = makeMockSession({
+      promptStreaming: vi.fn().mockImplementation(async function* () {
+        yield 'Direct ';
+        yield 'answer';
+      }),
+    });
+    const directFallback = makeMockProvider('fallback', 'available', directSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => directFallback))],
+    });
+
+    const directAgent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        onStepStart: ({ stepIndex }) => {
+          directEvents.push(`start:${stepIndex}`);
+        },
+        onStepFinish: ({ stepIndex, step }) => {
+          directEvents.push(`finish:${stepIndex}:${step.assistantText}`);
+        },
+        stopWhen: ({ stepIndex }) => {
+          directEvents.push(`stopWhen:${stepIndex}`);
+          return false;
+        },
+      }),
+    );
+
+    const directReply = await directAgent.run('Hello direct');
+    expect(directReply?.content).toBe('Direct answer');
+    expect(directEvents).toEqual(['start:0', 'finish:0:Direct answer', 'stopWhen:0']);
+
+    TestBed.resetTestingModule();
+
+    let capturedPromptMessages: readonly AiChatMessage[] = [];
+    const toolSession = makeMockSession({
+      promptToolTurn: vi
+        .fn()
+        .mockImplementationOnce(async (input: AiToolTurnInput) => {
+          capturedPromptMessages = input.messages;
+          return { toolCalls: [{ id: 'reg-1', name: 'blocked_tool', args: {} }] };
+        })
+        .mockImplementationOnce(async () => ({ text: 'Handled restricted tool.' })),
+    });
+    const toolFallback = makeMockProvider('fallback', 'available', toolSession);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => toolFallback),
+          withToolRegistry(),
+        ),
+      ],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    registry.register(
+      defineAiTool({
+        name: 'blocked_tool',
+        description: 'Registered but filtered out by prepareStep',
+        execute: () => 'should-not-run',
+      }),
+    );
+
+    const restrictedAgent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: 'registered',
+        prepareStep: ({ messages }) => ({
+          tools: [],
+          messages: [
+            ...messages,
+            { id: 'sys-hint', role: 'system', content: 'Custom step hint', createdAt: new Date() },
+          ],
+        }),
+      }),
+    );
+
+    const restrictedReply = await restrictedAgent.run('Try blocked tool');
+    expect(restrictedReply?.content).toBe('Handled restricted tool.');
+    expect(capturedPromptMessages.some((m) => m.content === 'Custom step hint')).toBe(true);
+    expect(restrictedAgent.steps()[0].toolResults[0]).toEqual(
+      expect.objectContaining({
+        toolCallId: 'reg-1',
+        name: 'blocked_tool',
+        isError: true,
+      }),
+    );
+  });
 });
