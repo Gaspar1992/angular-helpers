@@ -35,9 +35,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-state-signal-state-and-storage-sync</guid>
       <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
       <description>Build lightweight, deeply reactive signal stores in Angular 20-22 with signalState(), patchState(), withStorageSync(), withAsyncStorageSync(), and composable entity updaters from @angular-helpers/core/state.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" length="158221" type="image/png" />
-      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" type="image/png" medium="image" width="2400" height="1350" />
-      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" width="2400" height="1350" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" length="187177" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-state.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>state</category>
@@ -51,9 +51,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
       <description>Bridge FormControl, FormGroup, FormArray, and AbstractControl to readonly Angular Signals with controlValueSignal(), controlStatusSignal(), controlStateSignal(), and controlEventsSignal() from @angular-helpers/core/forms.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" length="158221" type="image/png" />
-      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" type="image/png" medium="image" width="2400" height="1350" />
-      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" width="2400" height="1350" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" length="227261" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>forms</category>

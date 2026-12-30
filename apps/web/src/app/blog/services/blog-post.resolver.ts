@@ -6,6 +6,7 @@ import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, of, switchMap, type Observable } from 'rxjs';
 import {
   SeoService,
+  type SeoAlternateLink,
   getPackageSpotlightImage,
   getSpotlightImageBySlug,
 } from '../../core/services/seo.service';
@@ -267,6 +268,23 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
     getSpotlightImageBySlug(meta.spotlightImage, imageAlt) ??
     getPackageSpotlightImage(relatedPackage?.name, imageAlt);
   const ogImageUrl = `https://gaspar1992.github.io/angular-helpers${spotlight?.image ?? '/og-card.png'}`;
+  const alternateSlug = meta.alternateSlug?.trim();
+  const alternates: readonly SeoAlternateLink[] | undefined = alternateSlug
+    ? [
+        {
+          hreflang: 'en',
+          url: `/blog/${encodeURIComponent(isSpanish ? alternateSlug : slug)}`,
+        },
+        {
+          hreflang: 'es',
+          url: `/blog/${encodeURIComponent(isSpanish ? slug : alternateSlug)}`,
+        },
+        {
+          hreflang: 'x-default',
+          url: `/blog/${encodeURIComponent(isSpanish ? alternateSlug : slug)}`,
+        },
+      ]
+    : undefined;
   seo.updateMetadata({
     title: meta.title,
     description: meta.excerpt,
@@ -274,6 +292,7 @@ function updateBlogPostSeo(seo: SeoService, slug: string, meta: BlogPost): void 
     url: `/blog/${slug}`,
     type: 'article',
     locale: isSpanish ? 'es_ES' : 'en_US',
+    ...(alternates ? { alternates } : {}),
     ...spotlight,
     imageAlt: spotlight?.imageAlt ?? imageAlt,
     publishedTime: meta.publishedAt || undefined,
@@ -389,14 +408,18 @@ export function fetchBlogPost(
         const bodyWithoutLeadingH1 = body.replace(/^\s*#\s+[^\r\n]+\r?\n+/, '');
         const wordCount = bodyWithoutLeadingH1.trim().split(/\s+/).filter(Boolean).length;
         const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 220));
+        const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
+        const rawLang =
+          typeof meta.lang === 'string' ? meta.lang.trim().toLowerCase() : fallback?.lang;
+        const resolvedLang = rawLang === 'es' ? 'es' : rawLang === 'en' ? 'en' : undefined;
         const { renderMarkedWithEnhancements } = await loadParser();
         const { html: rawHtml, toc } = renderMarkedWithEnhancements(
           bodyWithoutLeadingH1,
           slug,
           options.prepareInternalUrl,
+          resolvedLang ?? 'en',
         );
         const html = sanitizeBlogHtml(rawHtml);
-        const fallback = BLOG_POSTS.find((entry) => entry.slug === slug);
         const resolvedTitle = meta.title?.trim() ? meta.title : (fallback?.title ?? slug);
         const resolvedPublishedAt = meta.publishedAt?.trim()
           ? meta.publishedAt
@@ -408,9 +431,9 @@ export function fetchBlogPost(
         const resolvedSpotlightImage = meta.spotlightImage?.trim()
           ? meta.spotlightImage.trim()
           : fallback?.spotlightImage;
-        const rawLang =
-          typeof meta.lang === 'string' ? meta.lang.trim().toLowerCase() : fallback?.lang;
-        const resolvedLang = rawLang === 'es' ? 'es' : rawLang === 'en' ? 'en' : undefined;
+        const resolvedAlternateSlug = meta.alternateSlug?.trim()
+          ? meta.alternateSlug.trim()
+          : fallback?.alternateSlug;
         const postMeta: BlogPost = {
           slug,
           title: resolvedTitle,
@@ -418,6 +441,7 @@ export function fetchBlogPost(
           tags: resolvedTags,
           excerpt: resolvedExcerpt,
           ...(resolvedLang ? { lang: resolvedLang } : {}),
+          ...(resolvedAlternateSlug ? { alternateSlug: resolvedAlternateSlug } : {}),
           ...(resolvedPackage ? { package: resolvedPackage } : {}),
           ...(resolvedSpotlightImage ? { spotlightImage: resolvedSpotlightImage } : {}),
         };

@@ -1335,4 +1335,96 @@ describe('BlogPostComponent', () => {
       expect(Object.is(item.queryParams, initialQueryParamRefs[idx])).toBe(true);
     });
   });
+
+  it('localizes Spanish article chrome, links back to /blog?lang=es, renders EN switcher, and announces code copy in Spanish', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      meta: {
+        slug: 'core-forms-reactive-signal-bridges-es',
+        title: 'Reactive Forms con Angular Signals',
+        publishedAt: '2026-12-25',
+        lang: 'es',
+        alternateSlug: 'core-forms-reactive-signal-bridges',
+        tags: ['core', 'forms'],
+        excerpt: 'Resumen en español.',
+      },
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <div class="code-block-wrapper">
+          <div class="code-header">
+            <span class="lang-badge">ts</span>
+            <button type="button" class="copy-btn">Copiar</button>
+          </div>
+          <pre><code>const x = 1;</code></pre>
+        </div>
+      `),
+      readingTimeMinutes: 3,
+      toc: [
+        { id: 'sec-1', text: 'Sección 1', level: 2 },
+        { id: 'sec-2', text: 'Sección 2', level: 2 },
+      ],
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent ?? '';
+
+    expect(text).toContain('Volver al blog');
+    expect(text).toContain('Publicado el 2026-12-25');
+    expect(text).toContain('3 min de lectura');
+    expect(text).toContain('Probar e instalar');
+    expect(text).toContain('Ver documentación');
+    expect(text).toContain('Escrito por');
+    expect(text).toContain('Seguir leyendo');
+    expect(text).toContain('Todos los artículos');
+    expect(text).toContain('En esta página');
+    expect(text).not.toContain('Back to Blog');
+    expect(text).not.toContain('Continue reading');
+
+    const breadcrumbLink = el.querySelector<HTMLAnchorElement>(
+      'nav[aria-label="Ruta de navegación"] a',
+    );
+    expect(breadcrumbLink?.getAttribute('href')).toBe('/blog?lang=es');
+
+    const switcher = el.querySelector<HTMLElement>('[data-testid="translation-switcher"]');
+    const switcherLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="translation-switcher-link"]',
+    );
+    expect(switcher).not.toBeNull();
+    expect(switcherLink?.getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges');
+    expect(switcherLink?.getAttribute('hreflang')).toBe('en');
+
+    const copyBtn = el.querySelector<HTMLButtonElement>('.copy-btn');
+    copyBtn?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(copyBtn?.textContent).toBe('¡Copiado!');
+    expect(announceMock).toHaveBeenCalledWith('Código copiado al portapapeles');
+  });
+
+  it('renders Spanish translation switcher on paired English posts and omits it on unpaired English posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-forms-reactive-signal-bridges',
+        alternateSlug: 'core-forms-reactive-signal-bridges-es',
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const switcherLink = el.querySelector<HTMLAnchorElement>(
+      '[data-testid="translation-switcher-link"]',
+    );
+    expect(switcherLink).not.toBeNull();
+    expect(switcherLink?.getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges-es');
+    expect(switcherLink?.getAttribute('hreflang')).toBe('es');
+    expect(switcherLink?.textContent).toContain('Leer en español');
+
+    fixture.componentRef.setInput('post', MOCK_POST);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="translation-switcher"]')).toBeNull();
+  });
 });

@@ -6,6 +6,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title:
       'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
+    alternateSlug: 'ai-browser-native-prompt-api-and-webmcp-es',
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
@@ -17,6 +18,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
       'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     lang: 'es',
+    alternateSlug: 'ai-browser-native-prompt-api-and-webmcp',
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
@@ -37,6 +39,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'core-forms-reactive-signal-bridges',
     title: 'Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms',
     publishedAt: '2026-12-25',
+    alternateSlug: 'core-forms-reactive-signal-bridges-es',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
     spotlightImage: 'core-forms',
@@ -48,8 +51,10 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title: 'Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms',
     publishedAt: '2026-12-25',
     lang: 'es',
+    alternateSlug: 'core-forms-reactive-signal-bridges',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
+    spotlightImage: 'core-forms',
     excerpt:
       'Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.',
   },
@@ -58,6 +63,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title: 'Enrutamiento en Angular orientado a Signals con @angular-helpers/core/router',
     publishedAt: '2026-12-25',
     lang: 'es',
+    alternateSlug: 'core-router-signal-primitives',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless'],
     spotlightImage: 'core-router',
@@ -70,6 +76,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
       'APIs del navegador orientadas a Signals en Angular con @angular-helpers/browser-web-apis',
     publishedAt: '2026-12-24',
     lang: 'es',
+    alternateSlug: 'signal-primitives-for-browser-apis',
     readingTimeMinutes: 3,
     tags: ['browser-web-apis', 'angular', 'signals', 'clipboard', 'geolocation'],
     excerpt:
@@ -80,6 +87,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title: 'Integrando Signals y RxJS con claridad usando @angular-helpers/core/rxjs-interop',
     publishedAt: '2026-12-24',
     lang: 'es',
+    alternateSlug: 'core-rxjs-interop-rx-method-and-mutation-signal',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless'],
     spotlightImage: 'core-rxjs-interop',
@@ -90,6 +98,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'core-router-signal-primitives',
     title: 'Signal-First Angular Routing with @angular-helpers/core/router',
     publishedAt: '2026-12-24',
+    alternateSlug: 'core-router-signal-primitives-es',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'router', 'signals', 'ssr', 'zoneless'],
     spotlightImage: 'core-router',
@@ -100,6 +109,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'core-rxjs-interop-rx-method-and-mutation-signal',
     title: 'Bridging Signals and RxJS Cleanly with @angular-helpers/core/rxjs-interop',
     publishedAt: '2026-12-24',
+    alternateSlug: 'core-rxjs-interop-rx-method-y-mutation-signal-es',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'rxjs', 'signals', 'zoneless', 'ssr'],
     spotlightImage: 'core-rxjs-interop',
@@ -399,6 +409,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title:
       'browser-web-apis v21.9: signal primitives for clipboard, geolocation, battery, and wake-lock',
     publishedAt: '2026-04-18',
+    alternateSlug: 'browser-web-apis-primitivas-signals-es',
     readingTimeMinutes: 2,
     tags: ['browser-web-apis', 'signals', 'angular'],
     excerpt:

@@ -35,9 +35,9 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es</guid>
       <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
       <description>Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" length="158221" type="image/png" />
-      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" type="image/png" medium="image" width="2400" height="1350" />
-      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core.png" width="2400" height="1350" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" length="227261" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/core-forms.png" width="2400" height="1350" />
       <category>core</category>
       <category>angular</category>
       <category>forms</category>

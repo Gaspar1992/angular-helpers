@@ -32,8 +32,10 @@ const PACKAGE_SPOTLIGHT_SLUGS = new Set([
 ]);
 
 const FEATURE_SPOTLIGHT_SLUGS = new Set([
+  'core-forms',
   'core-router',
   'core-rxjs-interop',
+  'core-state',
   'openlayers-webgl',
   'schematics-lts-migrations',
 ]);
@@ -120,6 +122,8 @@ export function parseBlogPosts(sourceCode) {
     const excerpt = getStringLiteral(getPropertyInitializer(element, 'excerpt')) ?? '';
     const spotlightImageRaw = getStringLiteral(getPropertyInitializer(element, 'spotlightImage'));
     const spotlightImage = spotlightImageRaw?.trim() || undefined;
+    const alternateSlugRaw = getStringLiteral(getPropertyInitializer(element, 'alternateSlug'));
+    const alternateSlug = alternateSlugRaw?.trim() || undefined;
     const rawLang = getStringLiteral(getPropertyInitializer(element, 'lang'));
     const lang = rawLang === 'es' ? 'es' : 'en';
     const tagsNode = getPropertyInitializer(element, 'tags');
@@ -142,6 +146,7 @@ export function parseBlogPosts(sourceCode) {
         tags,
         excerpt,
         lang,
+        ...(alternateSlug ? { alternateSlug } : {}),
         ...(spotlightImage ? { spotlightImage } : {}),
       });
     }
@@ -524,9 +529,7 @@ export function generateSitemapXml(
 
   const overviewSet = new Set(docsRoutes.overviewRoutes);
   const detailSet = new Set(docsRoutes.detailRoutes);
-  const postDateByRoute = new Map(
-    sortedPosts.map((post) => [`/blog/${post.slug}`, post.publishedAt]),
-  );
+  const postByRoute = new Map(sortedPosts.map((post) => [`/blog/${post.slug}`, post]));
   const demoSet = new Set(demoRoutes);
 
   const expectedRoutes = collectExpectedSitemapRoutes({
@@ -544,12 +547,25 @@ export function generateSitemapXml(
     if (detailSet.has(route)) {
       return buildUrlEntry({ loc, changefreq: 'weekly', priority: '0.7' });
     }
-    if (postDateByRoute.has(route)) {
+    if (postByRoute.has(route)) {
+      const post = postByRoute.get(route);
+      let alternates = [];
+      if (post?.alternateSlug) {
+        const isSpanish = post.lang === 'es';
+        const enSlug = isSpanish ? post.alternateSlug : post.slug;
+        const esSlug = isSpanish ? post.slug : post.alternateSlug;
+        alternates = [
+          { hreflang: 'en', href: `${baseUrl}/blog/${enSlug}` },
+          { hreflang: 'es', href: `${baseUrl}/blog/${esSlug}` },
+          { hreflang: 'x-default', href: `${baseUrl}/blog/${enSlug}` },
+        ];
+      }
       return buildUrlEntry({
         loc,
-        lastmod: postDateByRoute.get(route),
+        lastmod: post.publishedAt,
         changefreq: 'monthly',
         priority: '0.7',
+        alternates,
       });
     }
     if (demoSet.has(route)) {
