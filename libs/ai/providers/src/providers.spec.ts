@@ -628,7 +628,7 @@ describe('@angular-helpers/ai/providers', () => {
       ),
     ).toEqual({
       text: 'Hello Claude',
-      usage: { contextUsage: 12, contextWindow: 200000 },
+      usage: { inputTokens: 5, outputTokens: 7, contextWindow: 200000 },
     });
 
     // Ollama: string/empty frames, contextWindow fallback, checkAvailability variants

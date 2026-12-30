@@ -31,8 +31,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 311,
-    endLine: 390,
+    startLine: 345,
+    endLine: 424,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
@@ -62,7 +62,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
     startLine: 93,
-    endLine: 132,
+    endLine: 133,
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
@@ -87,7 +87,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-translator': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-translator.ts',
     startLine: 97,
-    endLine: 144,
+    endLine: 145,
   },
   '/docs/ai/inject-web-mcp-support': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
