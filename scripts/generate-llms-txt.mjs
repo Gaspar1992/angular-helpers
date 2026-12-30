@@ -133,18 +133,17 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
       });
     }
 
-    const existing = PACKAGES.find((p) => p.id === id);
     const meta = PACKAGE_METADATA[id];
 
     discovered.push({
       id,
       name: pkgJson.name,
       version: pkgJson.version ?? '0.0.0',
-      title: meta?.title ?? existing?.title ?? id,
-      summary: meta?.summary ?? pkgJson.description ?? existing?.summary ?? '',
+      title: meta?.title ?? id,
+      summary: meta?.summary ?? pkgJson.description ?? '',
       docsUrl: `${BASE_URL}/docs/${id}`,
       readmePath: `libs/${id}/README.md`,
-      canonicalCode: existing?.canonicalCode ?? '',
+      canonicalCode: CANONICAL_CODE[id] ?? '',
       secondaryEntryPoints,
     });
   }
@@ -160,16 +159,8 @@ export function discoverWorkspacePackages(rootDir = ROOT_DIR) {
   return discovered;
 }
 
-const PACKAGES = [
-  {
-    id: 'core',
-    name: '@angular-helpers/core',
-    title: 'Core',
-    summary:
-      'Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/core',
-    readmePath: 'libs/core/README.md',
-    canonicalCode: `import { Component, signal } from '@angular/core';
+const CANONICAL_CODE = {
+  core: `import { Component, signal } from '@angular/core';
 import {
   debouncedSignal,
   timerSignal,
@@ -217,16 +208,7 @@ export class SearchBoxComponent {
     }
   }
 }`,
-  },
-  {
-    id: 'browser-web-apis',
-    name: '@angular-helpers/browser-web-apis',
-    title: 'Browser Web APIs',
-    summary:
-      'Reactive Angular 22 Signals wrapping standard browser APIs (ResizeObserver, IntersectionObserver, MutationObserver, Geolocation, Clipboard, BroadcastChannel, etc.) with native Signal<ElementRef | Element> support and debouncing/throttling.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis',
-    readmePath: 'libs/browser-web-apis/README.md',
-    canonicalCode: `import { Component, viewChild, ElementRef } from '@angular/core';
+  'browser-web-apis': `import { Component, viewChild, ElementRef } from '@angular/core';
 import { injectResizeObserver, injectIntersectionObserver, injectClipboard } from '@angular-helpers/browser-web-apis';
 
 @Component({
@@ -249,16 +231,7 @@ export class ResponsiveBoxComponent {
     await this.clipboard.writeText(\`Box width: \${this.resize().contentRect?.width}px\`);
   }
 }`,
-  },
-  {
-    id: 'storage',
-    name: '@angular-helpers/storage',
-    title: 'Storage',
-    summary:
-      'Reactive storage persistence integrating with Angular 22 resource() API (storageResource, persistedResource, injectStorageResource), supporting IndexedDB, LocalStorage, MemoryStorageDriver, SSR transferState hydration, optimistic updates with linkedSignal, and multi-tab synchronization.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/storage',
-    readmePath: 'libs/storage/README.md',
-    canonicalCode: `import { Component } from '@angular/core';
+  storage: `import { Component } from '@angular/core';
 import { storageResource } from '@angular-helpers/storage';
 
 interface UserSettings {
@@ -299,16 +272,7 @@ export class UserPreferencesComponent {
     }));
   }
 }`,
-  },
-  {
-    id: 'security',
-    name: '@angular-helpers/security',
-    title: 'Security',
-    summary:
-      'ReDoS prevention offloading regular expression testing to reusable Web Worker pools with timeouts, WebCrypto API helpers (AES encryption, HMAC signing), and reactive security validators.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/security',
-    readmePath: 'libs/security/README.md',
-    canonicalCode: `import { Component, inject, signal } from '@angular/core';
+  security: `import { Component, inject, signal } from '@angular/core';
 import { RegexSecurityService, WebCryptoService } from '@angular-helpers/security';
 
 @Component({
@@ -332,16 +296,7 @@ export class SafeValidatorComponent {
     }
   }
 }`,
-  },
-  {
-    id: 'worker-http',
-    name: '@angular-helpers/worker-http',
-    title: 'Worker HTTP',
-    summary:
-      'Off-main-thread HTTP execution via Web Workers and SharedWorkers with workerHttpResource, zero-copy Transferable ArrayBuffers, offline sync queue, client-side caching, and cryptographic request signing.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/worker-http',
-    readmePath: 'libs/worker-http/README.md',
-    canonicalCode: `import { ApplicationConfig } from '@angular/core';
+  'worker-http': `import { ApplicationConfig } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import {
   provideWorkerHttpClient,
@@ -368,16 +323,7 @@ export const appConfig: ApplicationConfig = {
 
 // Reactive resource routed through the worker HTTP backend:
 // readonly users = workerHttpResource<User[]>('/api/users', { worker: 'api-worker', timeout: 5000 });`,
-  },
-  {
-    id: 'openlayers',
-    name: '@angular-helpers/openlayers',
-    title: 'OpenLayers',
-    summary:
-      'Zoneless reactive Angular components, directives, and signal bindings for OpenLayers interactive maps, layers, controls, and vector overlays.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/openlayers',
-    readmePath: 'libs/openlayers/README.md',
-    canonicalCode: `import { Component } from '@angular/core';
+  openlayers: `import { Component } from '@angular/core';
 import { OlMapComponent } from '@angular-helpers/openlayers/core';
 import { OlTileLayerComponent } from '@angular-helpers/openlayers/layers';
 
@@ -391,16 +337,7 @@ import { OlTileLayerComponent } from '@angular-helpers/openlayers/layers';
   \`,
 })
 export class InteractiveMapComponent {}`,
-  },
-  {
-    id: 'testing',
-    name: '@angular-helpers/testing',
-    title: 'Testing',
-    summary:
-      'Deterministic headless browser mocks (setupHeadlessBrowserMocks, ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) and Angular Zoneless/Signal testing utilities.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/testing',
-    readmePath: 'libs/testing/README.md',
-    canonicalCode: `import { describe, it, expect } from 'vitest';
+  testing: `import { describe, it, expect } from 'vitest';
 import { setupHeadlessBrowserMocks } from '@angular-helpers/testing';
 
 describe('MyComponent', () => {
@@ -412,16 +349,7 @@ describe('MyComponent', () => {
     expect(globalThis.crypto.subtle).toBeDefined();
   });
 });`,
-  },
-  {
-    id: 'yjs',
-    name: '@angular-helpers/yjs',
-    title: 'Yjs',
-    summary:
-      'Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with automatic synchronization.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/yjs',
-    readmePath: 'libs/yjs/README.md',
-    canonicalCode: `import { Component, inject } from '@angular/core';
+  yjs: `import { Component, inject } from '@angular/core';
 import { YjsDocService, yjsSignal } from '@angular-helpers/yjs';
 
 @Component({
@@ -438,21 +366,11 @@ export class CollaborativeEditorComponent {
     initialValue: 'Default Title',
   });
 }`,
-  },
-  {
-    id: 'schematics',
-    name: '@angular-helpers/schematics',
-    title: 'Schematics',
-    summary:
-      'Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, and zoneless Angular 22 signal stores.',
-    docsUrl: 'https://gaspar1992.github.io/angular-helpers/docs/schematics',
-    readmePath: 'libs/schematics/README.md',
-    canonicalCode: `// Install and wire @angular-helpers/browser-web-apis:
+  schematics: `// Install and wire @angular-helpers/browser-web-apis:
 // ng add @angular-helpers/schematics
 // ng generate @angular-helpers/schematics:api-service user-location --api=geolocation
 // ng generate @angular-helpers/schematics:signal-store todos --entity=Todo`,
-  },
-];
+};
 
 export function generateLlmsTxt(rootDir = ROOT_DIR) {
   const packages = discoverWorkspacePackages(rootDir);
