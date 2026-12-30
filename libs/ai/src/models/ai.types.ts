@@ -415,6 +415,9 @@ export interface AiStructuredObjectHandle<T> {
 /** Lifecycle status of an `aiResource()` handle. */
 export type AiResourceStatus = 'idle' | 'loading' | 'streaming' | 'resolved' | 'error';
 
+/** Session isolation mode for `aiResource()`. */
+export type AiResourceSessionMode = 'stateless' | 'stateful';
+
 /** Shared base options for `aiResource()`. */
 export interface AiResourceBaseOptions extends LanguageModelOptions {
   /**
@@ -436,6 +439,17 @@ export interface AiResourceBaseOptions extends LanguageModelOptions {
    * Defaults to `true`.
    */
   readonly stream?: boolean;
+  /**
+   * Controls whether each `aiResource()` execution runs in an isolated session or reuses
+   * one stateful session across reloads.
+   *
+   * - `'stateless'` (default): Keeps the cached base session pristine and clones it per
+   *   execution (or creates a fresh ephemeral session when the provider omits `clone()`),
+   *   destroying each execution session when the run settles or aborts.
+   * - `'stateful'`: Reuses the active session across reactive updates and `reload()` calls
+   *   so prior turns are retained until `clear()` or `destroy()` runs.
+   */
+  readonly sessionMode?: AiResourceSessionMode;
 }
 
 /** Options for text-mode `aiResource()` (without a structured `schema`). */
