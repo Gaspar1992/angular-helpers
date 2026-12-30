@@ -634,6 +634,286 @@ describe('componentResource', () => {
     expect((firstCallArg as Error).message).toBe('forwarded');
   });
 
+  it('should destroy child and mount only errorComponent when child reports an error in constructor', async () => {
+    const ctorError = new Error('ctor-reported-error');
+    let childDestroyed = false;
+
+    @Component({ template: `<span class="ctor-child">Child</span>` })
+    class ConstructorFailingChildComponent {
+      private readonly reportError = injectErrorBoundaryReporter();
+
+      constructor() {
+        inject(DestroyRef).onDestroy(() => {
+          childDestroyed = true;
+        });
+        this.reportError(ctorError);
+      }
+    }
+
+    @Component({ template: `<span class="ctor-fallback">{{ msg }}</span>` })
+    class FallbackComponent {
+      readonly ctx = inject(COMPONENT_RESOURCE_ERROR);
+      readonly msg = this.ctx.error instanceof Error ? this.ctx.error.message : '';
+    }
+
+    const parentHandle = vi.fn();
+    const parentBoundary: ErrorBoundaryHandler = { handleError: parentHandle };
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource<ConstructorFailingChildComponent>({
+        container: this.slot,
+        key: signal('ctor-child'),
+        loader: async () => ConstructorFailingChildComponent,
+        errorComponent: FallbackComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ERROR_BOUNDARY, useValue: parentBoundary },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(childDestroyed).toBe(true);
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.componentInstance.res.componentRef()).toBeUndefined();
+    expect(fixture.componentInstance.res.error()).toBe(ctorError);
+    expect(fixture.nativeElement.querySelector('.ctor-child')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.ctor-fallback').length).toBe(1);
+    expect(fixture.nativeElement.querySelector('.ctor-fallback')?.textContent).toBe(
+      'ctor-reported-error',
+    );
+    expect(parentHandle).not.toHaveBeenCalled();
+  });
+
+  it('should destroy child and forward once to parent boundary when child reports an error in constructor without errorComponent', async () => {
+    const ctorError = new Error('ctor-forwarded-error');
+    let childDestroyed = false;
+
+    @Component({ template: `<span class="ctor-child">Child</span>` })
+    class ConstructorFailingChildComponent {
+      private readonly reportError = injectErrorBoundaryReporter();
+
+      constructor() {
+        inject(DestroyRef).onDestroy(() => {
+          childDestroyed = true;
+        });
+        this.reportError(ctorError);
+      }
+    }
+
+    const parentHandle = vi.fn();
+    const parentBoundary: ErrorBoundaryHandler = { handleError: parentHandle };
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource<ConstructorFailingChildComponent>({
+        container: this.slot,
+        key: signal('ctor-child'),
+        loader: async () => ConstructorFailingChildComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ERROR_BOUNDARY, useValue: parentBoundary },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(childDestroyed).toBe(true);
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.componentInstance.res.componentRef()).toBeUndefined();
+    expect(fixture.componentInstance.res.error()).toBe(ctorError);
+    expect(fixture.nativeElement.querySelector('.ctor-child')).toBeNull();
+    expect(parentHandle).toHaveBeenCalledTimes(1);
+    expect(parentHandle).toHaveBeenCalledWith(ctorError);
+  });
+
+  it('should escalate throwing errorComponent on async load failure without unhandled rejection', async () => {
+    const fallbackError = new Error('broken-fallback-async');
+    const loadError = new Error('async-load-failed');
+    const parentHandle = vi.fn();
+    const parentBoundary: ErrorBoundaryHandler = { handleError: parentHandle };
+
+    @Component({ template: `<span class="broken-fallback">Broken</span>` })
+    class BrokenFallbackComponent {
+      constructor() {
+        throw fallbackError;
+      }
+    }
+
+    const deferred = createDeferred<Type<unknown>>();
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key: signal('broken-async'),
+        loader: () => deferred.promise,
+        errorComponent: BrokenFallbackComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ERROR_BOUNDARY, useValue: parentBoundary },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      deferred.reject(loadError);
+      await flushMicrotasks();
+      fixture.detectChanges();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(unhandled).toEqual([]);
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.componentInstance.res.componentRef()).toBeUndefined();
+    expect(fixture.componentInstance.res.error()).toBe(loadError);
+    expect(fixture.nativeElement.querySelector('.broken-fallback')).toBeNull();
+    expect(parentHandle).toHaveBeenCalledTimes(1);
+    expect(parentHandle).toHaveBeenCalledWith(fallbackError);
+  });
+
+  it('should escalate throwing errorComponent on synchronous failure without crashing effect()', () => {
+    const fallbackError = new Error('broken-fallback-sync');
+    const syncLoaderError = new Error('sync-loader-throw');
+    const parentHandle = vi.fn();
+    const parentBoundary: ErrorBoundaryHandler = { handleError: parentHandle };
+
+    @Component({ template: `<span class="broken-fallback">Broken</span>` })
+    class BrokenFallbackComponent {
+      constructor() {
+        throw fallbackError;
+      }
+    }
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key: signal('broken-sync'),
+        loader: () => {
+          throw syncLoaderError;
+        },
+        errorComponent: BrokenFallbackComponent,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: ERROR_BOUNDARY, useValue: parentBoundary },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    expect(() => fixture.detectChanges()).not.toThrow();
+
+    expect(fixture.componentInstance.res.status()).toBe('error');
+    expect(fixture.componentInstance.res.componentRef()).toBeUndefined();
+    expect(fixture.componentInstance.res.error()).toBe(syncLoaderError);
+    expect(fixture.nativeElement.querySelector('.broken-fallback')).toBeNull();
+    expect(parentHandle).toHaveBeenCalledTimes(1);
+    expect(parentHandle).toHaveBeenCalledWith(fallbackError);
+  });
+
+  it('should evict the new key when updating key and calling reload() in the same tick', async () => {
+    @Component({ template: `<span class="comp">A</span>` })
+    class CompA {}
+    @Component({ template: `<span class="comp">B</span>` })
+    class CompB {}
+    @Component({ template: `<span class="comp">A-reloaded</span>` })
+    class CompAReloaded {}
+
+    let aLoadCount = 0;
+    const loader = vi.fn(async (k: string) => {
+      if (k === 'a') {
+        aLoadCount++;
+        return aLoadCount === 1 ? CompA : CompAReloaded;
+      }
+      return CompB;
+    });
+
+    const key = signal<string | null>('a');
+
+    @Component({ template: `<ng-container #slot></ng-container>` })
+    class HostComponent {
+      readonly slot = viewChild('slot', { read: ViewContainerRef });
+      readonly res = componentResource({
+        container: this.slot,
+        key,
+        loader,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.comp')?.textContent).toBe('A');
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // Switch to 'b' so both 'a' and 'b' are cached and last active key was 'b'.
+    key.set('b');
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.comp')?.textContent).toBe('B');
+    expect(loader).toHaveBeenCalledTimes(2);
+
+    // Switch back to already-cached 'a' and call reload() in the same tick.
+    key.set('a');
+    fixture.componentInstance.res.reload();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.res.status()).toBe('loading');
+
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(loader).toHaveBeenLastCalledWith('a', expect.any(AbortSignal));
+    expect(fixture.componentInstance.res.status()).toBe('resolved');
+    expect(fixture.nativeElement.querySelector('.comp')?.textContent).toBe('A-reloaded');
+  });
+
   it('should abort in-flight loads, destroy active component, and be idempotent on destroy()', async () => {
     let abortSignal: AbortSignal | undefined;
     const deferred = createDeferred<Type<unknown>>();
