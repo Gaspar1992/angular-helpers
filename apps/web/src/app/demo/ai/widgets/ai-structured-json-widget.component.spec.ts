@@ -58,6 +58,68 @@ describe('AiStructuredJsonWidgetComponent', () => {
     fixture.destroy();
   });
 
+  it('submits structured extraction via form submit when non-empty and ignores empty or loading submits', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStructuredJsonWidgetComponent],
+      providers: [provideRouter([]), provideAiTesting()],
+    });
+
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(AiStructuredJsonWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('#ai-structured-prompt');
+    const form = input?.closest('form');
+    const extractBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-structured-extract-btn"]',
+    );
+    expect(input).toBeTruthy();
+    expect(form).toBeTruthy();
+    expect(extractBtn?.type).toBe('submit');
+
+    // Empty input does nothing on submit.
+    input!.value = '   ';
+    input!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushMicrotasks();
+    controller.verify();
+
+    // Non-empty input submits extraction.
+    input!.value = 'Urgent: ship Enter submit fix';
+    input!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const req = controller.expectOne({ method: 'promptStructuredStreaming' });
+    expect(req.input).toBe('Urgent: ship Enter submit fix');
+
+    // Submitting again while loading does nothing.
+    form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushMicrotasks();
+    expect(controller.match({ method: 'promptStructuredStreaming' }).length).toBe(0);
+
+    req.flushStructured({
+      title: 'Urgent: ship Enter submit fix',
+      priority: 'high',
+      assignee: 'Frontend Team',
+      tags: ['signals'],
+      completed: false,
+    });
+    await flushMicrotasks();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="ai-structured-status"]')?.textContent?.trim()).toBe(
+      'validated',
+    );
+    controller.verify();
+    fixture.destroy();
+  });
+
   it('removes broad aria-live on the JSON card and announces only discrete lifecycle milestones', async () => {
     const announce = vi.fn();
 

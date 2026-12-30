@@ -18,6 +18,7 @@ import { injectWebMcpSupport } from '@angular-helpers/ai/webmcp';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
+import { AiPlaygroundStateService } from '../ai-playground-state.service';
 
 const DEFAULT_CONTEXT_WINDOW = 4096;
 
@@ -91,7 +92,7 @@ const DEFAULT_CONTEXT_WINDOW = 4096;
               class="btn btn-sm w-full font-semibold"
               [class.btn-primary]="!isPrepared()"
               [class.btn-success]="isPrepared()"
-              [disabled]="isPreparing() || model.providerKind() === 'none'"
+              [disabled]="isPreparing() || isPrepared() || model.providerKind() === 'none'"
               (click)="prepareModel()"
               data-testid="ai-prepare-model-btn"
             >
@@ -166,6 +167,7 @@ export class AiDiagnosticsWidgetComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly builtInProvider = inject(AI_BUILT_IN_PROVIDER, { optional: true });
+  private readonly playgroundState = inject(AiPlaygroundStateService, { optional: true });
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private lastAnnouncedProgressMilestone = 0;
 
@@ -239,9 +241,12 @@ export class AiDiagnosticsWidgetComponent {
     return 'Prepare Model';
   });
 
-  protected readonly contextUsageValue = computed(() => this.model.contextUsage() ?? 0);
+  protected readonly contextUsageValue = computed(
+    () => this.playgroundState?.contextUsage() ?? this.model.contextUsage() ?? 0,
+  );
   protected readonly contextWindowValue = computed(
-    () => this.model.contextWindow() ?? DEFAULT_CONTEXT_WINDOW,
+    () =>
+      this.playgroundState?.contextWindow() ?? this.model.contextWindow() ?? DEFAULT_CONTEXT_WINDOW,
   );
   protected readonly contextUsageLabel = computed(
     () => `${this.contextUsageValue()} / ${this.contextWindowValue()} tokens`,
@@ -300,7 +305,7 @@ export class AiDiagnosticsWidgetComponent {
    * for `'downloadable'` models is always satisfied.
    */
   async prepareModel(): Promise<void> {
-    if (this.isPreparing()) {
+    if (this.isPreparing() || this.isPrepared()) {
       return;
     }
     this.lastAnnouncedProgressMilestone = 0;
