@@ -20,7 +20,7 @@ import { TestBed, type ComponentFixture, type MetadataOverride } from '@angular/
 import { By } from '@angular/platform-browser';
 import { prettyDOM } from './pretty-dom';
 import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
-import { createUserEvent, type UserEvent } from './user-event';
+import { createUserEvent, type UserEvent, type UserEventOptions } from './user-event';
 import { type WaitForOptions } from './wait-for';
 
 export type UnwrapSignalInput<V> =
@@ -79,6 +79,8 @@ export interface RenderOptions<T> {
   hostProperties?: Record<string, unknown>;
   detectInitialChanges?: boolean;
   template?: string;
+  /** Optional timer configuration (`advanceTimers`, `delay`) forwarded to `createUserEvent()`. */
+  userEventOptions?: UserEventOptions;
 }
 
 function flattenProviders(providers: readonly Provider[]): Provider[] {
@@ -279,11 +281,12 @@ export class RenderResult<T> implements BoundQueries {
     public fixture: ComponentFixture<unknown>,
     public component: T,
     private readonly updateInputs?: (inputs: ComponentInputs<T>) => void,
+    userEventOptions?: UserEventOptions,
   ) {
     this.queries = createQueries(this.fixture.nativeElement as Element, () => {
       this.fixture.detectChanges();
     });
-    this.user = createUserEvent(this.fixture);
+    this.user = createUserEvent(this.fixture, userEventOptions);
 
     this.query = this.query.bind(this);
     this.queryAll = this.queryAll.bind(this);
@@ -726,5 +729,10 @@ export async function render<T>(
     await fixture.whenStable();
   }
 
-  return new RenderResult(fixture, componentInstance, updateTemplateInputs);
+  return new RenderResult(
+    fixture,
+    componentInstance,
+    updateTemplateInputs,
+    options.userEventOptions,
+  );
 }

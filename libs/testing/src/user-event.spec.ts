@@ -1,5 +1,5 @@
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUserEvent, render } from './public-api';
 
 @Component({
@@ -706,5 +706,129 @@ describe('createUserEvent and RenderResult.user', () => {
       });
       input.remove();
     }
+  });
+
+  describe('timer options (advanceTimers and delay)', () => {
+    @Component({
+      selector: 'ah-debounced-search',
+      template: `
+        <label for="search">Search</label>
+        <input id="search" type="text" (input)="onInput($any($event.target).value)" />
+        <button type="button" (click)="triggerToast()">Notify</button>
+        <p data-testid="debounced">{{ committed() }}</p>
+        @if (toastVisible()) {
+          <p data-testid="toast">Saved!</p>
+        }
+      `,
+    })
+    class DebouncedSearchComponent {
+      readonly committed = signal('');
+      readonly toastVisible = signal(false);
+      private timerId: ReturnType<typeof setTimeout> | null = null;
+
+      onInput(value: string): void {
+        if (this.timerId !== null) {
+          clearTimeout(this.timerId);
+        }
+        this.timerId = setTimeout(() => {
+          this.committed.set(value);
+        }, 100);
+      }
+
+      triggerToast(): void {
+        setTimeout(() => {
+          this.toastVisible.set(true);
+        }, 150);
+      }
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('advances fake timers during delayed interactions via createUserEvent(fixture, options)', async () => {
+      vi.useFakeTimers();
+      const { fixture, component, getByLabelText, getByRole, findByTestId } =
+        await render(DebouncedSearchComponent);
+
+      const advanceTimers = vi.fn((ms: number) => {
+        vi.advanceTimersByTime(ms);
+      });
+      const user = createUserEvent(fixture, { advanceTimers, delay: 40 });
+
+      const input = getByLabelText('Search') as HTMLInputElement;
+      await user.type(input, 'ng');
+      expect(input.value).toBe('ng');
+      expect(advanceTimers).toHaveBeenCalledWith(40);
+      expect(component.committed()).toBe('');
+
+      const debouncedEl = await findByTestId('debounced');
+      vi.advanceTimersByTime(100);
+      fixture.detectChanges();
+      expect(debouncedEl.textContent).toContain('ng');
+
+      await user.click(getByRole('button', { name: 'Notify' }));
+      const toast = await findByTestId('toast');
+      expect(toast.textContent).toContain('Saved!');
+    });
+
+    it('forwards userEventOptions from render() to RenderResult.user', async () => {
+      vi.useFakeTimers();
+      const advanceTimers = vi.fn((ms: number) => {
+        vi.advanceTimersByTime(ms);
+      });
+
+      const { user, getByLabelText, getByRole, findByText } = await render(
+        DebouncedSearchComponent,
+        {
+          userEventOptions: { advanceTimers, delay: 25 },
+        },
+      );
+
+      await user.type(getByLabelText('Search'), 'abc');
+      expect(advanceTimers).toHaveBeenCalledWith(25);
+      expect(await findByText('abc')).toBeTruthy();
+
+      await user.click(getByRole('button', { name: 'Notify' }));
+      expect(await findByText('Saved!')).toBeTruthy();
+    });
+
+    it('supports standalone createUserEvent(options) without a fixture and defaults delay to 0 with advanceTimers', async () => {
+      vi.useFakeTimers();
+      const advanceTimers = vi.fn((ms: number) => {
+        vi.advanceTimersByTime(ms);
+      });
+
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+
+      try {
+        const user = createUserEvent({ advanceTimers });
+        await user.type(input, 'hi');
+        expect(input.value).toBe('hi');
+        expect(advanceTimers).toHaveBeenCalledWith(0);
+
+        const noDelayAdvance = vi.fn();
+        const instantUser = createUserEvent({ advanceTimers: noDelayAdvance, delay: null });
+        await instantUser.click(input);
+        expect(noDelayAdvance).not.toHaveBeenCalled();
+      } finally {
+        input.remove();
+      }
+    });
+
+    it('waits using real timers when delay is configured without advanceTimers', async () => {
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+
+      try {
+        const user = createUserEvent({ delay: 15 });
+        const start = performance.now();
+        await user.dblClick(button);
+        expect(performance.now() - start).toBeGreaterThanOrEqual(10);
+      } finally {
+        button.remove();
+      }
+    });
   });
 });

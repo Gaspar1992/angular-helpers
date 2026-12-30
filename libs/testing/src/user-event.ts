@@ -5,6 +5,20 @@ export interface UserEventTabOptions {
   focusTrap?: Element;
 }
 
+export interface UserEventOptions {
+  /**
+   * Optional function to advance fake timers (e.g. `vi.advanceTimersByTime` or `jest.advanceTimersByTime`).
+   * Used when waiting for `delay` between user interaction steps so fake timers do not deadlock.
+   */
+  advanceTimers?: (ms: number) => void | Promise<void>;
+  /**
+   * Optional delay in milliseconds between consecutive user interaction steps (such as keystrokes
+   * or clicks). Pass `null` to disable delays explicitly. Defaults to `0` when `advanceTimers` is
+   * provided, or `null` otherwise.
+   */
+  delay?: number | null;
+}
+
 export interface UserEvent {
   click(target: HTMLElement): Promise<void>;
   dblClick(target: HTMLElement): Promise<void>;
@@ -410,10 +424,47 @@ function setSelectionCaret(target: HTMLInputElement | HTMLTextAreaElement, posit
  * keyboard, input, and change events, skips disabled controls, and runs Angular change
  * detection after each interaction (supporting both zoneless and Zone.js tests).
  *
+ * Accepts optional timer configuration (`advanceTimers` and `delay`) for Testing Library
+ * parity under Vitest or Jest fake timers.
+ *
  * @param fixture Optional `ComponentFixture` to run `detectChanges()` on after each action.
  *   When omitted, `TestBed.tick()` is triggered instead.
+ * @param options Optional timer configuration (`advanceTimers`, `delay`).
  */
-export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent {
+export function createUserEvent(options?: UserEventOptions): UserEvent;
+export function createUserEvent(
+  fixture?: ComponentFixture<unknown>,
+  options?: UserEventOptions,
+): UserEvent;
+export function createUserEvent(
+  fixtureOrOptions?: ComponentFixture<unknown> | UserEventOptions,
+  maybeOptions?: UserEventOptions,
+): UserEvent {
+  const isFixture =
+    fixtureOrOptions !== undefined &&
+    fixtureOrOptions !== null &&
+    typeof (fixtureOrOptions as ComponentFixture<unknown>).detectChanges === 'function';
+  const fixture = isFixture ? (fixtureOrOptions as ComponentFixture<unknown>) : undefined;
+  const options = isFixture ? maybeOptions : (fixtureOrOptions as UserEventOptions | undefined);
+
+  const advanceTimers = options?.advanceTimers;
+  const resolvedDelay = options?.delay !== undefined ? options.delay : advanceTimers ? 0 : null;
+
+  const wait = async (): Promise<void> => {
+    if (resolvedDelay === null) {
+      return;
+    }
+    const delayMs = Math.max(0, resolvedDelay);
+    if (advanceTimers) {
+      await advanceTimers(delayMs);
+      await Promise.resolve();
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, delayMs);
+    });
+  };
+
   let lastHovered: HTMLElement | null = null;
   const heldKeys = new Set<string>();
   let clipboardBuffer = '';
@@ -477,12 +528,16 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
     );
   };
 
-  const dispatchKeySequence = (initialTarget: HTMLElement, text: string): void => {
+  const dispatchKeySequence = async (initialTarget: HTMLElement, text: string): Promise<void> => {
     const tokens = tokenizeKeyboardInput(text);
     const doc = initialTarget.ownerDocument ?? document;
     let target = initialTarget;
 
-    for (const token of tokens) {
+    for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
+      const token = tokens[tokenIndex];
+      if (tokenIndex > 0) {
+        await wait();
+      }
       if (isDisabledControl(target)) {
         return;
       }
@@ -585,6 +640,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       target.dispatchEvent(createPointerOrMouseEvent('pointerup'));
       target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
       target.click();
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -602,6 +658,8 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         new MouseEvent('mouseup', { bubbles: true, cancelable: true, detail: 1 }),
       );
       target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+
+      await wait();
 
       target.dispatchEvent(createPointerOrMouseEvent('pointerdown', { detail: 2 }));
       target.dispatchEvent(
@@ -629,7 +687,8 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
       target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
-      dispatchKeySequence(target, text);
+      await wait();
+      await dispatchKeySequence(target, text);
       syncChangeDetection(fixture);
     },
 
@@ -658,6 +717,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
           }),
         );
       }
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -685,6 +745,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       }
       target.dispatchEvent(new Event('input', { bubbles: true }));
       target.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -708,18 +769,21 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       }
       target.dispatchEvent(new Event('input', { bubbles: true }));
       target.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait();
       syncChangeDetection(fixture);
     },
 
     async keyboard(text: string): Promise<void> {
       const doc = fixture?.nativeElement?.ownerDocument ?? document;
       const target = doc.activeElement instanceof HTMLElement ? doc.activeElement : doc.body;
-      dispatchKeySequence(target, text);
+      await dispatchKeySequence(target, text);
+      await wait();
       syncChangeDetection(fixture);
     },
 
     async tab(options?: UserEventTabOptions): Promise<void> {
       moveFocusByTab(options);
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -732,6 +796,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       }
       dispatchHoverIn(target);
       lastHovered = target;
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -743,6 +808,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       if (lastHovered === target) {
         lastHovered = null;
       }
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -761,6 +827,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
       });
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait();
       syncChangeDetection(fixture);
     },
 
@@ -779,6 +846,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         clipboardBuffer = clipboardData.getData('text/plain') || clipboardData.getData('text');
       }
 
+      await wait();
       syncChangeDetection(fixture);
       return event.defaultPrevented ? undefined : clipboardData;
     },
@@ -810,6 +878,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         }
       }
 
+      await wait();
       syncChangeDetection(fixture);
       return event.defaultPrevented ? undefined : clipboardData;
     },
@@ -843,6 +912,7 @@ export function createUserEvent(fixture?: ComponentFixture<unknown>): UserEvent 
         }
       }
 
+      await wait();
       syncChangeDetection(fixture);
     },
   };
