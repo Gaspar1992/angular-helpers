@@ -10,6 +10,8 @@ import type {
   AiSummarizerAdapter,
   AiSummarizerOptions,
   AiSummarizerSession,
+  AiTaskAdapter,
+  AiTaskSession,
   AiTaskSessionCallOptions,
   AiTranslatorAdapter,
   AiTranslatorOptions,
@@ -23,74 +25,39 @@ function formatContextPrompt(input: string, context?: string): string {
   return context ? `Context:\n${context}\n\nInput:\n${input}` : input;
 }
 
-function buildSummarizerSystemPrompt(options: AiSummarizerOptions): string {
-  const parts: string[] = [
-    'You are a precise text summarization engine. Return only the summary without preamble.',
-  ];
-  if (options.type) {
-    parts.push(`Summary style: ${options.type}.`);
+interface TextTaskSystemPromptConfig {
+  readonly intro: string;
+  readonly styleLabel: string;
+  readonly styleValue?: string;
+  readonly lengthLabel: string;
+  readonly length?: string;
+  readonly format?: string;
+  readonly outputLanguage?: string;
+  readonly sharedContext?: string;
+}
+
+function buildTextTaskSystemPrompt(config: TextTaskSystemPromptConfig): string {
+  const parts: string[] = [config.intro];
+  if (config.styleValue) {
+    parts.push(`${config.styleLabel}: ${config.styleValue}.`);
   }
-  if (options.length) {
-    parts.push(`Target length: ${options.length}.`);
+  if (config.length) {
+    parts.push(`${config.lengthLabel}: ${config.length}.`);
   }
-  if (options.format) {
-    parts.push(`Output format: ${options.format}.`);
+  if (config.format) {
+    parts.push(`Output format: ${config.format}.`);
   }
-  if (options.outputLanguage) {
-    parts.push(`Respond in language: ${options.outputLanguage}.`);
+  if (config.outputLanguage) {
+    parts.push(`Respond in language: ${config.outputLanguage}.`);
   }
-  if (options.sharedContext) {
-    parts.push(`Shared context: ${options.sharedContext}`);
+  if (config.sharedContext) {
+    parts.push(`Shared context: ${config.sharedContext}`);
   }
   return parts.join(' ');
 }
 
 function buildTranslatorSystemPrompt(options: AiTranslatorOptions): string {
   return `You are a precise translator. Translate the user input from "${options.sourceLanguage}" to "${options.targetLanguage}". Return only the translated text without explanations.`;
-}
-
-function buildWriterSystemPrompt(options: AiWriterOptions): string {
-  const parts: string[] = [
-    'You are a writing assistant. Generate the requested text directly without preamble.',
-  ];
-  if (options.tone) {
-    parts.push(`Tone: ${options.tone}.`);
-  }
-  if (options.length) {
-    parts.push(`Target length: ${options.length}.`);
-  }
-  if (options.format) {
-    parts.push(`Output format: ${options.format}.`);
-  }
-  if (options.outputLanguage) {
-    parts.push(`Respond in language: ${options.outputLanguage}.`);
-  }
-  if (options.sharedContext) {
-    parts.push(`Shared context: ${options.sharedContext}`);
-  }
-  return parts.join(' ');
-}
-
-function buildRewriterSystemPrompt(options: AiRewriterOptions): string {
-  const parts: string[] = [
-    'You are a text rewriting assistant. Rewrite the provided text directly without preamble.',
-  ];
-  if (options.tone) {
-    parts.push(`Tone adjustment: ${options.tone}.`);
-  }
-  if (options.length) {
-    parts.push(`Length adjustment: ${options.length}.`);
-  }
-  if (options.format) {
-    parts.push(`Output format: ${options.format}.`);
-  }
-  if (options.outputLanguage) {
-    parts.push(`Respond in language: ${options.outputLanguage}.`);
-  }
-  if (options.sharedContext) {
-    parts.push(`Shared context: ${options.sharedContext}`);
-  }
-  return parts.join(' ');
 }
 
 const LANGUAGE_DETECTION_SCHEMA = {
@@ -130,30 +97,53 @@ function createPromptSession(
   );
 }
 
-/** Creates an opt-in `AiProvider` prompt fallback adapter for `injectSummarizer()`. */
-export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarizerAdapter {
+type ContextAwarePromptSession<Method extends string, StreamMethod extends string> = AiTaskSession &
+  Record<Method, (input: string, callOptions?: AiTaskSessionCallOptions) => Promise<string>> &
+  Partial<
+    Record<
+      StreamMethod,
+      (input: string, callOptions?: AiTaskSessionCallOptions) => AsyncIterable<string>
+    >
+  >;
+
+function createContextAwarePromptAdapter<
+  Options,
+  Method extends string,
+  StreamMethod extends string,
+  Session extends ContextAwarePromptSession<Method, StreamMethod>,
+>(
+  provider: AiProvider,
+  config: {
+    readonly methodName: Method;
+    readonly streamingMethodName: StreamMethod;
+    readonly buildSystemPrompt: (options: Options) => string;
+  },
+): AiTaskAdapter<Options, Session> {
   return {
     kind: provider.kind,
     availability: () => provider.availability(),
     async createSession(
-      options: AiSummarizerOptions,
+      options: Options,
       signal?: AbortSignal,
       onDownloadProgress?: (percent: number) => void,
-    ): Promise<AiSummarizerSession> {
+    ): Promise<Session> {
       const session = await createPromptSession(
         provider,
-        buildSummarizerSystemPrompt(options),
+        config.buildSystemPrompt(options),
         signal,
         onDownloadProgress,
       );
       return {
-        summarize(input: string, callOptions?: AiTaskSessionCallOptions): Promise<string> {
+        [config.methodName](
+          input: string,
+          callOptions?: AiTaskSessionCallOptions,
+        ): Promise<string> {
           return session.prompt(
             formatContextPrompt(input, callOptions?.context),
             callOptions?.signal ? { signal: callOptions.signal } : undefined,
           );
         },
-        summarizeStreaming(
+        [config.streamingMethodName](
           input: string,
           callOptions?: AiTaskSessionCallOptions,
         ): AsyncIterable<string> {
@@ -163,9 +153,34 @@ export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarize
           );
         },
         destroy: () => session.destroy(),
-      };
+      } as unknown as Session;
     },
   };
+}
+
+/** Creates an opt-in `AiProvider` prompt fallback adapter for `injectSummarizer()`. */
+export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarizerAdapter {
+  return createContextAwarePromptAdapter<
+    AiSummarizerOptions,
+    'summarize',
+    'summarizeStreaming',
+    AiSummarizerSession
+  >(provider, {
+    methodName: 'summarize',
+    streamingMethodName: 'summarizeStreaming',
+    buildSystemPrompt: (options) =>
+      buildTextTaskSystemPrompt({
+        intro:
+          'You are a precise text summarization engine. Return only the summary without preamble.',
+        styleLabel: 'Summary style',
+        styleValue: options.type,
+        lengthLabel: 'Target length',
+        length: options.length,
+        format: options.format,
+        outputLanguage: options.outputLanguage,
+        sharedContext: options.sharedContext,
+      }),
+  });
 }
 
 /** Creates an opt-in `AiProvider` prompt fallback adapter for `injectTranslator()`. */
@@ -261,76 +276,50 @@ export function createPromptLanguageDetectorAdapter(
 
 /** Creates an opt-in `AiProvider` prompt fallback adapter for `injectWriter()`. */
 export function createPromptWriterAdapter(provider: AiProvider): AiWriterAdapter {
-  return {
-    kind: provider.kind,
-    availability: () => provider.availability(),
-    async createSession(
-      options: AiWriterOptions,
-      signal?: AbortSignal,
-      onDownloadProgress?: (percent: number) => void,
-    ): Promise<AiWriterSession> {
-      const session = await createPromptSession(
-        provider,
-        buildWriterSystemPrompt(options),
-        signal,
-        onDownloadProgress,
-      );
-      return {
-        write(input: string, callOptions?: AiTaskSessionCallOptions): Promise<string> {
-          return session.prompt(
-            formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
-        },
-        writeStreaming(
-          input: string,
-          callOptions?: AiTaskSessionCallOptions,
-        ): AsyncIterable<string> {
-          return session.promptStreaming(
-            formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
-        },
-        destroy: () => session.destroy(),
-      };
-    },
-  };
+  return createContextAwarePromptAdapter<
+    AiWriterOptions,
+    'write',
+    'writeStreaming',
+    AiWriterSession
+  >(provider, {
+    methodName: 'write',
+    streamingMethodName: 'writeStreaming',
+    buildSystemPrompt: (options) =>
+      buildTextTaskSystemPrompt({
+        intro:
+          'You are a writing assistant. Generate the requested text directly without preamble.',
+        styleLabel: 'Tone',
+        styleValue: options.tone,
+        lengthLabel: 'Target length',
+        length: options.length,
+        format: options.format,
+        outputLanguage: options.outputLanguage,
+        sharedContext: options.sharedContext,
+      }),
+  });
 }
 
 /** Creates an opt-in `AiProvider` prompt fallback adapter for `injectRewriter()`. */
 export function createPromptRewriterAdapter(provider: AiProvider): AiRewriterAdapter {
-  return {
-    kind: provider.kind,
-    availability: () => provider.availability(),
-    async createSession(
-      options: AiRewriterOptions,
-      signal?: AbortSignal,
-      onDownloadProgress?: (percent: number) => void,
-    ): Promise<AiRewriterSession> {
-      const session = await createPromptSession(
-        provider,
-        buildRewriterSystemPrompt(options),
-        signal,
-        onDownloadProgress,
-      );
-      return {
-        rewrite(input: string, callOptions?: AiTaskSessionCallOptions): Promise<string> {
-          return session.prompt(
-            formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
-        },
-        rewriteStreaming(
-          input: string,
-          callOptions?: AiTaskSessionCallOptions,
-        ): AsyncIterable<string> {
-          return session.promptStreaming(
-            formatContextPrompt(input, callOptions?.context),
-            callOptions?.signal ? { signal: callOptions.signal } : undefined,
-          );
-        },
-        destroy: () => session.destroy(),
-      };
-    },
-  };
+  return createContextAwarePromptAdapter<
+    AiRewriterOptions,
+    'rewrite',
+    'rewriteStreaming',
+    AiRewriterSession
+  >(provider, {
+    methodName: 'rewrite',
+    streamingMethodName: 'rewriteStreaming',
+    buildSystemPrompt: (options) =>
+      buildTextTaskSystemPrompt({
+        intro:
+          'You are a text rewriting assistant. Rewrite the provided text directly without preamble.',
+        styleLabel: 'Tone adjustment',
+        styleValue: options.tone,
+        lengthLabel: 'Length adjustment',
+        length: options.length,
+        format: options.format,
+        outputLanguage: options.outputLanguage,
+        sharedContext: options.sharedContext,
+      }),
+  });
 }
