@@ -1,7 +1,75 @@
-import { promptInputToText, type AiProvider } from '@angular-helpers/ai';
+import {
+  promptInputToText,
+  resolveJsonSchemaConstraint,
+  type AiChatMessage,
+  type AiProvider,
+  type AiToolCall,
+} from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AnthropicProviderConfig } from '../providers.types';
+import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+
+const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
+
+interface AnthropicWireMessage {
+  readonly role: 'user' | 'assistant';
+  content: string | Record<string, unknown>[];
+}
+
+function serializeAnthropicChatMessages(
+  chatMessages: readonly AiChatMessage[],
+  systemChunks: string[],
+): AnthropicWireMessage[] {
+  const serialized: AnthropicWireMessage[] = [];
+
+  for (const msg of chatMessages) {
+    if (msg.role === 'system') {
+      systemChunks.push(msg.content);
+      continue;
+    }
+
+    if (msg.role === 'tool') {
+      const block: Record<string, unknown> = {
+        type: 'tool_result',
+        tool_use_id: msg.toolResult?.toolCallId ?? msg.id,
+        content: msg.content,
+        ...(msg.toolResult?.isError ? { is_error: true } : {}),
+      };
+      const prev = serialized[serialized.length - 1];
+      if (prev && prev.role === 'user' && Array.isArray(prev.content)) {
+        prev.content.push(block);
+      } else {
+        serialized.push({ role: 'user', content: [block] });
+      }
+      continue;
+    }
+
+    if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+      const blocks: Record<string, unknown>[] = [];
+      if (msg.content.length > 0) {
+        blocks.push({ type: 'text', text: msg.content });
+      }
+      for (const call of msg.toolCalls) {
+        blocks.push({
+          type: 'tool_use',
+          id: call.id,
+          name: call.name,
+          input: call.args ?? {},
+        });
+      }
+      serialized.push({ role: 'assistant', content: blocks });
+      continue;
+    }
+
+    serialized.push({
+      role: msg.role === 'assistant' ? 'assistant' : 'user',
+      content: msg.content,
+    });
+  }
+
+  return serialized;
+}
 
 /**
  * Protocol driver for Anthropic Messages native SSE API (`/v1/messages`).
@@ -9,21 +77,27 @@ import type { AnthropicProviderConfig } from '../providers.types';
 export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfig>({
   id: 'anthropic',
   streamFormat: 'sse',
-  buildRequest({ config, messages, stream }) {
+  supportsToolCalling: true,
+  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.anthropic.com/v1');
 
     const systemChunks: string[] = [];
-    const serializedMessages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+    let serializedMessages: AnthropicWireMessage[];
 
-    for (const msg of messages) {
-      const text = promptInputToText(msg);
-      if (msg.role === 'system') {
-        systemChunks.push(text);
-      } else {
-        serializedMessages.push({
-          role: msg.role === 'assistant' ? 'assistant' : 'user',
-          content: text,
-        });
+    if (chatMessages) {
+      serializedMessages = serializeAnthropicChatMessages(chatMessages, systemChunks);
+    } else {
+      serializedMessages = [];
+      for (const msg of messages) {
+        const text = promptInputToText(msg);
+        if (msg.role === 'system') {
+          systemChunks.push(text);
+        } else {
+          serializedMessages.push({
+            role: msg.role === 'assistant' ? 'assistant' : 'user',
+            content: text,
+          });
+        }
       }
     }
 
@@ -34,6 +108,26 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       stream,
       ...(systemChunks.length > 0 ? { system: systemChunks.join('\n\n') } : {}),
     };
+
+    if (tools && tools.length > 0) {
+      body['tools'] = tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        input_schema: resolveToolInputSchema(tool),
+      }));
+    } else if (responseConstraint) {
+      body['tools'] = [
+        {
+          name: STRUCTURED_OUTPUT_TOOL_NAME,
+          description: 'Return the structured JSON response matching the required schema.',
+          input_schema: resolveJsonSchemaConstraint(responseConstraint),
+        },
+      ];
+      body['tool_choice'] = {
+        type: 'tool',
+        name: STRUCTURED_OUTPUT_TOOL_NAME,
+      };
+    }
 
     return {
       url: `${baseUrl}/messages`,
@@ -51,20 +145,38 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     let text: string | undefined;
+    const toolCalls: AiToolCall[] = [];
     const type = frame['type'];
 
     if (type === 'content_block_delta') {
       const delta = frame['delta'] as Record<string, unknown> | undefined;
       if (typeof delta?.['text'] === 'string') {
         text = delta['text'];
+      } else if (typeof delta?.['partial_json'] === 'string') {
+        text = delta['partial_json'];
       }
     } else if (Array.isArray(frame['content'])) {
-      const combined = frame['content']
-        .map((block) => {
-          const b = block as Record<string, unknown> | undefined;
-          return typeof b?.['text'] === 'string' ? b['text'] : '';
-        })
-        .join('');
+      const textParts: string[] = [];
+      for (const block of frame['content']) {
+        const b = block as Record<string, unknown> | undefined;
+        if (!b) {
+          continue;
+        }
+        if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
+          if (b['name'] === STRUCTURED_OUTPUT_TOOL_NAME) {
+            textParts.push(JSON.stringify(b['input'] ?? {}));
+          } else {
+            toolCalls.push({
+              id: typeof b['id'] === 'string' ? b['id'] : '',
+              name: b['name'],
+              args: parseToolArgs(b['input']),
+            });
+          }
+        } else if (typeof b['text'] === 'string') {
+          textParts.push(b['text']);
+        }
+      }
+      const combined = textParts.join('');
       if (combined.length > 0) {
         text = combined;
       }
@@ -88,12 +200,13 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    if (text === undefined && usage === undefined) {
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
       return null;
     }
 
     return {
       ...(text !== undefined ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(usage ? { usage } : {}),
     };
   },
