@@ -21,7 +21,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'core',
     npmPackage: '@angular-helpers/core',
-    version: '22.11.0-next.1',
+    version: '22.11.0-next.2',
     releaseChannel: 'latest',
     description:
       'Zoneless Angular core primitives — signal utilities, lightweight signalState, router and RxJS interop, worker pools, error boundaries, and SSR-safe platform helpers',
@@ -42,7 +42,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'browser-web-apis',
     npmPackage: '@angular-helpers/browser-web-apis',
-    version: '22.13.0-next.0',
+    version: '22.13.0-next.1',
     releaseChannel: 'latest',
     description:
       'Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, WebAuthn, and more)',
@@ -67,9 +67,29 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     ],
   },
   {
+    id: 'storage',
+    npmPackage: '@angular-helpers/storage',
+    version: '22.10.0-next.1',
+    releaseChannel: 'latest',
+    description:
+      'Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption',
+    homepage: 'https://gaspar1992.github.io/angular-helpers/docs/storage',
+    docsRoute: '/docs/storage',
+    peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
+    angularRange: 'Angular v20–v22',
+    hasNgPackage: true,
+    entryPoints: [
+      '@angular-helpers/storage',
+      '@angular-helpers/storage/entity-store',
+      '@angular-helpers/storage/offline-sync',
+      '@angular-helpers/storage/transports',
+      '@angular-helpers/storage/worker',
+    ],
+  },
+  {
     id: 'security',
     npmPackage: '@angular-helpers/security',
-    version: '22.14.0-next.0',
+    version: '22.14.0-next.1',
     releaseChannel: 'latest',
     description: 'Angular security helpers for preventing ReDoS and other security vulnerabilities',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/security',
@@ -91,7 +111,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'worker-http',
     npmPackage: '@angular-helpers/worker-http',
-    version: '22.10.0-next.0',
+    version: '22.10.0-next.1',
     releaseChannel: 'latest',
     description:
       'Angular HTTP over Web Workers — off-main-thread HTTP pipelines with configurable interceptors, WebCrypto security, and pluggable serialization',
@@ -113,29 +133,9 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     ],
   },
   {
-    id: 'storage',
-    npmPackage: '@angular-helpers/storage',
-    version: '22.10.0-next.0',
-    releaseChannel: 'latest',
-    description:
-      'Reactive Angular storage system with support for Web Storage, IndexedDB, Cache API, TOON compression, and AES-GCM encryption',
-    homepage: 'https://gaspar1992.github.io/angular-helpers/docs/storage',
-    docsRoute: '/docs/storage',
-    peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
-    angularRange: 'Angular v20–v22',
-    hasNgPackage: true,
-    entryPoints: [
-      '@angular-helpers/storage',
-      '@angular-helpers/storage/entity-store',
-      '@angular-helpers/storage/offline-sync',
-      '@angular-helpers/storage/transports',
-      '@angular-helpers/storage/worker',
-    ],
-  },
-  {
     id: 'openlayers',
     npmPackage: '@angular-helpers/openlayers',
-    version: '22.14.0-next.0',
+    version: '22.14.0-next.1',
     releaseChannel: 'latest',
     description:
       'Modern Angular wrapper for OpenLayers with modular architecture, standalone components, and hybrid template/programmatic API',
@@ -156,9 +156,26 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     ],
   },
   {
+    id: 'testing',
+    npmPackage: '@angular-helpers/testing',
+    version: '22.6.0-next.1',
+    releaseChannel: 'latest',
+    description: 'Streamlined testing utilities for modern Angular applications',
+    homepage: 'https://gaspar1992.github.io/angular-helpers/docs/testing',
+    docsRoute: '/docs/testing',
+    peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
+    angularRange: 'Angular v20–v22',
+    hasNgPackage: true,
+    entryPoints: [
+      '@angular-helpers/testing',
+      '@angular-helpers/testing/forms',
+      '@angular-helpers/testing/router',
+    ],
+  },
+  {
     id: 'yjs',
     npmPackage: '@angular-helpers/yjs',
-    version: '22.6.0-next.0',
+    version: '22.6.0-next.1',
     releaseChannel: 'latest',
     description:
       'Reactive Angular Signal adapters and helpers for Yjs CRDT real-time collaboration',
@@ -177,7 +194,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
   {
     id: 'ai',
     npmPackage: '@angular-helpers/ai',
-    version: '22.0.0-next.0',
+    version: '22.0.0-next.1',
     releaseChannel: 'next',
     description:
       'Unified browser-native AI utilities for Angular: Chrome Prompt API, pluggable fallback providers, and Angular 22 WebMCP tool bridging',
@@ -195,26 +212,9 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     ],
   },
   {
-    id: 'testing',
-    npmPackage: '@angular-helpers/testing',
-    version: '22.6.0-next.0',
-    releaseChannel: 'latest',
-    description: 'Streamlined testing utilities for modern Angular applications',
-    homepage: 'https://gaspar1992.github.io/angular-helpers/docs/testing',
-    docsRoute: '/docs/testing',
-    peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
-    angularRange: 'Angular v20–v22',
-    hasNgPackage: true,
-    entryPoints: [
-      '@angular-helpers/testing',
-      '@angular-helpers/testing/forms',
-      '@angular-helpers/testing/router',
-    ],
-  },
-  {
     id: 'schematics',
     npmPackage: '@angular-helpers/schematics',
-    version: '1.0.3-next.1',
+    version: '1.0.3-next.2',
     releaseChannel: 'latest',
     description:
       'Angular CLI schematics for @angular-helpers — ng-add onboarding, typed Browser API wrapper services, and zoneless signal stores',
