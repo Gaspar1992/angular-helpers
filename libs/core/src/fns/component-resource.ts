@@ -259,7 +259,6 @@ export function componentResource(
     let errorRef: ComponentRef<unknown> | undefined;
     let activeAbortController: AbortController | undefined;
     let currentRunId = 0;
-    let lastKey: string | null | undefined;
     let destroyed = false;
 
     const getCached = (key: string): Type<unknown> | undefined => {
@@ -318,8 +317,9 @@ export function componentResource(
       if (destroyed) {
         return;
       }
-      if (lastKey !== null && lastKey !== undefined) {
-        cache.delete(lastKey);
+      const key = untracked(options.key);
+      if (key !== null && key !== undefined) {
+        cache.delete(key);
       }
       reloadVersion.update((v) => v + 1);
     };
@@ -353,10 +353,15 @@ export function componentResource(
         providers: [{ provide: COMPONENT_RESOURCE_ERROR, useValue: errorContext }],
       });
 
-      errorRef = vcr.createComponent(options.errorComponent, {
-        injector: errorInjector,
-        environmentInjector: options.environmentInjector,
-      });
+      try {
+        errorRef = vcr.createComponent(options.errorComponent, {
+          injector: errorInjector,
+          environmentInjector: options.environmentInjector,
+        });
+      } catch (fallbackErr) {
+        destroyErrorRef();
+        parentErrorReporter(fallbackErr);
+      }
     };
 
     const resolveBindingsForKey = (key: string): ComponentBindingsOf<unknown> | undefined => {
@@ -376,8 +381,19 @@ export function componentResource(
       key: string,
       runId: number,
     ): void => {
+      let isCreating = false;
+      let hasSyncChildError = false;
+      let syncChildError: unknown;
+
       const handleChildError = (err: unknown): void => {
         if (destroyed || runId !== currentRunId) {
+          return;
+        }
+        if (isCreating) {
+          if (!hasSyncChildError) {
+            hasSyncChildError = true;
+            syncChildError = err;
+          }
           return;
         }
         mountErrorComponent(vcr, err, key);
@@ -401,19 +417,42 @@ export function componentResource(
       destroyActiveRef();
       destroyErrorRef();
 
+      let ref: ComponentRef<unknown>;
+      isCreating = true;
       try {
-        const ref = vcr.createComponent(type, {
+        ref = vcr.createComponent(type, {
           bindings,
           injector: childInjector,
           environmentInjector: options.environmentInjector,
         });
-        activeRef = ref;
-        componentRefSig.set(ref);
-        errorSig.set(undefined);
-        statusSig.set('resolved');
       } catch (err) {
+        isCreating = false;
+        if (destroyed || runId !== currentRunId) {
+          return;
+        }
         mountErrorComponent(vcr, err, key);
+        return;
       }
+      isCreating = false;
+
+      if (destroyed || runId !== currentRunId) {
+        ref.destroy();
+        return;
+      }
+
+      if (hasSyncChildError) {
+        ref.destroy();
+        mountErrorComponent(vcr, syncChildError, key);
+        if (!options.errorComponent) {
+          parentErrorReporter(syncChildError);
+        }
+        return;
+      }
+
+      activeRef = ref;
+      componentRefSig.set(ref);
+      errorSig.set(undefined);
+      statusSig.set('resolved');
     };
 
     const effectRef = effect(
@@ -424,7 +463,6 @@ export function componentResource(
 
         untracked(() => {
           const runId = ++currentRunId;
-          lastKey = key;
           abortInFlight();
 
           if (destroyed || !vcr || key === null || key === undefined) {
