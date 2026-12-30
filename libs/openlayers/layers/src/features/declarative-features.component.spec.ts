@@ -237,6 +237,73 @@ describe('Declarative Vector Feature Components', () => {
     destroy();
   });
 
+  it('falls back to stable default IDs for empty-string id="" and omits undefined style and properties', async () => {
+    @Component({
+      imports: [OlMarkerComponent, OlPolylineComponent, OlPolygonComponent, OlCircleComponent],
+      template: `
+        <ol-marker [id]="markerId()" [position]="markerPos()" />
+        <ol-polyline id="" [coordinates]="lineCoords()" />
+        <ol-polygon id="" [coordinates]="polyCoords()" />
+        <ol-circle [id]="circleId()" [center]="circleCenter()" [radius]="1500" />
+      `,
+    })
+    class FallbackAndOmissionHost {
+      markerId = signal<string | undefined>('');
+      markerPos = signal<Coordinate>([-3.7038, 40.4168]);
+      lineCoords = signal<Coordinate[]>([
+        [0, 0],
+        [1, 1],
+      ]);
+      polyCoords = signal<Coordinate[]>([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ]);
+      circleId = signal<string | undefined>('');
+      circleCenter = signal<Coordinate>([2.1734, 41.3851]);
+
+      marker = viewChild.required(OlMarkerComponent);
+      polyline = viewChild.required(OlPolylineComponent);
+      polygon = viewChild.required(OlPolygonComponent);
+      circle = viewChild.required(OlCircleComponent);
+    }
+
+    const { instance, appRef, componentRef, destroy } = await mountHost(FallbackAndOmissionHost);
+
+    const markerFeature = instance.marker().feature()!;
+    const lineFeature = instance.polyline().feature()!;
+    const polyFeature = instance.polygon().feature()!;
+    const circleFeature = instance.circle().feature()!;
+
+    expect(markerFeature.id).toMatch(/^ol-marker-\d+$/);
+    expect(lineFeature.id).toMatch(/^ol-polyline-\d+$/);
+    expect(polyFeature.id).toMatch(/^ol-polygon-\d+$/);
+    expect(circleFeature.id).toMatch(/^ol-circle-\d+$/);
+
+    for (const feature of [markerFeature, lineFeature, polyFeature, circleFeature]) {
+      expect('style' in feature).toBe(false);
+      expect('properties' in feature).toBe(false);
+    }
+
+    // Explicit non-empty ID overrides default, and returning to "" restores the same default ID
+    instance.markerId.set('custom-marker');
+    instance.circleId.set('custom-circle');
+    await flush(appRef, componentRef.changeDetectorRef);
+
+    expect(instance.marker().feature()!.id).toBe('custom-marker');
+    expect(instance.circle().feature()!.id).toBe('custom-circle');
+
+    instance.markerId.set('');
+    instance.circleId.set(undefined);
+    await flush(appRef, componentRef.changeDetectorRef);
+
+    expect(instance.marker().feature()!.id).toBe(markerFeature.id);
+    expect(instance.circle().feature()!.id).toBe(circleFeature.id);
+
+    destroy();
+  });
+
   it('renders marker, polyline, polygon, and circle inside <ol-vector-layer> with projection conversion', async () => {
     @Component({
       imports: [
@@ -903,6 +970,78 @@ describe('Declarative Vector Feature Components', () => {
       instance.isDraggable.set(false);
       await flush(appRef, componentRef.changeDetectorRef);
       expect(interactions).toHaveLength(0);
+      destroy();
+    });
+
+    it('drags a circle with [draggable]="true", keeps updated center across feature sync, and falls back to anchorCoordinate on mismatched geometry', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlCircleComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="circle-drag-layer">
+            <ol-circle
+              id="drag-c1"
+              [center]="[2.1734, 41.3851]"
+              [radius]="2500"
+              [draggable]="true"
+              (dragEnd)="dragEnds.push($event)"
+            />
+            <ol-marker id="static-m" [position]="otherPos()" />
+          </ol-vector-layer>
+        `,
+      })
+      class CircleDragHost {
+        otherPos = signal<Coordinate>([0, 0]);
+        dragEnds: OlFeatureDragEvent[] = [];
+        circle = viewChild.required(OlCircleComponent);
+      }
+
+      const { instance, layerService, appRef, componentRef, destroy } =
+        await mountHost(CircleDragHost);
+      const layer = layerService.getLayer('circle-drag-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const c1 = source.getFeatureById('drag-c1') as OLFeature;
+
+      expect(interactions).toHaveLength(1);
+      const translate = interactions[0] as Translate;
+
+      const startProj = fromLonLat([2.1734, 41.3851]);
+      const endProj = fromLonLat([3.0, 42.0]);
+
+      (c1.getGeometry() as CircleGeom).setCenter(endProj);
+      translate.dispatchEvent(
+        new TranslateEvent('translateend', new Collection([c1]), endProj, startProj, {} as never),
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      expect(instance.dragEnds).toHaveLength(1);
+      expect(instance.dragEnds[0].coordinate[0]).toBeCloseTo(3.0, 4);
+      expect(instance.dragEnds[0].coordinate[1]).toBeCloseTo(42.0, 4);
+
+      // Trigger another sync -> dragged circle must not snap back
+      instance.otherPos.set([4, 4]);
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      const syncedCircle = source.getFeatureById('drag-c1') as OLFeature;
+      const syncedCenter = (syncedCircle.getGeometry() as CircleGeom).getCenter();
+      expect(syncedCenter[0]).toBeCloseTo(endProj[0], 4);
+      expect(syncedCenter[1]).toBeCloseTo(endProj[1], 4);
+
+      // Mismatched geometry type falls back to anchorCoordinate
+      instance.circle().commitDraggedGeometry(
+        {
+          type: 'Point',
+          coordinates: [9, 9],
+        },
+        [5.5, 43.5],
+      );
+      await flush(appRef, componentRef.changeDetectorRef);
+
+      expect(instance.circle().feature()!.geometry).toEqual({
+        type: 'Circle',
+        coordinates: [5.5, 43.5],
+        radius: 2500,
+      });
+
       destroy();
     });
   });

@@ -4,12 +4,10 @@ import {
   type Coordinate,
   type Feature,
   type Geometry,
-  type Style,
 } from '@angular-helpers/openlayers/core';
 import {
   areCoordinateListsEqual,
   computeCoordinateListCenter,
-  createDeclarativeFeatureId,
   OL_VECTOR_FEATURE,
   OlInteractiveFeatureBase,
   tryReadRequiredInput,
@@ -24,12 +22,9 @@ import {
   ],
 })
 export class OlPolylineComponent extends OlInteractiveFeatureBase {
-  private readonly defaultId = createDeclarativeFeatureId('polyline');
+  protected override readonly defaultIdPrefix = 'polyline';
 
-  id = input<string | undefined>(undefined);
   coordinates = input.required<Coordinate[]>();
-  style = input<Style | undefined>(undefined);
-  properties = input<Record<string, unknown> | undefined>(undefined);
 
   private readonly coordinatesSource = computed<Coordinate[] | undefined>(
     () => tryReadRequiredInput(this.coordinates),
@@ -51,20 +46,10 @@ export class OlPolylineComponent extends OlInteractiveFeatureBase {
       return null;
     }
 
-    const explicitId = this.id();
-    const id = explicitId && explicitId.length > 0 ? explicitId : this.defaultId;
-    const props = this.properties();
-    const style = this.style();
-
-    return {
-      id,
-      geometry: {
-        type: 'LineString',
-        coordinates,
-      },
-      ...(props !== undefined ? { properties: props } : {}),
-      ...(style !== undefined ? { style } : {}),
-    };
+    return this.assembleFeature({
+      type: 'LineString',
+      coordinates,
+    });
   });
 
   protected override applyDraggedGeometry(geometry: Geometry): void {
