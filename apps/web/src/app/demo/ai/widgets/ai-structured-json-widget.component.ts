@@ -145,7 +145,7 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
             </button>
             <button
               type="button"
-              class="btn btn-ghost btn-sm border border-base-content/20 font-semibold"
+              class="btn btn-outline btn-sm font-semibold"
               [disabled]="!isLoading()"
               (click)="stop()"
               data-testid="ai-structured-stop-btn"
