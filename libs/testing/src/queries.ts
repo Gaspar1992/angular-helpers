@@ -441,6 +441,8 @@ function matchesRoleOptions(
   return true;
 }
 
+const QUERY_NOT_FOUND = new Error('Query did not match');
+
 function createQueryError(message: string, container: Element): Error {
   const snapshot = prettyDOM(container);
   return new Error(snapshot ? `${message}\n\n${snapshot}` : message);
@@ -450,6 +452,50 @@ function createQueryError(message: string, container: Element): Error {
  * Internal query engine factory shared by `RenderResult` and `within()`.
  */
 export function createQueries(container: Element, onPoll?: () => void): BoundQueries {
+  const findSingle = async (
+    query: () => HTMLElement | null,
+    getErrorMessage: () => string,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    try {
+      return await waitFor(() => {
+        onPoll?.();
+        const match = query();
+        if (!match) {
+          throw QUERY_NOT_FOUND;
+        }
+        return match;
+      }, options);
+    } catch (error) {
+      if (error === QUERY_NOT_FOUND) {
+        throw createQueryError(getErrorMessage(), container);
+      }
+      throw error;
+    }
+  };
+
+  const findMultiple = async (
+    query: () => HTMLElement[],
+    getErrorMessage: () => string,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    try {
+      return await waitFor(() => {
+        onPoll?.();
+        const matches = query();
+        if (matches.length === 0) {
+          throw QUERY_NOT_FOUND;
+        }
+        return matches;
+      }, options);
+    } catch (error) {
+      if (error === QUERY_NOT_FOUND) {
+        throw createQueryError(getErrorMessage(), container);
+      }
+      throw error;
+    }
+  };
+
   // --- Text queries ---
 
   const queryAllByText = (text: string | RegExp): HTMLElement[] => {
@@ -486,16 +532,18 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByText(text);
-    }, options);
+    findSingle(
+      () => queryByText(text),
+      () => `Unable to find element with text: ${String(text)}`,
+      options,
+    );
 
   const findAllByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByText(text);
-    }, options);
+    findMultiple(
+      () => queryAllByText(text),
+      () => `Unable to find any elements with text: ${String(text)}`,
+      options,
+    );
 
   // --- Role queries ---
 
@@ -555,20 +603,24 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByRole(role, options);
-    }, waitForOptions);
+    findSingle(
+      () => queryByRole(role, options),
+      () =>
+        `Unable to find element with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
+      waitForOptions,
+    );
 
   const findAllByRole = (
     role: string,
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByRole(role, options);
-    }, waitForOptions);
+    findMultiple(
+      () => queryAllByRole(role, options),
+      () =>
+        `Unable to find any elements with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
+      waitForOptions,
+    );
 
   // --- LabelText queries ---
 
@@ -624,19 +676,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByLabelText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByLabelText(text);
-    }, options);
+    findSingle(
+      () => queryByLabelText(text),
+      () => `Unable to find form control with label: ${String(text)}`,
+      options,
+    );
 
   const findAllByLabelText = (
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByLabelText(text);
-    }, options);
+    findMultiple(
+      () => queryAllByLabelText(text),
+      () => `Unable to find any form controls with label: ${String(text)}`,
+      options,
+    );
 
   // --- TestId queries ---
 
@@ -671,19 +725,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByTestId = (testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByTestId(testId);
-    }, options);
+    findSingle(
+      () => queryByTestId(testId),
+      () => `Unable to find element with data-testid: ${String(testId)}`,
+      options,
+    );
 
   const findAllByTestId = (
     testId: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByTestId(testId);
-    }, options);
+    findMultiple(
+      () => queryAllByTestId(testId),
+      () => `Unable to find any elements with data-testid: ${String(testId)}`,
+      options,
+    );
 
   // --- PlaceholderText queries ---
 
@@ -721,19 +777,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByPlaceholderText(text);
-    }, options);
+    findSingle(
+      () => queryByPlaceholderText(text),
+      () => `Unable to find element with placeholder text: ${String(text)}`,
+      options,
+    );
 
   const findAllByPlaceholderText = (
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByPlaceholderText(text);
-    }, options);
+    findMultiple(
+      () => queryAllByPlaceholderText(text),
+      () => `Unable to find any elements with placeholder text: ${String(text)}`,
+      options,
+    );
 
   return {
     queryAllByText,

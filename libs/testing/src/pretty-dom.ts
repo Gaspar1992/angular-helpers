@@ -22,11 +22,13 @@ function escapeAttributeValue(value: string): string {
 }
 
 function formatAttributes(el: Element): string {
-  if (el.attributes.length === 0) {
+  const { attributes } = el;
+  if (attributes.length === 0) {
     return '';
   }
   const parts: string[] = [];
-  for (const attr of Array.from(el.attributes)) {
+  for (let i = 0; i < attributes.length; i++) {
+    const attr = attributes[i];
     if (attr.value === '') {
       parts.push(attr.name);
     } else {
@@ -36,45 +38,136 @@ function formatAttributes(el: Element): string {
   return ` ${parts.join(' ')}`;
 }
 
-function formatNode(node: Node, depth: number): string {
-  const indent = '  '.repeat(depth);
+interface PrettyDomState {
+  parts: string[];
+  length: number;
+  maxLength: number;
+}
 
+function append(state: PrettyDomState, chunk: string): void {
+  state.parts.push(chunk);
+  state.length += chunk.length;
+}
+
+function formatLeafContent(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
-    return text ? `${indent}${text}` : '';
+    return (node.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
-
   if (node.nodeType === Node.COMMENT_NODE) {
     const comment = (node.textContent ?? '').trim();
-    return comment ? `${indent}<!-- ${comment} -->` : '';
+    return comment ? `<!-- ${comment} -->` : '';
+  }
+  return '';
+}
+
+function formatNode(node: Node, depth: number, state: PrettyDomState): void {
+  if (state.length > state.maxLength) {
+    return;
+  }
+
+  const indent = '  '.repeat(depth);
+
+  if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.COMMENT_NODE) {
+    const leaf = formatLeafContent(node);
+    if (leaf) {
+      append(state, `${indent}${leaf}`);
+    }
+    return;
   }
 
   if (node.nodeType !== Node.ELEMENT_NODE) {
-    return '';
+    return;
   }
 
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
   const attrs = formatAttributes(el);
 
-  if (VOID_ELEMENTS.has(tag)) {
-    return `${indent}<${tag}${attrs} />`;
+  if (VOID_ELEMENTS.has(tag) || el.childNodes.length === 0) {
+    append(state, `${indent}<${tag}${attrs} />`);
+    return;
   }
 
-  const children = Array.from(el.childNodes)
-    .map((child) => formatNode(child, depth + 1))
-    .filter((line) => line.length > 0);
+  const childIndent = '  '.repeat(depth + 1);
 
-  if (children.length === 0) {
-    return `${indent}<${tag}${attrs} />`;
+  if (el.children.length === 0) {
+    let firstLeaf: string | null = null;
+    let multilineStarted = false;
+
+    for (let child = el.firstChild; child !== null; child = child.nextSibling) {
+      const leaf = formatLeafContent(child);
+      if (!leaf) {
+        continue;
+      }
+
+      if (firstLeaf === null) {
+        firstLeaf = leaf;
+        if (leaf.includes('\n')) {
+          multilineStarted = true;
+          append(state, `${indent}<${tag}${attrs}>\n${childIndent}${leaf}`);
+          if (state.length > state.maxLength) {
+            return;
+          }
+        }
+        continue;
+      }
+
+      if (!multilineStarted) {
+        multilineStarted = true;
+        append(state, `${indent}<${tag}${attrs}>\n${childIndent}${firstLeaf}`);
+        if (state.length > state.maxLength) {
+          return;
+        }
+      }
+
+      append(state, `\n${childIndent}${leaf}`);
+      if (state.length > state.maxLength) {
+        return;
+      }
+    }
+
+    if (firstLeaf === null) {
+      append(state, `${indent}<${tag}${attrs} />`);
+      return;
+    }
+
+    if (!multilineStarted) {
+      append(state, `${indent}<${tag}${attrs}>${firstLeaf}</${tag}>`);
+      return;
+    }
+
+    append(state, `\n${indent}</${tag}>`);
+    return;
   }
 
-  if (children.length === 1 && el.children.length === 0 && !children[0].includes('\n')) {
-    const inlineText = children[0].trim();
-    return `${indent}<${tag}${attrs}>${inlineText}</${tag}>`;
+  append(state, `${indent}<${tag}${attrs}>`);
+  if (state.length > state.maxLength) {
+    return;
   }
 
-  return `${indent}<${tag}${attrs}>\n${children.join('\n')}\n${indent}</${tag}>`;
+  for (let child = el.firstChild; child !== null; child = child.nextSibling) {
+    if (child.nodeType === Node.ELEMENT_NODE) {
+      append(state, '\n');
+      if (state.length > state.maxLength) {
+        return;
+      }
+      formatNode(child, depth + 1, state);
+      if (state.length > state.maxLength) {
+        return;
+      }
+    } else {
+      const leaf = formatLeafContent(child);
+      if (!leaf) {
+        continue;
+      }
+      append(state, `\n${childIndent}${leaf}`);
+      if (state.length > state.maxLength) {
+        return;
+      }
+    }
+  }
+
+  append(state, `\n${indent}</${tag}>`);
 }
 
 /**
@@ -106,7 +199,13 @@ export function prettyDOM(
     return '';
   }
 
-  const formatted = formatNode(target, 0);
+  const state: PrettyDomState = {
+    parts: [],
+    length: 0,
+    maxLength,
+  };
+  formatNode(target, 0, state);
+  const formatted = state.parts.join('');
   if (formatted.length > maxLength) {
     return `${formatted.slice(0, maxLength)}...`;
   }
