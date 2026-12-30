@@ -657,4 +657,103 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
     const targetSizeViolations = olScan.violations.filter((v) => v.id === 'target-size');
     expect(targetSizeViolations, 'OpenLayers mobile target-size violations at 320x640').toEqual([]);
   });
+
+  test('overflowing AI chat transcript is keyboard-focusable and scrollable on /demo/ai and /docs/ai/inject-chat', async ({
+    page,
+  }) => {
+    for (const route of ['/demo/ai', '/docs/ai/inject-chat']) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      if (route.startsWith('/docs/')) {
+        const liveDemoTab = page.getByRole('tab', { name: /Live Demo/i }).first();
+        if (await liveDemoTab.count()) {
+          await liveDemoTab.click();
+        }
+      }
+
+      const chatContainer = page.locator('[data-testid="ai-chat-messages"]').first();
+      await expect(chatContainer).toBeVisible();
+      await expect(chatContainer).not.toHaveAttribute('aria-live', /.+/);
+
+      // Initially short seeded thread should not create an empty tab stop
+      const initialOverflow = await chatContainer.evaluate(
+        (el) => el.scrollHeight > el.clientHeight + 1,
+      );
+      if (!initialOverflow) {
+        await expect(chatContainer).not.toHaveAttribute('tabindex', /.*/);
+        await expect(chatContainer).not.toHaveAttribute('role', /.*/);
+      }
+
+      // Send presets until the chat transcript overflows max-h-[420px]
+      const presetButtons = page.locator('[data-testid="ai-chat-presets"] button');
+      const stopBtn = page.locator('[data-testid="ai-chat-stop-btn"]').first();
+      const userMessages = page.locator('[data-testid="ai-chat-user-message"]');
+      const presetCount = await presetButtons.count();
+      expect(presetCount).toBeGreaterThanOrEqual(2);
+
+      for (let round = 0; round < 5; round++) {
+        const isOverflowing = await chatContainer.evaluate(
+          (el) => el.scrollHeight > el.clientHeight + 1,
+        );
+        if (isOverflowing) {
+          break;
+        }
+        const prevCount = await userMessages.count();
+        const btn = presetButtons.nth(round % presetCount);
+        await expect(btn).toBeEnabled();
+        await btn.click();
+        await expect.poll(() => userMessages.count()).toBeGreaterThan(prevCount);
+        await expect(stopBtn).toBeDisabled({ timeout: 15_000 });
+      }
+
+      await expect
+        .poll(() => chatContainer.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
+        .toBe(true);
+      await expect(chatContainer).toHaveAttribute('tabindex', '0');
+      await expect(chatContainer).toHaveAttribute('role', 'region');
+      await expect(chatContainer).toHaveAttribute('aria-label', 'Streaming chat conversation');
+
+      // Tab from the last preset button to focus the chat transcript with visible focus ring
+      const lastPreset = presetButtons.last();
+      await lastPreset.focus();
+      await page.keyboard.press('Tab');
+      await expect(chatContainer).toBeFocused();
+
+      const focusStyles = await chatContainer.evaluate((el) => {
+        const computed = getComputedStyle(el);
+        return {
+          matchesFocusVisible: el.matches(':focus-visible'),
+          outlineStyle: computed.outlineStyle,
+          outlineWidth: parseFloat(computed.outlineWidth),
+        };
+      });
+      expect(focusStyles.matchesFocusVisible, `focus-visible on ${route}`).toBe(true);
+      expect(focusStyles.outlineStyle, `outlineStyle on ${route}`).not.toBe('none');
+      expect(focusStyles.outlineWidth, `outlineWidth on ${route}`).toBeGreaterThanOrEqual(2);
+
+      // Scroll up with PageUp and back down with ArrowDown
+      const bottomScrollTop = await chatContainer.evaluate((el) => el.scrollTop);
+      expect(bottomScrollTop).toBeGreaterThan(0);
+
+      await page.keyboard.press('PageUp');
+      await expect
+        .poll(() => chatContainer.evaluate((el) => el.scrollTop))
+        .toBeLessThan(bottomScrollTop);
+
+      const midScrollTop = await chatContainer.evaluate((el) => el.scrollTop);
+      await page.keyboard.press('ArrowDown');
+      await expect
+        .poll(() => chatContainer.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(midScrollTop);
+
+      // Clearing the chat removes tabindex, role, and aria-label
+      const clearBtn = page.locator('[data-testid="ai-chat-clear-btn"]').first();
+      await clearBtn.click();
+      await expect(chatContainer).not.toHaveAttribute('tabindex', /.*/);
+      await expect(chatContainer).not.toHaveAttribute('role', /.*/);
+      await expect(chatContainer).not.toHaveAttribute('aria-label', /.*/);
+    }
+  });
 });
