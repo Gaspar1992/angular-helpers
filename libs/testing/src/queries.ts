@@ -897,15 +897,58 @@ function createQueryError(message: string, container: Element): Error {
 /**
  * Internal query engine factory shared by `RenderResult` and `within()`.
  */
+const QUERY_NOT_FOUND = new Error('Query match not found');
+
 export function createQueries(container: Element, onPoll?: () => void): BoundQueries {
-  const waitForQuery = <T>(queryFn: () => T, options?: WaitForOptions): Promise<T> =>
-    waitFor(
-      () => {
-        onPoll?.();
-        return queryFn();
-      },
-      { container, ...options },
-    );
+  const findSingle = async (
+    query: () => HTMLElement | null,
+    getErrorMessage: () => string,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    try {
+      return await waitFor(
+        () => {
+          onPoll?.();
+          const match = query();
+          if (!match) {
+            throw QUERY_NOT_FOUND;
+          }
+          return match;
+        },
+        { container, ...options },
+      );
+    } catch (error) {
+      if (error === QUERY_NOT_FOUND) {
+        throw createQueryError(getErrorMessage(), container);
+      }
+      throw error;
+    }
+  };
+
+  const findMultiple = async (
+    query: () => HTMLElement[],
+    getErrorMessage: () => string,
+    options?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    try {
+      return await waitFor(
+        () => {
+          onPoll?.();
+          const matches = query();
+          if (matches.length === 0) {
+            throw QUERY_NOT_FOUND;
+          }
+          return matches;
+        },
+        { container, ...options },
+      );
+    } catch (error) {
+      if (error === QUERY_NOT_FOUND) {
+        throw createQueryError(getErrorMessage(), container);
+      }
+      throw error;
+    }
+  };
 
   // --- Text queries ---
 
@@ -943,10 +986,18 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitForQuery(() => getByText(text), options);
+    findSingle(
+      () => queryByText(text),
+      () => `Unable to find element with text: ${String(text)}`,
+      options,
+    );
 
   const findAllByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> =>
-    waitForQuery(() => getAllByText(text), options);
+    findMultiple(
+      () => queryAllByText(text),
+      () => `Unable to find any elements with text: ${String(text)}`,
+      options,
+    );
 
   // --- Role queries ---
 
@@ -1013,13 +1064,25 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     role: string,
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
-  ): Promise<HTMLElement> => waitForQuery(() => getByRole(role, options), waitForOptions);
+  ): Promise<HTMLElement> =>
+    findSingle(
+      () => queryByRole(role, options),
+      () =>
+        `Unable to find element with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
+      waitForOptions,
+    );
 
   const findAllByRole = (
     role: string,
     options?: ByRoleOptions,
     waitForOptions?: WaitForOptions,
-  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByRole(role, options), waitForOptions);
+  ): Promise<HTMLElement[]> =>
+    findMultiple(
+      () => queryAllByRole(role, options),
+      () =>
+        `Unable to find any elements with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
+      waitForOptions,
+    );
 
   // --- LabelText queries ---
 
@@ -1075,12 +1138,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByLabelText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitForQuery(() => getByLabelText(text), options);
+    findSingle(
+      () => queryByLabelText(text),
+      () => `Unable to find element with label text: ${String(text)}`,
+      options,
+    );
 
   const findAllByLabelText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByLabelText(text), options);
+  ): Promise<HTMLElement[]> =>
+    findMultiple(
+      () => queryAllByLabelText(text),
+      () => `Unable to find any elements with label text: ${String(text)}`,
+      options,
+    );
 
   // --- TestId queries ---
 
@@ -1115,12 +1187,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByTestId = (testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitForQuery(() => getByTestId(testId), options);
+    findSingle(
+      () => queryByTestId(testId),
+      () => `Unable to find element with data-testid: ${String(testId)}`,
+      options,
+    );
 
   const findAllByTestId = (
     testId: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByTestId(testId), options);
+  ): Promise<HTMLElement[]> =>
+    findMultiple(
+      () => queryAllByTestId(testId),
+      () => `Unable to find any elements with data-testid: ${String(testId)}`,
+      options,
+    );
 
   // --- PlaceholderText queries ---
 
@@ -1157,12 +1238,22 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   const findByPlaceholderText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement> => waitForQuery(() => getByPlaceholderText(text), options);
+  ): Promise<HTMLElement> =>
+    findSingle(
+      () => queryByPlaceholderText(text),
+      () => `Unable to find element with placeholder text: ${String(text)}`,
+      options,
+    );
 
   const findAllByPlaceholderText = (
     text: string | RegExp,
     options?: WaitForOptions,
-  ): Promise<HTMLElement[]> => waitForQuery(() => getAllByPlaceholderText(text), options);
+  ): Promise<HTMLElement[]> =>
+    findMultiple(
+      () => queryAllByPlaceholderText(text),
+      () => `Unable to find any elements with placeholder text: ${String(text)}`,
+      options,
+    );
 
   // --- DisplayValue queries ---
 
@@ -1216,19 +1307,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     value: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByDisplayValue(value);
-    }, options);
+    findSingle(
+      () => queryByDisplayValue(value),
+      () => `Unable to find element with display value: ${String(value)}`,
+      options,
+    );
 
   const findAllByDisplayValue = (
     value: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByDisplayValue(value);
-    }, options);
+    findMultiple(
+      () => queryAllByDisplayValue(value),
+      () => `Unable to find any elements with display value: ${String(value)}`,
+      options,
+    );
 
   // --- AltText queries ---
 
@@ -1266,19 +1359,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByAltText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByAltText(text);
-    }, options);
+    findSingle(
+      () => queryByAltText(text),
+      () => `Unable to find element with alt text: ${String(text)}`,
+      options,
+    );
 
   const findAllByAltText = (
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByAltText(text);
-    }, options);
+    findMultiple(
+      () => queryAllByAltText(text),
+      () => `Unable to find any elements with alt text: ${String(text)}`,
+      options,
+    );
 
   // --- Title queries ---
 
@@ -1313,19 +1408,21 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const findByTitle = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    waitFor(() => {
-      onPoll?.();
-      return getByTitle(text);
-    }, options);
+    findSingle(
+      () => queryByTitle(text),
+      () => `Unable to find element with title: ${String(text)}`,
+      options,
+    );
 
   const findAllByTitle = (
     text: string | RegExp,
     options?: WaitForOptions,
   ): Promise<HTMLElement[]> =>
-    waitFor(() => {
-      onPoll?.();
-      return getAllByTitle(text);
-    }, options);
+    findMultiple(
+      () => queryAllByTitle(text),
+      () => `Unable to find any elements with title: ${String(text)}`,
+      options,
+    );
 
   return {
     queryAllByText,

@@ -452,6 +452,182 @@ describe('within() and enhanced role/error queries', () => {
       host.remove();
     }
   });
+
+  it('skips prettyDOM during intermediate findBy*/findAllBy* polls and serializes once on timeout', async () => {
+    const container = document.createElement('div');
+    container.innerHTML = '<p>Initial content</p>';
+    const commentSentinel = document.createComment('pretty-dom-sentinel');
+    container.appendChild(commentSentinel);
+    document.body.appendChild(container);
+
+    const textContentDescriptor = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    expect(textContentDescriptor?.get).toBeDefined();
+
+    let prettyDomSerializations = 0;
+    Object.defineProperty(commentSentinel, 'textContent', {
+      configurable: true,
+      get() {
+        prettyDomSerializations++;
+        return textContentDescriptor!.get!.call(this);
+      },
+    });
+
+    try {
+      const queries = within(container);
+
+      // 1. Element appears after multiple failed polls -> 0 prettyDOM serializations
+      let inserted = false;
+      const insertTimer = setTimeout(() => {
+        inserted = true;
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+          <label for="async-field">Async Label</label>
+          <input id="async-field" type="text" placeholder="Async Placeholder" data-testid="async-input" />
+          <button type="button" data-testid="async-btn">Async Action</button>
+        `;
+        container.appendChild(wrapper);
+      }, 35);
+
+      try {
+        const resolved = await queries.findByTestId('async-btn', { timeout: 500, interval: 10 });
+        expect(inserted).toBe(true);
+        expect(resolved.textContent).toBe('Async Action');
+        expect(prettyDomSerializations).toBe(0);
+
+        // Verify all other findBy* / findAllBy* helpers also avoid prettyDOM when resolving
+        await queries.findByText('Async Action', { timeout: 200, interval: 10 });
+        await queries.findAllByText('Async Action', { timeout: 200, interval: 10 });
+        await queries.findByRole(
+          'button',
+          { name: 'Async Action' },
+          { timeout: 200, interval: 10 },
+        );
+        await queries.findAllByRole(
+          'button',
+          { name: 'Async Action' },
+          { timeout: 200, interval: 10 },
+        );
+        await queries.findByLabelText('Async Label', { timeout: 200, interval: 10 });
+        await queries.findAllByLabelText('Async Label', { timeout: 200, interval: 10 });
+        await queries.findAllByTestId('async-btn', { timeout: 200, interval: 10 });
+        await queries.findByPlaceholderText('Async Placeholder', { timeout: 200, interval: 10 });
+        await queries.findAllByPlaceholderText('Async Placeholder', { timeout: 200, interval: 10 });
+        expect(prettyDomSerializations).toBe(0);
+      } finally {
+        clearTimeout(insertTimer);
+      }
+
+      // 2. All 10 findBy* / findAllBy* helpers serialize DOM exactly once on timeout
+      //    and match their corresponding getBy* / getAllBy* error message identically
+      const timeoutOpts = { timeout: 35, interval: 10 };
+      const cases: Array<{
+        name: string;
+        runGet: () => unknown;
+        runFind: () => Promise<unknown>;
+      }> = [
+        {
+          name: 'findByText',
+          runGet: () => queries.getByText('Missing Text'),
+          runFind: () => queries.findByText('Missing Text', timeoutOpts),
+        },
+        {
+          name: 'findAllByText',
+          runGet: () => queries.getAllByText('Missing Text'),
+          runFind: () => queries.findAllByText('Missing Text', timeoutOpts),
+        },
+        {
+          name: 'findByRole',
+          runGet: () => queries.getByRole('alert', { name: 'Missing Alert' }),
+          runFind: () => queries.findByRole('alert', { name: 'Missing Alert' }, timeoutOpts),
+        },
+        {
+          name: 'findAllByRole',
+          runGet: () => queries.getAllByRole('alert', { name: 'Missing Alert' }),
+          runFind: () => queries.findAllByRole('alert', { name: 'Missing Alert' }, timeoutOpts),
+        },
+        {
+          name: 'findByLabelText',
+          runGet: () => queries.getByLabelText('Missing Label'),
+          runFind: () => queries.findByLabelText('Missing Label', timeoutOpts),
+        },
+        {
+          name: 'findAllByLabelText',
+          runGet: () => queries.getAllByLabelText('Missing Label'),
+          runFind: () => queries.findAllByLabelText('Missing Label', timeoutOpts),
+        },
+        {
+          name: 'findByTestId',
+          runGet: () => queries.getByTestId('missing-id'),
+          runFind: () => queries.findByTestId('missing-id', timeoutOpts),
+        },
+        {
+          name: 'findAllByTestId',
+          runGet: () => queries.getAllByTestId('missing-id'),
+          runFind: () => queries.findAllByTestId('missing-id', timeoutOpts),
+        },
+        {
+          name: 'findByPlaceholderText',
+          runGet: () => queries.getByPlaceholderText('Missing Placeholder'),
+          runFind: () => queries.findByPlaceholderText('Missing Placeholder', timeoutOpts),
+        },
+        {
+          name: 'findAllByPlaceholderText',
+          runGet: () => queries.getAllByPlaceholderText('Missing Placeholder'),
+          runFind: () => queries.findAllByPlaceholderText('Missing Placeholder', timeoutOpts),
+        },
+      ];
+
+      for (const testCase of cases) {
+        let expectedMessage = '';
+        try {
+          testCase.runGet();
+        } catch (err) {
+          expectedMessage = (err as Error).message;
+        }
+        expect(expectedMessage).not.toBe('');
+
+        prettyDomSerializations = 0;
+        let actualMessage = '';
+        try {
+          await testCase.runFind();
+        } catch (err) {
+          actualMessage = (err as Error).message;
+        }
+
+        expect(prettyDomSerializations, `${testCase.name} should format DOM once on timeout`).toBe(
+          1,
+        );
+        expect(actualMessage, `${testCase.name} should match getBy* error format`).toBe(
+          expectedMessage,
+        );
+      }
+    } finally {
+      delete (commentSentinel as { textContent?: string | null }).textContent;
+      container.remove();
+    }
+  });
+
+  it('re-throws non-sentinel errors from onPoll without masking them as missing-element errors', async () => {
+    const { fixture, findByTestId, findAllByTestId } = await render(ScopedTableComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    const detectChangesError = new Error('Change detection failed');
+    const detectSpy = vi.spyOn(fixture, 'detectChanges').mockImplementation(() => {
+      throw detectChangesError;
+    });
+
+    try {
+      await expect(findByTestId('missing-element', { timeout: 30, interval: 10 })).rejects.toBe(
+        detectChangesError,
+      );
+      await expect(findAllByTestId('missing-element', { timeout: 30, interval: 10 })).rejects.toBe(
+        detectChangesError,
+      );
+    } finally {
+      detectSpy.mockRestore();
+    }
+  });
 });
 
 @Component({
