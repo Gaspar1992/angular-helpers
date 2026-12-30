@@ -336,15 +336,16 @@ export function createAiTaskController<
     }
   }
 
-  async function runTask<R>(
-    operation: (session: Session, signal: AbortSignal) => Promise<R>,
-    onResult?: (result: R) => void,
+  async function executeRequest<R>(
+    execute: (session: Session, controller: AbortController) => Promise<R>,
+    onStart?: () => void,
   ): Promise<R> {
     if (destroyed) {
       throw new Error(`${callerName}: handle has been destroyed.`);
     }
 
     error.set(null);
+    onStart?.();
     isGenerating.set(true);
     activeAbortController?.abort();
     const controller = new AbortController();
@@ -356,11 +357,7 @@ export function createAiTaskController<
         throw createAbortError(controller.signal);
       }
 
-      const result = await operation(session, controller.signal);
-      if (isCurrentRequest(controller)) {
-        onResult?.(result);
-      }
-      return result;
+      return await execute(session, controller);
     } catch (err) {
       if (isCurrentRequest(controller)) {
         error.set(err);
@@ -374,28 +371,25 @@ export function createAiTaskController<
     }
   }
 
-  async function runTextStream(
+  function runTask<R>(
+    operation: (session: Session, signal: AbortSignal) => Promise<R>,
+    onResult?: (result: R) => void,
+  ): Promise<R> {
+    return executeRequest(async (session, controller) => {
+      const result = await operation(session, controller.signal);
+      if (isCurrentRequest(controller)) {
+        onResult?.(result);
+      }
+      return result;
+    });
+  }
+
+  function runTextStream(
     operation: (session: Session, signal: AbortSignal) => AsyncIterable<string>,
     onChunk: (accumulated: string) => void,
     onStart: () => void,
   ): Promise<string> {
-    if (destroyed) {
-      throw new Error(`${callerName}: handle has been destroyed.`);
-    }
-
-    error.set(null);
-    onStart();
-    isGenerating.set(true);
-    activeAbortController?.abort();
-    const controller = new AbortController();
-    activeAbortController = controller;
-
-    try {
-      const session = await ensureSession();
-      if (!isCurrentRequest(controller)) {
-        throw createAbortError(controller.signal);
-      }
-
+    return executeRequest(async (session, controller) => {
       let accumulated = '';
       for await (const chunk of operation(session, controller.signal)) {
         if (!isCurrentRequest(controller)) {
@@ -405,17 +399,7 @@ export function createAiTaskController<
         onChunk(accumulated);
       }
       return accumulated;
-    } catch (err) {
-      if (isCurrentRequest(controller)) {
-        error.set(err);
-      }
-      throw err;
-    } finally {
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-        isGenerating.set(false);
-      }
-    }
+    }, onStart);
   }
 
   // Probe availability passively without creating a session (preserves user-gesture gate).

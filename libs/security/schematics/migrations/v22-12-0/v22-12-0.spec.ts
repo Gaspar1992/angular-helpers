@@ -1,18 +1,11 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as path from 'node:path';
 
 describe('security 22.12.0 ng-update migration', () => {
   const migrationsPath = path.resolve(process.cwd(), 'dist/security/schematics/migrations.json');
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/security run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   it('rewrites legacy provideSecurity({ ... }) calls and import to provideSecurityConfig()', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/security', migrationsPath);

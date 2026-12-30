@@ -720,9 +720,7 @@
 
               <div
                 class="max-h-[220px] overflow-y-auto pr-1 flex flex-col gap-2 no-scrollbar"
-                tabindex="0"
-                role="region"
-                aria-label="IndexedDB live entries"
+                [appScrollableRegion]="'IndexedDB live entries'"
               >
                 @for (entry of directEntries(); track entry.key) {
                   <div

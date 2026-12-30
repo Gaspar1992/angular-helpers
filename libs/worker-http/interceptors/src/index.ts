@@ -6,6 +6,7 @@ export {
 } from './configurable-pipeline';
 export { attachRequestLoop } from './worker-message-loop';
 export { attachPortLoop } from './worker-port-loop';
+export { buildCanonicalRequestUrl } from './canonical-request-url';
 export {
   createWorkerCacheRegistry,
   getWorkerCacheRegistry,
@@ -57,6 +58,11 @@ export type {
   LoggingConfig,
   ContentIntegrityConfig,
 } from './worker-interceptor.types';
+export type {
+  SerializedFormDataEntry,
+  SerializedFormDataBody,
+  SerializedUrlSearchParamsBody,
+} from './serialized-body';
 export { offlineCacheInterceptor } from './offline-cache-interceptor';
 export { offlineSyncQueueInterceptor } from './offline-sync-queue';
 export { IndexedDBQueueStore, InMemoryQueueStore } from './offline-queue-store';

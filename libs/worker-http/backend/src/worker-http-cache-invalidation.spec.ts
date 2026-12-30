@@ -2,6 +2,12 @@
 import '@angular/compiler';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
+import {
+  ApplicationRef,
+  EnvironmentInjector,
+  createEnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { FetchBackend, HttpBackend, HttpResponse } from '@angular/common/http';
 import { firstValueFrom, of } from 'rxjs';
 
@@ -26,7 +32,9 @@ import {
   withWorkerRoutes,
 } from './worker-http-providers';
 import { WorkerHttpBackend } from './worker-http-backend';
+import type { WorkerHttpCacheInvalidationEvent } from './worker-http-backend.types';
 import { WorkerHttpClient } from './worker-http-client';
+import { workerHttpResource } from './worker-http-resource';
 
 /**
  * In-process worker harness wired directly to `attachPortLoop` + real
@@ -455,5 +463,230 @@ describe('WorkerHttpClient & WorkerHttpBackend — cache invalidation integratio
     await expect(
       backend.invalidateCache({ url: (() => '/api') as unknown as string }),
     ).rejects.toThrow(/structured-clone safe/);
+  });
+
+  it('emits sanitized cache invalidation events on WorkerHttpBackend.cacheInvalidations$ after eviction', async () => {
+    let callCount = 0;
+    const networkSpy = vi.fn(async (req: SerializableRequest): Promise<SerializableResponse> => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['application/json'] },
+      body: { version: ++callCount, url: req.url },
+      url: req.url,
+      ok: true,
+    }));
+
+    const { WiredWorker } = createWiredWorkerClass(networkSpy);
+    (globalThis as Record<string, unknown>)['Worker'] = WiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+          withWorkerRoutes([{ pattern: /^\/api\//, worker: 'api' }]),
+        ),
+      ],
+    });
+
+    const backend = TestBed.inject(HttpBackend) as WorkerHttpBackend;
+    const http = TestBed.inject(WorkerHttpClient);
+    const events: WorkerHttpCacheInvalidationEvent[] = [];
+    const sub = backend.cacheInvalidations$.subscribe((event) => events.push(event));
+
+    // Emits even before any worker is initialized (evicted: 0)
+    await http.invalidateCache({ tags: ['prewarm'] });
+    expect(events).toEqual([{ filter: { tags: ['prewarm'] }, evicted: 0 }]);
+
+    await firstValueFrom(http.get('/api/items/1', { workerContext: { cacheTags: ['items'] } }));
+    await http.invalidateCache({ tags: ['items'] }, { worker: 'api' });
+
+    expect(events).toHaveLength(2);
+    expect(events[1]).toEqual({
+      filter: { tags: ['items'] },
+      worker: 'api',
+      evicted: 1,
+    });
+
+    sub.unsubscribe();
+  });
+
+  it('automatically reloads matching mounted workerHttpResource instances on invalidateCache and clearCache', async () => {
+    const versionByUrl = new Map<string, number>();
+    const networkSpy = vi.fn(async (req: SerializableRequest): Promise<SerializableResponse> => {
+      const nextVersion = (versionByUrl.get(req.url) ?? 0) + 1;
+      versionByUrl.set(req.url, nextVersion);
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': ['application/json'] },
+        body: { version: nextVersion, url: req.url },
+        url: req.url,
+        ok: true,
+      };
+    });
+
+    const { WiredWorker } = createWiredWorkerClass(networkSpy);
+    (globalThis as Record<string, unknown>)['Worker'] = WiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([
+            { id: 'api', workerUrl: WORKER_URL },
+            { id: 'other', workerUrl: WORKER_URL },
+          ]),
+          withWorkerRoutes([
+            { pattern: /^\/api\/other\//, worker: 'other', priority: 10 },
+            { pattern: /^\/api\//, worker: 'api', priority: 1 },
+          ]),
+        ),
+      ],
+    });
+
+    const http = TestBed.inject(WorkerHttpClient);
+    const appRef = TestBed.inject(ApplicationRef);
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+
+    const itemsRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>(() => ({
+        url: '/api/items',
+        params: { sort: 'asc', page: 1 },
+        workerContext: { cacheTags: ['items'] },
+      })),
+    );
+    const detailRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/items/42', {
+        workerContext: { cacheTags: ['item-42'] },
+      }),
+    );
+    const otherWorkerRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/other/data', {
+        workerContext: { cacheTags: ['items'] },
+      }),
+    );
+    const optedOutRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/items/static', {
+        workerContext: { cacheTags: ['items'] },
+        refetchOnInvalidate: false,
+      }),
+    );
+    const destroyedRes = workerHttpResource<{ version: number }>('/api/items/temp', {
+      injector: childInjector,
+      workerContext: { cacheTags: ['items'] },
+    });
+
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(1);
+    expect(detailRes.value()?.version).toBe(1);
+    expect(otherWorkerRes.value()?.version).toBe(1);
+    expect(optedOutRes.value()?.version).toBe(1);
+    expect(destroyedRes.value()?.version).toBe(1);
+
+    // Destroy child injector before invalidations
+    childInjector.destroy();
+
+    // 1. Tag invalidation scoped to 'api' worker reloads itemsRes only (not otherWorkerRes, not optedOutRes, not destroyedRes)
+    await http.invalidateCache({ tags: ['items'] }, { worker: 'api' });
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(2);
+    expect(detailRes.value()?.version).toBe(1);
+    expect(otherWorkerRes.value()?.version).toBe(1);
+    expect(optedOutRes.value()?.version).toBe(1);
+    expect(versionByUrl.get('/api/items/temp')).toBe(1);
+
+    // 2. Exact canonical URL invalidation (reversed query param order) reloads itemsRes
+    await http.invalidateCache({ url: '/api/items?page=1&sort=asc' });
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(3);
+    expect(detailRes.value()?.version).toBe(1);
+
+    // 3. urlPattern invalidation reloads detailRes only
+    await http.invalidateCache({ urlPattern: '/items/\\d+$' });
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(3);
+    expect(detailRes.value()?.version).toBe(2);
+
+    // 4. urlPrefix invalidation reloads both itemsRes and detailRes
+    await http.invalidateCache({ urlPrefix: '/api/items' });
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(4);
+    expect(detailRes.value()?.version).toBe(3);
+    expect(otherWorkerRes.value()?.version).toBe(1);
+
+    // 5. clearCache() (all: true) reloads all active subscribed resources across workers
+    await http.clearCache();
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(itemsRes.value()?.version).toBe(5);
+    expect(detailRes.value()?.version).toBe(4);
+    expect(otherWorkerRes.value()?.version).toBe(2);
+    expect(optedOutRes.value()?.version).toBe(1);
+  });
+
+  it('bypasses warm cacheInterceptor TTL on window focus reload and stays idle when factory returns undefined', async () => {
+    let callCount = 0;
+    const networkSpy = vi.fn(async (req: SerializableRequest): Promise<SerializableResponse> => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': ['application/json'] },
+      body: { version: ++callCount, url: req.url },
+      url: req.url,
+      ok: true,
+    }));
+
+    const { WiredWorker } = createWiredWorkerClass(networkSpy);
+    (globalThis as Record<string, unknown>)['Worker'] = WiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+          withWorkerRoutes([{ pattern: /^\/api\//, worker: 'api' }]),
+        ),
+      ],
+    });
+
+    const http = TestBed.inject(WorkerHttpClient);
+    const appRef = TestBed.inject(ApplicationRef);
+    const selectedId = signal<string | undefined>(undefined);
+
+    const idleRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>(
+        () => (selectedId() ? `/api/records/${selectedId()}` : undefined),
+        { refetchOnInvalidate: true },
+      ),
+    );
+    const focusRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/dashboard', {
+        refetchOnWindowFocus: true,
+      }),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(focusRes.value()?.version).toBe(1);
+    expect(idleRes.status()).toBe('idle');
+    expect(networkSpy).toHaveBeenCalledTimes(1);
+
+    // clearCache while idleRes is undefined must NOT trigger a request for idleRes
+    await http.clearCache();
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(focusRes.value()?.version).toBe(2);
+    expect(idleRes.status()).toBe('idle');
+    expect(networkSpy).toHaveBeenCalledTimes(2);
+
+    // Window focus bypasses the warm 60s cacheInterceptor TTL and fetches fresh version 3
+    window.dispatchEvent(new Event('focus'));
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(focusRes.value()?.version).toBe(3);
+    expect(networkSpy).toHaveBeenCalledTimes(3);
   });
 });
