@@ -53,6 +53,7 @@ import {
 } from '../../services/docs-markdown.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import type { ServiceDetailResolution } from '../../services/service-detail.resolver';
+import { resolveDocsSourceUrl } from '../../data/docs-source-map.generated';
 import {
   type ServiceDoc,
   type ApiRow,
@@ -195,6 +196,7 @@ const INTERFACE_COLUMNS = [
                 [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [shareUrl]="shareUrl()"
+                [sourceUrl]="sourceUrl()"
               />
 
               @if (npmPackage(); as pkg) {
@@ -819,6 +821,12 @@ export class UnifiedServiceDetailComponent {
   protected readonly shareUrl = computed(() => {
     const cfg = this.resolvedConfig();
     return cfg ? `${cfg.backRoute}/${cfg.service.id}` : '';
+  });
+
+  protected readonly sourceUrl = computed<string | undefined>(() => {
+    const cfg = this.resolvedConfig();
+    if (!cfg) return undefined;
+    return resolveDocsSourceUrl(`/docs/${cfg.section}/${cfg.service.id}`, this.apiVariant());
   });
 
   protected readonly npmPackage = computed(() => {

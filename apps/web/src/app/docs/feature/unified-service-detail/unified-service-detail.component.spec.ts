@@ -23,6 +23,7 @@ import { DocsHistoryService } from '../../services/docs-history.service';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { SearchService } from '../../../core/services/search.service';
 import { DOCS_DEMO_RESOLVER } from '../../services/docs-demo-registry';
+import { resolveDocsSourceUrl } from '../../data/docs-source-map.generated';
 import { DemoCardComponent, type DemoCardConfig } from '../../../demo/shared/demo-card.component';
 import { StackBlitzService } from '../../../demo/shared/stackblitz.service';
 
@@ -1603,5 +1604,34 @@ describe('UnifiedServiceDetailComponent', () => {
 
     (component as any).openExampleInStackBlitz();
     expect(openDemoSpy).not.toHaveBeenCalled();
+  });
+
+  it('passes exact blob/main sourceUrl to DocsPageHeaderComponent and switches to fnSource on fn variant', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const expectedServiceUrl = resolveDocsSourceUrl('/docs/browser-web-apis/clipboard', 'service');
+    const expectedFnUrl = resolveDocsSourceUrl('/docs/browser-web-apis/clipboard', 'fn');
+    expect(expectedServiceUrl).toMatch(
+      /^https:\/\/github\.com\/Gaspar1992\/angular-helpers\/blob\/main\/libs\/.+\.ts#L\d+-L\d+$/,
+    );
+    expect(expectedFnUrl).toMatch(
+      /^https:\/\/github\.com\/Gaspar1992\/angular-helpers\/blob\/main\/libs\/.+\.ts#L\d+-L\d+$/,
+    );
+    expect(expectedFnUrl).not.toBe(expectedServiceUrl);
+
+    const viewSourceLink = fixture.nativeElement.querySelector(
+      '[data-testid="view-source-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(viewSourceLink).toBeTruthy();
+    expect(viewSourceLink?.getAttribute('href')).toBe(expectedServiceUrl);
+
+    (component as any).selectApiVariant('fn');
+    fixture.detectChanges();
+
+    const updatedLink = fixture.nativeElement.querySelector(
+      '[data-testid="view-source-link"]',
+    ) as HTMLAnchorElement | null;
+    expect(updatedLink?.getAttribute('href')).toBe(expectedFnUrl);
   });
 });
