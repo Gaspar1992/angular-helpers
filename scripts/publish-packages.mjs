@@ -165,22 +165,42 @@ export function resolveNpmDistTag(version) {
   return KNOWN_PRERELEASE_CHANNELS.has(channel) ? channel : 'next';
 }
 
-export function buildNpmPublishArgs(version, isDryRun = false) {
+export function getTarballFilename(name, version) {
+  const normalizedName = name.replace(/^@/, '').replaceAll('/', '-');
+  return `${normalizedName}-${version}.tgz`;
+}
+
+export function resolveReleaseAssetPaths(pkg, name, version, distRoot = 'dist') {
+  const stagingDir = path.resolve(distRoot, 'release-tarballs', pkg);
+  const tarballPath = path.join(stagingDir, getTarballFilename(name, version));
+  const checksumsPath = path.join(stagingDir, 'SHA256SUMS');
+  return { stagingDir, tarballPath, checksumsPath };
+}
+
+export function buildNpmPublishArgs(version, isDryRunOrTarball = false, tarballPath = undefined) {
+  const isTarballOnly = typeof isDryRunOrTarball === 'string';
+  const dryRun = isTarballOnly ? false : Boolean(isDryRunOrTarball);
+  const tarball = isTarballOnly ? isDryRunOrTarball : tarballPath;
+
   const args = ['publish'];
-  if (!isDryRun) {
+  if (tarball) {
+    args.push(tarball);
+  }
+  if (!dryRun) {
     args.push('--provenance');
   }
   args.push('--access', 'public');
   if (isPrereleaseVersion(version)) {
     args.push('--tag', resolveNpmDistTag(version));
   }
-  if (isDryRun) {
+  if (dryRun) {
     args.push('--dry-run');
   }
   return args;
 }
 
-export function buildGhReleaseArgs({ tag, releaseNotes, isPrerelease }) {
+export function buildGhReleaseArgs({ tag, releaseNotes, isPrerelease, assetPaths = [] }) {
+  const validAssetPaths = Array.isArray(assetPaths) ? assetPaths.filter(Boolean) : [];
   return [
     'release',
     'create',
@@ -190,6 +210,7 @@ export function buildGhReleaseArgs({ tag, releaseNotes, isPrerelease }) {
     '--notes',
     releaseNotes,
     ...(isPrerelease ? ['--prerelease'] : []),
+    ...validAssetPaths,
   ];
 }
 
@@ -222,6 +243,7 @@ export async function main(options = {}) {
 
   const packagesToProcess = targetPackage === 'all' ? packages : [targetPackage];
   const publishedPackages = [];
+  const publishedTarballs = new Set();
 
   for (const pkg of packagesToProcess) {
     if (isTerminating) break;
@@ -238,6 +260,13 @@ export async function main(options = {}) {
     const tag = `${name}@${version}`;
     const prerelease = isPrereleaseVersion(version);
     const distTag = resolveNpmDistTag(version);
+    const { tarballPath, checksumsPath } = resolveReleaseAssetPaths(
+      pkg,
+      name,
+      version,
+      path.resolve(rootDir, 'dist'),
+    );
+    const relativeTarballPath = path.relative(rootDir, tarballPath).replaceAll(path.sep, '/');
 
     let isPublished = false;
     const res = await runCmd('npm', ['view', tag, 'version']);
@@ -274,8 +303,15 @@ export async function main(options = {}) {
           );
         }
       } else {
-        logger.log(`📤 Publishing ${tag} with Provenance (dist-tag: ${distTag})...`);
-        const pubRes = await runCmd('npm', buildNpmPublishArgs(version), {
+        if (!fsImpl.existsSync(tarballPath)) {
+          throw new Error(
+            `Packed release tarball missing: ${tarballPath}. Ensure the build job packed release tarballs.`,
+          );
+        }
+        logger.log(
+          `📤 Publishing ${tag} tarball (${relativeTarballPath}) with Provenance (dist-tag: ${distTag})...`,
+        );
+        const pubRes = await runCmd('npm', buildNpmPublishArgs(version, false, tarballPath), {
           cwd: distPath,
           echoStdout: true,
           echoStderr: true,
@@ -285,6 +321,7 @@ export async function main(options = {}) {
           logger.log(`✅ Successfully published ${tag}`);
           isPublished = true;
           publishedPackages.push(pkg);
+          publishedTarballs.add(relativeTarballPath);
         } else {
           throw new Error(
             `Failed to publish ${tag} (exit ${pubRes.code}): ${pubRes.stderr}. Aborting remaining packages.`,
@@ -358,10 +395,18 @@ export async function main(options = {}) {
           entries,
         });
 
+        if (!fsImpl.existsSync(tarballPath)) {
+          throw new Error(`Release tarball missing for GitHub Release ${tag}: ${tarballPath}`);
+        }
+        if (!fsImpl.existsSync(checksumsPath)) {
+          throw new Error(`Release SHA256SUMS missing for GitHub Release ${tag}: ${checksumsPath}`);
+        }
+
         const ghArgs = buildGhReleaseArgs({
           tag,
           releaseNotes,
           isPrerelease: prerelease,
+          assetPaths: [tarballPath, checksumsPath],
         });
 
         const ghRes = await runCmd('gh', ghArgs, {
@@ -370,6 +415,7 @@ export async function main(options = {}) {
         });
         if (ghRes.code === 0) {
           logger.log(`✅ Successfully created GitHub Release ${tag}`);
+          publishedTarballs.add(relativeTarballPath);
         } else {
           throw new Error(
             `Failed to create GitHub Release ${tag} (exit ${ghRes.code}): ${ghRes.stderr}`,
@@ -378,13 +424,14 @@ export async function main(options = {}) {
       }
     } else if (dryRun) {
       logger.log(
-        `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag}`,
+        `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag} with assets ${tarballPath}, ${checksumsPath}`,
       );
     }
   }
 
   writeOutput('published_packages', publishedPackages.join(','));
-  return { publishedPackages };
+  writeOutput('published_tarballs', [...publishedTarballs].join(','));
+  return { publishedPackages, publishedTarballs: [...publishedTarballs] };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

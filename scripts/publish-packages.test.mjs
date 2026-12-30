@@ -4,9 +4,11 @@ import { describe, it } from 'node:test';
 import {
   buildGhReleaseArgs,
   buildNpmPublishArgs,
+  getTarballFilename,
   isPrereleaseVersion,
   main,
   resolveNpmDistTag,
+  resolveReleaseAssetPaths,
 } from './publish-packages.mjs';
 import {
   extractPackageEntries,
@@ -55,6 +57,30 @@ describe('publish-packages prerelease helpers', () => {
     });
   });
 
+  describe('getTarballFilename and resolveReleaseAssetPaths', () => {
+    it('normalizes scoped package names to npm pack tarball filenames', () => {
+      assert.equal(
+        getTarballFilename('@angular-helpers/core', '22.13.0'),
+        'angular-helpers-core-22.13.0.tgz',
+      );
+      assert.equal(
+        getTarballFilename('@angular-helpers/ai', '22.0.0-next.0'),
+        'angular-helpers-ai-22.0.0-next.0.tgz',
+      );
+    });
+
+    it('resolves stagingDir, tarballPath, and checksumsPath inside dist/release-tarballs/<pkg>', () => {
+      const resolved = resolveReleaseAssetPaths('core', '@angular-helpers/core', '22.13.0', 'dist');
+      const expectedDir = path.resolve('dist', 'release-tarballs', 'core');
+      assert.equal(resolved.stagingDir, expectedDir);
+      assert.equal(
+        resolved.tarballPath,
+        path.join(expectedDir, 'angular-helpers-core-22.13.0.tgz'),
+      );
+      assert.equal(resolved.checksumsPath, path.join(expectedDir, 'SHA256SUMS'));
+    });
+  });
+
   describe('buildNpmPublishArgs', () => {
     it('omits --tag for stable versions', () => {
       assert.deepEqual(buildNpmPublishArgs('22.13.0'), [
@@ -100,6 +126,26 @@ describe('publish-packages prerelease helpers', () => {
         '--dry-run',
       ]);
     });
+
+    it('passes the verified tarball path when provided', () => {
+      const tarball = '/tmp/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
+      assert.deepEqual(buildNpmPublishArgs('22.13.0', tarball), [
+        'publish',
+        tarball,
+        '--provenance',
+        '--access',
+        'public',
+      ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', tarball), [
+        'publish',
+        tarball,
+        '--provenance',
+        '--access',
+        'public',
+        '--tag',
+        'next',
+      ]);
+    });
   });
 
   describe('buildGhReleaseArgs', () => {
@@ -138,6 +184,71 @@ describe('publish-packages prerelease helpers', () => {
         '--prerelease',
       ]);
       assert.equal(args.includes('--generate-notes'), false);
+    });
+
+    it('appends assetPaths for stable and prerelease releases when provided', () => {
+      const assets = [
+        '/tmp/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz',
+        '/tmp/dist/release-tarballs/core/SHA256SUMS',
+      ];
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0',
+          releaseNotes: 'notes',
+          isPrerelease: false,
+          assetPaths: assets,
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0',
+          '--title',
+          '@angular-helpers/core@22.13.0',
+          '--notes',
+          'notes',
+          ...assets,
+        ],
+      );
+
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0-next.0',
+          releaseNotes: 'notes',
+          isPrerelease: true,
+          assetPaths: assets,
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0-next.0',
+          '--title',
+          '@angular-helpers/core@22.13.0-next.0',
+          '--notes',
+          'notes',
+          '--prerelease',
+          ...assets,
+        ],
+      );
+    });
+
+    it('ignores empty or falsy entries in assetPaths', () => {
+      assert.deepEqual(
+        buildGhReleaseArgs({
+          tag: '@angular-helpers/core@22.13.0',
+          releaseNotes: 'notes',
+          isPrerelease: false,
+          assetPaths: ['', null, undefined],
+        }),
+        [
+          'release',
+          'create',
+          '@angular-helpers/core@22.13.0',
+          '--title',
+          '@angular-helpers/core@22.13.0',
+          '--notes',
+          'notes',
+        ],
+      );
     });
   });
 });
@@ -338,7 +449,13 @@ describe('release-notes helpers', () => {
   });
 });
 
-function createPublishHarness({ packages, manifests, existingDist = [], onCommand }) {
+function createPublishHarness({
+  packages,
+  manifests,
+  existingDist = [],
+  existingAssets = [],
+  onCommand,
+}) {
   const rootDir = '/workspace';
   const calls = [];
   const logs = [];
@@ -352,10 +469,11 @@ function createPublishHarness({ packages, manifests, existingDist = [], onComman
     ]),
   );
   const distSet = new Set(existingDist.map((pkg) => path.resolve(rootDir, 'dist', pkg)));
+  const assetSet = new Set(existingAssets.map((assetPath) => path.resolve(rootDir, assetPath)));
 
   const fsImpl = {
     existsSync(targetPath) {
-      return manifestMap.has(targetPath) || distSet.has(targetPath);
+      return manifestMap.has(targetPath) || distSet.has(targetPath) || assetSet.has(targetPath);
     },
     readFileSync(targetPath) {
       const content = manifestMap.get(targetPath);
@@ -422,7 +540,10 @@ describe('main publish workflow', () => {
     const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: true });
 
     assert.deepEqual(result.publishedPackages, []);
-    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: '' }]);
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: '' },
+      { name: 'published_tarballs', value: '' },
+    ]);
     assert.deepEqual(
       harness.calls.map((c) => [c.command, ...c.args]),
       [
@@ -537,7 +658,10 @@ describe('main publish workflow', () => {
     const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: true });
 
     assert.deepEqual(result.publishedPackages, []);
-    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: '' }]);
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: '' },
+      { name: 'published_tarballs', value: '' },
+    ]);
     assert.deepEqual(
       harness.calls.map((c) => ({
         cmd: [c.command, ...c.args],
@@ -601,12 +725,15 @@ describe('main publish workflow', () => {
   });
 
   it('preserves live publish --provenance, GitHub Release creation, and published_packages output when isDryRun is false', async () => {
+    const tarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const checksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
     const harness = createPublishHarness({
       packages: ['core'],
       manifests: {
         core: { name: '@angular-helpers/core', version: '22.14.0' },
       },
       existingDist: ['core'],
+      existingAssets: [tarballRel, checksumsRel],
       onCommand(command, args) {
         if (command === 'npm' && args[0] === 'view') {
           return { code: 1, stdout: '', stderr: 'npm error code E404' };
@@ -633,12 +760,22 @@ describe('main publish workflow', () => {
     const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: false });
 
     assert.deepEqual(result.publishedPackages, ['core']);
-    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: 'core' }]);
+    assert.deepEqual(result.publishedTarballs, [tarballRel]);
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: 'core' },
+      { name: 'published_tarballs', value: tarballRel },
+    ]);
 
     const npmPublishCall = harness.calls.find(
       (c) => c.command === 'npm' && c.args[0] === 'publish',
     );
-    assert.deepEqual(npmPublishCall.args, ['publish', '--provenance', '--access', 'public']);
+    assert.deepEqual(npmPublishCall.args, [
+      'publish',
+      path.resolve('/workspace', tarballRel),
+      '--provenance',
+      '--access',
+      'public',
+    ]);
     assert.equal(npmPublishCall.options.cwd, path.resolve('/workspace', 'dist', 'core'));
 
     const ghCreateCall = harness.calls.find(
@@ -646,5 +783,7 @@ describe('main publish workflow', () => {
     );
     assert.ok(ghCreateCall);
     assert.equal(ghCreateCall.args[2], '@angular-helpers/core@22.14.0');
+    assert.ok(ghCreateCall.args.includes(path.resolve('/workspace', tarballRel)));
+    assert.ok(ghCreateCall.args.includes(path.resolve('/workspace', checksumsRel)));
   });
 });
