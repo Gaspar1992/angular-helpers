@@ -55,6 +55,28 @@
         "command": "pnpm exec tsx scripts/generate-api-explorer-meta.ts"
       }
     },
+    "generate-docs-source-map": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-docs-source-map.ts",
+        "{workspaceRoot}/scripts/lib/discover-packages.ts",
+        "{workspaceRoot}/scripts/lib/ts-package-helpers.ts",
+        "{projectRoot}/src/app/docs/data/*.data.ts",
+        "{workspaceRoot}/libs/*/package.json",
+        "{workspaceRoot}/libs/*/ng-package.json",
+        "{workspaceRoot}/libs/*/*/ng-package.json",
+        "{workspaceRoot}/libs/schematics/collection.json",
+        "{workspaceRoot}/libs/*/src/**/*.ts",
+        "{workspaceRoot}/libs/*/*/src/**/*.ts",
+        "!{workspaceRoot}/libs/**/*.spec.ts",
+        "!{workspaceRoot}/libs/**/*.bench.ts"
+      ],
+      "outputs": ["{projectRoot}/src/app/docs/data/docs-source-map.generated.ts"],
+      "options": {
+        "command": "pnpm exec tsx scripts/generate-docs-source-map.ts"
+      }
+    },
     "build-workers": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -93,6 +115,7 @@
         "generate-llms",
         "generate-feeds",
         "generate-api-explorer-meta",
+        "generate-docs-source-map",
         "^build"
       ],
       "inputs": [
@@ -202,7 +225,12 @@
     },
     "serve": {
       "executor": "@angular/build:dev-server",
-      "dependsOn": ["ssl-generate", "build-workers", "generate-api-explorer-meta"],
+      "dependsOn": [
+        "ssl-generate",
+        "build-workers",
+        "generate-api-explorer-meta",
+        "generate-docs-source-map"
+      ],
       "options": {
         "ssl": true,
         "sslKey": "apps/web/ssl/localhost.key",
