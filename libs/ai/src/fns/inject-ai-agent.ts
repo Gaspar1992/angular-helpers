@@ -1,7 +1,6 @@
 import {
   Injector,
   assertInInjectionContext,
-  computed,
   inject,
   runInInjectionContext,
   signal,
@@ -15,13 +14,17 @@ import type {
   AiAgentTurnResult,
   AiChatMessage,
   AiPromptInput,
-  AiPromptMessage,
   AiSession,
   AiToolCall,
   AiToolResult,
   AnyAiToolDescriptor,
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import {
+  createContextMetrics,
+  createFallbackIdGenerator,
+  resolveInitialPrompts,
+} from '../utils/ai-chat-helpers';
 import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
@@ -58,15 +61,7 @@ interface StructuredAgentTurnResponse {
   readonly text?: unknown;
 }
 
-let fallbackAgentIdCounter = 0;
-
-function defaultGenerateId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  fallbackAgentIdCounter += 1;
-  return `ai-agent-${fallbackAgentIdCounter}`;
-}
+const defaultGenerateId = createFallbackIdGenerator('ai-agent-');
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -91,13 +86,6 @@ function serializeToolResult(result: AiToolResult): string {
     return serializeValue({ error: result.error ?? 'Unknown tool error' });
   }
   return serializeValue(result.output);
-}
-
-function toPromptMessages(chatMessages: readonly AiChatMessage[]): readonly AiPromptMessage[] {
-  return chatMessages.map((msg) => ({
-    role: msg.role === 'tool' ? 'user' : msg.role,
-    content: msg.content,
-  }));
 }
 
 function formatStructuredTurnPrompt(
@@ -207,38 +195,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   const status = signal<AiAgentStatus>('ready');
   const activeToolCall = signal<AiToolCall | null>(null);
   const error = signal<unknown>(null);
-  const contextUsage = signal<number | null>(null);
-  const contextWindow = signal<number | null>(null);
-  const contextUtilization = computed<number | null>(() => {
-    const usage = contextUsage();
-    const windowSize = contextWindow();
-    if (usage === null || windowSize === null || windowSize <= 0) {
-      return null;
-    }
-    return Math.min(1, Math.max(0, usage / windowSize));
-  });
-
-  function syncContextMetrics(session: AiSession | null): void {
-    if (!session) {
-      contextUsage.set(null);
-      contextWindow.set(null);
-      return;
-    }
-    contextUsage.set(typeof session.contextUsage === 'number' ? session.contextUsage : null);
-    contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
-  }
+  const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
+    createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let hasCleared = false;
-
-  function resolveInitialPrompts(
-    priorMessages: readonly AiChatMessage[],
-  ): readonly AiPromptMessage[] | undefined {
-    if (priorMessages.length > 0) {
-      return toPromptMessages(priorMessages);
-    }
-    return hasCleared ? [] : undefined;
-  }
 
   function resolveAvailableTools(): readonly AnyAiToolDescriptor[] {
     if (options.tools === 'registered') {
@@ -340,7 +301,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      const session = await controller.ensureSession(resolveInitialPrompts(messages()));
+      const session = await controller.ensureSession(resolveInitialPrompts(messages(), hasCleared));
       syncContextMetrics(session);
     } catch (err) {
       error.set(err);
@@ -468,7 +429,9 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     status.set('submitted');
 
     try {
-      const session = await controller.ensureSession(resolveInitialPrompts(priorMessages));
+      const session = await controller.ensureSession(
+        resolveInitialPrompts(priorMessages, hasCleared),
+      );
       syncContextMetrics(session);
       if (abortController.signal.aborted) {
         return null;
@@ -665,8 +628,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     availability: controller.availability,
     providerKind: controller.providerKind,
     downloadProgress: controller.downloadProgress,
-    contextUsage: contextUsage.asReadonly(),
-    contextWindow: contextWindow.asReadonly(),
+    contextUsage,
+    contextWindow,
     contextUtilization,
     prepare,
     run,
