@@ -17,6 +17,7 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/browser-apis.snippets';
+import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
@@ -135,6 +136,11 @@ const COVERED_DOC_EXAMPLES: ReadonlyArray<{
     docs: YJS_SERVICES,
     ids: ['yjs-signal', 'inject-yjs-undo-manager', 'yjs-provider'],
   },
+  {
+    pkg: 'ai',
+    docs: AI_SERVICES,
+    ids: AI_SERVICES.map((doc) => doc.id),
+  },
 ];
 
 function htmlToText(html: string): string {
@@ -226,6 +232,7 @@ function verifySnippetsWithNgc(): boolean {
     }
 
     let coveredDocCount = 0;
+    let coveredGuideFileCount = 0;
     for (const group of COVERED_DOC_EXAMPLES) {
       for (const id of group.ids) {
         const doc = group.docs.find((entry) => entry.id === id);
@@ -240,6 +247,30 @@ function verifySnippetsWithNgc(): boolean {
         files.push(absPath);
         snippetLabels.set(relPath, `DOCS[${group.pkg}/${id}]`);
         coveredDocCount += 1;
+
+        for (const [guideIndex, guide] of (doc.guides ?? []).entries()) {
+          if (!guide.files?.length) {
+            continue;
+          }
+          const guideRelDir = path.join('docs', group.pkg, id, `guide-${guideIndex}`);
+          const guideAbsDir = path.join(tmpDir, guideRelDir);
+          fs.mkdirSync(guideAbsDir, { recursive: true });
+
+          for (const guideFile of guide.files) {
+            const fileRelPath = path.join(guideRelDir, guideFile.name);
+            const fileAbsPath = path.join(tmpDir, fileRelPath);
+            fs.mkdirSync(path.dirname(fileAbsPath), { recursive: true });
+            fs.writeFileSync(fileAbsPath, guideFile.content, 'utf8');
+            snippetLabels.set(
+              fileRelPath,
+              `DOCS[${group.pkg}/${id}] guide #${guideIndex + 1} (${guideFile.name})`,
+            );
+            if (guideFile.name.endsWith('.ts')) {
+              files.push(fileAbsPath);
+              coveredGuideFileCount += 1;
+            }
+          }
+        }
       }
     }
 
@@ -310,7 +341,7 @@ function verifySnippetsWithNgc(): boolean {
     }
 
     console.log(
-      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets, ${COVERED_BROWSER_API_SNIPPET_IDS.length} browser-apis demo snippets, and ${coveredDocCount} docs examples with 0 ngc errors\n`,
+      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets, ${COVERED_BROWSER_API_SNIPPET_IDS.length} browser-apis demo snippets, ${coveredDocCount} docs examples, and ${coveredGuideFileCount} guide files with 0 ngc errors\n`,
     );
     return true;
   } finally {
