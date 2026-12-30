@@ -17,7 +17,6 @@ ng add @angular-helpers/worker-http
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
 import {
   provideWorkerHttpClient,
   withWorkerConfigs,
@@ -26,7 +25,6 @@ import {
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideHttpClient(),
     provideWorkerHttpClient(
       withWorkerConfigs([
         {
@@ -41,6 +39,8 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
+> **Note:** `provideWorkerHttpClient(...)` already registers `provideHttpClient(withFetch(), ...httpFeatures)` internally. Do not call `provideHttpClient()` separately; pass any extra `HttpFeature` helpers (such as `withInterceptors(...)`) directly to `provideWorkerHttpClient(...)`.
+
 ### 3. Worker Entry (`app.worker.ts`)
 
 ```typescript
@@ -54,6 +54,8 @@ import {
 
 createWorkerPipeline([loggingInterceptor(), retryInterceptor({ maxRetries: 2 })]);
 ```
+
+> **Manual setup:** If you configure `@angular-helpers/worker-http` manually instead of running `ng add @angular-helpers/worker-http`, create `tsconfig.worker.json` and register `webWorkerTsConfig` in `angular.json` (`ng add` configures both automatically).
 
 ### 4. Targeting Workers with `workerHttpResource`
 

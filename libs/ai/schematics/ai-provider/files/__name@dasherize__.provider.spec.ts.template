@@ -4,7 +4,7 @@ describe('create<%= classify(name) %>AiProvider', () => {
   it('exposes fallback kind and available status', async () => {
     const provider = create<%= classify(name) %>AiProvider();
     expect(provider.kind).toBe('fallback');
-    await expect(provider.availability()).resolves.toBe('available');
+    expect(await provider.availability()).toBe('available');
   });
 
   it('creates and destroys a session', async () => {
