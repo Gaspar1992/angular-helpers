@@ -155,7 +155,7 @@ describe('HomeComponent', () => {
       },
       {
         title: 'ai.ts',
-        cmd: 'pnpm add @angular-helpers/ai',
+        cmd: 'pnpm add @angular-helpers/ai@next',
         docs: '/docs/ai',
         demo: '/demo/ai',
       },
@@ -383,7 +383,11 @@ describe('HomeComponent', () => {
       select.dispatchEvent(new Event('change'));
       fixture.detectChanges();
 
-      expect(installCode.textContent?.trim()).toBe(`pnpm add ${pkg.npmPackage}`);
+      const expectedInstall =
+        pkg.npmPackage === '@angular-helpers/ai'
+          ? `pnpm add ${pkg.npmPackage}@next`
+          : `pnpm add ${pkg.npmPackage}`;
+      expect(installCode.textContent?.trim()).toBe(expectedInstall);
       const activeTab = Array.from(
         fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
           'app-code-window button[role="tab"]',
