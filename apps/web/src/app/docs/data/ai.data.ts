@@ -530,7 +530,7 @@ describe('TestSummarizerComponent', () => {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, and `contextWindow` signals (plus `contextUtilization` in `@angular-helpers/ai@next`) along with `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
       },
     ],
@@ -565,7 +565,7 @@ export class AiChatComponent {
       {
         title: 'Streaming Chat with Abort & Context Budget Tracking',
         description:
-          'Build a zoneless, SSR-safe multi-turn chat interface using `injectChat()` with live token streaming, mid-flight cancellation via `stop()`, message regeneration, and a reactive context budget indicator driven by `contextUtilization()`.',
+          'Build a zoneless, SSR-safe multi-turn chat interface using `injectChat()` with live token streaming, mid-flight cancellation via `stop()`, message regeneration, and a reactive context budget indicator driven by `contextUsage()` and `contextWindow()`.',
         files: [
           {
             name: 'streaming-chat.component.ts',
@@ -589,8 +589,9 @@ export class StreamingChatComponent {
   );
 
   readonly contextPercent = computed(() => {
-    const ratio = this.chat.contextUtilization();
-    return ratio === null ? null : Math.round(ratio * 100);
+    const used = this.chat.contextUsage();
+    const total = this.chat.contextWindow();
+    return used === null || !total ? null : Math.round((used / total) * 100);
   });
 
   async send(): Promise<void> {
@@ -875,6 +876,7 @@ export class DocSummaryComponent {
     browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
     requiresSecureContext: true,
     notes: [
+      'Upcoming API: not yet published in `@angular-helpers/ai@0.1.0` (`latest`) or `@angular-helpers/ai@22.0.0-next.0` (`@next`).',
       'Defaults to `sessionMode: "stateless"`: keeps the cached base session pristine, clones it per execution (or creates a fresh session when the provider omits `clone()`), and destroys each ephemeral session on completion, error, abort, or host `DestroyRef` cleanup so reactive reloads keep payload size and context usage constant.',
       'Set `sessionMode: "stateful"` to opt in to reusing one active session across reactive updates and `reload()` calls; calling `clear()` resets retained session state in both modes.',
       'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
@@ -1179,6 +1181,7 @@ promptInputToText([
       'Opts all `@angular-helpers/ai/tasks` primitives into prompt-based fallback via the configured `AiProvider` whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-safe',
     related: ['provide-ai', 'inject-summarizer', 'inject-translator', 'inject-writer'],
@@ -1818,6 +1821,7 @@ export class WebMcpStatusComponent {
       'Abstract Factory that turns any `AiWireDriver<TConfig>` (built-in or custom via `defineAiProviderDriver()`) into a full `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['builtin-ai-providers', 'with-fallback-provider'],
@@ -1904,6 +1908,7 @@ export const myProvider = createAiProvider(myDriver, {
       'Ready-to-use provider factories built on `createAiProvider()`: `createOpenAiCompatibleProvider`, `createGeminiProvider`, `createAnthropicProvider`, `createOllamaProvider`, and `createHttpProxyProvider` (plus their exported `*WireDriver` objects, `AiProviderHttpError`, `createAiSessionHistory`, and `parseWireStream`).',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['create-ai-provider', 'with-fallback-provider'],
@@ -2015,6 +2020,7 @@ export const aiProviders = provideAi(
       'Linear-time incremental JSON parser utilities used by `injectStructuredObject()` and `@angular-helpers/ai/providers` to yield immutable partial snapshots during token streaming.',
     scope: 'provided',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['inject-structured-object', 'create-ai-provider'],

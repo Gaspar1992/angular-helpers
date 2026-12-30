@@ -348,17 +348,36 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   [attr.data-featured]="isFirst && isUnfiltered() ? 'true' : null"
                 >
                   <div>
-                    @if (isFirst && isUnfiltered()) {
+                    @if (
+                      (isFirst && isUnfiltered()) ||
+                      post.channel === 'experimental' ||
+                      post.channel === 'next'
+                    ) {
                       <div class="flex items-center gap-2 mb-3">
-                        <span
-                          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30"
-                        >
+                        @if (isFirst && isUnfiltered()) {
                           <span
-                            aria-hidden="true"
-                            class="w-1.5 h-1.5 rounded-full bg-primary"
-                          ></span>
-                          Latest release &amp; featured
-                        </span>
+                            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30"
+                          >
+                            <span
+                              aria-hidden="true"
+                              class="w-1.5 h-1.5 rounded-full bg-primary"
+                            ></span>
+                            Latest release &amp; featured
+                          </span>
+                        }
+                        @if (post.channel === 'experimental') {
+                          <span
+                            data-testid="blog-channel-badge"
+                            class="px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-full bg-warning/15 text-warning border border-warning/30"
+                            >Experimental</span
+                          >
+                        } @else if (post.channel === 'next') {
+                          <span
+                            data-testid="blog-channel-badge"
+                            class="px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-full bg-info/15 text-info border border-info/30"
+                            >@next</span
+                          >
+                        }
                       </div>
                     }
 

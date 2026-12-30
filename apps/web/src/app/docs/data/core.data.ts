@@ -834,8 +834,8 @@ export class SignalStateDemoComponent {
       'Accepts any sequence of Partial<T> objects and (state: T) => Partial<T> updater functions.',
       'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
       'Multiple updaters are folded sequentially within a single atomic signal update.',
-      'Pairs with normalized entity helpers (initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
-      'Pairs with async call-state helpers (initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
+      'Pairs with normalized entity helpers (available in @angular-helpers/core@next: initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
+      'Pairs with async call-state helpers (available in @angular-helpers/core@next: initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
     ],
     methods: [
       {
@@ -968,7 +968,7 @@ export class PatchStateDemoComponent {
     ssrSupport: 'ssr-safe',
     related: ['signal-state', 'patch-state', 'storage/inject-storage-signal'],
     notes: [
-      'Imported from @angular-helpers/core/state (along with withAsyncStorageSync and deepMergeState).',
+      'Imported from @angular-helpers/core/state (withAsyncStorageSync and deepMergeState require @angular-helpers/core@next).',
       'Defaults to globalThis.localStorage in browser environments; accepts any synchronous StateStorageAdapter ({ getItem, setItem, removeItem? }) or lazy factory.',
       'For AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories, use withAsyncStorageSync instead (the async overload on withStorageSync is deprecated).',
       'SSR safe: when running on the server, storage is never touched and a no-op StorageSyncRef is returned with isHydrated() permanently false.',
@@ -1073,10 +1073,12 @@ export class StorageSyncDemoComponent {
       'Hydrates a `SignalState` from an `AsyncStateStorageAdapter`, `StateStorageTransport`, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
     scope: 'provided',
     importPath: '@angular-helpers/core/state',
+    releaseChannel: 'next',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'state',
     notes: [
+      'Requires @angular-helpers/core@next (22.11.0-next.1); not included in @angular-helpers/core@22.10.0 (latest).',
       'Imported from @angular-helpers/core/state.',
       'Accepts AsyncStorageSyncOptions<T> with a required storage property supporting AsyncStateStorageAdapter ({ getItem, setItem, removeItem? } returning Promises), StateStorageTransport ({ read, write, delete? }), or a lazy factory returning either.',
       'Always returns an AsyncStorageSyncRef whose hydrate(), persist(), and clear() methods return Promises — including under SSR and when adapters return null or throw synchronously in the browser.',
@@ -1904,6 +1906,7 @@ export class SearchResultsComponent {
     ssrSupport: 'ssr-safe',
     related: ['derived-async', 'inject-error-boundary-reporter'],
     notes: [
+      'Upcoming API: not yet published in @angular-helpers/core@22.10.0 (latest) or @angular-helpers/core@22.11.0-next.1 (@next).',
       'Caches component Type<T> (never live ComponentRef instances) in a bounded LRU Map (default cacheSize: 16; 0 disables) for synchronous hits without flickering through loading. Note: evicting a Type<T> does not unload ESM module chunks cached by the browser.',
       'Supports two modes: homogeneous loader mode (key + loader + bindings) and heterogeneous typed registry mode (key + registry + per-key bindings).',
       'Uses native Angular inputBinding(), outputBinding(), and twoWayBinding() so input signal updates never destroy or recreate the mounted component.',

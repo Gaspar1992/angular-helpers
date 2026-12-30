@@ -434,6 +434,12 @@ export function fetchBlogPost(
         const resolvedAlternateSlug = meta.alternateSlug?.trim()
           ? meta.alternateSlug.trim()
           : fallback?.alternateSlug;
+        const rawChannel =
+          typeof meta.channel === 'string' ? meta.channel.trim().toLowerCase() : fallback?.channel;
+        const resolvedChannel =
+          rawChannel === 'next' || rawChannel === 'experimental' || rawChannel === 'stable'
+            ? rawChannel
+            : undefined;
         const postMeta: BlogPost = {
           slug,
           title: resolvedTitle,
@@ -442,6 +448,7 @@ export function fetchBlogPost(
           excerpt: resolvedExcerpt,
           ...(resolvedLang ? { lang: resolvedLang } : {}),
           ...(resolvedAlternateSlug ? { alternateSlug: resolvedAlternateSlug } : {}),
+          ...(resolvedChannel ? { channel: resolvedChannel } : {}),
           ...(resolvedPackage ? { package: resolvedPackage } : {}),
           ...(resolvedSpotlightImage ? { spotlightImage: resolvedSpotlightImage } : {}),
         };

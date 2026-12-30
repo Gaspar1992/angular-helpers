@@ -141,12 +141,7 @@ For structured component or service state without adding a separate state manage
 
 ```typescript
 import { Injectable } from '@angular/core';
-import {
-  deepMergeState,
-  patchState,
-  signalState,
-  withStorageSync,
-} from '@angular-helpers/core/state';
+import { patchState, signalState, withStorageSync } from '@angular-helpers/core/state';
 
 interface FilterState {
   query: string;
@@ -165,20 +160,8 @@ export class FilterStore {
 
   readonly sync = withStorageSync(this.state, {
     key: 'app:filters',
-    version: 2,
-    migrate: (persisted, fromVersion) => {
-      const data = persisted as Partial<FilterState> & { search?: string };
-      return fromVersion < 2 ? { ...data, query: data.search ?? data.query ?? '' } : data;
-    },
-    merge: deepMergeState, // preserves nested defaults like pagination.pageSize
-    onRehydrateStorage: () => (_state, error) => {
-      if (error) console.warn('Hydration failed:', error);
-    },
     // Accepts any minimal { getItem, setItem, removeItem? } adapter (defaults to localStorage in browser; no-op under SSR)
   });
-
-  // Reactive Signal<boolean> for gating UI until sync/async hydration settles
-  readonly isHydrated = this.sync.isHydrated;
 
   setQuery(query: string): void {
     patchState(this.state, { query }, (s) => ({
@@ -188,9 +171,11 @@ export class FilterStore {
 }
 ```
 
-Both `withStorageSync` and `withAsyncStorageSync` support `version` + `migrate` (sync or async in `withAsyncStorageSync`, treating legacy unversioned payloads as version `0`), custom `merge` (including the tree-shakable `deepMergeState` helper), `skipHydration` for deferred manual hydration, `onRehydrateStorage`, `'migrate'` error reporting via `onError`, and a readonly `isHydrated: Signal<boolean>` signal (always `false` under SSR).
+> **Preview (`@angular-helpers/core@next`, `22.11.0-next.1`):** `withAsyncStorageSync`, `deepMergeState`, `version` + `migrate` schema migrations, `skipHydration`, `onRehydrateStorage`, and `isHydrated: Signal<boolean>` are available on the `@next` dist-tag (`npm install @angular-helpers/core@next`).
 
-### Normalized Entity Collections
+### Normalized Entity Collections (`@next`)
+
+> Available on `@angular-helpers/core@next` (`22.11.0-next.1`): `npm install @angular-helpers/core@next`.
 
 Manage normalized lists (`entityMap` + `ids`) atomically inside `patchState` using tree-shakable CRUD updaters (`addEntity`, `addEntities`, `setEntity`, `setAllEntities`, `updateEntity`, `updateEntities`, `upsertEntity`, `upsertEntities`, `removeEntity`, `removeEntities`, `removeAllEntities`) and derived signal helpers (`selectEntities`, `selectEntityCount`, `selectEntityById`):
 
@@ -258,7 +243,9 @@ export class TaskStore {
 
 Use `entityConfig({ selectId, collection })` to key entities by a custom field (such as `sku`) or store multiple named collections inside a single `signalState`. Because `entityMap` and `ids` are plain JSON objects and arrays, they work with `withStorageSync` without custom serializers.
 
-### Companion State Utilities
+### Companion State Utilities (`@next`)
+
+> Available on `@angular-helpers/core@next` (`22.11.0-next.1`): `npm install @angular-helpers/core@next`.
 
 Import only what you need — every helper is tree-shakable, zoneless, and SSR-safe:
 

@@ -2,12 +2,15 @@
 title: 'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai'
 publishedAt: '2026-12-29'
 lang: 'es'
+channel: 'experimental'
 tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless']
 package: 'ai'
 excerpt: 'Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.'
 ---
 
 # IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: `@angular-helpers/ai`
+
+> **Vista previa experimental:** Este artículo cubre APIs experimentales del navegador (la Prompt API `window.LanguageModel` de Chrome y WebMCP en Angular 22). Instala `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) para las APIs de `.` y `./webmcp` mostradas abajo, o `@angular-helpers/ai@next` (`22.0.0-next.0`) para probar los próximos puntos de entrada (`/tasks`, `/providers`, `/testing`) y utilidades como `contextUtilization()`.
 
 Integrar flujos de IA en una aplicación Angular suele obligar a elegir entre acoplar los componentes a un SDK concreto en la nube o escribir comprobaciones frágiles para la Prompt API nativa de Chrome (`window.LanguageModel`). Además, el prerenderizado SSR, la detección de cambios zoneless, la cancelación de streams y las pruebas unitarias añaden mucho código repetitivo.
 
@@ -88,7 +91,7 @@ Cuando la Prompt API nativa está disponible en Chrome, la inferencia se ejecuta
 
 ## 2. Chat en streaming con cancelación y control de contexto
 
-`injectChat()` gestiona el historial multi-turno, el estado del stream (`'ready' | 'submitted' | 'streaming' | 'error'`), la cancelación inmediata con `stop()` y el uso de la ventana de contexto (`contextUsage()`, `contextWindow()`, `contextUtilization()`):
+`injectChat()` gestiona el historial multi-turno, el estado del stream (`'ready' | 'submitted' | 'streaming' | 'error'`), la cancelación inmediata con `stop()` y las métricas de la ventana de contexto (`contextUsage()`, `contextWindow()`):
 
 ```typescript
 import { Component, computed, signal } from '@angular/core';
@@ -121,8 +124,9 @@ export class AssistantChatComponent {
   });
 
   readonly contextPercent = computed(() => {
-    const ratio = this.chat.contextUtilization();
-    return ratio === null ? null : Math.round(ratio * 100);
+    const used = this.chat.contextUsage();
+    const total = this.chat.contextWindow();
+    return used === null || !total ? null : Math.round((used / total) * 100);
   });
 
   async send(): Promise<void> {
