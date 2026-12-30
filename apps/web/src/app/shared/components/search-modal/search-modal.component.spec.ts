@@ -1202,10 +1202,10 @@ describe('SearchModalComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const categoryStrip = el.querySelector<HTMLElement>('[data-testid="search-category-filters"]')!;
     const packageStrip = el.querySelector<HTMLElement>('[data-testid="search-package-filters"]')!;
-    const observer = instances.find(
-      (entry) => entry.observed.includes(categoryStrip) && entry.observed.includes(packageStrip),
-    );
-    expect(observer).toBeTruthy();
+    const categoryObserver = instances.find((entry) => entry.observed.includes(categoryStrip));
+    const packageObserver = instances.find((entry) => entry.observed.includes(packageStrip));
+    expect(categoryObserver).toBeTruthy();
+    expect(packageObserver).toBeTruthy();
 
     // ResizeObserver triggers overflow detection
     mockHorizontalScrollMetrics(packageStrip, {
@@ -1213,7 +1213,7 @@ describe('SearchModalComponent', () => {
       scrollWidth: 960,
       scrollLeft: 0,
     });
-    observer!.callback([], {} as ResizeObserver);
+    packageObserver!.callback([], {} as ResizeObserver);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeTruthy();
 
@@ -1228,12 +1228,13 @@ describe('SearchModalComponent', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
 
-    // Clearing query disconnects the active observer and hides filter strips; re-entering re-observes
-    const activeObserver = instances[instances.length - 1];
-    expect(activeObserver.disconnect).not.toHaveBeenCalled();
+    // Clearing query disconnects active observers and hides filter strips; re-entering re-observes
+    expect(categoryObserver!.disconnect).not.toHaveBeenCalled();
+    expect(packageObserver!.disconnect).not.toHaveBeenCalled();
     query.set('');
     fixture.detectChanges();
-    expect(activeObserver.disconnect).toHaveBeenCalledTimes(1);
+    expect(categoryObserver!.disconnect).toHaveBeenCalledTimes(1);
+    expect(packageObserver!.disconnect).toHaveBeenCalledTimes(1);
     expect(el.querySelector('[data-testid="search-package-filters"]')).toBeNull();
 
     const countBeforeReenter = instances.length;
@@ -1241,8 +1242,11 @@ describe('SearchModalComponent', () => {
     fixture.detectChanges();
     expect(instances.length).toBeGreaterThan(countBeforeReenter);
 
+    const activeObservers = instances.slice(countBeforeReenter);
     fixture.destroy();
-    expect(instances[instances.length - 1].disconnect).toHaveBeenCalled();
+    for (const observer of activeObservers) {
+      expect(observer.disconnect).toHaveBeenCalledTimes(1);
+    }
 
     // Safe when ResizeObserver is unavailable
     delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
