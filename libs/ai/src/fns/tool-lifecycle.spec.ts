@@ -89,6 +89,44 @@ describe('Core AI tool lifecycle helpers', () => {
       const registry = TestBed.inject(AiToolRegistry);
       expect(registry.tools()).toEqual([]);
     });
+
+    it('preserves incoming route tool when outgoing route destroys after overlap', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection()],
+      });
+
+      const registry = TestBed.inject(AiToolRegistry);
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+
+      const routeATool = defineAiTool({
+        name: 'search_catalog',
+        description: 'Route A catalog search',
+        execute: () => 'route-a',
+      });
+      const routeBTool = defineAiTool({
+        name: 'search_catalog',
+        description: 'Route B catalog search',
+        execute: () => 'route-b',
+      });
+
+      const routeAInjector = createEnvironmentInjector(
+        [provideAiTools([routeATool])],
+        parentInjector,
+      );
+      const routeBInjector = createEnvironmentInjector(
+        [provideAiTools([routeBTool])],
+        parentInjector,
+      );
+
+      routeAInjector.destroy();
+
+      expect(registry.has('search_catalog')).toBe(true);
+      expect(registry.get('search_catalog')).toBe(routeBTool);
+      await expect(registry.execute('search_catalog', {})).resolves.toBe('route-b');
+
+      routeBInjector.destroy();
+      expect(registry.has('search_catalog')).toBe(false);
+    });
   });
 
   describe('registerAiTool', () => {
@@ -133,6 +171,45 @@ describe('Core AI tool lifecycle helpers', () => {
       TestBed.resetTestingModule();
       expect(registry.has('add_to_cart')).toBe(false);
     });
+
+    it('preserves replacement tool when outgoing component injector destroys after overlap', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection()],
+      });
+
+      const registry = TestBed.inject(AiToolRegistry);
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+
+      const toolA = defineAiTool({
+        name: 'tool_x',
+        description: 'Component A tool',
+        execute: () => 'component-a',
+      });
+      const toolB = defineAiTool({
+        name: 'tool_x',
+        description: 'Component B tool',
+        execute: () => 'component-b',
+      });
+
+      const injectorA = createEnvironmentInjector([], parentInjector);
+      const injectorB = createEnvironmentInjector([], parentInjector);
+
+      injectorA.runInContext(() => {
+        registerAiTool(toolA);
+      });
+      injectorB.runInContext(() => {
+        registerAiTool(toolB);
+      });
+
+      injectorA.destroy();
+
+      expect(registry.has('tool_x')).toBe(true);
+      expect(registry.get('tool_x')).toBe(toolB);
+      await expect(registry.execute('tool_x', {})).resolves.toBe('component-b');
+
+      injectorB.destroy();
+      expect(registry.has('tool_x')).toBe(false);
+    });
   });
 
   describe('exposeSignalAsTool', () => {
@@ -173,6 +250,46 @@ describe('Core AI tool lifecycle helpers', () => {
 
       TestBed.resetTestingModule();
       expect(registry.has('get_count')).toBe(false);
+    });
+
+    it('preserves replacement signal tool when outgoing injector destroys after overlap', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideZonelessChangeDetection()],
+      });
+
+      const registry = TestBed.inject(AiToolRegistry);
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const stateA = signal('from-a');
+      const stateB = signal('from-b');
+
+      const injectorA = createEnvironmentInjector([], parentInjector);
+      const injectorB = createEnvironmentInjector([], parentInjector);
+
+      injectorA.runInContext(() => {
+        exposeSignalAsTool({
+          name: 'active_state',
+          description: 'Component A state',
+          source: stateA,
+        });
+      });
+      injectorB.runInContext(() => {
+        exposeSignalAsTool({
+          name: 'active_state',
+          description: 'Component B state',
+          source: stateB,
+        });
+      });
+
+      injectorA.destroy();
+
+      expect(registry.has('active_state')).toBe(true);
+      await expect(registry.execute('active_state', {})).resolves.toBe('from-b');
+
+      stateB.set('from-b-updated');
+      await expect(registry.execute('active_state', {})).resolves.toBe('from-b-updated');
+
+      injectorB.destroy();
+      expect(registry.has('active_state')).toBe(false);
     });
 
     it('works safely on SSR platforms', async () => {

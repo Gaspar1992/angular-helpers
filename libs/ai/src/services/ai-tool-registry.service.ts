@@ -5,6 +5,7 @@ import { executeAiTool } from '../utils/ai-tool-execution';
 interface RegisteredToolEntry {
   readonly descriptor: AnyAiToolDescriptor;
   readonly injector?: Injector;
+  readonly token: symbol;
 }
 
 /**
@@ -28,13 +29,35 @@ export class AiToolRegistry {
     Array.from(this.entries().values(), (entry) => entry.descriptor),
   );
 
-  /** Registers or replaces a tool descriptor, optionally capturing its DI injector. */
-  register(tool: AnyAiToolDescriptor, injector?: Injector): void {
+  /**
+   * Registers or replaces a tool descriptor, optionally capturing its DI injector,
+   * and returns an idempotent disposer that removes the entry only if this
+   * registration still owns `tool.name`.
+   */
+  register(tool: AnyAiToolDescriptor, injector?: Injector): () => void {
+    const token = Symbol(tool.name);
     this.entries.update((current) => {
       const next = new Map(current);
-      next.set(tool.name, { descriptor: tool, injector });
+      next.set(tool.name, { descriptor: tool, injector, token });
       return next;
     });
+
+    let disposed = false;
+    return () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      this.entries.update((current) => {
+        const existing = current.get(tool.name);
+        if (!existing || existing.token !== token) {
+          return current;
+        }
+        const next = new Map(current);
+        next.delete(tool.name);
+        return next;
+      });
+    };
   }
 
   /** Unregisters a tool by name if present. */

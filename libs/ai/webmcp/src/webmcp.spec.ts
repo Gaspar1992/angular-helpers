@@ -548,4 +548,106 @@ describe('@angular-helpers/ai/webmcp', () => {
     });
     expect(registeredCalls).toEqual([{ role: 'viewer' }]);
   });
+
+  it('keeps incoming WebMCP declaration active when outgoing route/component destroys after overlap', async () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withWebMcpBridge(), withToolRegistry())],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+
+    const routeATool = defineAiTool({
+      name: 'search_catalog',
+      description: 'Route A search',
+      execute: () => 'route-a',
+    });
+    const routeBTool = defineAiTool({
+      name: 'search_catalog',
+      description: 'Route B search',
+      execute: () => 'route-b',
+    });
+
+    const routeAInjector = createEnvironmentInjector(
+      [coreProvideAiTools([routeATool])],
+      parentInjector,
+    );
+    TestBed.tick();
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const routeASignal = getAbortSignal(registerTool, 0);
+    expect(routeASignal.aborted).toBe(false);
+
+    const routeBInjector = createEnvironmentInjector(
+      [coreProvideAiTools([routeBTool])],
+      parentInjector,
+    );
+    TestBed.tick();
+    expect(routeASignal.aborted).toBe(true);
+    expect(registerTool).toHaveBeenCalledTimes(2);
+    const routeBSignal = getAbortSignal(registerTool, 1);
+    expect(routeBSignal.aborted).toBe(false);
+
+    // Outgoing route destroys after incoming route already replaced the tool
+    routeAInjector.destroy();
+    TestBed.tick();
+
+    expect(routeBSignal.aborted).toBe(false);
+    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registry.has('search_catalog')).toBe(true);
+    expect(registry.get('search_catalog')).toBe(routeBTool);
+    await expect(registry.execute('search_catalog', {})).resolves.toBe('route-b');
+
+    // Destroying the active route releases its WebMCP declaration
+    routeBInjector.destroy();
+    TestBed.tick();
+    expect(routeBSignal.aborted).toBe(true);
+    expect(registry.has('search_catalog')).toBe(false);
+  });
+
+  it('preserves incoming tool in AiToolRegistry across overlapping webmcp wrapper lifecycles', async () => {
+    const registerTool = vi.fn().mockResolvedValue(undefined);
+    setModelContext({ registerTool, unregisterTool: vi.fn() });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withWebMcpBridge(), withToolRegistry())],
+    });
+
+    const registry = TestBed.inject(AiToolRegistry);
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+
+    const componentATool = defineAiTool({
+      name: 'shared_action',
+      description: 'Component A action',
+      execute: () => 'action-a',
+    });
+    const componentBTool = defineAiTool({
+      name: 'shared_action',
+      description: 'Component B action',
+      execute: () => 'action-b',
+    });
+
+    const injectorA = createEnvironmentInjector([], parentInjector);
+    const injectorB = createEnvironmentInjector([], parentInjector);
+
+    injectorA.runInContext(() => {
+      registerAiTool(componentATool);
+    });
+    injectorB.runInContext(() => {
+      registerAiTool(componentBTool);
+    });
+    TestBed.tick();
+
+    injectorA.destroy();
+    TestBed.tick();
+
+    expect(registry.has('shared_action')).toBe(true);
+    expect(registry.get('shared_action')).toBe(componentBTool);
+    await expect(registry.execute('shared_action', {})).resolves.toBe('action-b');
+
+    injectorB.destroy();
+    expect(registry.has('shared_action')).toBe(false);
+  });
 });
