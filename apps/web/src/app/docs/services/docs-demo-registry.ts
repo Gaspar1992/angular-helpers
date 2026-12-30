@@ -618,11 +618,18 @@ const loadCoreWorkerPoolWidget: DemoLoader = async () => {
   return { component: CoreWorkerPoolWidgetComponent };
 };
 
+const loadCoreComponentResourceWidget: DemoLoader = async () => {
+  const { CoreComponentResourceWidgetComponent } =
+    await import('../../demo/core/widgets/core-component-resource-widget.component');
+  return { component: CoreComponentResourceWidgetComponent };
+};
+
 const CORE_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'debounced-signal': loadCoreSignalsWidget,
   'previous-signal': loadCoreSignalsWidget,
   'inject-platform': loadCorePlatformWidget,
   'worker-pool': loadCoreWorkerPoolWidget,
+  'component-resource': loadCoreComponentResourceWidget,
 };
 
 const loadTestingBrowserMocksWidget: DemoLoader = async () => {

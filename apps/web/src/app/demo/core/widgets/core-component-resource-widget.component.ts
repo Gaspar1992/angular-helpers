@@ -1,9 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  type ComponentRef,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
   ViewContainerRef,
 } from '@angular/core';
@@ -16,8 +19,6 @@ import { DemoCardComponent } from '../../shared/demo-card.component';
 import { CORE_SNIPPETS } from '../core.snippets';
 
 type DashboardWidgetKey = 'metrics' | 'activity' | 'alerts';
-
-let nextMountCount = 0;
 
 @Component({
   selector: 'app-demo-metrics-panel',
@@ -48,10 +49,6 @@ let nextMountCount = 0;
 class MetricsPanelWidget {
   readonly title = input.required<string>();
   readonly threshold = input<number>(85);
-
-  constructor() {
-    nextMountCount++;
-  }
 }
 
 @Component({
@@ -76,10 +73,6 @@ class MetricsPanelWidget {
 class ActivityPanelWidget {
   readonly title = input.required<string>();
   readonly query = input<string>('');
-
-  constructor() {
-    nextMountCount++;
-  }
 }
 
 @Component({
@@ -100,10 +93,6 @@ class ActivityPanelWidget {
 class AlertsPanelWidget {
   readonly title = input.required<string>();
   readonly severity = input<'low' | 'high'>('low');
-
-  constructor() {
-    nextMountCount++;
-  }
 }
 
 @Component({
@@ -247,10 +236,7 @@ export class CoreComponentResourceWidgetComponent {
   readonly debouncedTitle = debouncedSignal(this.widgetTitle, 120);
   readonly simulateFailure = signal(false);
   readonly mountCount = signal(0);
-
-  private readonly syncMounts = () => {
-    this.mountCount.set(nextMountCount);
-  };
+  private lastTrackedRef: ComponentRef<unknown> | undefined;
 
   readonly resource = componentResource({
     container: this.slot,
@@ -299,9 +285,22 @@ export class CoreComponentResourceWidgetComponent {
     },
   });
 
+  constructor() {
+    effect(() => {
+      const ref = this.resource.componentRef();
+      if (!ref) {
+        this.lastTrackedRef = undefined;
+        return;
+      }
+      if (ref !== this.lastTrackedRef) {
+        this.lastTrackedRef = ref;
+        untracked(() => this.mountCount.update((count) => count + 1));
+      }
+    });
+  }
+
   selectKey(key: DashboardWidgetKey | null): void {
     this.activeKey.set(key);
-    queueMicrotask(() => this.syncMounts());
   }
 
   toggleSimulateFailure(event: Event): void {
@@ -310,6 +309,5 @@ export class CoreComponentResourceWidgetComponent {
 
   onTitleInput(event: Event): void {
     this.widgetTitle.set((event.target as HTMLInputElement).value);
-    this.syncMounts();
   }
 }
