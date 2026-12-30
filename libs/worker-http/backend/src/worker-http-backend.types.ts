@@ -88,31 +88,6 @@ export interface WorkerRoute {
 export type WorkerFallbackStrategy = 'main-thread' | 'error';
 
 /**
- * Structured-clone-safe entry for a serialized `FormData` body.
- */
-export interface SerializedFormDataEntry {
-  readonly name: string;
-  readonly value: string | Blob;
-  readonly filename?: string;
-}
-
-/**
- * Structured-clone-safe descriptor for a `FormData` request body.
- */
-export interface SerializedFormDataBody {
-  readonly __workerHttpBodyType: 'form-data';
-  readonly entries: readonly SerializedFormDataEntry[];
-}
-
-/**
- * Structured-clone-safe descriptor for a `URLSearchParams` request body.
- */
-export interface SerializedUrlSearchParamsBody {
-  readonly __workerHttpBodyType: 'url-search-params';
-  readonly value: string;
-}
-
-/**
  * Options for targeting cache invalidation to a specific configured worker
  * (or broadcasting across all active workers and fallback chains when omitted).
  */
@@ -137,4 +112,7 @@ export type {
   SerializableProgressEvent,
   SerializableRequest,
   SerializableResponse,
+  SerializedFormDataBody,
+  SerializedFormDataEntry,
+  SerializedUrlSearchParamsBody,
 } from '@angular-helpers/worker-http/interceptors';
