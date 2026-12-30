@@ -1,7 +1,17 @@
-import { computed, DestroyRef, inject, signal, type Signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  type Signal,
+} from '@angular/core';
 import type * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { YJS_DOC, YjsDocService } from '@angular-helpers/yjs';
+
+export type YjsIndexeddbReactiveInput<T> = T | Signal<T> | (() => T);
 
 export interface YjsIndexeddbRef {
   /** Signal reflecting whether local IndexedDB document hydration has completed */
@@ -10,64 +20,358 @@ export interface YjsIndexeddbRef {
   readonly isHydrated: Signal<boolean>;
   /** Signal reflecting whether IndexedDB hydration is currently in progress */
   readonly isHydrating: Signal<boolean>;
+  /** Signal reflecting the latest IndexedDB open, quota, upgrade, or transaction error, or null */
+  readonly error: Signal<Error | null>;
   /** True if IndexedDB is available in current execution environment */
   readonly isSupported: boolean;
-  /** The underlying y-indexeddb IndexeddbPersistence instance, or null in SSR / unsupported environments */
+  /** Reactive signal holding the current active IndexeddbPersistence instance, or null */
+  readonly providerSignal: Signal<IndexeddbPersistence | null>;
+  /** The current active y-indexeddb IndexeddbPersistence instance, or null in SSR / unsupported / paused environments */
   readonly provider: IndexeddbPersistence | null;
+  /** Promise helper that resolves when the active database finishes hydration */
+  whenSynced(): Promise<void>;
   /** Clear all persisted data for this document in IndexedDB */
   clearData(): Promise<void>;
 }
 
+function resolveInput<T>(input: YjsIndexeddbReactiveInput<T>): T {
+  return typeof input === 'function' ? (input as () => T)() : input;
+}
+
+function normalizeIndexeddbError(err: unknown, fallbackMessage: string): Error {
+  if (err instanceof Error) {
+    return err;
+  }
+  if (typeof err === 'object' && err !== null) {
+    const maybeTarget = (err as { target?: { error?: unknown } }).target;
+    if (maybeTarget?.error instanceof Error) {
+      return maybeTarget.error;
+    }
+    if (maybeTarget?.error !== undefined && maybeTarget.error !== null) {
+      return new Error(String(maybeTarget.error));
+    }
+    if ('message' in err && typeof (err as { message: unknown }).message === 'string') {
+      return new Error((err as { message: string }).message);
+    }
+  }
+  return new Error(typeof err === 'string' && err.length > 0 ? err : fallbackMessage);
+}
+
 /**
  * Reactive Angular adapter for y-indexeddb offline persistence provider.
- * Persists a Y.Doc to IndexedDB and exposes hydration Signals.
+ * Persists a Y.Doc to IndexedDB and exposes hydration and error Signals.
+ * Supports static values or reactive Signals/getters for `name` and `doc`.
  * SSR-safe: gracefully falls back when indexedDB is unavailable in non-browser environments.
  */
 export function injectYjsIndexeddb(
-  name: string,
-  doc: Y.Doc = inject(YJS_DOC, { optional: true }) ?? inject(YjsDocService).doc,
+  name: YjsIndexeddbReactiveInput<string | null | undefined>,
+  doc?: YjsIndexeddbReactiveInput<Y.Doc | null | undefined>,
 ): YjsIndexeddbRef {
   const destroyRef = inject(DestroyRef);
-  const isSupported =
-    typeof globalThis !== 'undefined' && typeof (globalThis as any).indexedDB !== 'undefined';
+  const defaultDoc =
+    doc === undefined ? (inject(YJS_DOC, { optional: true }) ?? inject(YjsDocService).doc) : null;
+  const idbGlobal =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { indexedDB?: IDBFactory }).indexedDB
+      : undefined;
+  const isSupported = typeof idbGlobal !== 'undefined';
 
   if (!isSupported) {
     const syncedSig = signal<boolean>(true);
+    const errorSig = signal<Error | null>(null);
+    const providerSig = signal<IndexeddbPersistence | null>(null);
     return {
       synced: syncedSig.asReadonly(),
       isHydrated: syncedSig.asReadonly(),
       isHydrating: signal(false).asReadonly(),
+      error: errorSig.asReadonly(),
       isSupported: false,
+      providerSignal: providerSig.asReadonly(),
       provider: null,
+      whenSynced() {
+        return Promise.resolve();
+      },
       async clearData() {},
     };
   }
 
-  const provider = new IndexeddbPersistence(name, doc);
-  const syncedSig = signal<boolean>(provider.synced);
+  const syncedSig = signal<boolean>(false);
+  const errorSig = signal<Error | null>(null);
+  const providerSig = signal<IndexeddbPersistence | null>(null);
   const isHydrated = computed(() => syncedSig());
-  const isHydrating = computed(() => !syncedSig());
+  const isHydrating = computed(() => providerSig() !== null && !syncedSig() && errorSig() === null);
 
-  const handleSynced = (event: { synced: boolean }) => {
-    syncedSig.set(event.synced);
+  let currentProvider: IndexeddbPersistence | null = null;
+  let currentName: string | null | undefined = undefined;
+  let currentDoc: Y.Doc | null | undefined = undefined;
+  let hasInitialized = false;
+  let bindToken = 0;
+  let openFailed = false;
+  let attachedDb: IDBDatabase | null = null;
+  let detachDbListeners: (() => void) | null = null;
+  const syncWaiters: Array<() => void> = [];
+
+  const flushSyncWaiters = (): void => {
+    while (syncWaiters.length > 0) {
+      const resolve = syncWaiters.shift();
+      resolve?.();
+    }
   };
 
-  provider.on('synced', handleSynced);
+  const handleSynced = (event: { synced: boolean }): void => {
+    syncedSig.set(event.synced);
+    if (event.synced) {
+      flushSyncWaiters();
+    }
+  };
+
+  const teardownProvider = (): void => {
+    bindToken += 1;
+    openFailed = false;
+    if (detachDbListeners) {
+      detachDbListeners();
+      detachDbListeners = null;
+    }
+    attachedDb = null;
+
+    if (currentProvider) {
+      const providerToDestroy = currentProvider;
+      currentProvider = null;
+      providerSig.set(null);
+      providerToDestroy.off('synced', handleSynced);
+      void Promise.resolve(providerToDestroy.destroy()).catch(() => {});
+    }
+  };
+
+  const attachDatabaseErrorListeners = (db: IDBDatabase, token: number): void => {
+    if (token !== bindToken || !db) {
+      return;
+    }
+    attachedDb = db;
+    const handleDbError = (event: Event): void => {
+      if (token !== bindToken) {
+        return;
+      }
+      const targetError = (event as { target?: { error?: unknown } })?.target?.error;
+      errorSig.set(normalizeIndexeddbError(targetError ?? event, 'IndexedDB transaction error'));
+    };
+
+    if (typeof db.addEventListener === 'function') {
+      db.addEventListener('error', handleDbError);
+      db.addEventListener('abort', handleDbError);
+      detachDbListeners = () => {
+        if (typeof db.removeEventListener === 'function') {
+          db.removeEventListener('error', handleDbError);
+          db.removeEventListener('abort', handleDbError);
+        }
+      };
+    } else {
+      const previousOnError = db.onerror;
+      const previousOnAbort = db.onabort;
+      db.onerror = (event: Event) => {
+        handleDbError(event);
+        if (typeof previousOnError === 'function') {
+          previousOnError.call(db, event);
+        }
+      };
+      db.onabort = (event: Event) => {
+        handleDbError(event);
+        if (typeof previousOnAbort === 'function') {
+          previousOnAbort.call(db, event);
+        }
+      };
+      detachDbListeners = () => {
+        if (attachedDb === db) {
+          db.onerror = previousOnError;
+          db.onabort = previousOnAbort;
+        }
+      };
+    }
+  };
+
+  const reconcile = (
+    nextName: string | null | undefined,
+    nextDoc: Y.Doc | null | undefined,
+  ): void => {
+    if (hasInitialized && nextName === currentName && nextDoc === currentDoc) {
+      return;
+    }
+
+    teardownProvider();
+
+    currentName = nextName;
+    currentDoc = nextDoc;
+    hasInitialized = true;
+    syncedSig.set(false);
+    errorSig.set(null);
+
+    if (nextName === null || nextName === undefined || nextDoc === null || nextDoc === undefined) {
+      return;
+    }
+
+    const token = bindToken;
+    let capturedRequest: IDBOpenDBRequest | null = null;
+    let syncOpenError: Error | null = null;
+    const currentIdb = (globalThis as { indexedDB?: IDBFactory }).indexedDB;
+    const originalOpen = currentIdb?.open;
+    let wrappedOpen = false;
+
+    if (currentIdb && typeof originalOpen === 'function') {
+      try {
+        currentIdb.open = ((...args: Parameters<IDBFactory['open']>) => {
+          try {
+            const req = Reflect.apply(originalOpen, currentIdb, args) as IDBOpenDBRequest;
+            capturedRequest = req;
+            return req;
+          } catch (err) {
+            syncOpenError = normalizeIndexeddbError(err, 'Failed to open IndexedDB database');
+            return {} as IDBOpenDBRequest;
+          }
+        }) as IDBFactory['open'];
+        wrappedOpen = true;
+      } catch {
+        // Non-writable indexedDB.open — fall back to _db promise monitoring
+      }
+    }
+
+    let provider: IndexeddbPersistence;
+    try {
+      provider = new IndexeddbPersistence(nextName, nextDoc);
+    } catch (err) {
+      openFailed = true;
+      errorSig.set(normalizeIndexeddbError(err, 'Failed to open IndexedDB database'));
+      return;
+    } finally {
+      if (wrappedOpen && currentIdb && originalOpen) {
+        try {
+          currentIdb.open = originalOpen;
+        } catch {
+          // Ignore restore errors on exotic globals
+        }
+      }
+    }
+
+    if (syncOpenError) {
+      openFailed = true;
+      void Promise.resolve(provider.destroy()).catch(() => {});
+      errorSig.set(syncOpenError);
+      return;
+    }
+
+    currentProvider = provider;
+    providerSig.set(provider);
+    syncedSig.set(provider.synced);
+    if (provider.synced) {
+      flushSyncWaiters();
+    }
+
+    provider.on('synced', handleSynced);
+
+    if (capturedRequest) {
+      const req = capturedRequest as IDBOpenDBRequest;
+      const previousUpgrade = req.onupgradeneeded;
+      if (typeof previousUpgrade === 'function') {
+        req.onupgradeneeded = (event: IDBVersionChangeEvent) => {
+          try {
+            previousUpgrade.call(req, event);
+          } catch (err) {
+            if (token === bindToken) {
+              openFailed = true;
+              errorSig.set(normalizeIndexeddbError(err, 'IndexedDB upgrade failed'));
+            }
+          }
+        };
+      }
+
+      // Replace lib0's onerror so failed open requests populate errorSig without
+      // triggering y-indexeddb's unhandled internal `this._db.then(...)` rejection.
+      req.onerror = (event: Event) => {
+        if (token !== bindToken) {
+          return;
+        }
+        openFailed = true;
+        const targetError = (event as { target?: { error?: unknown } })?.target?.error;
+        errorSig.set(
+          normalizeIndexeddbError(targetError ?? event, 'IndexedDB open request failed'),
+        );
+      };
+
+      const previousBlocked = req.onblocked;
+      req.onblocked = (event: IDBVersionChangeEvent) => {
+        if (token === bindToken) {
+          errorSig.set(new Error('IndexedDB upgrade blocked by another open connection'));
+        }
+        if (typeof previousBlocked === 'function') {
+          previousBlocked.call(req, event);
+        }
+      };
+    }
+
+    if (provider._db && typeof provider._db.then === 'function') {
+      provider._db.then(
+        (db) => {
+          attachDatabaseErrorListeners(db, token);
+        },
+        (err: unknown) => {
+          if (token === bindToken) {
+            openFailed = true;
+            errorSig.set(normalizeIndexeddbError(err, 'IndexedDB open failed'));
+          }
+        },
+      );
+    }
+  };
+
+  const resolveCurrentDoc = (): Y.Doc | null | undefined =>
+    doc === undefined ? defaultDoc : resolveInput(doc);
+
+  reconcile(resolveInput(name), resolveCurrentDoc());
+
+  const hasReactiveInput = typeof name === 'function' || typeof doc === 'function';
+
+  if (hasReactiveInput) {
+    effect(() => {
+      const nextName = resolveInput(name);
+      const nextDoc = resolveCurrentDoc();
+      untracked(() => {
+        reconcile(nextName, nextDoc);
+      });
+    });
+  }
 
   destroyRef.onDestroy(() => {
-    provider.off('synced', handleSynced);
-    provider.destroy();
+    teardownProvider();
   });
 
   return {
     synced: syncedSig.asReadonly(),
     isHydrated,
     isHydrating,
+    error: errorSig.asReadonly(),
     isSupported: true,
-    provider,
-    async clearData() {
-      await provider.clearData();
-      syncedSig.set(false);
+    providerSignal: providerSig.asReadonly(),
+    get provider(): IndexeddbPersistence | null {
+      return currentProvider;
+    },
+    whenSynced(): Promise<void> {
+      if (syncedSig()) {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        syncWaiters.push(resolve);
+      });
+    },
+    async clearData(): Promise<void> {
+      if (!currentProvider || openFailed) {
+        syncedSig.set(false);
+        return;
+      }
+      try {
+        await currentProvider.clearData();
+        syncedSig.set(false);
+      } catch (err) {
+        errorSig.set(normalizeIndexeddbError(err, 'Failed to clear IndexedDB data'));
+      }
     },
   };
 }
