@@ -626,7 +626,7 @@ describe('@angular-helpers/ai/providers', () => {
     expect(ollamaWireDriver.parseFrame({}, { model: 'llama3.2' })).toBeNull();
     expect(
       ollamaWireDriver.parseFrame({ done: true }, { model: 'llama3.2', contextWindow: 4096 }),
-    ).toEqual({ done: true, usage: { contextWindow: 4096 } });
+    ).toEqual({ usage: { contextWindow: 4096 } });
     expect(await ollamaWireDriver.checkAvailability!({ model: 'llama3.2' })).toBe('available');
     expect(
       await ollamaWireDriver.checkAvailability!({
