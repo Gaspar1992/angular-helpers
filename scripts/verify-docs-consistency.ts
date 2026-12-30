@@ -1201,24 +1201,45 @@ function getAstInputOutputNames(classSym: ts.Symbol): {
 } {
   const inputs = new Set<string>();
   const outputs = new Set<string>();
-  for (const decl of classSym.declarations ?? []) {
-    if (!ts.isClassDeclaration(decl)) continue;
-    for (const member of decl.members) {
-      if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
-      const memberName = ts.isIdentifier(member.name)
-        ? member.name.text
-        : ts.isStringLiteral(member.name)
+  const visited = new Set<ts.Symbol>();
+
+  const collect = (sym: ts.Symbol): void => {
+    const resolved = resolveAliasedSymbol(sym);
+    if (visited.has(resolved)) return;
+    visited.add(resolved);
+
+    for (const decl of resolved.declarations ?? []) {
+      if (!ts.isClassDeclaration(decl)) continue;
+      for (const member of decl.members) {
+        if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
+        const memberName = ts.isIdentifier(member.name)
           ? member.name.text
-          : null;
-      if (!memberName) continue;
-      const initText = member.initializer.getText();
-      if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
-        inputs.add(memberName);
-      } else if (/^output\s*(?:<|\()/.test(initText)) {
-        outputs.add(memberName);
+          : ts.isStringLiteral(member.name)
+            ? member.name.text
+            : null;
+        if (!memberName) continue;
+        const initText = member.initializer.getText();
+        if (/^input(?:\.required)?\s*(?:<|\()/.test(initText)) {
+          inputs.add(memberName);
+        } else if (/^output\s*(?:<|\()/.test(initText)) {
+          outputs.add(memberName);
+        }
+      }
+
+      for (const clause of decl.heritageClauses ?? []) {
+        if (clause.token !== ts.SyntaxKind.ExtendsKeyword) continue;
+        for (const expr of clause.types) {
+          const baseType = checker.getTypeAtLocation(expr);
+          const baseSym = baseType.getSymbol();
+          if (baseSym) {
+            collect(baseSym);
+          }
+        }
       }
     }
-  }
+  };
+
+  collect(classSym);
   return { inputs, outputs };
 }
 
