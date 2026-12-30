@@ -451,6 +451,270 @@ describe('InputSanitizerService', () => {
       }
     });
 
+    it('strips disallowed URL schemes on Element.prototype.setHTML branch for sanitizeHtml and getTrustedHtml', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+
+      try {
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: function (this: HTMLElement, input: string) {
+            // Simulate a native setHTML implementation that permits URL attributes without scheme filtering
+            this.innerHTML = input;
+          },
+          configurable: true,
+          writable: true,
+        });
+
+        expect(service.sanitizeHtml('<a href="javascript:void(0)">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a href="data:text/html,marker">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.sanitizeHtml('<a href="vbscript:void(0)">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a href="blob:https://example.com/id">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.sanitizeHtml('<a href="file:///etc/passwd">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a HREF=" \t\njavascript:alert(1)">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.sanitizeHtml('<a href="\u0000javascript:alert(1)">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.getTrustedHtml('<a href="data:text/html,marker">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+
+        expect(service.sanitizeHtml('<a href="https://example.com/safe">Safe</a>')).toBe(
+          '<a href="https://example.com/safe">Safe</a>',
+        );
+        expect(service.sanitizeHtml('<a href="http://example.com/safe">Safe</a>')).toBe(
+          '<a href="http://example.com/safe">Safe</a>',
+        );
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+      }
+    });
+
+    it('strips disallowed URL schemes on custom-allowed URL attributes and resists DOM clobbering on setHTML branch', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          InputSanitizerService,
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          {
+            provide: SANITIZER_CONFIG,
+            useValue: {
+              allowedTags: ['a', 'img', 'form', 'input', 'button', 'object', 'video'],
+              allowedAttributes: {
+                a: ['href'],
+                img: ['src', 'alt'],
+                form: ['action'],
+                input: ['name'],
+                button: ['formaction'],
+                object: ['data'],
+                video: ['poster'],
+              },
+            },
+          },
+        ],
+      });
+      const customService = TestBed.inject(InputSanitizerService);
+
+      try {
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: function (this: HTMLElement, input: string) {
+            this.innerHTML = input;
+          },
+          configurable: true,
+          writable: true,
+        });
+
+        expect(customService.sanitizeHtml('<img src="javascript:alert(1)" alt="pic">')).toBe(
+          '<img alt="pic">',
+        );
+        expect(
+          customService.sanitizeHtml('<img src="https://example.com/pic.png" alt="pic">'),
+        ).toBe('<img src="https://example.com/pic.png" alt="pic">');
+
+        expect(
+          customService.sanitizeHtml(
+            '<form action="vbscript:msgbox(1)"><button formaction="data:text/html,x">Go</button></form>',
+          ),
+        ).toBe('<form><button>Go</button></form>');
+        expect(
+          customService.sanitizeHtml(
+            '<form action="https://example.com/submit"><button formaction="http://example.com/alt">Go</button></form>',
+          ),
+        ).toBe(
+          '<form action="https://example.com/submit"><button formaction="http://example.com/alt">Go</button></form>',
+        );
+
+        expect(
+          customService.sanitizeHtml(
+            '<object data="data:text/html,x"></object><video poster="javascript:alert(1)"></video>',
+          ),
+        ).toBe('<object></object><video></video>');
+
+        // DOM clobbering payload inside tempDiv must not bypass URL attribute stripping
+        const clobbered =
+          '<form action="javascript:alert(1)"><input name="attributes"><input name="removeAttribute"><input name="childNodes"><a href="data:text/html,marker">Link</a></form>';
+        expect(customService.sanitizeHtml(clobbered)).toBe(
+          '<form><input name="attributes"><input name="removeAttribute"><input name="childNodes"><a>Link</a></form>',
+        );
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+      }
+    });
+
+    it('strips disallowed URL schemes on legacy window.Sanitizer branch for sanitizeHtml, getTrustedHtml, and custom attributes', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      const originalSanitizer = (window as any).Sanitizer;
+
+      try {
+        delete (Element.prototype as any).setHTML;
+
+        class MockSanitizer {
+          constructor(public config: unknown) {}
+          sanitizeToString(input: string) {
+            return input;
+          }
+        }
+        (window as any).Sanitizer = MockSanitizer;
+
+        expect(service.sanitizeHtml('<a href="javascript:void(0)">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a href="data:text/html,marker">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.sanitizeHtml('<a href="vbscript:void(0)">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a HREF="  javascript:alert(1)">Link</a>')).toBe(
+          '<a>Link</a>',
+        );
+        expect(service.getTrustedHtml('<a href="javascript:void(0)">Link</a>')).toBe('<a>Link</a>');
+        expect(service.sanitizeHtml('<a href="https://example.com/ok">Ok</a>')).toBe(
+          '<a href="https://example.com/ok">Ok</a>',
+        );
+
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            InputSanitizerService,
+            { provide: PLATFORM_ID, useValue: 'browser' },
+            {
+              provide: SANITIZER_CONFIG,
+              useValue: {
+                allowedTags: ['img', 'form', 'input'],
+                allowedAttributes: {
+                  img: ['src'],
+                  form: ['action'],
+                  input: ['name'],
+                },
+              },
+            },
+          ],
+        });
+        const customService = TestBed.inject(InputSanitizerService);
+
+        expect(
+          customService.sanitizeHtml(
+            '<img src="data:image/svg+xml,<svg/>"><form action="javascript:alert(1)"><input name="attributes"></form>',
+          ),
+        ).toBe('<img><form><input name="attributes"></form>');
+        expect(
+          customService.sanitizeHtml(
+            '<img src="https://example.com/a.png"><form action="http://example.com/post"></form>',
+          ),
+        ).toBe(
+          '<img src="https://example.com/a.png"><form action="http://example.com/post"></form>',
+        );
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        }
+        if (originalSanitizer) {
+          (window as any).Sanitizer = originalSanitizer;
+        } else {
+          delete (window as any).Sanitizer;
+        }
+      }
+    });
+
+    it('falls back to sanitizeHtmlString when URL post-sanitization encounters an unexpected DOM error', () => {
+      const originalSetHTML = (Element.prototype as any).setHTML;
+      let setHTMLCalled = false;
+      const brokenScratchDiv = {
+        innerHTML: '',
+        childNodes: null,
+        setHTML(input: string) {
+          setHTMLCalled = true;
+          this.innerHTML = input;
+        },
+      };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          InputSanitizerService,
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          {
+            provide: DOCUMENT,
+            useValue: {
+              createElement: () => brokenScratchDiv,
+              implementation: document.implementation,
+            },
+          },
+        ],
+      });
+      const fallbackService = TestBed.inject(InputSanitizerService);
+
+      try {
+        Object.defineProperty(Element.prototype, 'setHTML', {
+          value: function () {
+            // Presence check only; brokenScratchDiv.setHTML is invoked
+          },
+          configurable: true,
+          writable: true,
+        });
+
+        const result = fallbackService.sanitizeHtml(
+          '<a href="javascript:alert(1)">Link</a><script>alert(1)</script>',
+        );
+        expect(setHTMLCalled).toBe(true);
+        expect(brokenScratchDiv.innerHTML).toBe('');
+        expect(result).toBe('<a>Link</a>');
+      } finally {
+        if (originalSetHTML) {
+          Object.defineProperty(Element.prototype, 'setHTML', {
+            value: originalSetHTML,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          delete (Element.prototype as any).setHTML;
+        }
+      }
+    });
+
     it('sanitizeUrl delegates to pure url sanitizer', () => {
       expect(service.sanitizeUrl('https://example.com')).toBe('https://example.com/');
       expect(service.sanitizeUrl('javascript:alert(1)')).toBeNull();
