@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { isPlainRecord } from './deep-signal';
 import { getState } from './get-state';
-import { patchState } from './patch-state';
+import { replaceState } from './replace-state';
 import { STATE_SOURCE, type WritableStateSource } from './signal-state';
 
 /**
@@ -56,6 +56,11 @@ export interface DevtoolsOptions<T extends object> {
   readonly enabled?: boolean;
   /**
    * Optional sanitizer applied to state snapshots before sending them to Redux DevTools.
+   *
+   * Note: Time-travel actions (`JUMP_TO_STATE`, `JUMP_TO_ACTION`, `ROLLBACK`) replace
+   * the entire state with the snapshot stored in DevTools. If `stateSanitizer` strips
+   * or omits fields, those stripped fields will be omitted when time-traveling back
+   * to a sanitized snapshot.
    */
   readonly stateSanitizer?: (state: T) => unknown;
   /**
@@ -103,13 +108,13 @@ function getReduxDevtoolsExtension(): ReduxDevtoolsExtension | null {
   return extension;
 }
 
-function parseDevtoolsState<T extends object>(raw: string | undefined): Partial<T> | null {
+function parseDevtoolsState<T extends object>(raw: string | undefined): T | null {
   if (typeof raw !== 'string') {
     return null;
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    return isPlainRecord(parsed) ? (parsed as Partial<T>) : null;
+    return isPlainRecord(parsed) ? (parsed as T) : null;
   } catch {
     return null;
   }
@@ -121,7 +126,7 @@ function parseDevtoolsState<T extends object>(raw: string | undefined): Partial<
  *
  * - Syncs state updates via an Angular `effect()` with optional `stateSanitizer` and `actionName`.
  * - Handles `JUMP_TO_STATE`, `JUMP_TO_ACTION`, `RESET`, `COMMIT`, and `ROLLBACK` messages
- *   through `patchState` without echoing time-traveled snapshots back to DevTools.
+ *   by replacing the full state snapshot without echoing time-traveled snapshots back to DevTools.
  * - Cleans up automatically on `DestroyRef` destroy or via `DevtoolsRef.destroy()`.
  * - Safe no-op during SSR, when `enabled` is `false`, or when the extension is not installed.
  *
@@ -177,8 +182,8 @@ export function withDevtools<T extends object>(
 
   connection.init(sanitize(initialState));
 
-  const applyTimeTravelState = (nextPartial: Partial<T>): void => {
-    patchState(state, nextPartial);
+  const applyTimeTravelState = (nextState: T): void => {
+    replaceState(state, nextState);
     lastSeenState = getState(state);
   };
 

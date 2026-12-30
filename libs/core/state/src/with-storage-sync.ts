@@ -12,6 +12,7 @@ import {
 import { isPlainRecord } from './deep-signal';
 import { getState } from './get-state';
 import { patchState } from './patch-state';
+import { replaceState } from './replace-state';
 import { STATE_SOURCE, type WritableStateSource } from './signal-state';
 
 /**
@@ -602,7 +603,7 @@ function createStorageSync<T extends object>(
         onError?.(error, 'read');
         return { ok: false, error };
       }
-      state[STATE_SOURCE].set(nextState);
+      replaceState(state, nextState);
     } else {
       patchState(state, payload as Partial<T>);
     }

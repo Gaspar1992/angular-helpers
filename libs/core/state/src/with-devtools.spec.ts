@@ -249,6 +249,133 @@ describe('withDevtools', () => {
     expect(mock.send).toHaveBeenCalledTimes(1);
   });
 
+  it('removes optional keys on JUMP_TO_STATE and JUMP_TO_ACTION without echoing back', () => {
+    const mock = createMockDevtools();
+    setGlobalDevtools(mock.extension);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    interface SelectionState {
+      count: number;
+      selectedId?: string;
+      filter?: { query: string };
+    }
+
+    const state = signalState<SelectionState>({ count: 0 });
+
+    TestBed.runInInjectionContext(() =>
+      withDevtools(state, { name: 'OptionalKeyStore', actionName: 'Update' }),
+    );
+
+    patchState(state, { count: 1, selectedId: 'item-1', filter: { query: 'ng' } });
+    TestBed.tick();
+    expect(mock.send).toHaveBeenCalledTimes(1);
+    expect(state.selectedId()).toBe('item-1');
+    expect(state.filter()).toEqual({ query: 'ng' });
+
+    // JUMP_TO_STATE to snapshot without optional keys removes them completely
+    mock.emit({
+      type: 'DISPATCH',
+      payload: { type: 'JUMP_TO_STATE' },
+      state: JSON.stringify({ count: 0 }),
+    });
+    TestBed.tick();
+    expect(state()).toEqual({ count: 0 });
+    expect(Object.keys(state())).toEqual(['count']);
+    expect('selectedId' in state()).toBe(false);
+    expect('filter' in state()).toBe(false);
+    expect(state.selectedId()).toBeUndefined();
+    expect(state.filter()).toBeUndefined();
+    expect(mock.send).toHaveBeenCalledTimes(1);
+
+    // Re-add optional key, then JUMP_TO_ACTION to snapshot without it
+    patchState(state, { count: 2, selectedId: 'item-2' });
+    TestBed.tick();
+    expect(mock.send).toHaveBeenCalledTimes(2);
+    expect(state.selectedId()).toBe('item-2');
+
+    mock.emit({
+      type: 'DISPATCH',
+      payload: { type: 'JUMP_TO_ACTION' },
+      state: JSON.stringify({ count: 2 }),
+    });
+    TestBed.tick();
+    expect(state()).toEqual({ count: 2 });
+    expect(Object.keys(state())).toEqual(['count']);
+    expect('selectedId' in state()).toBe(false);
+    expect(state.selectedId()).toBeUndefined();
+    expect(mock.send).toHaveBeenCalledTimes(2);
+
+    // Malformed or non-plain-object payloads leave current state untouched
+    for (const invalidState of [undefined, '{bad', 'null', '"text"', '42', '[1,2]']) {
+      mock.emit({
+        type: 'DISPATCH',
+        payload: { type: 'JUMP_TO_STATE' },
+        state: invalidState,
+      });
+    }
+    TestBed.tick();
+    expect(state()).toEqual({ count: 2 });
+    expect(Object.keys(state())).toEqual(['count']);
+    expect(mock.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes dynamic keys on ROLLBACK and RESET and re-initializes DevTools cleanly', () => {
+    const mock = createMockDevtools();
+    setGlobalDevtools(mock.extension);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const state = signalState<Record<string, number>>({ base: 1 });
+
+    TestBed.runInInjectionContext(() =>
+      withDevtools(state, { name: 'DynamicKeyStore', actionName: 'Update' }),
+    );
+
+    patchState(state, { addedA: 2, addedB: 3 });
+    TestBed.tick();
+    expect(mock.send).toHaveBeenCalledTimes(1);
+    expect(Object.keys(state())).toEqual(['base', 'addedA', 'addedB']);
+
+    // ROLLBACK to snapshot containing only base and addedA removes addedB
+    mock.emit({
+      type: 'DISPATCH',
+      payload: { type: 'ROLLBACK' },
+      state: JSON.stringify({ base: 1, addedA: 2 }),
+    });
+    TestBed.tick();
+    expect(state()).toEqual({ base: 1, addedA: 2 });
+    expect(Object.keys(state())).toEqual(['base', 'addedA']);
+    expect('addedB' in state()).toBe(false);
+    expect(mock.init).toHaveBeenLastCalledWith({ base: 1, addedA: 2 });
+    expect(mock.send).toHaveBeenCalledTimes(1);
+
+    // Malformed ROLLBACK payload is a safe no-op
+    const initCallsBeforeInvalidRollback = mock.init.mock.calls.length;
+    mock.emit({
+      type: 'DISPATCH',
+      payload: { type: 'ROLLBACK' },
+      state: 'null',
+    });
+    TestBed.tick();
+    expect(state()).toEqual({ base: 1, addedA: 2 });
+    expect(mock.init).toHaveBeenCalledTimes(initCallsBeforeInvalidRollback);
+
+    // RESET restores exact initialState key set and re-initializes DevTools cleanly
+    mock.emit({ type: 'DISPATCH', payload: { type: 'RESET' } });
+    TestBed.tick();
+    expect(state()).toEqual({ base: 1 });
+    expect(Object.keys(state())).toEqual(['base']);
+    expect('addedA' in state()).toBe(false);
+    expect('addedB' in state()).toBe(false);
+    expect(mock.init).toHaveBeenLastCalledWith({ base: 1 });
+    expect(mock.send).toHaveBeenCalledTimes(1);
+  });
+
   it('cleans up effect and DevTools subscription on destroy() and DestroyRef', () => {
     const mock = createMockDevtools();
     setGlobalDevtools(mock.extension);
