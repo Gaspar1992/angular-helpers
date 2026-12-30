@@ -14,9 +14,11 @@
         "scripts/*.js",
         "scripts/*.mjs",
         "scripts/*.ts",
-        "scripts/schematics/*.mjs"
+        "scripts/schematics/*.mjs",
+        "apps/web-e2e/playwright.config.ts",
+        "apps/web-e2e/src/**/*.spec.ts"
       ],
-      "project": ["scripts/**/*.js", "scripts/**/*.mjs", "scripts/**/*.ts"],
+      "project": ["scripts/**/*.js", "scripts/**/*.mjs", "scripts/**/*.ts", "apps/web-e2e/**/*.ts"],
       "ignoreDependencies": [
         "@analogjs/vitest-angular",
         "@angular-devkit/core",
@@ -57,10 +59,6 @@
     "apps/web": {
       "entry": ["src/main.ts", "src/main.server.ts", "src/server.ts", "src/workers/*.ts"],
       "project": ["src/**/*.ts"]
-    },
-    "apps/web-e2e": {
-      "entry": ["playwright.config.ts", "src/**/*.spec.ts"],
-      "project": ["**/*.ts"]
     }
   }
 }
