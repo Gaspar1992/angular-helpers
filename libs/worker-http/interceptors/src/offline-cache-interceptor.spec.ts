@@ -644,4 +644,232 @@ describe('offlineCacheInterceptor', () => {
       cleanup();
     }
   });
+
+  describe('RFC 9111 credential and Cache-Control/Vary defaults', () => {
+    const makeCredReq = (
+      headers: Record<string, string[]> = {},
+      withCredentials = false,
+    ): SerializableRequest => ({
+      ...req,
+      url: 'https://api.example.com/account/profile',
+      headers,
+      withCredentials,
+    });
+
+    it('bypasses Cache Storage lookup, writes, offline fallback, and deduplication for credentialed requests by default', async () => {
+      const interceptor = offlineCacheInterceptor({ strategy: 'network-first' });
+
+      const authReq = makeCredReq({ Authorization: ['Bearer secret-a'] });
+      const cookieReq = makeCredReq({ Cookie: ['session=abc'] });
+      const proxyReq = makeCredReq({ 'Proxy-Authorization': ['Basic 123'] });
+      const wcReq = makeCredReq({}, true);
+
+      await interceptor(authReq, vi.fn().mockResolvedValue(makeResponse({ user: 'a' })));
+      await interceptor(cookieReq, vi.fn().mockResolvedValue(makeResponse({ user: 'cookie' })));
+      await interceptor(proxyReq, vi.fn().mockResolvedValue(makeResponse({ user: 'proxy' })));
+      await interceptor(wcReq, vi.fn().mockResolvedValue(makeResponse({ user: 'wc' })));
+      await flushMicrotasks();
+
+      expect(mockCaches.open).not.toHaveBeenCalled();
+      expect(mockCache.put).not.toHaveBeenCalled();
+
+      // Concurrent credentialed requests with distinct tokens do not share an in-flight promise
+      const resolvers: Array<(res: SerializableResponse) => void> = [];
+      const concurrentNext = vi.fn().mockImplementation(
+        () =>
+          new Promise<SerializableResponse>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+      const pA = interceptor(
+        makeCredReq({ Authorization: ['Bearer marker-user-a'] }),
+        concurrentNext,
+      );
+      const pB = interceptor(
+        makeCredReq({ Authorization: ['Bearer marker-user-b'] }),
+        concurrentNext,
+      );
+      expect(concurrentNext).toHaveBeenCalledTimes(2);
+      resolvers[0](makeResponse({ principal: 'user-a' }));
+      resolvers[1](makeResponse({ principal: 'user-b' }));
+      const [resA, resB] = await Promise.all([pA, pB]);
+      expect(resA.body).toEqual({ principal: 'user-a' });
+      expect(resB.body).toEqual({ principal: 'user-b' });
+    });
+
+    it('never serves Account A authenticated response to Account B in cache-first or network-first offline fallback', async () => {
+      const cacheFirst = offlineCacheInterceptor({ strategy: 'cache-first' });
+      const accountAReq = makeCredReq({ Authorization: ['Bearer account-a'] });
+      const accountBReq = makeCredReq({ Authorization: ['Bearer account-b'] });
+      const anonReq = makeCredReq({}, false);
+
+      // Account A fetches profile in cache-first mode
+      const nextA = vi.fn().mockResolvedValue(makeResponse({ account: 'A', balance: 9999 }));
+      const resA = await cacheFirst(accountAReq, nextA);
+      await flushMicrotasks();
+      expect(resA.body).toEqual({ account: 'A', balance: 9999 });
+      expect(mockCache.put).not.toHaveBeenCalled();
+
+      // Account B and unauthenticated caller must NOT receive Account A's data
+      const nextB = vi.fn().mockResolvedValue(makeResponse({ account: 'B', balance: 10 }));
+      const resB = await cacheFirst(accountBReq, nextB);
+      expect(resB.body).toEqual({ account: 'B', balance: 10 });
+      expect(nextB).toHaveBeenCalledTimes(1);
+
+      // In network-first mode, Account A's response is never persisted for offline fallback to Account B
+      const networkFirst = offlineCacheInterceptor({ strategy: 'network-first' });
+      await networkFirst(
+        accountAReq,
+        vi.fn().mockResolvedValue({
+          ...makeResponse({ account: 'A-offline' }),
+          headers: { 'Cache-Control': ['private, no-store'] },
+        }),
+      );
+      await flushMicrotasks();
+      expect(mockCache.put).not.toHaveBeenCalled();
+
+      await expect(
+        networkFirst(accountBReq, vi.fn().mockRejectedValue(new Error('Offline'))),
+      ).rejects.toThrow('Offline');
+      await expect(
+        networkFirst(anonReq, vi.fn().mockRejectedValue(new Error('Offline'))),
+      ).rejects.toThrow('Offline');
+    });
+
+    it('bypasses lookup and storage when request specifies Cache-Control: no-store or no-cache', async () => {
+      const interceptor = offlineCacheInterceptor({ strategy: 'cache-first' });
+
+      // Seed public cache entry
+      await interceptor(req, vi.fn().mockResolvedValue(makeResponse({ version: 1 })));
+      await flushMicrotasks();
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+
+      // Request with Cache-Control: no-store bypasses cache-first hit and does not overwrite cache
+      const nextNoStore = vi.fn().mockResolvedValue(makeResponse({ version: 2 }));
+      const resNoStore = await interceptor(
+        { ...req, headers: { 'Cache-Control': ['no-store'] } },
+        nextNoStore,
+      );
+      await flushMicrotasks();
+      expect(resNoStore.body).toEqual({ version: 2 });
+      expect(nextNoStore).toHaveBeenCalledTimes(1);
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+
+      // Request with Cache-Control: no-cache also bypasses cache-first hit
+      const nextNoCache = vi.fn().mockResolvedValue(makeResponse({ version: 3 }));
+      const resNoCache = await interceptor(
+        { ...req, headers: { 'cache-control': ['no-cache'] } },
+        nextNoCache,
+      );
+      await flushMicrotasks();
+      expect(resNoCache.body).toEqual({ version: 3 });
+      expect(nextNoCache).toHaveBeenCalledTimes(1);
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+    });
+
+    it('never persists responses with Cache-Control: no-store, no-cache, private, or Vary: * in primary fetches or background revalidation', async () => {
+      const networkFirst = offlineCacheInterceptor({ strategy: 'network-first' });
+
+      const uncacheableHeaders: Array<Record<string, string[]>> = [
+        { 'Cache-Control': ['no-store'] },
+        { 'Cache-Control': ['no-cache'] },
+        { 'Cache-Control': ['private, max-age=300'] },
+        { Vary: ['*'] },
+        { Vary: ['Accept-Language'] },
+      ];
+
+      for (let i = 0; i < uncacheableHeaders.length; i++) {
+        const res = await networkFirst(
+          { ...req, url: `https://api.example.com/uncacheable/${i}` },
+          vi.fn().mockResolvedValue({
+            ...makeResponse({ idx: i }),
+            headers: uncacheableHeaders[i],
+          }),
+        );
+        expect(res.body).toEqual({ idx: i });
+      }
+      await flushMicrotasks();
+      expect(mockCache.put).not.toHaveBeenCalled();
+
+      // Verify background revalidation in cache-first enforces the same Cache-Control checks
+      const cacheFirst = offlineCacheInterceptor({ strategy: 'cache-first' });
+      const revalReq = { ...req, url: 'https://api.example.com/reval-policy' };
+
+      // 1. Seed cache with a cacheable public response
+      await cacheFirst(revalReq, vi.fn().mockResolvedValue(makeResponse({ version: 'public-v1' })));
+      await flushMicrotasks();
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+
+      // 2. Cache hit triggers background revalidation that returns Cache-Control: private, no-store
+      const revalNext = vi.fn().mockResolvedValue({
+        ...makeResponse({ version: 'private-v2' }),
+        headers: { 'Cache-Control': ['private, no-store'] },
+      });
+      const hit = await cacheFirst(revalReq, revalNext);
+      expect(hit.body).toEqual({ version: 'public-v1' });
+      await flushMicrotasks(10);
+
+      // Revalidation ran, but MUST NOT overwrite Cache Storage with the no-store response
+      expect(revalNext).toHaveBeenCalledTimes(1);
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+
+      const subsequentHit = await cacheFirst(revalReq, vi.fn());
+      expect(subsequentHit.body).toEqual({ version: 'public-v1' });
+    });
+
+    it('isolates distinct credentials via SHA-256 without leaking raw tokens in Cache Storage keys when allowAuthenticatedCache is true', async () => {
+      const interceptor = offlineCacheInterceptor({
+        strategy: 'network-first',
+        allowAuthenticatedCache: true,
+        varyHeaders: ['Accept-Language'],
+      });
+
+      const tokenA = 'super-secret-token-alice';
+      const tokenB = 'super-secret-token-bob';
+
+      const reqA = makeCredReq({
+        Authorization: [`Bearer ${tokenA}`],
+        'Accept-Language': ['en-US'],
+      });
+      const reqB = makeCredReq({
+        Authorization: [`Bearer ${tokenB}`],
+        'Accept-Language': ['en-US'],
+      });
+
+      await interceptor(
+        reqA,
+        vi.fn().mockResolvedValue({
+          ...makeResponse({ user: 'alice' }),
+          headers: { 'Cache-Control': ['private'], Vary: ['Authorization, Accept-Language'] },
+        }),
+      );
+      await interceptor(
+        reqB,
+        vi.fn().mockResolvedValue({
+          ...makeResponse({ user: 'bob' }),
+          headers: { 'Cache-Control': ['private'], Vary: ['Authorization, Accept-Language'] },
+        }),
+      );
+      await flushMicrotasks();
+
+      expect(mockCache.put).toHaveBeenCalledTimes(2);
+      const storedKeys = mockCache.put.mock.calls.map((call: unknown[]) => String(call[0]));
+      expect(storedKeys[0]).not.toBe(storedKeys[1]);
+      for (const key of storedKeys) {
+        expect(key).not.toContain(tokenA);
+        expect(key).not.toContain(tokenB);
+      }
+
+      // Offline fallback serves each user only their own cached entry
+      const offlineA = await interceptor(reqA, vi.fn().mockRejectedValue(new Error('Offline')));
+      const offlineB = await interceptor(reqB, vi.fn().mockRejectedValue(new Error('Offline')));
+      expect(offlineA.body).toEqual({ user: 'alice' });
+      expect(offlineB.body).toEqual({ user: 'bob' });
+
+      // Unauthenticated caller offline gets no match
+      await expect(
+        interceptor(makeCredReq({}, false), vi.fn().mockRejectedValue(new Error('Offline'))),
+      ).rejects.toThrow('Offline');
+    });
+  });
 });

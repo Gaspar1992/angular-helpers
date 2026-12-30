@@ -127,6 +127,17 @@ export interface CacheConfig {
   methods?: string[];
   /** Deduplicate concurrent in-flight requests with the same canonical key (default: true) */
   deduplicate?: boolean;
+  /**
+   * Allow caching credentialed requests (`Authorization`, `Cookie`, `Proxy-Authorization`,
+   * or `withCredentials: true`) and responses with `Cache-Control: private` (default: `false`).
+   * When enabled, cache keys isolate distinct credentials via a SHA-256 digest.
+   */
+  allowAuthenticatedCache?: boolean;
+  /**
+   * Optional list of request header names (case-insensitive) whose normalized values
+   * are incorporated into the cache key to safely cache `Vary` responses.
+   */
+  varyHeaders?: readonly string[];
 }
 
 /**

@@ -1,6 +1,9 @@
 import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ReadableStream } from 'node:stream/web';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
 import type { AiProvider, AiSession } from '../models/ai.types';
 import { provideAi, withFallbackProvider } from '../providers/ai.providers';
 import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
@@ -420,5 +423,418 @@ describe('aiResource', () => {
     expect(resource.error()).toBeNull();
     expect(resource.status()).toBe('idle');
     expect(resource.hasValue()).toBe(false);
+  });
+
+  it('keeps message count and payload size constant across 20 reactive signal updates with createOpenAiCompatibleProvider', async () => {
+    interface CapturedRequest {
+      readonly byteLength: number;
+      readonly messages: readonly { role: string; content: string }[];
+    }
+    const capturedRequests: CapturedRequest[] = [];
+    const encoder = new TextEncoder();
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as {
+        messages: readonly { role: string; content: string }[];
+      };
+      capturedRequests.push({
+        byteLength: encoder.encode(bodyText).byteLength,
+        messages: parsed.messages,
+      });
+
+      const sseBody = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({ choices: [{ delta: { content: 'Summary response payload ' } }] })}\n\n`,
+            ),
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(sseBody, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const doc = signal<string | undefined>('Document revision 01');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        systemPrompt: 'Summarize the document concisely.',
+        initialPrompts: [{ role: 'user', content: 'Format as plain text.' }],
+        request: () => doc(),
+      }),
+    );
+
+    await flushAsync();
+
+    for (let i = 2; i <= 20; i++) {
+      doc.set(`Document revision ${String(i).padStart(2, '0')}`);
+      await flushAsync();
+    }
+
+    expect(capturedRequests).toHaveLength(20);
+    const baselineBytes = capturedRequests[0].byteLength;
+    const totalBytes = capturedRequests.reduce((sum, req) => sum + req.byteLength, 0);
+
+    for (const [index, req] of capturedRequests.entries()) {
+      // system prompt + 1 initial prompt + 1 current user message = 3 messages every time
+      expect(req.messages).toHaveLength(3);
+      expect(req.byteLength).toBe(baselineBytes);
+      expect(req.messages[2]?.content).toBe(
+        `Document revision ${String(index + 1).padStart(2, '0')}`,
+      );
+    }
+
+    expect(totalBytes).toBe(baselineBytes * 20);
+    expect(resource.status()).toBe('resolved');
+  });
+
+  it('keeps payload size constant across 20 non-streaming reload() calls and resets session cleanly on clear()', async () => {
+    const capturedLengths: number[] = [];
+    const capturedMessageCounts: number[] = [];
+    const encoder = new TextEncoder();
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as { messages: unknown[] };
+      capturedLengths.push(encoder.encode(bodyText).byteLength);
+      capturedMessageCounts.push(parsed.messages.length);
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Non-streaming summary output.' } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const doc = signal<string | undefined>('Static document payload');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        systemPrompt: 'Summarize.',
+        request: () => doc(),
+        autoPrepare: false,
+        stream: false,
+      }),
+    );
+
+    await flushAsync();
+    expect(capturedLengths).toHaveLength(0);
+
+    for (let i = 0; i < 20; i++) {
+      await resource.reload();
+    }
+
+    expect(capturedLengths).toHaveLength(20);
+    expect(new Set(capturedLengths).size).toBe(1);
+    expect(new Set(capturedMessageCounts)).toEqual(new Set([2]));
+
+    resource.clear();
+    expect(resource.value()).toBeUndefined();
+    expect(resource.status()).toBe('idle');
+
+    await resource.reload();
+    expect(capturedLengths).toHaveLength(21);
+    expect(capturedLengths[20]).toBe(capturedLengths[0]);
+    expect(capturedMessageCounts[20]).toBe(2);
+  });
+
+  it('clones the pristine built-in Prompt API nativeSession per run and destroys every ephemeral clone', async () => {
+    interface MockNativeSession {
+      prompt: ReturnType<typeof vi.fn>;
+      promptStreaming: ReturnType<typeof vi.fn>;
+      clone: ReturnType<typeof vi.fn>;
+      destroy: ReturnType<typeof vi.fn>;
+    }
+
+    const clonedNativeSessions: MockNativeSession[] = [];
+    const cloneOptionsCaptured: Array<{ signal?: AbortSignal } | undefined> = [];
+    let shouldFailNext = false;
+    let holdNextStream = false;
+
+    const createNativeClone = (): MockNativeSession => {
+      const clone: MockNativeSession = {
+        prompt: vi.fn(async (input: string) => {
+          if (shouldFailNext) {
+            shouldFailNext = false;
+            throw new Error('Clone prompt failed');
+          }
+          return `reply:${input}`;
+        }),
+        promptStreaming: vi.fn(async function* (input: string) {
+          if (holdNextStream) {
+            holdNextStream = false;
+            await new Promise(() => undefined);
+          }
+          yield `stream:${input}`;
+        }),
+        clone: vi.fn(),
+        destroy: vi.fn(),
+      };
+      clonedNativeSessions.push(clone);
+      return clone;
+    };
+
+    const baseNativeSession: MockNativeSession = {
+      prompt: vi.fn(),
+      promptStreaming: vi.fn(),
+      clone: vi.fn(async (opts?: { signal?: AbortSignal }) => {
+        cloneOptionsCaptured.push(opts);
+        return createNativeClone();
+      }),
+      destroy: vi.fn(),
+    };
+
+    const originalLanguageModel = (globalThis as { LanguageModel?: unknown }).LanguageModel;
+    const createMock = vi.fn().mockResolvedValue(baseNativeSession);
+    (globalThis as { LanguageModel?: unknown }).LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: createMock,
+    };
+
+    try {
+      const builtInProvider = createBuiltInPromptProvider('browser');
+
+      @Component({
+        selector: 'test-built-in-isolation-host',
+        template: '',
+      })
+      class HostComponent {
+        readonly doc = signal<string | undefined>('doc-1');
+        readonly res = aiResource({
+          request: () => this.doc(),
+          stream: false,
+        });
+      }
+
+      TestBed.configureTestingModule({
+        imports: [HostComponent],
+        providers: [provideAi(withFallbackProvider(() => builtInProvider))],
+      });
+
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.detectChanges();
+      await flushAsync();
+
+      expect(createMock).toHaveBeenCalledTimes(1);
+      expect(baseNativeSession.prompt).not.toHaveBeenCalled();
+      expect(baseNativeSession.promptStreaming).not.toHaveBeenCalled();
+      expect(baseNativeSession.clone).toHaveBeenCalledTimes(1);
+      expect(cloneOptionsCaptured[0]?.signal).toBeInstanceOf(AbortSignal);
+      expect(clonedNativeSessions[0]?.destroy).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.res.value()).toBe('reply:doc-1');
+
+      // Error run must also destroy its ephemeral clone.
+      shouldFailNext = true;
+      fixture.componentInstance.doc.set('doc-2');
+      await flushAsync();
+      expect(fixture.componentInstance.res.status()).toBe('error');
+      expect(clonedNativeSessions[1]?.destroy).toHaveBeenCalledTimes(1);
+      expect(baseNativeSession.prompt).not.toHaveBeenCalled();
+
+      // Host DestroyRef must destroy both any active ephemeral clone and the base nativeSession.
+      fixture.destroy();
+      expect(baseNativeSession.destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalLanguageModel === undefined) {
+        delete (globalThis as { LanguageModel?: unknown }).LanguageModel;
+      } else {
+        (globalThis as { LanguageModel?: unknown }).LanguageModel = originalLanguageModel;
+      }
+    }
+  });
+
+  it('falls back to creating and destroying a fresh session per execution when provider omits clone()', async () => {
+    const createdSessions: Array<{
+      readonly id: number;
+      readonly history: string[];
+      readonly destroy: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const id = createdSessions.length + 1;
+        const history: string[] = [];
+        const destroy = vi.fn();
+        createdSessions.push({ id, history, destroy });
+        return {
+          prompt: vi.fn(async (input: string) => {
+            history.push(input);
+            return `s${id}:len=${history.length}:${input}`;
+          }),
+          promptStreaming: vi.fn(async function* (input: string) {
+            history.push(input);
+            yield `s${id}:len=${history.length}:${input}`;
+          }),
+          promptStructured: vi.fn(),
+          destroy,
+        };
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const doc = signal<string | undefined>('first');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({ request: () => doc(), stream: false }),
+    );
+
+    await flushAsync();
+    expect(resource.value()).toBe('s1:len=1:first');
+    expect(createdSessions[0]?.destroy).toHaveBeenCalledTimes(1);
+
+    doc.set('second');
+    await flushAsync();
+    expect(resource.value()).toBe('s2:len=1:second');
+    expect(createdSessions[1]?.destroy).toHaveBeenCalledTimes(1);
+
+    await resource.reload();
+    expect(resource.value()).toBe('s3:len=1:second');
+    expect(createdSessions[2]?.destroy).toHaveBeenCalledTimes(1);
+    expect(provider.createSession).toHaveBeenCalledTimes(3);
+  });
+
+  it('destroys ephemeral clones on abort/supersede without committing history to the base session', async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const cloneDestroys: Array<ReturnType<typeof vi.fn>> = [];
+    const basePromptSpy = vi.fn();
+
+    const baseSession: AiSession = {
+      prompt: basePromptSpy,
+      promptStreaming: basePromptSpy,
+      promptStructured: basePromptSpy,
+      destroy: vi.fn(),
+      clone: vi.fn(async () => {
+        const destroy = vi.fn();
+        cloneDestroys.push(destroy);
+        return {
+          prompt: vi.fn(),
+          promptStreaming: vi.fn(async function* (input: string) {
+            if (input === 'slow') {
+              yield 'partial-slow';
+              await firstGate;
+              yield '-tail';
+              return;
+            }
+            yield `fast:${input}`;
+          }),
+          promptStructured: vi.fn(),
+          destroy,
+        };
+      }),
+    };
+
+    const provider = makeMockProvider('fallback', 'available', baseSession);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const doc = signal<string | undefined>('slow');
+    const resource = TestBed.runInInjectionContext(() => aiResource({ request: () => doc() }));
+
+    await flushAsync();
+    expect(cloneDestroys).toHaveLength(1);
+    expect(cloneDestroys[0]).not.toHaveBeenCalled();
+
+    // Supersede the in-flight request; ephemeral clone #1 must be destroyed immediately.
+    doc.set('quick');
+    await flushAsync();
+
+    expect(cloneDestroys).toHaveLength(2);
+    expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+    expect(cloneDestroys[1]).toHaveBeenCalledTimes(1);
+    expect(resource.value()).toBe('fast:quick');
+    expect(basePromptSpy).not.toHaveBeenCalled();
+
+    // Settling the superseded stream later must not double-destroy or overwrite value.
+    releaseFirst();
+    await flushAsync();
+    expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+    expect(resource.value()).toBe('fast:quick');
+  });
+
+  it('preserves prior turns across reloads in sessionMode: stateful and resets them on clear()', async () => {
+    const capturedMessageCounts: number[] = [];
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as { messages: unknown[] };
+      capturedMessageCounts.push(parsed.messages.length);
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: `turn-${capturedMessageCounts.length}` } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const doc = signal<string | undefined>('turn 1');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        systemPrompt: 'Remember prior turns.',
+        request: () => doc(),
+        stream: false,
+        sessionMode: 'stateful',
+      }),
+    );
+
+    await flushAsync();
+    doc.set('turn 2');
+    await flushAsync();
+    await resource.reload();
+
+    // system + user1 (2) -> + assistant1 + user2 (4) -> + assistant2 + user2 (6)
+    expect(capturedMessageCounts).toEqual([2, 4, 6]);
+
+    // clear() must reset the underlying session so subsequent runs start fresh.
+    resource.clear();
+    await resource.reload();
+    expect(capturedMessageCounts).toEqual([2, 4, 6, 2]);
   });
 });

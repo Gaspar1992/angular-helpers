@@ -626,4 +626,57 @@ describe('LocalStorageTransport', () => {
 
     unsubs.forEach((u) => u());
   });
+
+  it('should suppress same-origin same-tab broadcast echoes and omit origin from BroadcastChannel messages', async () => {
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener = vi.fn();
+      removeEventListener = vi.fn();
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'write').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'delete').mockResolvedValue(undefined);
+
+    const writerCb = vi.fn();
+    const siblingCb = vi.fn();
+    const unsubWriter = transport.onChange('local-origin-key', writerCb, {
+      storageType: 'indexeddb',
+      origin: 'store-a',
+    });
+    const unsubSibling = transport.onChange('local-origin-key', siblingCb, {
+      storageType: 'indexeddb',
+      origin: 'store-b',
+    });
+
+    await transport.write(
+      'local-origin-key',
+      { count: 1 },
+      { storageType: 'indexeddb', origin: 'store-a' },
+    );
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledWith({ count: 1 });
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'local-origin-key',
+      storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
+    });
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty('origin');
+
+    await transport.delete('local-origin-key', { storageType: 'indexeddb', origin: 'store-a' });
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty('origin');
+
+    unsubWriter();
+    unsubSibling();
+  });
 });

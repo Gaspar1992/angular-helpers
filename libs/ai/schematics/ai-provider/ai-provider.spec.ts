@@ -1,18 +1,11 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as path from 'node:path';
 
 describe('@angular-helpers/ai ai-provider schematic', () => {
   const collectionPath = path.resolve(process.cwd(), 'dist/ai/schematics/collection.json');
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/ai run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   function createWorkspaceTree(): Tree {
     const tree = Tree.empty();

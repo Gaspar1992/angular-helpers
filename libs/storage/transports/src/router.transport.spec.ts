@@ -767,4 +767,68 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     unsubs.forEach((u) => u());
   });
+
+  it('suppresses same-origin same-tab broadcast echoes without cloning and strips origin from BroadcastChannel payloads', async () => {
+    vi.spyOn(IndexedDBTransport.prototype, 'write').mockResolvedValue(undefined);
+    vi.spyOn(IndexedDBTransport.prototype, 'delete').mockResolvedValue(undefined);
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const writerCb = vi.fn();
+    const siblingCb = vi.fn();
+    const untaggedCb = vi.fn();
+
+    const unsubWriter = transport.onChange('router-origin', writerCb, {
+      storageType: 'indexeddb',
+      origin: 'store-a',
+    });
+
+    const cloneSpy = vi.spyOn(globalThis, 'structuredClone');
+    await transport.write(
+      'router-origin',
+      { id: 1 },
+      { storageType: 'indexeddb', origin: 'store-a' },
+    );
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(cloneSpy).not.toHaveBeenCalled();
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'write',
+      key: 'router-origin',
+      storageType: 'indexeddb',
+      dbName: 'ah_db',
+      storeName: 'kv',
+    });
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty('origin');
+    cloneSpy.mockRestore();
+
+    const unsubSibling = transport.onChange('router-origin', siblingCb, {
+      storageType: 'indexeddb',
+      origin: 'store-b',
+    });
+    const unsubUntagged = transport.onChange('router-origin', untaggedCb, {
+      storageType: 'indexeddb',
+    });
+
+    await transport.write(
+      'router-origin',
+      { id: 2 },
+      { storageType: 'indexeddb', origin: 'store-a' },
+    );
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenCalledWith({ id: 2 });
+    expect(untaggedCb).toHaveBeenCalledWith({ id: 2 });
+
+    await transport.delete('router-origin', { storageType: 'indexeddb', origin: 'store-a' });
+    expect(writerCb).not.toHaveBeenCalled();
+    expect(siblingCb).toHaveBeenLastCalledWith(undefined);
+    expect(untaggedCb).toHaveBeenLastCalledWith(undefined);
+    expect(postMessage.mock.lastCall?.[0]).not.toHaveProperty('origin');
+
+    unsubWriter();
+    unsubSibling();
+    unsubUntagged();
+  });
 });

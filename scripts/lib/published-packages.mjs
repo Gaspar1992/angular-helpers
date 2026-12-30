@@ -1,21 +1,11 @@
+import { CANONICAL_PACKAGE_ORDER } from './workspace-packages.mjs';
+
 /**
  * Canonical list of published @angular-helpers/* package directory IDs under libs/.
  *
- * Shared by release publishing (scripts/publish-packages.mjs), LLM index generation
- * (scripts/generate-llms-txt.mjs), and prerender SEO verification
- * (scripts/verify-prerender-seo.mjs).
+ * Re-exported from `scripts/lib/workspace-packages.mjs` so there is a single
+ * authoritative package order list across build, release, and documentation scripts.
  */
-export const PUBLISHED_PACKAGES = Object.freeze([
-  'core',
-  'browser-web-apis',
-  'storage',
-  'security',
-  'worker-http',
-  'openlayers',
-  'testing',
-  'yjs',
-  'ai',
-  'schematics',
-]);
+export const PUBLISHED_PACKAGES = CANONICAL_PACKAGE_ORDER;
 
 export const PUBLISHED_PACKAGE_SET = new Set(PUBLISHED_PACKAGES);
