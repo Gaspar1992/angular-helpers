@@ -6,6 +6,7 @@ import { DocsLayoutComponent } from './docs-layout.component';
 import { DocsHistoryService } from '../services/docs-history.service';
 import { DocsVersionService } from '../services/docs-version.service';
 import { DocsMarkdownService } from '../services/docs-markdown.service';
+import { resolveDocsSourceUrl } from '../data/docs-source-map.generated';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular-helpers/browser-web-apis')>();
@@ -1665,5 +1666,45 @@ describe('DocsLayoutComponent', () => {
       top: -162,
       behavior: 'smooth',
     });
+  });
+
+  it('resolves librarySourceUrl to exact blob/main file and line range on API pages and package folder on overview/unmapped routes', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+
+    // Overview route (/docs/core) falls back to package folder
+    expect(cmp.librarySourceUrl()).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/tree/main/libs/core',
+    );
+
+    // Mapped API detail route resolves to exact blob/main file + line range
+    const apiRoute = '/docs/browser-web-apis/battery';
+    routerEvents$.next(new NavigationEnd(1, apiRoute, apiRoute));
+    fixture.detectChanges();
+
+    const expectedApiUrl = resolveDocsSourceUrl(apiRoute);
+    expect(expectedApiUrl).toMatch(
+      /^https:\/\/github\.com\/Gaspar1992\/angular-helpers\/blob\/main\/libs\/.+\.ts#L\d+-L\d+$/,
+    );
+    expect(cmp.librarySourceUrl()).toBe(expectedApiUrl);
+
+    const footerSourceLink = Array.from(
+      fixture.nativeElement.querySelectorAll('footer a') as NodeListOf<HTMLAnchorElement>,
+    ).find((a) => a.textContent?.includes('Library Source'));
+    expect(footerSourceLink?.getAttribute('href')).toBe(expectedApiUrl);
+
+    // Unmapped route under a package falls back to package folder
+    routerEvents$.next(
+      new NavigationEnd(
+        2,
+        '/docs/browser-web-apis/unknown-v21-only',
+        '/docs/browser-web-apis/unknown-v21-only',
+      ),
+    );
+    fixture.detectChanges();
+    expect(cmp.librarySourceUrl()).toBe(
+      'https://github.com/Gaspar1992/angular-helpers/tree/main/libs/browser-web-apis',
+    );
   });
 });

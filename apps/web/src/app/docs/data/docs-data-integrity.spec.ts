@@ -14,6 +14,11 @@ import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generat
 import { DOCS_ROUTES } from '../docs.routes';
 import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import { PACKAGE_COMPATIBILITY_MATRIX } from '../config/getting-started.data';
+import {
+  DOCS_SOURCE_MAP,
+  type DocsSourceEntry,
+  type DocsSourceLocation,
+} from './docs-source-map.generated';
 
 import { AI_SERVICES } from './ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from './browser-web-apis.data';
@@ -400,6 +405,11 @@ describe('Publishable package docs parity', () => {
       expect(registryIds.has(id)).toBe(true);
     }
     expect(DISCOVERED_PACKAGES.length).toBe(publishableLibs.length);
+
+    const aiEntry = DISCOVERED_PACKAGES.find((p) => p.id === 'ai');
+    const coreEntry = DISCOVERED_PACKAGES.find((p) => p.id === 'core');
+    expect(aiEntry?.releaseChannel).toBe('next');
+    expect(coreEntry?.releaseChannel).toBe('latest');
   });
 
   it('registers a docs route, nav entry, catalog card, compatibility row, and README row for every publishable library', () => {
@@ -421,5 +431,111 @@ describe('Publishable package docs parity', () => {
         true,
       );
     }
+  });
+});
+
+function validateSourceMapEntries(
+  sourceMap: Readonly<Record<string, DocsSourceEntry>>,
+  repoRoot: string,
+): string[] {
+  const issues: string[] = [];
+  const lineCountCache = new Map<string, number>();
+
+  const checkLocation = (label: string, loc: DocsSourceLocation): void => {
+    const absPath = path.join(repoRoot, loc.sourcePath);
+    if (!fs.existsSync(absPath)) {
+      issues.push(`${label}: missing file "${loc.sourcePath}"`);
+      return;
+    }
+
+    let lineCount = lineCountCache.get(absPath);
+    if (lineCount === undefined) {
+      lineCount = fs.readFileSync(absPath, 'utf8').split(/\r?\n/).length;
+      lineCountCache.set(absPath, lineCount);
+    }
+
+    if (
+      !Number.isInteger(loc.startLine) ||
+      !Number.isInteger(loc.endLine) ||
+      loc.startLine < 1 ||
+      loc.endLine < loc.startLine ||
+      loc.endLine > lineCount
+    ) {
+      issues.push(
+        `${label}: invalid line range L${loc.startLine}-L${loc.endLine} for "${loc.sourcePath}" (file has ${lineCount} lines)`,
+      );
+    }
+  };
+
+  for (const [route, entry] of Object.entries(sourceMap)) {
+    checkLocation(route, entry);
+    if (entry.fnSource) {
+      checkLocation(`${route} [fnSource]`, entry.fnSource);
+    }
+  }
+
+  return issues;
+}
+
+describe('Generated docs source map integrity', () => {
+  const repoRoot = getRepoRoot();
+  const v22Datasets: readonly { packageId: string; services: readonly ServiceDoc[] }[] = [
+    { packageId: 'core', services: CORE_SERVICES },
+    { packageId: 'browser-web-apis', services: BROWSER_WEB_APIS_SERVICES },
+    { packageId: 'security', services: SECURITY_SERVICES },
+    { packageId: 'worker-http', services: WORKER_HTTP_ENTRIES },
+    { packageId: 'storage', services: STORAGE_SERVICES },
+    { packageId: 'openlayers', services: OPENLAYERS_SERVICES },
+    { packageId: 'yjs', services: YJS_SERVICES },
+    { packageId: 'ai', services: AI_SERVICES },
+    { packageId: 'testing', services: TESTING_SERVICES },
+    { packageId: 'schematics', services: SCHEMATICS_SERVICES },
+  ];
+
+  it('maps every v22 API route across all 10 packages to an existing file with valid line bounds', () => {
+    const missingRoutes: string[] = [];
+    for (const { packageId, services } of v22Datasets) {
+      for (const service of services) {
+        const route = `/docs/${packageId}/${service.id}`;
+        if (!(route in DOCS_SOURCE_MAP)) {
+          missingRoutes.push(route);
+        }
+      }
+    }
+
+    expect(missingRoutes).toEqual([]);
+    expect(validateSourceMapEntries(DOCS_SOURCE_MAP, repoRoot)).toEqual([]);
+  });
+
+  it('detects missing files and out-of-bounds line ranges in source map entries', () => {
+    const sampleRoute = '/docs/core/debounced-signal';
+    const validEntry = DOCS_SOURCE_MAP[sampleRoute];
+    expect(validEntry).toBeDefined();
+
+    const invalidIssues = validateSourceMapEntries(
+      {
+        '/docs/core/missing-file': {
+          sourcePath: 'libs/core/src/fns/does-not-exist.ts',
+          startLine: 1,
+          endLine: 10,
+        },
+        '/docs/core/out-of-bounds': {
+          sourcePath: validEntry.sourcePath,
+          startLine: 1,
+          endLine: 999_999,
+        },
+        '/docs/core/inverted-range': {
+          sourcePath: validEntry.sourcePath,
+          startLine: 20,
+          endLine: 5,
+        },
+      },
+      repoRoot,
+    );
+
+    expect(invalidIssues.some((msg) => msg.includes('missing file'))).toBe(true);
+    expect(invalidIssues.some((msg) => msg.includes('out-of-bounds'))).toBe(true);
+    expect(invalidIssues.some((msg) => msg.includes('inverted-range'))).toBe(true);
+    expect(invalidIssues.length).toBe(3);
   });
 });

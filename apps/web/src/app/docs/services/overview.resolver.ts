@@ -1,4 +1,5 @@
 import type { ResolveFn } from '@angular/router';
+import { getPackageReleaseChannel } from '../../core/config/release-channel';
 import { resolveDocsVersion } from '../services/docs-version.service';
 import type { OverviewConfig } from '../feature/unified-overview/unified-overview.component';
 import { generateServiceGroups } from './overview.utils';
@@ -239,11 +240,14 @@ import { signalState, patchState, withStorageSync } from '@angular-helpers/core/
           ? [{ id: 'webmcp', label: 'WebMCP (v22+)', count: webmcpItems.length }]
           : []),
       ];
+      const aiReleaseChannel = getPackageReleaseChannel('ai');
       return {
         packageName: 'ai',
         npmPackage: '@angular-helpers/ai',
+        releaseChannel: aiReleaseChannel,
         lead: 'Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting, Built-in AI task primitives with pluggable fallbacks, and outbound WebMCP tool bridging.',
         compatibilityChips: [
+          ...(aiReleaseChannel === 'next' ? ['Prerelease (@next)'] : []),
           'Angular v20–v22',
           isV21 ? '2 Entry Points (v21)' : '3 Entry Points',
           'SSR & Zoneless Safe',

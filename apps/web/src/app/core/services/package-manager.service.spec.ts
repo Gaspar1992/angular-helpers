@@ -47,4 +47,45 @@ describe('PackageManagerService', () => {
       'ng add @angular-helpers/browser-web-apis',
     );
   });
+
+  it('appends @next cleanly across all five package managers without duplicating tags', () => {
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(PackageManagerService);
+
+    service.setPackageManager('ng add');
+    expect(service.getInstallCommand('@angular-helpers/ai', 'next')).toBe(
+      'ng add @angular-helpers/ai@next',
+    );
+    expect(service.getInstallCommand('@angular-helpers/ai@next', 'next')).toBe(
+      'ng add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('pnpm');
+    expect(service.getInstallCommand('@angular-helpers/ai', 'next')).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('npm');
+    expect(service.getInstallCommand('@angular-helpers/ai', 'next')).toBe(
+      'npm install @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('yarn');
+    expect(service.getInstallCommand('@angular-helpers/ai', 'next')).toBe(
+      'yarn add @angular-helpers/ai@next',
+    );
+
+    service.setPackageManager('bun');
+    expect(service.getInstallCommand('@angular-helpers/ai', 'next')).toBe(
+      'bun add @angular-helpers/ai@next',
+    );
+
+    // latest and unpublished preserve bare package names
+    expect(service.getInstallCommand('@angular-helpers/core', 'latest')).toBe(
+      'bun add @angular-helpers/core',
+    );
+    expect(service.getInstallCommand('@angular-helpers/core', 'unpublished')).toBe(
+      'bun add @angular-helpers/core',
+    );
+  });
 });
