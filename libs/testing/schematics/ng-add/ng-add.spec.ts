@@ -1,8 +1,7 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
 import { Tree } from '@angular-devkit/schematics';
-import { execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -10,12 +9,6 @@ const testingPkgVersion = `^${JSON.parse(fs.readFileSync(path.resolve(process.cw
 
 describe('testing ng-add schematic', () => {
   const collectionPath = path.resolve(process.cwd(), 'dist/testing/schematics/collection.json');
-
-  beforeAll(() => {
-    execSync('pnpm --filter @angular-helpers/testing run build:schematics', {
-      stdio: 'inherit',
-    });
-  });
 
   function createWorkspaceTree(options?: {
     inDependencies?: boolean;
