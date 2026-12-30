@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   buildGhReleaseArgs,
   buildNpmPublishArgs,
   isPrereleaseVersion,
+  main,
   resolveNpmDistTag,
 } from './publish-packages.mjs';
 import {
@@ -79,6 +81,23 @@ describe('publish-packages prerelease helpers', () => {
         'public',
         '--tag',
         'rc',
+      ]);
+    });
+
+    it('omits --provenance and appends --dry-run when isDryRun is true', () => {
+      assert.deepEqual(buildNpmPublishArgs('22.13.0', true), [
+        'publish',
+        '--access',
+        'public',
+        '--dry-run',
+      ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', true), [
+        'publish',
+        '--access',
+        'public',
+        '--tag',
+        'next',
+        '--dry-run',
       ]);
     });
   });
@@ -316,5 +335,316 @@ describe('release-notes helpers', () => {
       assert.match(notes, /_Maintenance release with no package-scoped source changes\._/);
       assert.equal(notes.includes('Full Changelog'), false);
     });
+  });
+});
+
+function createPublishHarness({ packages, manifests, existingDist = [], onCommand }) {
+  const rootDir = '/workspace';
+  const calls = [];
+  const logs = [];
+  const errors = [];
+  const outputs = [];
+
+  const manifestMap = new Map(
+    Object.entries(manifests).map(([pkg, manifest]) => [
+      path.resolve(rootDir, 'libs', pkg, 'package.json'),
+      JSON.stringify(manifest),
+    ]),
+  );
+  const distSet = new Set(existingDist.map((pkg) => path.resolve(rootDir, 'dist', pkg)));
+
+  const fsImpl = {
+    existsSync(targetPath) {
+      return manifestMap.has(targetPath) || distSet.has(targetPath);
+    },
+    readFileSync(targetPath) {
+      const content = manifestMap.get(targetPath);
+      if (content === undefined) {
+        throw new Error(`Unexpected readFileSync(${targetPath})`);
+      }
+      return content;
+    },
+  };
+
+  const runCmd = async (command, args, options = {}) => {
+    calls.push({ command, args, options });
+    return onCommand(command, args, options);
+  };
+
+  const logger = {
+    log(message) {
+      logs.push(message);
+    },
+    error(message) {
+      errors.push(message);
+    },
+  };
+
+  const writeOutput = (name, value) => {
+    outputs.push({ name, value });
+  };
+
+  return {
+    options: {
+      rootDir,
+      packages,
+      runCmd,
+      fsImpl,
+      logger,
+      writeOutput,
+    },
+    calls,
+    logs,
+    errors,
+    outputs,
+  };
+}
+
+describe('main publish workflow', () => {
+  it('skips already-published packages in dry-run without requiring dist/<pkg> and skips existing GitHub Releases', async () => {
+    const harness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.13.0' },
+      },
+      existingDist: [],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 0, stdout: '22.13.0', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 0, stdout: 'release exists', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: true });
+
+    assert.deepEqual(result.publishedPackages, []);
+    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: '' }]);
+    assert.deepEqual(
+      harness.calls.map((c) => [c.command, ...c.args]),
+      [
+        ['npm', 'view', '@angular-helpers/core@22.13.0', 'version'],
+        ['gh', 'release', 'view', '@angular-helpers/core@22.13.0'],
+      ],
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes('[SKIP] @angular-helpers/core@22.13.0 is already published on npm.'),
+      ),
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes('[SKIP] GitHub Release @angular-helpers/core@22.13.0 already exists.'),
+      ),
+    );
+    assert.equal(
+      harness.logs.some((line) => line.includes('[DRY-RUN] Would create GitHub')),
+      false,
+    );
+  });
+
+  it('logs planned GitHub Release creation in dry-run when a published package has no release or gh is unavailable', async () => {
+    const harness = createPublishHarness({
+      packages: ['core', 'testing'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.13.0' },
+        testing: { name: '@angular-helpers/testing', version: '22.13.0-next.0' },
+      },
+      existingDist: [],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          if (args[1] === '@angular-helpers/core@22.13.0') {
+            return { code: 0, stdout: '22.13.0', stderr: '' };
+          }
+          return { code: 0, stdout: '22.13.0-next.0', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          if (args[2] === '@angular-helpers/core@22.13.0') {
+            return { code: 1, stdout: '', stderr: 'release not found' };
+          }
+          throw new Error('spawn gh ENOENT');
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: true });
+
+    assert.deepEqual(result.publishedPackages, []);
+    assert.equal(
+      harness.calls.some(
+        (c) => c.command === 'gh' && c.args[0] === 'release' && c.args[1] === 'create',
+      ),
+      false,
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes('[DRY-RUN] Would create GitHub Release @angular-helpers/core@22.13.0'),
+      ),
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes(
+          '[DRY-RUN] Would create GitHub Prerelease @angular-helpers/testing@22.13.0-next.0',
+        ),
+      ),
+    );
+  });
+
+  it('throws in dry-run when dist/<pkg> is missing for an unreleased package', async () => {
+    const harness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: [],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () => main({ ...harness.options, targetPkg: 'all', isDryRun: true }),
+      /Build output directory missing: .*dist\/core\. Run build:prod first\./,
+    );
+  });
+
+  it('validates unreleased packages with npm publish --dry-run without --provenance and does not record publishedPackages', async () => {
+    const harness = createPublishHarness({
+      packages: ['core', 'testing'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+        testing: { name: '@angular-helpers/testing', version: '22.14.0-next.1' },
+      },
+      existingDist: ['core', 'testing'],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          return { code: 0, stdout: 'dry-run ok', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: true });
+
+    assert.deepEqual(result.publishedPackages, []);
+    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: '' }]);
+    assert.deepEqual(
+      harness.calls.map((c) => ({
+        cmd: [c.command, ...c.args],
+        cwd: c.options.cwd,
+      })),
+      [
+        {
+          cmd: ['npm', 'view', '@angular-helpers/core@22.14.0', 'version'],
+          cwd: undefined,
+        },
+        {
+          cmd: ['npm', 'publish', '--access', 'public', '--dry-run'],
+          cwd: path.resolve('/workspace', 'dist', 'core'),
+        },
+        {
+          cmd: ['npm', 'view', '@angular-helpers/testing@22.14.0-next.1', 'version'],
+          cwd: undefined,
+        },
+        {
+          cmd: ['npm', 'publish', '--access', 'public', '--tag', 'next', '--dry-run'],
+          cwd: path.resolve('/workspace', 'dist', 'testing'),
+        },
+      ],
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes('[DRY-RUN] Would create GitHub Release @angular-helpers/core@22.14.0'),
+      ),
+    );
+    assert.ok(
+      harness.logs.some((line) =>
+        line.includes(
+          '[DRY-RUN] Would create GitHub Prerelease @angular-helpers/testing@22.14.0-next.1',
+        ),
+      ),
+    );
+  });
+
+  it('throws in dry-run when npm publish --dry-run exits with a non-zero code', async () => {
+    const harness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          return { code: 1, stdout: '', stderr: 'invalid package.json exports' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () => main({ ...harness.options, targetPkg: 'all', isDryRun: true }),
+      /Dry-run publish validation failed for @angular-helpers\/core@22\.14\.0 \(exit 1\): invalid package\.json exports/,
+    );
+  });
+
+  it('preserves live publish --provenance, GitHub Release creation, and published_packages output when isDryRun is false', async () => {
+    const harness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          return { code: 0, stdout: 'published', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 1, stdout: '', stderr: 'release not found' };
+        }
+        if (command === 'git' && args[0] === 'tag') {
+          return { code: 0, stdout: '@angular-helpers/core@22.13.0', stderr: '' };
+        }
+        if (command === 'git' && args[0] === 'log') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+          return { code: 0, stdout: 'created', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    const result = await main({ ...harness.options, targetPkg: 'all', isDryRun: false });
+
+    assert.deepEqual(result.publishedPackages, ['core']);
+    assert.deepEqual(harness.outputs, [{ name: 'published_packages', value: 'core' }]);
+
+    const npmPublishCall = harness.calls.find(
+      (c) => c.command === 'npm' && c.args[0] === 'publish',
+    );
+    assert.deepEqual(npmPublishCall.args, ['publish', '--provenance', '--access', 'public']);
+    assert.equal(npmPublishCall.options.cwd, path.resolve('/workspace', 'dist', 'core'));
+
+    const ghCreateCall = harness.calls.find(
+      (c) => c.command === 'gh' && c.args[0] === 'release' && c.args[1] === 'create',
+    );
+    assert.ok(ghCreateCall);
+    assert.equal(ghCreateCall.args[2], '@angular-helpers/core@22.14.0');
   });
 });
