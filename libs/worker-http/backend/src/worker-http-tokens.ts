@@ -5,6 +5,7 @@ import type {
   WorkerConfig,
   WorkerContextSerializer,
   WorkerFallbackStrategy,
+  WorkerHttpResourceRefetchOptions,
   WorkerRoute,
 } from './worker-http-backend.types';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
@@ -173,3 +174,18 @@ export const WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN = new InjectionToken<number | nu
  * to the nearest Angular ErrorBoundary or ErrorHandler.
  */
 export const WORKER_HTTP_REPORT_TO_BOUNDARY = new HttpContextToken<boolean>(() => false);
+
+/**
+ * Application-wide default refetch options for `workerHttpResource`,
+ * configured via `withWorkerResourceDefaults()`.
+ */
+export const WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN = new InjectionToken<
+  Readonly<Required<WorkerHttpResourceRefetchOptions>>
+>('WorkerHttpResourceDefaults', {
+  factory: () => ({
+    refetchOnInvalidate: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: false,
+  }),
+});

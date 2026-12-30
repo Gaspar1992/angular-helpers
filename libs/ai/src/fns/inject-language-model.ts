@@ -19,6 +19,7 @@ import {
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import {
   createAbortError,
@@ -46,23 +47,12 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   const isGenerating = signal(false);
   const text = signal('');
   const error = signal<unknown>(null);
-  const contextUsage = signal<number | null>(null);
-  const contextWindow = signal<number | null>(null);
+  const { contextUsage, contextWindow, syncContextMetrics } = createContextMetrics();
   const contextOverflow = signal(false);
 
   let activeAbortController: AbortController | null = null;
   let attachedSession: AiSession | null = null;
   let removeOverflowListener: (() => void) | null = null;
-
-  function syncContextMetrics(session: AiSession | null): void {
-    if (!session) {
-      contextUsage.set(null);
-      contextWindow.set(null);
-      return;
-    }
-    contextUsage.set(typeof session.contextUsage === 'number' ? session.contextUsage : null);
-    contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
-  }
 
   function detachOverflowListener(): void {
     removeOverflowListener?.();
@@ -111,8 +101,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     onDestroyCallback: () => {
       abortActiveRequest();
       detachOverflowListener();
-      contextUsage.set(null);
-      contextWindow.set(null);
+      syncContextMetrics(null);
       contextOverflow.set(false);
     },
   });
@@ -140,8 +129,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     controller.resetSession();
     text.set('');
     error.set(null);
-    contextUsage.set(null);
-    contextWindow.set(null);
+    syncContextMetrics(null);
     contextOverflow.set(false);
   }
 
@@ -379,8 +367,8 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     isGenerating: isGenerating.asReadonly(),
     text: text.asReadonly(),
     error: error.asReadonly(),
-    contextUsage: contextUsage.asReadonly(),
-    contextWindow: contextWindow.asReadonly(),
+    contextUsage,
+    contextWindow,
     contextOverflow: contextOverflow.asReadonly(),
     prepare,
     prompt,

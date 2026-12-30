@@ -1,8 +1,11 @@
 import type {
   AiAvailability,
+  AiChatMessage,
   AiPromptMessage,
   AiPromptOptions,
   AiSessionOptions,
+  AiToolCall,
+  AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 
 /** Wire streaming transport format supported by `parseWireStream()` and `AiWireDriver`. */
@@ -25,14 +28,16 @@ export interface AiWireUsage {
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
+  readonly toolCalls?: readonly AiToolCall[];
   readonly usage?: AiWireUsage;
-  readonly done?: boolean;
 }
 
 /** Context passed to `AiWireDriver.buildRequest()`. */
 export interface AiWireRequestContext<TConfig> {
   readonly config: TConfig;
   readonly messages: readonly AiPromptMessage[];
+  readonly chatMessages?: readonly AiChatMessage[];
+  readonly tools?: readonly AnyAiToolDescriptor[];
   readonly options: AiSessionOptions;
   readonly promptOptions?: AiPromptOptions;
   readonly responseConstraint?: object;
@@ -48,10 +53,31 @@ export interface AiWireRequestContext<TConfig> {
 export interface AiWireDriver<TConfig> {
   readonly id: string;
   readonly streamFormat: AiStreamFormat;
+  /**
+   * When `true`, `createAiProvider()` attaches `AiSession.promptToolTurn()` so `injectAiAgent()`
+   * uses native provider tool calling instead of prompt-serialized JSON fallback.
+   */
+  readonly supportsToolCalling?: boolean;
   buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;
   parseFrame(frame: string | Record<string, unknown>, config: TConfig): AiWireChunk | null;
   checkAvailability?(config: TConfig, signal?: AbortSignal): Promise<AiAvailability>;
 }
+
+/** Granular timeout budgets (in milliseconds) for provider HTTP requests and streaming responses. */
+export interface AiProviderTimeoutBudget {
+  /** Maximum total duration (ms) for the entire request including retries and streaming. */
+  readonly totalMs?: number;
+  /** Maximum wait time (ms) until the first chunk is received on a streaming response. */
+  readonly firstChunkMs?: number;
+  /** Maximum idle time (ms) between consecutive chunks on a streaming response. */
+  readonly chunkMs?: number;
+}
+
+/** Timeout configuration: either a single total timeout in milliseconds or granular budgets. */
+export type AiProviderTimeoutConfig = number | AiProviderTimeoutBudget;
+
+/** Kind of timeout budget that expired during a provider request. */
+export type AiProviderTimeoutKind = 'total' | 'firstChunk' | 'chunk';
 
 /** Common HTTP configuration shared across all built-in and custom `AiWireDriver` providers. */
 export interface AiBaseHttpProviderConfig {
@@ -74,6 +100,25 @@ export interface AiBaseHttpProviderConfig {
   readonly fetch?: typeof fetch;
   /** Optional known context window size (tokens) used for `contextUtilization`. */
   readonly contextWindow?: number;
+  /**
+   * Maximum number of retry attempts for transient HTTP (`408`, `409`, `429`, `5xx`) and network errors.
+   * Set to `0` to disable retries. Default: `2`.
+   */
+  readonly maxRetries?: number;
+  /** Initial exponential backoff delay in milliseconds before the first retry. Default: `2000`. */
+  readonly initialRetryDelayMs?: number;
+  /** Exponential multiplier applied to the retry delay after each failed attempt. Default: `2`. */
+  readonly retryBackoffFactor?: number;
+  /**
+   * Optional timeout in milliseconds (treated as `totalMs`) or granular timeout budgets
+   * (`totalMs`, `firstChunkMs`, `chunkMs`).
+   */
+  readonly timeout?: AiProviderTimeoutConfig;
+  /**
+   * Optional timeout in milliseconds for `availability()` probe requests (e.g. Ollama `/api/tags`).
+   * Defaults to `3000`. Set to `0` or a negative value to disable the default timeout.
+   */
+  readonly availabilityTimeoutMs?: number;
 }
 
 /** Configuration for OpenAI-compatible `/v1/chat/completions` endpoints (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`). */
@@ -112,6 +157,24 @@ export interface HttpProxyProviderConfig extends AiBaseHttpProviderConfig {
   readonly mapRequest?: (ctx: AiWireRequestContext<HttpProxyProviderConfig>) => unknown;
   /** Custom text extractor for parsed response frames. */
   readonly extractText?: (frame: string | Record<string, unknown>) => string | null;
+  /** Custom tool call extractor for parsed response frames. */
+  readonly extractToolCalls?: (
+    frame: string | Record<string, unknown>,
+  ) => readonly AiToolCall[] | null;
+}
+
+/** Additional metadata attached to an `AiProviderHttpError`. */
+export interface AiProviderHttpErrorOptions {
+  /** Normalized response headers with lowercase keys. */
+  readonly headers?: Record<string, string>;
+  /** Parsed server-requested retry delay in milliseconds from `retry-after-ms` or `retry-after`. */
+  readonly retryAfterMs?: number;
+  /** Whether the HTTP status is considered transiently retryable (`408`, `409`, `429`, `5xx`). */
+  readonly isRetryable?: boolean;
+}
+
+function isRetryableStatusCode(status: number): boolean {
+  return status === 408 || status === 409 || status === 429 || (status >= 500 && status <= 599);
 }
 
 /** Typed HTTP error thrown when a provider endpoint returns a non-2xx response. */
@@ -119,12 +182,37 @@ export class AiProviderHttpError extends Error {
   readonly status: number;
   readonly statusText: string;
   readonly body: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly retryAfterMs: number | undefined;
+  readonly isRetryable: boolean;
 
-  constructor(status: number, statusText: string, body: string, message?: string) {
+  constructor(
+    status: number,
+    statusText: string,
+    body: string,
+    message?: string,
+    options?: AiProviderHttpErrorOptions,
+  ) {
     super(message ?? `AI provider request failed with HTTP ${status} ${statusText}`.trim());
     this.name = 'AiProviderHttpError';
     this.status = status;
     this.statusText = statusText;
     this.body = body;
+    this.headers = options?.headers ? { ...options.headers } : {};
+    this.retryAfterMs = options?.retryAfterMs;
+    this.isRetryable = options?.isRetryable ?? isRetryableStatusCode(status);
+  }
+}
+
+/** Typed error thrown when a provider request or stream exceeds a configured timeout budget. */
+export class AiProviderTimeoutError extends Error {
+  readonly kind: AiProviderTimeoutKind;
+  readonly timeoutMs: number;
+
+  constructor(kind: AiProviderTimeoutKind, timeoutMs: number, message?: string) {
+    super(message ?? `AI provider request timed out (${kind} timeout of ${timeoutMs}ms exceeded).`);
+    this.name = 'AiProviderTimeoutError';
+    this.kind = kind;
+    this.timeoutMs = timeoutMs;
   }
 }

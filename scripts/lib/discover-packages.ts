@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { findNgPackages } from './ts-package-helpers.ts';
+import { discoverWorkspacePackages } from './workspace-packages.mjs';
 
 export interface DiscoveredEntryPoint {
   readonly subpath: string;
@@ -27,19 +28,6 @@ export interface DiscoveredPackage {
 const DATA_VAR_NAME_OVERRIDES: Readonly<Record<string, string>> = {
   'worker-http': 'WORKER_HTTP_ENTRIES',
 };
-
-const CANONICAL_PACKAGE_ORDER: readonly string[] = [
-  'core',
-  'browser-web-apis',
-  'security',
-  'worker-http',
-  'storage',
-  'openlayers',
-  'yjs',
-  'ai',
-  'testing',
-  'schematics',
-];
 
 function toConstantCase(id: string): string {
   return id.replace(/-/g, '_').toUpperCase();
@@ -100,49 +88,36 @@ function discoverLibraryEntryPoints(
  * `@angular-helpers/*` packages in the workspace.
  */
 export function discoverPublishablePackages(rootDir = process.cwd()): DiscoveredPackage[] {
-  const libsDir = path.resolve(rootDir, 'libs');
-  if (!fs.existsSync(libsDir)) {
-    return [];
-  }
-
-  const dirs = fs
-    .readdirSync(libsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-
+  const { all } = discoverWorkspacePackages(rootDir, { sortByCanonicalOrder: true });
   const discovered: DiscoveredPackage[] = [];
 
-  for (const id of dirs) {
-    const libDir = path.join(libsDir, id);
-    const pkgJsonPath = path.join(libDir, 'package.json');
-    if (!fs.existsSync(pkgJsonPath)) continue;
-
-    const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8')) as {
-      name?: string;
-      version?: string;
-      description?: string;
-      homepage?: string;
-      private?: boolean;
-      peerDependencies?: Record<string, string>;
-    };
-
-    if (pkgJson.private === true || typeof pkgJson.name !== 'string') {
+  for (const pkg of all) {
+    if (typeof pkg.name !== 'string') {
       continue;
     }
 
-    const npmPackage = pkgJson.name;
+    const id = pkg.slug;
+    const npmPackage = pkg.name;
+    const pkgJson = pkg.manifest as {
+      description?: string;
+      homepage?: string;
+      peerDependencies?: Record<string, string>;
+    };
     const peerRange =
       pkgJson.peerDependencies?.['@angular/core'] ??
       pkgJson.peerDependencies?.['@angular-devkit/core'] ??
       null;
-    const { hasNgPackage, entryPoints } = discoverLibraryEntryPoints(rootDir, libDir, npmPackage);
+    const { hasNgPackage, entryPoints } = discoverLibraryEntryPoints(
+      rootDir,
+      pkg.libDir,
+      npmPackage,
+    );
     const varName = DATA_VAR_NAME_OVERRIDES[id] ?? `${toConstantCase(id)}_SERVICES`;
 
     discovered.push({
       id,
       npmPackage,
-      version: pkgJson.version ?? '0.0.0',
+      version: pkg.version ?? '0.0.0',
       description: pkgJson.description ?? '',
       homepage: pkgJson.homepage ?? `https://gaspar1992.github.io/angular-helpers/docs/${id}`,
       docsRoute: `/docs/${id}`,
@@ -155,13 +130,6 @@ export function discoverPublishablePackages(rootDir = process.cwd()): Discovered
       varName,
     });
   }
-
-  const orderIndex = new Map(CANONICAL_PACKAGE_ORDER.map((id, idx) => [id, idx]));
-  discovered.sort((a, b) => {
-    const ai = orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const bi = orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-    return ai !== bi ? ai - bi : a.id.localeCompare(b.id);
-  });
 
   return discovered;
 }

@@ -1,11 +1,13 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
+  AiAgentTurnResult,
   AiAvailability,
   AiPromptInput,
   AiPromptOptions,
   AiProvider,
   AiSession,
   AiSessionOptions,
+  AiToolTurnInput,
   DeepPartial,
 } from '@angular-helpers/ai';
 import { AiTestRequest } from './ai-test-request';
@@ -108,6 +110,7 @@ export class AiTestingController {
   private contextUsage?: number;
   private contextWindow?: number;
   private readonly supportsStructuredStreaming: boolean;
+  private readonly supportsToolCalling: boolean;
   private readonly deferSessionCreation: boolean;
 
   private readonly unmatchedRequests: AiTestRequest[] = [];
@@ -123,6 +126,7 @@ export class AiTestingController {
     this.contextUsage = config.contextUsage;
     this.contextWindow = config.contextWindow;
     this.supportsStructuredStreaming = config.supportsStructuredStreaming ?? true;
+    this.supportsToolCalling = config.supportsToolCalling ?? true;
     this.deferSessionCreation = config.deferSessionCreation ?? false;
   }
 
@@ -389,6 +393,23 @@ export class AiTestingController {
       };
     }
 
+    if (this.supportsToolCalling) {
+      session.promptToolTurn = (
+        input: AiToolTurnInput,
+        options?: AiPromptOptions,
+      ): Promise<AiAgentTurnResult> => {
+        const lastMessage = input.messages[input.messages.length - 1];
+        const req = this.enqueueRequest(
+          'promptToolTurn',
+          lastMessage?.content ?? '',
+          undefined,
+          options?.signal,
+          input,
+        );
+        return req.getPromise<AiAgentTurnResult>();
+      };
+    }
+
     (record as { session: AiSession }).session = session;
     return record;
   }
@@ -398,10 +419,12 @@ export class AiTestingController {
     input: AiPromptInput,
     schema?: object,
     signal?: AbortSignal,
+    toolTurnInput?: AiToolTurnInput,
   ): AiTestRequest {
     const request = new AiTestRequest({
       method,
       input,
+      ...(toolTurnInput ? { toolTurnInput } : {}),
       schema,
       signal,
       onSettled: (settledReq) => {

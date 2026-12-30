@@ -18,7 +18,10 @@ import {
 
 export class InMemoryStorageTransport implements StorageTransport {
   private readonly store = new Map<string, string>();
-  private readonly listeners = new Map<string, Set<(value: any) => void>>();
+  private readonly listeners = new Map<
+    string,
+    Set<{ callback: (value: any) => void; origin: string | undefined }>
+  >();
   private readonly crypto?: StorageCryptoStrategy;
   private readonly serializers?: readonly StorageSerializerStrategy[];
 
@@ -120,31 +123,34 @@ export class InMemoryStorageTransport implements StorageTransport {
       // Notify listeners by deserializing plaintext once and cloning per listener
       const keyListeners = this.listeners.get(key);
       if (keyListeners && keyListeners.size > 0 && plainText !== undefined) {
-        const deserialized = await deserializeWithStrategies<T>(
-          plainText,
-          serializerName,
-          this.serializers,
-          'InMemoryStorageTransport',
+        const writerOrigin = options?.origin;
+        const listeners = Array.from(keyListeners).filter(
+          (entry) => writerOrigin === undefined || entry.origin !== writerOrigin,
         );
-        if (deserialized !== undefined) {
-          const listeners = [...keyListeners];
-          const lastIndex = listeners.length - 1;
-          const listenerValues: T[] = [];
-          for (let i = 0; i < lastIndex; i++) {
-            const cloned = this.cloneListenerValue(deserialized, plainText, serializerName);
-            listenerValues.push(cloned instanceof Promise ? await cloned : cloned);
-          }
-          if (lastIndex >= 0) {
+        if (listeners.length > 0) {
+          const deserialized = await deserializeWithStrategies<T>(
+            plainText,
+            serializerName,
+            this.serializers,
+            'InMemoryStorageTransport',
+          );
+          if (deserialized !== undefined) {
+            const lastIndex = listeners.length - 1;
+            const listenerValues: T[] = [];
+            for (let i = 0; i < lastIndex; i++) {
+              const cloned = this.cloneListenerValue(deserialized, plainText, serializerName);
+              listenerValues.push(cloned instanceof Promise ? await cloned : cloned);
+            }
             listenerValues.push(deserialized);
-          }
-          for (let i = 0; i < listeners.length; i++) {
-            const callback = listeners[i];
-            const value = listenerValues[i];
-            Promise.resolve()
-              .then(() => callback(value))
-              .catch(() => {
-                // Ignore callback failures
-              });
+            for (let i = 0; i < listeners.length; i++) {
+              const { callback } = listeners[i];
+              const value = listenerValues[i];
+              Promise.resolve()
+                .then(() => callback(value))
+                .catch(() => {
+                  // Ignore callback failures
+                });
+            }
           }
         }
       }
@@ -178,14 +184,18 @@ export class InMemoryStorageTransport implements StorageTransport {
     }
   }
 
-  async delete(key: string, _options?: StorageSignalOptions): Promise<void> {
+  async delete(key: string, options?: StorageSignalOptions): Promise<void> {
     this.store.delete(key);
     const keyListeners = this.listeners.get(key);
     if (keyListeners) {
-      for (const callback of keyListeners) {
+      const writerOrigin = options?.origin;
+      for (const entry of Array.from(keyListeners)) {
+        if (writerOrigin !== undefined && entry.origin === writerOrigin) {
+          continue;
+        }
         try {
           Promise.resolve()
-            .then(() => callback(undefined))
+            .then(() => entry.callback(undefined))
             .catch(() => {
               // Ignore callback failures
             });
@@ -199,16 +209,20 @@ export class InMemoryStorageTransport implements StorageTransport {
   onChange<T>(
     key: string,
     callback: (value: T | undefined) => void,
-    _options?: StorageSignalOptions,
+    options?: StorageSignalOptions,
   ): () => void {
     if (!this.listeners.has(key)) {
       this.listeners.set(key, new Set());
     }
     const set = this.listeners.get(key)!;
-    set.add(callback);
+    const entry = {
+      callback,
+      origin: options?.origin,
+    };
+    set.add(entry);
 
     return () => {
-      set.delete(callback);
+      set.delete(entry);
       if (set.size === 0) {
         this.listeners.delete(key);
       }

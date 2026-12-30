@@ -1,4 +1,4 @@
-import { assertInInjectionContext, computed, signal } from '@angular/core';
+import { assertInInjectionContext, signal } from '@angular/core';
 import type {
   AiChatHandle,
   AiChatMessage,
@@ -6,27 +6,16 @@ import type {
   AiChatStatus,
   AiPromptInput,
   AiPromptMessage,
-  AiSession,
 } from '../models/ai.types';
+import {
+  createContextMetrics,
+  createFallbackIdGenerator,
+  resolveInitialPrompts,
+} from '../utils/ai-chat-helpers';
 import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
-function toPromptMessages(chatMessages: readonly AiChatMessage[]): readonly AiPromptMessage[] {
-  return chatMessages.map(({ role, content }) => ({
-    role: role === 'tool' ? 'user' : role,
-    content,
-  }));
-}
-
-let fallbackIdCounter = 0;
-
-function defaultGenerateId(): string {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.crypto.randomUUID();
-  }
-  fallbackIdCounter += 1;
-  return `ai-msg-${fallbackIdCounter}`;
-}
+const defaultGenerateId = createFallbackIdGenerator('ai-msg-');
 
 /**
  * Signal-first multi-turn streaming chat primitive backed by either the browser's
@@ -46,38 +35,11 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   );
   const status = signal<AiChatStatus>('ready');
   const error = signal<unknown>(null);
-  const contextUsage = signal<number | null>(null);
-  const contextWindow = signal<number | null>(null);
-  const contextUtilization = computed<number | null>(() => {
-    const usage = contextUsage();
-    const windowSize = contextWindow();
-    if (usage === null || windowSize === null || windowSize <= 0) {
-      return null;
-    }
-    return Math.min(1, Math.max(0, usage / windowSize));
-  });
-
-  function syncContextMetrics(session: AiSession | null): void {
-    if (!session) {
-      contextUsage.set(null);
-      contextWindow.set(null);
-      return;
-    }
-    contextUsage.set(typeof session.contextUsage === 'number' ? session.contextUsage : null);
-    contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
-  }
+  const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
+    createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let hasCleared = false;
-
-  function resolveInitialPrompts(
-    priorMessages: readonly AiChatMessage[],
-  ): readonly AiPromptMessage[] | undefined {
-    if (priorMessages.length > 0) {
-      return toPromptMessages(priorMessages);
-    }
-    return hasCleared ? [] : undefined;
-  }
 
   function stop(): void {
     if (activeAbortController) {
@@ -110,7 +72,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   async function prepare(): Promise<void> {
     error.set(null);
     try {
-      const session = await controller.ensureSession(resolveInitialPrompts(messages()));
+      const session = await controller.ensureSession(resolveInitialPrompts(messages(), hasCleared));
       syncContextMetrics(session);
     } catch (err) {
       error.set(err);
@@ -223,7 +185,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     };
     messages.update((current) => [...current, userMessage]);
 
-    return streamAssistantTurn(input, resolveInitialPrompts(priorMessages));
+    return streamAssistantTurn(input, resolveInitialPrompts(priorMessages, hasCleared));
   }
 
   async function regenerate(): Promise<AiChatMessage | null> {
@@ -269,7 +231,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         ? [{ role: 'user', content: lastUserMessage.parts }]
         : lastUserMessage.content;
 
-    return streamAssistantTurn(replayInput, resolveInitialPrompts(priorMessages));
+    return streamAssistantTurn(replayInput, resolveInitialPrompts(priorMessages, hasCleared));
   }
 
   return {
@@ -280,8 +242,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
-    contextUsage: contextUsage.asReadonly(),
-    contextWindow: contextWindow.asReadonly(),
+    contextUsage,
+    contextWindow,
     contextUtilization,
     prepare,
     sendMessage,

@@ -1,7 +1,61 @@
-import { promptInputToText, type AiAvailability, type AiProvider } from '@angular-helpers/ai';
+import {
+  promptInputToText,
+  type AiAvailability,
+  type AiChatMessage,
+  type AiProvider,
+  type AiToolCall,
+} from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { OllamaProviderConfig } from '../providers.types';
+import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+
+function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown> {
+  if (msg.role === 'tool') {
+    return {
+      role: 'tool',
+      content: msg.content,
+      ...(msg.toolResult?.name ? { tool_name: msg.toolResult.name } : {}),
+    };
+  }
+  if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+    return {
+      role: 'assistant',
+      content: msg.content,
+      tool_calls: msg.toolCalls.map((call) => ({
+        function: {
+          name: call.name,
+          arguments: call.args ?? {},
+        },
+      })),
+    };
+  }
+  return {
+    role: msg.role,
+    content: msg.content,
+  };
+}
+
+function parseOllamaToolCalls(rawToolCalls: unknown): AiToolCall[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+  const calls: AiToolCall[] = [];
+  for (const entry of rawToolCalls) {
+    const tc = entry as Record<string, unknown> | undefined;
+    const fn = tc?.['function'] as Record<string, unknown> | undefined;
+    const name = typeof fn?.['name'] === 'string' ? fn['name'] : undefined;
+    if (!name) {
+      continue;
+    }
+    calls.push({
+      id: typeof tc?.['id'] === 'string' ? tc['id'] : '',
+      name,
+      args: parseToolArgs(fn?.['arguments']),
+    });
+  }
+  return calls;
+}
 
 /**
  * Protocol driver for local Ollama native `/api/chat` NDJSON endpoints.
@@ -9,12 +63,15 @@ import type { OllamaProviderConfig } from '../providers.types';
 export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   id: 'ollama',
   streamFormat: 'ndjson',
-  buildRequest({ config, messages, responseConstraint, stream }) {
+  supportsToolCalling: true,
+  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
-    const serializedMessages = messages.map((msg) => ({
-      role: msg.role,
-      content: promptInputToText(msg),
-    }));
+    const serializedMessages = chatMessages
+      ? chatMessages.map(serializeOllamaChatMessage)
+      : messages.map((msg) => ({
+          role: msg.role,
+          content: promptInputToText(msg),
+        }));
 
     const body: Record<string, unknown> = {
       model: config.model,
@@ -23,6 +80,17 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
       ...(config.numCtx !== undefined ? { options: { num_ctx: config.numCtx } } : {}),
       ...(responseConstraint ? { format: responseConstraint } : {}),
     };
+
+    if (tools && tools.length > 0) {
+      body['tools'] = tools.map((tool) => ({
+        type: 'function',
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: resolveToolInputSchema(tool),
+        },
+      }));
+    }
 
     return {
       url: `${baseUrl}/api/chat`,
@@ -37,7 +105,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
 
     const message = frame['message'] as Record<string, unknown> | undefined;
     const text = typeof message?.['content'] === 'string' ? message['content'] : undefined;
-    const done = frame['done'] === true;
+    const toolCalls = parseOllamaToolCalls(message?.['tool_calls']);
 
     const promptEvalCount =
       typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : 0;
@@ -53,14 +121,14 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
           }
         : undefined;
 
-    if (text === undefined && usage === undefined && !done) {
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
       return null;
     }
 
     return {
       ...(text !== undefined ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(usage ? { usage } : {}),
-      ...(done ? { done: true } : {}),
     };
   },
   async checkAvailability(config, signal): Promise<AiAvailability> {

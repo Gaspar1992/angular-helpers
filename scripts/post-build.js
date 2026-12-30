@@ -1,6 +1,7 @@
 /* oxlint-disable no-console */
 import fs from 'node:fs';
 import path from 'node:path';
+import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 const targetDir = process.argv[2];
 if (!targetDir) {
@@ -41,20 +42,14 @@ function getCatalogVersions(rootDir) {
 
 function getWorkspaceVersions(rootDir) {
   const versions = {};
-  const libsDir = path.join(rootDir, 'libs');
-  if (fs.existsSync(libsDir)) {
-    for (const entry of fs.readdirSync(libsDir)) {
-      const pkgPath = path.join(libsDir, entry, 'package.json');
-      if (fs.existsSync(pkgPath)) {
-        try {
-          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-          if (pkg.name && pkg.version) {
-            versions[pkg.name] = pkg.version;
-          }
-        } catch {
-          // ignore invalid json
-        }
-      }
+  const { all } = discoverWorkspacePackages(rootDir, {
+    includePrivate: true,
+    requireScope: false,
+    ignoreInvalidJson: true,
+  });
+  for (const pkg of all) {
+    if (pkg.name && pkg.version) {
+      versions[pkg.name] = pkg.version;
     }
   }
   return versions;

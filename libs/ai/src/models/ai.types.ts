@@ -103,6 +103,13 @@ export interface AiToolDescriptor<
   readonly description: string;
   readonly inputSchema?: InputSchema;
   readonly outputSchema?: OutputSchema;
+  /**
+   * When `true` or a predicate returning `true`, `injectAiAgent()` pauses before
+   * executing this tool until `respondToToolApproval()` approves or denies the call.
+   */
+  readonly needsApproval?:
+    | boolean
+    | ((args: InferAiSchema<InputSchema>) => boolean | Promise<boolean>);
   readonly execute: (args: InferAiSchema<InputSchema>, client?: unknown) => unknown;
 }
 
@@ -112,6 +119,7 @@ export interface AnyAiToolDescriptor {
   readonly description: string;
   readonly inputSchema?: AiSchema;
   readonly outputSchema?: AiSchema;
+  readonly needsApproval?: boolean | ((args: never) => boolean | Promise<boolean>);
   readonly execute: (args: never, client?: unknown) => unknown;
 }
 
@@ -206,6 +214,7 @@ export interface AiAvailabilityOptions {
   readonly samplingMode?: AiSamplingMode;
   readonly expectedInputs?: readonly AiExpectedModality[];
   readonly expectedOutputs?: readonly AiExpectedModality[];
+  readonly signal?: AbortSignal;
   readonly provider?: string;
   readonly model?: string;
   readonly routingPolicy?: AiRoutingPolicy;
@@ -261,6 +270,10 @@ export interface AiSession {
     options?: AiPromptOptions,
   ): AsyncIterable<DeepPartial<T>>;
   promptToolTurn?(input: AiToolTurnInput, options?: AiPromptOptions): Promise<AiAgentTurnResult>;
+  promptToolTurnStreaming?(
+    input: AiToolTurnInput,
+    options?: AiPromptOptions,
+  ): AsyncIterable<AiAgentTurnResult>;
   destroy(): void;
 }
 
@@ -327,13 +340,15 @@ export interface AiToolCall {
   readonly args: Record<string, unknown>;
 }
 
-/** Result of executing a tool call, including captured errors when execution fails. */
+/** Result of executing a tool call, including captured errors or human-approval denials. */
 export interface AiToolResult {
   readonly toolCallId: string;
   readonly name: string;
   readonly output?: unknown;
   readonly error?: string;
   readonly isError?: boolean;
+  readonly denied?: boolean;
+  readonly denialReason?: string;
 }
 
 /** Single message entry tracked by `injectChat()` and `injectAiAgent()`. */
@@ -401,6 +416,9 @@ export interface AiStructuredObjectHandle<T> {
 /** Lifecycle status of an `aiResource()` handle. */
 export type AiResourceStatus = 'idle' | 'loading' | 'streaming' | 'resolved' | 'error';
 
+/** Session isolation mode for `aiResource()`. */
+export type AiResourceSessionMode = 'stateless' | 'stateful';
+
 /** Shared base options for `aiResource()`. */
 export interface AiResourceBaseOptions extends LanguageModelOptions {
   /**
@@ -422,6 +440,17 @@ export interface AiResourceBaseOptions extends LanguageModelOptions {
    * Defaults to `true`.
    */
   readonly stream?: boolean;
+  /**
+   * Controls whether each `aiResource()` execution runs in an isolated session or reuses
+   * one stateful session across reloads.
+   *
+   * - `'stateless'` (default): Keeps the cached base session pristine and clones it per
+   *   execution (or creates a fresh ephemeral session when the provider omits `clone()`),
+   *   destroying each execution session when the run settles or aborts.
+   * - `'stateful'`: Reuses the active session across reactive updates and `reload()` calls
+   *   so prior turns are retained until `clear()` or `destroy()` runs.
+   */
+  readonly sessionMode?: AiResourceSessionMode;
 }
 
 /** Options for text-mode `aiResource()` (without a structured `schema`). */
@@ -470,10 +499,22 @@ export interface AiAgentTurnResult {
 }
 
 /** Lifecycle status of an `injectAiAgent()` execution loop. */
-export type AiAgentStatus = 'ready' | 'submitted' | 'calling-tool' | 'streaming' | 'error';
+export type AiAgentStatus =
+  | 'ready'
+  | 'submitted'
+  | 'calling-tool'
+  | 'awaiting-approval'
+  | 'streaming'
+  | 'error';
 
 /** Status of a single step recorded by `injectAiAgent()`. */
-export type AiAgentStepStatus = 'running' | 'completed' | 'error' | 'aborted' | 'max-steps-reached';
+export type AiAgentStepStatus =
+  | 'running'
+  | 'awaiting-approval'
+  | 'completed'
+  | 'error'
+  | 'aborted'
+  | 'max-steps-reached';
 
 /** Single step trace entry recorded during an `injectAiAgent()` run. */
 export interface AiAgentStep {
@@ -484,6 +525,69 @@ export interface AiAgentStep {
   readonly toolResults: readonly AiToolResult[];
   readonly startedAt: Date;
   readonly finishedAt?: Date;
+}
+
+/** Pending human-in-the-loop approval request exposed via `AiAgentHandle.pendingApprovals`. */
+export interface AiToolApprovalRequest {
+  readonly toolCallId: string;
+  readonly stepIndex: number;
+  readonly toolCall: AiToolCall;
+  readonly tool?: AnyAiToolDescriptor;
+  readonly requestedAt: Date;
+}
+
+/** User decision passed to `AiAgentHandle.respondToToolApproval()`. */
+export interface AiToolApprovalResponse {
+  readonly toolCallId: string;
+  readonly approved: boolean;
+  readonly reason?: string;
+}
+
+/** Context passed to `AiAgentOptions.requiresApproval` before a tool call executes. */
+export interface AiAgentApprovalContext {
+  readonly stepIndex: number;
+  readonly toolCall: AiToolCall;
+  readonly tool?: AnyAiToolDescriptor;
+  readonly messages: readonly AiChatMessage[];
+  readonly steps: readonly AiAgentStep[];
+}
+
+/** Context passed to `AiAgentOptions.prepareStep` before each model turn. */
+export interface AiAgentPrepareStepContext {
+  readonly stepIndex: number;
+  readonly messages: readonly AiChatMessage[];
+  readonly steps: readonly AiAgentStep[];
+  readonly tools: readonly AnyAiToolDescriptor[];
+}
+
+/** Optional overrides returned by `AiAgentOptions.prepareStep` for the upcoming step. */
+export interface AiAgentPrepareStepResult {
+  readonly tools?: readonly AnyAiToolDescriptor[];
+  readonly messages?: readonly AiChatMessage[];
+}
+
+/** Lifecycle event emitted by `AiAgentOptions.onStepStart` before each step executes. */
+export interface AiAgentStepStartEvent {
+  readonly stepIndex: number;
+  readonly messages: readonly AiChatMessage[];
+  readonly steps: readonly AiAgentStep[];
+  readonly tools: readonly AnyAiToolDescriptor[];
+}
+
+/** Lifecycle event emitted by `AiAgentOptions.onStepFinish` after each step completes. */
+export interface AiAgentStepFinishEvent {
+  readonly stepIndex: number;
+  readonly step: AiAgentStep;
+  readonly messages: readonly AiChatMessage[];
+  readonly steps: readonly AiAgentStep[];
+}
+
+/** Context passed to `AiAgentOptions.stopWhen` after each step completes. */
+export interface AiAgentStopContext {
+  readonly stepIndex: number;
+  readonly step: AiAgentStep;
+  readonly messages: readonly AiChatMessage[];
+  readonly steps: readonly AiAgentStep[];
 }
 
 /** Lifecycle event emitted by `AiAgentOptions.onToolCall` after each tool execution. */
@@ -497,10 +601,28 @@ export interface AiAgentToolCallEvent {
 export interface AiAgentOptions extends LanguageModelOptions {
   /** Maximum number of model/tool loop iterations per `run()` call. Defaults to `5`. */
   readonly maxSteps?: number;
+  /**
+   * Maximum number of tool calls from a single model turn to execute in parallel.
+   * Defaults to `1` (serial execution) when omitted, non-finite (except `Infinity`), or less than `1`.
+   * Positive finite values are floored; pass `Infinity` for unbounded parallelism.
+   */
+  readonly toolConcurrency?: number;
   /** Optional initial conversation history. */
   readonly initialMessages?: readonly AiChatMessage[];
   /** Custom ID generator for messages and tool calls. */
   readonly generateId?: () => string;
+  /** Optional agent-level approval policy evaluated before each tool call executes. */
+  readonly requiresApproval?: (context: AiAgentApprovalContext) => boolean | Promise<boolean>;
+  /** Optional hook invoked before each step to dynamically adjust active tools or turn messages. */
+  readonly prepareStep?: (
+    context: AiAgentPrepareStepContext,
+  ) => AiAgentPrepareStepResult | void | Promise<AiAgentPrepareStepResult | void>;
+  /** Optional lifecycle hook invoked at the start of each step before calling the model. */
+  readonly onStepStart?: (event: AiAgentStepStartEvent) => void | Promise<void>;
+  /** Optional lifecycle hook invoked after each step completes. */
+  readonly onStepFinish?: (event: AiAgentStepFinishEvent) => void | Promise<void>;
+  /** Optional predicate evaluated after each step; returning `true` ends the run cleanly. */
+  readonly stopWhen?: (context: AiAgentStopContext) => boolean | Promise<boolean>;
   /** Optional lifecycle hook invoked after each tool call completes. */
   readonly onToolCall?: (event: AiAgentToolCallEvent) => void | Promise<void>;
 }
@@ -511,6 +633,8 @@ export interface AiAgentHandle {
   readonly steps: Signal<readonly AiAgentStep[]>;
   readonly status: Signal<AiAgentStatus>;
   readonly activeToolCall: Signal<AiToolCall | null>;
+  readonly activeToolCalls: Signal<readonly AiToolCall[]>;
+  readonly pendingApprovals: Signal<readonly AiToolApprovalRequest[]>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
@@ -520,6 +644,7 @@ export interface AiAgentHandle {
   readonly contextUtilization: Signal<number | null>;
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
+  respondToToolApproval(response: AiToolApprovalResponse): void;
   stop(): void;
   clear(): void;
   destroy(): void;
