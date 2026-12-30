@@ -125,13 +125,28 @@ describe('AiStreamingChatWidgetComponent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="ai-chat-status-bar"]')).toBeTruthy();
-    expect(host.querySelector('[data-testid="ai-chat-context-meter"]')).toBeTruthy();
+    const contextMeter = host.querySelector('[data-testid="ai-chat-context-meter"]');
+    expect(contextMeter?.textContent?.trim()).toBe('2 seeded messages');
     expect(host.querySelector('[data-testid="ai-chat-webmcp-badge"]')?.textContent).toContain(
       '3 tools',
     );
 
+    const modelLabel = host.querySelector('[data-testid="ai-chat-model-label"]');
+    expect(modelLabel).toBeTruthy();
+    expect(modelLabel?.classList.contains('truncate')).toBe(false);
+
+    const headerBadges = Array.from(
+      host.querySelectorAll('app-demo-card > article > div:first-child .badge'),
+    ).map((el) => el.textContent?.trim());
+    expect(headerBadges).toEqual(['INJECTCHAT']);
+
     const markdownEl = host.querySelector('[data-testid="ai-chat-assistant-markdown"]');
     expect(markdownEl?.querySelector('code')?.textContent).toBe('input()');
+
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-clear-btn"]');
+    clearBtn?.click();
+    fixture.detectChanges();
+    expect(contextMeter?.textContent?.trim()).toBe('Context: idle');
 
     // Untrusted script tags must be stripped by DomSanitizer.
     const sanitized = fixture.componentInstance.renderMarkdown(
