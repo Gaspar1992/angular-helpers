@@ -75,6 +75,21 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
             <article class="lg:col-span-8 min-w-0">
               <header class="mb-6 pb-5 border-b border-border-subtle">
                 <div class="flex flex-wrap items-center gap-2 mb-4" data-purpose="article-tags">
+                  @if (d.meta.channel === 'experimental') {
+                    <span
+                      data-testid="article-channel-badge"
+                      class="inline-flex items-center min-h-6 rounded-full border border-warning/30 bg-warning/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-warning"
+                    >
+                      Experimental
+                    </span>
+                  } @else if (d.meta.channel === 'next') {
+                    <span
+                      data-testid="article-channel-badge"
+                      class="inline-flex items-center min-h-6 rounded-full border border-info/30 bg-info/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-info"
+                    >
+                      @next
+                    </span>
+                  }
                   @for (item of tagLinks(); track item.tag) {
                     <a
                       [routerLink]="['/blog']"
@@ -169,11 +184,11 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                       Try &amp; Install
                     </span>
                     <code class="truncate font-mono text-xs text-base-content/90">
-                      {{ pkg.npmPackage }}
+                      {{ installPackageName() }}
                     </code>
                   </div>
                   <app-package-manager-switcher
-                    [pkg]="pkg.npmPackage"
+                    [pkg]="installPackageName()"
                     [compact]="true"
                     [stacked]="true"
                     [embedded]="true"
@@ -231,7 +246,7 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                       </p>
                     </div>
 
-                    <app-package-manager-switcher [pkg]="pkg.npmPackage" />
+                    <app-package-manager-switcher [pkg]="installPackageName()" />
 
                     <div class="flex flex-wrap items-center gap-3">
                       <a
@@ -404,11 +419,11 @@ const HISTORICAL_POST_CUTOFF = '2026-12-01';
                     </span>
                   </div>
                   <p class="mb-3 font-mono text-xs font-semibold text-base-content m-0">
-                    {{ pkg.npmPackage }}
+                    {{ installPackageName() }}
                   </p>
                   <div class="mb-3.5">
                     <app-package-manager-switcher
-                      [pkg]="pkg.npmPackage"
+                      [pkg]="installPackageName()"
                       [compact]="true"
                       [stacked]="true"
                       [embedded]="true"
@@ -600,6 +615,12 @@ export class BlogPostComponent {
   });
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
+
+  readonly installPackageName = computed(() => {
+    const pkg = this.relatedPackage();
+    if (!pkg) return '';
+    return this.data()?.meta.channel === 'next' ? `${pkg.npmPackage}@next` : pkg.npmPackage;
+  });
 
   readonly isHistoricalPost = computed(() => {
     const publishedAt = this.data()?.meta.publishedAt;

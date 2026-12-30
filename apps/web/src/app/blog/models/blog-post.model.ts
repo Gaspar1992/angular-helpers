@@ -8,6 +8,8 @@ type BlogPostPackage = (string & {}) | typeof BLOG_POST_PACKAGE_OPT_OUT;
 
 export type BlogPostLang = 'en' | 'es';
 
+export type BlogPostChannel = 'stable' | 'next' | 'experimental';
+
 export interface BlogPost {
   slug: string;
   title: string;
@@ -18,6 +20,11 @@ export interface BlogPost {
    * Optional BCP-47 language code for the article. Omitted values default to `'en'`.
    */
   lang?: BlogPostLang;
+  /**
+   * Release channel for the article. Omitted values default to `'stable'`.
+   * Only `'stable'` posts are syndicated to RSS and JSON feeds.
+   */
+  channel?: BlogPostChannel;
   readingTimeMinutes?: number;
   /**
    * Primary `@angular-helpers/*` package for this post, or `'none'` to explicitly

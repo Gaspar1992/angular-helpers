@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseBlogFrontmatter } from './blog-frontmatter.mjs';
+import { normalizeBlogChannel, parseBlogFrontmatter } from './blog-frontmatter.mjs';
 
 describe('parseBlogFrontmatter', () => {
   it('returns default empty result when frontmatter is missing', () => {
@@ -11,6 +11,8 @@ describe('parseBlogFrontmatter', () => {
       tags: [],
       package: undefined,
       spotlightImage: undefined,
+      lang: undefined,
+      channel: 'stable',
     });
     assert.equal(Object.hasOwn(result, 'package'), true);
     assert.equal(Object.hasOwn(result, 'spotlightImage'), true);
@@ -36,6 +38,8 @@ describe('parseBlogFrontmatter', () => {
       tags: ['angular', 'signals', 'core'],
       package: undefined,
       spotlightImage: undefined,
+      lang: undefined,
+      channel: 'stable',
     });
   });
 
@@ -57,6 +61,8 @@ describe('parseBlogFrontmatter', () => {
       tags: ['angular', 'browser-web-apis', 'zoneless'],
       package: undefined,
       spotlightImage: undefined,
+      lang: undefined,
+      channel: 'stable',
     });
   });
 
@@ -75,6 +81,8 @@ describe('parseBlogFrontmatter', () => {
       tags: ['angular', 'worker-http', 'performance'],
       package: undefined,
       spotlightImage: undefined,
+      lang: undefined,
+      channel: 'stable',
     });
   });
 
@@ -86,6 +94,8 @@ describe('parseBlogFrontmatter', () => {
       tags: ['angular', 'storage', 'indexeddb'],
       package: undefined,
       spotlightImage: undefined,
+      lang: undefined,
+      channel: 'stable',
     });
   });
 
@@ -132,6 +142,27 @@ describe('parseBlogFrontmatter', () => {
     assert.equal(parseBlogFrontmatter(unquoted).spotlightImage, 'schematics-lts-migrations');
   });
 
+  it('parses channel and lang values and defaults omitted/unknown channel to stable', () => {
+    const nextPost = ['---', "channel: 'next'", "lang: 'en'", 'tags: [core]', '---'].join('\n');
+    const experimentalEsPost = [
+      '---',
+      'channel: "experimental"',
+      'lang: "es"',
+      'tags: [ai]',
+      '---',
+    ].join('\n');
+    const unknownChannel = ['---', 'channel: canary', 'tags: [core]', '---'].join('\n');
+
+    assert.equal(parseBlogFrontmatter(nextPost).channel, 'next');
+    assert.equal(parseBlogFrontmatter(nextPost).lang, 'en');
+    assert.equal(parseBlogFrontmatter(experimentalEsPost).channel, 'experimental');
+    assert.equal(parseBlogFrontmatter(experimentalEsPost).lang, 'es');
+    assert.equal(parseBlogFrontmatter(unknownChannel).channel, 'stable');
+    assert.equal(normalizeBlogChannel(undefined), 'stable');
+    assert.equal(normalizeBlogChannel('NEXT'), 'next');
+    assert.equal(normalizeBlogChannel('experimental'), 'experimental');
+  });
+
   it('handles CRLF line endings', () => {
     const raw = [
       '---',
@@ -150,6 +181,8 @@ describe('parseBlogFrontmatter', () => {
       tags: ['yjs', 'signals'],
       package: 'yjs',
       spotlightImage: 'core-rxjs-interop',
+      lang: undefined,
+      channel: 'stable',
     });
   });
 });

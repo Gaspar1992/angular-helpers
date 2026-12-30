@@ -196,6 +196,29 @@ const INTERFACE_COLUMNS = [
                 [shareUrl]="shareUrl()"
               />
 
+              @if (s.releaseChannel === 'unreleased') {
+                <div
+                  role="note"
+                  data-testid="unreleased-api-banner"
+                  class="mb-6 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-base-content"
+                >
+                  <strong class="font-bold">Upcoming API (not yet published to npm):</strong>
+                  <code class="docs-inline-code">{{ s.name }}</code> is under active development in
+                  the repository and is not yet available in published npm releases.
+                </div>
+              } @else if (s.releaseChannel === 'next') {
+                <div
+                  role="note"
+                  data-testid="next-channel-api-banner"
+                  class="mb-6 rounded-xl border border-info/40 bg-info/10 px-4 py-3 text-sm text-base-content"
+                >
+                  <strong class="font-bold">Prerelease (<code>@next</code>) API:</strong>
+                  <code class="docs-inline-code">{{ s.name }}</code> requires installing the
+                  <code class="docs-inline-code">@next</code> dist-tag shown below and is not
+                  included in <code class="docs-inline-code">latest</code>.
+                </div>
+              }
+
               @if (npmPackage(); as pkg) {
                 <div class="mb-6">
                   <app-package-manager-switcher [pkg]="pkg" [compact]="true" />
@@ -814,9 +837,13 @@ export class UnifiedServiceDetailComponent {
   });
 
   protected readonly npmPackage = computed(() => {
+    const channel = this.service()?.releaseChannel;
+    if (channel === 'unreleased') return null;
     const section = this.resolvedConfig()?.section;
     if (!section) return null;
-    return PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
+    const basePkg = PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
+    if (!basePkg) return null;
+    return channel === 'next' ? `${basePkg}@next` : basePkg;
   });
 
   protected readonly activeFiles = linkedSignal<string | undefined, Record<number, string>>({

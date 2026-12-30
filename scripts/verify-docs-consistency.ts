@@ -789,7 +789,8 @@ const blogFiles = fs
   .filter((name) => name.endsWith('.md'))
   .sort();
 
-const validBlogSlugs = new Set(BLOG_POSTS.map((post) => post.slug));
+const blogPostsBySlug = new Map(BLOG_POSTS.map((post) => [post.slug, post]));
+const validBlogSlugs = new Set(blogPostsBySlug.keys());
 const validDocsRoutes = new Set<string>(['/docs', '/docs/api']);
 for (const lib of DOCS_NAV_LIBRARIES) {
   validDocsRoutes.add(lib.overviewRoute);
@@ -822,8 +823,10 @@ function extractMarkdownLinkTargets(markdown: string): string[] {
 
 for (const fileName of blogFiles) {
   const relPath = `apps/web/public/content/blog/${fileName}`;
+  const slug = fileName.replace(/\.md$/, '');
   const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
   const fm = parseBlogFrontmatter(raw);
+  const postMeta = blogPostsBySlug.get(slug);
 
   assert(fm.hasFrontmatter, `Blog post "${fileName}" is missing YAML frontmatter`, relPath);
   assert(
@@ -831,6 +834,26 @@ for (const fileName of blogFiles) {
     `Blog post "${fileName}" must declare non-empty frontmatter tags`,
     relPath,
   );
+  assert(
+    postMeta !== undefined,
+    `Blog post "${fileName}" is missing a corresponding BLOG_POSTS entry`,
+    'apps/web/src/app/blog/config/posts.data.ts',
+  );
+  if (postMeta) {
+    const expectedChannel = postMeta.channel ?? 'stable';
+    assert(
+      fm.channel === expectedChannel,
+      `Blog post "${fileName}" frontmatter channel "${fm.channel}" does not match BLOG_POSTS channel "${expectedChannel}"`,
+      relPath,
+    );
+    const fmLang = fm.lang ?? 'en';
+    const metaLang = postMeta.lang ?? 'en';
+    assert(
+      fmLang === metaLang,
+      `Blog post "${fileName}" frontmatter lang "${fmLang}" does not match BLOG_POSTS lang "${metaLang}"`,
+      relPath,
+    );
+  }
 
   if (fm.package && !isPackageOptOut(fm.package)) {
     const normalizedPkg = fm.package

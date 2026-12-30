@@ -530,7 +530,7 @@ describe('TestSummarizerComponent', () => {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, and `contextWindow` signals (plus `contextUtilization` in `@angular-helpers/ai@next`) along with `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
       },
     ],
@@ -565,7 +565,7 @@ export class AiChatComponent {
       {
         title: 'Streaming Chat with Abort & Context Budget Tracking',
         description:
-          'Build a zoneless, SSR-safe multi-turn chat interface using `injectChat()` with live token streaming, mid-flight cancellation via `stop()`, message regeneration, and a reactive context budget indicator driven by `contextUtilization()`.',
+          'Build a zoneless, SSR-safe multi-turn chat interface using `injectChat()` with live token streaming, mid-flight cancellation via `stop()`, message regeneration, and a reactive context budget indicator driven by `contextUsage()` and `contextWindow()`.',
         files: [
           {
             name: 'streaming-chat.component.ts',
@@ -589,8 +589,9 @@ export class StreamingChatComponent {
   );
 
   readonly contextPercent = computed(() => {
-    const ratio = this.chat.contextUtilization();
-    return ratio === null ? null : Math.round(ratio * 100);
+    const used = this.chat.contextUsage();
+    const total = this.chat.contextWindow();
+    return used === null || !total ? null : Math.round((used / total) * 100);
   });
 
   async send(): Promise<void> {
@@ -823,6 +824,7 @@ export class InvoiceExtractorComponent {
       'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'unreleased',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: [
@@ -874,6 +876,7 @@ export class DocSummaryComponent {
     browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
     requiresSecureContext: true,
     notes: [
+      'Upcoming API: not yet published in `@angular-helpers/ai@0.1.0` (`latest`) or `@angular-helpers/ai@22.0.0-next.0` (`@next`).',
       'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
       'Preserves Chrome user-gesture rules: when `availability()` is `"downloadable"`, waits for an explicit `prepare()` or `reload()` call instead of auto-downloading inside a signal reaction.',
       'Throws and stores `AiSchemaValidationError` when structured payloads fail JSON Schema or Standard Schema v1 validation.',
@@ -887,6 +890,7 @@ export class DocSummaryComponent {
       'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via `AiToolRegistry` or explicit descriptors inside Angular DI.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: ['provide-ai', 'with-fallback-provider', 'inject-chat', 'inject-language-model'],
@@ -1171,6 +1175,7 @@ promptInputToText([
       'Opts all `@angular-helpers/ai/tasks` primitives into prompt-based fallback via the configured `AiProvider` whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-safe',
     related: ['provide-ai', 'inject-summarizer', 'inject-translator', 'inject-writer'],
@@ -1218,6 +1223,7 @@ export const appConfig: ApplicationConfig = {
       'Signal-first, SSR-safe handle for the W3C Summarizer API (`window.Summarizer`) with custom DI adapter (`AI_SUMMARIZER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-rewriter'],
@@ -1268,6 +1274,7 @@ export class ArticleSummaryComponent {
       'Signal-first, SSR-safe handle for the W3C Translator API (`window.Translator`) with custom DI adapter (`AI_TRANSLATOR_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: [
@@ -1323,6 +1330,7 @@ export class MessageTranslatorComponent {
       'Signal-first, SSR-safe handle for the W3C LanguageDetector API (`window.LanguageDetector`) with custom DI adapter (`AI_LANGUAGE_DETECTOR_ADAPTER`) and opt-in structured-prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-translator', 'inject-summarizer'],
@@ -1370,6 +1378,7 @@ export class LanguageDetectorComponent {
       'Signal-first, SSR-safe handle for the W3C Writer API (`window.Writer`) with custom DI adapter (`AI_WRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-rewriter', 'inject-summarizer'],
@@ -1420,6 +1429,7 @@ export class DraftWriterComponent {
       'Signal-first, SSR-safe handle for the W3C Rewriter API (`window.Rewriter`) with custom DI adapter (`AI_REWRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
     category: 'ai-tasks',
     ssrSupport: 'ssr-noop',
     related: ['with-task-prompt-fallback', 'provide-ai', 'inject-writer', 'inject-summarizer'],
@@ -1805,6 +1815,7 @@ export class WebMcpStatusComponent {
       'Abstract Factory that turns any `AiWireDriver<TConfig>` (built-in or custom via `defineAiProviderDriver()`) into a full `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['builtin-ai-providers', 'with-fallback-provider'],
@@ -1881,6 +1892,7 @@ export const myProvider = createAiProvider(myDriver, {
       'Ready-to-use provider factories built on `createAiProvider()`: `createOpenAiCompatibleProvider`, `createGeminiProvider`, `createAnthropicProvider`, `createOllamaProvider`, and `createHttpProxyProvider` (plus their exported `*WireDriver` objects, `AiProviderHttpError`, `createAiSessionHistory`, and `parseWireStream`).',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['create-ai-provider', 'with-fallback-provider'],
@@ -1992,6 +2004,7 @@ export const aiProviders = provideAi(
       'Linear-time incremental JSON parser utilities used by `injectStructuredObject()` and `@angular-helpers/ai/providers` to yield immutable partial snapshots during token streaming.',
     scope: 'provided',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: ['inject-structured-object', 'create-ai-provider'],

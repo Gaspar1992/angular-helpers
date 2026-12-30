@@ -122,6 +122,8 @@ export function parseBlogPosts(sourceCode) {
     const spotlightImage = spotlightImageRaw?.trim() || undefined;
     const rawLang = getStringLiteral(getPropertyInitializer(element, 'lang'));
     const lang = rawLang === 'es' ? 'es' : 'en';
+    const rawChannel = getStringLiteral(getPropertyInitializer(element, 'channel'));
+    const channel = rawChannel === 'next' || rawChannel === 'experimental' ? rawChannel : 'stable';
     const tagsNode = getPropertyInitializer(element, 'tags');
     const tags = [];
 
@@ -142,6 +144,7 @@ export function parseBlogPosts(sourceCode) {
         tags,
         excerpt,
         lang,
+        channel,
         ...(spotlightImage ? { spotlightImage } : {}),
       });
     }
@@ -571,16 +574,27 @@ export function generateSitemapXml(
 }
 
 /**
+ * Returns true if a blog post belongs to the `'stable'` release channel
+ * (omitted values default to `'stable'`). Only stable posts are syndicated
+ * to RSS and JSON feeds.
+ */
+export function isStableBlogPost(post) {
+  return (post?.channel ?? 'stable') === 'stable';
+}
+
+/**
  * Generates a valid RSS 2.0 feed with Media RSS tags ordered by publishedAt descending.
- * Defaults to English posts (`lang !== 'es'`); pass `{ lang: 'es' }` for the Spanish feed.
+ * Only `'stable'` posts are included. Defaults to English posts (`lang !== 'es'`);
+ * pass `{ lang: 'es' }` for the Spanish feed.
  */
 export function generateRssXml(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDir = {}) {
   const options =
     typeof optionsOrPublicDir === 'string' ? { publicDir: optionsOrPublicDir } : optionsOrPublicDir;
   const publicDir = options.publicDir ?? PUBLIC_DIR;
   const targetLang = options.lang === 'es' ? 'es' : 'en';
-  const filteredPosts = posts.filter((post) =>
-    targetLang === 'es' ? post.lang === 'es' : post.lang !== 'es',
+  const filteredPosts = posts.filter(
+    (post) =>
+      isStableBlogPost(post) && (targetLang === 'es' ? post.lang === 'es' : post.lang !== 'es'),
   );
   const sortedPosts = sortPostsDescending(filteredPosts);
   const latestDate = sortedPosts[0]?.publishedAt;
@@ -659,9 +673,10 @@ export function generateSpanishRssXml(posts, baseUrl = SITE_BASE_URL, publicDir 
 
 /**
  * Generates a valid JSON Feed 1.1 document ordered by publishedAt descending.
+ * Only `'stable'` posts are included.
  */
 export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
-  const sortedPosts = sortPostsDescending(posts);
+  const sortedPosts = sortPostsDescending(posts.filter(isStableBlogPost));
   const feed = {
     version: 'https://jsonfeed.org/version/1.1',
     title: 'Angular Helpers Blog',
@@ -711,8 +726,9 @@ export function generateFeeds() {
   const serverRoutesSource = fs.readFileSync(SERVER_ROUTES_PATH, 'utf8');
 
   const posts = parseBlogPosts(postsSource);
-  const englishPosts = posts.filter((post) => post.lang !== 'es');
-  const spanishPosts = posts.filter((post) => post.lang === 'es');
+  const stablePosts = posts.filter(isStableBlogPost);
+  const englishPosts = stablePosts.filter((post) => post.lang !== 'es');
+  const spanishPosts = stablePosts.filter((post) => post.lang === 'es');
   const docsRoutes = parseDocsRoutes(docsNavSource);
   const demoRoutes = parseDemoRoutes(demoConfigSource);
   const staticRoutes = parseServerPrerenderRoutes(serverRoutesSource);
@@ -749,7 +765,7 @@ export function generateFeeds() {
   }
 
   if (writeFileIfChanged(jsonFeedPath, jsonFeed)) {
-    console.log(`✅ Generated ${jsonFeedPath} (${posts.length} JSON Feed items)`);
+    console.log(`✅ Generated ${jsonFeedPath} (${stablePosts.length} JSON Feed items)`);
   } else {
     console.log(`✅ ${jsonFeedPath} is already up to date`);
   }

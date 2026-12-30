@@ -6,6 +6,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title:
       'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
+    channel: 'experimental',
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
@@ -17,6 +18,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
       'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     lang: 'es',
+    channel: 'experimental',
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
@@ -27,6 +29,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     title:
       'Deeply Reactive Signal State & Persistence Without Boilerplate: @angular-helpers/core/state',
     publishedAt: '2026-12-29',
+    channel: 'next',
     readingTimeMinutes: 4,
     tags: ['core', 'angular', 'state', 'signals', 'zoneless', 'ssr'],
     spotlightImage: 'core-state',
