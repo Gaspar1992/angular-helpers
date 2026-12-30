@@ -35,18 +35,15 @@ function formatReleaseTag(version: string): string {
         class="w-full bg-base-200 border-b border-warning/40 text-base-content"
       >
         <div
-          class="w-full max-w-[80rem] mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-3 text-[11px] sm:text-sm"
+          class="w-full max-w-[80rem] mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-start sm:items-center justify-between gap-1.5 sm:gap-3 text-[11px] sm:text-sm"
         >
-          <div class="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3 min-w-0 flex-1">
             <span
               class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-warning/20 text-base-content border border-warning/40 shrink-0"
             >
               {{ locale.messages().releaseBanner.badgeLabel }}
             </span>
-            <p class="m-0 sm:hidden text-base-content/90 leading-snug truncate min-w-0">
-              {{ locale.messages().releaseBanner.leadText }} ·
-            </p>
-            <p class="m-0 hidden sm:block text-base-content/90 leading-snug">
+            <p class="m-0 text-base-content/90 leading-snug">
               <strong>{{ currentReleaseLabel }}</strong> ·
               {{ locale.messages().releaseBanner.leadText }} <strong>security</strong>,
               <strong>storage</strong>{{ locale.messages().releaseBanner.conjunction }}

@@ -68,15 +68,32 @@ describe('ReleaseAnnouncementBannerComponent', () => {
     expect(link?.classList.contains('items-center')).toBe(true);
     expect(link?.classList.contains('shrink-0')).toBe(true);
 
+    const paragraphs = aside?.querySelectorAll('p') ?? [];
+    expect(paragraphs.length).toBe(1);
+    const announcementParagraph = paragraphs[0];
+    expect(announcementParagraph.classList.contains('truncate')).toBe(false);
+    expect(announcementParagraph.classList.contains('hidden')).toBe(false);
+    expect(announcementParagraph.classList.contains('sm:hidden')).toBe(false);
+    expect(announcementParagraph.textContent).toContain(expectedReleaseTag);
+    expect(announcementParagraph.textContent).toContain('Breaking API cleanups landed in');
+    expect(announcementParagraph.textContent).toContain('security');
+    expect(announcementParagraph.textContent).toContain('storage');
+    expect(announcementParagraph.textContent).toContain('browser-web-apis');
+
     const outerRow = aside?.firstElementChild as HTMLElement;
     expect(outerRow.classList.contains('flex-wrap')).toBe(false);
-    expect(outerRow.classList.contains('items-center')).toBe(true);
+    expect(outerRow.classList.contains('items-start')).toBe(true);
+    expect(outerRow.classList.contains('sm:items-center')).toBe(true);
+    expect(outerRow.classList.contains('items-center')).toBe(false);
     expect(outerRow.classList.contains('py-2')).toBe(true);
     expect(outerRow.classList.contains('sm:py-2.5')).toBe(true);
 
     const contentRow = outerRow.firstElementChild as HTMLElement;
-    expect(contentRow.classList.contains('flex-nowrap')).toBe(true);
-    expect(contentRow.classList.contains('sm:flex-wrap')).toBe(true);
+    expect(contentRow.classList.contains('flex-wrap')).toBe(true);
+    expect(contentRow.classList.contains('flex-nowrap')).toBe(false);
+    expect(contentRow.classList.contains('gap-x-2')).toBe(true);
+    expect(contentRow.classList.contains('gap-y-1')).toBe(true);
+    expect(contentRow.classList.contains('sm:gap-3')).toBe(true);
   });
 
   it('hides the banner and persists dismissal in localStorage when dismissed', () => {
@@ -199,11 +216,20 @@ describe('ReleaseAnnouncementBannerComponent', () => {
       'button[aria-label="Cerrar aviso de lanzamiento"]',
     );
 
+    const paragraphs = aside?.querySelectorAll('p') ?? [];
+    expect(paragraphs.length).toBe(1);
+    const announcementParagraph = paragraphs[0];
+    expect(announcementParagraph.classList.contains('truncate')).toBe(false);
+    expect(announcementParagraph.classList.contains('hidden')).toBe(false);
+    expect(announcementParagraph.classList.contains('sm:hidden')).toBe(false);
+
     expect(aside).not.toBeNull();
     expect(aside?.getAttribute('lang')).toBe('es');
     expect(badge?.textContent?.trim()).toBe('Migración');
-    expect(aside?.textContent).toContain('Cambios de API en');
-    expect(aside?.textContent).toContain('y browser-web-apis.');
+    expect(announcementParagraph.textContent).toContain('Cambios de API en');
+    expect(announcementParagraph.textContent).toContain('security');
+    expect(announcementParagraph.textContent).toContain('storage');
+    expect(announcementParagraph.textContent).toContain('y browser-web-apis.');
     expect(link?.textContent?.trim()).toBe('Leer guía de migración');
     expect(dismissButton).not.toBeNull();
   });
