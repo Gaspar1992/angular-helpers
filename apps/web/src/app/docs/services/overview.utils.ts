@@ -33,7 +33,9 @@ const CATEGORY_ICONS: Record<ServiceCategory, string> = {
   'ol-military': '🎖️',
   'realtime-crdt': '🔄',
   'prompt-api': '✨',
+  'ai-providers': '🌐',
   'ai-tasks': '🧩',
+  'ai-testing': '🧪',
   webmcp: '🔌',
   testing: '🧪',
 };
@@ -58,7 +60,9 @@ const CATEGORY_LABELS: Record<ServiceCategory, string> = {
   'ol-military': 'Military',
   'realtime-crdt': 'Realtime & CRDT',
   'prompt-api': 'Prompt API & Providers',
+  'ai-providers': 'HTTP & Local Providers',
   'ai-tasks': 'Built-in AI Tasks',
+  'ai-testing': 'Testing Harness',
   webmcp: 'WebMCP Tool Bridging',
   testing: 'Testing Primitives',
 };

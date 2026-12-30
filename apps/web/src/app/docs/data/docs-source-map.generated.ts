@@ -19,6 +19,16 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 46,
     endLine: 363,
   },
+  '/docs/ai/ai-test-request': {
+    sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
+    startLine: 34,
+    endLine: 359,
+  },
+  '/docs/ai/ai-testing-controller': {
+    sourcePath: 'libs/ai/testing/src/ai-testing-controller.ts',
+    startLine: 106,
+    endLine: 446,
+  },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
     startLine: 15,
@@ -99,6 +109,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 14,
     endLine: 29,
   },
+  '/docs/ai/mock-ai-helpers': {
+    sourcePath: 'libs/ai/testing/src/mock-ai.helpers.ts',
+    startLine: 193,
+    endLine: 247,
+  },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
     startLine: 91,
@@ -113,6 +128,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
     startLine: 35,
     endLine: 37,
+  },
+  '/docs/ai/provide-ai-testing': {
+    sourcePath: 'libs/ai/testing/src/provide-ai-testing.ts',
+    startLine: 13,
+    endLine: 28,
   },
   '/docs/ai/provide-ai-tools': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
@@ -133,6 +153,16 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
     startLine: 63,
     endLine: 73,
+  },
+  '/docs/ai/with-provider': {
+    sourcePath: 'libs/ai/src/providers/ai.providers.ts',
+    startLine: 80,
+    endLine: 94,
+  },
+  '/docs/ai/with-routing-policy': {
+    sourcePath: 'libs/ai/src/providers/ai.providers.ts',
+    startLine: 101,
+    endLine: 111,
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',

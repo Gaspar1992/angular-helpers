@@ -65,6 +65,7 @@
   --spacing-2: 0.5rem;
   --spacing-3: 0.75rem;
   --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
   --spacing-6: 1.5rem;
   --spacing-8: 2rem;
   --spacing-10: 2.5rem;
@@ -784,6 +785,10 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     ) {
       --input-color: var(--ah-border-control);
       border-color: var(--ah-border-control);
+    }
+
+    .checkbox {
+      border-radius: var(--ah-radius-sm);
     }
 
     .checkbox:not(:checked, :indeterminate, :disabled) {

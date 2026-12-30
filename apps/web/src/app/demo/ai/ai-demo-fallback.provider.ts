@@ -123,6 +123,158 @@ function extractSchemaPropertyNames(schema: object): ReadonlySet<string> {
   return new Set(Object.keys(candidate.properties));
 }
 
+const ENTITY_STOPWORDS = new Set([
+  'the',
+  'this',
+  'that',
+  'these',
+  'those',
+  'and',
+  'for',
+  'with',
+  'from',
+  'into',
+  'about',
+  'over',
+  'under',
+  'between',
+  'through',
+  'after',
+  'before',
+  'please',
+  'check',
+  'review',
+  'follow',
+  'our',
+  'your',
+  'their',
+  'are',
+  'was',
+  'were',
+  'has',
+  'have',
+  'had',
+  'will',
+  'can',
+  'should',
+  'could',
+  'would',
+  'not',
+  'but',
+  'all',
+  'any',
+  'some',
+  'just',
+  'only',
+  'very',
+  'more',
+  'most',
+  'using',
+  'uses',
+  'used',
+  'bridges',
+  'power',
+  'powers',
+]);
+
+function classifyTaskPriority(input: string): 'high' | 'medium' | 'low' {
+  if (/\b(?:urgent|critical|blocker|asap|p0|p1|immediate|emergency|high)\b/i.test(input)) {
+    return 'high';
+  }
+  if (/\b(?:low|minor|later|backlog|nice[- ]to[- ]have|optional|someday|whenever)\b/i.test(input)) {
+    return 'low';
+  }
+  return 'medium';
+}
+
+function buildEntityResult(input: string): {
+  topic: string;
+  entities: readonly { name: string; type: string }[];
+  mentionsCount: number;
+  requiresFollowUp: boolean;
+} {
+  if (!input) {
+    const fallbackEntities = [
+      { name: '@angular-helpers/ai', type: 'package' },
+      { name: 'W3C Prompt API', type: 'standard' },
+      { name: 'Angular Signals', type: 'framework-feature' },
+    ];
+    return {
+      topic: 'Angular On-Device AI Architecture',
+      entities: fallbackEntities,
+      mentionsCount: fallbackEntities.length,
+      requiresFollowUp: false,
+    };
+  }
+
+  const entities: { name: string; type: string }[] = [];
+  const seen = new Set<string>();
+  let remaining = input;
+
+  const addEntity = (rawName: string, type: string): void => {
+    const name = rawName.trim().replace(/^[,.;:!?()[\]"']+|[,.;:!?()[\]"']+$/g, '');
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (seen.has(key) || ENTITY_STOPWORDS.has(key)) return;
+    seen.add(key);
+    entities.push({ name, type });
+  };
+
+  // 1. Scoped packages (e.g. @angular-helpers/ai)
+  remaining = remaining.replace(/@[a-z0-9-~][a-z0-9-._~]*\/[a-z0-9-._~]+/gi, (match) => {
+    addEntity(match, 'package');
+    return ' ';
+  });
+
+  // 2. Standards & APIs (e.g. W3C Prompt API, GraphQL API, WebMCP SDK)
+  remaining = remaining.replace(
+    /\b(?:W3C\s+[A-Z][\w-]*(?:\s+[A-Z][\w-]*)*|[A-Z][a-zA-Z0-9]*(?:\s+[A-Z][a-zA-Z0-9]*)*\s+(?:API|SDK|CLI|RFC|SPEC))\b/g,
+    (match) => {
+      addEntity(match, 'standard');
+      return ' ';
+    },
+  );
+
+  // 3. Capitalized proper nouns / phrases (e.g. Angular Signals, Stripe, Supabase, Chrome 138)
+  remaining.replace(/\b[A-Z][a-zA-Z0-9.+-]*(?:\s+(?:[A-Z][a-zA-Z0-9.+-]*|\d+))*\b/g, (match) => {
+    const cleaned = match
+      .split(/\s+/)
+      .filter((part, idx) => idx > 0 || !ENTITY_STOPWORDS.has(part.toLowerCase()))
+      .join(' ');
+    if (cleaned) {
+      addEntity(cleaned, 'concept');
+    }
+    return ' ';
+  });
+
+  // 4. Fallback for all-lowercase prompts: extract meaningful keywords
+  if (entities.length === 0) {
+    const words = input.match(/[a-z0-9][a-z0-9._-]{2,}/gi) ?? [];
+    for (const word of words) {
+      addEntity(word, 'keyword');
+      if (entities.length >= 5) {
+        break;
+      }
+    }
+  }
+
+  const normalizedTopic = input.replace(/\s+/g, ' ').replace(/[.!?]+$/, '');
+  const topic =
+    normalizedTopic.length <= 64 ? normalizedTopic : `${normalizedTopic.slice(0, 61).trimEnd()}…`;
+
+  const requiresFollowUp =
+    /\?|\b(?:follow[- ]?up|todo|action item|investigate|review|pending|urgent|blocker|check)\b/i.test(
+      input,
+    );
+
+  return {
+    topic,
+    entities,
+    mentionsCount: entities.length,
+    requiresFollowUp,
+  };
+}
+
 function buildStructuredResult(input: string, schema: object): Record<string, unknown> {
   const props = extractSchemaPropertyNames(schema);
   const trimmed = input.trim();
@@ -144,22 +296,13 @@ function buildStructuredResult(input: string, schema: object): Record<string, un
   }
 
   if (props.has('entities') && props.has('topic')) {
-    return {
-      topic: 'Angular On-Device AI Architecture',
-      entities: [
-        { name: '@angular-helpers/ai', type: 'package' },
-        { name: 'W3C Prompt API', type: 'standard' },
-        { name: 'Angular Signals', type: 'framework-feature' },
-      ],
-      mentionsCount: 3,
-      requiresFollowUp: false,
-    };
+    return buildEntityResult(trimmed);
   }
 
   return {
     title:
       trimmed.length > 0 && trimmed.length <= 72 ? trimmed : 'Migrate @angular-helpers/ai demo',
-    priority: /urgent|critical|blocker|asap/i.test(trimmed) ? 'high' : 'high',
+    priority: classifyTaskPriority(trimmed),
     assignee: 'Frontend Team',
     tags: ['signals', 'w3c-prompt-api', 'streaming'],
     completed: false,

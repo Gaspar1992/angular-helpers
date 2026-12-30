@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoreDemoComponent } from './core-demo.component';
+import { CoreComponentResourceWidgetComponent } from './widgets/core-component-resource-widget.component';
 
 describe('CoreDemoComponent', () => {
   beforeEach(() => {
@@ -184,6 +185,9 @@ describe('CoreDemoComponent', () => {
     expect(
       host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
     ).toBe('status: resolved');
+    expect(
+      host.querySelector('[data-testid="core-component-resource-mounts"]')?.textContent?.trim(),
+    ).toBe('mounts: 1');
 
     const titleInput = host.querySelector(
       '[data-testid="core-widget-title-input"]',
@@ -193,6 +197,9 @@ describe('CoreDemoComponent', () => {
     fixture.detectChanges();
 
     expect(host.textContent).toContain('Updated Overview');
+    expect(
+      host.querySelector('[data-testid="core-component-resource-mounts"]')?.textContent?.trim(),
+    ).toBe('mounts: 1');
 
     const alertsBtn = host.querySelector(
       '[data-testid="core-widget-btn-alerts"]',
@@ -204,6 +211,9 @@ describe('CoreDemoComponent', () => {
     fixture.detectChanges();
 
     expect(host.textContent).toContain('Monitoring severity level');
+    expect(
+      host.querySelector('[data-testid="core-component-resource-mounts"]')?.textContent?.trim(),
+    ).toBe('mounts: 2');
 
     // Simulate failure on uncached widget after clearing cache.
     const clearCacheBtn = Array.from(host.querySelectorAll('button')).find(
@@ -229,6 +239,9 @@ describe('CoreDemoComponent', () => {
     expect(
       host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
     ).toBe('status: error');
+    expect(
+      host.querySelector('[data-testid="core-component-resource-mounts"]')?.textContent?.trim(),
+    ).toBe('mounts: 2');
     expect(host.querySelector('[data-testid="core-component-resource-retry"]')).toBeTruthy();
 
     // Disable failure and click Retry to recover.
@@ -245,5 +258,50 @@ describe('CoreDemoComponent', () => {
     expect(
       host.querySelector('[data-testid="core-component-resource-status"]')?.textContent?.trim(),
     ).toBe('status: resolved');
+    expect(
+      host.querySelector('[data-testid="core-component-resource-mounts"]')?.textContent?.trim(),
+    ).toBe('mounts: 3');
+  });
+
+  it('tracks mountCount independently per CoreComponentResourceWidgetComponent instance', async () => {
+    const firstFixture = TestBed.createComponent(CoreComponentResourceWidgetComponent);
+    expect(firstFixture.componentInstance.mountCount()).toBe(0);
+
+    firstFixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    firstFixture.detectChanges();
+
+    expect(firstFixture.componentInstance.mountCount()).toBe(1);
+
+    const firstHost = firstFixture.nativeElement as HTMLElement;
+    (
+      firstHost.querySelector('[data-testid="core-widget-btn-alerts"]') as HTMLButtonElement
+    ).click();
+    firstFixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    firstFixture.detectChanges();
+
+    expect(firstFixture.componentInstance.mountCount()).toBe(2);
+
+    const secondFixture = TestBed.createComponent(CoreComponentResourceWidgetComponent);
+    expect(secondFixture.componentInstance.mountCount()).toBe(0);
+
+    secondFixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    secondFixture.detectChanges();
+
+    expect(secondFixture.componentInstance.mountCount()).toBe(1);
+    expect(
+      (secondFixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="core-component-resource-mounts"]')
+        ?.textContent?.trim(),
+    ).toBe('mounts: 1');
+    expect(firstFixture.componentInstance.mountCount()).toBe(2);
+
+    firstFixture.destroy();
+    secondFixture.destroy();
   });
 });

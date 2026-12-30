@@ -481,7 +481,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
  * - A composable `provide*` or `with*` provider factory (except documented primitives like `withStorageSync`)
  */
 function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): boolean {
-  if (entryPoint.endsWith('/testing')) {
+  if (entryPoint.endsWith('/testing') && entryPoint !== 'ai/testing') {
     return true;
   }
   if (symbolName.startsWith('ɵ')) {
@@ -493,7 +493,7 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
   if (
     symbolName.startsWith('Mock') ||
     symbolName.startsWith('mock') ||
-    symbolName.startsWith('createMock') ||
+    (entryPoint !== 'ai/testing' && symbolName.startsWith('createMock')) ||
     symbolName.startsWith('createUniversal') ||
     symbolName === 'provideUniversalBrowserMocks' ||
     symbolName === 'provideBrowserApiMocks'
@@ -501,12 +501,16 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
     return true;
   }
   // Composable Angular DI provider/feature factories (e.g., provideCamera, withWebCrypto)
-  // Note: core/state's `withStorageSync` and `withAsyncStorageSync` are NOT excluded so
-  // removing their docs fails CI.
+  // Note: core/state's `withStorageSync` / `withAsyncStorageSync` and `@angular-helpers/ai`'s
+  // `withProvider`, `withRoutingPolicy`, and `provideAiTesting` are NOT excluded so removing
+  // their docs fails CI.
   if (
     (symbolName.startsWith('provide') || symbolName.startsWith('with')) &&
     symbolName !== 'withStorageSync' &&
     symbolName !== 'withAsyncStorageSync' &&
+    symbolName !== 'withProvider' &&
+    symbolName !== 'withRoutingPolicy' &&
+    symbolName !== 'provideAiTesting' &&
     symbolName !== 'provideWorkerHttpClient' &&
     symbolName !== 'provideMockService' &&
     symbolName !== 'provideMockRouter' &&
@@ -545,6 +549,13 @@ const browserPackage = PACKAGES.find((p) => p.name === 'browser-web-apis');
 assert(
   browserPackage?.serviceCount === SERVICE_COUNT,
   `browser-web-apis serviceCount should be ${SERVICE_COUNT}, got ${browserPackage?.serviceCount ?? 'undefined'}`,
+  'apps/web/src/app/core/config/packages.data.ts',
+);
+
+const aiPackage = PACKAGES.find((p) => p.name === 'ai');
+assert(
+  aiPackage?.serviceCount === AI_SERVICES.length,
+  `ai serviceCount should be ${AI_SERVICES.length}, got ${aiPackage?.serviceCount ?? 'undefined'}`,
   'apps/web/src/app/core/config/packages.data.ts',
 );
 

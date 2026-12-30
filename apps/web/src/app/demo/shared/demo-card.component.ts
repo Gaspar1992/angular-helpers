@@ -127,11 +127,11 @@ let nextCardInstanceId = 0;
 
       <!-- Card Action Bar (Segmented Tabs + Utility Actions) -->
       <div
-        class="mt-4 mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-base-content/10 pb-3.5"
+        class="mt-4 mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 pb-3.5"
       >
         <!-- Left: Segmented Pill Tab Control -->
         <div
-          class="inline-flex items-center rounded-lg border border-base-content/10 bg-base-100/70 p-0.5"
+          class="inline-flex shrink-0 items-center rounded-lg border border-base-content/10 bg-base-100/70 p-0.5"
           role="tablist"
           [attr.aria-label]="demo().title + ' view modes'"
           appRovingFocus="horizontal"
@@ -145,7 +145,7 @@ let nextCardInstanceId = 0;
               [attr.aria-selected]="activeTab() === tab.id"
               [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
               [attr.aria-controls]="activeTab() === tab.id ? panelId(tab.id) : null"
-              class="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer border-0"
+              class="rounded-md px-2 py-1 text-xs font-semibold transition-colors cursor-pointer border-0 whitespace-nowrap"
               [class.bg-primary]="activeTab() === tab.id"
               [class.text-primary-content]="activeTab() === tab.id"
               [class.shadow-sm]="activeTab() === tab.id"
@@ -160,11 +160,11 @@ let nextCardInstanceId = 0;
         </div>
 
         <!-- Right: Compact Contextual Actions + StackBlitz -->
-        <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-base-content/75">
+        <div class="flex flex-wrap items-center gap-1 text-xs font-medium text-base-content/75">
           @if (shouldShowDocsLink()) {
             <a
               [routerLink]="demo().docsRoute"
-              class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
+              class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
               [attr.aria-label]="'Docs for ' + demo().title"
             >
               <svg
@@ -188,7 +188,7 @@ let nextCardInstanceId = 0;
             [href]="sourceUrl()"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
+            class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
             [attr.aria-label]="'Source for ' + demo().title + ' on GitHub'"
           >
             <svg
@@ -211,7 +211,7 @@ let nextCardInstanceId = 0;
             [href]="issueUrl()"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors"
+            class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-base-content/75 hover:text-base-content hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
             [attr.aria-label]="'Report Issue for ' + demo().title"
           >
             <svg
@@ -232,7 +232,7 @@ let nextCardInstanceId = 0;
           </a>
           @if (isUnpublished()) {
             <span
-              class="badge badge-sm badge-warning font-mono"
+              class="badge badge-sm badge-warning font-mono whitespace-nowrap"
               data-testid="stackblitz-unpublished-badge"
             >
               Coming in next release
@@ -241,7 +241,7 @@ let nextCardInstanceId = 0;
             <button
               type="button"
               (click)="openInStackBlitz()"
-              class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+              class="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors cursor-pointer whitespace-nowrap"
               [attr.aria-label]="'Open in StackBlitz: ' + demo().title"
             >
               <svg

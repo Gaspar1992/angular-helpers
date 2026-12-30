@@ -111,8 +111,28 @@ describe('UnifiedOverviewComponent', () => {
       lead: 'Browser Web APIs.',
       providerExample: 'provideBrowserWebApis();',
       serviceGroups: [
-        { label: 'Observers & DOM', icon: '👁️', items: [] },
-        { label: 'Media & Audio', icon: '🎥', items: [] },
+        {
+          label: 'Observers & DOM',
+          icon: '👁️',
+          items: [
+            {
+              id: 'intersection-observer',
+              name: 'IntersectionObserverService',
+              description: 'Tracks element visibility.',
+            },
+          ],
+        },
+        {
+          label: 'Media & Audio',
+          icon: '🎥',
+          items: [
+            {
+              id: 'camera',
+              name: 'CameraService',
+              description: 'Accesses camera streams.',
+            },
+          ],
+        },
       ],
     };
 
@@ -266,6 +286,7 @@ describe('UnifiedOverviewComponent', () => {
       npmPackage: '@angular-helpers/yjs',
       lead: 'Bidirectional Angular Signal bindings for Yjs CRDT real-time collaborative state.',
       providerExample: 'const yjs = inject(YjsDocService);',
+      compatibilityChips: ['Angular 20–22', 'Zoneless Ready'],
       serviceGroups: [{ label: 'Signals & State', icon: '🔄', items: [] }],
     };
 
@@ -277,6 +298,14 @@ describe('UnifiedOverviewComponent', () => {
     expect(panel).not.toBeNull();
     expect(panel?.textContent).toContain('Requires Angular v22');
     expect(panel?.textContent).toContain('@angular-helpers/yjs is not available in Angular v21');
+
+    // Setup blocks, compatibility chips, and empty TOC entries must not render when unavailable
+    expect(el.querySelector('[data-testid="overview-compatibility-strip"]')).toBeNull();
+    expect(el.querySelector('app-package-manager-switcher')).toBeNull();
+    expect(el.querySelector('app-code-block')).toBeNull();
+    expect(el.querySelector('app-docs-toc')).toBeNull();
+    expect(el.querySelector('nav[aria-label="On this page"]')).toBeNull();
+    expect(el.querySelector('details[data-purpose="mobile-toc"]')).toBeNull();
 
     const docsLink = panel?.querySelector(
       '[data-testid="version-unavailable-docs-link"]',
@@ -293,6 +322,13 @@ describe('UnifiedOverviewComponent', () => {
 
     switchBtn?.click();
     expect(setVersionSpy).toHaveBeenCalledWith(AngularVersion.v22);
+
+    // Switching back to v22 restores install switcher, code block, and compatibility chips
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="version-unavailable-panel"]')).toBeNull();
+    expect(el.querySelector('[data-testid="overview-compatibility-strip"]')).not.toBeNull();
+    expect(el.querySelector('app-package-manager-switcher')).not.toBeNull();
+    expect(el.querySelector('app-code-block')).not.toBeNull();
   });
 
   it('scopes overview API card links to ?v= only and strips route-local query params', async () => {

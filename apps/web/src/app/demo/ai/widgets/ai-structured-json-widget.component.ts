@@ -104,85 +104,86 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
   selector: 'app-ai-structured-json-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DemoCardComponent, ScrollableRegionDirective],
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
   template: `
-    <app-demo-card [demo]="demo">
+    <app-demo-card class="h-full" [demo]="demo">
       <ng-container demo-badges>
         <span class="badge badge-sm badge-secondary font-mono">INJECTSTRUCTUREDOBJECT</span>
       </ng-container>
 
-      <div class="space-y-4" data-testid="ai-structured-json-widget">
-        <!-- Schema Selector & Action Row -->
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
+      <div class="flex-1 flex flex-col gap-4" data-testid="ai-structured-json-widget">
+        <form class="flex-1 flex flex-col gap-4" (submit)="onSubmit($event)">
+          <!-- Schema Selector & Action Row -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <label
+                for="ai-schema-select"
+                class="text-xs font-semibold text-base-content/75 whitespace-nowrap"
+              >
+                Schema:
+              </label>
+              <select
+                id="ai-schema-select"
+                class="select select-bordered select-sm bg-base-100 text-xs font-semibold"
+                [value]="selectedPresetId()"
+                (change)="onSchemaChange($event)"
+                data-testid="ai-schema-select"
+              >
+                @for (preset of presets; track preset.id) {
+                  <option [value]="preset.id">{{ preset.label }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="submit"
+                class="btn btn-primary btn-sm font-semibold"
+                [disabled]="isLoading() || !promptInput().trim()"
+                data-testid="ai-structured-extract-btn"
+              >
+                Extract JSON
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm font-semibold"
+                [disabled]="!isLoading()"
+                (click)="stop()"
+                data-testid="ai-structured-stop-btn"
+              >
+                Stop
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-error btn-sm font-semibold"
+                [disabled]="!hasOutput() && !isLoading()"
+                (click)="clear()"
+                data-testid="ai-structured-clear-btn"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Source Prompt Input -->
+          <div>
             <label
-              for="ai-schema-select"
-              class="text-xs font-semibold text-base-content/75 whitespace-nowrap"
+              for="ai-structured-prompt"
+              class="block text-xs font-semibold text-base-content/70 mb-1.5"
             >
-              Schema:
+              Input text to extract
             </label>
-            <select
-              id="ai-schema-select"
-              class="select select-bordered select-sm bg-base-100 text-xs font-semibold"
-              [value]="selectedPresetId()"
-              (change)="onSchemaChange($event)"
-              data-testid="ai-schema-select"
-            >
-              @for (preset of presets; track preset.id) {
-                <option [value]="preset.id">{{ preset.label }}</option>
-              }
-            </select>
+            <input
+              id="ai-structured-prompt"
+              type="text"
+              class="input input-bordered input-sm w-full bg-base-100 text-sm"
+              [value]="promptInput()"
+              (input)="onPromptInput($event)"
+              placeholder="Describe a task, review, or paragraph to extract..."
+              data-testid="ai-structured-input"
+            />
           </div>
-
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm font-semibold"
-              [disabled]="isLoading() || !promptInput().trim()"
-              (click)="runExtraction()"
-              data-testid="ai-structured-extract-btn"
-            >
-              Extract JSON
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline btn-sm font-semibold"
-              [disabled]="!isLoading()"
-              (click)="stop()"
-              data-testid="ai-structured-stop-btn"
-            >
-              Stop
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline btn-error btn-sm font-semibold"
-              [disabled]="!hasOutput() && !isLoading()"
-              (click)="clear()"
-              data-testid="ai-structured-clear-btn"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-
-        <!-- Source Prompt Input -->
-        <div>
-          <label
-            for="ai-structured-prompt"
-            class="block text-xs font-semibold text-base-content/70 mb-1.5"
-          >
-            Input text to extract
-          </label>
-          <input
-            id="ai-structured-prompt"
-            type="text"
-            class="input input-bordered input-sm w-full bg-base-100 text-sm"
-            [value]="promptInput()"
-            (input)="onPromptInput($event)"
-            placeholder="Describe a task, review, or paragraph to extract..."
-            data-testid="ai-structured-input"
-          />
-        </div>
+        </form>
 
         @if (errorMessage(); as errText) {
           <div
@@ -196,7 +197,7 @@ const STRUCTURED_PRESETS: readonly StructuredPresetConfig[] = [
 
         <!-- Progressive Monospace JSON Card -->
         <div
-          class="rounded-xl bg-neutral text-neutral-content p-4 border border-base-content/15 overflow-x-auto"
+          class="flex-1 rounded-xl bg-neutral text-neutral-content p-4 border border-base-content/15 overflow-x-auto"
           data-testid="ai-structured-json-card"
         >
           <div
@@ -321,6 +322,11 @@ export class AiStructuredJsonWidgetComponent {
     if (target) {
       this.promptInput.set(target.value);
     }
+  }
+
+  protected async onSubmit(event: Event): Promise<void> {
+    event.preventDefault();
+    await this.runExtraction();
   }
 
   protected async runExtraction(): Promise<void> {

@@ -124,6 +124,7 @@ const ALL_CORE_DEMO_IDS = [
   'previous-signal',
   'inject-platform',
   'worker-pool',
+  'component-resource',
 ] as const;
 
 const ALL_TESTING_DEMO_IDS = ['environment-mocks', 'signal-testing'] as const;
@@ -245,6 +246,17 @@ describe('docs-demo-registry', () => {
         forbiddenSelectors: [
           '[data-testid="core-signals-card"]',
           '[data-testid="core-platform-card"]',
+          '[data-testid="core-component-resource-card"]',
+        ],
+      },
+      {
+        section: 'core',
+        id: 'component-resource',
+        expectedSelector: '[data-testid="core-component-resource-card"]',
+        forbiddenSelectors: [
+          '[data-testid="core-signals-card"]',
+          '[data-testid="core-platform-card"]',
+          '[data-testid="core-worker-pool-card"]',
         ],
       },
       {
@@ -413,6 +425,34 @@ describe('docs-demo-registry', () => {
         validCardIds.has(entry.anchorId),
         `Missing card anchorId "${entry.anchorId}" in DEMO_REGISTRY for ${entry.section}/${entry.id}`,
       ).toBe(true);
+    }
+
+    // Verify component-resource resolves to /demo/core#core-component-resource
+    const componentResourceEntry = resolveDocsDemo('core', 'component-resource');
+    expect(componentResourceEntry).not.toBeNull();
+    expect(componentResourceEntry?.demoRoute).toBe('/demo/core');
+    expect(componentResourceEntry?.anchorId).toBe('core-component-resource');
+
+    // Reverse guard: every DEMO_REGISTRY snippet with a specific /docs/<section>/<serviceId>
+    // docsRoute must have a matching docs-demo loader and resolve to its exact card id anchor.
+    for (const demo of DEMO_REGISTRY) {
+      if (!demo.docsRoute) {
+        continue;
+      }
+      const match = /^\/docs\/([^/]+)\/([^/]+)$/.exec(demo.docsRoute);
+      if (!match) {
+        continue;
+      }
+      const [, section, serviceId] = match;
+      const resolved = resolveDocsDemo(section as DocsDemoSection, serviceId);
+      expect(
+        resolved,
+        `DEMO_REGISTRY snippet "${demo.id}" points to "${demo.docsRoute}" but has no docs-demo loader`,
+      ).not.toBeNull();
+      expect(
+        resolved?.anchorId,
+        `DEMO_REGISTRY snippet "${demo.id}" ("${demo.docsRoute}") resolved to anchorId "${resolved?.anchorId}" instead of "${demo.id}"`,
+      ).toBe(demo.id);
     }
 
     // Verify all 6 split Security doc routes map to their exact standalone routes

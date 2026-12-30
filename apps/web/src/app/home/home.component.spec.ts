@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { HomeComponent } from './home.component';
+import { HOME_CODE_TABS } from './config/home.config';
 import { PACKAGES } from '../core/config/packages.data';
 import { PackageManagerService } from '../core/services/package-manager.service';
 
@@ -64,14 +65,51 @@ describe('HomeComponent', () => {
     expect(heroHeader.querySelectorAll('app-package-icon')).toHaveLength(0);
   });
 
-  it('synchronizes install command, View Docs link, and Try Live Demo link across all nine code tabs', () => {
+  it('has a 1-to-1 match between PACKAGES and HOME_CODE_TABS by npmPackage', () => {
+    expect(HOME_CODE_TABS).toHaveLength(PACKAGES.length);
+
+    const tabPackages = new Set(HOME_CODE_TABS.map((tab) => tab.npmPackage));
+    expect(tabPackages.size).toBe(PACKAGES.length);
+
+    for (const pkg of PACKAGES) {
+      const tabIndex = HOME_CODE_TABS.findIndex((tab) => tab.npmPackage === pkg.npmPackage);
+      expect(tabIndex, `Missing HOME_CODE_TABS entry for ${pkg.npmPackage}`).toBeGreaterThanOrEqual(
+        0,
+      );
+    }
+  });
+
+  it('derives hero subheadline and packages heading counts from PACKAGES and mentions AI Utilities', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const heroHeader = fixture.nativeElement.querySelector(
+      '.hero-section > div > header',
+    ) as HTMLElement;
+    const heroText = heroHeader.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(heroText).toContain(`${PACKAGES.length} focused, signal-first libraries`);
+    expect(heroText).toContain('AI Utilities');
+
+    const packagesTitle = fixture.nativeElement.querySelector('#packages-title') as HTMLElement;
+    expect(packagesTitle.textContent?.replace(/\s+/g, ' ').trim()).toContain(
+      `${PACKAGES.length} packages.`,
+    );
+  });
+
+  it('synchronizes install command, View Docs link, and Try Live Demo link across all ten code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
     const tabButtons = Array.from(
       fixture.nativeElement.querySelectorAll('app-code-window button[role="tab"]'),
     ) as HTMLButtonElement[];
-    expect(tabButtons).toHaveLength(9);
+    expect(tabButtons).toHaveLength(PACKAGES.length);
 
     const expected: Array<{
       title: string;
@@ -114,6 +152,12 @@ describe('HomeComponent', () => {
         cmd: 'pnpm add @angular-helpers/worker-http',
         docs: '/docs/worker-http',
         demo: '/demo/worker-http',
+      },
+      {
+        title: 'ai.ts',
+        cmd: 'pnpm add @angular-helpers/ai@next',
+        docs: '/docs/ai',
+        demo: '/demo/ai',
       },
       {
         title: 'core.ts',
@@ -272,7 +316,7 @@ describe('HomeComponent', () => {
     expect(card.textContent).not.toContain('browser-web-apis');
   });
 
-  it('renders only one set of package Docs and Demo links in the hero showcase column and syncs all nine dropdown packages with code tabs', () => {
+  it('renders only one set of package Docs and Demo links in the hero showcase column and syncs all ten dropdown packages with code tabs', () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 
@@ -305,6 +349,12 @@ describe('HomeComponent', () => {
         demoHref: '/demo/worker-http',
       },
       {
+        npmPackage: '@angular-helpers/ai',
+        tabTitle: 'ai.ts',
+        docsHref: '/docs/ai',
+        demoHref: '/demo/ai',
+      },
+      {
         npmPackage: '@angular-helpers/core',
         tabTitle: 'core.ts',
         docsHref: '/docs/core',
@@ -333,7 +383,11 @@ describe('HomeComponent', () => {
       select.dispatchEvent(new Event('change'));
       fixture.detectChanges();
 
-      expect(installCode.textContent?.trim()).toBe(`pnpm add ${pkg.npmPackage}`);
+      const expectedInstall =
+        pkg.npmPackage === '@angular-helpers/ai'
+          ? `pnpm add ${pkg.npmPackage}@next`
+          : `pnpm add ${pkg.npmPackage}`;
+      expect(installCode.textContent?.trim()).toBe(expectedInstall);
       const activeTab = Array.from(
         fixture.nativeElement.querySelectorAll<HTMLButtonElement>(
           'app-code-window button[role="tab"]',
@@ -481,6 +535,9 @@ describe('HomeComponent', () => {
     ) as HTMLButtonElement;
     expect(triggerBtn).toBeTruthy();
     expect(triggerBtn.textContent?.trim()).toBe('+4');
+    expect(triggerBtn.getAttribute('aria-label')).toBe(
+      `+4 more code tabs, show all ${PACKAGES.length}`,
+    );
 
     triggerBtn.click();
     fixture.detectChanges();
@@ -490,7 +547,7 @@ describe('HomeComponent', () => {
         'app-code-window [data-testid="tabs-overflow-menu"] button[role="menuitem"]',
       ),
     ) as HTMLButtonElement[];
-    expect(menuItems).toHaveLength(9);
+    expect(menuItems).toHaveLength(PACKAGES.length);
 
     const schematicsItem = menuItems.find(
       (item) => item.textContent?.trim() === 'schematics.ts',
@@ -521,7 +578,7 @@ describe('HomeComponent', () => {
     ).toBe('/demo/schematics');
   });
 
-  it('renders a copy-install pill on all 9 package cards synced with PackageManagerService and announces copy feedback', async () => {
+  it('renders a copy-install pill on all package cards synced with PackageManagerService and announces copy feedback', async () => {
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
 

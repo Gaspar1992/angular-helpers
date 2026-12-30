@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { DocsPageHeaderComponent } from './docs-page-header.component';
@@ -57,6 +59,22 @@ describe('DocsPageHeaderComponent', () => {
     button.click();
 
     expect(mockHistoryService.toggleBookmark).toHaveBeenCalledWith('/docs/core/worker-pool');
+  });
+
+  it('should define --spacing-5 in global theme styles and size .star-icon with it inside 36px .bookmark-btn', () => {
+    const stylesCssPath = path.resolve(import.meta.dirname, '../../../../styles.css');
+    const componentPath = path.resolve(import.meta.dirname, './docs-page-header.component.ts');
+
+    const stylesCss = fs.readFileSync(stylesCssPath, 'utf8');
+    const componentSource = fs.readFileSync(componentPath, 'utf8');
+
+    expect(stylesCss).toMatch(/@theme\s*\{[\s\S]*?--spacing-5:\s*1\.25rem;/);
+    expect(componentSource).toMatch(
+      /\.bookmark-btn\s*\{[\s\S]*?width:\s*36px;[\s\S]*?height:\s*36px;/,
+    );
+    expect(componentSource).toMatch(
+      /\.star-icon\s*\{[\s\S]*?width:\s*var\(--spacing-5\);[\s\S]*?height:\s*var\(--spacing-5\);/,
+    );
   });
 
   it('should render badge as a static span when badgeHref is not provided', () => {

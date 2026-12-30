@@ -10,6 +10,7 @@ import {
 } from '@angular-helpers/ai';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { createSimulatedAiProvider, provideAiDemo } from '../ai-demo-fallback.provider';
+import { AiPlaygroundStateService } from '../ai-playground-state.service';
 import { AiDiagnosticsWidgetComponent } from './ai-diagnostics-widget.component';
 
 describe('AiDiagnosticsWidgetComponent', () => {
@@ -70,11 +71,51 @@ describe('AiDiagnosticsWidgetComponent', () => {
     fixture.detectChanges();
 
     expect(createSessionSpy).toHaveBeenCalledTimes(1);
+    expect(prepareBtn?.disabled).toBe(true);
     expect(prepareBtn?.textContent?.trim()).toBe('Model Ready (Simulated)');
     expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
       '148 / 4096 tokens',
     );
     expect(host.querySelector('[data-testid="ai-webmcp-status"]')).toBeTruthy();
+
+    // Subsequent clicks and direct prepareModel() calls must not create another session.
+    prepareBtn!.click();
+    await fixture.componentInstance.prepareModel();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(createSessionSpy).toHaveBeenCalledTimes(1);
+
+    fixture.destroy();
+  });
+
+  it('displays shared playground context metrics when AiPlaygroundStateService is provided', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiDiagnosticsWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0 }), AiPlaygroundStateService],
+    });
+
+    const playgroundState = TestBed.inject(AiPlaygroundStateService);
+    const fixture = TestBed.createComponent(AiDiagnosticsWidgetComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+      '0 / 4096 tokens',
+    );
+
+    playgroundState.updateContextMetrics(312, 8192);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+      '312 / 8192 tokens',
+    );
+
+    playgroundState.resetContextMetrics();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+      '0 / 4096 tokens',
+    );
 
     fixture.destroy();
   });
