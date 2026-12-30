@@ -40,8 +40,8 @@ jobs:
       - name: Run dependency vulnerability audit
         run: pnpm run audit:deps
 
-  static-and-packages:
-    name: Static checks, schematics and packages
+  build-packages:
+    name: Build publishable packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -52,6 +52,44 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
+
+      - name: Cache Nx
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-packages-
+            ${{ runner.os }}-nx-
+
+      - name: Build publishable packages
+        run: pnpm nx run-many -t build:prod
+
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  static-and-packages:
+    name: Static checks and schematics
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Cache Nx
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -99,16 +137,37 @@ jobs:
         run: pnpm nx build @angular-helpers/schematics
 
       - name: Run schematics unit tests
+        env:
+          SKIP_SCHEMATICS_BUILD: '1'
         run: pnpm nx test @angular-helpers/schematics
 
-      - name: Build packages
-        run: pnpm nx run-many -t build:prod
+  validate-packages:
+    name: Validate package metadata and APF exports
+    needs: build-packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
+
+      - name: Download built packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-packages
+          path: dist
 
       - name: Validate package metadata and APF exports
         run: pnpm run lint:packages
 
   unit-tests:
-    name: Unit tests (shard ${{ matrix.shard }}/4)
+    name: Unit tests (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -116,13 +175,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Run Vitest unit test shard with V8 coverage
         run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=blob --coverage
@@ -151,6 +212,8 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Download Vitest shard reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -164,7 +227,7 @@ jobs:
 
       - name: Generate coverage summary
         if: always()
-        run: pnpm exec node scripts/generate-coverage-summary.js
+        run: node scripts/generate-coverage-summary.js
 
       - name: Upload coverage report
         if: always()
@@ -186,26 +249,28 @@ jobs:
 
   lint-and-unit:
     name: Lint, format and unit tests
-    needs: [static-and-packages, unit-tests-merge]
+    needs: [static-and-packages, validate-packages, unit-tests-merge]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - name: Verify upstream static and unit jobs succeeded
+      - name: Verify upstream static, package, and unit jobs succeeded
         if: always()
         env:
           STATIC_RESULT: ${{ needs.static-and-packages.result }}
+          PACKAGES_RESULT: ${{ needs.validate-packages.result }}
           UNIT_MERGE_RESULT: ${{ needs.unit-tests-merge.result }}
         run: |
-          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_MERGE_RESULT" != "success" ]; then
-            echo "Upstream failure: static-and-packages=$STATIC_RESULT, unit-tests-merge=$UNIT_MERGE_RESULT"
+          if [ "$STATIC_RESULT" != "success" ] || [ "$PACKAGES_RESULT" != "success" ] || [ "$UNIT_MERGE_RESULT" != "success" ]; then
+            echo "Upstream failure: static-and-packages=$STATIC_RESULT, validate-packages=$PACKAGES_RESULT, unit-tests-merge=$UNIT_MERGE_RESULT"
             exit 1
           fi
 
   angular-lts-compat:
     name: Angular ${{ matrix.angular }} LTS compatibility
+    needs: build-packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -218,23 +283,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup workspace
+      - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup
-
-      - name: Cache Nx
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .nx/cache
-          key: ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-nx-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
-            ${{ runner.os }}-nx-
+          install-deps: 'false'
 
-      - name: Build publishable packages
-        run: pnpm nx run-many -t build:prod
+      - name: Download built packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-packages
+          path: dist
 
       - name: Verify installation and unit tests on Angular ${{ matrix.angular }}
-        run: pnpm exec node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
+        run: node scripts/verify-angular-lts.mjs --angular ${{ matrix.angular }}
 
   docs-consistency:
     name: Documentation consistency
@@ -273,6 +334,8 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Cache Nx
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -299,7 +362,7 @@ jobs:
           if-no-files-found: error
 
   browser-tests-shard:
-    name: Browser tests (chromium, shard ${{ matrix.shard }}/3)
+    name: Browser tests (chromium, shard ${{ matrix.shard }}/4)
     needs: build-web
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -308,7 +371,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -317,6 +380,7 @@ jobs:
         id: setup
         uses: ./.github/actions/setup
         with:
+          node-modules-cache: 'true'
           playwright-cache: 'true'
           playwright-cache-key: 'chromium'
 
@@ -414,6 +478,7 @@ jobs:
 
   cross-browser-smoke:
     name: Cross-browser smoke (firefox)
+    needs: build-web
     # Only run on pushes to main (post-merge validation) to save PR minutes.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -431,19 +496,38 @@ jobs:
           playwright-cache: 'true'
           playwright-cache-key: 'firefox'
 
-      - name: Build web app (SSR)
-        run: pnpm nx build web --configuration production
+      - name: Download web SSR bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-ssr-dist
+          path: dist/angular-helpers
 
       - name: Install Playwright Firefox
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps firefox
 
-      - name: Install Playwright Firefox OS dependencies
+      - name: Install Playwright Firefox OS dependencies (if missing)
         if: steps.setup.outputs.playwright-cache-hit == 'true'
-        run: pnpm exec playwright install-deps firefox
+        run: |
+          MISSING=0
+          FOUND=0
+          while IFS= read -r bin; do
+            FOUND=1
+            bin_dir="$(dirname "$bin")"
+            if LD_LIBRARY_PATH="${bin_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ldd "$bin" 2>/dev/null | grep -q "not found"; then
+              echo "Missing shared libraries detected for $bin"
+              MISSING=1
+              break
+            fi
+          done < <(find "${HOME}/.cache/ms-playwright"/firefox* -maxdepth 3 -type f \( \( -executable \( -name "firefox" -o -name "firefox-bin" \) \) -o -name "libxul.so" \) 2>/dev/null)
+          if [ "$FOUND" -eq 0 ] || [ "$MISSING" -eq 1 ]; then
+            pnpm exec playwright install-deps firefox
+          else
+            echo "All Playwright Firefox shared libraries are already installed; skipping install-deps."
+          fi
 
       - name: Run cross-browser smoke suite
-        run: pnpm nx e2e web-e2e --configuration cross
+        run: node scripts/task-runner.js test:browser cross
 
       - name: Upload cross-browser Playwright report
         if: failure()
