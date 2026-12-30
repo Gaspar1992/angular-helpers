@@ -1,4 +1,4 @@
-import type { AiProvider, AiSession } from '@angular-helpers/ai';
+import type { AiAvailability, AiProvider, AiSession } from '@angular-helpers/ai';
 import type {
   AiLanguageDetectionResult,
   AiLanguageDetectorAdapter,
@@ -11,6 +11,7 @@ import type {
   AiSummarizerOptions,
   AiSummarizerSession,
   AiTaskAdapter,
+  AiTaskBaseOptions,
   AiTaskSession,
   AiTaskSessionCallOptions,
   AiTranslatorAdapter,
@@ -82,6 +83,15 @@ interface StructuredLanguageDetectionResponse {
   readonly detections?: readonly AiLanguageDetectionResult[];
 }
 
+function probePromptAvailability(
+  provider: AiProvider,
+  options: AiTaskBaseOptions,
+): Promise<AiAvailability> {
+  return options.model !== undefined
+    ? provider.availability({ model: options.model })
+    : provider.availability();
+}
+
 function createAbortError(abortSignal: AbortSignal): unknown {
   return abortSignal.reason ?? new Error('The operation was aborted.');
 }
@@ -89,12 +99,14 @@ function createAbortError(abortSignal: AbortSignal): unknown {
 function createPromptSession(
   provider: AiProvider,
   systemPrompt: string,
+  model?: string,
   signal?: AbortSignal,
   onDownloadProgress?: (percent: number) => void,
 ): Promise<AiSession> {
   return provider.createSession(
     {
       systemPrompt,
+      ...(model !== undefined ? { model } : {}),
       ...(signal ? { signal } : {}),
     },
     onDownloadProgress,
@@ -111,10 +123,17 @@ interface IsolatedPromptSession {
 async function createIsolatedPromptSession(
   provider: AiProvider,
   systemPrompt: string,
+  model?: string,
   signal?: AbortSignal,
   onDownloadProgress?: (percent: number) => void,
 ): Promise<IsolatedPromptSession> {
-  const baseSession = await createPromptSession(provider, systemPrompt, signal, onDownloadProgress);
+  const baseSession = await createPromptSession(
+    provider,
+    systemPrompt,
+    model,
+    signal,
+    onDownloadProgress,
+  );
   let destroyed = false;
 
   const ensureAlive = (callSignal?: AbortSignal): void => {
@@ -130,7 +149,7 @@ async function createIsolatedPromptSession(
     if (typeof baseSession.clone === 'function') {
       return baseSession.clone(callSignal ? { signal: callSignal } : undefined);
     }
-    return createPromptSession(provider, systemPrompt, callSignal);
+    return createPromptSession(provider, systemPrompt, model, callSignal);
   };
 
   const withCallSession = async <R>(
@@ -224,7 +243,7 @@ type ContextAwarePromptSession<Method extends string, StreamMethod extends strin
   >;
 
 function createContextAwarePromptAdapter<
-  Options,
+  Options extends AiTaskBaseOptions,
   Method extends string,
   StreamMethod extends string,
   Session extends ContextAwarePromptSession<Method, StreamMethod>,
@@ -238,7 +257,7 @@ function createContextAwarePromptAdapter<
 ): AiTaskAdapter<Options, Session> {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: Options,
       signal?: AbortSignal,
@@ -247,6 +266,7 @@ function createContextAwarePromptAdapter<
       const session = await createIsolatedPromptSession(
         provider,
         config.buildSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );
@@ -304,7 +324,7 @@ export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarize
 export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslatorAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiTranslatorOptions,
       signal?: AbortSignal,
@@ -313,6 +333,7 @@ export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslato
       const session = await createIsolatedPromptSession(
         provider,
         buildTranslatorSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );
@@ -338,7 +359,7 @@ export function createPromptLanguageDetectorAdapter(
 ): AiLanguageDetectorAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiLanguageDetectorOptions,
       signal?: AbortSignal,
@@ -355,6 +376,7 @@ export function createPromptLanguageDetectorAdapter(
       const session = await createIsolatedPromptSession(
         provider,
         systemPrompt,
+        options.model,
         signal,
         onDownloadProgress,
       );

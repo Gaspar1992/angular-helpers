@@ -40,9 +40,14 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   sessionOptions: AiSessionOptions,
   history: AiSessionHistory,
 ): AiSession {
+  const effectiveConfig: TConfig =
+    typeof sessionOptions.model === 'string' && sessionOptions.model.trim().length > 0
+      ? { ...config, model: sessionOptions.model }
+      : config;
+
   let destroyed = false;
   let currentContextUsage: number | undefined;
-  let currentContextWindow: number | undefined = config.contextWindow;
+  let currentContextWindow: number | undefined = effectiveConfig.contextWindow;
 
   const ensureAlive = (): void => {
     if (destroyed) {
@@ -58,7 +63,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   ): AsyncIterable<string> {
     ensureAlive();
     const ctx: AiWireRequestContext<TConfig> = {
-      config,
+      config: effectiveConfig,
       messages: history.getMessages(input),
       options: sessionOptions,
       promptOptions,
@@ -67,7 +72,10 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     };
 
     const request = await driver.buildRequest(ctx);
-    const timeoutContext = createRequestTimeoutContext(config.timeout, promptOptions?.signal);
+    const timeoutContext = createRequestTimeoutContext(
+      effectiveConfig.timeout,
+      promptOptions?.signal,
+    );
     const streamWatchdog =
       stream &&
       (timeoutContext.budget.firstChunkMs !== undefined ||
@@ -88,13 +96,15 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     try {
       const response = await executeWireFetch(
         request,
-        config,
+        effectiveConfig,
         promptOptions?.signal,
         timeoutContext,
       );
       const format = stream ? driver.streamFormat : 'json';
 
       let accumulated = '';
+      let turnInputTokens = 0;
+      let turnOutputTokens = 0;
       for await (const frame of parseWireStream(
         response,
         format,
@@ -108,16 +118,27 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (promptOptions?.signal?.aborted) {
           return;
         }
-        const parsed = driver.parseFrame(frame, config);
+        const parsed = driver.parseFrame(frame, effectiveConfig);
         if (!parsed) {
           continue;
         }
         if (parsed.usage) {
-          if (typeof parsed.usage.contextUsage === 'number') {
-            currentContextUsage = parsed.usage.contextUsage;
+          const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+          const hasInputTokens = typeof inputTokens === 'number';
+          const hasOutputTokens = typeof outputTokens === 'number';
+          if (hasInputTokens) {
+            turnInputTokens = inputTokens;
           }
-          if (typeof parsed.usage.contextWindow === 'number') {
-            currentContextWindow = parsed.usage.contextWindow;
+          if (hasOutputTokens) {
+            turnOutputTokens = outputTokens;
+          }
+          if (typeof contextUsage === 'number') {
+            currentContextUsage = contextUsage;
+          } else if (hasInputTokens || hasOutputTokens) {
+            currentContextUsage = turnInputTokens + turnOutputTokens;
+          }
+          if (typeof contextWindow === 'number') {
+            currentContextWindow = contextWindow;
           }
         }
         if (parsed.text && parsed.text.length > 0) {
@@ -214,7 +235,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     }));
 
     const ctx: AiWireRequestContext<TConfig> = {
-      config,
+      config: effectiveConfig,
       messages,
       chatMessages,
       tools: input.tools,
@@ -224,25 +245,38 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     };
 
     const request = await driver.buildRequest(ctx);
-    const response = await executeWireFetch(request, config, options?.signal);
+    const response = await executeWireFetch(request, effectiveConfig, options?.signal);
 
     let text = '';
     const toolCalls: AiToolCall[] = [];
+    let turnInputTokens = 0;
+    let turnOutputTokens = 0;
 
     for await (const frame of parseWireStream(response, 'json', options?.signal)) {
       if (options?.signal?.aborted) {
         return {};
       }
-      const parsed = driver.parseFrame(frame, config);
+      const parsed = driver.parseFrame(frame, effectiveConfig);
       if (!parsed) {
         continue;
       }
       if (parsed.usage) {
-        if (typeof parsed.usage.contextUsage === 'number') {
-          currentContextUsage = parsed.usage.contextUsage;
+        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+        const hasInputTokens = typeof inputTokens === 'number';
+        const hasOutputTokens = typeof outputTokens === 'number';
+        if (hasInputTokens) {
+          turnInputTokens = inputTokens;
         }
-        if (typeof parsed.usage.contextWindow === 'number') {
-          currentContextWindow = parsed.usage.contextWindow;
+        if (hasOutputTokens) {
+          turnOutputTokens = outputTokens;
+        }
+        if (typeof contextUsage === 'number') {
+          currentContextUsage = contextUsage;
+        } else if (hasInputTokens || hasOutputTokens) {
+          currentContextUsage = turnInputTokens + turnOutputTokens;
+        }
+        if (typeof contextWindow === 'number') {
+          currentContextWindow = contextWindow;
         }
       }
       if (parsed.text && parsed.text.length > 0) {

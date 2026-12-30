@@ -187,15 +187,15 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       | Record<string, unknown>
       | undefined;
     const inputTokens =
-      typeof usageRaw?.['input_tokens'] === 'number' ? usageRaw['input_tokens'] : 0;
+      typeof usageRaw?.['input_tokens'] === 'number' ? usageRaw['input_tokens'] : undefined;
     const outputTokens =
-      typeof usageRaw?.['output_tokens'] === 'number' ? usageRaw['output_tokens'] : 0;
-    const totalTokens = inputTokens + outputTokens;
+      typeof usageRaw?.['output_tokens'] === 'number' ? usageRaw['output_tokens'] : undefined;
 
     const usage =
-      usageRaw && totalTokens > 0
+      inputTokens !== undefined || outputTokens !== undefined
         ? {
-            contextUsage: totalTokens,
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
             ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
           }
         : undefined;

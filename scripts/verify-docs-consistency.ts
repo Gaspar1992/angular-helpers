@@ -455,11 +455,18 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ]),
   // Yjs internal snapshot helper
   yjs: new Set(['getSnapshot']),
-  // AI schema validation error class and low-level Standard Schema / JSON Schema helpers
+  // AI schema validation error class, low-level Standard Schema / JSON Schema helpers,
+  // and shared provider routing utilities consumed by @angular-helpers/ai/tasks
   ai: new Set([
     'AiSchemaValidationError',
+    'aiAvailabilityRank',
+    'collectRegisteredAiProviders',
+    'createAiSessionWithFailover',
     'executeAiTool',
+    'isReadyFirstRouting',
     'isStandardSchema',
+    'orderAiProviderCandidates',
+    'resolveAiProviderFromCandidates',
     'resolveJsonSchemaConstraint',
     'validateAiSchema',
     'validateJsonSchema',

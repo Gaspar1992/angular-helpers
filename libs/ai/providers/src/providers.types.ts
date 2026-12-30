@@ -23,6 +23,8 @@ export interface AiWireRequest {
 export interface AiWireUsage {
   readonly contextUsage?: number;
   readonly contextWindow?: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
 }
 
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
