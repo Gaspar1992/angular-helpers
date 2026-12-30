@@ -1,12 +1,17 @@
 import {
   createPartialJsonStreamParser,
   parsePartialJson,
+  type AiAgentTurnResult,
   type AiAvailability,
+  type AiChatMessage,
   type AiPromptInput,
+  type AiPromptMessage,
   type AiPromptOptions,
   type AiProvider,
   type AiSession,
   type AiSessionOptions,
+  type AiToolCall,
+  type AiToolTurnInput,
   type DeepPartial,
 } from '@angular-helpers/ai';
 import { executeWireFetch } from './http-utils';
@@ -17,6 +22,7 @@ import type {
 } from './providers.types';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream } from './stream-parsers';
+import { normalizeDriverToolCalls } from './tool-utils';
 
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
@@ -141,7 +147,82 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     }
   };
 
-  return {
+  let toolCallSequence = 0;
+
+  const promptToolTurn = async (
+    input: AiToolTurnInput,
+    options?: AiPromptOptions,
+  ): Promise<AiAgentTurnResult> => {
+    ensureAlive();
+
+    const chatMessages: AiChatMessage[] = [];
+    if (sessionOptions.systemPrompt && sessionOptions.systemPrompt.trim().length > 0) {
+      chatMessages.push({
+        id: 'system',
+        role: 'system',
+        content: sessionOptions.systemPrompt,
+        createdAt: new Date(0),
+      });
+    }
+    chatMessages.push(...input.messages);
+
+    const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
+      role: msg.role === 'tool' ? 'user' : msg.role,
+      content: msg.content,
+    }));
+
+    const ctx: AiWireRequestContext<TConfig> = {
+      config,
+      messages,
+      chatMessages,
+      tools: input.tools,
+      options: sessionOptions,
+      promptOptions: options,
+      stream: false,
+    };
+
+    const request = await driver.buildRequest(ctx);
+    const response = await executeWireFetch(request, config, options?.signal);
+
+    let text = '';
+    const toolCalls: AiToolCall[] = [];
+
+    for await (const frame of parseWireStream(response, 'json', options?.signal)) {
+      if (options?.signal?.aborted) {
+        return {};
+      }
+      const parsed = driver.parseFrame(frame, config);
+      if (!parsed) {
+        continue;
+      }
+      if (parsed.usage) {
+        if (typeof parsed.usage.contextUsage === 'number') {
+          currentContextUsage = parsed.usage.contextUsage;
+        }
+        if (typeof parsed.usage.contextWindow === 'number') {
+          currentContextWindow = parsed.usage.contextWindow;
+        }
+      }
+      if (parsed.text && parsed.text.length > 0) {
+        text += parsed.text;
+      }
+      if (parsed.toolCalls && parsed.toolCalls.length > 0) {
+        toolCalls.push(
+          ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, () => {
+            toolCallSequence += 1;
+            return toolCallSequence;
+          }),
+        );
+      }
+    }
+
+    return {
+      ...(text.length > 0 ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    };
+  };
+
+  const session: AiSession = {
     get contextUsage() {
       return currentContextUsage;
     },
@@ -152,6 +233,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     promptStreaming,
     promptStructured,
     promptStructuredStreaming,
+    ...(driver.supportsToolCalling ? { promptToolTurn } : {}),
     append: async (input: AiPromptInput): Promise<void> => {
       ensureAlive();
       history.append(input);
@@ -164,6 +246,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       destroyed = true;
     },
   };
+
+  return session;
 }
 
 /**

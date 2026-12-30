@@ -1,5 +1,13 @@
 import { ReadableStream } from 'node:stream/web';
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  defineAiTool,
+  injectAiAgent,
+  provideAi,
+  withFallbackProvider,
+  type StandardSchemaV1,
+} from '@angular-helpers/ai';
 import {
   AiProviderHttpError,
   createAiProvider,
@@ -331,5 +339,552 @@ describe('@angular-helpers/ai/providers', () => {
     expect(seenToken).toBe('Bearer dynamic-jwt');
     expect(seenBody).toEqual({ customCount: 1 });
     expect(text).toBe('Proxy OK');
+  });
+
+  describe('native promptToolTurn and Anthropic structured output schemas', () => {
+    function createStandardCitySchema(): StandardSchemaV1<{ city: string }, { city: string }> {
+      return {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate: (value) => ({ value: value as { city: string } }),
+          jsonSchema: {
+            output: () => ({
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            }),
+          },
+        } as StandardSchemaV1<{ city: string }, { city: string }>['~standard'] & {
+          jsonSchema: { output: () => Record<string, unknown> };
+        },
+      };
+    }
+
+    function createWeatherTool() {
+      return defineAiTool({
+        name: 'get_weather',
+        description: 'Look up current weather by city.',
+        inputSchema: createStandardCitySchema(),
+        execute: ({ city }) => ({ city, tempC: 22, condition: 'sunny' }),
+      });
+    }
+
+    it('runs multi-step native tool turns on OpenAI-compatible provider via injectAiAgent', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: 'call_oai_1',
+                      type: 'function',
+                      function: {
+                        name: 'get_weather',
+                        arguments: JSON.stringify({ city: 'Madrid' }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+            usage: { total_tokens: 64 },
+          });
+        }
+        return makeJsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'Madrid is 22C and sunny.' } }],
+          usage: { total_tokens: 96 },
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          systemPrompt: 'Use tools when needed.',
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Madrid?');
+      expect(finalMsg?.content).toBe('Madrid is 22C and sunny.');
+      expect(agent.contextUsage()).toBe(96);
+      expect(seenBodies).toHaveLength(2);
+
+      expect(seenBodies[0]['stream']).toBe(false);
+      expect(seenBodies[0]['response_format']).toBeUndefined();
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          type: 'function',
+          function: {
+            name: 'get_weather',
+            description: 'Look up current weather by city.',
+            parameters: {
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            },
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['system', 'user', 'assistant', 'tool']);
+      expect(turn2Messages[2]['tool_calls']).toEqual([
+        {
+          id: 'call_oai_1',
+          type: 'function',
+          function: { name: 'get_weather', arguments: '{"city":"Madrid"}' },
+        },
+      ]);
+      expect(turn2Messages[3]['tool_call_id']).toBe('call_oai_1');
+    });
+
+    it('runs multi-step native tool turns on Anthropic provider via injectAiAgent', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            content: [
+              { type: 'text', text: 'Checking weather...' },
+              {
+                type: 'tool_use',
+                id: 'toolu_123',
+                name: 'get_weather',
+                input: { city: 'Paris' },
+              },
+            ],
+            usage: { input_tokens: 30, output_tokens: 12 },
+          });
+        }
+        return makeJsonResponse({
+          content: [{ type: 'text', text: 'Paris is 22C and sunny.' }],
+          usage: { input_tokens: 55, output_tokens: 15 },
+        });
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        apiKey: 'ant-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          systemPrompt: 'Be helpful.',
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Paris?');
+      expect(finalMsg?.content).toBe('Paris is 22C and sunny.');
+      expect(agent.contextUsage()).toBe(70);
+      expect(seenBodies).toHaveLength(2);
+
+      expect(seenBodies[0]['system']).toBe('Be helpful.');
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'get_weather',
+          description: 'Look up current weather by city.',
+          input_schema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages).toHaveLength(3);
+      expect(turn2Messages[1]).toEqual({
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Checking weather...' },
+          { type: 'tool_use', id: 'toolu_123', name: 'get_weather', input: { city: 'Paris' } },
+        ],
+      });
+      expect(turn2Messages[2]['role']).toBe('user');
+      expect((turn2Messages[2]['content'] as Array<Record<string, unknown>>)[0]).toMatchObject({
+        type: 'tool_result',
+        tool_use_id: 'toolu_123',
+      });
+    });
+
+    it('enforces responseConstraint on Anthropic for both promptStructured and promptStructuredStreaming', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let call = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        call += 1;
+        if (call === 1) {
+          return makeJsonResponse({
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_schema_1',
+                name: 'json_response',
+                input: { title: 'Pasta', servings: 4 },
+              },
+            ],
+            usage: { input_tokens: 15, output_tokens: 10 },
+          });
+        }
+        return makeStreamResponse([
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"title\\":\\"Pas"}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"ta\\",\\"servings\\":2}"}}\n\n',
+        ]);
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        apiKey: 'ant-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' }, servings: { type: 'number' } },
+        required: ['title', 'servings'],
+      };
+
+      const session = await provider.createSession();
+      const structured = await session.promptStructured<{ title: string; servings: number }>(
+        'Give me a pasta recipe',
+        schema,
+      );
+      expect(structured).toEqual({ title: 'Pasta', servings: 4 });
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'json_response',
+          description: 'Return the structured JSON response matching the required schema.',
+          input_schema: schema,
+        },
+      ]);
+      expect(seenBodies[0]['tool_choice']).toEqual({ type: 'tool', name: 'json_response' });
+
+      const partials: Array<{ title?: string; servings?: number }> = [];
+      for await (const snap of session.promptStructuredStreaming!<{
+        title: string;
+        servings: number;
+      }>('Stream a pasta recipe', schema)) {
+        partials.push(snap);
+      }
+      expect(seenBodies[1]['stream']).toBe(true);
+      expect(seenBodies[1]['tool_choice']).toEqual({ type: 'tool', name: 'json_response' });
+      expect(partials[partials.length - 1]).toEqual({ title: 'Pasta', servings: 2 });
+    });
+
+    it('runs multi-step native tool turns on Gemini provider and normalizes missing call IDs', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [{ functionCall: { name: 'get_weather', args: { city: 'Lisbon' } } }],
+                },
+              },
+            ],
+            usageMetadata: { totalTokenCount: 40 },
+          });
+        }
+        return makeJsonResponse({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: 'Lisbon is 22C and sunny.' }],
+              },
+            },
+          ],
+          usageMetadata: { totalTokenCount: 72 },
+        });
+      });
+
+      const provider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        apiKey: 'gem-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Lisbon?');
+      expect(finalMsg?.content).toBe('Lisbon is 22C and sunny.');
+      expect(agent.steps()[0].toolCalls[0].id).toMatch(/^gemini-call-\d+$/);
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          functionDeclarations: [
+            {
+              name: 'get_weather',
+              description: 'Look up current weather by city.',
+              parameters: {
+                type: 'object',
+                properties: { city: { type: 'string' } },
+                required: ['city'],
+              },
+            },
+          ],
+        },
+      ]);
+
+      const turn2Contents = seenBodies[1]['contents'] as Array<{
+        role: string;
+        parts: Array<Record<string, unknown>>;
+      }>;
+      expect(turn2Contents.map((c) => c.role)).toEqual(['user', 'model', 'user']);
+      expect(turn2Contents[1].parts[0]).toEqual({
+        functionCall: { name: 'get_weather', args: { city: 'Lisbon' } },
+      });
+      expect(turn2Contents[2].parts[0]).toEqual({
+        functionResponse: {
+          name: 'get_weather',
+          response: { city: 'Lisbon', tempC: 22, condition: 'sunny' },
+        },
+      });
+    });
+
+    it('runs multi-step native tool turns on Ollama provider and normalizes missing call IDs', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            message: {
+              role: 'assistant',
+              content: '',
+              tool_calls: [{ function: { name: 'get_weather', arguments: { city: 'Berlin' } } }],
+            },
+            done: true,
+            prompt_eval_count: 20,
+            eval_count: 10,
+          });
+        }
+        return makeJsonResponse({
+          message: { role: 'assistant', content: 'Berlin is 22C and sunny.' },
+          done: true,
+          prompt_eval_count: 40,
+          eval_count: 12,
+        });
+      });
+
+      const provider = createOllamaProvider({
+        model: 'llama3.2',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Berlin?');
+      expect(finalMsg?.content).toBe('Berlin is 22C and sunny.');
+      expect(agent.steps()[0].toolCalls[0].id).toMatch(/^ollama-call-\d+$/);
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          type: 'function',
+          function: {
+            name: 'get_weather',
+            description: 'Look up current weather by city.',
+            parameters: {
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            },
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['user', 'assistant', 'tool']);
+      expect(turn2Messages[1]['tool_calls']).toEqual([
+        { function: { name: 'get_weather', arguments: { city: 'Berlin' } } },
+      ]);
+      expect(turn2Messages[2]['tool_name']).toBe('get_weather');
+    });
+
+    it('runs multi-step native tool turns on HTTP proxy provider with default and custom extractToolCalls', async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      let turn = 0;
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        turn += 1;
+        if (turn === 1) {
+          return makeJsonResponse({
+            toolCalls: [{ id: 'proxy_1', name: 'get_weather', args: { city: 'Rome' } }],
+          });
+        }
+        return makeJsonResponse({ text: 'Rome is 22C and sunny.' });
+      });
+
+      const provider = createHttpProxyProvider({
+        url: 'https://bff.example.test/api/agent',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Weather in Rome?');
+      expect(finalMsg?.content).toBe('Rome is 22C and sunny.');
+      expect(seenBodies[0]['tools']).toEqual([
+        {
+          name: 'get_weather',
+          description: 'Look up current weather by city.',
+          inputSchema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+      ]);
+
+      const turn2Messages = seenBodies[1]['messages'] as Array<Record<string, unknown>>;
+      expect(turn2Messages.map((m) => m['role'])).toEqual(['user', 'assistant', 'tool']);
+      expect(turn2Messages[1]['toolCalls']).toEqual([
+        { id: 'proxy_1', name: 'get_weather', args: { city: 'Rome' } },
+      ]);
+      expect(turn2Messages[2]['toolResult']).toMatchObject({
+        toolCallId: 'proxy_1',
+        name: 'get_weather',
+      });
+
+      // Custom extractToolCalls callback
+      const customProxy = createHttpProxyProvider({
+        url: 'https://bff.example.test/api/custom-agent',
+        extractToolCalls: (frame) => {
+          if (typeof frame === 'object' && Array.isArray(frame['actions'])) {
+            return frame['actions'] as Array<{
+              id: string;
+              name: string;
+              args: Record<string, unknown>;
+            }>;
+          }
+          return null;
+        },
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            actions: [{ id: 'act_1', name: 'get_weather', args: { city: 'Tokyo' } }],
+          }),
+        ) as typeof fetch,
+      });
+
+      const customSession = await customProxy.createSession();
+      const customTurn = await customSession.promptToolTurn!({
+        messages: [{ id: 'u1', role: 'user', content: 'Hi', createdAt: new Date() }],
+        tools: [createWeatherTool()],
+      });
+      expect(customTurn.toolCalls).toEqual([
+        { id: 'act_1', name: 'get_weather', args: { city: 'Tokyo' } },
+      ]);
+    });
+
+    it('keeps custom drivers without supportsToolCalling backward compatible via promptStructured fallback', async () => {
+      const seenContexts: Array<{ hasTools: boolean; hasConstraint: boolean }> = [];
+      const customDriver = defineAiProviderDriver<AiBaseHttpProviderConfig>({
+        id: 'legacy-custom',
+        streamFormat: 'json',
+        buildRequest(ctx) {
+          seenContexts.push({
+            hasTools: Boolean(ctx.tools),
+            hasConstraint: Boolean(ctx.responseConstraint),
+          });
+          return { url: `${ctx.config.baseUrl}/legacy`, method: 'POST', body: {} };
+        },
+        parseFrame(frame) {
+          if (typeof frame === 'string') return null;
+          return typeof frame['text'] === 'string' ? { text: frame['text'] } : null;
+        },
+      });
+
+      const provider = createAiProvider(customDriver, {
+        baseUrl: 'https://legacy.example.test',
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            text: JSON.stringify({ type: 'final', text: 'Legacy fallback reply' }),
+          }),
+        ) as typeof fetch,
+      });
+
+      const session = await provider.createSession();
+      expect(session.promptToolTurn).toBeUndefined();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [createWeatherTool()],
+        }),
+      );
+
+      const finalMsg = await agent.run('Hello legacy');
+      expect(finalMsg?.content).toBe('Legacy fallback reply');
+      expect(seenContexts).toEqual([{ hasTools: false, hasConstraint: true }]);
+    });
   });
 });
