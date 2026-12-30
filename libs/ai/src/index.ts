@@ -35,6 +35,7 @@ export type {
   AiResourceHandle,
   AiResourceOptions,
   AiResourceSchemaOptions,
+  AiResourceSessionMode,
   AiResourceStatus,
   AiResourceTextOptions,
   AiRoutingPolicy,
