@@ -50,6 +50,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     lang: 'es',
     readingTimeMinutes: 3,
     tags: ['core', 'angular', 'forms', 'reactive-forms', 'signals', 'zoneless'],
+    spotlightImage: 'core-forms',
     excerpt:
       'Conecta FormControl, FormGroup, FormArray y AbstractControl a Angular Signals de solo lectura con controlValueSignal(), controlStatusSignal(), controlStateSignal() y controlEventsSignal() de @angular-helpers/core/forms.',
   },

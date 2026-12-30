@@ -165,6 +165,7 @@ describe('SiteFooterComponent', () => {
     expect(enLink?.getAttribute('hreflang')).toBe('en');
 
     const rssLink = links.find((a) => a.textContent?.includes('RSS'));
+    expect(rssLink?.getAttribute('href')).toBe('rss-es.xml');
     expect(rssLink?.getAttribute('aria-label')).toBe('Feed RSS');
 
     expect(host.textContent).toContain('Licencia MIT');

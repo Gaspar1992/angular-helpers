@@ -113,7 +113,7 @@ export type SiteFooterVariant = 'default' | 'compact';
             >LinkedIn <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
           >
           <a
-            href="rss.xml"
+            [href]="locale.messages().footer.rssPath"
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"

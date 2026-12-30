@@ -169,6 +169,8 @@ describe('BlogComponent', () => {
 
     const rssLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss.xml"]');
     const jsonLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed.json"]');
+    const rssEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
+    const jsonEsLink = feedNav?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
 
     expect(rssLink).not.toBeNull();
     expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
@@ -183,6 +185,22 @@ describe('BlogComponent', () => {
     expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonLink?.className).toContain('min-h-11');
     expect(jsonLink?.className).toContain('focus-visible:outline-2');
+
+    expect(rssEsLink).not.toBeNull();
+    expect(rssEsLink?.getAttribute('hreflang')).toBe('es');
+    expect(rssEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish RSS feed');
+    expect(rssEsLink?.getAttribute('target')).toBe('_blank');
+    expect(rssEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(rssEsLink?.className).toContain('min-h-11');
+    expect(rssEsLink?.className).toContain('focus-visible:outline-2');
+
+    expect(jsonEsLink).not.toBeNull();
+    expect(jsonEsLink?.getAttribute('hreflang')).toBe('es');
+    expect(jsonEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish JSON Feed');
+    expect(jsonEsLink?.getAttribute('target')).toBe('_blank');
+    expect(jsonEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(jsonEsLink?.className).toContain('min-h-11');
+    expect(jsonEsLink?.className).toContain('focus-visible:outline-2');
   });
 
   it('supports horizontal arrow keyboard navigation across topic filter chips', () => {

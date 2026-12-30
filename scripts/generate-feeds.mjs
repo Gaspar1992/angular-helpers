@@ -3,6 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import {
+  ALL_SPOTLIGHT_SLUGS,
+  PACKAGE_SPOTLIGHT_SLUGS,
+} from '../apps/web/src/app/core/config/spotlight-slugs.ts';
 
 export const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
 
@@ -19,28 +23,9 @@ export const NON_INDEXABLE_ROUTES = new Set([
   '/demo/browser-web-apis',
 ]);
 
-const PACKAGE_SPOTLIGHT_SLUGS = new Set([
-  'core',
-  'browser-web-apis',
-  'security',
-  'worker-http',
-  'storage',
-  'openlayers',
-  'yjs',
-  'testing',
-  'schematics',
-]);
-
-const FEATURE_SPOTLIGHT_SLUGS = new Set([
-  'core-router',
-  'core-rxjs-interop',
-  'openlayers-webgl',
-  'schematics-lts-migrations',
-]);
-
-const ALL_SPOTLIGHT_SLUGS = new Set([...PACKAGE_SPOTLIGHT_SLUGS, ...FEATURE_SPOTLIGHT_SLUGS]);
 const SPOTLIGHT_DIMENSIONS = { width: 2400, height: 1350 };
 const DEFAULT_OG_IMAGE_PATH = '/og-card.png';
+const DEFAULT_OG_IMAGE_ES_PATH = '/og-card-es.png';
 const DEFAULT_OG_DIMENSIONS = { width: 1200, height: 627 };
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const imageMetaCache = new Map();
@@ -585,7 +570,9 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDi
   const sortedPosts = sortPostsDescending(filteredPosts);
   const latestDate = sortedPosts[0]?.publishedAt;
   const lastBuildDate = latestDate ? toRfc2822Date(latestDate) : new Date(0).toUTCString();
-  const channelImageUrl = `${baseUrl}${DEFAULT_OG_IMAGE_PATH}`;
+  const channelImageUrl = `${baseUrl}${
+    targetLang === 'es' ? DEFAULT_OG_IMAGE_ES_PATH : DEFAULT_OG_IMAGE_PATH
+  }`;
 
   const channelTitle =
     options.title ??
@@ -659,16 +646,32 @@ export function generateSpanishRssXml(posts, baseUrl = SITE_BASE_URL, publicDir 
 
 /**
  * Generates a valid JSON Feed 1.1 document ordered by publishedAt descending.
+ * Defaults to English posts (`lang !== 'es'`); pass `{ lang: 'es' }` for the Spanish feed.
  */
-export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
-  const sortedPosts = sortPostsDescending(posts);
+export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDir = {}) {
+  const options =
+    typeof optionsOrPublicDir === 'string' ? { publicDir: optionsOrPublicDir } : optionsOrPublicDir;
+  const publicDir = options.publicDir ?? PUBLIC_DIR;
+  const targetLang = options.lang === 'es' ? 'es' : 'en';
+  const filteredPosts = posts.filter((post) =>
+    targetLang === 'es' ? post.lang === 'es' : post.lang !== 'es',
+  );
+  const sortedPosts = sortPostsDescending(filteredPosts);
   const feed = {
     version: 'https://jsonfeed.org/version/1.1',
-    title: 'Angular Helpers Blog',
-    home_page_url: `${baseUrl}/blog`,
-    feed_url: `${baseUrl}/feed.json`,
+    title:
+      options.title ??
+      (targetLang === 'es' ? 'Angular Helpers Blog (Español)' : 'Angular Helpers Blog'),
+    home_page_url:
+      options.homePageUrl ?? (targetLang === 'es' ? `${baseUrl}/blog?lang=es` : `${baseUrl}/blog`),
+    feed_url:
+      options.feedUrl ?? (targetLang === 'es' ? `${baseUrl}/feed-es.json` : `${baseUrl}/feed.json`),
     description:
-      'Release notes, architecture deep dives, and Angular 22+ guides for @angular-helpers libraries.',
+      options.description ??
+      (targetLang === 'es'
+        ? 'Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.'
+        : 'Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.'),
+    language: options.language ?? targetLang,
     icon: `${baseUrl}/icon.png`,
     favicon: `${baseUrl}/icon.png`,
     items: sortedPosts.map((post) => {
@@ -681,6 +684,7 @@ export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUB
         title: post.title,
         summary: post.excerpt,
         date_published: toRfc3339Date(post.publishedAt),
+        language: targetLang,
         image: imageUrl,
         banner_image: imageUrl,
         tags: [...(post.tags ?? [])],
@@ -689,6 +693,13 @@ export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUB
   };
 
   return `${JSON.stringify(feed, null, 2)}\n`;
+}
+
+/**
+ * Generates the Spanish JSON Feed 1.1 document (`feed-es.json`) scoped to posts with `lang: 'es'`.
+ */
+export function generateSpanishJsonFeed(posts, baseUrl = SITE_BASE_URL, publicDir = PUBLIC_DIR) {
+  return generateJsonFeed(posts, baseUrl, { lang: 'es', publicDir });
 }
 
 function writeFileIfChanged(filePath, content) {
@@ -721,13 +732,15 @@ export function generateFeeds() {
   const rssXml = generateRssXml(posts);
   const rssEsXml = generateSpanishRssXml(posts);
   const jsonFeed = generateJsonFeed(posts);
+  const jsonFeedEs = generateSpanishJsonFeed(posts);
 
   const sitemapPath = path.resolve(PUBLIC_DIR, 'sitemap.xml');
   const rssPath = path.resolve(PUBLIC_DIR, 'rss.xml');
   const rssEsPath = path.resolve(PUBLIC_DIR, 'rss-es.xml');
   const jsonFeedPath = path.resolve(PUBLIC_DIR, 'feed.json');
+  const jsonFeedEsPath = path.resolve(PUBLIC_DIR, 'feed-es.json');
 
-  console.log('🗺️  Generating sitemap.xml, rss.xml, rss-es.xml, and feed.json...');
+  console.log('🗺️  Generating sitemap.xml, rss.xml, rss-es.xml, feed.json, and feed-es.json...');
   if (writeFileIfChanged(sitemapPath, sitemapXml)) {
     console.log(
       `✅ Generated ${sitemapPath} (${posts.length} blog posts, ${docsRoutes.overviewRoutes.length} library overviews, ${docsRoutes.detailRoutes.length} doc pages, ${demoRoutes.length + 1} demo pages)`,
@@ -749,9 +762,15 @@ export function generateFeeds() {
   }
 
   if (writeFileIfChanged(jsonFeedPath, jsonFeed)) {
-    console.log(`✅ Generated ${jsonFeedPath} (${posts.length} JSON Feed items)`);
+    console.log(`✅ Generated ${jsonFeedPath} (${englishPosts.length} English JSON Feed items)`);
   } else {
     console.log(`✅ ${jsonFeedPath} is already up to date`);
+  }
+
+  if (writeFileIfChanged(jsonFeedEsPath, jsonFeedEs)) {
+    console.log(`✅ Generated ${jsonFeedEsPath} (${spanishPosts.length} Spanish JSON Feed items)`);
+  } else {
+    console.log(`✅ ${jsonFeedEsPath} is already up to date`);
   }
 }
 

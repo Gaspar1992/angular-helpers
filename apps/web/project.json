@@ -26,18 +26,22 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/scripts/generate-feeds.mjs",
+        "{projectRoot}/src/app/core/config/spotlight-slugs.ts",
         "{projectRoot}/src/app/blog/config/posts.data.ts",
         "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
         "{projectRoot}/src/app/demo/config/demo.config.ts",
         "{projectRoot}/public/assets/social/spotlights/*.png",
         "{projectRoot}/public/og-card.png",
+        "{projectRoot}/public/og-card-es.png",
         "{workspaceRoot}/package.json",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "outputs": [
         "{projectRoot}/public/sitemap.xml",
         "{projectRoot}/public/rss.xml",
-        "{projectRoot}/public/feed.json"
+        "{projectRoot}/public/rss-es.xml",
+        "{projectRoot}/public/feed.json",
+        "{projectRoot}/public/feed-es.json"
       ],
       "options": {
         "command": "node scripts/generate-feeds.mjs"
@@ -102,7 +106,9 @@
         "!{projectRoot}/public/llms-full.txt",
         "!{projectRoot}/public/sitemap.xml",
         "!{projectRoot}/public/rss.xml",
+        "!{projectRoot}/public/rss-es.xml",
         "!{projectRoot}/public/feed.json",
+        "!{projectRoot}/public/feed-es.json",
         "!{projectRoot}/public/assets/workers/**/*",
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",
