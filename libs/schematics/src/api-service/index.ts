@@ -25,6 +25,7 @@ interface PresetConfig {
 
 const SENSORS_ENTRY_POINT = `${BROWSER_WEB_APIS_PKG}/sensors`;
 const CLIPBOARD_ENTRY_POINT = `${BROWSER_WEB_APIS_PKG}/clipboard`;
+const SYSTEM_ENTRY_POINT = `${BROWSER_WEB_APIS_PKG}/system`;
 
 export const API_PRESETS: Record<BrowserApiPreset, PresetConfig> = {
   custom: {
@@ -53,13 +54,13 @@ export const API_PRESETS: Record<BrowserApiPreset, PresetConfig> = {
   },
   notifications: {
     injectFn: 'injectNotifications',
-    importPath: CLIPBOARD_ENTRY_POINT,
+    importPath: SYSTEM_ENTRY_POINT,
     refPropName: 'notifications',
     description: 'Signal-based Notifications API wrapper service',
   },
   fullscreen: {
     injectFn: 'injectFullscreen',
-    importPath: CLIPBOARD_ENTRY_POINT,
+    importPath: SYSTEM_ENTRY_POINT,
     refPropName: 'fullscreen',
     description: 'Signal-based Fullscreen API wrapper service',
   },
@@ -71,7 +72,7 @@ export const API_PRESETS: Record<BrowserApiPreset, PresetConfig> = {
   },
   'web-share': {
     injectFn: 'injectWebShare',
-    importPath: CLIPBOARD_ENTRY_POINT,
+    importPath: SYSTEM_ENTRY_POINT,
     refPropName: 'webShare',
     description: 'Signal-based Web Share API wrapper service',
   },

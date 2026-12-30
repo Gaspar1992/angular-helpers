@@ -27,7 +27,7 @@ interface WindowWithSpeechRecognition extends Window {
   webkitSpeechRecognition?: any;
 }
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class SpeechRecognitionService extends BrowserApiBaseService {
   private recognition: any = null;
 

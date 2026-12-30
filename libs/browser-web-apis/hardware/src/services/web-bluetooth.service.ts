@@ -140,9 +140,7 @@ export interface BluetoothNavigator extends Navigator {
   };
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class WebBluetoothService extends BrowserApiBaseService {
   protected override getApiName(): string {
     return 'web-bluetooth';

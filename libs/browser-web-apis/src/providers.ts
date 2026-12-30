@@ -29,18 +29,20 @@ import {
   provideSpeechSynthesis,
   provideSpeechRecognition,
 } from '@angular-helpers/browser-web-apis/media';
+import { provideClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import {
-  provideClipboard,
+  provideFileSystemAccess,
+  provideStorageManager,
+  provideWebStorage,
+} from '@angular-helpers/browser-web-apis/storage';
+import {
   provideWebShare,
   provideNotifications,
   provideFullscreen,
   provideVibration,
-  provideFileSystemAccess,
-  provideStorageManager,
-  provideWebStorage,
   provideWebLocks,
   provideCompression,
-} from '@angular-helpers/browser-web-apis/clipboard';
+} from '@angular-helpers/browser-web-apis/system';
 import {
   provideWebSocket,
   provideWebTransport,

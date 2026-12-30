@@ -11,6 +11,7 @@ import {
   withRateLimiter,
   withRegexSecurity,
   withSecureStorage,
+  withWebAuthn,
   withWebCrypto,
 } from '@angular-helpers/security';
 import { RegexSecurityCardComponent } from './cards/regex-security-card.component';
@@ -42,6 +43,7 @@ describe('SecurityDemoComponent', () => {
           withInputSanitizer(),
           withPasswordStrength(),
           withRateLimiter(),
+          withWebAuthn(),
         ),
         ...(options?.mockCrypto ? [{ provide: WebCryptoService, useValue: cryptoMock }] : []),
       ],

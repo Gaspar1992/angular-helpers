@@ -450,6 +450,13 @@ export class VibrationDemoComponent {
     docsRoute: '/docs/browser-web-apis/eye-dropper',
     sourcePath: 'apps/web/src/app/demo/services/eye-dropper/eye-dropper-demo.component.ts',
     packageName: '@angular-helpers/browser-web-apis',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideEyeDropper'],
+        expression: 'provideEyeDropper()',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { EyeDropperService } from '@angular-helpers/browser-web-apis';
 

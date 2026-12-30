@@ -266,7 +266,7 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'Media Recorder', route: '/docs/browser-web-apis/media-recorder' },
           { label: 'Web Audio', route: '/docs/browser-web-apis/web-audio' },
           { label: 'Gamepad', route: '/docs/browser-web-apis/gamepad', hasFn: true },
-          { label: 'Vibration', route: '/docs/browser-web-apis/vibration' },
+          { label: 'Vibration', route: '/docs/browser-web-apis/vibration', hasFn: true },
           { label: 'Speech Synthesis', route: '/docs/browser-web-apis/speech-synthesis' },
           {
             label: 'Speech Recognition',
@@ -315,10 +315,22 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/browser-web-apis/copy-button-directive',
             since: AngularVersion.v22,
           },
-          { label: 'File System Access', route: '/docs/browser-web-apis/file-system-access' },
-          { label: 'Web Storage', route: '/docs/browser-web-apis/web-storage' },
-          { label: 'Storage Manager', route: '/docs/browser-web-apis/storage-manager' },
-          { label: 'Compression Streams', route: '/docs/browser-web-apis/compression' },
+          {
+            label: 'File System Access',
+            route: '/docs/browser-web-apis/file-system-access',
+            hasFn: true,
+          },
+          { label: 'Web Storage', route: '/docs/browser-web-apis/web-storage', hasFn: true },
+          {
+            label: 'Storage Manager',
+            route: '/docs/browser-web-apis/storage-manager',
+            hasFn: true,
+          },
+          {
+            label: 'Compression Streams',
+            route: '/docs/browser-web-apis/compression',
+            hasFn: true,
+          },
           { label: 'Battery', route: '/docs/browser-web-apis/battery', hasFn: true },
           {
             label: 'injectBatteryResource',
@@ -492,7 +504,7 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
         title: 'Worker & Compute',
         items: [
           { label: 'Web Worker', route: '/docs/browser-web-apis/web-worker' },
-          { label: 'Web Locks', route: '/docs/browser-web-apis/web-locks' },
+          { label: 'Web Locks', route: '/docs/browser-web-apis/web-locks', hasFn: true },
         ],
       },
       {

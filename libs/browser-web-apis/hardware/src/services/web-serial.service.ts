@@ -78,9 +78,7 @@ interface ActiveSerialReader {
   released: Promise<void>;
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class WebSerialService extends BrowserApiBaseService {
   private readonly activeReaders = new WeakMap<SerialPort, Set<ActiveSerialReader>>();
 
