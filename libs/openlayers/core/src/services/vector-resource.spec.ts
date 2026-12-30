@@ -402,4 +402,214 @@ describe('createVectorResource', () => {
 
     delete (globalThis as unknown as { caches?: unknown }).caches;
   });
+
+  it('should resolve features before pending cache.delete and cache.put settle and sequence put after delete', async () => {
+    const url = 'https://example.com/non-blocking.geojson';
+    const expiredResponse = makeMockResponse(makeGeoJson('old', 'Expired Feature'), {
+      headers: { 'x-ol-vector-cached-at': String(Date.now() - 10_000) },
+    });
+
+    let resolveDelete: ((deleted: boolean) => void) | undefined;
+    let resolvePut: (() => void) | undefined;
+    const operationOrder: string[] = [];
+
+    const mockCache = {
+      match: vi.fn().mockResolvedValue(expiredResponse),
+      delete: vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            operationOrder.push('delete:start');
+            resolveDelete = (deleted) => {
+              operationOrder.push('delete:end');
+              resolve(deleted);
+            };
+          }),
+      ),
+      put: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            operationOrder.push('put:start');
+            resolvePut = () => {
+              operationOrder.push('put:end');
+              resolve();
+            };
+          }),
+      ),
+      keys: vi.fn().mockResolvedValue([]),
+    };
+
+    (globalThis as unknown as { caches: unknown }).caches = {
+      open: vi.fn().mockResolvedValue(mockCache),
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      makeMockResponse(makeGeoJson('fresh', 'Fresh Non-Blocking Feature')),
+    );
+
+    await runInInjectionContext(injector, async () => {
+      const urlSignal = signal<string | undefined>(url);
+      const res = createVectorResource(urlSignal, { cache: { ttlMs: 1000 } });
+
+      await new Promise((r) => setTimeout(r, 40));
+
+      // Features must already be resolved while cache.delete is still pending
+      expect(res.value()?.[0].properties?.name).toBe('Fresh Non-Blocking Feature');
+      expect(mockCache.delete).toHaveBeenCalledWith(url);
+      expect(mockCache.put).not.toHaveBeenCalled();
+
+      // Resolving the expired-entry delete should now allow cache.put to start
+      resolveDelete?.(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(mockCache.put).toHaveBeenCalledTimes(1);
+      expect(operationOrder).toEqual(['delete:start', 'delete:end', 'put:start']);
+
+      resolvePut?.();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(operationOrder).toEqual(['delete:start', 'delete:end', 'put:start', 'put:end']);
+    });
+
+    delete (globalThis as unknown as { caches?: unknown }).caches;
+  });
+
+  it('should open cache once per resource instance and retry after an initial open failure', async () => {
+    const { cache } = createInMemoryCache();
+    const openSpy = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('temporary open failure'))
+      .mockResolvedValue(cache);
+    (globalThis as unknown as { caches: unknown }).caches = { open: openSpy };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      makeMockResponse(makeGeoJson(String(input), `Feature ${String(input)}`)),
+    );
+
+    await runInInjectionContext(injector, async () => {
+      const urlSignal = signal<string | undefined>('https://example.com/retry-1.geojson');
+      const res = createVectorResource(urlSignal, { cache: { cacheName: 'memoized-cache' } });
+
+      // First load fails caches.open -> falls back to network and resets memoized promise
+      await new Promise((r) => setTimeout(r, 40));
+      expect(res.value()?.[0].properties?.name).toBe('Feature https://example.com/retry-1.geojson');
+      expect(openSpy).toHaveBeenCalledTimes(1);
+
+      // Second load retries caches.open and succeeds
+      urlSignal.set('https://example.com/retry-2.geojson');
+      TestBed.tick();
+      await new Promise((r) => setTimeout(r, 40));
+      expect(res.value()?.[0].properties?.name).toBe('Feature https://example.com/retry-2.geojson');
+      expect(openSpy).toHaveBeenCalledTimes(2);
+
+      // Third load reuses the memoized cache handle without calling caches.open again
+      urlSignal.set('https://example.com/retry-3.geojson');
+      TestBed.tick();
+      await new Promise((r) => setTimeout(r, 40));
+      expect(res.value()?.[0].properties?.name).toBe('Feature https://example.com/retry-3.geojson');
+      expect(openSpy).toHaveBeenCalledTimes(2);
+    });
+
+    delete (globalThis as unknown as { caches?: unknown }).caches;
+  });
+
+  it('should evict excess cache entries concurrently', async () => {
+    const pendingDeleteResolvers: Array<() => void> = [];
+    const deletedUrls: string[] = [];
+
+    const existingKeys = [
+      { url: 'https://example.com/old-1.geojson' },
+      { url: 'https://example.com/old-2.geojson' },
+      { url: 'https://example.com/old-3.geojson' },
+      { url: 'https://example.com/new.geojson' },
+    ] as Request[];
+
+    const mockCache = {
+      match: vi.fn().mockResolvedValue(undefined),
+      put: vi.fn().mockResolvedValue(undefined),
+      keys: vi.fn().mockResolvedValue(existingKeys),
+      delete: vi.fn((req: RequestInfo | URL) => {
+        const key = typeof req === 'string' ? req : 'url' in req ? req.url : req.toString();
+        deletedUrls.push(key);
+        return new Promise<boolean>((resolve) => {
+          pendingDeleteResolvers.push(() => resolve(true));
+        });
+      }),
+    };
+
+    (globalThis as unknown as { caches: unknown }).caches = {
+      open: vi.fn().mockResolvedValue(mockCache),
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      makeMockResponse(makeGeoJson('new', 'Concurrent Eviction Feature')),
+    );
+
+    await runInInjectionContext(injector, async () => {
+      const urlSignal = signal<string | undefined>('https://example.com/new.geojson');
+      const res = createVectorResource(urlSignal, { cache: { maxEntries: 1 } });
+
+      await new Promise((r) => setTimeout(r, 40));
+
+      // Value resolves and all 3 excess deletes are already in-flight concurrently
+      expect(res.value()?.[0].properties?.name).toBe('Concurrent Eviction Feature');
+      expect(deletedUrls).toEqual([
+        'https://example.com/old-1.geojson',
+        'https://example.com/old-2.geojson',
+        'https://example.com/old-3.geojson',
+      ]);
+      expect(pendingDeleteResolvers).toHaveLength(3);
+
+      for (const resolve of pendingDeleteResolvers) {
+        resolve();
+      }
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    delete (globalThis as unknown as { caches?: unknown }).caches;
+  });
+
+  it('should skip background cache writes when the load is aborted before caching', async () => {
+    const { cache, store } = createInMemoryCache();
+    (globalThis as unknown as { caches: unknown }).caches = {
+      open: vi.fn().mockResolvedValue(cache),
+    };
+
+    let resolveSlowText: ((value: string) => void) | undefined;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (input === 'https://example.com/aborted.geojson') {
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: () =>
+            new Promise<string>((resolve) => {
+              resolveSlowText = resolve;
+            }),
+        } as unknown as Response;
+      }
+      return makeMockResponse(makeGeoJson('active', 'Active Feature'));
+    });
+
+    await runInInjectionContext(injector, async () => {
+      const urlSignal = signal<string | undefined>('https://example.com/aborted.geojson');
+      const res = createVectorResource(urlSignal);
+
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Switch URL while the first load is still awaiting response.text(), aborting the first load
+      urlSignal.set('https://example.com/active.geojson');
+      TestBed.tick();
+      await new Promise((r) => setTimeout(r, 40));
+
+      // Now resolve the aborted response's text()
+      resolveSlowText?.(JSON.stringify(makeGeoJson('aborted', 'Aborted Feature')));
+      await new Promise((r) => setTimeout(r, 40));
+
+      expect(res.value()?.[0].properties?.name).toBe('Active Feature');
+      expect(store.has('https://example.com/aborted.geojson')).toBe(false);
+      expect(store.has('https://example.com/active.geojson')).toBe(true);
+    });
+
+    delete (globalThis as unknown as { caches?: unknown }).caches;
+  });
 });
