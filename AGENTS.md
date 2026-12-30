@@ -63,32 +63,34 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
 
 ```bash
-# 1. Static checks, script parity, schematics, and package validation
+# 1. Static checks, script parity, and schematics (CI runs these in static-and-packages)
 pnpm run format:check
 pnpm run lint
 pnpm exec knip
 pnpm run test:scripts
 pnpm run audit:deps
 pnpm nx build @angular-helpers/schematics
-pnpm nx run-many -t build:prod
 SKIP_SCHEMATICS_BUILD=1 pnpm nx test @angular-helpers/schematics
+
+# 2. Build publishable packages once and validate exports (CI builds in build-packages and shares dist/ with validate-packages and angular-lts-compat)
+pnpm nx run-many -t build:prod
 pnpm run lint:packages
 
-# 2. Unit tests with V8 coverage (CI shards Vitest across 4 runners and merges reports)
+# 3. Unit tests with V8 coverage (CI shards Vitest across 6 runners and merges reports)
 pnpm exec vitest run --coverage
 node scripts/generate-coverage-summary.js
 
-# 3. Angular 20–22 LTS compatibility verification (requires build:prod first)
+# 4. Angular 20–22 LTS compatibility verification (requires build:prod first)
 node scripts/verify-angular-lts.mjs --angular 20
 node scripts/verify-angular-lts.mjs --angular 21
 node scripts/verify-angular-lts.mjs --angular 22
 
-# 4. Documentation consistency
+# 5. Documentation consistency
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
 
-# 5. Browser tests (Chromium — CI builds web once, runs verify:seo, and shards Playwright across 3 runners)
+# 6. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
 pnpm nx build web --configuration production
 pnpm run verify:seo
 pnpm nx e2e web-e2e --configuration ci
@@ -99,11 +101,11 @@ Prerequisites and notes:
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
 - `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints and schematics override parity) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
-- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
+- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/6 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint`, and `pnpm run lint:tokens`.
-- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`.
-- `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
-- `test:browser ci` accepts optional Playwright flags such as `--shard=1/3`, `--workers=4`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/3 --workers=4` after `pnpm nx build web --configuration production`; CI defaults to `workers: 4` per shard in `apps/web-e2e/playwright.config.ts`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache (including `web:build-workers` and its worker verification) so `web-e2e` reuses the cached production build without rebuilding twice.
+- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`. In CI, `build-packages` runs `build:prod` once and uploads `dist/` as the `dist-packages` artifact for both `validate-packages` and `angular-lts-compat`.
+- `web:build` compiles `@angular-helpers/*` directly from `libs/*/src/` via `tsconfig.json` path mappings and does not depend on upstream `^build` library builds. `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]` on `web-e2e`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
+- `test:browser ci` accepts optional Playwright flags such as `--shard=1/4`, `--workers=4`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/4 --workers=4` after `pnpm nx build web --configuration production`; CI defaults to `workers: 4` per shard in `apps/web-e2e/playwright.config.ts`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache (including `web:build-workers` and its worker verification) so `web-e2e` reuses the cached production build without rebuilding twice.
 - Accessibility E2E specs are organized into topic-focused files under `apps/web-e2e/src/specs/a11y/` (`axe-routes.spec.ts`, `interactive-widgets.spec.ts`, `keyboard-focus.spec.ts`, `control-border-contrast.spec.ts`, `gradient-contrast.spec.ts`, `dual-theme-contrast.spec.ts`, sharing helpers in `a11y-helpers.ts`) so Playwright distributes tests evenly across shards; add new accessibility checks to the matching spec file rather than a single monolithic file.
 - Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox` followed by `pnpm nx e2e web-e2e --configuration cross`.
 
