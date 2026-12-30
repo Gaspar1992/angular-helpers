@@ -36,7 +36,9 @@ interface BarcodeDetectorConstructor {
 
 const DEFAULT_DETECTOR_CACHE_KEY = '__default__';
 
-@Injectable()
+@Injectable({
+  providedIn: 'root',
+})
 export class BarcodeDetectorService extends BrowserApiBaseService {
   private readonly ngZone = inject(NgZone, { optional: true });
   private cachedDetectorClass: BarcodeDetectorConstructor | null = null;

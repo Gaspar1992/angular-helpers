@@ -113,7 +113,9 @@ export interface HIDNavigator extends Navigator {
   };
 }
 
-@Injectable()
+@Injectable({
+  providedIn: 'root',
+})
 export class WebHidService extends BrowserApiBaseService {
   protected override getApiName(): string {
     return 'web-hid';

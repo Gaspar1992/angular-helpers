@@ -886,10 +886,6 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/ai/builtin-ai-providers',
           },
           {
-            label: 'Google ADK (SSR)',
-            route: '/docs/ai/adk-ssr',
-          },
-          {
             label: 'parsePartialJson',
             route: '/docs/ai/parse-partial-json',
             hasFn: true,

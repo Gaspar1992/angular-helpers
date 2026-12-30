@@ -61,12 +61,6 @@ const coverageThresholds = {
     branches: 80,
     statements: 90,
   },
-  'libs/ai/adk/src/**/*.ts': {
-    lines: 90,
-    functions: 90,
-    branches: 80,
-    statements: 90,
-  },
   'libs/storage/**/*.ts': {
     lines: 90,
     functions: 90,
@@ -246,7 +240,6 @@ export default defineConfig({
       '@angular-helpers/ai/tasks': here('./libs/ai/tasks/src/index.ts'),
       '@angular-helpers/ai/testing': here('./libs/ai/testing/src/index.ts'),
       '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
-      '@angular-helpers/ai/adk': here('./libs/ai/adk/src/index.ts'),
       '@angular-helpers/ai': here('./libs/ai/src/index.ts'),
     },
   },

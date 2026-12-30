@@ -14,7 +14,6 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
 - `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness)
 - `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, and BFF proxy wire drivers)
-- `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
 
 ## Installation
 
@@ -266,69 +265,6 @@ Zero-dependency, tree-shakable secondary entry point built on an Abstract Factor
 - `createAnthropicProvider` (`anthropicWireDriver`) — Anthropic Messages API (`/v1/messages`).
 - `createOllamaProvider` (`ollamaWireDriver`) — local Ollama native `/api/chat` NDJSON with optional `/api/tags` availability probe.
 - `createHttpProxyProvider` (`httpProxyWireDriver`) — generic BFF proxy adapter (recommended for production browser apps).
-- `createAdkProxyProvider` — client-safe BFF proxy adapter with ergonomic `sessionId` management for `@angular-helpers/ai/adk` SSR endpoints.
-
-## Google ADK SSR Integration (`@angular-helpers/ai/adk` — `@next`)
-
-Run `@google/adk` agents strictly on your Angular SSR server (zero `@google/adk` or Node-only code in browser bundles) and stream responses over SSE to `injectChat`, `injectLanguageModel`, `injectStructuredObject`, or `aiResource`:
-
-```typescript
-// server.ts (Angular SSR / Express)
-import express from 'express';
-import { InMemoryRunner, LlmAgent } from '@google/adk';
-import { createAdkExpressHandler, toAdkFunctionTool } from '@angular-helpers/ai/adk';
-import { defineAiTool } from '@angular-helpers/ai';
-
-const weatherTool = toAdkFunctionTool(
-  defineAiTool({
-    name: 'get_weather',
-    description: 'Returns the current weather for a city',
-    inputSchema: {
-      type: 'object',
-      properties: { city: { type: 'string' } },
-      required: ['city'],
-    } as const,
-    execute: ({ city }) => ({ city, tempC: 22 }),
-  }),
-);
-
-const runner = new InMemoryRunner({
-  appName: 'my-angular-app',
-  agent: new LlmAgent({
-    name: 'assistant',
-    model: 'gemini-2.5-flash',
-    instruction: 'You are a helpful Angular assistant.',
-    tools: [weatherTool],
-  }),
-});
-
-const app = express();
-app.post(
-  '/api/ai/adk',
-  express.json(),
-  createAdkExpressHandler({
-    runner,
-    resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
-    maxLlmCalls: 8,
-  }),
-);
-```
-
-```typescript
-// app.config.ts (Angular browser app — zero @google/adk imports)
-import type { ApplicationConfig } from '@angular/core';
-import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
-import { createAdkProxyProvider } from '@angular-helpers/ai/providers';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideAi(
-      withBuiltInPrompt(),
-      withProvider('adk', () => createAdkProxyProvider({ url: '/api/ai/adk' })),
-    ),
-  ],
-};
-```
 
 ## Interactive Documentation & Demo
 

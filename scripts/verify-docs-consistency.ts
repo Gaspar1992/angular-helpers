@@ -503,18 +503,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'validateJsonSchema',
     'wrapValidatedToolExecutor',
   ]),
-  // Low-level ADK SSE formatting, request validation, and schema conversion helpers
-  'ai/adk': new Set([
-    'ADK_SSE_DONE_FRAME',
-    'AdkRequestValidationError',
-    'buildAdkUserContent',
-    'createAdkStreamTranslationState',
-    'formatSseDataFrame',
-    'jsonSchemaToGeminiSchema',
-    'sanitizeSessionId',
-    'translateAdkEventToFrames',
-    'validateAdkRequest',
-  ]),
 };
 
 /**
