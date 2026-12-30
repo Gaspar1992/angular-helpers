@@ -1426,7 +1426,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/provide-ai',
     description:
-      'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withToolRegistry, withWebMcpBridge).',
+      'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withProvider, withRoutingPolicy, withToolRegistry, withWebMcpBridge).',
     fnName: null,
     apiName: 'LanguageModel / Prompt API',
     ssrSupport: 'ssr-safe',
@@ -1447,6 +1447,24 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Registers a custom fallback AiProvider factory used automatically whenever the browser built-in Prompt API is unavailable or not configured.',
     fnName: null,
     apiName: 'AiProvider',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai',
+  },
+  {
+    route: '/docs/ai/with-provider',
+    description:
+      'Registers a named AiProvider factory in the multi-provider AI_PROVIDERS DI token inside provideAi(). Combine multiple withProvider() calls to register local and cloud models, then select them via withRoutingPolicy() or per-handle { provider: id } overrides.',
+    fnName: null,
+    apiName: 'AI_PROVIDERS',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai',
+  },
+  {
+    route: '/docs/ai/with-routing-policy',
+    description:
+      'Configures the default provider routing policy stored in the AI_ROUTING_POLICY DI token inside provideAi(). Controls how built-in browser models, fallback providers, and named withProvider() entries are prioritized and failed over.',
+    fnName: null,
+    apiName: 'AI_ROUTING_POLICY',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
   },
@@ -1665,6 +1683,42 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Streaming JSON Parser',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+  },
+  {
+    route: '/docs/ai/provide-ai-testing',
+    description:
+      'Configures Angular TestBed with a deterministic testing AiProvider and an injectable AiTestingController — modeled on provideHttpClientTesting() — with zero reliance on window.LanguageModel or live network calls.',
+    fnName: null,
+    apiName: 'AI Testing Harness',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/testing',
+  },
+  {
+    route: '/docs/ai/ai-testing-controller',
+    description:
+      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+    fnName: null,
+    apiName: 'AI Testing Controller',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/testing',
+  },
+  {
+    route: '/docs/ai/ai-test-request',
+    description:
+      'Pending AI request handle returned by AiTestingController.expectOne() and match(). Controls response flushing, incremental text and structured partial streaming, stream completion, error injection, and AbortSignal cancellation checks.',
+    fnName: null,
+    apiName: 'AI Test Request Handle',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/testing',
+  },
+  {
+    route: '/docs/ai/mock-ai-helpers',
+    description:
+      'Test-runner-agnostic factories (createMockAiProvider and createMockAiSession) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom AiProvider routing, non-TestBed helpers, and session lifecycle assertions.',
+    fnName: null,
+    apiName: 'Mock AI Helpers',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/testing',
   },
   {
     route: '/docs/testing/render',

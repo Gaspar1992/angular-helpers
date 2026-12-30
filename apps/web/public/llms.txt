@@ -2,9 +2,9 @@
 
 > Open Source Angular 20-22+ libraries for Signals, Zoneless reactivity, Web Browser APIs, SSR-safety, Cryptography, Reactive Storage, OpenLayers GIS, Yjs CRDT, Web Workers, and Angular CLI Schematics.
 
-@angular-helpers is a modular suite of 10 lightweight, high-performance libraries with 49 secondary entry points built specifically for modern Angular (v20-v22+ LTS). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
+@angular-helpers is a modular suite of 10 lightweight, high-performance libraries with 51 secondary entry points built specifically for modern Angular (v20-v22+ LTS). Every package is designed around Angular Signals, functional dependency injection (`inject()`), `DestroyRef` lifecycle teardown, strict SSR graceful degradation, and zero unnecessary RxJS dependencies.
 
-## Packages (10 Primary Packages, 49 Secondary Entry Points)
+## Packages (10 Primary Packages, 51 Secondary Entry Points)
 
 - [Core (`@angular-helpers/core`)](https://gaspar1992.github.io/angular-helpers/docs/core): Essential reactive signal primitives (debouncedSignal, throttledSignal, timerSignal, previousSignal, signalMethod, mutationSignal, historySignal, selectSignal, Pausable/createPausable), DI utilities (assertInjector, createInjectionToken), lightweight @angular-helpers/core/state (signalState, patchState, withStorageSync), @angular-helpers/core/router, @angular-helpers/core/rxjs-interop, SSR-safe platform detection, ErrorBoundary reporting, and reusable Web Worker pools.
   - Secondary entry points: `@angular-helpers/core/forms`, `@angular-helpers/core/router`, `@angular-helpers/core/rxjs-interop`, `@angular-helpers/core/state`, `@angular-helpers/core/utils`
@@ -23,7 +23,7 @@
 - [Yjs (`@angular-helpers/yjs`)](https://gaspar1992.github.io/angular-helpers/docs/yjs): Real-time collaborative state management binding Yjs CRDTs directly to Angular Signals with dedicated /awareness, /indexeddb, and /websocket entry points.
   - Secondary entry points: `@angular-helpers/yjs/awareness`, `@angular-helpers/yjs/indexeddb`, `@angular-helpers/yjs/websocket`
 - [AI (`@angular-helpers/ai`)](https://gaspar1992.github.io/angular-helpers/docs/ai): Unified browser-native AI utilities for Angular 20–22: Chrome Prompt API (window.LanguageModel), pluggable fallback providers, shared DI tool registry (AiToolRegistry, defineAiTool), and Angular 22 WebMCP tool bridging (@angular-helpers/ai/webmcp).
-  - Secondary entry points: `@angular-helpers/ai/testing`, `@angular-helpers/ai/webmcp`
+  - Secondary entry points: `@angular-helpers/ai/providers`, `@angular-helpers/ai/tasks`, `@angular-helpers/ai/testing`, `@angular-helpers/ai/webmcp`
 - [Schematics (`@angular-helpers/schematics`)](https://gaspar1992.github.io/angular-helpers/docs/schematics): Angular CLI schematics for ng-add onboarding, typed Browser Web API wrapper services, zoneless Angular 20-22 signal stores, and automated ng-update migrations.
 
 ## Interactive Demos, Blog & Feeds
@@ -34,6 +34,6 @@
 
 ## Technical Specifications & Documentation
 
-- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, all 49 secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all 10 packages.
+- [Full API Specification & Canonical Code](https://gaspar1992.github.io/angular-helpers/llms-full.txt): Comprehensive API signatures, all 51 secondary entry points, TypeScript interfaces, and canonical Angular 22 examples for all 10 packages.
 - [GitHub Repository](https://github.com/Gaspar1992/angular-helpers): Source code, issues, and contributions.
 - [Online Documentation](https://gaspar1992.github.io/angular-helpers): Live interactive documentation and API reference.

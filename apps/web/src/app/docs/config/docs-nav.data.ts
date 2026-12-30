@@ -757,6 +757,8 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'provideAi', route: '/docs/ai/provide-ai', hasFn: true },
           { label: 'withBuiltInPrompt', route: '/docs/ai/with-built-in-prompt', hasFn: true },
           { label: 'withFallbackProvider', route: '/docs/ai/with-fallback-provider', hasFn: true },
+          { label: 'withProvider', route: '/docs/ai/with-provider', hasFn: true },
+          { label: 'withRoutingPolicy', route: '/docs/ai/with-routing-policy', hasFn: true },
           { label: 'withToolRegistry', route: '/docs/ai/with-tool-registry', hasFn: true },
           { label: 'injectLanguageModel', route: '/docs/ai/inject-language-model', hasFn: true },
           { label: 'injectChat', route: '/docs/ai/inject-chat', hasFn: true },
@@ -874,6 +876,29 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'parsePartialJson',
             route: '/docs/ai/parse-partial-json',
+            hasFn: true,
+          },
+        ],
+      },
+      {
+        title: 'Testing',
+        items: [
+          {
+            label: 'provideAiTesting',
+            route: '/docs/ai/provide-ai-testing',
+            hasFn: true,
+          },
+          {
+            label: 'AiTestingController',
+            route: '/docs/ai/ai-testing-controller',
+          },
+          {
+            label: 'AiTestRequest',
+            route: '/docs/ai/ai-test-request',
+          },
+          {
+            label: 'Mock AI Helpers',
+            route: '/docs/ai/mock-ai-helpers',
             hasFn: true,
           },
         ],

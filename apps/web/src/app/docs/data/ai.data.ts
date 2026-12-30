@@ -6,7 +6,7 @@ export const AI_SERVICES: ServiceDoc[] = [
     name: 'provideAi',
     apiName: 'LanguageModel / Prompt API',
     description:
-      'Configures `@angular-helpers/ai` at the application or route environment level using composable `with*()` feature providers (`withBuiltInPrompt`, `withFallbackProvider`, `withToolRegistry`, `withWebMcpBridge`).',
+      'Configures `@angular-helpers/ai` at the application or route environment level using composable `with*()` feature providers (`withBuiltInPrompt`, `withFallbackProvider`, `withProvider`, `withRoutingPolicy`, `withToolRegistry`, `withWebMcpBridge`).',
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
@@ -14,6 +14,8 @@ export const AI_SERVICES: ServiceDoc[] = [
     related: [
       'with-built-in-prompt',
       'with-fallback-provider',
+      'with-provider',
+      'with-routing-policy',
       'with-tool-registry',
       'inject-language-model',
       'with-web-mcp-bridge',
@@ -314,6 +316,139 @@ export class HybridAssistantComponent {
     ],
   },
   {
+    id: 'with-provider',
+    name: 'withProvider',
+    apiName: 'AI_PROVIDERS',
+    description:
+      'Registers a named `AiProvider` factory in the multi-provider `AI_PROVIDERS` DI token inside `provideAi()`. Combine multiple `withProvider()` calls to register local and cloud models, then select them via `withRoutingPolicy()` or per-handle `{ provider: id }` overrides.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai',
+      'with-routing-policy',
+      'with-fallback-provider',
+      'builtin-ai-providers',
+      'inject-language-model',
+    ],
+    methods: [
+      {
+        name: 'withProvider',
+        signature: 'withProvider(id: string, factory: () => AiProvider): AiFeature',
+        description:
+          'Registers a named `{ id, provider }` entry into the `AI_PROVIDERS` multi-provider DI token using a factory executed in Angular DI context.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import type { ApplicationConfig } from '@angular/core';
+import {
+  injectLanguageModel,
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+} from '@angular-helpers/ai';
+import {
+  createOllamaProvider,
+  createOpenAiCompatibleProvider,
+} from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('ollama', () =>
+        createOllamaProvider({ model: 'llama3.2', probeAvailability: true }),
+      ),
+      withProvider('openai', () =>
+        createOpenAiCompatibleProvider({ baseUrl: '/api/openai/v1', model: 'gpt-4.1-mini' }),
+      ),
+      withRoutingPolicy(['ollama', 'openai']),
+    ),
+  ],
+};
+
+// Target a specific registered provider on any handle:
+export function createOpenAiHandle() {
+  return injectLanguageModel({ provider: 'openai' });
+}`,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    requiresSecureContext: false,
+    notes: [
+      'Populates the `AI_PROVIDERS` (`InjectionToken<readonly AiRegisteredProvider[]>`) multi-provider token.',
+      'The `factory` callback runs inside Angular DI context, so `inject()` calls (such as `inject(HttpClient)`) work cleanly.',
+      'Override the global routing policy on any `injectLanguageModel()`, `injectChat()`, `injectStructuredObject()`, or `aiResource()` call with `{ provider: "openai" }`.',
+    ],
+  },
+  {
+    id: 'with-routing-policy',
+    name: 'withRoutingPolicy',
+    apiName: 'AI_ROUTING_POLICY',
+    description:
+      'Configures the default provider routing policy stored in the `AI_ROUTING_POLICY` DI token inside `provideAi()`. Controls how built-in browser models, fallback providers, and named `withProvider()` entries are prioritized and failed over.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai',
+    category: 'prompt-api',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai',
+      'with-provider',
+      'with-built-in-prompt',
+      'with-fallback-provider',
+      'inject-language-model',
+    ],
+    methods: [
+      {
+        name: 'withRoutingPolicy',
+        signature: 'withRoutingPolicy(policy: AiRoutingPolicy): AiFeature',
+        description:
+          'Provides `AI_ROUTING_POLICY` with `"built-in-first"` (default), `"ready-first"`, `"fallback-first"`, or an explicit ordered `readonly string[]` of provider IDs.',
+        returns: 'AiFeature',
+      },
+    ],
+    example: `import type { ApplicationConfig } from '@angular/core';
+import {
+  injectLanguageModel,
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+  type AiRoutingPolicy,
+} from '@angular-helpers/ai';
+import {
+  createGeminiProvider,
+  createOllamaProvider,
+} from '@angular-helpers/ai/providers';
+
+const policy: AiRoutingPolicy = ['ollama', 'gemini'];
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('ollama', () => createOllamaProvider({ model: 'llama3.2' })),
+      withProvider('gemini', () =>
+        createGeminiProvider({ baseUrl: '/api/gemini/v1beta', model: 'gemini-2.5-flash' }),
+      ),
+      withRoutingPolicy(policy),
+    ),
+  ],
+};
+
+// Override policy or pin a single provider per handle:
+export function createReadyFirstHandle() {
+  return injectLanguageModel({ routingPolicy: 'ready-first' });
+}`,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    requiresSecureContext: false,
+    notes: [
+      'Provides the `AI_ROUTING_POLICY` (`InjectionToken<AiRoutingPolicy>`) token read by AI handles during provider resolution.',
+      'Policy strategies: `"built-in-first"` prefers Chrome Prompt API before fallbacks; `"ready-first"` prefers any `"available"` provider before `"downloading"`/`"downloadable"`; `"fallback-first"` prefers cloud/fallback providers first; an explicit `readonly string[]` tries named provider IDs in order.',
+      'Individual handles can override the default policy via `{ routingPolicy }` or target a single registered provider via `{ provider: id }`.',
+    ],
+  },
+  {
     id: 'with-tool-registry',
     name: 'withToolRegistry',
     apiName: 'AiToolRegistry',
@@ -419,89 +554,61 @@ export class AiSummarizerComponent {
     ],
     guides: [
       {
-        title: 'Deterministic Unit Testing with a Mock AiProvider',
+        title: 'Deterministic Unit Testing with provideAiTesting and AiTestingController',
         description:
-          'Test zoneless Angular components that call `injectLanguageModel()`, `injectChat()`, or `injectStructuredObject()` without downloading browser models or making network requests by registering a deterministic mock `AiProvider` via `withFallbackProvider()`.',
+          'Test zoneless Angular components that call `injectLanguageModel()`, `injectChat()`, or `injectStructuredObject()` without downloading browser models, making network calls, or writing custom mock providers by registering `provideAiTesting()` and inspecting requests with `AiTestingController` from `@angular-helpers/ai/testing`.',
         files: [
           {
-            name: 'mock-ai.provider.ts',
+            name: 'summarizer.component.ts',
             language: 'ts',
-            content: `import type { AiProvider, AiSession } from '@angular-helpers/ai';
+            content: `import { Component } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
 
-export interface MockAiOptions {
-  readonly chunks?: readonly string[];
-  readonly structuredResult?: unknown;
-}
-
-export function createMockAiProvider(options: MockAiOptions = {}): AiProvider {
-  const chunks = options.chunks ?? ['Signals ', 'enable ', 'zoneless Angular.'];
-
-  return {
-    kind: 'fallback',
-    availability: async () => 'available',
-    createSession: async (): Promise<AiSession> => ({
-      contextUsage: 120,
-      contextWindow: 4096,
-      prompt: async () => chunks.join(''),
-      async *promptStreaming(_input, promptOptions) {
-        for (const chunk of chunks) {
-          if (promptOptions?.signal?.aborted) {
-            return;
-          }
-          yield chunk;
-        }
-      },
-      promptStructured: async <T>() => (options.structuredResult ?? {}) as T,
-      destroy: () => undefined,
-    }),
-  };
+@Component({
+  selector: 'app-summarizer',
+  template: '<p data-testid="output">{{ model.text() }}</p>',
+})
+export class SummarizerComponent {
+  readonly model = injectLanguageModel({
+    systemPrompt: 'Summarize in one sentence.',
+  });
 }`,
           },
           {
             name: 'summarizer.component.spec.ts',
             language: 'ts',
-            content: `import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import {
-  injectLanguageModel,
-  provideAi,
-  withFallbackProvider,
-} from '@angular-helpers/ai';
+            content: `import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { createMockAiProvider } from './mock-ai.provider';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+import { SummarizerComponent } from './summarizer.component';
 
-@Component({
-  selector: 'app-test-summarizer',
-  template: '<p data-testid="output">{{ model.text() }}</p>',
-})
-class TestSummarizerComponent {
-  readonly model = injectLanguageModel({
-    systemPrompt: 'Summarize in one sentence.',
-  });
-}
-
-describe('TestSummarizerComponent', () => {
-  it('streams deterministic output from a mock AiProvider', async () => {
+describe('SummarizerComponent', () => {
+  it('streams deterministic output using provideAiTesting and AiTestingController', async () => {
     TestBed.configureTestingModule({
-      imports: [TestSummarizerComponent],
-      providers: [
-        provideAi(
-          withFallbackProvider(() =>
-            createMockAiProvider({ chunks: ['Angular ', 'signals ', 'rock.'] }),
-          ),
-        ),
-      ],
+      imports: [SummarizerComponent],
+      providers: [provideAiTesting({ contextUsage: 120, contextWindow: 4096 })],
     });
 
-    const fixture = TestBed.createComponent(TestSummarizerComponent);
+    const controller = TestBed.inject(AiTestingController);
+    const fixture = TestBed.createComponent(SummarizerComponent);
     fixture.detectChanges();
 
-    await fixture.componentInstance.model.promptStreaming('Explain signals');
+    const promptPromise = fixture.componentInstance.model.promptStreaming('Explain signals');
+    await Promise.resolve();
+
+    const req = controller.expectOne('Explain signals');
+    req.emitChunk('Angular ');
+    req.emitChunk('signals rock.');
+    req.complete();
+
+    await promptPromise;
     fixture.detectChanges();
 
     expect(fixture.componentInstance.model.providerKind()).toBe('fallback');
     expect(fixture.componentInstance.model.text()).toBe('Angular signals rock.');
     expect(fixture.nativeElement.textContent).toContain('Angular signals rock.');
+
+    controller.verify();
   });
 });`,
           },
@@ -1805,7 +1912,7 @@ export class WebMcpStatusComponent {
       'Abstract Factory that turns any `AiWireDriver<TConfig>` (built-in or custom via `defineAiProviderDriver()`) into a full `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
-    category: 'prompt-api',
+    category: 'ai-providers',
     ssrSupport: 'ssr-safe',
     related: ['builtin-ai-providers', 'with-fallback-provider'],
     methods: [
@@ -1881,7 +1988,7 @@ export const myProvider = createAiProvider(myDriver, {
       'Ready-to-use provider factories built on `createAiProvider()`: `createOpenAiCompatibleProvider`, `createGeminiProvider`, `createAnthropicProvider`, `createOllamaProvider`, and `createHttpProxyProvider` (plus their exported `*WireDriver` objects, `AiProviderHttpError`, `createAiSessionHistory`, and `parseWireStream`).',
     scope: 'provided',
     importPath: '@angular-helpers/ai/providers',
-    category: 'prompt-api',
+    category: 'ai-providers',
     ssrSupport: 'ssr-safe',
     related: ['create-ai-provider', 'with-fallback-provider'],
     methods: [
@@ -2022,5 +2129,344 @@ export function createSummaryParser() {
     browserSupport: 'All modern browsers + SSR (Node)',
     requiresSecureContext: false,
     notes: ['Exported from `@angular-helpers/ai` with zero runtime dependencies.'],
+  },
+  {
+    id: 'provide-ai-testing',
+    name: 'provideAiTesting',
+    apiName: 'AI Testing Harness',
+    description:
+      'Configures Angular `TestBed` with a deterministic testing `AiProvider` and an injectable `AiTestingController` — modeled on `provideHttpClientTesting()` — with zero reliance on `window.LanguageModel` or live network calls.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/testing',
+    category: 'ai-testing',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'ai-testing-controller',
+      'ai-test-request',
+      'mock-ai-helpers',
+      'inject-language-model',
+      'inject-chat',
+    ],
+    methods: [
+      {
+        name: 'provideAiTesting',
+        signature: 'provideAiTesting(config?: AiTestingConfig): EnvironmentProviders',
+        description:
+          'Registers `AiTestingController` and wires either `AI_FALLBACK_PROVIDER` (default) or `AI_BUILT_IN_PROVIDER` (`providerKind: "built-in"`). Supports `availability`, `contextUsage`, `contextWindow`, `supportsStructuredStreaming`, and `deferSessionCreation`.',
+        returns: 'EnvironmentProviders',
+      },
+    ],
+    example: `import { TestBed } from '@angular/core/testing';
+import { injectLanguageModel } from '@angular-helpers/ai';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+
+export async function runPromptTest(): Promise<string> {
+  TestBed.configureTestingModule({
+    providers: [
+      provideAiTesting({
+        availability: 'available',
+        providerKind: 'fallback',
+        contextUsage: 148,
+        contextWindow: 4096,
+      }),
+    ],
+  });
+
+  const controller = TestBed.inject(AiTestingController);
+  const model = TestBed.runInInjectionContext(() => injectLanguageModel());
+
+  const pending = model.prompt('Summarize Angular signals');
+  await Promise.resolve();
+
+  controller.expectOne('Summarize Angular signals').flush('Fine-grained reactivity.');
+  const result = await pending;
+  controller.verify();
+  return result;
+}`,
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
+    requiresSecureContext: false,
+    notes: [
+      'By default registers `AI_FALLBACK_PROVIDER` with `availability: "available"`; pass `{ providerKind: "built-in" }` to simulate `AI_BUILT_IN_PROVIDER`.',
+      'Set `deferSessionCreation: true` to test model download progress UIs with `controller.emitDownloadProgress(percent)` and `controller.flushSession()`.',
+      'Set `supportsStructuredStreaming: false` to verify fallback behavior from `promptStructuredStreaming()` to `promptStructured()`.',
+    ],
+  },
+  {
+    id: 'ai-testing-controller',
+    name: 'AiTestingController',
+    apiName: 'AI Testing Controller',
+    description:
+      'Deterministic `TestBed` controller for `@angular-helpers/ai`, modeled on Angular `HttpTestingController`. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+    scope: 'provided',
+    importPath: '@angular-helpers/ai/testing',
+    category: 'ai-testing',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai-testing',
+      'ai-test-request',
+      'mock-ai-helpers',
+      'inject-language-model',
+      'inject-chat',
+    ],
+    methods: [
+      {
+        name: 'expectOne',
+        signature: 'expectOne(matcher?: AiTestRequestMatcher, description?: string): AiTestRequest',
+        description:
+          'Asserts that exactly one open unmatched request matches `matcher` (string, `RegExp`, `{ method, input, schema }`, or predicate) and returns its `AiTestRequest` handle.',
+        returns: 'AiTestRequest',
+      },
+      {
+        name: 'expectNone',
+        signature: 'expectNone(matcher?: AiTestRequestMatcher, description?: string): void',
+        description:
+          'Asserts that zero open unmatched requests match `matcher`, throwing a descriptive error if any are found.',
+        returns: 'void',
+      },
+      {
+        name: 'match',
+        signature: 'match(matcher?: AiTestRequestMatcher): AiTestRequest[]',
+        description:
+          'Finds and removes all open unmatched requests matching `matcher` and returns them for inspection or settlement.',
+        returns: 'AiTestRequest[]',
+      },
+      {
+        name: 'verify',
+        signature: 'verify(): void',
+        description:
+          'Verifies that no unmatched or unfulfilled AI requests remain open. Call at the end of a test or in `afterEach()`.',
+        returns: 'void',
+      },
+      {
+        name: 'setAvailability',
+        signature: 'setAvailability(availability: AiAvailability): void',
+        description:
+          'Updates the `AiAvailability` status returned by subsequent `provider.availability()` probes.',
+        returns: 'void',
+      },
+      {
+        name: 'emitDownloadProgress',
+        signature: 'emitDownloadProgress(percent: number): void',
+        description:
+          'Emits a model download progress percentage (`0`–`100`) to active or pending session listeners; automatically flushes deferred sessions at `>= 100`.',
+        returns: 'void',
+      },
+      {
+        name: 'flushSession',
+        signature: 'flushSession(): void',
+        description:
+          'Resolves all pending deferred `createSession()` calls immediately when `deferSessionCreation: true` is enabled.',
+        returns: 'void',
+      },
+      {
+        name: 'setContextUsage',
+        signature: 'setContextUsage(usage: number | undefined, window?: number | undefined): void',
+        description:
+          'Updates `contextUsage` (and optionally `contextWindow`) on all active and future testing sessions.',
+        returns: 'void',
+      },
+      {
+        name: 'triggerContextOverflow',
+        signature: 'triggerContextOverflow(): void',
+        description:
+          'Fires all `onContextOverflow` listeners registered on active testing sessions.',
+        returns: 'void',
+      },
+    ],
+    example: `import { TestBed } from '@angular/core/testing';
+import { injectLanguageModel } from '@angular-helpers/ai';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+
+export async function verifyDownloadAndStreaming(): Promise<string> {
+  TestBed.configureTestingModule({
+    providers: [provideAiTesting({ deferSessionCreation: true })],
+  });
+
+  const controller = TestBed.inject(AiTestingController);
+  const model = TestBed.runInInjectionContext(() => injectLanguageModel());
+
+  const runPromise = model.promptStreaming('Stream a greeting');
+  await Promise.resolve();
+
+  controller.emitDownloadProgress(50);
+  controller.emitDownloadProgress(100);
+  await Promise.resolve();
+
+  const req = controller.expectOne({ method: 'promptStreaming', input: /greeting/ });
+  req.emitChunk('Hello ');
+  req.emitChunk('world!');
+  req.complete();
+
+  await runPromise;
+  controller.verify();
+  return model.text();
+}`,
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
+    requiresSecureContext: false,
+    notes: [
+      'Register via `provideAiTesting(config?)` and inject with `TestBed.inject(AiTestingController)`.',
+      'Supports matching by exact prompt string, `RegExp`, `{ method, input, schema }`, or a custom `(request: AiTestRequest) => boolean` predicate.',
+    ],
+  },
+  {
+    id: 'ai-test-request',
+    name: 'AiTestRequest',
+    apiName: 'AI Test Request Handle',
+    description:
+      'Pending AI request handle returned by `AiTestingController.expectOne()` and `match()`. Controls response flushing, incremental text and structured partial streaming, stream completion, error injection, and `AbortSignal` cancellation checks.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/testing',
+    category: 'ai-testing',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'ai-testing-controller',
+      'provide-ai-testing',
+      'mock-ai-helpers',
+      'inject-structured-object',
+    ],
+    methods: [
+      {
+        name: 'flush',
+        signature: 'flush(response?: string | number): void',
+        description:
+          'Resolves a `prompt()`, `measureContextUsage()`, or `append()` request, or emits a final chunk and completes a `promptStreaming()` request.',
+        returns: 'void',
+      },
+      {
+        name: 'emitChunk',
+        signature: 'emitChunk(chunk: string): void',
+        description:
+          'Emits an incremental text chunk for a `promptStreaming()` request without closing the stream.',
+        returns: 'void',
+      },
+      {
+        name: 'emitPartial',
+        signature: 'emitPartial<T>(partial: DeepPartial<T>): void',
+        description:
+          'Emits a progressive partial object for a `promptStructuredStreaming()` request without closing the stream.',
+        returns: 'void',
+      },
+      {
+        name: 'flushStructured',
+        signature: 'flushStructured<T>(value: T): void',
+        description:
+          'Resolves a `promptStructured()` request with `value`, or emits `value` and completes a `promptStructuredStreaming()` request.',
+        returns: 'void',
+      },
+      {
+        name: 'complete',
+        signature: 'complete(): void',
+        description:
+          'Completes a `promptStreaming()`, `promptStructuredStreaming()`, or `append()` request cleanly.',
+        returns: 'void',
+      },
+      {
+        name: 'error',
+        signature: 'error(err: unknown): void',
+        description:
+          'Fails the request with `err`, rejecting the promise or throwing inside the active async iterator.',
+        returns: 'void',
+      },
+    ],
+    example: `import { TestBed } from '@angular/core/testing';
+import { injectStructuredObject } from '@angular-helpers/ai';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+
+const summarySchema = {
+  type: 'object',
+  properties: { title: { type: 'string' }, score: { type: 'number' } },
+  required: ['title', 'score'],
+} as const;
+
+export async function testStructuredStreaming() {
+  TestBed.configureTestingModule({
+    providers: [provideAiTesting()],
+  });
+
+  const controller = TestBed.inject(AiTestingController);
+  const handle = TestBed.runInInjectionContext(() =>
+    injectStructuredObject({ schema: summarySchema }),
+  );
+
+  const pending = handle.submit('Rate this release');
+  await Promise.resolve();
+
+  const req = controller.expectOne({ method: 'promptStructuredStreaming' });
+  req.emitPartial<{ title: string; score: number }>({ title: 'v22' });
+  req.flushStructured({ title: 'v22', score: 10 });
+
+  await pending;
+  controller.verify();
+  return handle.object();
+}`,
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
+    requiresSecureContext: false,
+    notes: [
+      'Exposes readonly properties `method`, `input`, `promptText`, `schema`, `signal`, `aborted`, and `settled` for assertions.',
+      'When the caller invokes `handle.abort()`, `req.aborted` flips to `true` and the request settles automatically.',
+    ],
+  },
+  {
+    id: 'mock-ai-helpers',
+    name: 'createMockAiProvider & createMockAiSession',
+    apiName: 'Mock AI Helpers',
+    description:
+      'Test-runner-agnostic factories (`createMockAiProvider` and `createMockAiSession`) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom `AiProvider` routing, non-`TestBed` helpers, and session lifecycle assertions.',
+    scope: 'helper',
+    importPath: '@angular-helpers/ai/testing',
+    category: 'ai-testing',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'provide-ai-testing',
+      'ai-testing-controller',
+      'with-provider',
+      'with-fallback-provider',
+    ],
+    methods: [
+      {
+        name: 'createMockAiProvider',
+        signature: 'createMockAiProvider(options?: MockAiProviderOptions): MockAiProvider',
+        description:
+          'Creates a mock `AiProvider` recording `availabilityCalls` and `createSessionCalls`, with `setAvailability()` and optional `downloadProgressSteps`.',
+        returns: 'MockAiProvider',
+      },
+      {
+        name: 'createMockAiSession',
+        signature: 'createMockAiSession(options?: MockAiSessionOptions): MockAiSession',
+        description:
+          'Creates a mock `AiSession` recording all invocations in `calls` and tracking `destroyed` / `destroyCount`, with configurable `promptResponse`, `streamChunks`, `structuredResponse`, and `structuredStreamPartials`.',
+        returns: 'MockAiSession',
+      },
+    ],
+    example: `import { provideAi, withProvider } from '@angular-helpers/ai';
+import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
+
+export async function runStandaloneMock() {
+  const session = createMockAiSession({
+    promptResponse: 'Deterministic reply',
+    streamChunks: ['Chunk 1 ', 'Chunk 2'],
+    structuredResponse: { ok: true },
+  });
+
+  const provider = createMockAiProvider({
+    kind: 'fallback',
+    availability: 'available',
+    downloadProgressSteps: [50, 100],
+    session,
+  });
+
+  const envProviders = provideAi(withProvider('mock', () => provider));
+  const activeSession = await provider.createSession({});
+  const reply = await activeSession.prompt('Hello');
+  activeSession.destroy();
+
+  return { envProviders, reply, calls: session.calls.length, destroyed: session.destroyed };
+}`,
+    browserSupport: 'Test environment (Vitest / Jest / Jasmine / Node)',
+    requiresSecureContext: false,
+    notes: [
+      'Prefer `provideAiTesting()` + `AiTestingController` for `TestBed` component tests; use `createMockAiProvider()` / `createMockAiSession()` when testing lower-level providers or multi-provider `withProvider()` setups directly.',
+      'Zero dependency on Vitest, Jest, or Jasmine spy APIs — inspects calls via plain readonly arrays (`session.calls`, `provider.availabilityCalls`, `provider.createSessionCalls`).',
+    ],
   },
 ];

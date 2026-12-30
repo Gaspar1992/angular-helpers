@@ -250,10 +250,27 @@ describe('Docs data integrity', () => {
     expect(missingProviders).toEqual([]);
   });
 
-  it('v21/ai excludes v22-only @angular-helpers/ai/webmcp entries', () => {
+  it('v21/ai excludes v22-only @angular-helpers/ai/webmcp entries while keeping providers and testing', () => {
     expect(AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/webmcp')).toBe(true);
     expect(V21_AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/webmcp')).toBe(false);
+    expect(V21_AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/providers')).toBe(
+      true,
+    );
+    expect(V21_AI_SERVICES.some((s) => s.importPath === '@angular-helpers/ai/testing')).toBe(true);
     expect(V21_AI_SERVICES.some((s) => s.id === 'inject-language-model')).toBe(true);
+    expect(V21_AI_SERVICES.some((s) => s.id === 'with-provider')).toBe(true);
+    expect(V21_AI_SERVICES.some((s) => s.id === 'with-routing-policy')).toBe(true);
+  });
+
+  it('keeps @angular-helpers/ai/testing examples non-StackBlitz-runnable', () => {
+    const aiTestingDocs = AI_SERVICES.filter((s) => s.importPath === '@angular-helpers/ai/testing');
+    expect(aiTestingDocs.length).toBeGreaterThan(0);
+    for (const doc of aiTestingDocs) {
+      expect(
+        isRunnableComponentSnippet(doc.example),
+        `ai/${doc.id} should not be StackBlitz-runnable`,
+      ).toBe(false);
+    }
   });
 
   it('v22/ai defines ssrSupport, related links, and multi-file guides without leaking webmcp guides into v21', () => {

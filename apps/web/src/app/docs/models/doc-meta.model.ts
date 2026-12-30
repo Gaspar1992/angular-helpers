@@ -142,5 +142,7 @@ export type ServiceCategory =
   | 'realtime-crdt'
   | 'testing'
   | 'prompt-api'
+  | 'ai-providers'
   | 'ai-tasks'
+  | 'ai-testing'
   | 'webmcp';

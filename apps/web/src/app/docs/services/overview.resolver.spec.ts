@@ -100,6 +100,44 @@ describe('overviewResolver', () => {
     expect(cfg.providerFilename).toBe('terminal');
   });
 
+  it('should resolve ai overview with 5 entry points on v22 and 4 entry points on v21', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+
+    const v22 = await getOverviewConfig('ai', 'v22');
+    expect(v22.compatibilityChips).toContain('5 Entry Points');
+    expect(v22.serviceGroups.map((g) => g.filterId)).toEqual([
+      'prompt-api',
+      'ai-providers',
+      'ai-tasks',
+      'ai-testing',
+      'webmcp',
+    ]);
+    expect(v22.entryPointFilters?.map((f) => f.id)).toEqual([
+      'all',
+      'prompt-api',
+      'ai-providers',
+      'ai-tasks',
+      'ai-testing',
+      'webmcp',
+    ]);
+
+    const v21 = await getOverviewConfig('ai', 'v21');
+    expect(v21.compatibilityChips).toContain('4 Entry Points (v21)');
+    expect(v21.serviceGroups.map((g) => g.filterId)).toEqual([
+      'prompt-api',
+      'ai-providers',
+      'ai-tasks',
+      'ai-testing',
+    ]);
+    expect(v21.entryPointFilters?.map((f) => f.id)).toEqual([
+      'all',
+      'prompt-api',
+      'ai-providers',
+      'ai-tasks',
+      'ai-testing',
+    ]);
+  });
+
   describe('overview.utils', () => {
     it('generateServiceGroups groups services, separates experimental items, and defaults missing category', async () => {
       const { generateServiceGroups } = await import('./overview.utils');
