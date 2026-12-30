@@ -1,5 +1,5 @@
 import type { Signal } from '@angular/core';
-import type { AiAvailability, AiProviderKind } from '@angular-helpers/ai';
+import type { AiAvailability, AiProviderKind, AiRoutingPolicy } from '@angular-helpers/ai';
 
 /** Fallback mode controlling whether a task may degrade to an `AiProvider` prompt bridge. */
 export type AiTaskFallbackMode = 'none' | 'prompt';
@@ -15,6 +15,19 @@ export interface AiTaskBaseOptions {
    * Shorthand boolean alias for `fallback: 'prompt'` (`true`) or `fallback: 'none'` (`false`).
    */
   readonly fallbackToPrompt?: boolean;
+  /**
+   * Pins a specific named provider registered via `withProvider()` for opt-in prompt fallback.
+   * When set, native and custom task adapters are bypassed and failover to other providers is disabled.
+   */
+  readonly provider?: string;
+  /**
+   * Optional model hint forwarded to the underlying `AiProvider` during prompt fallback.
+   */
+  readonly model?: string;
+  /**
+   * Per-handle routing policy overriding the global `withRoutingPolicy()` during prompt fallback.
+   */
+  readonly routingPolicy?: AiRoutingPolicy;
 }
 
 /** Per-invocation options for context-aware task methods. */
@@ -47,6 +60,7 @@ export interface AiTaskAdapter<Options, Session extends AiTaskSession> {
 export interface AiTaskHandleBase {
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly isGenerating: Signal<boolean>;
   readonly error: Signal<unknown>;

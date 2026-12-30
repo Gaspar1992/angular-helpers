@@ -130,6 +130,7 @@ export function injectTranslator(options: AiTranslatorOptions): AiTranslatorHand
   return {
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     isGenerating: controller.isGenerating,
     text: text.asReadonly(),

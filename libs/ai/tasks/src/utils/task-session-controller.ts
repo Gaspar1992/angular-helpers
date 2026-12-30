@@ -10,9 +10,17 @@ import {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_PROVIDERS,
+  AI_ROUTING_POLICY,
   type AiAvailability,
   type AiProvider,
   type AiProviderKind,
+  type AiRegisteredProvider,
+  collectRegisteredAiProviders,
+  createAiSessionWithFailover,
+  isReadyFirstRouting,
+  orderAiProviderCandidates,
+  resolveAiProviderFromCandidates,
 } from '@angular-helpers/ai';
 import { AI_TASK_PROMPT_FALLBACK } from '../tasks.providers';
 import type { AiTaskAdapter, AiTaskBaseOptions, AiTaskSession } from '../tasks.types';
@@ -32,6 +40,7 @@ export interface AiTaskControllerConfig<
 export interface AiTaskController<Session extends AiTaskSession> {
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly isGenerating: Signal<boolean>;
   readonly error: Signal<unknown>;
@@ -70,6 +79,8 @@ function isPromptFallbackEnabled(
 interface ResolvedAdapter<Options, Session extends AiTaskSession> {
   readonly adapter: AiTaskAdapter<Options, Session>;
   readonly kind: Exclude<AiProviderKind, 'none'>;
+  readonly providerId: string | null;
+  readonly promptProvider?: AiRegisteredProvider;
 }
 
 /**
@@ -96,9 +107,12 @@ export function createAiTaskController<
   const globalPromptFallback = inject(AI_TASK_PROMPT_FALLBACK, { optional: true }) ?? false;
   const builtInPromptProvider = inject(AI_BUILT_IN_PROVIDER, { optional: true });
   const fallbackPromptProvider = inject(AI_FALLBACK_PROVIDER, { optional: true });
+  const registeredPromptProviders = inject(AI_PROVIDERS, { optional: true });
+  const globalRoutingPolicy = inject(AI_ROUTING_POLICY, { optional: true });
 
   const availability = signal<AiAvailability>('unavailable');
   const providerKind = signal<AiProviderKind>('none');
+  const activeProviderId = signal<string | null>(null);
   const downloadProgress = signal<number | null>(null);
   const isGenerating = signal(false);
   const error = signal<unknown>(null);
@@ -114,6 +128,16 @@ export function createAiTaskController<
 
   const isBrowser = isPlatformBrowser(platformId);
   const promptFallbackAllowed = isPromptFallbackEnabled(options, globalPromptFallback);
+  const allPromptProviders = collectRegisteredAiProviders(
+    builtInPromptProvider,
+    fallbackPromptProvider,
+    registeredPromptProviders,
+  );
+  const isReadyFirst = isReadyFirstRouting(options, globalRoutingPolicy);
+
+  function probePromptProviderAvailability(provider: AiProvider): Promise<AiAvailability> {
+    return createPromptFallbackAdapter(provider).availability(options);
+  }
 
   function isCurrentRequest(controller: AbortController): boolean {
     return !destroyed && !controller.signal.aborted && activeAbortController === controller;
@@ -127,6 +151,7 @@ export function createAiTaskController<
     if (!isBrowser) {
       availability.set('unavailable');
       providerKind.set('none');
+      activeProviderId.set(null);
       return Promise.resolve(null);
     }
 
@@ -135,64 +160,76 @@ export function createAiTaskController<
     }
 
     const probe = (async (): Promise<ResolvedAdapter<Options, Session> | null> => {
-      // 1. Native W3C Built-in AI task API
-      const nativeStatus = await nativeAdapter.availability(options);
-      if (destroyed) {
-        return null;
-      }
-      if (nativeStatus !== 'unavailable') {
-        const resolved: ResolvedAdapter<Options, Session> = {
-          adapter: nativeAdapter,
-          kind: 'built-in',
-        };
-        availability.set(nativeStatus);
-        providerKind.set('built-in');
-        activeAdapter = resolved;
-        return resolved;
-      }
-
-      // 2. Custom per-task DI adapter token (no prompt fallback required)
-      if (customAdapter) {
-        const customStatus = await customAdapter.availability(options);
+      if (options.provider === undefined) {
+        // 1. Native W3C Built-in AI task API
+        const nativeStatus = await nativeAdapter.availability(options);
         if (destroyed) {
           return null;
         }
-        if (customStatus !== 'unavailable') {
-          const kind = customAdapter.kind ?? 'fallback';
+        if (nativeStatus !== 'unavailable') {
           const resolved: ResolvedAdapter<Options, Session> = {
-            adapter: customAdapter,
-            kind,
+            adapter: nativeAdapter,
+            kind: 'built-in',
+            providerId: null,
           };
-          availability.set(customStatus);
-          providerKind.set(kind);
+          availability.set(nativeStatus);
+          providerKind.set('built-in');
+          activeProviderId.set(null);
           activeAdapter = resolved;
           return resolved;
+        }
+
+        // 2. Custom per-task DI adapter token (no prompt fallback required)
+        if (customAdapter) {
+          const customStatus = await customAdapter.availability(options);
+          if (destroyed) {
+            return null;
+          }
+          if (customStatus !== 'unavailable') {
+            const kind = customAdapter.kind ?? 'fallback';
+            const resolved: ResolvedAdapter<Options, Session> = {
+              adapter: customAdapter,
+              kind,
+              providerId: null,
+            };
+            availability.set(customStatus);
+            providerKind.set(kind);
+            activeProviderId.set(null);
+            activeAdapter = resolved;
+            return resolved;
+          }
         }
       }
 
       // 3. Opt-in AiProvider prompt fallback
       if (promptFallbackAllowed) {
-        const promptProviders: AiProvider[] = [];
-        if (builtInPromptProvider) {
-          promptProviders.push(builtInPromptProvider);
-        }
-        if (fallbackPromptProvider) {
-          promptProviders.push(fallbackPromptProvider);
-        }
-
-        for (const provider of promptProviders) {
-          const promptAdapter = createPromptFallbackAdapter(provider);
-          const promptStatus = await promptAdapter.availability(options);
+        const candidates = orderAiProviderCandidates(
+          allPromptProviders,
+          options,
+          globalRoutingPolicy,
+        );
+        if (candidates.length > 0) {
+          const matched = await resolveAiProviderFromCandidates(
+            candidates,
+            probePromptProviderAvailability,
+            {
+              readyFirst: isReadyFirst,
+              isStale: () => destroyed,
+            },
+          );
           if (destroyed) {
             return null;
           }
-          if (promptStatus !== 'unavailable') {
+          if (matched) {
             const resolved: ResolvedAdapter<Options, Session> = {
-              adapter: promptAdapter,
-              kind: provider.kind,
+              adapter: createPromptFallbackAdapter(matched.entry.provider),
+              kind: matched.entry.provider.kind,
+              providerId: matched.entry.id,
+              promptProvider: matched.entry,
             };
-            availability.set(promptStatus);
-            providerKind.set(provider.kind);
+            availability.set(matched.status);
+            providerKind.set(matched.entry.provider.kind);
+            activeProviderId.set(matched.entry.id);
             activeAdapter = resolved;
             return resolved;
           }
@@ -205,6 +242,7 @@ export function createAiTaskController<
 
       availability.set('unavailable');
       providerKind.set('none');
+      activeProviderId.set(null);
       activeAdapter = null;
       return null;
     })();
@@ -247,17 +285,53 @@ export function createAiTaskController<
           throw new Error(`${callerName}: task API is unavailable in the current environment.`);
         }
 
-        const session = await resolved.adapter.createSession(
-          options,
-          controller.signal,
-          (percent) => {
-            if (destroyed || epoch !== sessionEpoch || controller.signal.aborted) {
-              return;
-            }
-            downloadProgress.set(percent);
-            availability.set(percent >= 100 ? 'available' : 'downloading');
-          },
-        );
+        const onProgress = (percent: number): void => {
+          if (destroyed || epoch !== sessionEpoch || controller.signal.aborted) {
+            return;
+          }
+          downloadProgress.set(percent);
+          availability.set(percent >= 100 ? 'available' : 'downloading');
+        };
+
+        let session: Session;
+        let finalPromptProvider: AiRegisteredProvider | undefined;
+
+        if (resolved.promptProvider) {
+          const created = await createAiSessionWithFailover<Session>({
+            primary: resolved.promptProvider,
+            allProviders: allPromptProviders,
+            routingOptions: options,
+            defaultPolicy: globalRoutingPolicy,
+            signal: controller.signal,
+            attemptCreate: (candidate) =>
+              createPromptFallbackAdapter(candidate.provider).createSession(
+                options,
+                controller.signal,
+                onProgress,
+              ),
+            probeAvailability: probePromptProviderAvailability,
+            checkLifecycleError: () => {
+              if (destroyed) {
+                return new Error(`${callerName}: handle was destroyed during session creation.`);
+              }
+              if (epoch !== sessionEpoch) {
+                return new Error(`${callerName}: session was reset during session creation.`);
+              }
+              return null;
+            },
+            createAbortError,
+            onFailoverCandidate: (next) => {
+              downloadProgress.set(null);
+              availability.set(next.status);
+              providerKind.set(next.entry.provider.kind);
+              activeProviderId.set(next.entry.id);
+            },
+          });
+          session = created.session;
+          finalPromptProvider = created.entry;
+        } else {
+          session = await resolved.adapter.createSession(options, controller.signal, onProgress);
+        }
 
         if (destroyed) {
           session.destroy();
@@ -270,6 +344,17 @@ export function createAiTaskController<
         if (controller.signal.aborted) {
           session.destroy();
           throw createAbortError(controller.signal);
+        }
+
+        if (finalPromptProvider) {
+          activeAdapter = {
+            adapter: createPromptFallbackAdapter(finalPromptProvider.provider),
+            kind: finalPromptProvider.provider.kind,
+            providerId: finalPromptProvider.id,
+            promptProvider: finalPromptProvider,
+          };
+          providerKind.set(finalPromptProvider.provider.kind);
+          activeProviderId.set(finalPromptProvider.id);
         }
 
         activeSession = session;
@@ -430,6 +515,7 @@ export function createAiTaskController<
   return {
     availability: availability.asReadonly(),
     providerKind: providerKind.asReadonly(),
+    activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
     isGenerating: isGenerating.asReadonly(),
     error: error.asReadonly(),

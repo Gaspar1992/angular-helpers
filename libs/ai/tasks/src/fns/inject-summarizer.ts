@@ -168,6 +168,7 @@ export function injectSummarizer(options: AiSummarizerOptions = {}): AiSummarize
   return {
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     isGenerating: controller.isGenerating,
     text: text.asReadonly(),

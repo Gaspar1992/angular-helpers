@@ -1,4 +1,4 @@
-import type { AiProvider, AiSession } from '@angular-helpers/ai';
+import type { AiAvailability, AiProvider, AiSession } from '@angular-helpers/ai';
 import type {
   AiLanguageDetectionResult,
   AiLanguageDetectorAdapter,
@@ -10,6 +10,7 @@ import type {
   AiSummarizerAdapter,
   AiSummarizerOptions,
   AiSummarizerSession,
+  AiTaskBaseOptions,
   AiTaskSessionCallOptions,
   AiTranslatorAdapter,
   AiTranslatorOptions,
@@ -115,15 +116,26 @@ interface StructuredLanguageDetectionResponse {
   readonly detections?: readonly AiLanguageDetectionResult[];
 }
 
+function probePromptAvailability(
+  provider: AiProvider,
+  options: AiTaskBaseOptions,
+): Promise<AiAvailability> {
+  return options.model !== undefined
+    ? provider.availability({ model: options.model })
+    : provider.availability();
+}
+
 function createPromptSession(
   provider: AiProvider,
   systemPrompt: string,
+  model?: string,
   signal?: AbortSignal,
   onDownloadProgress?: (percent: number) => void,
 ): Promise<AiSession> {
   return provider.createSession(
     {
       systemPrompt,
+      ...(model !== undefined ? { model } : {}),
       ...(signal ? { signal } : {}),
     },
     onDownloadProgress,
@@ -134,7 +146,7 @@ function createPromptSession(
 export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarizerAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiSummarizerOptions,
       signal?: AbortSignal,
@@ -143,6 +155,7 @@ export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarize
       const session = await createPromptSession(
         provider,
         buildSummarizerSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );
@@ -172,7 +185,7 @@ export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarize
 export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslatorAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiTranslatorOptions,
       signal?: AbortSignal,
@@ -181,6 +194,7 @@ export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslato
       const session = await createPromptSession(
         provider,
         buildTranslatorSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );
@@ -212,7 +226,7 @@ export function createPromptLanguageDetectorAdapter(
 ): AiLanguageDetectorAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiLanguageDetectorOptions,
       signal?: AbortSignal,
@@ -226,7 +240,13 @@ export function createPromptLanguageDetectorAdapter(
         'Detect the language(s) of the input text. Return JSON matching the schema with BCP-47 language codes and confidence scores between 0 and 1 sorted descending.' +
         expectedHint;
 
-      const session = await createPromptSession(provider, systemPrompt, signal, onDownloadProgress);
+      const session = await createPromptSession(
+        provider,
+        systemPrompt,
+        options.model,
+        signal,
+        onDownloadProgress,
+      );
       return {
         async detect(
           input: string,
@@ -263,7 +283,7 @@ export function createPromptLanguageDetectorAdapter(
 export function createPromptWriterAdapter(provider: AiProvider): AiWriterAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiWriterOptions,
       signal?: AbortSignal,
@@ -272,6 +292,7 @@ export function createPromptWriterAdapter(provider: AiProvider): AiWriterAdapter
       const session = await createPromptSession(
         provider,
         buildWriterSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );
@@ -301,7 +322,7 @@ export function createPromptWriterAdapter(provider: AiProvider): AiWriterAdapter
 export function createPromptRewriterAdapter(provider: AiProvider): AiRewriterAdapter {
   return {
     kind: provider.kind,
-    availability: () => provider.availability(),
+    availability: (options) => probePromptAvailability(provider, options),
     async createSession(
       options: AiRewriterOptions,
       signal?: AbortSignal,
@@ -310,6 +331,7 @@ export function createPromptRewriterAdapter(provider: AiProvider): AiRewriterAda
       const session = await createPromptSession(
         provider,
         buildRewriterSystemPrompt(options),
+        options.model,
         signal,
         onDownloadProgress,
       );

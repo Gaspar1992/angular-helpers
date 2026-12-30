@@ -118,6 +118,7 @@ export function injectLanguageDetector(
   return {
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     isGenerating: controller.isGenerating,
     results: results.asReadonly(),

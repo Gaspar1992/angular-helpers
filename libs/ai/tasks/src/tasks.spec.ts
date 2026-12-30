@@ -3,9 +3,12 @@ import { TestBed } from '@angular/core/testing';
 import {
   type AiProvider,
   type AiSession,
+  type AiSessionOptions,
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
 } from '@angular-helpers/ai';
 import {
   AI_LANGUAGE_DETECTOR_ADAPTER,
@@ -51,7 +54,8 @@ function createMockAiProvider(
     promptResult: string;
     streamChunks: string[];
     structuredResult: unknown;
-    onCreateSession: (systemPrompt?: string) => void;
+    onCreateSession: (systemPrompt?: string, options?: AiSessionOptions) => void;
+    createSessionError: unknown;
     onDestroy: () => void;
     emitDownloadProgress: number[];
   }> = {},
@@ -60,7 +64,10 @@ function createMockAiProvider(
     kind: overrides.kind ?? 'fallback',
     availability: vi.fn().mockResolvedValue(overrides.availability ?? 'available'),
     createSession: vi.fn().mockImplementation(async (options, onDownloadProgress) => {
-      overrides.onCreateSession?.(options.systemPrompt);
+      overrides.onCreateSession?.(options.systemPrompt, options);
+      if (overrides.createSessionError !== undefined) {
+        throw overrides.createSessionError;
+      }
       for (const pct of overrides.emitDownloadProgress ?? []) {
         onDownloadProgress?.(pct);
       }
@@ -848,6 +855,309 @@ describe('@angular-helpers/ai/tasks', () => {
       expect(t.text()).toBe('');
       expect(w.text()).toBe('');
       expect(r.text()).toBe('');
+    });
+  });
+
+  describe('multi-provider routing, provider pinning, model forwarding, and failover', () => {
+    it('resolves named providers from withProvider() across all five task primitives and reports activeProviderId', async () => {
+      const openaiProvider = createMockAiProvider({
+        promptResult: 'openai-output',
+        structuredResult: {
+          detections: [{ detectedLanguage: 'en', confidence: 0.99 }],
+        },
+      });
+
+      configureTestBed([
+        provideAi(
+          withProvider('openai', () => openaiProvider),
+          withRoutingPolicy('ready-first'),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      const translator = TestBed.runInInjectionContext(() =>
+        injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+      );
+      const detector = TestBed.runInInjectionContext(() => injectLanguageDetector());
+      const writer = TestBed.runInInjectionContext(() => injectWriter());
+      const rewriter = TestBed.runInInjectionContext(() => injectRewriter());
+
+      await flushMicrotasks();
+
+      for (const handle of [summarizer, translator, detector, writer, rewriter]) {
+        expect(handle.availability()).toBe('available');
+        expect(handle.providerKind()).toBe('fallback');
+        expect(handle.activeProviderId?.()).toBe('openai');
+      }
+
+      expect(await summarizer.summarize('article')).toBe('openai-output');
+      expect(await translator.translate('hello')).toBe('openai-output');
+      expect(await detector.detect('hello')).toEqual([
+        { detectedLanguage: 'en', confidence: 0.99 },
+      ]);
+      expect(await writer.write('topic')).toBe('openai-output');
+      expect(await rewriter.rewrite('draft')).toBe('openai-output');
+    });
+
+    it('honors global and per-handle AiRoutingPolicy rules (built-in-first, ready-first, fallback-first, and explicit ID arrays)', async () => {
+      const builtInDownloadable = createMockAiProvider({
+        kind: 'built-in',
+        availability: 'downloadable',
+        promptResult: 'from-built-in',
+      });
+      const fastCloud = createMockAiProvider({
+        kind: 'fallback',
+        availability: 'available',
+        promptResult: 'from-fast',
+      });
+      const smartCloud = createMockAiProvider({
+        kind: 'fallback',
+        availability: 'available',
+        promptResult: 'from-smart',
+      });
+
+      // 1. Default built-in-first picks downloadable built-in over available cloud
+      configureTestBed([
+        provideAi(
+          withProvider('built-in', () => builtInDownloadable),
+          withProvider('fast', () => fastCloud),
+          withProvider('smart', () => smartCloud),
+          withTaskPromptFallback(),
+        ),
+      ]);
+      const builtInFirst = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+      expect(builtInFirst.availability()).toBe('downloadable');
+      expect(builtInFirst.activeProviderId?.()).toBe('built-in');
+
+      // 2. Per-handle ready-first picks available cloud over downloadable built-in
+      const readyFirst = TestBed.runInInjectionContext(() =>
+        injectSummarizer({ routingPolicy: 'ready-first' }),
+      );
+      await flushMicrotasks();
+      expect(readyFirst.availability()).toBe('available');
+      expect(readyFirst.activeProviderId?.()).toBe('fast');
+      expect(await readyFirst.summarize('text')).toBe('from-fast');
+
+      // 3. Global fallback-first picks cloud even when built-in is available
+      const builtInAvailable = createMockAiProvider({
+        kind: 'built-in',
+        availability: 'available',
+        promptResult: 'from-built-in',
+      });
+      configureTestBed([
+        provideAi(
+          withProvider('built-in', () => builtInAvailable),
+          withProvider('fast', () => fastCloud),
+          withRoutingPolicy('fallback-first'),
+          withTaskPromptFallback(),
+        ),
+      ]);
+      const fallbackFirst = TestBed.runInInjectionContext(() => injectWriter());
+      await flushMicrotasks();
+      expect(fallbackFirst.activeProviderId?.()).toBe('fast');
+
+      // 4. Explicit ID array (skips missing and duplicates)
+      configureTestBed([
+        provideAi(
+          withProvider('fast', () => fastCloud),
+          withProvider('smart', () => smartCloud),
+          withRoutingPolicy(['missing', 'smart', 'smart', 'fast']),
+          withTaskPromptFallback(),
+        ),
+      ]);
+      const explicitList = TestBed.runInInjectionContext(() => injectRewriter());
+      await flushMicrotasks();
+      expect(explicitList.activeProviderId?.()).toBe('smart');
+      expect(await explicitList.rewrite('draft')).toBe('from-smart');
+    });
+
+    it('supports per-handle provider pinning with model forwarding, bypasses native/custom adapters, and disables failover', async () => {
+      const nativeTranslate = vi.fn().mockResolvedValue('native-translation');
+      g.Translator = {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({ translate: nativeTranslate, destroy: vi.fn() }),
+      };
+
+      const customAdapter: AiTranslatorAdapter = {
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn(),
+      };
+
+      const openai = createMockAiProvider({ promptResult: 'openai-translation' });
+      const anthropic = createMockAiProvider({ promptResult: 'anthropic-translation' });
+
+      configureTestBed([
+        { provide: AI_TRANSLATOR_ADAPTER, useValue: customAdapter },
+        provideAi(
+          withProvider('openai', () => openai),
+          withProvider('anthropic', () => anthropic),
+          withRoutingPolicy(['openai', 'anthropic']),
+        ),
+      ]);
+
+      // Pinned provider still respects opt-in prompt fallback guardrail
+      const withoutFallback = TestBed.runInInjectionContext(() =>
+        injectTranslator({
+          sourceLanguage: 'en',
+          targetLanguage: 'es',
+          provider: 'anthropic',
+          model: 'claude-3-5-sonnet',
+        }),
+      );
+      await flushMicrotasks();
+      expect(withoutFallback.availability()).toBe('unavailable');
+      expect(withoutFallback.activeProviderId?.()).toBeNull();
+      expect(anthropic.availability).not.toHaveBeenCalled();
+
+      // With fallback: 'prompt', targets only anthropic and forwards model
+      const pinned = TestBed.runInInjectionContext(() =>
+        injectTranslator({
+          sourceLanguage: 'en',
+          targetLanguage: 'es',
+          fallback: 'prompt',
+          provider: 'anthropic',
+          model: 'claude-3-5-sonnet',
+        }),
+      );
+      await flushMicrotasks();
+
+      expect(pinned.availability()).toBe('available');
+      expect(pinned.providerKind()).toBe('fallback');
+      expect(pinned.activeProviderId?.()).toBe('anthropic');
+      expect(anthropic.availability).toHaveBeenCalledWith({ model: 'claude-3-5-sonnet' });
+      expect(openai.availability).not.toHaveBeenCalled();
+      expect(customAdapter.availability).not.toHaveBeenCalled();
+
+      expect(await pinned.translate('Hello')).toBe('anthropic-translation');
+      expect(anthropic.createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ model: 'claude-3-5-sonnet' }),
+        expect.any(Function),
+      );
+
+      // Pinned provider failure does NOT fail over to openai
+      const failingAnthropic = createMockAiProvider({
+        createSessionError: new Error('Anthropic outage'),
+      });
+      const backupOpenai = createMockAiProvider({ promptResult: 'should-not-run' });
+      configureTestBed([
+        provideAi(
+          withProvider('anthropic', () => failingAnthropic),
+          withProvider('openai', () => backupOpenai),
+          withRoutingPolicy(['anthropic', 'openai']),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const pinnedFailure = TestBed.runInInjectionContext(() =>
+        injectTranslator({
+          sourceLanguage: 'en',
+          targetLanguage: 'fr',
+          provider: 'anthropic',
+        }),
+      );
+      await expect(pinnedFailure.translate('Hello')).rejects.toThrow('Anthropic outage');
+      expect(backupOpenai.createSession).not.toHaveBeenCalled();
+    });
+
+    it('fails over to the next eligible prompt provider on non-abort createSession errors and stops on AbortError', async () => {
+      const primary = createMockAiProvider({
+        createSessionError: new Error('Primary unavailable'),
+      });
+      const backup = createMockAiProvider({
+        promptResult: 'Written by backup',
+      });
+
+      configureTestBed([
+        provideAi(
+          withProvider('primary', () => primary),
+          withProvider('backup', () => backup),
+          withRoutingPolicy(['primary', 'backup']),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const writer = TestBed.runInInjectionContext(() => injectWriter());
+      await flushMicrotasks();
+      expect(writer.activeProviderId?.()).toBe('primary');
+
+      const result = await writer.write('Draft release notes');
+      expect(result).toBe('Written by backup');
+      expect(writer.activeProviderId?.()).toBe('backup');
+      expect(writer.providerKind()).toBe('fallback');
+      expect(writer.availability()).toBe('available');
+      expect(primary.createSession).toHaveBeenCalledTimes(1);
+      expect(backup.createSession).toHaveBeenCalledTimes(1);
+
+      // AbortError must NOT trigger failover
+      const abortingPrimary = createMockAiProvider({
+        createSessionError: new DOMException('User cancelled', 'AbortError'),
+      });
+      const unusedBackup = createMockAiProvider({ promptResult: 'unused' });
+      configureTestBed([
+        provideAi(
+          withProvider('primary', () => abortingPrimary),
+          withProvider('backup', () => unusedBackup),
+          withRoutingPolicy(['primary', 'backup']),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const writerAbort = TestBed.runInInjectionContext(() => injectWriter());
+      await expect(writerAbort.write('Cancel me')).rejects.toThrow('User cancelled');
+      expect(unusedBackup.createSession).not.toHaveBeenCalled();
+    });
+
+    it('preserves native-first and custom-adapter-second precedence with null activeProviderId when provider is not pinned', async () => {
+      g.Summarizer = {
+        availability: vi.fn().mockResolvedValue('available'),
+        create: vi.fn().mockResolvedValue({
+          summarize: vi.fn().mockResolvedValue('native-summary'),
+          destroy: vi.fn(),
+        }),
+      };
+
+      const cloudProvider = createMockAiProvider({ promptResult: 'cloud-summary' });
+      configureTestBed([
+        provideAi(
+          withProvider('openai', () => cloudProvider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const nativeSummarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+      expect(nativeSummarizer.availability()).toBe('available');
+      expect(nativeSummarizer.providerKind()).toBe('built-in');
+      expect(nativeSummarizer.activeProviderId?.()).toBeNull();
+      expect(await nativeSummarizer.summarize('text')).toBe('native-summary');
+      expect(cloudProvider.availability).not.toHaveBeenCalled();
+
+      // When native is absent, custom adapter takes precedence over prompt fallback
+      delete g.Summarizer;
+      const customAdapter: AiSummarizerAdapter = {
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue({
+          summarize: vi.fn().mockResolvedValue('custom-summary'),
+          destroy: vi.fn(),
+        }),
+      };
+      configureTestBed([
+        { provide: AI_SUMMARIZER_ADAPTER, useValue: customAdapter },
+        provideAi(
+          withProvider('openai', () => cloudProvider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const customSummarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+      expect(customSummarizer.availability()).toBe('available');
+      expect(customSummarizer.providerKind()).toBe('fallback');
+      expect(customSummarizer.activeProviderId?.()).toBeNull();
+      expect(await customSummarizer.summarize('text')).toBe('custom-summary');
+      expect(cloudProvider.availability).not.toHaveBeenCalled();
     });
   });
 });
