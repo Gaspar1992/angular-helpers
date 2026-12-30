@@ -712,4 +712,183 @@ describe('createAiSessionController', () => {
     const secondSession = await controller.ensureSession();
     expect(secondSession).toBe(builtInSession);
   });
+
+  it('aborts pending creation via abortPendingSession() during probing and destroys late-resolving sessions', async () => {
+    const availabilityGate = createDeferred<AiAvailability>();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => availabilityGate.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('abortProbeCaller', {}),
+    );
+
+    const pendingProbe = controller.ensureSession();
+    controller.abortPendingSession();
+    availabilityGate.resolve('available');
+
+    await expect(pendingProbe).rejects.toMatchObject({ name: 'AbortError' });
+    expect(provider.createSession).not.toHaveBeenCalled();
+
+    // Also verify abortPendingSession() while createSession() is in flight destroys the late session
+    TestBed.resetTestingModule();
+    const sessionGate = createDeferred<void>();
+    const lateSession = createMockAiSession();
+    const slowProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        await sessionGate.promise;
+        return lateSession;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowProvider))],
+    });
+
+    const ctrl2 = TestBed.runInInjectionContext(() =>
+      createAiSessionController('abortCreateCaller', {}),
+    );
+
+    const pendingCreate = ctrl2.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(slowProvider.createSession).toHaveBeenCalledTimes(1);
+
+    ctrl2.abortPendingSession();
+    sessionGate.resolve();
+
+    await expect(pendingCreate).rejects.toMatchObject({ name: 'AbortError' });
+    expect(lateSession.destroyed).toBe(true);
+    expect(lateSession.destroyCount).toBe(1);
+  });
+
+  it('stops failover when aborted or reset during failover probing or failover session creation', async () => {
+    const backupProbeGate = createDeferred<AiAvailability>();
+    const primaryProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(new Error('Primary failed')),
+    };
+    const backupProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn(() => backupProbeGate.promise),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: primaryProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: backupProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('failoverGuardCaller', {}),
+    );
+
+    const pending = controller.ensureSession();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(backupProvider.availability).toHaveBeenCalledTimes(1);
+
+    controller.abortPendingSession();
+    backupProbeGate.resolve('available');
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(backupProvider.createSession).not.toHaveBeenCalled();
+
+    // Also verify resetSession() during failover createSession() rejection surfaces reset error
+    TestBed.resetTestingModule();
+    const failoverCreateStarted = createDeferred<void>();
+    const failoverCreateGate = createDeferred<AiSession>();
+    const primary2: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn().mockRejectedValue(new Error('Primary 2 failed')),
+    };
+    const backup2: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(() => {
+        failoverCreateStarted.resolve();
+        return failoverCreateGate.promise;
+      }),
+    };
+    const thirdProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: primary2 },
+        provideAi(
+          withProvider('backup-2', () => backup2),
+          withProvider('third', () => thirdProvider),
+        ),
+      ],
+    });
+
+    const ctrl2 = TestBed.runInInjectionContext(() =>
+      createAiSessionController('failoverResetCaller', {}),
+    );
+
+    const pending2 = ctrl2.ensureSession();
+    await failoverCreateStarted.promise;
+    expect(backup2.createSession).toHaveBeenCalledTimes(1);
+
+    ctrl2.resetSession();
+    failoverCreateGate.reject(new Error('Backup 2 failed after reset'));
+
+    await expect(pending2).rejects.toThrow(/failoverResetCaller: session was reset/);
+    expect(thirdProvider.createSession).not.toHaveBeenCalled();
+  });
+
+  it('propagates the first probe error when all candidates throw and clears pendingProvider for retry', async () => {
+    let firstAttempt = true;
+    const recoveredSession = createMockAiSession();
+    const firstProvider: AiProvider = {
+      kind: 'built-in',
+      availability: vi.fn(async () => {
+        if (firstAttempt) {
+          throw new Error('First probe failure');
+        }
+        return 'available';
+      }),
+      createSession: vi.fn().mockResolvedValue(recoveredSession),
+    };
+    const secondProvider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockRejectedValue(new Error('Second probe failure')),
+      createSession: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AI_BUILT_IN_PROVIDER, useValue: firstProvider },
+        { provide: AI_FALLBACK_PROVIDER, useValue: secondProvider },
+      ],
+    });
+
+    const controller = TestBed.runInInjectionContext(() =>
+      createAiSessionController('multiProbeErrCaller', {}),
+    );
+
+    await expect(controller.ensureSession()).rejects.toThrow(/First probe failure/);
+
+    firstAttempt = false;
+    const session = await controller.ensureSession();
+    expect(session).toBe(recoveredSession);
+    expect(controller.activeProviderId()).toBe('built-in');
+  });
 });
