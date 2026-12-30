@@ -400,6 +400,11 @@ describe('Publishable package docs parity', () => {
       expect(registryIds.has(id)).toBe(true);
     }
     expect(DISCOVERED_PACKAGES.length).toBe(publishableLibs.length);
+
+    const aiEntry = DISCOVERED_PACKAGES.find((p) => p.id === 'ai');
+    const coreEntry = DISCOVERED_PACKAGES.find((p) => p.id === 'core');
+    expect(aiEntry?.releaseChannel).toBe('next');
+    expect(coreEntry?.releaseChannel).toBe('latest');
   });
 
   it('registers a docs route, nav entry, catalog card, compatibility row, and README row for every publishable library', () => {

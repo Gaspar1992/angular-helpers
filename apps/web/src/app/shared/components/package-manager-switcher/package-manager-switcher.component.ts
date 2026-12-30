@@ -12,6 +12,10 @@ import {
 } from '@angular/core';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import {
+  getPackageReleaseChannel,
+  type ReleaseChannel,
+} from '../../../core/config/release-channel';
+import {
   PACKAGE_MANAGERS,
   PackageManagerService,
   type PackageManager,
@@ -24,6 +28,7 @@ import { ScrollableRegionDirective } from '../../directives/scrollable-region.di
 export interface PackageInstallOption {
   label: string;
   npmPackage: string;
+  releaseChannel?: ReleaseChannel;
 }
 
 @Component({
@@ -83,6 +88,14 @@ export interface PackageInstallOption {
             }
           </select>
         }
+        @if (channelBadgeLabel(); as badgeText) {
+          <span
+            class="badge badge-sm badge-warning font-mono shrink-0"
+            data-testid="install-channel-badge"
+          >
+            {{ badgeText }}
+          </span>
+        }
       </div>
 
       <div
@@ -125,6 +138,7 @@ export class PackageManagerSwitcherComponent {
   protected readonly uid = `pm-switcher-${++PackageManagerSwitcherComponent.nextId}`;
 
   readonly pkg = input.required<string>();
+  readonly releaseChannel = input<ReleaseChannel | undefined>(undefined);
   readonly compact = input<boolean>(false);
   readonly stacked = input<boolean>(false);
   readonly embedded = input<boolean>(false);
@@ -202,8 +216,32 @@ export class PackageManagerSwitcherComponent {
     return classes.join(' ');
   });
   protected readonly selectedPkg = linkedSignal(() => this.pkg());
+  protected readonly resolvedReleaseChannel = computed<ReleaseChannel>(() => {
+    const explicit = this.releaseChannel();
+    if (explicit) {
+      return explicit;
+    }
+    const selected = this.selectedPkg();
+    const matchedOption = this.packages().find((opt) => opt.npmPackage === selected);
+    if (matchedOption?.releaseChannel) {
+      return matchedOption.releaseChannel;
+    }
+    return getPackageReleaseChannel(selected);
+  });
+  protected readonly channelBadgeLabel = computed<string | null>(() => {
+    const channel = this.resolvedReleaseChannel();
+    if (channel === 'unpublished') {
+      return 'Coming in next release';
+    }
+    if (channel === 'next') {
+      return 'Prerelease (@next)';
+    }
+    return null;
+  });
   protected readonly copied = signal(false);
-  protected readonly command = computed(() => this.pmService.getInstallCommand(this.selectedPkg()));
+  protected readonly command = computed(() =>
+    this.pmService.getInstallCommand(this.selectedPkg(), this.resolvedReleaseChannel()),
+  );
 
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -211,6 +249,7 @@ export class PackageManagerSwitcherComponent {
     effect(() => {
       this.pmService.current();
       this.selectedPkg();
+      this.resolvedReleaseChannel();
       this.resetCopiedState();
     });
 

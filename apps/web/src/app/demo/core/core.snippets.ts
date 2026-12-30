@@ -128,6 +128,7 @@ export class AppComponent {
     description:
       'Lazy-loads heterogeneous dashboard widgets with typed registry bindings, LRU Type<T> caching, AbortSignal cancellation, and errorComponent fallback via COMPONENT_RESOURCE_ERROR.',
     packageName: PKG,
+    releaseChannel: 'unpublished',
     docsRoute: '/docs/core/component-resource',
     sourcePath: 'libs/core/src/fns/component-resource.ts',
     tsCode: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';
