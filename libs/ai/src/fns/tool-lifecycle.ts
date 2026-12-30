@@ -30,13 +30,11 @@ export function provideAiTools(tools: readonly AnyAiToolDescriptor[]): Environme
       const injector = inject(Injector);
       const destroyRef = inject(DestroyRef);
 
-      for (const tool of tools) {
-        registry.register(tool, injector);
-      }
+      const disposers = tools.map((tool) => registry.register(tool, injector));
 
       destroyRef.onDestroy(() => {
-        for (const tool of tools) {
-          registry.unregister(tool.name);
+        for (const dispose of disposers) {
+          dispose();
         }
       });
     }),
@@ -58,10 +56,10 @@ export function registerAiTool<
   const destroyRef = inject(DestroyRef);
 
   const erased = tool as unknown as AnyAiToolDescriptor;
-  registry.register(erased, injector);
+  const dispose = registry.register(erased, injector);
 
   destroyRef.onDestroy(() => {
-    registry.unregister(tool.name);
+    dispose();
   });
 }
 
