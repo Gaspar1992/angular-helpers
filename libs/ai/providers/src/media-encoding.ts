@@ -1,11 +1,16 @@
 import type {
   AiChatMessage,
+  AiModalityType,
   AiPromptAudioPart,
   AiPromptContentPart,
   AiPromptImagePart,
   AiPromptMessage,
 } from '@angular-helpers/ai';
-import { AiProviderUnsupportedModalityError } from './providers.types';
+import {
+  AiProviderUnsupportedModalityError,
+  type AiWireContentPart,
+  type AiWireMessage,
+} from './providers.types';
 
 /** Base64-encoded binary media payload with resolved MIME type. */
 export interface AiEncodedMedia {
@@ -550,4 +555,115 @@ export function messagesHaveMediaParts(
     return chatMessages.some((msg) => hasMediaParts(msg.parts));
   }
   return messages.some((msg) => Array.isArray(msg.content) && hasMediaParts(msg.content));
+}
+
+/** Joins all text parts in a normalized wire content array into a single newline-delimited string. */
+export function wirePartsToText(parts: readonly AiWireContentPart[]): string {
+  const chunks: string[] = [];
+  for (const part of parts) {
+    if (part.type === 'text') {
+      chunks.push(part.text);
+    }
+  }
+  return chunks.join('\n');
+}
+
+/**
+ * Validates that every content modality present in `messages` and optional `chatMessages`
+ * is declared in `supportedModalities`, throwing `AiProviderUnsupportedModalityError` before
+ * network dispatch or history commit.
+ */
+export function assertSupportedModalities(
+  driverId: string,
+  supportedModalities: readonly AiModalityType[] | undefined,
+  messages: readonly AiPromptMessage[],
+  chatMessages?: readonly AiChatMessage[],
+): void {
+  if (!supportedModalities) {
+    return;
+  }
+  const allowed = new Set<AiModalityType>(supportedModalities);
+
+  for (const msg of messages) {
+    if (Array.isArray(msg.content)) {
+      for (const part of msg.content) {
+        if (!allowed.has(part.type)) {
+          throw new AiProviderUnsupportedModalityError(driverId, part.type);
+        }
+      }
+    }
+  }
+
+  if (chatMessages) {
+    for (const msg of chatMessages) {
+      if (msg.parts) {
+        for (const part of msg.parts) {
+          if (!allowed.has(part.type)) {
+            throw new AiProviderUnsupportedModalityError(driverId, part.type);
+          }
+        }
+      }
+    }
+  }
+}
+
+async function normalizeWireParts(
+  parts: readonly AiPromptContentPart[],
+  driverId: string,
+): Promise<AiWireContentPart[]> {
+  return Promise.all(
+    parts.map(async (part): Promise<AiWireContentPart> => {
+      if (part.type === 'text') {
+        return { type: 'text', text: part.value };
+      }
+      if (part.type === 'image') {
+        const encoded = await encodeImagePart(part, driverId);
+        return { type: 'image', mimeType: encoded.mimeType, data: encoded.base64 };
+      }
+      const encoded = await encodeAudioPart(part, driverId);
+      return { type: 'audio', mimeType: encoded.mimeType, data: encoded.base64 };
+    }),
+  );
+}
+
+/**
+ * Pre-normalizes conversation messages by encoding `Blob`, `BufferSource`, `ImageBitmapSource`,
+ * and `AudioBuffer` parts into base64 `AiWireContentPart[]` payloads.
+ */
+export async function normalizeWireMessages(
+  messages: readonly AiPromptMessage[],
+  driverId = 'media-encoder',
+): Promise<AiWireMessage[]> {
+  return Promise.all(
+    messages.map(async (msg): Promise<AiWireMessage> => {
+      const prefix = msg.prefix !== undefined ? { prefix: msg.prefix } : {};
+      if (typeof msg.content === 'string') {
+        return { role: msg.role, content: msg.content, ...prefix };
+      }
+      return {
+        role: msg.role,
+        content: await normalizeWireParts(msg.content, driverId),
+        ...prefix,
+      };
+    }),
+  );
+}
+
+/**
+ * Pre-normalizes multimodal `AiChatMessage.parts` into base64 `AiWireContentPart[]` arrays
+ * keyed by `AiChatMessage.id` for `promptToolTurn()` drivers.
+ */
+export async function normalizeWireChatParts(
+  chatMessages: readonly AiChatMessage[],
+  driverId = 'media-encoder',
+): Promise<Record<string, AiWireContentPart[]>> {
+  const entries = await Promise.all(
+    chatMessages
+      .filter((msg) => msg.parts !== undefined && msg.parts.length > 0)
+      .map(async (msg): Promise<[string, AiWireContentPart[]]> => [
+        msg.id,
+        await normalizeWireParts(msg.parts!, driverId),
+      ]),
+  );
+  return Object.fromEntries(entries);
 }

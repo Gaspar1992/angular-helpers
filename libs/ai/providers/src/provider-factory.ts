@@ -21,15 +21,25 @@ import {
   executeWireFetch,
   type RequestTimeoutContext,
 } from './http-utils';
+import {
+  assertSupportedModalities,
+  normalizeWireChatParts,
+  normalizeWireMessages,
+} from './media-encoding';
 import type {
   AiBaseHttpProviderConfig,
   AiWireChunk,
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
+import { resolveAiSampling } from './sampling';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
-import { createToolCallAccumulator, normalizeDriverToolCalls } from './tool-utils';
+import {
+  createToolCallAccumulator,
+  normalizeDriverToolCalls,
+  resolveJsonSchemaConstraint,
+} from './tool-utils';
 
 function createStreamWatchdog(
   stream: boolean,
@@ -186,12 +196,23 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     responseConstraint?: object,
   ): AsyncIterable<string> {
     ensureAlive();
+    const messages = history.getMessages(input);
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages);
+
+    const normalizedMessages = await normalizeWireMessages(messages, driver.id);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
+    const resolvedConstraint = responseConstraint
+      ? resolveJsonSchemaConstraint(responseConstraint)
+      : undefined;
+
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
-      messages: history.getMessages(input),
+      messages,
+      normalizedMessages,
       options: sessionOptions,
       promptOptions,
-      ...(responseConstraint ? { responseConstraint } : {}),
+      ...(sampling ? { sampling } : {}),
+      ...(resolvedConstraint ? { responseConstraint: resolvedConstraint } : {}),
       stream,
     };
 
@@ -351,13 +372,24 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       content: msg.parts && msg.parts.length > 0 ? [...msg.parts] : msg.content,
     }));
 
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages, chatMessages);
+
+    const [normalizedMessages, normalizedChatParts] = await Promise.all([
+      normalizeWireMessages(messages, driver.id),
+      normalizeWireChatParts(chatMessages, driver.id),
+    ]);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
+
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
       messages,
+      normalizedMessages,
+      normalizedChatParts,
       chatMessages,
       tools: input.tools,
       options: sessionOptions,
       promptOptions: options,
+      ...(sampling ? { sampling } : {}),
       stream,
     };
 
@@ -544,6 +576,15 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
       ? { model: config.model }
       : {}),
     availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
+      if (driver.supportedModalities && options?.expectedInputs?.length) {
+        const supported = new Set(driver.supportedModalities);
+        for (const expected of options.expectedInputs) {
+          if (!supported.has(expected.type)) {
+            return 'unavailable';
+          }
+        }
+      }
+
       if (!driver.checkAvailability) {
         return 'available';
       }

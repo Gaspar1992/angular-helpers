@@ -5,6 +5,8 @@ import type {
   AiModalityType,
   AiPromptMessage,
   AiPromptOptions,
+  AiPromptRole,
+  AiSamplingPreset,
   AiSessionOptions,
   AiToolCall,
   AnyAiToolDescriptor,
@@ -46,14 +48,57 @@ export interface AiWireChunk {
   readonly finishReason?: AiFinishReason;
 }
 
+/** Normalized text content part passed to `AiWireDriver.buildRequest()`. */
+export interface AiWireTextPart {
+  readonly type: 'text';
+  readonly text: string;
+}
+
+/** Normalized base64-encoded image or audio part passed to `AiWireDriver.buildRequest()`. */
+export interface AiWireMediaPart {
+  readonly type: 'image' | 'audio';
+  readonly mimeType: string;
+  readonly data: string;
+}
+
+/** Normalized content part in `AiWireMessage`. */
+export type AiWireContentPart = AiWireTextPart | AiWireMediaPart;
+
+/** Pre-normalized conversation message with base64-encoded media parts. */
+export interface AiWireMessage {
+  readonly role: AiPromptRole;
+  readonly content: string | readonly AiWireContentPart[];
+  readonly prefix?: boolean;
+}
+
+/** Resolved numeric sampling parameters derived from `AiSessionOptions.samplingMode`. */
+export interface AiWireSampling {
+  readonly preset?: AiSamplingPreset;
+  readonly temperature?: number;
+  readonly topP?: number;
+  readonly topK?: number;
+}
+
 /** Context passed to `AiWireDriver.buildRequest()`. */
 export interface AiWireRequestContext<TConfig> {
   readonly config: TConfig;
   readonly messages: readonly AiPromptMessage[];
+  /**
+   * Pre-normalized messages with `Blob`, `BufferSource`, `ImageBitmapSource`, and `AudioBuffer`
+   * parts converted to base64 payloads with MIME types.
+   */
+  readonly normalizedMessages?: readonly AiWireMessage[];
+  /**
+   * Pre-normalized content parts keyed by `AiChatMessage.id` when `chatMessages` is provided
+   * (e.g. during `promptToolTurn()`).
+   */
+  readonly normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>;
   readonly chatMessages?: readonly AiChatMessage[];
   readonly tools?: readonly AnyAiToolDescriptor[];
   readonly options: AiSessionOptions;
   readonly promptOptions?: AiPromptOptions;
+  /** Resolved numeric sampling parameters derived from `options.samplingMode`. */
+  readonly sampling?: AiWireSampling;
   readonly responseConstraint?: object;
   readonly stream: boolean;
 }
@@ -73,6 +118,11 @@ export interface AiWireDriver<TConfig> {
    * tool calling instead of prompt-serialized JSON fallback.
    */
   readonly supportsToolCalling?: boolean;
+  /**
+   * Input modalities supported by this wire driver (e.g. `['text', 'image']` or `['text', 'image', 'audio']`).
+   * Used by `createAiProvider()` to enforce capability checks in `availability()` and before dispatch.
+   */
+  readonly supportedModalities?: readonly AiModalityType[];
   /**
    * Optional hook to resolve the wire stream format from the HTTP response (e.g. via
    * protocol negotiation headers) instead of using the static `streamFormat` or `'json'` default.
