@@ -53,62 +53,60 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let currentTotalTokens: number | undefined;
   let currentFinishReason: AiFinishReason | undefined;
 
-  interface TurnTelemetryState {
-    inputTokens: number | undefined;
-    outputTokens: number | undefined;
-    totalTokens: number | undefined;
-  }
-
-  const resetTurnTelemetry = (): TurnTelemetryState => {
-    currentInputTokens = undefined;
-    currentOutputTokens = undefined;
-    currentTotalTokens = undefined;
-    currentFinishReason = undefined;
-    return {
-      inputTokens: undefined,
-      outputTokens: undefined,
-      totalTokens: undefined,
-    };
-  };
-
-  const applyChunkTelemetry = (parsed: AiWireChunk, turn: TurnTelemetryState): void => {
-    if (parsed.usage) {
-      const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
-      const hasInputTokens = typeof inputTokens === 'number';
-      const hasOutputTokens = typeof outputTokens === 'number';
-      const hasContextUsage = typeof contextUsage === 'number';
-
-      if (hasInputTokens) {
-        turn.inputTokens = inputTokens;
-        currentInputTokens = inputTokens;
-      }
-      if (hasOutputTokens) {
-        turn.outputTokens = outputTokens;
-        currentOutputTokens = outputTokens;
-      }
-      if (hasContextUsage) {
-        turn.totalTokens = contextUsage;
-        currentTotalTokens = contextUsage;
-        currentContextUsage = contextUsage;
-      } else if (turn.inputTokens !== undefined || turn.outputTokens !== undefined) {
-        turn.totalTokens = (turn.inputTokens ?? 0) + (turn.outputTokens ?? 0);
-        currentTotalTokens = turn.totalTokens;
-        currentContextUsage = turn.totalTokens;
-      }
-      if (typeof contextWindow === 'number') {
-        currentContextWindow = contextWindow;
-      }
-    }
-
-    if (parsed.finishReason !== undefined) {
-      currentFinishReason = parsed.finishReason;
-    }
-  };
-
   const ensureAlive = (): void => {
     if (destroyed) {
       throw new Error(`AI session (${driver.id}) has been destroyed.`);
     }
+  };
+
+  const createTurnUsageMerger = (): ((
+    frame: string | Record<string, unknown>,
+  ) => AiWireChunk | null) => {
+    currentInputTokens = undefined;
+    currentOutputTokens = undefined;
+    currentTotalTokens = undefined;
+    currentFinishReason = undefined;
+    let turnInputTokens: number | undefined;
+    let turnOutputTokens: number | undefined;
+    let turnTotalTokens: number | undefined;
+
+    return (frame) => {
+      const parsed = driver.parseFrame(frame, effectiveConfig);
+      if (!parsed) {
+        return null;
+      }
+      if (parsed.usage) {
+        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+        const hasInputTokens = typeof inputTokens === 'number';
+        const hasOutputTokens = typeof outputTokens === 'number';
+        const hasContextUsage = typeof contextUsage === 'number';
+
+        if (hasInputTokens) {
+          turnInputTokens = inputTokens;
+          currentInputTokens = inputTokens;
+        }
+        if (hasOutputTokens) {
+          turnOutputTokens = outputTokens;
+          currentOutputTokens = outputTokens;
+        }
+        if (hasContextUsage) {
+          turnTotalTokens = contextUsage;
+          currentTotalTokens = contextUsage;
+          currentContextUsage = contextUsage;
+        } else if (turnInputTokens !== undefined || turnOutputTokens !== undefined) {
+          turnTotalTokens = (turnInputTokens ?? 0) + (turnOutputTokens ?? 0);
+          currentTotalTokens = turnTotalTokens;
+          currentContextUsage = turnTotalTokens;
+        }
+        if (typeof contextWindow === 'number') {
+          currentContextWindow = contextWindow;
+        }
+      }
+      if (parsed.finishReason !== undefined) {
+        currentFinishReason = parsed.finishReason;
+      }
+      return parsed;
+    };
   };
 
   async function* executeStream(
@@ -159,7 +157,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const format = stream ? driver.streamFormat : 'json';
 
       let accumulated = '';
-      const turnTelemetry = resetTurnTelemetry();
+      const parseAndMergeFrame = createTurnUsageMerger();
       for await (const frame of parseWireStream(
         response,
         format,
@@ -173,11 +171,10 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (promptOptions?.signal?.aborted) {
           return;
         }
-        const parsed = driver.parseFrame(frame, effectiveConfig);
+        const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
         }
-        applyChunkTelemetry(parsed, turnTelemetry);
         if (parsed.text && parsed.text.length > 0) {
           accumulated += parsed.text;
           yield parsed.text;
@@ -288,17 +285,16 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     let text = '';
     const toolCalls: AiToolCall[] = [];
-    const turnTelemetry = resetTurnTelemetry();
+    const parseAndMergeFrame = createTurnUsageMerger();
 
     for await (const frame of parseWireStream(response, 'json', options?.signal)) {
       if (options?.signal?.aborted) {
         return {};
       }
-      const parsed = driver.parseFrame(frame, effectiveConfig);
+      const parsed = parseAndMergeFrame(frame);
       if (!parsed) {
         continue;
       }
-      applyChunkTelemetry(parsed, turnTelemetry);
       if (parsed.text && parsed.text.length > 0) {
         text += parsed.text;
       }

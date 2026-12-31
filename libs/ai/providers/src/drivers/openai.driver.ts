@@ -1,9 +1,9 @@
-import type { AiChatMessage, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { OpenAiCompatibleProviderConfig } from '../providers.types';
-import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
+import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
 function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown> {
   if (msg.role === 'tool') {
@@ -33,27 +33,6 @@ function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown>
   };
 }
 
-function parseOpenAiToolCalls(rawToolCalls: unknown): AiToolCall[] {
-  if (!Array.isArray(rawToolCalls)) {
-    return [];
-  }
-  const calls: AiToolCall[] = [];
-  for (const entry of rawToolCalls) {
-    const tc = entry as Record<string, unknown> | undefined;
-    const fn = tc?.['function'] as Record<string, unknown> | undefined;
-    const name = typeof fn?.['name'] === 'string' ? fn['name'] : undefined;
-    if (!name) {
-      continue;
-    }
-    calls.push({
-      id: typeof tc?.['id'] === 'string' ? tc['id'] : '',
-      name,
-      args: parseToolArgs(fn?.['arguments']),
-    });
-  }
-  return calls;
-}
-
 function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
   if (typeof raw !== 'string' || raw.length === 0) {
     return undefined;
@@ -72,7 +51,6 @@ function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
       return 'other';
   }
 }
-
 /**
  * Protocol driver for OpenAI-compatible `/v1/chat/completions` SSE endpoints
  * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`).
@@ -85,10 +63,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
     const serializedMessages = chatMessages
       ? chatMessages.map(serializeOpenAiChatMessage)
-      : messages.map((msg) => ({
-          role: msg.role,
-          content: promptInputToText(msg),
-        }));
+      : mapPlainPromptMessages(messages);
 
     const body: Record<string, unknown> = {
       model: config.model,
@@ -98,14 +73,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
     };
 
     if (tools && tools.length > 0) {
-      body['tools'] = tools.map((tool) => ({
-        type: 'function',
-        function: {
-          name: tool.name,
-          description: tool.description,
-          parameters: resolveToolInputSchema(tool),
-        },
-      }));
+      body['tools'] = serializeFunctionTools(tools);
     }
 
     if (responseConstraint) {
@@ -141,7 +109,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           ? message['content']
           : undefined;
 
-    const toolCalls = parseOpenAiToolCalls(message?.['tool_calls']);
+    const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
     const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
@@ -168,21 +136,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           }
         : undefined;
 
-    if (
-      text === undefined &&
-      toolCalls.length === 0 &&
-      usage === undefined &&
-      finishReason === undefined
-    ) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-      ...(finishReason !== undefined ? { finishReason } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage, finishReason);
   },
 });
 
