@@ -160,7 +160,7 @@ export function attachRealtimeWorker(
 
   function closeWebSocket(connectionId: string) {
     const cleanup = wsCleanups.get(connectionId);
-    if (cleanup) {
+    if (typeof cleanup === 'function') {
       cleanup();
       wsCleanups.delete(connectionId);
     }

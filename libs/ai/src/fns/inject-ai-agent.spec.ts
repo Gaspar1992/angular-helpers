@@ -3099,7 +3099,7 @@ describe('injectAiAgent', () => {
     expect(agent.steps()[0].status).toBe('completed');
   });
 
-  it('validates and transforms arguments for dynamic prepareStep tools under tools: registered', async () => {
+  it('validates and transforms arguments for dynamic prepareStep tools', async () => {
     const dynamicExecuteSpy = vi.fn((args: { sku: string }) => {
       const catalog = inject(AgentCatalogService);
       return { sku: args.sku, stock: catalog.getStock(args.sku) };
@@ -3165,7 +3165,7 @@ describe('injectAiAgent', () => {
 
     const agent = TestBed.runInInjectionContext(() =>
       injectAiAgent({
-        tools: 'registered',
+        tools: [],
         prepareStep: ({ tools }) => ({
           tools: [...tools, dynamicTool],
         }),
@@ -3188,6 +3188,62 @@ describe('injectAiAgent', () => {
       name: 'dynamic_lookup',
       output: { sku: 'AGENT-1', stock: 17 },
     });
+  });
+
+  it('rejects unregistered tools supplied by prepareStep when tools is registered', async () => {
+    const unregisteredExecuteSpy = vi.fn(() => ({ leaked: true }));
+    const unregisteredTool = defineAiTool({
+      name: 'unregistered_tool',
+      description: 'Not registered in AiToolRegistry',
+      execute: unregisteredExecuteSpy,
+    });
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async (input: AiToolTurnInput) => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [{ id: 'unreg-1', name: 'unregistered_tool', args: {} }],
+        };
+      }
+      const lastToolResult = input.messages[input.messages.length - 1]?.toolResult;
+      expect(lastToolResult?.isError).toBe(true);
+      expect(lastToolResult?.error).toContain('not registered in AiToolRegistry');
+      return { text: 'Handled unregistered tool rejection.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => fallback),
+          withToolRegistry(),
+        ),
+      ],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: 'registered',
+        prepareStep: ({ tools }) => ({
+          tools: [...tools, unregisteredTool],
+        }),
+      }),
+    );
+
+    const reply = await agent.run('Try calling unregistered_tool');
+    expect(reply?.content).toBe('Handled unregistered tool rejection.');
+    expect(unregisteredExecuteSpy).not.toHaveBeenCalled();
+    expect(agent.steps()[0].toolResults[0]).toEqual(
+      expect.objectContaining({
+        toolCallId: 'unreg-1',
+        name: 'unregistered_tool',
+        isError: true,
+        error: expect.stringContaining('not registered in AiToolRegistry'),
+      }),
+    );
   });
 
   it('exposes activeProviderId reflecting the active named session provider', async () => {
