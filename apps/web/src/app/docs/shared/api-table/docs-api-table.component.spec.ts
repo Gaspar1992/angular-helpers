@@ -321,6 +321,67 @@ describe('DocsApiTableComponent', () => {
     expect(cells[1].querySelectorAll('a.api-symbol-link').length).toBe(1);
     expect(cells[2].querySelectorAll('a.api-symbol-link').length).toBe(0);
   });
+
+  it('should render Deprecated badge, deprecated row styling, and inline migration hint for deprecated rows', () => {
+    TestBed.configureTestingModule({
+      imports: [DocsApiTableComponent],
+      providers: [provideRouter([])],
+    });
+
+    const fixture = TestBed.createComponent(DocsApiTableComponent);
+    fixture.componentRef.setInput('columns', METHODS_COLUMNS);
+    fixture.componentRef.setInput('anchorPrefix', 'methods');
+    fixture.componentRef.setInput('rows', [
+      {
+        name: 'getStatus',
+        signature: 'getStatus(workerName: string): Observable<WorkerStatus>',
+        returns: 'Observable<WorkerStatus>',
+        description:
+          'Returns an Observable emitting lifecycle status transitions for the named Web Worker.',
+        deprecated: {
+          message:
+            'Use `getStatusSignal` instead. Kept as an Observable for backward compatibility.',
+          replacement: 'getStatusSignal',
+          since: 'v22',
+        },
+      },
+      {
+        name: 'getStatusSignal',
+        signature: 'getStatusSignal(workerName: string): Signal<WorkerStatus>',
+        returns: 'Signal<WorkerStatus>',
+        description: 'Returns a reactive Angular Signal tracking worker status.',
+      },
+    ]);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const deprecatedRow = host.querySelector('tbody tr#methods-get-status') as HTMLTableRowElement;
+    const activeRow = host.querySelector(
+      'tbody tr#methods-get-status-signal',
+    ) as HTMLTableRowElement;
+
+    expect(deprecatedRow.classList.contains('api-row-deprecated')).toBe(true);
+    expect(deprecatedRow.getAttribute('data-deprecated')).toBe('true');
+    expect(deprecatedRow.querySelector('code')?.classList.contains('api-symbol-deprecated')).toBe(
+      true,
+    );
+
+    const badge = deprecatedRow.querySelector('[data-testid="api-row-deprecated-badge"]');
+    expect(badge?.textContent?.trim()).toBe('Deprecated');
+    expect(badge?.getAttribute('aria-label')).toBe('Deprecated');
+
+    const note = deprecatedRow.querySelector('[data-testid="api-row-deprecated-note"]');
+    expect(note).toBeTruthy();
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('Deprecated (v22):');
+    expect(note?.textContent).toContain('getStatusSignal');
+    expect(note?.querySelector('code.docs-inline-code')?.textContent).toBe('getStatusSignal');
+
+    // Active row should not have deprecated styling, badge, or note
+    expect(activeRow.classList.contains('api-row-deprecated')).toBe(false);
+    expect(activeRow.querySelector('[data-testid="api-row-deprecated-badge"]')).toBeNull();
+    expect(activeRow.querySelector('[data-testid="api-row-deprecated-note"]')).toBeNull();
+  });
 });
 
 describe('docs-api-symbol.utils', () => {

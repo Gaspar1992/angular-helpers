@@ -323,7 +323,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       const delta = frame['delta'] as Record<string, unknown> | undefined;
       if (typeof delta?.['text'] === 'string') {
         text = delta['text'];
-      } else if (typeof delta?.['partial_json'] === 'string') {
+      } else if (typeof delta?.['partial_json'] === 'string' && delta['partial_json'].length > 0) {
         const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
         toolCallDeltas.push({
           index,

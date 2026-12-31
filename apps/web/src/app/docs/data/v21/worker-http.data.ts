@@ -4,6 +4,7 @@ export const WORKER_HTTP_ENTRIES: ServiceDoc[] = [
   {
     id: 'transport',
     name: 'createWorkerTransport',
+    symbolKind: 'function',
     description:
       'Typed RPC bridge between main thread and Web Worker. Wraps postMessage with request/response correlation, Observable API, and automatic cancellation on unsubscribe.',
     scope: 'root',
@@ -59,6 +60,7 @@ transport.terminate();`,
   {
     id: 'interceptors',
     name: 'createWorkerPipeline',
+    symbolKind: 'function',
     description:
       'Creates a request pipeline inside the worker using pure-function interceptors. No Angular DI, no DOM access — just (req, next) => Promise<response>.',
     scope: 'root',
@@ -165,6 +167,7 @@ createWorkerPipeline([
   {
     id: 'serializer',
     name: 'Serializers',
+    symbolKind: 'utility',
     description:
       'Pluggable serialization for the postMessage boundary. Structured clone (zero overhead), seroval (full type fidelity), or auto-detect (smart selection).',
     scope: 'root',
@@ -236,6 +239,7 @@ const auto = await createAutoSerializer({ transferThreshold: 102400 });
   {
     id: 'backend',
     name: 'provideWorkerHttpClient',
+    symbolKind: 'function',
     description:
       'Angular HttpBackend replacement that routes HttpClient requests to Web Workers off the main thread. Drop-in integration with Angular DI — use WorkerHttpClient just like HttpClient.',
     scope: 'root',
@@ -411,6 +415,7 @@ export const appConfig: ApplicationConfig = {
   {
     id: 'crypto',
     name: 'WebCrypto Utilities',
+    symbolKind: 'utility',
     description:
       'Standalone WebCrypto primitives for HMAC signing, AES-GCM encryption, and content hashing. Useful in workers and main thread; workers provide memory isolation for key material.',
     scope: 'root',
@@ -502,6 +507,7 @@ const hash = await hasher.hash('data to hash');`,
   {
     id: 'streams-polyfill',
     name: 'Streams Polyfill',
+    symbolKind: 'utility',
     description:
       'Safari Transferable Streams Ponyfill. Provides ReadableStream, TransformStream, and WritableStream implementations that support structuredClone transfer to/from Web Workers on Safari 16-17.',
     scope: 'root',
@@ -553,6 +559,7 @@ const transport = createWorkerTransport({
   {
     id: 'esbuild-plugin',
     name: 'esbuild Plugin',
+    symbolKind: 'utility',
     description:
       'Build-time esbuild plugin for bundling worker interceptors. Auto-discovers and injects interceptor imports into worker files during compilation.',
     scope: 'root',

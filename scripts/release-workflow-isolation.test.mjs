@@ -217,6 +217,141 @@ function parseStep(stepLines) {
   };
 }
 
+function extractYamlChildBlock(yamlText, key) {
+  const lines = yamlText.replaceAll('\r\n', '\n').split('\n');
+  let parentIndent = -1;
+  let startIndex = -1;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    const indent = getIndent(line);
+    if (parentIndent === -1) {
+      parentIndent = indent;
+    }
+    if (indent !== parentIndent) {
+      continue;
+    }
+    const keyMatch = /^([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(trimmed);
+    if (keyMatch && keyMatch[1] === key) {
+      startIndex = i;
+      break;
+    }
+  }
+
+  if (startIndex === -1) {
+    return null;
+  }
+
+  const blockLines = [];
+  for (let i = startIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed !== '' && !trimmed.startsWith('#') && getIndent(line) <= parentIndent) {
+      break;
+    }
+    blockLines.push(line);
+  }
+
+  return blockLines.join('\n');
+}
+
+function extractDirectScalarProperty(blockYaml, propertyName) {
+  const lines = blockYaml.replaceAll('\r\n', '\n').split('\n');
+  let propertyIndent = -1;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    const indent = getIndent(line);
+    if (propertyIndent === -1) {
+      propertyIndent = indent;
+    }
+    if (indent !== propertyIndent) {
+      continue;
+    }
+    const match = /^([A-Za-z0-9_-]+):\s*(.+)$/.exec(trimmed);
+    if (match && match[1] === propertyName) {
+      return unquoteYamlScalar(match[2]);
+    }
+  }
+
+  return null;
+}
+
+function extractJobProperty(jobYaml, propertyName) {
+  const lines = jobYaml.replaceAll('\r\n', '\n').split('\n');
+  return extractDirectScalarProperty(lines.slice(1).join('\n'), propertyName);
+}
+
+function extractWorkflowDispatchInputDefault(workflowYaml, inputName) {
+  const onBlock = extractYamlChildBlock(workflowYaml, 'on');
+  if (!onBlock) {
+    return null;
+  }
+  const dispatchBlock = extractYamlChildBlock(onBlock, 'workflow_dispatch');
+  if (!dispatchBlock) {
+    return null;
+  }
+  const inputsBlock = extractYamlChildBlock(dispatchBlock, 'inputs');
+  if (!inputsBlock) {
+    return null;
+  }
+  const inputBlock = extractYamlChildBlock(inputsBlock, inputName);
+  if (!inputBlock) {
+    return null;
+  }
+  return extractDirectScalarProperty(inputBlock, 'default');
+}
+
+function normalizeGithubExpression(expr) {
+  if (!expr) {
+    return '';
+  }
+  const trimmed = expr.trim();
+  const wrapped = /^\$\{\{\s*(.+?)\s*\}\}$/.exec(trimmed);
+  return (wrapped ? wrapped[1] : trimmed).trim();
+}
+
+function assertReleaseWorkflowHardening(workflowYaml) {
+  const dryRunDefault = extractWorkflowDispatchInputDefault(workflowYaml, 'dry_run');
+  assert.equal(
+    dryRunDefault,
+    'true',
+    `Release workflow hardening violation: on.workflow_dispatch.inputs.dry_run.default must be "true" (found "${dryRunDefault ?? 'missing'}").`,
+  );
+
+  const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+  const publishIf = normalizeGithubExpression(extractJobProperty(publishJobYaml, 'if'));
+  assert.ok(
+    publishIf === "github.ref == 'refs/heads/main'" ||
+      publishIf === 'github.ref == "refs/heads/main"',
+    `Release workflow hardening violation: jobs.publish must define job-level "if: github.ref == 'refs/heads/main'" (found "${publishIf || 'missing'}").`,
+  );
+
+  for (const jobName of ['build', 'publish']) {
+    const jobYaml = extractJobSection(workflowYaml, jobName);
+    const steps = extractJobSteps(jobYaml, jobName);
+    const checkoutSteps = steps.filter((step) => step.uses?.startsWith('actions/checkout'));
+    assert.ok(
+      checkoutSteps.length > 0,
+      `Release workflow hardening violation: jobs.${jobName} must include an actions/checkout step.`,
+    );
+    for (const checkoutStep of checkoutSteps) {
+      assert.equal(
+        checkoutStep.withInputs['persist-credentials'],
+        'false',
+        `Release workflow hardening violation: actions/checkout in jobs.${jobName} must set "persist-credentials: false" (found "${checkoutStep.withInputs['persist-credentials'] ?? 'missing'}").`,
+      );
+    }
+  }
+}
+
 function assertPublishJobIsolation(workflowYaml) {
   const publishJobYaml = extractJobSection(workflowYaml, 'publish');
   const steps = extractPublishSteps(publishJobYaml);
@@ -612,6 +747,192 @@ jobs:
       attestStep.if,
       /steps\.publish\.outputs\.published_tarballs\s*!=\s*''/,
       'Expected SLSA attestation step to skip when published_tarballs output is empty.',
+    );
+  });
+
+  it('enforces main branch guard on publish, dry_run default true, and persist-credentials: false in .github/workflows/release.yml', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    assert.doesNotThrow(() => assertReleaseWorkflowHardening(workflowYaml));
+  });
+
+  it('fails when jobs.publish removes or weakens the github.ref == main branch guard', () => {
+    const missingGuardWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(missingGuardWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must define job-level "if: github\.ref == 'refs\/heads\/main'"/,
+    );
+
+    const stepOnlyGuardWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(stepOnlyGuardWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must define job-level "if: github\.ref == 'refs\/heads\/main'"/,
+    );
+  });
+
+  it('fails when workflow_dispatch dry_run default is reverted to false or omitted', () => {
+    const falseDefaultWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: false
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(falseDefaultWorkflow),
+      /Release workflow hardening violation.*dry_run\.default must be "true"/,
+    );
+
+    const omittedDefaultWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(omittedDefaultWorkflow),
+      /Release workflow hardening violation.*dry_run\.default must be "true"/,
+    );
+  });
+
+  it('fails when actions/checkout in build or publish omits persist-credentials: false', () => {
+    const publishMissingPersistCredentials = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(publishMissingPersistCredentials),
+      /Release workflow hardening violation.*actions\/checkout in jobs\.publish must set "persist-credentials: false"/,
+    );
+
+    const buildMissingPersistCredentials = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(buildMissingPersistCredentials),
+      /Release workflow hardening violation.*actions\/checkout in jobs\.build must set "persist-credentials: false"/,
     );
   });
 });
