@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encodeAudioPart, encodeImagePart, encodeMediaPart } from './media-encoding';
+import type { AiChatMessage } from '@angular-helpers/ai';
+import {
+  assertSupportedModalities,
+  encodeAudioPart,
+  encodeImagePart,
+  encodeMediaPart,
+  normalizeWireChatParts,
+  normalizeWireMessages,
+  wirePartsToText,
+} from './media-encoding';
 import { AiProviderUnsupportedModalityError } from './providers.types';
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -218,5 +227,75 @@ describe('media-encoding utilities', () => {
       expect((err as AiProviderUnsupportedModalityError).modality).toBe('audio');
       return true;
     });
+  });
+
+  it('normalizes wire messages, chat parts, extracts wire text, and asserts supported modalities', async () => {
+    const normalized = await normalizeWireMessages([
+      { role: 'system', content: 'Be helpful.' },
+      {
+        role: 'user',
+        prefix: true,
+        content: [
+          { type: 'text', value: 'Inspect both' },
+          { type: 'image', value: PNG_BYTES },
+          { type: 'audio', value: WAV_BYTES },
+        ],
+      },
+    ]);
+
+    expect(normalized[0]).toEqual({ role: 'system', content: 'Be helpful.' });
+    expect(normalized[1]?.prefix).toBe(true);
+    expect(Array.isArray(normalized[1]?.content)).toBe(true);
+    if (Array.isArray(normalized[1]?.content)) {
+      expect(normalized[1].content).toEqual([
+        { type: 'text', text: 'Inspect both' },
+        { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+        { type: 'audio', mimeType: 'audio/wav', data: 'UklGRiQAAABXQVZF' },
+      ]);
+      expect(wirePartsToText(normalized[1].content)).toBe('Inspect both');
+    }
+
+    const chatMessages: readonly AiChatMessage[] = [
+      {
+        id: 'm-1',
+        role: 'user',
+        content: 'Look',
+        parts: [
+          { type: 'text', value: 'Look' },
+          { type: 'image', value: PNG_BYTES },
+        ],
+        createdAt: new Date(0),
+      },
+      {
+        id: 'm-2',
+        role: 'assistant',
+        content: 'Plain reply',
+        createdAt: new Date(0),
+      },
+    ];
+
+    const normalizedMap = await normalizeWireChatParts(chatMessages);
+    expect(normalizedMap).toEqual({
+      'm-1': [
+        { type: 'text', text: 'Look' },
+        { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+      ],
+    });
+    expect(wirePartsToText(normalizedMap['m-1']!)).toBe('Look');
+
+    // No-op when supportedModalities is undefined
+    expect(() => assertSupportedModalities('custom', undefined, [], chatMessages)).not.toThrow();
+
+    // Throws AiProviderUnsupportedModalityError on unsupported modality in chatMessages or messages
+    expect(() => assertSupportedModalities('text-only', ['text'], [], chatMessages)).toThrow(
+      AiProviderUnsupportedModalityError,
+    );
+    expect(() =>
+      assertSupportedModalities(
+        'image-only',
+        ['text', 'image'],
+        [{ role: 'user', content: [{ type: 'audio', value: WAV_BYTES }] }],
+      ),
+    ).toThrow(AiProviderUnsupportedModalityError);
   });
 });

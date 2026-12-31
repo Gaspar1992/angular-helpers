@@ -13,13 +13,43 @@ import { encodeImagePart, hasMediaParts, messagesHaveMediaParts } from '../media
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import {
   AiProviderUnsupportedModalityError,
+  type AiWireContentPart,
   type AiWireRequest,
+  type AiWireSampling,
   type OllamaProviderConfig,
 } from '../providers.types';
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
-import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
+import {
+  parseFunctionToolCalls,
+  resolveJsonSchemaConstraint,
+  serializeFunctionTools,
+} from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
+
+function serializeOllamaWireParts(content: string | readonly AiWireContentPart[]): {
+  readonly content: string;
+  readonly images?: readonly string[];
+} {
+  if (typeof content === 'string') {
+    return { content };
+  }
+  const textChunks: string[] = [];
+  const images: string[] = [];
+  for (const part of content) {
+    if (part.type === 'text') {
+      textChunks.push(part.text);
+    } else if (part.type === 'image') {
+      images.push(part.data);
+    } else {
+      throw new AiProviderUnsupportedModalityError('ollama', 'audio');
+    }
+  }
+  return {
+    content: textChunks.join('\n'),
+    ...(images.length > 0 ? { images } : {}),
+  };
+}
 
 async function serializeOllamaParts(
   parts: readonly AiPromptContentPart[],
@@ -42,7 +72,10 @@ async function serializeOllamaParts(
   return { content: textParts.join('\n'), images };
 }
 
-function serializeOllamaChatMessageSync(msg: AiChatMessage): Record<string, unknown> {
+function serializeOllamaChatMessageSync(
+  msg: AiChatMessage,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
+): Record<string, unknown> {
   if (msg.role === 'tool') {
     return {
       role: 'tool',
@@ -60,6 +93,13 @@ function serializeOllamaChatMessageSync(msg: AiChatMessage): Record<string, unkn
           arguments: call.args ?? {},
         },
       })),
+    };
+  }
+  const parts = normalizedChatParts?.[msg.id];
+  if (parts) {
+    return {
+      role: msg.role,
+      ...serializeOllamaWireParts(parts),
     };
   }
   return {
@@ -103,6 +143,7 @@ function assembleOllamaRequest(
   config: OllamaProviderConfig,
   serializedMessages: Record<string, unknown>[],
   options: AiSessionOptions,
+  samplingOverride: AiWireSampling | undefined,
   tools: readonly AnyAiToolDescriptor[] | undefined,
   responseConstraint: object | undefined,
   stream: boolean,
@@ -114,7 +155,7 @@ function assembleOllamaRequest(
     ollamaOptions['num_ctx'] = config.numCtx;
   }
 
-  const sampling = resolveAiSampling(options.samplingMode);
+  const sampling = samplingOverride ?? resolveAiSampling(options.samplingMode);
   if (sampling) {
     if (sampling.temperature !== undefined) {
       ollamaOptions['temperature'] = sampling.temperature;
@@ -132,7 +173,7 @@ function assembleOllamaRequest(
     messages: serializedMessages,
     stream,
     ...(Object.keys(ollamaOptions).length > 0 ? { options: ollamaOptions } : {}),
-    ...(responseConstraint ? { format: responseConstraint } : {}),
+    ...(responseConstraint ? { format: resolveJsonSchemaConstraint(responseConstraint) } : {}),
   };
 
   if (tools && tools.length > 0) {
@@ -169,15 +210,59 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   id: 'ollama',
   streamFormat: 'ndjson',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, options, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    options,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
+    if (chatMessages && normalizedChatParts !== undefined) {
+      const serializedMessages = chatMessages.map((msg) =>
+        serializeOllamaChatMessageSync(msg, normalizedChatParts),
+      );
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
+    if (!chatMessages && normalizedMessages) {
+      const serializedMessages = normalizedMessages.map((msg) => ({
+        role: msg.role,
+        ...serializeOllamaWireParts(msg.content),
+      }));
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
     if (!messagesHaveMediaParts(messages, chatMessages)) {
       const serializedMessages = chatMessages
-        ? chatMessages.map(serializeOllamaChatMessageSync)
+        ? chatMessages.map((msg) => serializeOllamaChatMessageSync(msg))
         : mapPlainPromptMessages(messages);
       return assembleOllamaRequest(
         config,
         serializedMessages,
         options,
+        sampling,
         tools,
         responseConstraint,
         stream,
@@ -192,6 +277,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
         config,
         serializedMessages,
         options,
+        sampling,
         tools,
         responseConstraint,
         stream,
