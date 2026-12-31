@@ -3,9 +3,17 @@ import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { SessionIdleService } from './session-idle.service';
+import { injectSessionIdle } from '../fns/inject-session-idle';
 import { SecureStorageService } from '@angular-helpers/security/crypto';
 import { SensitiveClipboardService } from '@angular-helpers/security/crypto';
-import { DOCUMENT, NgZone } from '@angular/core';
+import {
+  Component,
+  createEnvironmentInjector,
+  DOCUMENT,
+  EnvironmentInjector,
+  NgZone,
+  PLATFORM_ID,
+} from '@angular/core';
 
 describe('SessionIdleService', () => {
   let service: SessionIdleService;
@@ -228,5 +236,435 @@ describe('SessionIdleService', () => {
     expect(service.isIdle()).toBe(true);
     expect(service.timeRemaining()).toBe(0);
     expect(timeoutFired).toBe(true);
+  });
+});
+
+class TestBroadcastChannel {
+  static channels = new Map<string, Set<TestBroadcastChannel>>();
+  static instances: TestBroadcastChannel[] = [];
+
+  readonly name: string;
+  closed = false;
+  closeCalls = 0;
+  private readonly listeners = new Map<string, Set<EventListener>>();
+
+  constructor(name: string) {
+    this.name = name;
+    TestBroadcastChannel.instances.push(this);
+    let peers = TestBroadcastChannel.channels.get(name);
+    if (!peers) {
+      peers = new Set();
+      TestBroadcastChannel.channels.set(name, peers);
+    }
+    peers.add(this);
+  }
+
+  addEventListener(type: string, listener: EventListener): void {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(listener);
+  }
+
+  removeEventListener(type: string, listener: EventListener): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  postMessage(data: unknown): void {
+    if (this.closed) {
+      throw new Error('Cannot post message on closed channel');
+    }
+    const peers = TestBroadcastChannel.channels.get(this.name);
+    if (!peers) return;
+    for (const peer of peers) {
+      if (peer === this || peer.closed) continue;
+      const event = new MessageEvent('message', { data });
+      for (const listener of peer.listeners.get('message') ?? []) {
+        listener(event);
+      }
+    }
+  }
+
+  close(): void {
+    this.closed = true;
+    this.closeCalls++;
+    TestBroadcastChannel.channels.get(this.name)?.delete(this);
+  }
+
+  static reset(): void {
+    TestBroadcastChannel.channels.clear();
+    TestBroadcastChannel.instances = [];
+  }
+}
+
+interface SimulatedTab {
+  service: SessionIdleService;
+  storageSpy: { clear: ReturnType<typeof vi.fn> };
+  ngZone: NgZone;
+  triggerDomEvent: (eventName?: string) => void;
+  destroy: () => void;
+}
+
+function createSimulatedTab(parentInjector: EnvironmentInjector): SimulatedTab {
+  const listeners = new Map<string, EventListener[]>();
+  const mockDoc = {
+    addEventListener: vi.fn((type: string, listener: EventListener) => {
+      const list = listeners.get(type) ?? [];
+      list.push(listener);
+      listeners.set(type, list);
+    }),
+    removeEventListener: vi.fn((type: string, listener: EventListener) => {
+      const list = listeners.get(type);
+      if (!list) return;
+      listeners.set(
+        type,
+        list.filter((fn) => fn !== listener),
+      );
+    }),
+  };
+  const storageSpy = { clear: vi.fn() };
+  const clipboardSpy = { clear: vi.fn() };
+
+  const injector = createEnvironmentInjector(
+    [
+      SessionIdleService,
+      { provide: SecureStorageService, useValue: storageSpy },
+      { provide: SensitiveClipboardService, useValue: clipboardSpy },
+      { provide: DOCUMENT, useValue: mockDoc },
+    ],
+    parentInjector,
+  );
+
+  const service = injector.get(SessionIdleService);
+  const ngZone = injector.get(NgZone);
+
+  return {
+    service,
+    storageSpy,
+    ngZone,
+    triggerDomEvent: (eventName = 'mousemove') => {
+      for (const fn of listeners.get(eventName) ?? []) {
+        fn({ type: eventName } as Event);
+      }
+    },
+    destroy: () => injector.destroy(),
+  };
+}
+
+describe('SessionIdleService cross-tab synchronization', () => {
+  const originalBroadcastChannel = globalThis.BroadcastChannel;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBroadcastChannel.reset();
+    globalThis.BroadcastChannel = TestBroadcastChannel as unknown as typeof BroadcastChannel;
+    TestBed.configureTestingModule({});
+  });
+
+  afterEach(() => {
+    globalThis.BroadcastChannel = originalBroadcastChannel;
+    TestBroadcastChannel.reset();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  describe.each([
+    { transportName: 'BroadcastChannel', useStorageFallback: false },
+    { transportName: 'localStorage fallback', useStorageFallback: true },
+  ])('using $transportName', ({ useStorageFallback }) => {
+    beforeEach(() => {
+      if (useStorageFallback) {
+        globalThis.BroadcastChannel = undefined as unknown as typeof BroadcastChannel;
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+          window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }));
+        });
+      }
+    });
+
+    it('prevents background tab from warning, timing out, or clearing storage while sibling tab is active', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const tabA = createSimulatedTab(parent);
+      const tabB = createSimulatedTab(parent);
+
+      let tabATimeout = false;
+      tabA.service.onTimeout.subscribe(() => (tabATimeout = true));
+
+      const config = {
+        timeoutMs: 10_000,
+        warningThresholdMs: 3_000,
+        autoClearStorage: true,
+        crossTab: true,
+      };
+      tabA.service.start(config);
+      tabB.service.start(config);
+
+      // Simulate 20 seconds of active work in Tab B while Tab A stays untouched in background
+      for (let second = 1; second <= 20; second++) {
+        if (second % 4 === 0) {
+          tabB.triggerDomEvent('mousemove');
+        }
+        vi.advanceTimersByTime(1000);
+        expect(tabA.service.isWarning()).toBe(false);
+        expect(tabA.service.isIdle()).toBe(false);
+      }
+
+      expect(tabATimeout).toBe(false);
+      expect(tabA.storageSpy.clear).not.toHaveBeenCalled();
+      expect(tabB.storageSpy.clear).not.toHaveBeenCalled();
+
+      tabA.destroy();
+      tabB.destroy();
+    });
+
+    it('clears warning in sibling tab immediately when another tab receives DOM activity', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const tabA = createSimulatedTab(parent);
+      const tabB = createSimulatedTab(parent);
+
+      const config = {
+        timeoutMs: 10_000,
+        warningThresholdMs: 3_000,
+        crossTab: true,
+      };
+      tabA.service.start(config);
+      tabB.service.start(config);
+
+      // Advance into warning window in both tabs
+      vi.advanceTimersByTime(8_000);
+      expect(tabA.service.isWarning()).toBe(true);
+      expect(tabB.service.isWarning()).toBe(true);
+
+      // User interacts in Tab B -> Tab A exits warning immediately
+      tabB.triggerDomEvent('keydown');
+      expect(tabA.service.isWarning()).toBe(false);
+      expect(tabA.service.timeRemaining()).toBe(10_000);
+
+      tabA.destroy();
+      tabB.destroy();
+    });
+
+    it('syncs manual reset() across all sibling tabs', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const tabA = createSimulatedTab(parent);
+      const tabB = createSimulatedTab(parent);
+
+      const config = {
+        timeoutMs: 10_000,
+        warningThresholdMs: 3_000,
+        crossTab: true,
+      };
+      tabA.service.start(config);
+      tabB.service.start(config);
+
+      vi.advanceTimersByTime(8_000);
+      expect(tabA.service.isWarning()).toBe(true);
+      expect(tabB.service.isWarning()).toBe(true);
+
+      // User clicks "Stay signed in" in Tab B
+      tabB.service.reset();
+
+      expect(tabB.service.isWarning()).toBe(false);
+      expect(tabB.service.timeRemaining()).toBe(10_000);
+      expect(tabA.service.isWarning()).toBe(false);
+      expect(tabA.service.timeRemaining()).toBe(10_000);
+
+      tabA.destroy();
+      tabB.destroy();
+    });
+
+    it('transitions all tabs to idle together on genuine timeout and clears storage only once', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const tabA = createSimulatedTab(parent);
+      const tabB = createSimulatedTab(parent);
+
+      let timeoutCountA = 0;
+      let timeoutCountB = 0;
+      tabA.service.onTimeout.subscribe(() => timeoutCountA++);
+      tabB.service.onTimeout.subscribe(() => timeoutCountB++);
+
+      const config = {
+        timeoutMs: 5_000,
+        warningThresholdMs: 2_000,
+        autoClearStorage: true,
+        crossTab: true,
+      };
+      tabA.service.start(config);
+      tabB.service.start(config);
+
+      vi.advanceTimersByTime(5_000);
+
+      expect(tabA.service.isIdle()).toBe(true);
+      expect(tabB.service.isIdle()).toBe(true);
+      expect(tabA.service.timeRemaining()).toBe(0);
+      expect(tabB.service.timeRemaining()).toBe(0);
+      expect(timeoutCountA).toBe(1);
+      expect(timeoutCountB).toBe(1);
+
+      const totalStorageClears =
+        tabA.storageSpy.clear.mock.calls.length + tabB.storageSpy.clear.mock.calls.length;
+      expect(totalStorageClears).toBe(1);
+
+      tabA.destroy();
+      tabB.destroy();
+    });
+  });
+
+  it('does not call NgZone.run during 60 seconds of active non-warning cross-tab sync', () => {
+    const parent = TestBed.inject(EnvironmentInjector);
+    const tabA = createSimulatedTab(parent);
+    const tabB = createSimulatedTab(parent);
+
+    const runSpy = vi.spyOn(tabA.ngZone, 'run');
+
+    const config = {
+      timeoutMs: 300_000,
+      warningThresholdMs: 30_000,
+      crossTab: { channelName: 'zone-test-channel', throttleMs: 1000 },
+    };
+    tabA.service.start(config);
+    tabB.service.start(config);
+
+    for (let second = 1; second <= 60; second++) {
+      if (second % 5 === 0) {
+        tabB.triggerDomEvent('mousemove');
+      }
+      vi.advanceTimersByTime(1000);
+    }
+
+    expect(runSpy).not.toHaveBeenCalled();
+    expect(tabA.service.isWarning()).toBe(false);
+    expect(tabA.service.isIdle()).toBe(false);
+
+    tabA.destroy();
+    tabB.destroy();
+  });
+
+  it('throttles outbound activity broadcasts and isolates distinct channel names', () => {
+    const parent = TestBed.inject(EnvironmentInjector);
+    const tabA = createSimulatedTab(parent);
+    const tabB = createSimulatedTab(parent);
+    const tabOther = createSimulatedTab(parent);
+
+    tabA.service.start({
+      timeoutMs: 10_000,
+      crossTab: { channelName: 'app-a', throttleMs: 3_000 },
+    });
+    tabB.service.start({
+      timeoutMs: 10_000,
+      crossTab: { channelName: 'app-a', throttleMs: 3_000 },
+    });
+    tabOther.service.start({
+      timeoutMs: 10_000,
+      crossTab: { channelName: 'app-b', throttleMs: 3_000 },
+    });
+
+    const postSpy = vi.spyOn(TestBroadcastChannel.instances[1], 'postMessage');
+
+    // First activity broadcasts immediately
+    tabB.triggerDomEvent('mousemove');
+    expect(postSpy).toHaveBeenCalledTimes(1);
+
+    // 1 second later (< 3000ms throttleMs) -> throttled
+    vi.advanceTimersByTime(1_000);
+    tabB.triggerDomEvent('mousemove');
+    expect(postSpy).toHaveBeenCalledTimes(1);
+
+    // 3 seconds after first broadcast -> allowed
+    vi.advanceTimersByTime(2_000);
+    tabB.triggerDomEvent('mousemove');
+    expect(postSpy).toHaveBeenCalledTimes(2);
+
+    // tabOther on 'app-b' did not receive 'app-a' activity and continues counting down
+    expect(tabOther.service.timeRemaining()).toBe(7_000);
+    expect(tabA.service.timeRemaining()).toBe(10_000);
+
+    tabA.destroy();
+    tabB.destroy();
+    tabOther.destroy();
+  });
+
+  it('closes BroadcastChannel and removes window storage listener on stop() and injectSessionIdle teardown', () => {
+    // 1. BroadcastChannel teardown via injectSessionIdle last-owner destroy
+    @Component({ template: '' })
+    class HostCmp {
+      idle = injectSessionIdle({
+        timeoutMs: 10_000,
+        crossTab: { channelName: 'teardown-channel' },
+      });
+    }
+
+    TestBed.configureTestingModule({
+      imports: [HostCmp],
+      providers: [SessionIdleService],
+    });
+
+    const fixture = TestBed.createComponent(HostCmp);
+    expect(TestBroadcastChannel.instances).toHaveLength(1);
+    const channel = TestBroadcastChannel.instances[0];
+    expect(channel.closed).toBe(false);
+
+    fixture.destroy();
+    expect(channel.closed).toBe(true);
+    expect(channel.closeCalls).toBe(1);
+
+    // 2. localStorage fallback listener teardown via stop()
+    globalThis.BroadcastChannel = undefined as unknown as typeof BroadcastChannel;
+    const removeListenerSpy = vi.spyOn(window, 'removeEventListener');
+
+    const service = TestBed.inject(SessionIdleService);
+    service.start({ timeoutMs: 10_000, crossTab: true });
+    service.stop();
+
+    expect(removeListenerSpy).toHaveBeenCalledWith('storage', expect.any(Function));
+  });
+
+  it('does not initialize cross-tab listeners on server platform (SSR)', () => {
+    const parent = TestBed.inject(EnvironmentInjector);
+    const addListenerSpy = vi.spyOn(window, 'addEventListener');
+
+    const serverInjector = createEnvironmentInjector(
+      [SessionIdleService, { provide: PLATFORM_ID, useValue: 'server' }],
+      parent,
+    );
+
+    const serverService = serverInjector.get(SessionIdleService);
+    serverService.start({ timeoutMs: 10_000, crossTab: true });
+
+    expect(TestBroadcastChannel.instances).toHaveLength(0);
+    expect(addListenerSpy).not.toHaveBeenCalledWith('storage', expect.any(Function));
+
+    serverInjector.destroy();
+  });
+
+  it('does not open cross-tab transport when crossTab is false or omitted', () => {
+    const parent = TestBed.inject(EnvironmentInjector);
+    const tab = createSimulatedTab(parent);
+
+    tab.service.start({ timeoutMs: 10_000, crossTab: false });
+    expect(TestBroadcastChannel.instances).toHaveLength(0);
+
+    tab.destroy();
+  });
+
+  it('ignores duplicate remote timeout messages once already idle', () => {
+    const parent = TestBed.inject(EnvironmentInjector);
+    const tabA = createSimulatedTab(parent);
+
+    let timeoutCount = 0;
+    tabA.service.onTimeout.subscribe(() => timeoutCount++);
+    tabA.service.start({ timeoutMs: 5_000, crossTab: { channelName: 'dup-timeout' } });
+
+    const externalPeer = new TestBroadcastChannel('dup-timeout');
+    externalPeer.postMessage({ type: 'timeout', tabId: 'peer-1', timestamp: Date.now() });
+    externalPeer.postMessage({ type: 'timeout', tabId: 'peer-2', timestamp: Date.now() });
+    externalPeer.postMessage({ type: 'activity', tabId: 'peer-2', timestamp: Date.now() });
+
+    expect(tabA.service.isIdle()).toBe(true);
+    expect(timeoutCount).toBe(1);
+
+    externalPeer.close();
+    tabA.destroy();
   });
 });
