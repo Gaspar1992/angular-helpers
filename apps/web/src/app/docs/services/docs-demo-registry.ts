@@ -699,6 +699,39 @@ const loadAiDiagnosticsWidget: DemoLoader = async () => {
   };
 };
 
+const loadAiAgentWidget: DemoLoader = async () => {
+  const [{ AiAgentWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-agent-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiAgentWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiTasksSuiteWidget: DemoLoader = async () => {
+  const [{ AiTasksSuiteWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-tasks-suite-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiTasksSuiteWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
+const loadAiResourcesRoutingWidget: DemoLoader = async () => {
+  const [{ AiResourcesRoutingWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-resources-routing-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiResourcesRoutingWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
 const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'inject-chat': loadAiStreamingChatWidget,
   'inject-structured-object': loadAiStructuredJsonWidget,
@@ -709,6 +742,13 @@ const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'create-built-in-prompt-provider': loadAiDiagnosticsWidget,
   'normalize-ai-availability': loadAiDiagnosticsWidget,
   'inject-web-mcp-support': loadAiDiagnosticsWidget,
+  'inject-ai-agent': loadAiAgentWidget,
+  'inject-summarizer': loadAiTasksSuiteWidget,
+  'inject-translator': loadAiTasksSuiteWidget,
+  'inject-language-detector': loadAiTasksSuiteWidget,
+  'inject-writer': loadAiTasksSuiteWidget,
+  'inject-rewriter': loadAiTasksSuiteWidget,
+  'ai-resource': loadAiResourcesRoutingWidget,
 };
 
 const SECTION_DEMO_LOADER_MAPS: Readonly<

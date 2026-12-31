@@ -9,7 +9,7 @@ inputs:
   node-modules-cache:
     description: When "true", cache workspace node_modules directories keyed on .nvmrc, pnpm-lock.yaml, and pnpm-workspace.yaml to skip redundant pnpm install in downstream jobs.
     required: false
-    default: 'false'
+    default: 'true'
   playwright-cache:
     description: When "true", restore/save Playwright browser cache keyed on pnpm-lock.yaml.
     required: false
@@ -31,17 +31,34 @@ runs:
   using: composite
   steps:
     - name: Setup pnpm
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      shell: bash
+      run: |
+        set -euo pipefail
+        PKG_MGR="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).packageManager || ''")"
+        PNPM_SPEC="${PKG_MGR%%+*}"
+        if [[ "$PNPM_SPEC" != pnpm@* ]]; then
+          echo "::error::Expected package.json packageManager to be pinned to pnpm@<version> (got '${PKG_MGR}')"
+          exit 1
+        fi
+        PNPM_DIR="${HOME}/setup-pnpm"
+        rm -rf "$PNPM_DIR"
+        mkdir -p "$PNPM_DIR"
+        (cd "$PNPM_DIR" && npm install --prefix "$PNPM_DIR" --no-audit --no-fund --no-save --no-update-notifier --ignore-scripts "$PNPM_SPEC")
+        PNPM_BIN="${PNPM_DIR}/node_modules/.bin"
+        echo "PNPM_HOME=${PNPM_BIN}" >> "$GITHUB_ENV"
+        echo "HUSKY=0" >> "$GITHUB_ENV"
+        echo "${PNPM_BIN}" >> "$GITHUB_PATH"
+        echo "Installed ${PNPM_SPEC} in ${PNPM_BIN}"
 
     - name: Set up Node.js
-      if: inputs.node-modules-cache != 'true'
+      if: inputs.install-deps == 'true' && inputs.node-modules-cache != 'true'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
         cache: pnpm
 
-    - name: Set up Node.js (cached node_modules)
-      if: inputs.node-modules-cache == 'true'
+    - name: Set up Node.js (without pnpm store cache)
+      if: inputs.install-deps != 'true' || inputs.node-modules-cache == 'true'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc
@@ -63,6 +80,11 @@ runs:
           libs/*/node_modules
           ${{ steps.pnpm-store.outputs.dir }}/links
         key: ${{ runner.os }}-node-modules-v2-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+
+    - name: Configure pnpm for cached node_modules
+      if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true' && steps.node-modules-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "pnpm_config_verify_deps_before_run=false" >> "$GITHUB_ENV"
 
     - name: Install dependencies
       if: inputs.install-deps == 'true' && (inputs.node-modules-cache != 'true' || steps.node-modules-cache.outputs.cache-hit != 'true')

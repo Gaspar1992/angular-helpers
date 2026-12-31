@@ -5,6 +5,7 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  invokeLifecycleCallback,
   replaceMessageById,
   resolveInitialPrompts,
   toPromptMessages,
@@ -50,6 +51,59 @@ describe('ai-chat-helpers', () => {
         { role: 'assistant', content: 'Checking...' },
         { role: 'user', content: '{"stock":17}' },
       ]);
+    });
+
+    it('preserves multimodal parts when present on chat messages', () => {
+      const imageBytes = new Uint8Array([1, 2, 3]);
+      const parts = [
+        { type: 'text' as const, value: 'Look at this' },
+        { type: 'image' as const, value: imageBytes },
+      ];
+      const messages: readonly AiChatMessage[] = [
+        {
+          id: '1',
+          role: 'user',
+          content: 'Look at this',
+          parts,
+          createdAt: new Date(0),
+        },
+        makeMessage('assistant', 'Nice photo', '2'),
+      ];
+
+      const result = toPromptMessages(messages);
+      expect(result).toEqual([
+        { role: 'user', content: parts },
+        { role: 'assistant', content: 'Nice photo' },
+      ]);
+      expect(result[0]?.content).not.toBe(parts);
+    });
+  });
+
+  describe('invokeLifecycleCallback', () => {
+    it('invokes sync and async callbacks and isolates thrown or rejected errors', async () => {
+      const syncFn = vi.fn();
+      await invokeLifecycleCallback(syncFn, 'hello');
+      expect(syncFn).toHaveBeenCalledWith('hello');
+
+      const asyncFn = vi.fn(async () => {
+        await Promise.resolve();
+      });
+      await invokeLifecycleCallback(asyncFn, 42);
+      expect(asyncFn).toHaveBeenCalledWith(42);
+
+      await expect(
+        invokeLifecycleCallback(() => {
+          throw new Error('sync boom');
+        }, 'x'),
+      ).resolves.toBeUndefined();
+
+      await expect(
+        invokeLifecycleCallback(async () => {
+          throw new Error('async boom');
+        }, 'y'),
+      ).resolves.toBeUndefined();
+
+      await expect(invokeLifecycleCallback(undefined, 'z')).resolves.toBeUndefined();
     });
   });
 

@@ -6,9 +6,9 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   viewChild,
-  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -62,26 +62,26 @@ const BLOG_FEED_LINKS: readonly BlogFeedLink[] = [
   {
     href: 'rss.xml',
     label: 'RSS Feed',
-    ariaLabel: 'Subscribe via RSS feed',
+    ariaLabel: 'RSS Feed, subscribe',
     icon: 'rss',
   },
   {
     href: 'feed.json',
     label: 'JSON Feed',
-    ariaLabel: 'Subscribe via JSON Feed',
+    ariaLabel: 'JSON Feed, subscribe',
     icon: 'json',
   },
   {
     href: 'rss-es.xml',
     label: 'RSS (ES)',
-    ariaLabel: 'Subscribe via Spanish RSS feed',
+    ariaLabel: 'RSS (ES), subscribe via Spanish RSS feed',
     icon: 'rss',
     hreflang: 'es',
   },
   {
     href: 'feed-es.json',
     label: 'JSON (ES)',
-    ariaLabel: 'Subscribe via Spanish JSON Feed',
+    ariaLabel: 'JSON (ES), subscribe via Spanish JSON Feed',
     icon: 'json',
     hreflang: 'es',
   },
@@ -197,18 +197,19 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
 
               @if (feedsMenuOpen()) {
                 <div
+                  #feedsMenu
                   id="blog-feeds-menu"
                   role="menu"
                   aria-label="Blog syndication feeds"
                   appRovingFocus="vertical"
+                  [manageTabindex]="true"
                   itemSelector="[role='menuitem']"
                   class="absolute left-0 sm:left-auto sm:right-0 mt-2 w-56 rounded-xl bg-bg-elevated border border-border p-1.5 shadow-[var(--ah-shadow-elevated)] z-50"
                 >
                   @for (feed of feedLinks; track feed.href) {
                     <a
-                      #feedMenuItem
                       role="menuitem"
-                      tabindex="-1"
+                      [attr.tabindex]="$first ? 0 : -1"
                       [attr.href]="feed.href"
                       [attr.hreflang]="feed.hreflang ?? null"
                       target="_blank"
@@ -600,11 +601,12 @@ export class BlogComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly injector = inject(Injector);
 
   private readonly topicChipStrip = viewChild<ElementRef<HTMLElement>>('topicChipStrip');
   private readonly topicScroll = viewChild<HorizontalScrollStripDirective>('topicScroll');
   private readonly feedsTrigger = viewChild<ElementRef<HTMLButtonElement>>('feedsTrigger');
-  private readonly feedMenuItems = viewChildren<ElementRef<HTMLAnchorElement>>('feedMenuItem');
+  private readonly feedsMenu = viewChild('feedsMenu', { read: RovingFocusDirective });
   private readonly canonicalTopicValues = new Set(BLOG_TOPICS.map((topic) => topic.value));
 
   protected readonly posts = BLOG_POSTS;
@@ -722,7 +724,7 @@ export class BlogComponent {
       this.closeFeedsMenu(false);
       return;
     }
-    this.feedsMenuOpen.set(true);
+    this.openFeedsMenuAndFocus(0);
   }
 
   protected closeFeedsMenu(restoreFocus = false): void {
@@ -808,14 +810,15 @@ export class BlogComponent {
 
   private openFeedsMenuAndFocus(targetIndex: number): void {
     this.feedsMenuOpen.set(true);
-    queueMicrotask(() => {
-      const items = this.feedMenuItems();
-      if (items.length === 0) {
-        return;
-      }
-      const index = Math.max(0, Math.min(targetIndex, items.length - 1));
-      items[index].nativeElement.focus();
-    });
+    afterNextRender(
+      () => {
+        if (!this.feedsMenuOpen()) {
+          return;
+        }
+        this.feedsMenu()?.focusItem(targetIndex);
+      },
+      { injector: this.injector },
+    );
   }
 
   private scrollTopicIntoView(topic: BlogTopic): void {

@@ -1596,6 +1596,12 @@ describe('UnifiedServiceDetailComponent', () => {
         .querySelector('[data-testid="install-channel-badge"]')
         ?.textContent?.trim(),
     ).toBe('Coming in next release');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="unreleased-api-banner"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="next-channel-api-banner"]'),
+    ).toBeNull();
     expect(fixture.nativeElement.querySelector('#panel-example .stackblitz-btn')).toBeNull();
     expect(
       fixture.nativeElement
@@ -1605,6 +1611,48 @@ describe('UnifiedServiceDetailComponent', () => {
 
     (component as any).openExampleInStackBlitz();
     expect(openDemoSpy).not.toHaveBeenCalled();
+  });
+
+  it('inherits next releaseChannel and renders prerelease banner for AI services without explicit releaseChannel', () => {
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'provide-ai',
+        name: 'provideAi',
+        description: 'Configures AI providers',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: undefined,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    expect(cmp.releaseChannel()).toBe('next');
+    expect(cmp.npmPackage()).toBe('@angular-helpers/ai@next');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="next-channel-api-banner"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+  });
+
+  it('omits prerelease and unpublished banners for latest-channel packages without explicit releaseChannel', () => {
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    const cmp = component as any;
+    expect(cmp.releaseChannel()).toBe('latest');
+    expect(cmp.npmPackage()).toBe('@angular-helpers/browser-web-apis');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="next-channel-api-banner"]'),
+    ).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
   });
 
   it('passes exact blob/main sourceUrl to DocsPageHeaderComponent and switches to fnSource on fn variant', () => {
@@ -1751,5 +1799,63 @@ describe('UnifiedServiceDetailComponent', () => {
       host.querySelectorAll('tr#methods-configure a.api-symbol-link'),
     ).map((el) => el.textContent);
     expect(methodLinks).toEqual(['ClipboardConfig', 'injectPlatform', 'ClipboardConfig']);
+  });
+
+  it('renders next-channel-api-banner for AI services inheriting next from package defaults and omits banners for latest services', () => {
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'provide-ai',
+        name: 'provideAi',
+        description: 'Configures @angular-helpers/ai',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: undefined,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const nextBanner = host.querySelector('[data-testid="next-channel-api-banner"]');
+    expect(nextBanner).not.toBeNull();
+    expect(nextBanner?.textContent).toContain('provideAi');
+    expect(nextBanner?.textContent).toContain('@next');
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
+    expect(host.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim()).toBe(
+      'Prerelease (@next)',
+    );
+    expect(host.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+
+    // Unpublished per-API override renders unreleased-api-banner instead
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'ai-resource',
+        name: 'aiResource',
+        description: 'Declarative AI resource',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'unpublished',
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="next-channel-api-banner"]')).toBeNull();
+
+    // Latest package renders neither banner
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
+    expect(host.querySelector('[data-testid="next-channel-api-banner"]')).toBeNull();
   });
 });

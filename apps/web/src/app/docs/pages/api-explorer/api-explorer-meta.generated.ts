@@ -210,6 +210,16 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/linked-control-value',
+    description:
+      'Creates a bidirectional WritableSignal<T> synchronized with an Angular Reactive Forms AbstractControl value (or raw value including disabled controls).',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/control-status-signal',
     description:
       'Bridges AbstractControl.status to a readonly Signal<FormControlStatus> initialized synchronously and updated on validation or disabled status changes.',
@@ -937,6 +947,26 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectWindowScroll',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-scroll',
+    description:
+      'Tracks reactive scroll coordinates (x, y), scrolling activity (isScrolling), edge arrival state (arrivedState), and movement directions for any HTMLElement, SVGElement, Window, Document, ElementRef, or deferred Signal target.',
+    fnName: 'injectScroll',
+    apiName: 'injectScroll',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-infinite-scroll',
+    description:
+      'Layers guarded async pagination on top of injectScroll, invoking onLoadMore when a scrollable container approaches the configured direction edge within distance pixels.',
+    fnName: 'injectInfiniteScroll',
+    apiName: 'injectInfiniteScroll',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
   {
@@ -1911,7 +1941,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-testing-controller',
     description:
-      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, failover rejection, and context overflow events.',
     fnName: null,
     apiName: 'AI Testing Controller',
     ssrSupport: 'ssr-safe',
@@ -1931,11 +1961,21 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/mock-ai-helpers',
     description:
-      'Test-runner-agnostic factories (createMockAiProvider and createMockAiSession) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom AiProvider routing, non-TestBed helpers, and session lifecycle assertions.',
+      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
     fnName: null,
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/testing',
+    symbolKind: 'utility',
+  },
+  {
+    route: '/docs/ai/ai-forms',
+    description:
+      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator for debounced semantic validation.',
+    fnName: null,
+    apiName: '@angular-helpers/ai/forms',
+    ssrSupport: 'ssr-noop',
+    importPath: '@angular-helpers/ai/forms',
     symbolKind: 'utility',
   },
   {

@@ -114,6 +114,8 @@ export class WorkerStorageTransport implements StorageTransport {
         }
       } else if (type === 'change' && key) {
         this.notifyChangeListeners(key, payload, event.data);
+      } else if (type === 'clear') {
+        this.notifyClearListeners(event.data);
       } else if (type === 'error' && requestId) {
         const pending = this.pendingRequests.get(requestId);
         if (pending) {
@@ -172,39 +174,85 @@ export class WorkerStorageTransport implements StorageTransport {
     };
   }
 
-  read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
-    this.ensureWorker();
+  private buildWorkerOptions(options?: StorageSignalOptions) {
     const useToon = options?.serializer === 'toon';
     const passphrase =
       options?.passphrase ?? (options?.encrypt ? this.secretPassphrase : undefined);
-    return this.postRequest<T | undefined>('read', key, undefined, {
+    return {
       ...this.sanitizeWorkerOptions(options),
       useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
-    });
+    };
+  }
+
+  private buildChangeEventNamespace(
+    options?: StorageSignalOptions,
+  ): Partial<WorkerStorageResponse> {
+    const storageType = options?.storageType ?? 'indexeddb';
+    if (storageType === 'cacheapi') {
+      return {
+        storageType,
+        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+      };
+    }
+    return {
+      storageType,
+      dbName: options?.dbName ?? DEFAULT_DB_NAME,
+      storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+    };
+  }
+
+  read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
+    this.ensureWorker();
+    return this.postRequest<T | undefined>(
+      'read',
+      key,
+      undefined,
+      this.buildWorkerOptions(options),
+    );
+  }
+
+  readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    this.ensureWorker();
+    return this.postRequest<Array<T | undefined>>(
+      'readMany',
+      undefined,
+      undefined,
+      this.buildWorkerOptions(options),
+      keys,
+    );
   }
 
   write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     this.ensureWorker();
-    const useToon = options?.serializer === 'toon';
-    const passphrase =
-      options?.passphrase ?? (options?.encrypt ? this.secretPassphrase : undefined);
-    return this.postRequest<void>('write', key, data, {
-      ...this.sanitizeWorkerOptions(options),
-      useToon,
-      ...(passphrase !== undefined ? { passphrase } : {}),
-    }).then(() => {
+    return this.postRequest<void>('write', key, data, this.buildWorkerOptions(options)).then(() => {
       this.notifyChangeListeners(
         key,
         data,
-        {
-          storageType: options?.storageType ?? 'indexeddb',
-          dbName: options?.dbName ?? DEFAULT_DB_NAME,
-          storeName: options?.storeName ?? DEFAULT_STORE_NAME,
-          cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
-        },
+        this.buildChangeEventNamespace(options),
         options?.origin,
       );
+    });
+  }
+
+  writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    this.ensureWorker();
+    return this.postRequest<void>(
+      'writeMany',
+      undefined,
+      entries,
+      this.buildWorkerOptions(options),
+    ).then(() => {
+      const namespace = this.buildChangeEventNamespace(options);
+      for (const [key, data] of entries) {
+        this.notifyChangeListeners(key, data, namespace, options?.origin);
+      }
     });
   }
 
@@ -219,15 +267,81 @@ export class WorkerStorageTransport implements StorageTransport {
       this.notifyChangeListeners(
         key,
         undefined,
-        {
-          storageType: options?.storageType ?? 'indexeddb',
-          dbName: options?.dbName ?? DEFAULT_DB_NAME,
-          storeName: options?.storeName ?? DEFAULT_STORE_NAME,
-          cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
-        },
+        this.buildChangeEventNamespace(options),
         options?.origin,
       );
     });
+  }
+
+  deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    this.ensureWorker();
+    return this.postRequest<void>(
+      'deleteMany',
+      undefined,
+      undefined,
+      options ? this.sanitizeWorkerOptions(options) : undefined,
+      keys,
+    ).then(() => {
+      const namespace = this.buildChangeEventNamespace(options);
+      for (const key of keys) {
+        this.notifyChangeListeners(key, undefined, namespace, options?.origin);
+      }
+    });
+  }
+
+  clear(options?: StorageSignalOptions): Promise<void> {
+    this.ensureWorker();
+    return this.postRequest<void>(
+      'clear',
+      undefined,
+      undefined,
+      options ? this.sanitizeWorkerOptions(options) : undefined,
+    ).then(() => {
+      this.notifyClearListeners(this.buildChangeEventNamespace(options), options?.origin);
+    });
+  }
+
+  keys(options?: StorageSignalOptions): Promise<string[]> {
+    this.ensureWorker();
+    return this.postRequest<string[]>(
+      'keys',
+      undefined,
+      undefined,
+      options ? this.sanitizeWorkerOptions(options) : undefined,
+    );
+  }
+
+  values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    this.ensureWorker();
+    return this.postRequest<T[]>('values', undefined, undefined, this.buildWorkerOptions(options));
+  }
+
+  entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    this.ensureWorker();
+    return this.postRequest<Array<[string, T]>>(
+      'entries',
+      undefined,
+      undefined,
+      this.buildWorkerOptions(options),
+    );
+  }
+
+  private notifyClearListeners(event: Partial<WorkerStorageResponse>, writerOrigin?: string): void {
+    for (const callbacks of Array.from(this.changeCallbacks.values())) {
+      for (const entry of Array.from(callbacks)) {
+        if (
+          callbacks.has(entry) &&
+          (writerOrigin === undefined || entry.options?.origin !== writerOrigin) &&
+          this.matchesChangeEvent(entry.options, event as WorkerStorageResponse)
+        ) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+    }
   }
 
   private notifyChangeListeners(
@@ -337,6 +451,7 @@ export class WorkerStorageTransport implements StorageTransport {
     key?: string,
     payload?: any,
     options?: any,
+    keys?: readonly string[],
   ): Promise<T> {
     const requestId = generateId('req');
     return new Promise<T>((resolve, reject) => {
@@ -349,7 +464,11 @@ export class WorkerStorageTransport implements StorageTransport {
 
       this.pendingRequests.set(requestId, { resolve, reject, timer });
       try {
-        this.worker!.postMessage({ type, requestId, key, payload, options });
+        const message =
+          keys !== undefined
+            ? { type, requestId, key, keys, payload, options }
+            : { type, requestId, key, payload, options };
+        this.worker!.postMessage(message);
       } catch (err) {
         clearTimeout(timer);
         this.pendingRequests.delete(requestId);
