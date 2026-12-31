@@ -30,6 +30,7 @@ import {
   sanitizeSessionId,
   toAdkFunctionTool,
   translateAdkEventToFrames,
+  validateAdkRequest,
   type AdkRunnerLike,
 } from './index';
 
@@ -1630,6 +1631,280 @@ describe('@angular-helpers/ai/adk', () => {
       await vi.waitFor(() => {
         expect(receivedSignal?.aborted).toBe(true);
       });
+    });
+  });
+
+  describe('validateAdkRequest and buildAdkUserContent edge cases', () => {
+    it('validates message parts and toolResult field constraints', async () => {
+      const post = (body: unknown) =>
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+      // Invalid parts containers & entries
+      await expect(
+        validateAdkRequest(post({ messages: [{ role: 'user', parts: 'not-array' }] })),
+      ).rejects.toThrow(/must be an array/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              {
+                role: 'user',
+                parts: [
+                  { type: 'text', value: 'a' },
+                  { type: 'text', value: 'b' },
+                ],
+              },
+            ],
+          }),
+          { maxPartsPerMessage: 1 },
+        ),
+      ).rejects.toThrow(/too many message parts/i);
+      await expect(
+        validateAdkRequest(post({ messages: [{ role: 'user', parts: ['bad'] }] })),
+      ).rejects.toThrow(/must be an object/i);
+      await expect(
+        validateAdkRequest(
+          post({ messages: [{ role: 'user', parts: [{ type: 'text', value: 123 }] }] }),
+        ),
+      ).rejects.toThrow(/string "value"/i);
+      await expect(
+        validateAdkRequest(
+          post({ messages: [{ role: 'user', parts: [{ type: 'text', value: '123456' }] }] }),
+          { maxMessageLength: 4 },
+        ),
+      ).rejects.toThrow(/exceeds maximum length/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [{ role: 'user', parts: [{ type: 'image', mimeType: '', data: 'AAAA' }] }],
+          }),
+        ),
+      ).rejects.toThrow(/non-empty string "mimeType"/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              { role: 'user', parts: [{ type: 'video', mimeType: 'video/mp4', data: 'AAAA' }] },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(/valid "type"/i);
+
+      // Invalid toolResult fields
+      await expect(
+        validateAdkRequest(post({ messages: [{ role: 'tool', toolResult: 'bad' }] })),
+      ).rejects.toThrow(/must be a JSON object/i);
+      await expect(
+        validateAdkRequest(
+          post({ messages: [{ role: 'tool', toolResult: { toolCallId: '', name: 'fn' } }] }),
+        ),
+      ).rejects.toThrow(/toolResult\.toolCallId/i);
+      await expect(
+        validateAdkRequest(
+          post({ messages: [{ role: 'tool', toolResult: { toolCallId: 'c1', name: '' } }] }),
+        ),
+      ).rejects.toThrow(/toolResult\.name/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [{ role: 'tool', toolResult: { toolCallId: 'c1', name: 'fn', error: 42 } }],
+          }),
+        ),
+      ).rejects.toThrow(/toolResult\.error/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              { role: 'tool', toolResult: { toolCallId: 'c1', name: 'fn', isError: 'yes' } },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(/toolResult\.isError/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              { role: 'tool', toolResult: { toolCallId: 'c1', name: 'fn', denied: 'no' } },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(/toolResult\.denied/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              { role: 'tool', toolResult: { toolCallId: 'c1', name: 'fn', denialReason: 99 } },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(/toolResult\.denialReason/i);
+      await expect(
+        validateAdkRequest(
+          post({
+            messages: [
+              { role: 'tool', toolResult: { toolCallId: 'c1', name: 'fn', output: '0123456789' } },
+            ],
+          }),
+          { maxMessageLength: 5 },
+        ),
+      ).rejects.toThrow(/toolResult\.output/i);
+    });
+
+    it('builds functionResponse payloads for confirmation and regular tools, and stateless media parts', () => {
+      // Confirmation tool with boolean and scalar outputs
+      expect(
+        buildAdkUserContent(
+          [
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 'c1',
+                name: 'adk_request_confirmation',
+                output: false,
+              },
+            },
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 'c2',
+                name: 'adk_request_confirmation',
+                output: 'approved-token',
+              },
+            },
+          ],
+          false,
+        ).parts,
+      ).toEqual([
+        {
+          functionResponse: {
+            id: 'c1',
+            name: 'adk_request_confirmation',
+            response: { confirmed: false },
+          },
+        },
+        {
+          functionResponse: {
+            id: 'c2',
+            name: 'adk_request_confirmation',
+            response: { confirmed: true, payload: 'approved-token' },
+          },
+        },
+      ]);
+
+      // Non-confirmation tool results: denied, isError, plain object, and primitive
+      expect(
+        buildAdkUserContent(
+          [
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 't1',
+                name: 'delete_item',
+                denied: true,
+                denialReason: 'Not allowed',
+              },
+            },
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 't2',
+                name: 'fetch_data',
+                isError: true,
+                error: 'Timeout',
+              },
+            },
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 't3',
+                name: 'get_user',
+                output: { id: 7 },
+              },
+            },
+            {
+              role: 'tool',
+              content: '',
+              toolResult: {
+                toolCallId: 't4',
+                name: 'count_items',
+                output: 42,
+              },
+            },
+          ],
+          false,
+        ).parts,
+      ).toEqual([
+        {
+          functionResponse: {
+            id: 't1',
+            name: 'delete_item',
+            response: { denied: true, reason: 'Not allowed' },
+          },
+        },
+        {
+          functionResponse: {
+            id: 't2',
+            name: 'fetch_data',
+            response: { error: 'Timeout' },
+          },
+        },
+        {
+          functionResponse: {
+            id: 't3',
+            name: 'get_user',
+            response: { id: 7 },
+          },
+        },
+        {
+          functionResponse: {
+            id: 't4',
+            name: 'count_items',
+            response: { result: 42 },
+          },
+        },
+      ]);
+
+      // Stateless multi-message mode preserves inlineData media parts
+      const statelessContent = buildAdkUserContent(
+        [
+          { role: 'system', content: 'Be helpful' },
+          {
+            role: 'user',
+            content: 'Look at this',
+            parts: [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+          },
+        ],
+        true,
+      );
+      expect(statelessContent.parts).toEqual([
+        { text: 'System: Be helpful\n\nUser: Look at this' },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+      ]);
+
+      // Message with media-only parts prepends non-empty content as text
+      const mediaWithContent = buildAdkUserContent(
+        [
+          {
+            role: 'user',
+            content: 'Fallback caption',
+            parts: [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+          },
+        ],
+        false,
+      );
+      expect(mediaWithContent.parts).toEqual([
+        { text: 'Fallback caption' },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+      ]);
     });
   });
 });

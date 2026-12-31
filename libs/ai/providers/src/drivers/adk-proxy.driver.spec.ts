@@ -332,4 +332,176 @@ describe('adkProxyWireDriver', () => {
       { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
     ]);
   });
+
+  it('builds sync and async requests directly via adkProxyWireDriver.buildRequest()', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+
+    // Sync plain messages with tools, responseConstraint, model, and apiKey
+    const syncReq = await adkProxyWireDriver.buildRequest({
+      config: {
+        url: '/api/ai/adk',
+        model: 'gemini-2.5-flash',
+        apiKey: 'secret-token',
+        sessionId: 'sess-sync',
+      },
+      messages: [{ role: 'user', content: 'Hello' }],
+      stream: false,
+      responseConstraint: { type: 'object', properties: { ok: { type: 'boolean' } } },
+      tools: [
+        {
+          name: 'get_weather',
+          description: 'Fetch weather',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+          execute: async () => ({}),
+        },
+      ],
+    });
+    expect(syncReq.headers).toEqual({ Authorization: 'Bearer secret-token' });
+    expect(syncReq.body).toMatchObject({
+      model: 'gemini-2.5-flash',
+      sessionId: 'sess-sync',
+      stream: false,
+      messages: [{ role: 'user', content: 'Hello' }],
+      responseConstraint: { type: 'object', properties: { ok: { type: 'boolean' } } },
+      tools: [
+        {
+          name: 'get_weather',
+          description: 'Fetch weather',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+        },
+      ],
+    });
+
+    // Sync chatMessages without normalizedChatParts or media
+    const syncChatReq = await adkProxyWireDriver.buildRequest({
+      config: { url: '/api/ai/adk' },
+      messages: [],
+      chatMessages: [{ id: 'c1', role: 'user', content: 'Plain chat', createdAt: new Date() }],
+      stream: true,
+    });
+    expect((syncChatReq.body as Record<string, unknown>)['messages']).toEqual([
+      { id: 'c1', role: 'user', content: 'Plain chat' },
+    ]);
+
+    // Normalized messages with text-only part array
+    const normalizedTextReq = await adkProxyWireDriver.buildRequest({
+      config: { url: '/api/ai/adk' },
+      messages: [{ role: 'user', content: 'Hi' }],
+      normalizedMessages: [{ role: 'user', content: [{ type: 'text', text: 'Normalized text' }] }],
+      stream: false,
+    });
+    expect((normalizedTextReq.body as Record<string, unknown>)['messages']).toEqual([
+      { role: 'user', content: 'Normalized text' },
+    ]);
+
+    // Async prompt messages with media parts (without pre-populated normalizedMessages)
+    const asyncPromptReq = await adkProxyWireDriver.buildRequest({
+      config: { url: '/api/ai/adk' },
+      messages: [
+        { role: 'system', content: 'Be brief' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Check media' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: wavBytes },
+          ],
+        },
+      ],
+      stream: false,
+    });
+    expect((asyncPromptReq.body as Record<string, unknown>)['messages']).toEqual([
+      { role: 'system', content: 'Be brief' },
+      {
+        role: 'user',
+        content: 'Check media',
+        parts: [
+          { type: 'text', value: 'Check media' },
+          { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+          { type: 'audio', mimeType: 'audio/wav', data: 'UklGRiQAAABXQVZF' },
+        ],
+      },
+    ]);
+
+    // Async chatMessages with mixed media and non-media messages (without normalizedChatParts)
+    const asyncChatReq = await adkProxyWireDriver.buildRequest({
+      config: { url: '/api/ai/adk' },
+      messages: [],
+      chatMessages: [
+        { id: 'c1', role: 'user', content: 'First', createdAt: new Date() },
+        {
+          id: 'c2',
+          role: 'user',
+          content: 'With image',
+          parts: [{ type: 'image', value: pngBytes }],
+          createdAt: new Date(),
+        },
+      ],
+      stream: false,
+    });
+    expect((asyncChatReq.body as Record<string, unknown>)['messages']).toEqual([
+      { id: 'c1', role: 'user', content: 'First' },
+      {
+        id: 'c2',
+        role: 'user',
+        content: 'With image',
+        parts: [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+      },
+    ]);
+  });
+
+  it('handles custom extractors, string frames, malformed entries, and fallback session IDs', () => {
+    // Custom extractText and extractToolCalls
+    const customConfig = {
+      url: '/api/ai/adk',
+      extractText: (frame: string | Record<string, unknown>) =>
+        typeof frame === 'string' ? `str:${frame}` : String(frame['custom'] ?? ''),
+      extractToolCalls: () => [{ id: 't1', name: 'custom_tool', args: { x: 1 } }],
+    };
+    expect(adkProxyWireDriver.parseFrame({ custom: 'hello' }, customConfig)).toEqual({
+      text: 'hello',
+      toolCalls: [{ id: 't1', name: 'custom_tool', args: { x: 1 } }],
+    });
+
+    // String frames without custom extractor
+    expect(adkProxyWireDriver.parseFrame('raw text chunk', { url: '/api/ai/adk' })).toEqual({
+      text: 'raw text chunk',
+    });
+    expect(adkProxyWireDriver.parseFrame('', { url: '/api/ai/adk' })).toBeNull();
+
+    // Malformed toolCalls, toolResult, usage, and fallback error object
+    expect(
+      adkProxyWireDriver.parseFrame(
+        {
+          toolCalls: [
+            'not-an-object',
+            { id: 'missing-name' },
+            { id: 'ok', name: 'ping', args: {} },
+          ],
+          toolResult: 'not-an-object',
+          toolResults: [{}],
+          usage: {},
+          error: {},
+        },
+        { url: '/api/ai/adk' },
+      ),
+    ).toEqual({
+      toolCalls: [{ id: 'ok', name: 'ping', args: {} }],
+      error: { message: 'ADK agent execution failed.' },
+    });
+
+    // Fallback sessionId generator when crypto.randomUUID is unavailable
+    const originalCrypto = globalThis.crypto;
+    vi.stubGlobal('crypto', {});
+    try {
+      const fallbackProvider = createAdkProxyProvider({ url: '/api/ai/adk' });
+      const sid = fallbackProvider.getSessionId();
+      expect(sid).toMatch(/^adk-session-/);
+    } finally {
+      vi.stubGlobal('crypto', originalCrypto);
+    }
+  });
 });
