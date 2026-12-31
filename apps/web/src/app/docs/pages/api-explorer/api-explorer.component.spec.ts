@@ -820,4 +820,92 @@ describe('ApiExplorerComponent', () => {
     ).toBe('true');
     expect(cmp.filteredEntries().every((e) => e.status !== 'experimental')).toBe(true);
   });
+
+  it('hands focus to #api-explorer-search when clear, reset, or version-switch buttons unmount on activation', () => {
+    setup({}, AngularVersion.v22);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      const searchInput = el.querySelector<HTMLInputElement>('#api-explorer-search')!;
+      expect(searchInput).toBeTruthy();
+
+      // 1. Clear search query button -> #api-explorer-search
+      searchInput.value = 'visibility';
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const clearBtn = el.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear search query"]',
+      )!;
+      expect(clearBtn).toBeTruthy();
+      clearBtn.focus();
+      expect(document.activeElement).toBe(clearBtn);
+
+      clearBtn.click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('button[aria-label="Clear search query"]')).toBeNull();
+      expect(document.activeElement).toBe(searchInput);
+
+      // 2. Top Reset filters button -> #api-explorer-search
+      const fnBtn = el.querySelector<HTMLButtonElement>('[data-testid="api-toggle-fn"]')!;
+      fnBtn.click();
+      fixture.detectChanges();
+
+      const topResetBtn = el.querySelector<HTMLButtonElement>('[data-testid="api-reset-filters"]')!;
+      expect(topResetBtn).toBeTruthy();
+      topResetBtn.focus();
+      expect(document.activeElement).toBe(topResetBtn);
+
+      topResetBtn.click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="api-reset-filters"]')).toBeNull();
+      expect(document.activeElement).toBe(searchInput);
+
+      // 3. Empty-state Reset filters button -> #api-explorer-search
+      searchInput.value = 'zzz-nonexistent-api-xyz';
+      searchInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const emptyResetBtn = el.querySelector<HTMLButtonElement>(
+        '[data-testid="api-explorer-empty"] button',
+      )!;
+      expect(emptyResetBtn).toBeTruthy();
+      emptyResetBtn.focus();
+      expect(document.activeElement).toBe(emptyResetBtn);
+
+      emptyResetBtn.click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeNull();
+      expect(document.activeElement).toBe(searchInput);
+
+      // 4. Empty-state Switch to Angular v22 button -> #api-explorer-search
+      TestBed.resetTestingModule();
+      el.remove();
+      setup({ status: 'experimental' }, AngularVersion.v21);
+      const v21El = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(v21El);
+      try {
+        const v21SearchInput = v21El.querySelector<HTMLInputElement>('#api-explorer-search')!;
+        const switchV22Btn = v21El.querySelector<HTMLButtonElement>(
+          '[data-testid="api-switch-v22"]',
+        )!;
+        expect(switchV22Btn).toBeTruthy();
+        switchV22Btn.focus();
+        expect(document.activeElement).toBe(switchV22Btn);
+
+        switchV22Btn.click();
+        fixture.detectChanges();
+
+        expect(v21El.querySelector('[data-testid="api-switch-v22"]')).toBeNull();
+        expect(document.activeElement).toBe(v21SearchInput);
+      } finally {
+        v21El.remove();
+      }
+    } finally {
+      el.remove();
+    }
+  });
 });

@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SeoService } from '../../../core/services/seo.service';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import type { ApiSymbolKind } from '../../models/doc-meta.model';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import {
@@ -72,7 +73,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
 @Component({
   selector: 'app-api-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, FocusHandoffDirective],
   template: `
     <div class="max-w-7xl mx-auto space-y-5 animate-in fade-in duration-300">
       <!-- Compact Header -->
@@ -127,6 +128,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               <button
                 type="button"
                 aria-label="Clear search query"
+                appFocusHandoff="#api-explorer-search"
                 (click)="clearSearch()"
                 class="absolute right-2 top-1/2 -translate-y-1/2 min-h-7 min-w-7 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-base-content hover:bg-base-content/10 transition-colors cursor-pointer bg-transparent border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
@@ -389,6 +391,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
           <button
             type="button"
             data-testid="api-reset-filters"
+            appFocusHandoff="#api-explorer-search"
             (click)="resetFilters()"
             class="min-h-7 px-2 py-1 text-xs sm:text-sm font-semibold text-primary hover:underline bg-transparent border-none cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
           >
@@ -494,6 +497,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               <button
                 type="button"
                 data-testid="api-switch-v22"
+                appFocusHandoff="#api-explorer-search"
                 (click)="switchToV22()"
                 class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-content border border-primary hover:brightness-110 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
@@ -502,6 +506,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             }
             <button
               type="button"
+              appFocusHandoff="#api-explorer-search"
               (click)="resetFilters()"
               class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >

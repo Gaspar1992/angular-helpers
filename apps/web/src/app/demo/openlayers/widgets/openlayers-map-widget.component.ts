@@ -53,6 +53,7 @@ import { OPENLAYERS_DEMO_BASEMAPS } from '../openlayers-demo.constants';
 import { OPENLAYERS_SNIPPETS } from '../openlayers.snippets';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 
 export type MapToolMode = 'none' | 'select' | 'draw' | 'modify' | 'measure';
 export type DrawGeometryType = 'Polygon' | 'LineString' | 'Point' | 'Circle' | 'Ellipse' | 'Donut';
@@ -678,6 +679,7 @@ export class OpenLayersMapController {
     OlTooltipDirective,
     WidgetErrorFallbackComponent,
     DemoCardComponent,
+    FocusHandoffDirective,
   ],
   styleUrls: ['../ol-styles.css', '../openlayers-demo.component.css'],
   host: { class: 'demo-surface block' },
@@ -884,6 +886,7 @@ export class OpenLayersMapController {
                 <button
                   type="button"
                   class="ol-demo-toolbar__cancel"
+                  [appFocusHandoff]="cancelDrawFocusTargets"
                   (click)="ctrl().cancelActiveTool()"
                   aria-label="Cancel drawing"
                 >
@@ -953,6 +956,7 @@ export class OpenLayersMapController {
                 <button
                   type="button"
                   class="ol-demo-toolbar__cancel"
+                  [appFocusHandoff]="cancelMeasureFocusTargets"
                   (click)="ctrl().cancelActiveTool()"
                   aria-label="Cancel measurement"
                 >
@@ -1003,6 +1007,7 @@ export class OpenLayersMapController {
                 <button
                   type="button"
                   class="ol-demo-toolbar__btn text-error hover:bg-error/10"
+                  [appFocusHandoff]="primaryToolbarFocusTargets"
                   (click)="ctrl().clearSelection()"
                   aria-label="Clear selection"
                 >
@@ -1072,6 +1077,7 @@ export class OpenLayersMapController {
                   <button
                     type="button"
                     class="ml-2 btn btn-xs btn-circle btn-ghost min-h-0 h-6 w-6 bg-secondary-content/10 hover:bg-secondary-content/20 border-none text-secondary-content transition-all flex items-center justify-center p-0"
+                    [appFocusHandoff]="primaryToolbarFocusTargets"
                     (click)="ctrl().clearDrawnFeatures()"
                     title="Clear drawings"
                     aria-label="Clear drawings"
@@ -1117,6 +1123,18 @@ export class OpenLayersMapWidgetComponent {
   protected readonly webglFlatStyle = OPENLAYERS_WEBGL_FLAT_STYLE;
   protected readonly drawShapeButtons = DRAW_SHAPE_BUTTONS;
   protected readonly primaryToolButtons = PRIMARY_TOOL_BUTTONS;
+  protected readonly cancelDrawFocusTargets: readonly string[] = [
+    '.ol-demo-toolbar--primary button[aria-label="Draw tool"]',
+    '.ol-demo-toolbar--primary button',
+  ];
+  protected readonly cancelMeasureFocusTargets: readonly string[] = [
+    '.ol-demo-toolbar--primary button[aria-label="Measure tool"]',
+    '.ol-demo-toolbar--primary button',
+  ];
+  protected readonly primaryToolbarFocusTargets: readonly string[] = [
+    '.ol-demo-toolbar--primary button[aria-pressed="true"]',
+    '.ol-demo-toolbar--primary button',
+  ];
 
   readonly controller = input<OpenLayersMapController | undefined>(undefined);
   readonly webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');

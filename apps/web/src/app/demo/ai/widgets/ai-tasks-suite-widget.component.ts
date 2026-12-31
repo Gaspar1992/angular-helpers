@@ -176,8 +176,8 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             <button
               type="button"
               class="btn btn-primary btn-sm font-semibold"
-              [disabled]="isGenerating() || !inputText().trim()"
-              (click)="runTask()"
+              [attr.aria-disabled]="isRunDisabled() ? 'true' : null"
+              (click)="runTask($event)"
               data-testid="ai-tasks-run-btn"
             >
               Run {{ activeModeConfig().label }}
@@ -185,8 +185,8 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             <button
               type="button"
               class="btn btn-outline btn-sm font-semibold"
-              [disabled]="!isGenerating()"
-              (click)="abortTask()"
+              [attr.aria-disabled]="isStopDisabled() ? 'true' : null"
+              (click)="abortTask($event)"
               data-testid="ai-tasks-stop-btn"
             >
               Stop
@@ -391,9 +391,17 @@ export class AiTasksSuiteWidgetComponent {
     }
   }
 
-  protected async runTask(): Promise<void> {
+  protected readonly isRunDisabled = computed(
+    () => this.isGenerating() || !this.inputText().trim(),
+  );
+  protected readonly isStopDisabled = computed(() => !this.isGenerating());
+
+  protected async runTask(event?: Event): Promise<void> {
+    if (this.isRunDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     const text = this.inputText().trim();
-    if (!text) return;
     this.liveAnnouncer.announce(`Running ${this.activeModeConfig().label} task.`);
     try {
       switch (this.activeMode()) {
@@ -419,7 +427,11 @@ export class AiTasksSuiteWidgetComponent {
     }
   }
 
-  protected abortTask(): void {
+  protected abortTask(event?: Event): void {
+    if (this.isStopDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     switch (this.activeMode()) {
       case 'summarize':
         this.summarizer.abort();

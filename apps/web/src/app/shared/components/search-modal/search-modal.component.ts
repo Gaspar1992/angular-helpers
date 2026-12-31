@@ -30,6 +30,7 @@ import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
+import { FocusHandoffDirective } from '../../directives/focus-handoff.directive';
 import { HorizontalScrollButtonDirective } from '../../directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../../directives/horizontal-scroll-strip.directive';
 import { PackageIconComponent } from '../package-icon/package-icon.component';
@@ -64,6 +65,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
     NgOptimizedImage,
     NgTemplateOutlet,
     DialogFocusTrapDirective,
+    FocusHandoffDirective,
     HorizontalScrollStripDirective,
     HorizontalScrollButtonDirective,
     PackageIconComponent,
@@ -576,6 +578,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer"
+                      [appFocusHandoff]="inputEl()"
                       (click)="resetModalFilters()"
                     >
                       {{ messages.showAllResults }}
@@ -605,6 +608,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       <button
                         type="button"
                         class="text-[11px] font-semibold text-base-content/70 hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
+                        [appFocusHandoff]="inputEl()"
                         (click)="historyService.clearHistory()"
                       >
                         {{ messages.clearHistory }}
