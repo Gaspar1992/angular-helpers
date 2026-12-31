@@ -8,13 +8,17 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
+import { createWebStorageChatPersistenceAdapter } from '../adapters/web-storage-chat-persistence.adapter';
 import type {
+  AiChatPersistenceAdapter,
   AiFeature,
+  AiInterceptorFn,
   AiProvider,
   AiProviderMiddleware,
   AiRegisteredProvider,
   AiRoutingPolicy,
   AnyAiToolDescriptor,
+  WebStorageChatPersistenceOptions,
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { applyDiAiMiddleware } from '../utils/ai-middleware';
@@ -30,6 +34,14 @@ export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>(
 
 /** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
 export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
+
+/** Multi-provider DI token for functional AI interceptors registered via `withAiInterceptors()`. */
+export const AI_INTERCEPTORS = new InjectionToken<readonly AiInterceptorFn[]>('AI_INTERCEPTORS');
+
+/** DI token for the default chat/agent persistence adapter configured via `withChatPersistence()`. */
+export const AI_CHAT_PERSISTENCE = new InjectionToken<AiChatPersistenceAdapter>(
+  'AI_CHAT_PERSISTENCE',
+);
 
 /** Multi-provider DI token for `AiProviderMiddleware` hooks registered via `withMiddleware()`. */
 export const AI_MIDDLEWARE = new InjectionToken<readonly AiProviderMiddleware[]>('AI_MIDDLEWARE');
@@ -163,6 +175,68 @@ export function withToolRegistry(initialTools: readonly AnyAiToolDescriptor[] = 
             }),
           ]
         : []),
+    ],
+  };
+}
+
+/**
+ * Registers one or more functional AI interceptors in the multi-provider `AI_INTERCEPTORS`
+ * token inside `provideAi()`. Interceptors execute in registration order on request entry
+ * and in reverse order on response exit across all `@angular-helpers/ai` primitives.
+ */
+export function withAiInterceptors(...interceptors: AiInterceptorFn[]): AiFeature {
+  return {
+    kind: 'interceptors',
+    providers: interceptors.map((interceptor) => ({
+      provide: AI_INTERCEPTORS,
+      multi: true,
+      useValue: interceptor,
+    })),
+  };
+}
+
+function isChatPersistenceAdapter(value: unknown): value is AiChatPersistenceAdapter {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'load' in value &&
+    typeof (value as { load?: unknown }).load === 'function' &&
+    'save' in value &&
+    typeof (value as { save?: unknown }).save === 'function'
+  );
+}
+
+/**
+ * Configures the default `AiChatPersistenceAdapter` used by `injectChat()` and
+ * `injectAiAgent()` handles that specify a `threadId`.
+ *
+ * Accepts Web Storage options (defaulting to SSR-safe `localStorage`), a custom
+ * `AiChatPersistenceAdapter`, or a DI factory returning an adapter.
+ */
+export function withChatPersistence(
+  config?:
+    | WebStorageChatPersistenceOptions
+    | AiChatPersistenceAdapter
+    | (() => AiChatPersistenceAdapter),
+): AiFeature {
+  return {
+    kind: 'chat-persistence',
+    providers: [
+      {
+        provide: AI_CHAT_PERSISTENCE,
+        useFactory: (): AiChatPersistenceAdapter => {
+          if (typeof config === 'function') {
+            return config();
+          }
+          if (isChatPersistenceAdapter(config)) {
+            return config;
+          }
+          return createWebStorageChatPersistenceAdapter({
+            ...config,
+            platformId: config?.platformId ?? inject(PLATFORM_ID),
+          });
+        },
+      },
     ],
   };
 }

@@ -29,6 +29,7 @@ const TEST_ROUTES = [
       { path: 'custom-child', component: DummyDemoComponent },
     ],
   },
+  { path: 'docs/:pkg', component: DummyDemoComponent },
 ];
 
 describe('DemoLayoutComponent menu keyboard navigation', () => {
@@ -190,7 +191,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     }
   });
 
-  it('renders slim desktop subnav without duplicate logo and with contextual Docs and Install actions', () => {
+  it('renders slim desktop subnav without duplicate logo, keeps Docs visible, and omits Install on non-package routes', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
@@ -216,24 +217,31 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(docsLink).toBeTruthy();
     expect(docsLink.getAttribute('href')).toBe('/docs');
 
-    const installBtn = demoHeader.querySelector(
-      '[data-testid="demo-contextual-install"]',
-    ) as HTMLButtonElement;
-    expect(installBtn).toBeTruthy();
-    expect(installBtn.getAttribute('aria-expanded')).toBe('false');
-    expect(installBtn.getAttribute('aria-controls')).toBeNull();
+    expect(demoHeader.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(demoHeader.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
   });
 
-  it('updates contextual Docs link and Install popover package across demo routes and handles dismissal', async () => {
+  it('updates contextual Docs link and Install popover package across all package demo routes and handles dismissal', async () => {
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
-    // On /demo home, mobile contextual bar is omitted
+    // On /demo home, mobile contextual bar and desktop Install action are omitted
     await router.navigateByUrl('/demo');
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="mobile-contextual-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+
+    // Guard prevents opening install popover on non-package routes
+    (
+      fixture.componentInstance as unknown as {
+        toggleInstallPopover: (source: 'desktop' | 'mobile') => void;
+      }
+    ).toggleInstallPopover('desktop');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
 
     const routeExpectations = [
       {
@@ -267,6 +275,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
         pkg: '@angular-helpers/yjs',
       },
       {
+        route: '/demo/ai',
+        docsHref: '/docs/ai',
+        pkg: '@angular-helpers/ai',
+      },
+      {
         route: '/demo/core',
         docsHref: '/docs/core',
         pkg: '@angular-helpers/core',
@@ -286,9 +299,6 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const desktopDocs = host.querySelector(
       '[data-testid="demo-contextual-docs"]',
     ) as HTMLAnchorElement;
-    const desktopInstall = host.querySelector(
-      '[data-testid="demo-contextual-install"]',
-    ) as HTMLButtonElement;
 
     for (const item of routeExpectations) {
       await router.navigateByUrl(item.route);
@@ -296,11 +306,31 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
 
       expect(desktopDocs.getAttribute('href')).toBe(item.docsHref);
 
+      const desktopInstall = host.querySelector(
+        '[data-testid="demo-contextual-install"]',
+      ) as HTMLButtonElement;
+      expect(desktopInstall).toBeTruthy();
+      expect(desktopInstall.getAttribute('aria-expanded')).toBe('false');
+      expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
+
       const mobileBar = host.querySelector('[data-testid="mobile-contextual-bar"]') as HTMLElement;
       expect(mobileBar).toBeTruthy();
+      expect(mobileBar.querySelector('[data-testid="mobile-contextual-docs"]')).toBeNull();
+
+      const mobileOverflowTrigger = mobileBar.querySelector<HTMLButtonElement>(
+        '[data-testid="mobile-overflow-trigger"]',
+      );
+      mobileOverflowTrigger?.click();
+      fixture.detectChanges();
       expect(
-        mobileBar.querySelector('[data-testid="mobile-contextual-docs"]')?.getAttribute('href'),
+        mobileBar
+          .querySelector(
+            '[data-testid="mobile-overflow-menu"] [data-testid="mobile-contextual-docs"]',
+          )
+          ?.getAttribute('href'),
       ).toBe(item.docsHref);
+      mobileOverflowTrigger?.click();
+      fixture.detectChanges();
 
       // Open desktop install popover and verify PackageManagerSwitcherComponent command
       desktopInstall.click();
@@ -321,6 +351,10 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
       expect(document.activeElement).toBe(desktopInstall);
     }
+
+    const desktopInstall = host.querySelector(
+      '[data-testid="demo-contextual-install"]',
+    ) as HTMLButtonElement;
 
     // Outside click closes popover; inside click keeps it open
     desktopInstall.click();
@@ -358,6 +392,16 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
     expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     expect(document.activeElement).toBe(mobileInstall);
+
+    // Navigating to /demo while desktop popover is open closes cleanly and unmounts desktop Install
+    desktopInstall.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeTruthy();
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(desktopDocs.getAttribute('href')).toBe('/docs');
   });
 
   it('opens mobile All Demos sheet with all 10 routes and closes via Close, backdrop, Escape, and navigation', async () => {
@@ -530,11 +574,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(activeDemo).toBeTruthy();
     expect(activeDemo.textContent).toContain('Browser APIs');
     expect(activeDemo.getAttribute('aria-haspopup')).toBe('dialog');
-    expect(mobileNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeTruthy();
+    expect(mobileNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeNull();
     expect(mobileNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeTruthy();
     expect(mobileNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeTruthy();
 
-    // Non-package child route renders only the left switcher pill
+    // Non-package child route renders only the left switcher pill and hides desktop Install
     await router.navigateByUrl('/demo/custom-child');
     fixture.detectChanges();
     const nonPackageNav = main.querySelector(
@@ -546,11 +590,19 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeNull();
     expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeNull();
     expect(nonPackageNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-docs"]')?.getAttribute('href')).toBe(
+      '/docs',
+    );
 
-    // Navigating back to /demo with a query string omits mobile demo navigation again
+    // Navigating back to /demo with a query string omits mobile demo navigation and desktop Install again
     await router.navigateByUrl('/demo?from=test');
     fixture.detectChanges();
     expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-docs"]')?.getAttribute('href')).toBe(
+      '/docs',
+    );
   });
 
   it('tags desktop and mobile overflow LinkedIn share links with utm_campaign=demo-share and handles overflow menu interactions', async () => {
@@ -574,11 +626,14 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     );
     expect(overflowTrigger).not.toBeNull();
     expect(mobileInstall).not.toBeNull();
+    expect(overflowTrigger?.getAttribute('aria-label')).toBe(
+      'More actions: Docs, Share, and Copy link',
+    );
     expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
     expect(overflowTrigger?.getAttribute('aria-controls')).toBeNull();
     expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
 
-    // Opening overflow menu reveals Share and Copy link and focuses first menuitem
+    // Opening overflow menu reveals Docs, Share, and Copy link and focuses Docs first
     overflowTrigger?.click();
     fixture.detectChanges();
 
@@ -587,15 +642,20 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const overflowMenu = host.querySelector<HTMLElement>('[data-testid="mobile-overflow-menu"]');
     expect(overflowMenu).not.toBeNull();
 
+    const mobileDocsLink = overflowMenu?.querySelector<HTMLAnchorElement>(
+      '[data-testid="mobile-contextual-docs"]',
+    );
     const mobileLink = overflowMenu?.querySelector<HTMLAnchorElement>(
       '[data-testid="share-linkedin"]',
     );
     const mobileCopyBtn = overflowMenu?.querySelector<HTMLButtonElement>(
       '[data-testid="share-copy-link"]',
     );
+    expect(mobileDocsLink).not.toBeNull();
+    expect(mobileDocsLink?.getAttribute('href')).toBe('/docs/browser-web-apis');
     expect(mobileLink).not.toBeNull();
     expect(mobileCopyBtn).not.toBeNull();
-    expect(document.activeElement).toBe(mobileLink);
+    expect(document.activeElement).toBe(mobileDocsLink);
 
     for (const link of [desktopLink, mobileLink]) {
       const href = link?.getAttribute('href') ?? '';
@@ -606,7 +666,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(sharedTarget.searchParams.get('utm_campaign')).toBe('demo-share');
     }
 
-    // ArrowDown moves focus from Share to Copy link inside the overflow menu
+    // ArrowDown moves focus from Docs to Share to Copy link inside the overflow menu
+    mobileDocsLink?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(mobileLink);
     mobileLink?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(mobileCopyBtn);
 
@@ -636,6 +700,23 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+
+    // ArrowDown on trigger opens overflow menu and focuses Docs first; clicking Docs closes it
+    overflowTrigger?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    fixture.detectChanges();
+    const keyboardDocsLink = host.querySelector<HTMLAnchorElement>(
+      '[data-testid="mobile-overflow-menu"] [data-testid="mobile-contextual-docs"]',
+    );
+    expect(keyboardDocsLink).not.toBeNull();
+    expect(document.activeElement).toBe(keyboardDocsLink);
+    keyboardDocsLink?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+    expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
+    await fixture.whenStable();
+    expect(router.url).toBe('/docs/browser-web-apis');
   });
 
   it('closes mobile overflow menu and restores focus on share actions, but keeps it open when copy fails', async () => {

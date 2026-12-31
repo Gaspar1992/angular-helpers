@@ -8,13 +8,67 @@ import {
   schedulePackageInstall,
   type AdditionalImportRuleSpec,
 } from '../../../../scripts/schematics/ng-add-utils';
-import type { AiFeatureOption, Schema } from './schema';
+import type {
+  AiFeatureOption,
+  AiProviderPresetOption,
+  AiRoutingPolicyOption,
+  Schema,
+} from './schema';
 
 const PACKAGE_NAME = '@angular-helpers/ai';
+const PROVIDERS_ENTRY_POINT = '@angular-helpers/ai/providers';
+const TASKS_ENTRY_POINT = '@angular-helpers/ai/tasks';
 const WEBMCP_ENTRY_POINT = '@angular-helpers/ai/webmcp';
 const WEBMCP_MIN_ANGULAR_MAJOR = 22;
 
 const DEFAULT_FEATURES: AiFeatureOption[] = ['built-in-prompt', 'tool-registry'];
+const DEFAULT_ROUTING_POLICY: AiRoutingPolicyOption = 'built-in-first';
+
+type ActiveProviderPreset = Exclude<AiProviderPresetOption, 'none'>;
+
+interface ProviderPresetSpec {
+  readonly id: ActiveProviderPreset;
+  readonly factoryImport: string;
+  readonly callExpression: string;
+  readonly description: string;
+}
+
+const PROVIDER_PRESET_SPECS: Record<ActiveProviderPreset, ProviderPresetSpec> = {
+  'http-proxy': {
+    id: 'http-proxy',
+    factoryImport: 'createHttpProxyProvider',
+    callExpression: "createHttpProxyProvider({ url: '/api/ai' })",
+    description: 'BFF HTTP proxy endpoint (recommended for production browser apps)',
+  },
+  openai: {
+    id: 'openai',
+    factoryImport: 'createOpenAiCompatibleProvider',
+    callExpression:
+      "createOpenAiCompatibleProvider({ baseUrl: '/api/ai/openai', model: 'gpt-4o-mini' })",
+    description: 'OpenAI-compatible wire driver routed through your BFF proxy',
+  },
+  gemini: {
+    id: 'gemini',
+    factoryImport: 'createGeminiProvider',
+    callExpression:
+      "createGeminiProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-2.5-flash' })",
+    description: 'Google Gemini wire driver routed through your BFF proxy',
+  },
+  anthropic: {
+    id: 'anthropic',
+    factoryImport: 'createAnthropicProvider',
+    callExpression:
+      "createAnthropicProvider({ baseUrl: '/api/ai/anthropic', model: 'claude-sonnet-4-5' })",
+    description: 'Anthropic Messages wire driver routed through your BFF proxy',
+  },
+  ollama: {
+    id: 'ollama',
+    factoryImport: 'createOllamaProvider',
+    callExpression:
+      "createOllamaProvider({ baseUrl: 'http://localhost:11434', model: 'llama3.2' })",
+    description: 'Local Ollama NDJSON wire driver',
+  },
+};
 
 function getAngularCoreMajorVersion(tree: Tree): {
   major: number | null;
@@ -50,57 +104,20 @@ function computeRelativeImportPath(filePath: string, targetFilePath: string): st
   return rel.startsWith('.') ? rel : `./${rel}`;
 }
 
-function createFallbackProviderStubContent(): string {
-  return `import {
-  promptInputToText,
-  type AiAvailability,
-  type AiPromptInput,
-  type AiPromptOptions,
-  type AiProvider,
-  type AiSession,
-  type AiSessionOptions,
-} from '@angular-helpers/ai';
+function createFallbackProviderContent(preset: ActiveProviderPreset): string {
+  const spec = PROVIDER_PRESET_SPECS[preset];
+  return `import type { AiProvider } from '@angular-helpers/ai';
+import { ${spec.factoryImport} } from '@angular-helpers/ai/providers';
 
 /**
- * Fallback \`AiProvider\` used when the browser-native Prompt API is unavailable
- * (for example on Firefox, Safari, SSR, or devices without on-device weights).
+ * Fallback \`AiProvider\` backed by \`@angular-helpers/ai/providers\` (${spec.description}).
  *
- * Replace the placeholder session methods below with calls to your backend LLM proxy.
+ * Used automatically when the browser-native Prompt API is unavailable
+ * (for example on Firefox, Safari, SSR, or devices without on-device weights).
+ * Keep cloud API keys on your BFF/server rather than embedding secrets in browser code.
  */
 export function createFallbackAiProvider(): AiProvider {
-  return {
-    kind: 'fallback',
-    async availability(): Promise<AiAvailability> {
-      return 'available';
-    },
-    async createSession(_options: AiSessionOptions): Promise<AiSession> {
-      return {
-        async prompt(input: AiPromptInput, _promptOptions?: AiPromptOptions): Promise<string> {
-          const text = promptInputToText(input);
-          throw new Error(
-            \`Fallback AI provider is not connected to a backend yet (received prompt: "\${text.slice(0, 60)}").\`,
-          );
-        },
-        async *promptStreaming(
-          input: AiPromptInput,
-          promptOptions?: AiPromptOptions,
-        ): AsyncIterable<string> {
-          yield await this.prompt(input, promptOptions);
-        },
-        async promptStructured<T>(
-          input: AiPromptInput,
-          _responseConstraint: object,
-          promptOptions?: AiPromptOptions,
-        ): Promise<T> {
-          const raw = await this.prompt(input, promptOptions);
-          return JSON.parse(raw) as T;
-        },
-        destroy(): void {
-          // Release any open connections or abort controllers here.
-        },
-      };
-    },
-  };
+  return ${spec.callExpression};
 }
 `;
 }
@@ -109,8 +126,8 @@ export function createFallbackAiProvider(): AiProvider {
  * ng-add schematic for @angular-helpers/ai.
  *
  * Prompts for tree-shakable with*() feature functions and wires provideAi(...)
- * into the application root using stable core exports, optional fallback provider
- * scaffolding, and Angular 22+ WebMCP bridging.
+ * into the application root using built-in @angular-helpers/ai/providers factories,
+ * multi-provider routing, W3C task prompt fallback, and Angular 22+ WebMCP bridging.
  */
 export function ngAdd(options: Schema = {}): Rule {
   return (tree: Tree, context: SchematicContext): Rule => {
@@ -119,8 +136,19 @@ export function ngAdd(options: Schema = {}): Rule {
     const selectedFeatures = new Set<AiFeatureOption>(options.features ?? DEFAULT_FEATURES);
     const includeBuiltInPrompt = selectedFeatures.has('built-in-prompt');
     const includeFallbackProvider = selectedFeatures.has('fallback-provider');
+    const requestedProviderFeature = selectedFeatures.has('provider');
+    const includeRoutingPolicy =
+      selectedFeatures.has('routing-policy') || options.routingPolicy !== undefined;
+    const includeTaskPromptFallback = selectedFeatures.has('task-prompt-fallback');
     const includeToolRegistry = selectedFeatures.has('tool-registry');
     const requestedWebMcp = selectedFeatures.has('webmcp');
+
+    const requestedPreset = options.providerPreset ?? 'none';
+    const hasExplicitPreset = requestedPreset !== 'none';
+    const includeNamedProvider =
+      requestedProviderFeature || (hasExplicitPreset && !includeFallbackProvider);
+    const activePreset: ActiveProviderPreset = hasExplicitPreset ? requestedPreset : 'http-proxy';
+    const routingPolicy: AiRoutingPolicyOption = options.routingPolicy ?? DEFAULT_ROUTING_POLICY;
 
     let includeWebMcp = false;
     if (requestedWebMcp) {
@@ -142,8 +170,8 @@ export function ngAdd(options: Schema = {}): Rule {
       if (tree.exists(fallbackProviderPath)) {
         context.logger.info(`Skipping ${fallbackProviderPath} - file already exists.`);
       } else {
-        tree.create(fallbackProviderPath, createFallbackProviderStubContent());
-        context.logger.info(`Created fallback AI provider stub at ${fallbackProviderPath}.`);
+        tree.create(fallbackProviderPath, createFallbackProviderContent(activePreset));
+        context.logger.info(`Created fallback AI provider at ${fallbackProviderPath}.`);
       }
     }
 
@@ -163,6 +191,29 @@ export function ngAdd(options: Schema = {}): Rule {
         importPath: (targetFilePath) =>
           computeRelativeImportPath(fallbackProviderPath, targetFilePath),
         importSymbols: ['createFallbackAiProvider'],
+      });
+    }
+
+    if (includeNamedProvider) {
+      const spec = PROVIDER_PRESET_SPECS[activePreset];
+      coreImportSymbols.push('withProvider');
+      featureCalls.push(`withProvider('${spec.id}', () => ${spec.callExpression})`);
+      additionalImports.push({
+        importPath: PROVIDERS_ENTRY_POINT,
+        importSymbols: [spec.factoryImport],
+      });
+    }
+
+    if (includeRoutingPolicy) {
+      coreImportSymbols.push('withRoutingPolicy');
+      featureCalls.push(`withRoutingPolicy('${routingPolicy}')`);
+    }
+
+    if (includeTaskPromptFallback) {
+      featureCalls.push('withTaskPromptFallback()');
+      additionalImports.push({
+        importPath: TASKS_ENTRY_POINT,
+        importSymbols: ['withTaskPromptFallback'],
       });
     }
 
@@ -196,17 +247,20 @@ export function ngAdd(options: Schema = {}): Rule {
 
         updatedContext.logger.info(`✓ ${PACKAGE_NAME} setup complete!`);
         if (includeFallbackProvider) {
-          updatedContext.logger.info(`  Fallback provider stub: ${fallbackProviderPath}`);
+          updatedContext.logger.info(`  Fallback provider: ${fallbackProviderPath}`);
         }
         updatedContext.logger.info('  Next steps:');
         updatedContext.logger.info(
-          '  1. Inject injectLanguageModel(), injectChat(), or injectStructuredObject() in your components and customize provideAi(...) at any time',
+          '  1. Inject injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), or aiResource() in your components',
         );
         updatedContext.logger.info(
-          '  2. Configure a custom fallback backend with withFallbackProvider() or scaffold one with: ng generate @angular-helpers/ai:ai-provider <name>',
+          '  2. Wire built-in streaming drivers from @angular-helpers/ai/providers with withProvider(), withFallbackProvider(), and withRoutingPolicy(), or scaffold a driver with: ng generate @angular-helpers/ai:ai-provider <name>',
         );
         updatedContext.logger.info(
-          '  3. Scaffold typed AI tools with: ng generate @angular-helpers/ai:ai-tool <name> (and on Angular 22+, opt into @angular-helpers/ai/webmcp with withWebMcpBridge())',
+          '  3. Use W3C task primitives from @angular-helpers/ai/tasks (with optional withTaskPromptFallback()) and scaffold tools with: ng generate @angular-helpers/ai:ai-tool <name>',
+        );
+        updatedContext.logger.info(
+          '  4. Write deterministic TestBed specs with provideAiTesting() and AiTestingController from @angular-helpers/ai/testing',
         );
 
         return updatedTree;

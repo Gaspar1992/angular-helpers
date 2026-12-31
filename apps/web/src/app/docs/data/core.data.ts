@@ -4,6 +4,7 @@ export const CORE_SERVICES: ServiceDoc[] = [
   {
     id: 'inject-platform',
     name: 'injectPlatform',
+    symbolKind: 'function',
     description: `Composable that resolves the current platform environment using Angular's Dependency Injection. Returns a typed object with \`isBrowser\`, \`isServer\`, \`window\`, and \`document\` fields. Gracefully falls back when called outside an injection context (e.g. unit tests).`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
@@ -40,6 +41,7 @@ export class PlatformAwareComponent {
   {
     id: 'is-transferable',
     name: 'isTransferable',
+    symbolKind: 'function',
     description: `Pure predicate that returns \`true\` if a value is a \`Transferable\` instance that can be moved zero-copy via \`postMessage\`. Guards every Transferable type with a \`typeof\` check so it is safe in Web Workers, Node.js, and SSR contexts where some globals may be absent.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
@@ -86,6 +88,7 @@ export class IsTransferableDemoComponent {
   {
     id: 'worker-pool',
     name: 'WorkerPool / injectWorkerPool',
+    symbolKind: 'class',
     description: `Manages a pool of Web Workers with round-robin job dispatch. \`injectWorkerPool\` is the DI-aware factory that automatically terminates all workers when the injection context is destroyed. Used internally by \`@angular-helpers/security\` to run ReDoS-safe regex operations off the main thread.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
@@ -189,6 +192,7 @@ export class HighPerformanceComputeService {
   {
     id: 'inject-error-boundary-reporter',
     name: 'injectErrorBoundaryReporter',
+    symbolKind: 'function',
     description:
       'Injects an error reporter function that bubbles errors into the nearest Angular 22+ @boundary / ErrorBoundary block, or falls back gracefully to ErrorHandler.',
     scope: 'provided',
@@ -226,6 +230,7 @@ export class DataLoaderComponent {
   {
     id: 'assert-injector',
     name: 'assertInjector',
+    symbolKind: 'function',
     description:
       'Asserts that an Angular injection context is available — either via an explicit `Injector` or the active injection context — and optionally executes a runner callback inside `runInInjectionContext`.',
     scope: 'provided',
@@ -286,6 +291,7 @@ export class AssertInjectorDemoComponent {
   {
     id: 'create-injection-token',
     name: 'createInjectionToken',
+    symbolKind: 'function',
     description:
       'Creates a strongly typed Angular `InjectionToken` together with matching `inject` and `provide` helper functions, returning a readonly `[injectFn, provideFn, token]` tuple.',
     scope: 'provided',
@@ -336,6 +342,7 @@ export class StatusComponent {
   {
     id: 'debounced-signal',
     name: 'debouncedSignal',
+    symbolKind: 'function',
     description:
       'Creates a readonly `Signal<T>` that delays propagating updates from a source signal until no new changes occur for `timeMs` milliseconds. Supports reactive delay signals, custom equality, and automatic `DestroyRef` cleanup.',
     scope: 'provided',
@@ -379,6 +386,7 @@ export class SearchInputComponent {
   {
     id: 'throttled-signal',
     name: 'throttledSignal',
+    symbolKind: 'function',
     description:
       'Creates a readonly `Signal<T>` that rate-limits emissions from a source signal to at most once per `timeMs` cooldown window, with configurable `leading` and `trailing` edges.',
     scope: 'provided',
@@ -419,6 +427,7 @@ export class ScrollTrackerComponent {
   {
     id: 'timer-signal',
     name: 'timerSignal',
+    symbolKind: 'function',
     description:
       'Creates a readonly `Signal<number>` that emits `0` initially, increments to `1` after `delay` milliseconds, and optionally continues incrementing every `interval` milliseconds with automatic `DestroyRef` cleanup.',
     scope: 'provided',
@@ -458,6 +467,7 @@ export class ElapsedTicksComponent {
   {
     id: 'previous-signal',
     name: 'previousSignal',
+    symbolKind: 'function',
     description:
       'Tracks the previous emitted value of a source `Signal<T>` purely with `linkedSignal` and `computed` — no `effect()` or injection context required.',
     scope: 'provided',
@@ -501,6 +511,7 @@ export class CounterDiffComponent {
   {
     id: 'signal-method',
     name: 'signalMethod',
+    symbolKind: 'function',
     description:
       'Creates a typed side-effect runner that accepts a plain value, a reactive `Signal<Input>`, or a computation getter function `() => Input`. When invoked with a signal or getter, an Angular `effect()` automatically tracks updates and cleans up on `DestroyRef` teardown.',
     scope: 'provided',
@@ -556,6 +567,7 @@ export class AnalyticsTrackerComponent {
   {
     id: 'mutation-signal',
     name: 'mutationSignal',
+    symbolKind: 'function',
     description:
       'Wraps an imperative async `Promise` workflow with reactive Angular signals (`status`, `isPending`, `value`, `error`) and automatic race-condition protection so stale requests never overwrite newer state.',
     scope: 'provided',
@@ -621,6 +633,7 @@ export class SaveProfileComponent {
   {
     id: 'history-signal',
     name: 'historySignal',
+    symbolKind: 'function',
     description:
       'Wraps a `WritableSignal<T>` with bounded local undo and redo history stacks without external CRDT dependencies. Tracks both handle mutations and external writes to the source signal.',
     scope: 'provided',
@@ -689,6 +702,7 @@ export class DraftEditorComponent {
   {
     id: 'select-signal',
     name: 'selectSignal',
+    symbolKind: 'function',
     description:
       'Derives a memoized readonly slice from a single `Signal<T>` or a tuple of signals with an optional custom `ValueEqualityFn<R>` comparator.',
     scope: 'provided',
@@ -741,6 +755,7 @@ export class UserSummaryComponent {
   {
     id: 'signal-state',
     name: 'signalState',
+    symbolKind: 'function',
     description:
       'Creates a lightweight, deeply reactive readonly state container (`SignalState<T>`) exposing nested `DeepSignal` properties for plain object trees. Updates are applied immutably and atomically via `patchState`.',
     scope: 'provided',
@@ -820,6 +835,7 @@ export class SignalStateDemoComponent {
   {
     id: 'patch-state',
     name: 'patchState',
+    symbolKind: 'function',
     description:
       'Applies one or more partial state objects or pure updater functions to a `SignalState` immutably and atomically in a single signal update.',
     scope: 'provided',
@@ -967,6 +983,7 @@ export class PatchStateDemoComponent {
   {
     id: 'with-storage-sync',
     name: 'withStorageSync',
+    symbolKind: 'function',
     description:
       'Hydrates a `SignalState` from a synchronous storage adapter on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
     scope: 'provided',
@@ -1028,6 +1045,19 @@ export class PatchStateDemoComponent {
           'Tree-shakable deep merge helper that recursively combines nested plain-object fields from persistedState with currentState defaults.',
         returns: 'T',
       },
+      {
+        name: 'withStorageSync (async overload)',
+        signature:
+          'withStorageSync<T extends object>(state: WritableStateSource<T>, options: AsyncStorageSyncOptions<T>): AsyncStorageSyncRef',
+        description:
+          'Legacy overload accepting AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories.',
+        returns: 'AsyncStorageSyncRef',
+        deprecated: {
+          message:
+            'Calling `withStorageSync` with asynchronous adapters cannot reliably detect lazy async factories or plain Promise adapters during SSR. Use `withAsyncStorageSync` instead.',
+          replacement: 'withAsyncStorageSync',
+        },
+      },
     ],
     example: `import { Component } from '@angular/core';
 import {
@@ -1078,6 +1108,7 @@ export class StorageSyncDemoComponent {
   {
     id: 'with-async-storage-sync',
     name: 'withAsyncStorageSync',
+    symbolKind: 'function',
     description:
       'Hydrates a `SignalState` from an `AsyncStateStorageAdapter`, `StateStorageTransport`, or lazy async storage factory on initialization and automatically persists subsequent state updates via an Angular `effect()`.',
     scope: 'provided',
@@ -1172,6 +1203,7 @@ export class PreferencesStore {
   {
     id: 'control-value-signal',
     name: 'controlValueSignal',
+    symbolKind: 'function',
     description:
       'Bridges an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls) to a strongly typed readonly `Signal<T>`.',
     scope: 'provided',
@@ -1218,6 +1250,7 @@ export class SearchInputComponent {
   {
     id: 'linked-control-value',
     name: 'linkedControlValue',
+    symbolKind: 'function',
     description:
       'Creates a bidirectional `WritableSignal<T>` synchronized with an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls).',
     scope: 'provided',
@@ -1267,6 +1300,7 @@ export class LinkedSearchComponent {
   {
     id: 'control-status-signal',
     name: 'controlStatusSignal',
+    symbolKind: 'function',
     description:
       'Bridges `AbstractControl.status` to a readonly `Signal<FormControlStatus>` initialized synchronously and updated on validation or disabled status changes.',
     scope: 'provided',
@@ -1306,6 +1340,7 @@ export class EmailStatusComponent {
   {
     id: 'control-state-signal',
     name: 'controlStateSignal',
+    symbolKind: 'function',
     description:
       'Exposes a complete readonly signal bundle (value, rawValue, status, validity/interaction flags, errors, resetCount, submittedCount) backed by a single `AbstractControl.events` subscription.',
     scope: 'provided',
@@ -1348,6 +1383,7 @@ export class SignupSummaryComponent {
   {
     id: 'control-events-signal',
     name: 'controlEventsSignal',
+    symbolKind: 'function',
     description:
       'Exposes the latest `ControlEvent` emitted by `AbstractControl.events` as a readonly `Signal<ControlEvent<TValue> | undefined>`, initialized to `undefined`.',
     scope: 'provided',
@@ -1388,6 +1424,7 @@ export class EventWatcherComponent {
   {
     id: 'inject-params',
     name: 'injectParams',
+    symbolKind: 'function',
     description:
       'Reads route parameters from `ActivatedRoute.params` as a readonly Angular `Signal`, with optional single-key extraction, synchronous `transform`, and `defaultValue` fallback.',
     scope: 'provided',
@@ -1427,6 +1464,7 @@ export class ProductDetailComponent {
   {
     id: 'inject-query-params',
     name: 'injectQueryParams',
+    symbolKind: 'function',
     description:
       'Reads URL query parameters from `ActivatedRoute.queryParams` as a readonly Angular `Signal`, supporting single-key selection, `transform`, and `defaultValue`.',
     scope: 'provided',
@@ -1466,6 +1504,7 @@ export class CatalogComponent {
   {
     id: 'inject-route-data',
     name: 'injectRouteData',
+    symbolKind: 'function',
     description:
       'Reads resolved and static route `data` from `ActivatedRoute.data` as a readonly Angular `Signal`, with optional key lookup, `transform`, and `defaultValue`.',
     scope: 'provided',
@@ -1504,6 +1543,7 @@ export class PageHeaderComponent {
   {
     id: 'inject-fragment',
     name: 'injectFragment',
+    symbolKind: 'function',
     description:
       'Reads the current URL hash fragment from `ActivatedRoute.fragment` as a readonly Angular `Signal`, with optional `transform` and `defaultValue`.',
     scope: 'provided',
@@ -1542,6 +1582,7 @@ export class TocComponent {
   {
     id: 'inject-navigation-end',
     name: 'injectNavigationEnd',
+    symbolKind: 'function',
     description:
       'Exposes the latest `NavigationEnd` event from Angular `Router.events` as a readonly `Signal<NavigationEnd | null>`.',
     scope: 'provided',
@@ -1581,6 +1622,7 @@ export class BreadcrumbComponent {
   {
     id: 'linked-query-param',
     name: 'linkedQueryParam',
+    symbolKind: 'function',
     description:
       'Creates a writable Angular `linkedSignal` synchronized two-way with a URL query parameter, with microtask write batching, `paramToNumber` / `paramToBoolean` parsers, and `provideLinkedQueryParamConfig`.',
     scope: 'provided',
@@ -1663,6 +1705,7 @@ export class CatalogComponent {
   {
     id: 'rx-method',
     name: 'rxMethod',
+    symbolKind: 'function',
     description:
       'Creates a reactive side-effect runner backed by an RxJS operator pipeline that accepts plain values, Angular `Signal<Input>`, computation getter functions `() => Input`, or RxJS `Observable<Input>` triggers routed through one shared `Subject<Input>` with automatic `DestroyRef` cleanup.',
     scope: 'provided',
@@ -1724,6 +1767,7 @@ export class RxMethodDemoComponent {
   {
     id: 'rx-mutation-signal',
     name: 'rxMutationSignal',
+    symbolKind: 'function',
     description:
       'Wraps an imperative async workflow returning an RxJS `Observable<TResult>` or `Promise<TResult>` with reactive signals (`status`, `isPending`, `value`, `error`) and automatic unsubscribe / `AbortSignal` cancellation.',
     scope: 'provided',
@@ -1776,6 +1820,7 @@ export class SaveProfileComponent {
   {
     id: 'pausable',
     name: 'Pausable & createPausable',
+    symbolKind: 'utility',
     apiName: 'createPausable',
     description:
       'Shared lifecycle control contract (`Pausable`) and factory (`createPausable`) for pausable observers, listeners, and timers with idempotent `pause()`/`resume()`/`stop()` transitions, SSR guardrails, and automatic `DestroyRef` cleanup.',
@@ -1904,6 +1949,7 @@ export class HeartbeatComponent {
   {
     id: 'derived-async',
     name: 'derivedAsync',
+    symbolKind: 'function',
     description:
       'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from a synchronous or `Promise`-returning computation with automatic `AbortSignal` cancellation and `previousValue` access.',
     scope: 'provided',
@@ -1958,6 +2004,7 @@ export class SearchResultsComponent {
   {
     id: 'component-resource',
     name: 'componentResource',
+    symbolKind: 'function',
     description:
       'Reactively lazy-loads and mounts components into a `ViewContainerRef` by key with `AbortSignal` cancellation, bounded LRU type caching, typed `inputBinding`/`outputBinding`/`twoWayBinding`, and `errorComponent` + `ERROR_BOUNDARY` integration.',
     scope: 'provided',
@@ -1989,8 +2036,18 @@ export class SearchResultsComponent {
         returns: 'ComponentResourceRef<T, K>',
       },
     ],
-    example: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';
+    example: `import { Component, input, signal, viewChild, ViewContainerRef } from '@angular/core';
 import { componentResource } from '@angular-helpers/core';
+
+@Component({ selector: 'app-chart', template: '<p>Chart: {{ label() }}</p>' })
+class ChartComponent {
+  readonly label = input('');
+}
+
+@Component({ selector: 'app-table', template: '<p>Rows: {{ rows() }}</p>' })
+class TableComponent {
+  readonly rows = input(0);
+}
 
 @Component({
   selector: 'app-widget-host',
@@ -2006,8 +2063,8 @@ export class WidgetHostComponent {
     key: this.activeKey,
     cacheSize: 8,
     registry: {
-      chart: () => import('./chart.component').then((m) => m.ChartComponent),
-      table: () => import('./table.component').then((m) => m.TableComponent),
+      chart: () => Promise.resolve(ChartComponent),
+      table: () => Promise.resolve(TableComponent),
     },
     bindings: {
       chart: {
@@ -2023,6 +2080,7 @@ export class WidgetHostComponent {
   {
     id: 'rx-derived-async',
     name: 'rxDerivedAsync',
+    symbolKind: 'function',
     description:
       'Derives reactive signal state (`value`, `status`, `isLoading`, `error`) from an RxJS `Observable`, `Promise`, or synchronous value with configurable flattening (`switch`, `concat`, `merge`, or `exhaust`).',
     scope: 'provided',

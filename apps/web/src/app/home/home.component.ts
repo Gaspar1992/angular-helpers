@@ -10,9 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { SeoService } from '../core/services/seo.service';
-import { PackageManagerService } from '../core/services/package-manager.service';
 import { isNextChannel } from '../core/config/release-channel';
-import { injectPackageInstallCopy } from '../shared/utils/package-install-copy';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
@@ -21,6 +19,7 @@ import { StatsBarComponent } from './ui/stats-bar/stats-bar.component';
 import { FeatureCardComponent } from './ui/feature-card/feature-card.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
+import { PackageInstallCommandComponent } from '../shared/components/package-install-command/package-install-command.component';
 import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
@@ -38,6 +37,7 @@ import {
     StatsBarComponent,
     SiteFooterComponent,
     PackageIconComponent,
+    PackageInstallCommandComponent,
     PackageManagerSwitcherComponent,
   ],
   template: `
@@ -352,50 +352,15 @@ import {
           </div>
 
           <div class="mt-2.5 min-w-0">
-            <button
-              type="button"
-              data-testid="package-copy-install"
-              class="inline-flex items-center gap-2 min-h-11 sm:min-h-8 max-w-full rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.text-success]="copiedPkg() === p.npmPackage"
-              [class.border-success/40]="copiedPkg() === p.npmPackage"
-              [class.bg-success/10]="copiedPkg() === p.npmPackage"
-              (click)="copyPackageInstallCommand(p)"
-              [attr.title]="pmService.getInstallCommand(p.npmPackage)"
-            >
-              <code data-testid="package-npm-badge" class="truncate min-w-0">
-                {{ pmService.getInstallCommand(p.npmPackage) }}
-              </code>
-              <span
-                class="inline-flex items-center gap-1 shrink-0 text-[10px] font-sans font-bold uppercase tracking-wider"
-              >
-                @if (copiedPkg() === p.npmPackage) {
-                  <svg
-                    aria-hidden="true"
-                    class="w-3.5 h-3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    viewBox="0 0 24 24"
-                  >
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span>Copied!</span>
-                } @else {
-                  <svg
-                    aria-hidden="true"
-                    class="w-3.5 h-3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    viewBox="0 0 24 24"
-                  >
-                    <rect height="13" rx="2" width="13" x="9" y="9" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                  <span>Copy</span>
-                }
-              </span>
-            </button>
+            <app-package-install-command
+              [npmPackage]="p.npmPackage"
+              [packageLabel]="p.title ?? p.name"
+              variant="button"
+              locale="en"
+              commandTestId="package-npm-badge"
+              buttonTestId="package-copy-install"
+              [resetMs]="2000"
+            />
           </div>
 
           @if (p.tags?.length) {
@@ -569,11 +534,7 @@ import {
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly installCopy = injectPackageInstallCopy({ resetMs: 2000 });
-  protected readonly pmService = inject(PackageManagerService);
   private readonly installBar = viewChild(PackageManagerSwitcherComponent);
-
-  protected readonly copiedPkg = this.installCopy.copiedKey;
 
   constructor() {
     this.seo.updateMetadata({
@@ -650,13 +611,5 @@ export class HomeComponent {
 
   async copyInstallCommand(): Promise<void> {
     await this.installBar()?.copy();
-  }
-
-  protected async copyPackageInstallCommand(pkg: PackageInfo): Promise<void> {
-    await this.installCopy.copy({
-      key: pkg.npmPackage,
-      npmPackage: pkg.npmPackage,
-      successAnnouncement: `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
-    });
   }
 }

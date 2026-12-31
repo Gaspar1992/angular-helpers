@@ -2,15 +2,16 @@ import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
   AiPromptInput,
   AiSchema,
+  AiSession,
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
-import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
+import { createContextMetrics, invokeLifecycleCallback } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
@@ -37,6 +38,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
   const status = signal<AiStructuredObjectStatus>('ready');
   const isLoading = computed(() => status() === 'submitted' || status() === 'streaming');
   const error = signal<unknown>(null);
+  const { lastTurnUsage, cumulativeUsage, syncContextMetrics } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let submitEpoch = 0;
@@ -47,6 +49,9 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     const currentStatus = status();
     if (currentStatus === 'submitted' || currentStatus === 'streaming') {
       status.set('ready');
@@ -56,6 +61,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
   const controller = createAiSessionController('injectStructuredObject', options, stop);
 
   function destroy(): void {
+    syncContextMetrics(null);
     controller.destroy();
   }
 
@@ -71,6 +77,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     object.set(undefined);
     error.set(null);
     status.set('ready');
+    syncContextMetrics(null);
     controller.resetSession();
   }
 
@@ -79,9 +86,11 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     try {
       await controller.ensureSession();
     } catch (err) {
-      error.set(err);
-      status.set('error');
-      await invokeLifecycleCallback(options.onError, err);
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+        await invokeLifecycleCallback(options.onError, err);
+      }
       throw err;
     }
   }
@@ -97,8 +106,10 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
     status.set('submitted');
 
+    let session: AiSession | null = null;
+
     try {
-      const session = await controller.ensureSession();
+      session = await controller.ensureSession();
       if (isStale()) {
         return undefined;
       }
@@ -159,7 +170,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       });
       return validated;
     } catch (err) {
-      if (isStale()) {
+      if (isStale() || isAbortError(err)) {
         if (activeAbortController === abortController && myEpoch === submitEpoch) {
           status.set('ready');
         }
@@ -170,6 +181,9 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       await invokeLifecycleCallback(options.onError, err);
       throw err;
     } finally {
+      if (session && controller.getActiveSession() === session) {
+        syncContextMetrics(session);
+      }
       if (activeAbortController === abortController) {
         activeAbortController = null;
       }
@@ -185,6 +199,8 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
+    lastTurnUsage,
+    cumulativeUsage,
     prepare,
     submit,
     clearError,

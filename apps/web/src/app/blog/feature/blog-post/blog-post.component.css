@@ -21,25 +21,26 @@
   & h2 {
     font-size: 2.25rem;
     font-weight: 900;
+    line-height: 1.25;
     color: var(--color-text-main);
     margin-block: 5rem 2rem;
     letter-spacing: -0.03em;
     border-bottom: 1px solid var(--color-border-subtle);
     padding-bottom: 1rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
+    display: block;
+    position: relative;
+    padding-inline-start: 1.35rem;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     scroll-margin-top: 5rem;
 
     &::before {
       content: '';
-      display: inline-block;
-      flex-shrink: 0;
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 0.175em;
       width: 0.6rem;
-      height: 1.8rem;
+      height: 0.9em;
       background: linear-gradient(to bottom, var(--color-primary), var(--color-secondary));
       border-radius: 99px;
       box-shadow: 0 0 15px color-mix(in oklab, var(--color-primary) 60%, transparent);
@@ -49,32 +50,33 @@
   & h3 {
     font-size: 1.75rem;
     font-weight: 800;
+    line-height: 1.35;
     color: var(--color-text-main);
     margin-block: 4rem 1.5rem;
     letter-spacing: -0.02em;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    display: block;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     scroll-margin-top: 5rem;
 
     &::after {
       content: '';
-      flex: 1 1 2rem;
-      min-width: 0;
+      display: block;
+      width: 100%;
       height: 1px;
+      margin-top: 0.75rem;
       background: linear-gradient(to right, var(--color-border), transparent);
     }
   }
 
   & .heading-anchor {
+    display: inline;
     opacity: 0;
-    margin-inline-start: 0.5rem;
+    margin-inline-start: 0.4rem;
     font-size: 0.8em;
     color: var(--color-primary);
     text-decoration: none;
+    white-space: nowrap;
     transition: opacity var(--animate-fast);
   }
 
@@ -373,6 +375,12 @@
     width: 100%;
     overflow-x: auto;
     margin-block: 3rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+
+    & table {
+      margin-block: 0;
+    }
   }
 
   & table {
@@ -412,10 +420,13 @@
     & strong {
       color: var(--color-text-main);
     }
+  }
 
-    & code {
-      font-size: 0.85em;
-    }
+  & th code:not(pre code),
+  & td code:not(pre code) {
+    font-size: 0.85em;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
 
   & tr:nth-child(even) td {
@@ -473,11 +484,24 @@
 
     & h3 {
       font-size: 1.375rem;
-      line-height: 1.3;
+      line-height: 1.4;
 
       &::after {
         display: none;
       }
+    }
+
+    & .table-scroll-wrapper {
+      margin-block: 2rem;
+    }
+
+    & th,
+    & td {
+      padding: 0.75rem 1rem;
+    }
+
+    & td {
+      font-size: 0.875rem;
     }
   }
 }

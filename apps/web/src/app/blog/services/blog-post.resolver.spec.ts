@@ -1209,4 +1209,68 @@ const solo = true;
     expect(secondLines[0].classList.contains('code-line-highlighted')).toBe(true);
     expect(codeBlocks[1].querySelectorAll('.code-line-number')).toHaveLength(0);
   });
+
+  it('renders h2 and h3 headings with inline code and .heading-anchor as direct inline children without extra wrappers', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const md = `---
+title: Inline Code Headings
+---
+
+## Breaking Changes in \`@angular-helpers/core\` Migration Guide
+
+### 1. \`@angular-helpers/security@22.12.0\`: Pure Feature-Based \`provideSecurity\`
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const res = await firstValueFrom(fetchBlogPost('inline-code-headings', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const post = res.status === 'found' ? res.post : null;
+
+    expect(post?.toc).toEqual([
+      {
+        id: 'breaking-changes-in-angular-helperscore-migration-guide',
+        text: 'Breaking Changes in @angular-helpers/core Migration Guide',
+        level: 2,
+      },
+      {
+        id: '1-angular-helperssecurity22120-pure-feature-based-providesecurity',
+        text: '1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity',
+        level: 3,
+      },
+    ]);
+
+    const container = document.createElement('div');
+    container.innerHTML = String(post?.html ?? '');
+
+    const h2 = container.querySelector('h2')!;
+    expect(h2.id).toBe('breaking-changes-in-angular-helperscore-migration-guide');
+    expect(Array.from(h2.children).map((el) => el.tagName)).toEqual(['CODE', 'A']);
+    expect(h2.querySelector('code')?.textContent).toBe('@angular-helpers/core');
+    const h2Anchor = h2.querySelector<HTMLAnchorElement>('a.heading-anchor')!;
+    expect(h2Anchor.getAttribute('href')).toBe(
+      'blog/inline-code-headings#breaking-changes-in-angular-helperscore-migration-guide',
+    );
+    expect(h2Anchor.getAttribute('aria-label')).toBe(
+      'Link to Breaking Changes in @angular-helpers/core Migration Guide',
+    );
+
+    const h3 = container.querySelector('h3')!;
+    expect(h3.id).toBe('1-angular-helperssecurity22120-pure-feature-based-providesecurity');
+    expect(Array.from(h3.children).map((el) => el.tagName)).toEqual(['CODE', 'CODE', 'A']);
+    expect(Array.from(h3.querySelectorAll('code')).map((el) => el.textContent)).toEqual([
+      '@angular-helpers/security@22.12.0',
+      'provideSecurity',
+    ]);
+    const h3Anchor = h3.querySelector<HTMLAnchorElement>('a.heading-anchor')!;
+    expect(h3Anchor.getAttribute('href')).toBe(
+      'blog/inline-code-headings#1-angular-helperssecurity22120-pure-feature-based-providesecurity',
+    );
+    expect(h3Anchor.getAttribute('aria-label')).toBe(
+      'Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity',
+    );
+  });
 });

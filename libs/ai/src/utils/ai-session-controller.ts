@@ -1,7 +1,8 @@
 import { isPlatformBrowser } from '@angular/common';
-import { DestroyRef, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
+import { DestroyRef, Injector, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
+  AiInterceptorFn,
   AiPromptMessage,
   AiProvider,
   AiProviderKind,
@@ -15,11 +16,13 @@ import type {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_INTERCEPTORS,
   AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { wrapAiSessionWithInterceptors } from './ai-interceptors';
 import { applyDiAiMiddleware } from './ai-middleware';
 import {
   type ResolvedAiProviderCandidate,
@@ -42,6 +45,8 @@ export interface AiSessionControllerDeps {
   readonly registeredProviders: readonly AiRegisteredProvider[] | null;
   readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
+  readonly interceptors?: readonly AiInterceptorFn[] | null;
+  readonly injector?: Injector | null;
   readonly middlewares?: readonly AiProviderMiddleware[] | null;
   readonly onDestroyCallback?: () => void;
   readonly onSessionCreated?: (session: AiSession) => void;
@@ -63,6 +68,7 @@ export interface AiSessionController {
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
+  hasPendingSession(): boolean;
   abortPendingSession(): void;
   resetSession(): void;
 
@@ -115,6 +121,8 @@ export function createAiSessionControllerFromDeps(
     registeredProviders,
     routingPolicy,
     toolRegistry,
+    interceptors,
+    injector,
     middlewares,
     onDestroyCallback,
     onSessionCreated,
@@ -214,6 +222,25 @@ export function createAiSessionControllerFromDeps(
     return probe;
   }
 
+  function wrapSession(session: AiSession, entry: AiRegisteredProvider): AiSession {
+    if (!interceptors || interceptors.length === 0) {
+      return session;
+    }
+    const tools =
+      options.tools === 'registered'
+        ? toolRegistry?.tools()
+        : Array.isArray(options.tools)
+          ? options.tools
+          : undefined;
+    return wrapAiSessionWithInterceptors(session, {
+      providerId: entry.id,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      ...(tools !== undefined ? { tools } : {}),
+      interceptors,
+      injector,
+    });
+  }
+
   function createSessionWithFailover(
     primary: AiRegisteredProvider,
     sessionOptions: AiSessionOptions,
@@ -294,7 +321,7 @@ export function createAiSessionControllerFromDeps(
         signal: abortController.signal,
       });
 
-      const { session, entry } = await createSessionWithFailover(
+      const { session: rawSession, entry } = await createSessionWithFailover(
         provider,
         sessionOptions,
         epoch,
@@ -302,18 +329,19 @@ export function createAiSessionControllerFromDeps(
       );
 
       if (destroyed) {
-        session.destroy();
+        rawSession.destroy();
         throw new Error(`${callerName}: handle was destroyed during session creation.`);
       }
       if (epoch !== sessionEpoch) {
-        session.destroy();
+        rawSession.destroy();
         throw new Error(`${callerName}: session was reset during session creation.`);
       }
       if (abortController.signal.aborted) {
-        session.destroy();
+        rawSession.destroy();
         throw createAbortError(abortController.signal);
       }
 
+      const session = wrapSession(rawSession, entry);
       activeProvider = entry;
       activeSession = session;
       providerKind.set(entry.provider.kind);
@@ -398,7 +426,7 @@ export function createAiSessionControllerFromDeps(
       created.session.destroy();
       throw new Error(`${callerName}: handle was destroyed during session clone.`);
     }
-    return { session: created.session, provider: created.entry };
+    return { session: wrapSession(created.session, created.entry), provider: created.entry };
   }
 
   function destroy(): void {
@@ -501,7 +529,7 @@ export function createAiSessionControllerFromDeps(
         created.session.destroy();
         throw createAbortError(signal);
       }
-      return created.session;
+      return wrapSession(created.session, created.entry);
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
@@ -513,6 +541,7 @@ export function createAiSessionControllerFromDeps(
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
     ensureSession,
+    hasPendingSession: () => pendingSession !== null || sessionAbortController !== null,
     abortPendingSession,
     resetSession,
     acquireIsolatedSession,
@@ -545,6 +574,8 @@ export function createAiSessionController(
     registeredProviders: inject(AI_PROVIDERS, { optional: true }),
     routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
+    interceptors: inject(AI_INTERCEPTORS, { optional: true }),
+    injector: inject(Injector, { optional: true }),
     middlewares: inject(AI_MIDDLEWARE, { optional: true }),
     onDestroyCallback,
   });

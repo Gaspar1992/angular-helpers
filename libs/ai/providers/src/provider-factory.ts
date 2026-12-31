@@ -3,6 +3,7 @@ import type {
   AiAvailability,
   AiAvailabilityOptions,
   AiChatMessage,
+  AiCumulativeUsage,
   AiFinishReason,
   AiPromptInput,
   AiPromptMessage,
@@ -12,18 +13,58 @@ import type {
   AiSessionOptions,
   AiToolCall,
   AiToolTurnInput,
+  AiTurnUsage,
   DeepPartial,
 } from '@angular-helpers/ai';
-import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
+import {
+  createRequestTimeoutContext,
+  executeWireFetch,
+  type RequestTimeoutContext,
+} from './http-utils';
+import {
+  assertSupportedModalities,
+  normalizeWireChatParts,
+  normalizeWireMessages,
+} from './media-encoding';
 import type {
   AiBaseHttpProviderConfig,
   AiWireChunk,
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
+import { resolveAiSampling } from './sampling';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
-import { parseWireStream } from './stream-parsers';
-import { normalizeDriverToolCalls } from './tool-utils';
+import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
+import {
+  createToolCallAccumulator,
+  normalizeDriverToolCalls,
+  resolveJsonSchemaConstraint,
+} from './tool-utils';
+
+function createStreamWatchdog(
+  stream: boolean,
+  timeoutContext: RequestTimeoutContext,
+): ParseWireStreamOptions | undefined {
+  if (
+    !stream ||
+    (timeoutContext.budget.firstChunkMs === undefined &&
+      timeoutContext.budget.chunkMs === undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(timeoutContext.budget.firstChunkMs !== undefined
+      ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
+      : {}),
+    ...(timeoutContext.budget.chunkMs !== undefined
+      ? { chunkMs: timeoutContext.budget.chunkMs }
+      : {}),
+    onTimeout: (error) => {
+      timeoutContext.triggerTimeout(error);
+    },
+  };
+}
 
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
@@ -32,6 +73,13 @@ export function defineAiProviderDriver<TConfig>(
   driver: AiWireDriver<TConfig>,
 ): AiWireDriver<TConfig> {
   return driver;
+}
+
+function nowMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
 }
 
 function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
@@ -52,6 +100,38 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let currentOutputTokens: number | undefined;
   let currentTotalTokens: number | undefined;
   let currentFinishReason: AiFinishReason | undefined;
+  let lastTurnUsage: AiTurnUsage | undefined;
+  let cumulativeInputTokens = 0;
+  let cumulativeOutputTokens = 0;
+  let cumulativeTotalTokens = 0;
+  let cumulativeTurnCount = 0;
+  let cumulativeUsage: AiCumulativeUsage | undefined;
+
+  const recordTurnUsage = (startMs: number, firstTokenMs: number | undefined): void => {
+    const durationMs = Math.max(0, nowMs() - startMs);
+    const hasInputTokens = currentInputTokens !== undefined;
+    const hasOutputTokens = currentOutputTokens !== undefined;
+    const totalTokens = currentTotalTokens;
+
+    lastTurnUsage = {
+      ...(hasInputTokens ? { inputTokens: currentInputTokens } : {}),
+      ...(hasOutputTokens ? { outputTokens: currentOutputTokens } : {}),
+      ...(totalTokens !== undefined ? { totalTokens } : {}),
+      durationMs,
+      ...(firstTokenMs !== undefined ? { timeToFirstTokenMs: firstTokenMs } : {}),
+    };
+
+    cumulativeInputTokens += hasInputTokens ? currentInputTokens! : 0;
+    cumulativeOutputTokens += hasOutputTokens ? currentOutputTokens! : 0;
+    cumulativeTotalTokens += totalTokens ?? 0;
+    cumulativeTurnCount += 1;
+    cumulativeUsage = {
+      inputTokens: cumulativeInputTokens,
+      outputTokens: cumulativeOutputTokens,
+      totalTokens: cumulativeTotalTokens,
+      turnCount: cumulativeTurnCount,
+    };
+  };
 
   const ensureAlive = (): void => {
     if (destroyed) {
@@ -116,12 +196,23 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     responseConstraint?: object,
   ): AsyncIterable<string> {
     ensureAlive();
+    const messages = history.getMessages(input);
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages);
+
+    const normalizedMessages = await normalizeWireMessages(messages, driver.id);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
+    const resolvedConstraint = responseConstraint
+      ? resolveJsonSchemaConstraint(responseConstraint)
+      : undefined;
+
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
-      messages: history.getMessages(input),
+      messages,
+      normalizedMessages,
       options: sessionOptions,
       promptOptions,
-      ...(responseConstraint ? { responseConstraint } : {}),
+      ...(sampling ? { sampling } : {}),
+      ...(resolvedConstraint ? { responseConstraint: resolvedConstraint } : {}),
       stream,
     };
 
@@ -130,31 +221,20 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       effectiveConfig.timeout,
       promptOptions?.signal,
     );
-    const streamWatchdog =
-      stream &&
-      (timeoutContext.budget.firstChunkMs !== undefined ||
-        timeoutContext.budget.chunkMs !== undefined)
-        ? {
-            ...(timeoutContext.budget.firstChunkMs !== undefined
-              ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
-              : {}),
-            ...(timeoutContext.budget.chunkMs !== undefined
-              ? { chunkMs: timeoutContext.budget.chunkMs }
-              : {}),
-            onTimeout: (error: Parameters<typeof timeoutContext.triggerTimeout>[0]) => {
-              timeoutContext.triggerTimeout(error);
-            },
-          }
-        : undefined;
+    const streamWatchdog = createStreamWatchdog(stream, timeoutContext);
 
     try {
+      const turnStartMs = nowMs();
+      let firstTokenMs: number | undefined;
       const response = await executeWireFetch(
         request,
         effectiveConfig,
         promptOptions?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
       const parseAndMergeFrame = createTurnUsageMerger();
@@ -175,9 +255,25 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (!parsed) {
           continue;
         }
-        if (parsed.text && parsed.text.length > 0) {
-          accumulated += parsed.text;
-          yield parsed.text;
+        let chunkText = parsed.text ?? '';
+        if (
+          chunkText.length === 0 &&
+          responseConstraint &&
+          parsed.toolCallDeltas &&
+          parsed.toolCallDeltas.length > 0
+        ) {
+          for (const delta of parsed.toolCallDeltas) {
+            if (typeof delta.argumentsDelta === 'string' && delta.argumentsDelta.length > 0) {
+              chunkText += delta.argumentsDelta;
+            }
+          }
+        }
+        if (chunkText.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
+          accumulated += chunkText;
+          yield chunkText;
         }
       }
 
@@ -187,6 +283,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       }
 
       if (!promptOptions?.signal?.aborted) {
+        recordTurnUsage(turnStartMs, firstTokenMs);
         history.commitTurn(input, accumulated);
       }
     } finally {
@@ -247,11 +344,16 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   };
 
   let toolCallSequence = 0;
+  const nextToolCallIndex = (): number => {
+    toolCallSequence += 1;
+    return toolCallSequence;
+  };
 
-  const promptToolTurn = async (
+  async function* executeToolTurn(
     input: AiToolTurnInput,
-    options?: AiPromptOptions,
-  ): Promise<AiAgentTurnResult> => {
+    options: AiPromptOptions | undefined,
+    stream: boolean,
+  ): AsyncIterable<AiAgentTurnResult> {
     ensureAlive();
 
     const chatMessages: AiChatMessage[] = [];
@@ -267,52 +369,139 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
       role: msg.role === 'tool' ? 'user' : msg.role,
-      content: msg.content,
+      content: msg.parts && msg.parts.length > 0 ? [...msg.parts] : msg.content,
     }));
+
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages, chatMessages);
+
+    const [normalizedMessages, normalizedChatParts] = await Promise.all([
+      normalizeWireMessages(messages, driver.id),
+      normalizeWireChatParts(chatMessages, driver.id),
+    ]);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
 
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
       messages,
+      normalizedMessages,
+      normalizedChatParts,
       chatMessages,
       tools: input.tools,
       options: sessionOptions,
       promptOptions: options,
-      stream: false,
+      ...(sampling ? { sampling } : {}),
+      stream,
     };
 
     const request = await driver.buildRequest(ctx);
-    const response = await executeWireFetch(request, effectiveConfig, options?.signal);
+    const timeoutContext = createRequestTimeoutContext(effectiveConfig.timeout, options?.signal);
+    const streamWatchdog = createStreamWatchdog(stream, timeoutContext);
 
-    let text = '';
-    const toolCalls: AiToolCall[] = [];
-    const parseAndMergeFrame = createTurnUsageMerger();
+    try {
+      const turnStartMs = nowMs();
+      let firstTokenMs: number | undefined;
+      const response = await executeWireFetch(
+        request,
+        effectiveConfig,
+        options?.signal,
+        timeoutContext,
+      );
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
-    for await (const frame of parseWireStream(response, 'json', options?.signal)) {
+      let text = '';
+      let yieldedText = false;
+      const toolCalls: AiToolCall[] = [];
+      const deltaAccumulator = createToolCallAccumulator();
+      const parseAndMergeFrame = createTurnUsageMerger();
+
+      for await (const frame of parseWireStream(
+        response,
+        format,
+        timeoutContext.signal,
+        streamWatchdog,
+      )) {
+        const timeoutError = timeoutContext.getTimeoutError();
+        if (timeoutError) {
+          throw timeoutError;
+        }
+        if (options?.signal?.aborted) {
+          return;
+        }
+        const parsed = parseAndMergeFrame(frame);
+        if (!parsed) {
+          continue;
+        }
+        if (parsed.toolCalls && parsed.toolCalls.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
+          toolCalls.push(
+            ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, nextToolCallIndex),
+          );
+        }
+        if (parsed.toolCallDeltas && parsed.toolCallDeltas.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
+          deltaAccumulator.push(parsed.toolCallDeltas);
+        }
+        if (parsed.text && parsed.text.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
+          text += parsed.text;
+          if (stream) {
+            yieldedText = true;
+            yield { text };
+          }
+        }
+      }
+
+      const timeoutError = timeoutContext.getTimeoutError();
+      if (timeoutError) {
+        throw timeoutError;
+      }
       if (options?.signal?.aborted) {
-        return {};
+        return;
       }
-      const parsed = parseAndMergeFrame(frame);
-      if (!parsed) {
-        continue;
-      }
-      if (parsed.text && parsed.text.length > 0) {
-        text += parsed.text;
-      }
-      if (parsed.toolCalls && parsed.toolCalls.length > 0) {
-        toolCalls.push(
-          ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, () => {
-            toolCallSequence += 1;
-            return toolCallSequence;
-          }),
-        );
-      }
-    }
 
-    return {
-      ...(text.length > 0 ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-    };
+      recordTurnUsage(turnStartMs, firstTokenMs);
+
+      const accumulatedToolCalls = deltaAccumulator.finalize(driver.id, nextToolCallIndex);
+      if (accumulatedToolCalls.length > 0) {
+        toolCalls.push(...accumulatedToolCalls);
+      }
+
+      const finalResult: AiAgentTurnResult = {
+        ...(text.length > 0 ? { text } : {}),
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      };
+
+      if (!stream || toolCalls.length > 0 || !yieldedText) {
+        yield finalResult;
+      }
+    } finally {
+      timeoutContext.dispose();
+    }
+  }
+
+  const promptToolTurn = async (
+    input: AiToolTurnInput,
+    options?: AiPromptOptions,
+  ): Promise<AiAgentTurnResult> => {
+    let result: AiAgentTurnResult = {};
+    for await (const snapshot of executeToolTurn(input, options, false)) {
+      result = snapshot;
+    }
+    return result;
   };
+
+  const promptToolTurnStreaming = (
+    input: AiToolTurnInput,
+    options?: AiPromptOptions,
+  ): AsyncIterable<AiAgentTurnResult> => executeToolTurn(input, options, true);
 
   const session: AiSession = {
     get contextUsage() {
@@ -320,6 +509,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     },
     get contextWindow() {
       return currentContextWindow;
+    },
+    get lastTurnUsage() {
+      return lastTurnUsage;
+    },
+    get cumulativeUsage() {
+      return cumulativeUsage;
     },
     get inputTokens() {
       return currentInputTokens;
@@ -337,7 +532,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     promptStreaming,
     promptStructured,
     promptStructuredStreaming,
-    ...(driver.supportsToolCalling ? { promptToolTurn } : {}),
+    ...(driver.supportsToolCalling ? { promptToolTurn, promptToolTurnStreaming } : {}),
     append: async (input: AiPromptInput): Promise<void> => {
       ensureAlive();
       history.append(input);
@@ -381,6 +576,15 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
       ? { model: config.model }
       : {}),
     availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
+      if (driver.supportedModalities && options?.expectedInputs?.length) {
+        const supported = new Set(driver.supportedModalities);
+        for (const expected of options.expectedInputs) {
+          if (!supported.has(expected.type)) {
+            return 'unavailable';
+          }
+        }
+      }
+
       if (!driver.checkAvailability) {
         return 'available';
       }

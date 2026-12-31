@@ -25,6 +25,42 @@
         "$source": "projectName"
       }
     },
+    "preset": {
+      "type": "string",
+      "description": "Driver preset to scaffold: a custom defineAiProviderDriver() wire driver or a built-in @angular-helpers/ai/providers factory.",
+      "enum": ["custom", "http-proxy", "openai", "gemini", "anthropic", "ollama"],
+      "default": "custom",
+      "x-prompt": {
+        "message": "Which provider driver preset would you like to scaffold?",
+        "type": "list",
+        "items": [
+          {
+            "value": "custom",
+            "label": "custom — defineAiProviderDriver() + createAiProvider() streaming wire driver"
+          },
+          {
+            "value": "http-proxy",
+            "label": "http-proxy — createHttpProxyProvider() BFF endpoint (recommended for browser apps)"
+          },
+          {
+            "value": "openai",
+            "label": "openai — createOpenAiCompatibleProvider() via BFF proxy"
+          },
+          {
+            "value": "gemini",
+            "label": "gemini — createGeminiProvider() via BFF proxy"
+          },
+          {
+            "value": "anthropic",
+            "label": "anthropic — createAnthropicProvider() via BFF proxy"
+          },
+          {
+            "value": "ollama",
+            "label": "ollama — createOllamaProvider() local Ollama NDJSON"
+          }
+        ]
+      }
+    },
     "flat": {
       "type": "boolean",
       "description": "Create files directly in the target path without a subdirectory.",

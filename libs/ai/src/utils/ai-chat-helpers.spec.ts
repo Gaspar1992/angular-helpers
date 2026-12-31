@@ -53,29 +53,48 @@ describe('ai-chat-helpers', () => {
       ]);
     });
 
-    it('preserves multimodal parts when present on chat messages', () => {
-      const imageBytes = new Uint8Array([1, 2, 3]);
-      const parts = [
-        { type: 'text' as const, value: 'Look at this' },
+    it('preserves multimodal image and audio parts and falls back to plain content for empty parts', () => {
+      const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+      const imageParts = [
+        { type: 'text' as const, value: 'Describe this screenshot' },
         { type: 'image' as const, value: imageBytes },
       ];
+      const audioParts = [{ type: 'audio' as const, value: audioBytes }];
       const messages: readonly AiChatMessage[] = [
         {
-          id: '1',
+          id: 'u-1',
           role: 'user',
-          content: 'Look at this',
-          parts,
+          content: 'Describe this screenshot',
+          parts: imageParts,
           createdAt: new Date(0),
         },
-        makeMessage('assistant', 'Nice photo', '2'),
+        makeMessage('assistant', 'Nice photo', 'a-1'),
+        {
+          id: 'u-2',
+          role: 'user',
+          content: '',
+          parts: audioParts,
+          createdAt: new Date(0),
+        },
+        {
+          id: 'u-3',
+          role: 'user',
+          content: 'Empty parts fallback',
+          parts: [],
+          createdAt: new Date(0),
+        },
       ];
 
       const result = toPromptMessages(messages);
       expect(result).toEqual([
-        { role: 'user', content: parts },
+        { role: 'user', content: imageParts },
         { role: 'assistant', content: 'Nice photo' },
+        { role: 'user', content: audioParts },
+        { role: 'user', content: 'Empty parts fallback' },
       ]);
-      expect(result[0]?.content).not.toBe(parts);
+      // Ensure parts array is cloned, not shared by reference
+      expect(result[0]?.content).not.toBe(imageParts);
     });
   });
 
@@ -212,6 +231,51 @@ describe('ai-chat-helpers', () => {
       expect(metrics.contextUsage()).toBeNull();
       expect(metrics.contextWindow()).toBeNull();
       expect(metrics.contextUtilization()).toBeNull();
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
+    });
+
+    it('syncs lastTurnUsage and cumulativeUsage snapshots from a session and clears on null', () => {
+      const metrics = createContextMetrics();
+
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
+
+      const sessionWithTelemetry = {
+        ...makeSessionMetrics(75, 1000),
+        lastTurnUsage: {
+          inputTokens: 50,
+          outputTokens: 25,
+          totalTokens: 75,
+          durationMs: 120,
+          timeToFirstTokenMs: 35,
+        },
+        cumulativeUsage: {
+          inputTokens: 150,
+          outputTokens: 80,
+          totalTokens: 230,
+          turnCount: 3,
+        },
+      };
+
+      metrics.syncContextMetrics(sessionWithTelemetry);
+      expect(metrics.lastTurnUsage()).toEqual({
+        inputTokens: 50,
+        outputTokens: 25,
+        totalTokens: 75,
+        durationMs: 120,
+        timeToFirstTokenMs: 35,
+      });
+      expect(metrics.cumulativeUsage()).toEqual({
+        inputTokens: 150,
+        outputTokens: 80,
+        totalTokens: 230,
+        turnCount: 3,
+      });
+
+      metrics.syncContextMetrics(null);
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
     });
   });
 

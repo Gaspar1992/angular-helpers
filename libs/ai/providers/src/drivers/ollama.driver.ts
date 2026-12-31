@@ -2,15 +2,80 @@ import type {
   AiAvailability,
   AiChatMessage,
   AiFinishReason,
+  AiPromptContentPart,
+  AiPromptMessage,
   AiProvider,
+  AiSessionOptions,
+  AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import { encodeImagePart, hasMediaParts, messagesHaveMediaParts } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { OllamaProviderConfig } from '../providers.types';
-import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
+import {
+  AiProviderUnsupportedModalityError,
+  type AiWireContentPart,
+  type AiWireRequest,
+  type AiWireSampling,
+  type OllamaProviderConfig,
+} from '../providers.types';
+import { resolveAiSampling } from '../sampling';
+import { promptInputToText } from '../session-history';
+import {
+  parseFunctionToolCalls,
+  resolveJsonSchemaConstraint,
+  serializeFunctionTools,
+} from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
-function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown> {
+function serializeOllamaWireParts(content: string | readonly AiWireContentPart[]): {
+  readonly content: string;
+  readonly images?: readonly string[];
+} {
+  if (typeof content === 'string') {
+    return { content };
+  }
+  const textChunks: string[] = [];
+  const images: string[] = [];
+  for (const part of content) {
+    if (part.type === 'text') {
+      textChunks.push(part.text);
+    } else if (part.type === 'image') {
+      images.push(part.data);
+    } else {
+      throw new AiProviderUnsupportedModalityError('ollama', 'audio');
+    }
+  }
+  return {
+    content: textChunks.join('\n'),
+    ...(images.length > 0 ? { images } : {}),
+  };
+}
+
+async function serializeOllamaParts(
+  parts: readonly AiPromptContentPart[],
+): Promise<{ content: string; images: string[] }> {
+  const textParts: string[] = [];
+  const images: string[] = [];
+
+  for (const part of parts) {
+    if (part.type === 'audio') {
+      throw new AiProviderUnsupportedModalityError('ollama', 'audio');
+    }
+    if (part.type === 'text') {
+      textParts.push(part.value);
+    } else {
+      const encoded = await encodeImagePart(part, 'ollama');
+      images.push(encoded.base64);
+    }
+  }
+
+  return { content: textParts.join('\n'), images };
+}
+
+function serializeOllamaChatMessageSync(
+  msg: AiChatMessage,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
+): Record<string, unknown> {
   if (msg.role === 'tool') {
     return {
       role: 'tool',
@@ -30,9 +95,95 @@ function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown>
       })),
     };
   }
+  const parts = normalizedChatParts?.[msg.id];
+  if (parts) {
+    return {
+      role: msg.role,
+      ...serializeOllamaWireParts(parts),
+    };
+  }
   return {
     role: msg.role,
     content: msg.content,
+  };
+}
+
+async function serializeOllamaChatMessageAsync(
+  msg: AiChatMessage,
+): Promise<Record<string, unknown>> {
+  if (msg.role !== 'tool' && hasMediaParts(msg.parts)) {
+    const { content, images } = await serializeOllamaParts(msg.parts!);
+    return {
+      ...serializeOllamaChatMessageSync(msg),
+      content,
+      ...(images.length > 0 ? { images } : {}),
+    };
+  }
+  return serializeOllamaChatMessageSync(msg);
+}
+
+async function serializeOllamaPromptMessageAsync(
+  msg: AiPromptMessage,
+): Promise<Record<string, unknown>> {
+  if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+    const { content, images } = await serializeOllamaParts(msg.content);
+    return {
+      role: msg.role,
+      content,
+      ...(images.length > 0 ? { images } : {}),
+    };
+  }
+  return {
+    role: msg.role,
+    content: promptInputToText(msg),
+  };
+}
+
+function assembleOllamaRequest(
+  config: OllamaProviderConfig,
+  serializedMessages: Record<string, unknown>[],
+  options: AiSessionOptions,
+  samplingOverride: AiWireSampling | undefined,
+  tools: readonly AnyAiToolDescriptor[] | undefined,
+  responseConstraint: object | undefined,
+  stream: boolean,
+): AiWireRequest {
+  const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
+
+  const ollamaOptions: Record<string, unknown> = {};
+  if (config.numCtx !== undefined) {
+    ollamaOptions['num_ctx'] = config.numCtx;
+  }
+
+  const sampling = samplingOverride ?? resolveAiSampling(options.samplingMode);
+  if (sampling) {
+    if (sampling.temperature !== undefined) {
+      ollamaOptions['temperature'] = sampling.temperature;
+    }
+    if (sampling.topP !== undefined) {
+      ollamaOptions['top_p'] = sampling.topP;
+    }
+    if (sampling.topK !== undefined) {
+      ollamaOptions['top_k'] = sampling.topK;
+    }
+  }
+
+  const body: Record<string, unknown> = {
+    model: config.model,
+    messages: serializedMessages,
+    stream,
+    ...(Object.keys(ollamaOptions).length > 0 ? { options: ollamaOptions } : {}),
+    ...(responseConstraint ? { format: resolveJsonSchemaConstraint(responseConstraint) } : {}),
+  };
+
+  if (tools && tools.length > 0) {
+    body['tools'] = serializeFunctionTools(tools);
+  }
+
+  return {
+    url: `${baseUrl}/api/chat`,
+    method: 'POST',
+    body,
   };
 }
 
@@ -59,29 +210,79 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   id: 'ollama',
   streamFormat: 'ndjson',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
-    const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
-    const serializedMessages = chatMessages
-      ? chatMessages.map(serializeOllamaChatMessage)
-      : mapPlainPromptMessages(messages);
-
-    const body: Record<string, unknown> = {
-      model: config.model,
-      messages: serializedMessages,
-      stream,
-      ...(config.numCtx !== undefined ? { options: { num_ctx: config.numCtx } } : {}),
-      ...(responseConstraint ? { format: responseConstraint } : {}),
-    };
-
-    if (tools && tools.length > 0) {
-      body['tools'] = serializeFunctionTools(tools);
+  supportedModalities: ['text', 'image'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    options,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
+    if (chatMessages && normalizedChatParts !== undefined) {
+      const serializedMessages = chatMessages.map((msg) =>
+        serializeOllamaChatMessageSync(msg, normalizedChatParts),
+      );
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
     }
 
-    return {
-      url: `${baseUrl}/api/chat`,
-      method: 'POST',
-      body,
-    };
+    if (!chatMessages && normalizedMessages) {
+      const serializedMessages = normalizedMessages.map((msg) => ({
+        role: msg.role,
+        ...serializeOllamaWireParts(msg.content),
+      }));
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
+    if (!messagesHaveMediaParts(messages, chatMessages)) {
+      const serializedMessages = chatMessages
+        ? chatMessages.map((msg) => serializeOllamaChatMessageSync(msg))
+        : mapPlainPromptMessages(messages);
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
+    return (async () => {
+      const serializedMessages = chatMessages
+        ? await Promise.all(chatMessages.map(serializeOllamaChatMessageAsync))
+        : await Promise.all(messages.map(serializeOllamaPromptMessageAsync));
+      return assembleOllamaRequest(
+        config,
+        serializedMessages,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    })();
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {

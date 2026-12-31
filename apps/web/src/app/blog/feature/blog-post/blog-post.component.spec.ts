@@ -505,6 +505,51 @@ describe('BlogPostComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
   });
 
+  it('preserves inline code markup, accessible labels, and .heading-anchor navigation in wrapped h2 and h3 headings', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const route = TestBed.inject(ActivatedRoute);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="breaking-changes-migration-guide">Breaking Changes &amp; <code>@angular-helpers/core</code> Migration Guide<a class="heading-anchor" href="blog/worker-http-performance-boost#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; @angular-helpers/core Migration Guide">#</a></h2>
+        <h3 id="1-angular-helperssecurity22120-pure-feature-based-providesecurity">1. <code>@angular-helpers/security@22.12.0</code>: Pure Feature-Based <code>provideSecurity</code><a class="heading-anchor" href="blog/worker-http-performance-boost#1-angular-helperssecurity22120-pure-feature-based-providesecurity" aria-label="Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity">#</a></h3>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const h2 = el.querySelector<HTMLHeadingElement>('.prose-angular h2')!;
+    const h3 = el.querySelector<HTMLHeadingElement>('.prose-angular h3')!;
+
+    expect(Array.from(h2.children).map((node) => node.tagName)).toEqual(['CODE', 'A']);
+    expect(Array.from(h3.children).map((node) => node.tagName)).toEqual(['CODE', 'CODE', 'A']);
+
+    const h2Anchor = h2.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    const h3Anchor = h3.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+
+    expect(h2Anchor.getAttribute('aria-label')).toBe(
+      'Link to Breaking Changes & @angular-helpers/core Migration Guide',
+    );
+    expect(h3Anchor.getAttribute('aria-label')).toBe(
+      'Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity',
+    );
+
+    const h3Click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    h3Anchor.dispatchEvent(h3Click);
+    await Promise.resolve();
+
+    expect(h3Click.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: '1-angular-helperssecurity22120-pure-feature-based-providesecurity',
+      queryParamsHandling: 'preserve',
+    });
+  });
+
   it('handles non-fragment anchors, malformed fragments, same-fragment scroll fallback, and reduced motion', async () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const router = TestBed.inject(Router);
@@ -1338,7 +1383,6 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
@@ -1363,6 +1407,25 @@ describe('BlogPostComponent', () => {
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+    // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'general-spanish-article-es',
+        title: 'Guía general de arquitectura Angular',
+        publishedAt: '2026-06-01',
+        tags: ['angular', 'architecture'],
+        excerpt: 'Notas de arquitectura en español.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackInstallCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(fallbackInstallCards.length).toBeGreaterThan(0);
+    for (const card of fallbackInstallCards) {
       expect(card.getAttribute('lang')).toBeNull();
     }
   });
