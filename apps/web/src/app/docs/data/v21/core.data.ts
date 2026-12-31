@@ -4,6 +4,7 @@ export const CORE_SERVICES: ServiceDoc[] = [
   {
     id: 'inject-platform',
     name: 'injectPlatform',
+    symbolKind: 'function',
     description: `[v21 Legacy] Composable that resolves the current platform environment using Angular's Dependency Injection. Returns a typed object with \`isBrowser\`, \`isServer\`, \`window\`, and \`document\` fields. Gracefully falls back when called outside an injection context (e.g. unit tests).`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
@@ -40,6 +41,7 @@ export class PlatformAwareComponent {
   {
     id: 'is-transferable',
     name: 'isTransferable',
+    symbolKind: 'function',
     description: `Pure predicate that returns \`true\` if a value is a \`Transferable\` instance that can be moved zero-copy via \`postMessage\`. Guards every Transferable type with a \`typeof\` check so it is safe in Web Workers, Node.js, and SSR contexts where some globals may be absent.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',
@@ -73,6 +75,7 @@ console.log(isTransferable(42));       // false`,
   {
     id: 'worker-pool',
     name: 'WorkerPool / injectWorkerPool',
+    symbolKind: 'class',
     description: `Manages a pool of Web Workers with round-robin job dispatch. \`injectWorkerPool\` is the DI-aware factory that automatically terminates all workers when the injection context is destroyed. Used internally by \`@angular-helpers/security\` to run ReDoS-safe regex operations off the main thread.`,
     scope: 'provided',
     importPath: '@angular-helpers/core',

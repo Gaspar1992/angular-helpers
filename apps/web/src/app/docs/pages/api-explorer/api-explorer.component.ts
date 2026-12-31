@@ -14,12 +14,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { SeoService } from '../../../core/services/seo.service';
+import type { ApiSymbolKind } from '../../models/doc-meta.model';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import {
   ALL_API_STATUSES,
+  API_SYMBOL_KIND_LABELS,
   DEFAULT_API_STATUSES,
   buildApiCatalogForVersion,
   buildPackageOptionsForVersion,
+  buildSymbolKindOptionsForVersion,
   isDefaultStatusSelection,
   parseSortOption,
   parseStatusParam,
@@ -55,6 +58,16 @@ const STATUS_FILTER_OPTIONS: readonly StatusFilterOption[] = [
 
 const SEARCH_URL_SYNC_DEBOUNCE_MS = 200;
 const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
+
+const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
+  service: 'bg-primary/12 text-pill-active-text border-primary/30',
+  function: 'bg-accent/12 text-accent border-accent/30',
+  component: 'bg-secondary/12 text-badge-secondary-text border-secondary/30',
+  directive: 'bg-error/12 text-error border-error/30',
+  class: 'bg-base-300/70 text-base-content border-border',
+  schematic: 'bg-secondary/10 text-badge-secondary-text border-secondary/30 border-dashed',
+  utility: 'bg-base-100 text-text-secondary border-border-subtle',
+};
 
 @Component({
   selector: 'app-api-explorer',
@@ -296,6 +309,70 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
             }
           </div>
         </div>
+
+        <!-- Fourth Row: Multi-select Symbol-Kind Filter Chips -->
+        <div class="relative">
+          <div
+            class="flex flex-nowrap items-center gap-2 py-1 pr-6 sm:pr-0 overflow-x-auto no-scrollbar sm:flex-wrap [mask-image:linear-gradient(to_right,black_88%,transparent_100%)] sm:[mask-image:none]"
+            role="group"
+            aria-label="Filter APIs by symbol kind"
+          >
+            <button
+              type="button"
+              data-testid="api-type-all"
+              [attr.aria-pressed]="selectedSymbolKinds().length === 0 ? 'true' : 'false'"
+              (click)="selectAllSymbolKinds()"
+              class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-primary]="selectedSymbolKinds().length === 0"
+              [class.bg-primary/15]="selectedSymbolKinds().length === 0"
+              [class.text-primary]="selectedSymbolKinds().length === 0"
+              [class.font-semibold]="selectedSymbolKinds().length === 0"
+              [class.border-border-subtle]="selectedSymbolKinds().length > 0"
+              [class.bg-base-100]="selectedSymbolKinds().length > 0"
+              [class.text-base-content/75]="selectedSymbolKinds().length > 0"
+              [class.hover:text-base-content]="selectedSymbolKinds().length > 0"
+              [class.hover:border-border]="selectedSymbolKinds().length > 0"
+            >
+              <span>All Types</span>
+              <span
+                class="text-[11px] font-mono tabular-nums"
+                [class.text-primary]="selectedSymbolKinds().length === 0"
+                [class.text-text-muted]="selectedSymbolKinds().length > 0"
+              >
+                {{ totalCount() }}
+              </span>
+            </button>
+
+            @for (kind of symbolKindOptions(); track kind.id) {
+              @let active = isSymbolKindSelected(kind.id);
+              <button
+                type="button"
+                [attr.data-testid]="'api-type-' + kind.id"
+                [attr.aria-pressed]="active ? 'true' : 'false'"
+                (click)="toggleSymbolKind(kind.id)"
+                class="shrink-0 inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.border-primary]="active"
+                [class.bg-primary/15]="active"
+                [class.text-primary]="active"
+                [class.font-semibold]="active"
+                [class.border-border-subtle]="!active"
+                [class.bg-base-100]="!active"
+                [class.text-base-content/75]="!active"
+                [class.hover:text-base-content]="!active"
+                [class.hover:border-border]="!active"
+              >
+                <span>{{ kind.label }}</span>
+                <span
+                  class="text-[11px] font-mono tabular-nums"
+                  [class.text-primary]="active"
+                  [class.text-text-muted]="!active"
+                >
+                  {{ kind.count }}
+                </span>
+              </button>
+            }
+          </div>
+        </div>
       </section>
 
       <!-- Status Line -->
@@ -333,51 +410,50 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
               [queryParams]="cardQueryParams()"
               class="group block bg-base-200/70 border border-border-subtle rounded-2xl p-4 hover:border-primary/50 hover:bg-base-200 transition-all duration-150 no-underline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
-              <div class="flex items-start justify-between gap-2 mb-1.5">
-                <h2
-                  class="min-w-0 font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors break-words m-0 leading-snug"
+              <div class="flex flex-wrap items-center gap-1.5 mb-2">
+                <span
+                  data-testid="api-card-symbol-kind"
+                  [attr.data-symbol-kind]="entry.symbolKind"
+                  class="px-2 py-0.5 text-[10px] font-semibold tracking-wide rounded-full border select-none leading-none"
+                  [class]="getSymbolKindBadgeClass(entry.symbolKind)"
+                  >{{ getSymbolKindLabel(entry.symbolKind) }}</span
                 >
-                  {{ getCardTitle(entry) }}
-                </h2>
-                @if (
-                  entry.hasFn ||
-                  entry.experimental ||
-                  entry.deprecated ||
-                  entry.ssrSupport === 'ssr-safe'
-                ) {
-                  <span class="flex items-center gap-1 shrink-0">
-                    @if (entry.deprecated) {
-                      <span
-                        data-testid="api-card-deprecated-badge"
-                        title="Deprecated API"
-                        aria-label="Deprecated"
-                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-error/15 text-error border border-error/30 select-none leading-none"
-                        >DEP</span
-                      >
-                    }
-                    @if (entry.ssrSupport === 'ssr-safe') {
-                      <span
-                        data-testid="api-card-ssr-badge"
-                        title="Runs safely on both server (SSR) and browser"
-                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-success/10 text-success border border-success/25 select-none leading-none"
-                        >SSR</span
-                      >
-                    }
-                    @if (entry.experimental) {
-                      <span
-                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none leading-none"
-                        >EXP</span
-                      >
-                    }
-                    @if (entry.hasFn) {
-                      <span
-                        class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none leading-none"
-                        >FN</span
-                      >
-                    }
-                  </span>
+                @if (entry.deprecated) {
+                  <span
+                    data-testid="api-card-deprecated-badge"
+                    title="Deprecated API"
+                    aria-label="Deprecated"
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-error/15 text-error border border-error/30 select-none leading-none"
+                    >DEP</span
+                  >
+                }
+                @if (entry.ssrSupport === 'ssr-safe') {
+                  <span
+                    data-testid="api-card-ssr-badge"
+                    title="Runs safely on both server (SSR) and browser"
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-success/10 text-success border border-success/25 select-none leading-none"
+                    >SSR</span
+                  >
+                }
+                @if (entry.experimental) {
+                  <span
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-warning/10 text-warning border border-warning/25 select-none leading-none"
+                    >EXP</span
+                  >
+                }
+                @if (entry.hasFn) {
+                  <span
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-info/10 text-info border border-info/25 select-none leading-none"
+                    >FN</span
+                  >
                 }
               </div>
+
+              <h2
+                class="min-w-0 font-mono text-[15px] font-semibold text-base-content group-hover:text-primary transition-colors break-words m-0 mb-1 leading-snug"
+              >
+                {{ getCardTitle(entry) }}
+              </h2>
 
               <div
                 class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-xs text-text-muted mb-2"
@@ -452,6 +528,7 @@ export class ApiExplorerComponent {
 
   readonly query = signal('');
   readonly selectedPackages = signal<readonly string[]>([]);
+  readonly selectedSymbolKinds = signal<readonly ApiSymbolKind[]>([]);
   readonly selectedStatuses = signal<readonly ApiStabilityStatus[]>(DEFAULT_API_STATUSES);
   readonly fnOnly = signal(false);
   readonly ssrOnly = signal(false);
@@ -469,6 +546,14 @@ export class ApiExplorerComponent {
 
   private readonly validPackageIds = computed(
     () => new Set(this.packageOptions().map((p) => p.id)),
+  );
+
+  readonly symbolKindOptions = computed(() =>
+    buildSymbolKindOptionsForVersion(this.versionService.version()),
+  );
+
+  private readonly validSymbolKinds = computed(
+    () => new Set<ApiSymbolKind>(this.symbolKindOptions().map((kind) => kind.id)),
   );
 
   readonly allEntries = computed(() => buildApiCatalogForVersion(this.versionService.version()));
@@ -493,6 +578,7 @@ export class ApiExplorerComponent {
     () =>
       this.query().trim().length > 0 ||
       this.selectedPackages().length > 0 ||
+      this.selectedSymbolKinds().length > 0 ||
       !isDefaultStatusSelection(this.selectedStatuses()) ||
       this.fnOnly() ||
       this.ssrOnly() ||
@@ -505,6 +591,8 @@ export class ApiExplorerComponent {
     const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
     const selectedPkgs = this.selectedPackages();
     const pkgSet = selectedPkgs.length > 0 ? new Set(selectedPkgs) : null;
+    const selectedKinds = this.selectedSymbolKinds();
+    const kindSet = selectedKinds.length > 0 ? new Set(selectedKinds) : null;
     const statusSet = new Set(this.selectedStatuses());
     const requireFn = this.fnOnly();
     const requireSsr = this.ssrOnly();
@@ -514,6 +602,9 @@ export class ApiExplorerComponent {
         return false;
       }
       if (pkgSet && !pkgSet.has(entry.packageId)) {
+        return false;
+      }
+      if (kindSet && !kindSet.has(entry.symbolKind)) {
         return false;
       }
       if (requireFn && !entry.hasFn) {
@@ -563,6 +654,18 @@ export class ApiExplorerComponent {
 
   protected isPackageSelected(packageId: string): boolean {
     return this.selectedPackages().includes(packageId);
+  }
+
+  protected isSymbolKindSelected(kind: ApiSymbolKind): boolean {
+    return this.selectedSymbolKinds().includes(kind);
+  }
+
+  protected getSymbolKindLabel(kind: ApiSymbolKind): string {
+    return API_SYMBOL_KIND_LABELS[kind];
+  }
+
+  protected getSymbolKindBadgeClass(kind: ApiSymbolKind): string {
+    return SYMBOL_KIND_BADGE_CLASSES[kind];
   }
 
   protected isStatusSelected(status: ApiStabilityStatus): boolean {
@@ -647,6 +750,25 @@ export class ApiExplorerComponent {
     this.syncFiltersToUrl();
   }
 
+  protected selectAllSymbolKinds(): void {
+    if (this.selectedSymbolKinds().length === 0) {
+      return;
+    }
+    this.hasUserInteracted.set(true);
+    this.selectedSymbolKinds.set([]);
+    this.syncFiltersToUrl();
+  }
+
+  protected toggleSymbolKind(kind: ApiSymbolKind): void {
+    this.hasUserInteracted.set(true);
+    const current = this.selectedSymbolKinds();
+    const next = current.includes(kind)
+      ? current.filter((item) => item !== kind)
+      : [...current, kind];
+    this.selectedSymbolKinds.set(next);
+    this.syncFiltersToUrl();
+  }
+
   protected switchToV22(): void {
     this.hasUserInteracted.set(true);
     this.versionService.setVersion(AngularVersion.v22);
@@ -656,6 +778,7 @@ export class ApiExplorerComponent {
     this.hasUserInteracted.set(true);
     this.query.set('');
     this.selectedPackages.set([]);
+    this.selectedSymbolKinds.set([]);
     this.selectedStatuses.set(DEFAULT_API_STATUSES);
     this.fnOnly.set(false);
     this.ssrOnly.set(false);
@@ -666,6 +789,7 @@ export class ApiExplorerComponent {
   private applyQueryParams(paramMap: ParamMap): void {
     this.clearPendingUrlSync();
     const validIds = this.validPackageIds();
+    const validKinds = this.validSymbolKinds();
 
     const q = paramMap.get('q') ?? '';
     const rawPkgs = paramMap
@@ -674,6 +798,12 @@ export class ApiExplorerComponent {
       .map((entry) => entry.trim())
       .filter((entry) => validIds.has(entry));
     const uniquePkgs = Array.from(new Set(rawPkgs));
+    const rawTypes = paramMap
+      .getAll('type')
+      .flatMap((entry) => entry.split(','))
+      .map((entry) => entry.trim().toLowerCase())
+      .filter((entry): entry is ApiSymbolKind => validKinds.has(entry as ApiSymbolKind));
+    const uniqueTypes = Array.from(new Set(rawTypes));
     const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
     const legacyExp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
     const statuses = parseStatusParam(paramMap.getAll('status'), legacyExp);
@@ -685,6 +815,9 @@ export class ApiExplorerComponent {
     }
     if (!this.sameStringList(this.selectedPackages(), uniquePkgs)) {
       this.selectedPackages.set(uniquePkgs);
+    }
+    if (!this.sameStringList(this.selectedSymbolKinds(), uniqueTypes)) {
+      this.selectedSymbolKinds.set(uniqueTypes);
     }
     if (!this.sameStringList(this.selectedStatuses(), statuses)) {
       this.selectedStatuses.set(statuses);
@@ -719,6 +852,7 @@ export class ApiExplorerComponent {
     this.clearPendingUrlSync();
     const trimmedQuery = this.query().trim();
     const pkgs = this.selectedPackages();
+    const types = this.selectedSymbolKinds();
     const statuses = this.selectedStatuses();
     const statusParam =
       statuses.length > 0 && !isDefaultStatusSelection(statuses) ? statuses.join(',') : null;
@@ -729,6 +863,7 @@ export class ApiExplorerComponent {
       queryParams: {
         q: trimmedQuery.length > 0 ? trimmedQuery : null,
         pkg: pkgs.length > 0 ? pkgs.join(',') : null,
+        type: types.length > 0 ? types.join(',') : null,
         status: statusParam,
         fn: this.fnOnly() ? '1' : null,
         exp: null,

@@ -1,3 +1,12 @@
+export type ApiExplorerSymbolKind =
+  | 'service'
+  | 'function'
+  | 'component'
+  | 'directive'
+  | 'class'
+  | 'schematic'
+  | 'utility';
+
 export interface ApiExplorerSourceDoc {
   readonly id: string;
   readonly description: string;
@@ -10,6 +19,7 @@ export interface ApiExplorerSourceDoc {
     readonly since?: string;
   };
   readonly importPath: string;
+  readonly symbolKind: ApiExplorerSymbolKind;
 }
 
 export interface ApiExplorerDocSource {
@@ -25,6 +35,7 @@ export interface ApiExplorerDocMeta {
   readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;
   readonly deprecated: boolean;
   readonly importPath: string;
+  readonly symbolKind: ApiExplorerSymbolKind;
 }
 
 function stripMarkdownBackticks(text: string): string {
@@ -46,6 +57,7 @@ export function buildApiExplorerMetaFromSources(
         ssrSupport: doc.ssrSupport ?? null,
         deprecated: Boolean(doc.deprecated),
         importPath: doc.importPath,
+        symbolKind: doc.symbolKind,
       });
     }
   }
@@ -66,6 +78,7 @@ export function renderApiExplorerMetaModule(entries: readonly ApiExplorerDocMeta
     "  readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;",
     '  readonly deprecated: boolean;',
     '  readonly importPath: string;',
+    "  readonly symbolKind: 'service' | 'function' | 'component' | 'directive' | 'class' | 'schematic' | 'utility';",
     '}',
     '',
     `export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = ${JSON.stringify(entries, null, 2)};`,

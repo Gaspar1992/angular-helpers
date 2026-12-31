@@ -16,12 +16,14 @@ describe('generate-api-explorer-meta', () => {
             description: 'Active `API` description.',
             importPath: '@angular-helpers/core',
             ssrSupport: 'ssr-safe',
+            symbolKind: 'service',
           },
           {
             id: 'legacy-api',
             description: 'Legacy `API` description.',
             importPath: '@angular-helpers/core',
             fnVersion: { name: 'injectLegacyApi' },
+            symbolKind: 'function',
             deprecated: {
               message: 'Use `ActiveApi` instead. Long migration prose should not be serialized.',
               replacement: 'ActiveApi',
@@ -41,6 +43,7 @@ describe('generate-api-explorer-meta', () => {
         ssrSupport: 'ssr-safe',
         deprecated: false,
         importPath: '@angular-helpers/core',
+        symbolKind: 'service',
       },
       {
         route: '/docs/core/legacy-api',
@@ -50,13 +53,20 @@ describe('generate-api-explorer-meta', () => {
         ssrSupport: null,
         deprecated: true,
         importPath: '@angular-helpers/core',
+        symbolKind: 'function',
       },
     ]);
 
     const rendered = renderApiExplorerMetaModule(entries);
     assert.match(rendered, /readonly deprecated: boolean;/);
+    assert.match(
+      rendered,
+      /readonly symbolKind: 'service' \| 'function' \| 'component' \| 'directive' \| 'class' \| 'schematic' \| 'utility';/,
+    );
     assert.match(rendered, /"deprecated": true/);
     assert.match(rendered, /"deprecated": false/);
+    assert.match(rendered, /"symbolKind": "service"/);
+    assert.match(rendered, /"symbolKind": "function"/);
     assert.doesNotMatch(rendered, /Long migration prose/);
   });
 });

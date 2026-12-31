@@ -203,6 +203,7 @@ describe('ApiExplorerComponent', () => {
         queryParams: {
           q: 'injectResizeObserver',
           pkg: 'core,browser-web-apis',
+          type: null,
           status: null,
           fn: '1',
           exp: null,
@@ -356,6 +357,7 @@ describe('ApiExplorerComponent', () => {
         queryParams: {
           q: 'visibility',
           pkg: null,
+          type: null,
           status: null,
           fn: null,
           exp: null,
@@ -522,6 +524,167 @@ describe('ApiExplorerComponent', () => {
     expect(cmp.hasActiveFilters()).toBe(false);
   });
 
+  it('renders symbol-kind filter chips with mobile horizontal scroll classes and per-kind counts, and renders a symbol-kind badge on every card', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    const kindGroup = el.querySelector('[aria-label="Filter APIs by symbol kind"]') as HTMLElement;
+    expect(kindGroup).toBeTruthy();
+    expect(kindGroup.getAttribute('role')).toBe('group');
+    expect(kindGroup.classList.contains('flex-nowrap')).toBe(true);
+    expect(kindGroup.classList.contains('overflow-x-auto')).toBe(true);
+    expect(kindGroup.classList.contains('no-scrollbar')).toBe(true);
+    expect(kindGroup.classList.contains('sm:flex-wrap')).toBe(true);
+
+    const chipButtons = Array.from(kindGroup.querySelectorAll('button'));
+    // All Types + 7 symbol kinds = 8 buttons
+    expect(chipButtons.length).toBe(8);
+    expect(chipButtons.every((btn) => btn.classList.contains('shrink-0'))).toBe(true);
+
+    const allTypesBtn = el.querySelector('[data-testid="api-type-all"]') as HTMLButtonElement;
+    expect(allTypesBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(allTypesBtn.textContent).toContain('All Types');
+    expect(allTypesBtn.textContent).toContain(String(totalV22Apis));
+
+    for (const kind of cmp.symbolKindOptions()) {
+      const btn = el.querySelector(`[data-testid="api-type-${kind.id}"]`) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(btn.textContent).toContain(kind.label);
+      expect(btn.textContent).toContain(String(kind.count));
+    }
+
+    const kindBadges = el.querySelectorAll('[data-testid="api-card-symbol-kind"]');
+    expect(kindBadges.length).toBe(totalV22Apis);
+  });
+
+  it('supports multi-select symbol-kind chips, live announcements, ?type= URL sync, All Types reset, and Reset filters', () => {
+    vi.useFakeTimers();
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    const directiveChip = el.querySelector(
+      '[data-testid="api-type-directive"]',
+    ) as HTMLButtonElement;
+    const componentChip = el.querySelector(
+      '[data-testid="api-type-component"]',
+    ) as HTMLButtonElement;
+    const allTypesChip = el.querySelector('[data-testid="api-type-all"]') as HTMLButtonElement;
+
+    navigateSpy.mockClear();
+    announceMock.mockClear();
+
+    directiveChip.click();
+    componentChip.click();
+    fixture.detectChanges();
+
+    expect(directiveChip.getAttribute('aria-pressed')).toBe('true');
+    expect(componentChip.getAttribute('aria-pressed')).toBe('true');
+    expect(allTypesChip.getAttribute('aria-pressed')).toBe('false');
+    expect(cmp.selectedSymbolKinds()).toEqual(['directive', 'component']);
+    expect(cmp.hasActiveFilters()).toBe(true);
+
+    const filtered = cmp.filteredEntries();
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(
+      filtered.every((e) => e.symbolKind === 'directive' || e.symbolKind === 'component'),
+    ).toBe(true);
+
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ type: 'directive,component' }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    vi.advanceTimersByTime(250);
+    expect(announceMock).toHaveBeenCalledWith(
+      expect.stringContaining(`Showing ${filtered.length} of ${totalV22Apis}`),
+    );
+
+    // Clicking All Types clears only symbol kinds
+    allTypesChip.click();
+    fixture.detectChanges();
+    expect(cmp.selectedSymbolKinds()).toEqual([]);
+    expect(allTypesChip.getAttribute('aria-pressed')).toBe('true');
+    expect(cmp.filteredEntries().length).toBe(totalV22Apis);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ type: null }),
+      }),
+    );
+
+    // Re-select directive and verify Reset filters clears it
+    directiveChip.click();
+    fixture.detectChanges();
+    expect(cmp.hasActiveFilters()).toBe(true);
+
+    const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+    expect(cmp.selectedSymbolKinds()).toEqual([]);
+    expect(cmp.hasActiveFilters()).toBe(false);
+  });
+
+  it('hydrates ?type=directive,component from URL, enables Reset filters, and safely ignores invalid ?type= values', () => {
+    setup({ type: 'directive,component' }, AngularVersion.v22);
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.selectedSymbolKinds()).toEqual(['directive', 'component']);
+    expect(cmp.hasActiveFilters()).toBe(true);
+    expect(
+      el.querySelector('[data-testid="api-type-directive"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      el.querySelector('[data-testid="api-type-component"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(el.querySelector('[data-testid="api-reset-filters"]')).toBeTruthy();
+
+    const filtered = cmp.filteredEntries();
+    expect(filtered.length).toBeGreaterThan(0);
+    expect(
+      filtered.every((e) => e.symbolKind === 'directive' || e.symbolKind === 'component'),
+    ).toBe(true);
+
+    // Invalid mixed values are filtered out safely
+    queryParamMap$.next(convertToParamMap({ type: 'bogus,SERVICE,unknown' }));
+    fixture.detectChanges();
+    expect(cmp.selectedSymbolKinds()).toEqual(['service']);
+    expect(cmp.filteredEntries().every((e) => e.symbolKind === 'service')).toBe(true);
+
+    // Purely invalid values do not lock out results
+    queryParamMap$.next(convertToParamMap({ type: 'not-a-kind,another-invalid' }));
+    fixture.detectChanges();
+    expect(cmp.selectedSymbolKinds()).toEqual([]);
+    expect(cmp.hasActiveFilters()).toBe(false);
+    expect(cmp.filteredEntries().length).toBe(totalV22Apis);
+  });
+
+  it('matches entries by symbol kind name when typed into the search input', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector('[data-testid="api-explorer-search"]') as HTMLInputElement;
+
+    searchInput.value = 'schematic';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const schematicMatches = fixture.componentInstance.filteredEntries();
+    const allSchematics = fixture.componentInstance
+      .allEntries()
+      .filter((e) => e.symbolKind === 'schematic');
+    expect(allSchematics.length).toBeGreaterThan(0);
+    for (const entry of allSchematics) {
+      expect(schematicMatches.some((match) => match.id === entry.id)).toBe(true);
+    }
+  });
+
   it('hides deprecated APIs by default, reveals them with DEP badge when Deprecated chip is toggled, syncs ?status=, and restores defaults on reset', () => {
     const baseCatalog = apiExplorerModels.buildApiCatalogForVersion(AngularVersion.v22);
     const deprecatedEntry: ApiCatalogEntry = {
@@ -540,8 +703,9 @@ describe('ApiExplorerComponent', () => {
       deprecated: true,
       status: 'deprecated',
       ssrSupport: 'ssr-safe',
+      symbolKind: 'function',
       searchHaystack:
-        'providesecurityconfig security @angular-helpers/security dep deprecated ssr-safe',
+        'providesecurityconfig security @angular-helpers/security dep deprecated ssr-safe function',
     };
     vi.spyOn(apiExplorerModels, 'buildApiCatalogForVersion').mockReturnValue([
       ...baseCatalog,

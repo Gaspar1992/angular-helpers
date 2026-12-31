@@ -4,6 +4,7 @@ export const AI_SERVICES: ServiceDoc[] = [
   {
     id: 'provide-ai',
     name: 'provideAi',
+    symbolKind: 'function',
     apiName: 'LanguageModel / Prompt API',
     description:
       'Configures `@angular-helpers/ai` at the application or route environment level using composable `with*()` feature providers (`withBuiltInPrompt`, `withFallbackProvider`, `withProvider`, `withRoutingPolicy`, `withToolRegistry`, `withWebMcpBridge`).',
@@ -61,6 +62,7 @@ export const appConfig: ApplicationConfig = {
   {
     id: 'with-built-in-prompt',
     name: 'withBuiltInPrompt',
+    symbolKind: 'function',
     apiName: 'window.LanguageModel',
     description:
       'Enables the browser-native Prompt API adapter (`window.LanguageModel`, with legacy `globalThis.ai.languageModel` fallback) inside `provideAi()`.',
@@ -99,6 +101,7 @@ export const appConfig = {
   {
     id: 'with-fallback-provider',
     name: 'withFallbackProvider',
+    symbolKind: 'function',
     apiName: 'AiProvider',
     description:
       'Registers a custom fallback `AiProvider` factory used automatically whenever the browser built-in Prompt API is unavailable or not configured.',
@@ -358,6 +361,7 @@ export class HybridAssistantComponent {
   {
     id: 'with-provider',
     name: 'withProvider',
+    symbolKind: 'function',
     apiName: 'AI_PROVIDERS',
     description:
       'Registers a named `AiProvider` factory in the multi-provider `AI_PROVIDERS` DI token inside `provideAi()`. Combine multiple `withProvider()` calls to register local and cloud models, then select them via `withRoutingPolicy()` or per-handle `{ provider: id }` overrides.',
@@ -538,6 +542,7 @@ export class ProviderFailoverComponent {
   {
     id: 'with-routing-policy',
     name: 'withRoutingPolicy',
+    symbolKind: 'function',
     apiName: 'AI_ROUTING_POLICY',
     description:
       'Configures the default provider routing policy stored in the `AI_ROUTING_POLICY` DI token inside `provideAi()`. Controls how built-in browser models, fallback providers, and named `withProvider()` entries are prioritized and failed over.',
@@ -726,6 +731,7 @@ export class RoutingWorkbenchComponent {
   {
     id: 'with-tool-registry',
     name: 'withToolRegistry',
+    symbolKind: 'function',
     apiName: 'AiToolRegistry',
     description:
       'Initializes the DI-scoped `AiToolRegistry` inside `provideAi()` and optionally pre-registers a list of typed AI tools at environment startup.',
@@ -774,6 +780,7 @@ export const appConfig = {
   {
     id: 'inject-language-model',
     name: 'injectLanguageModel',
+    symbolKind: 'function',
     apiName: 'LanguageModel',
     description:
       'Signal-first handle for inbound LLM inference backed by either the browser built-in Prompt API (`window.LanguageModel`) or a configured fallback provider.',
@@ -894,6 +901,7 @@ describe('SummarizerComponent', () => {
   {
     id: 'inject-chat',
     name: 'injectChat',
+    symbolKind: 'function',
     apiName: 'LanguageModel / Chat',
     description:
       'Signal-first multi-turn streaming chat primitive backed by either the browser built-in Prompt API or a configured fallback provider.',
@@ -1043,6 +1051,7 @@ export class StreamingChatComponent {
   {
     id: 'inject-structured-object',
     name: 'injectStructuredObject',
+    symbolKind: 'function',
     apiName: 'LanguageModel / Structured JSON',
     description:
       'Signal-first structured JSON output primitive backed by the browser built-in Prompt API or a configured fallback provider, with automatic TypeScript type inference and runtime validation from a `const` JSON Schema or Standard Schema v1 validator.',
@@ -1201,6 +1210,7 @@ export class InvoiceExtractorComponent {
   {
     id: 'ai-resource',
     name: 'aiResource',
+    symbolKind: 'function',
     apiName: 'LanguageModel / Reactive Resource',
     description:
       'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (`sessionMode: "stateless"`), skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
@@ -1430,6 +1440,7 @@ export class TicketTriageComponent {
   {
     id: 'inject-ai-agent',
     name: 'injectAiAgent',
+    symbolKind: 'function',
     apiName: 'LanguageModel / Agent Tool Loop',
     description:
       'Signal-first multi-step tool-calling agent primitive backed by the browser built-in Prompt API or a configured fallback provider, executing tools via `AiToolRegistry` or explicit descriptors inside Angular DI.',
@@ -1639,6 +1650,7 @@ export class ApprovalAgentComponent {
   {
     id: 'ai-tool-registry',
     name: 'AiToolRegistry',
+    symbolKind: 'service',
     apiName: 'AiToolRegistry',
     description:
       'DI-scoped registry of AI tools shared between inbound prompting (`injectLanguageModel`) and outbound exposure (`@angular-helpers/ai/webmcp`).',
@@ -1725,6 +1737,7 @@ export class ToolInspectorComponent {
   {
     id: 'define-ai-tool',
     name: 'defineAiTool',
+    symbolKind: 'function',
     apiName: 'AiToolDescriptor',
     description:
       'Defines a strongly-typed AI tool descriptor once so it can be reused by both `AiToolRegistry` (in-page prompting) and `@angular-helpers/ai/webmcp`.',
@@ -1771,6 +1784,7 @@ export const filterProductsTool = defineAiTool({
   {
     id: 'create-built-in-prompt-provider',
     name: 'createBuiltInPromptProvider',
+    symbolKind: 'function',
     apiName: 'window.LanguageModel',
     description:
       'Creates an `AiProvider` adapter over the browser built-in Prompt API (`window.LanguageModel`, falling back to legacy `globalThis.ai.languageModel`).',
@@ -1812,6 +1826,7 @@ export const status = await provider.availability();`,
   {
     id: 'normalize-ai-availability',
     name: 'normalizeAiAvailability',
+    symbolKind: 'function',
     apiName: 'AiAvailability',
     description:
       'Normalizes both modern Chrome Prompt API availability literals (`unavailable | downloadable | downloading | available`) and legacy literals (`no | after-download | readily`) to `AiAvailability`.',
@@ -1868,6 +1883,7 @@ promptInputToText([
   {
     id: 'with-task-prompt-fallback',
     name: 'withTaskPromptFallback',
+    symbolKind: 'function',
     apiName: 'AiTaskPromptFallback',
     description:
       'Opts all `@angular-helpers/ai/tasks` primitives into prompt-based fallback via the configured `AiProvider` whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
@@ -2059,6 +2075,7 @@ export class TaskPipelineComponent {
   {
     id: 'inject-summarizer',
     name: 'injectSummarizer',
+    symbolKind: 'function',
     apiName: 'window.Summarizer',
     description:
       'Signal-first, SSR-safe handle for the W3C Summarizer API (`window.Summarizer`) with custom DI adapter (`AI_SUMMARIZER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
@@ -2110,6 +2127,7 @@ export class ArticleSummaryComponent {
   {
     id: 'inject-translator',
     name: 'injectTranslator',
+    symbolKind: 'function',
     apiName: 'window.Translator',
     description:
       'Signal-first, SSR-safe handle for the W3C Translator API (`window.Translator`) with custom DI adapter (`AI_TRANSLATOR_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
@@ -2166,6 +2184,7 @@ export class MessageTranslatorComponent {
   {
     id: 'inject-language-detector',
     name: 'injectLanguageDetector',
+    symbolKind: 'function',
     apiName: 'window.LanguageDetector',
     description:
       'Signal-first, SSR-safe handle for the W3C LanguageDetector API (`window.LanguageDetector`) with custom DI adapter (`AI_LANGUAGE_DETECTOR_ADAPTER`) and opt-in structured-prompt fallback.',
@@ -2214,6 +2233,7 @@ export class LanguageDetectorComponent {
   {
     id: 'inject-writer',
     name: 'injectWriter',
+    symbolKind: 'function',
     apiName: 'window.Writer',
     description:
       'Signal-first, SSR-safe handle for the W3C Writer API (`window.Writer`) with custom DI adapter (`AI_WRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
@@ -2265,6 +2285,7 @@ export class DraftWriterComponent {
   {
     id: 'inject-rewriter',
     name: 'injectRewriter',
+    symbolKind: 'function',
     apiName: 'window.Rewriter',
     description:
       'Signal-first, SSR-safe handle for the W3C Rewriter API (`window.Rewriter`) with custom DI adapter (`AI_REWRITER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
@@ -2316,6 +2337,7 @@ export class ToneRewriterComponent {
   {
     id: 'provide-ai-tools',
     name: 'provideAiTools',
+    symbolKind: 'function',
     apiName: 'WebMCP / provideExperimentalWebMcpTools',
     description:
       'Provides a list of AI tools tied to the lifecycle of the associated `Injector`, registering them in `AiToolRegistry` and exposing them via Angular 22 `provideExperimentalWebMcpTools()`.',
@@ -2372,6 +2394,7 @@ export const routes: Routes = [
   {
     id: 'with-web-mcp-bridge',
     name: 'withWebMcpBridge',
+    symbolKind: 'function',
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
     description:
       'Enables bridging registered `AiToolRegistry` tools to Angular 22 experimental WebMCP runtime (`declareExperimentalWebMcpTool`) on browser platforms.',
@@ -2501,6 +2524,7 @@ export class CatalogAgentComponent {
   {
     id: 'register-ai-tool',
     name: 'registerAiTool',
+    symbolKind: 'function',
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
     description:
       'Registers an AI tool scoped to the current injection context, auto-unregistering on `DestroyRef.onDestroy()` and declaring it with Angular 22 WebMCP when available.',
@@ -2561,6 +2585,7 @@ export class CartComponent {
   {
     id: 'expose-signal-as-tool',
     name: 'exposeSignalAsTool',
+    symbolKind: 'function',
     apiName: 'WebMCP / Signal Snapshot Tool',
     description:
       'Exposes a readonly Angular `Signal<T>` as a zero-input snapshot AI tool scoped to the current injection context for inbound prompts and external WebMCP agents.',
@@ -2606,6 +2631,7 @@ export class DashboardFiltersComponent {
   {
     id: 'inject-web-mcp-support',
     name: 'injectWebMcpSupport',
+    symbolKind: 'function',
     apiName: 'WebMCP / navigator.modelContext',
     description:
       'SSR-safe runtime capability probe for browser WebMCP support and a reactive signal listing all currently registered tool names.',
@@ -2651,6 +2677,7 @@ export class WebMcpStatusComponent {
   {
     id: 'create-ai-provider',
     name: 'createAiProvider',
+    symbolKind: 'function',
     apiName: 'AI Providers / Abstract Factory',
     description:
       'Abstract Factory that turns any `AiWireDriver<TConfig>` (built-in or custom via `defineAiProviderDriver()`) into a full `@angular-helpers/ai` `AiProvider` with multi-turn history, streaming, abort rollback, partial JSON parsing, token usage tracking, and SSR safety.',
@@ -2738,6 +2765,7 @@ export const myProvider = createAiProvider(myDriver, {
   {
     id: 'builtin-ai-providers',
     name: 'Built-in HTTP & Local Providers',
+    symbolKind: 'utility',
     apiName: 'AI Providers / Drivers',
     description:
       'Ready-to-use provider factories built on `createAiProvider()`: `createOpenAiCompatibleProvider`, `createGeminiProvider`, `createAnthropicProvider`, `createOllamaProvider`, and `createHttpProxyProvider` (plus their exported `*WireDriver` objects, `AiProviderHttpError`, `createAiSessionHistory`, and `parseWireStream`).',
@@ -3023,6 +3051,7 @@ export class ProxiedChatComponent {
   {
     id: 'adk-ssr',
     name: 'Google ADK SSR Integration',
+    symbolKind: 'utility',
     apiName: '@angular-helpers/ai/adk',
     description:
       'Server-only secondary entry point (`@angular-helpers/ai/adk`) that bridges Google ADK (`@google/adk`) `Runner` instances to Angular SSR via Web Fetch (`createAdkWebHandler`) and Express (`createAdkExpressHandler`) SSE handlers, adapts `AiToolDescriptor` tools (`toAdkFunctionTool`), and adds multi-model `BaseLlm` support for Anthropic, OpenAI / OpenAI-compatible endpoints (LM Studio, vLLM, Groq, Together), and local Ollama via `AdkWireDriverLlm` and `LLMRegistry` helpers.',
@@ -3229,6 +3258,7 @@ export const appConfig: ApplicationConfig = {
   {
     id: 'parse-partial-json',
     name: 'parsePartialJson & createPartialJsonStreamParser',
+    symbolKind: 'utility',
     apiName: 'Streaming JSON Parser',
     description:
       'Linear-time incremental JSON parser utilities used by `injectStructuredObject()` and `@angular-helpers/ai/providers` to yield immutable partial snapshots during token streaming.',
@@ -3269,6 +3299,7 @@ export function createSummaryParser() {
   {
     id: 'provide-ai-testing',
     name: 'provideAiTesting',
+    symbolKind: 'function',
     apiName: 'AI Testing Harness',
     description:
       'Configures Angular `TestBed` with a deterministic testing `AiProvider` and an injectable `AiTestingController` — modeled on `provideHttpClientTesting()` — with zero reliance on `window.LanguageModel` or live network calls.',
@@ -3339,6 +3370,7 @@ export async function runPromptTest(): Promise<string> {
   {
     id: 'ai-testing-controller',
     name: 'AiTestingController',
+    symbolKind: 'service',
     apiName: 'AI Testing Controller',
     description:
       'Deterministic `TestBed` controller for `@angular-helpers/ai`, modeled on Angular `HttpTestingController`. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, failover rejection, and context overflow events.',
@@ -3464,6 +3496,7 @@ export async function verifyDownloadAndStreaming(): Promise<string> {
   {
     id: 'ai-test-request',
     name: 'AiTestRequest',
+    symbolKind: 'class',
     apiName: 'AI Test Request Handle',
     description:
       'Pending AI request handle returned by `AiTestingController.expectOne()` and `match()`. Controls response flushing, incremental text and structured partial streaming, stream completion, error injection, and `AbortSignal` cancellation checks.',
@@ -3563,6 +3596,7 @@ export async function testStructuredStreaming() {
   {
     id: 'mock-ai-helpers',
     name: 'createMockAiProvider & createMockAiSession',
+    symbolKind: 'utility',
     apiName: 'Mock AI Helpers',
     description:
       'Test-runner-agnostic factories (`createMockAiProvider`, `createMockAiSession`, and the five `@angular-helpers/ai/tasks` adapter mocks: `createMockSummarizerAdapter`, `createMockTranslatorAdapter`, `createMockLanguageDetectorAdapter`, `createMockWriterAdapter`, and `createMockRewriterAdapter`) with zero Vitest, Jest, or Jasmine coupling.',
@@ -3667,6 +3701,7 @@ export async function runStandaloneMock() {
     id: 'ai-forms',
     name: 'Angular Forms Primitives',
     apiName: '@angular-helpers/ai/forms',
+    symbolKind: 'utility',
     description:
       'Optional secondary entry point (`@angular-helpers/ai/forms`) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: `injectAiFormAutofill` for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; `injectAiFieldCompletion` for debounced abortable inline suggestions; and `createAiAsyncValidator` for debounced semantic validation.',
     scope: 'injection-context',

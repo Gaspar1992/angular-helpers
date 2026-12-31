@@ -74,6 +74,7 @@ describe('UnifiedServiceDetailComponent', () => {
   const mockServiceDoc: ServiceDoc = {
     id: 'clipboard',
     name: 'ClipboardService',
+    symbolKind: 'service',
     category: 'system',
     description: 'Reactive clipboard wrapper',
     importPath: '@angular-helpers/browser-web-apis',
