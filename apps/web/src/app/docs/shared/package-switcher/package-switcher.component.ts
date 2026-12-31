@@ -54,21 +54,31 @@ interface SwitcherOption {
             {{ activeOption().label }}
           </span>
         </span>
-        <svg
-          aria-hidden="true"
-          class="w-3.5 h-3.5 text-text-muted shrink-0 transition-transform duration-150"
-          [class.rotate-180]="isOpen()"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
+        <span class="flex items-center gap-1.5 shrink-0">
+          @if (isUnavailableInVersion()) {
+            <span
+              data-testid="package-switcher-version-badge"
+              class="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-warning"
+            >
+              v22
+            </span>
+          }
+          <svg
+            aria-hidden="true"
+            class="w-3.5 h-3.5 text-text-muted shrink-0 transition-transform duration-150"
+            [class.rotate-180]="isOpen()"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 9l-7 7-7-7"
+            />
+          </svg>
+        </span>
       </button>
 
       @if (isOpen()) {
@@ -112,6 +122,7 @@ export class PackageSwitcherComponent {
 
   readonly libraries = input.required<readonly LibraryNav[]>();
   readonly activeLibrary = input<LibraryNav | null>(null);
+  readonly isUnavailableInVersion = input<boolean>(false);
   readonly isGettingStarted = input<boolean>(false);
   readonly isApiExplorer = input<boolean>(false);
   readonly navigate = output<void>();
@@ -161,12 +172,20 @@ export class PackageSwitcherComponent {
     if (!active) {
       return opts[0];
     }
-    return opts.find((o) => o.id === active.id) ?? opts[0];
+    return (
+      opts.find((o) => o.id === active.id) ?? {
+        id: active.id,
+        label: active.label,
+        route: active.overviewRoute,
+        iconPkg: active.id,
+      }
+    );
   });
 
-  protected readonly triggerAriaLabel = computed(
-    () => `${this.activeOption().label}, switch documentation package`,
-  );
+  protected readonly triggerAriaLabel = computed(() => {
+    const suffix = this.isUnavailableInVersion() ? ' (v22 only)' : '';
+    return `${this.activeOption().label}${suffix}, switch documentation package`;
+  });
 
   protected readonly activeDescendantId = computed(() => {
     const opts = this.options();

@@ -1,6 +1,14 @@
 // OlBasemapSwitcherComponent - Switch between base map providers
 
-import { Component, type ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { BasemapConfig, BasemapSwitcherPosition } from '../models/basemap-switcher.types';
 import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
@@ -22,6 +30,7 @@ import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
  * ```
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-basemap-switcher',
   host: {
     '(keydown.escape)': 'onEscape($event)',

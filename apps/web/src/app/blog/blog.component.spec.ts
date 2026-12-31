@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { BLOG_TOPICS, BlogComponent } from './blog.component';
@@ -699,5 +699,177 @@ describe('BlogComponent', () => {
     leftArrow?.click();
     fixture.detectChanges();
     expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
+  });
+
+  it('resets unavailable ?lang=es&topic=storage on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'storage', q: 'angular' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+    expect(fixture.componentInstance.searchQuery()).toBe('angular');
+    expect(allChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
+
+    const expectedCount = BLOG_POSTS.filter(
+      (p) =>
+        p.lang === 'es' &&
+        (p.title.toLowerCase().includes('angular') ||
+          p.excerpt.toLowerCase().includes('angular') ||
+          p.tags.some((t) => t.toLowerCase().includes('angular'))),
+    ).length;
+    expect(expectedCount).toBeGreaterThan(0);
+    expect(el.querySelectorAll('article').length).toBe(expectedCount);
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { q: 'angular', topic: null, lang: 'es' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+  });
+
+  it('cross-validates queryParamMap navigation to ?lang=es&topic=security without causing a navigation loop', () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap: queryParamMap$.value },
+        queryParamMap: queryParamMap$.asObservable(),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selectedTopic()).toBe('signals');
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // Navigate to an unavailable Spanish topic
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: 'security' }));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+    expect(allChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
+    expect(el.querySelectorAll('article').length).toBe(
+      BLOG_POSTS.filter((p) => p.lang === 'es').length,
+    );
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { q: null, topic: null, lang: 'es' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Emit the normalized URL params (topic dropped) and confirm no further navigation occurs
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ lang: 'es' }));
+    fixture.detectChanges();
+
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+  });
+
+  it('preserves compatible ?lang=es&topic=signals deep links without rewriting the URL', () => {
+    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'signals' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const signalsChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'signals');
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    const expectedCount = BLOG_POSTS.filter(
+      (p) => p.lang === 'es' && p.tags.some((t) => t.toLowerCase() === 'signals'),
+    ).length;
+
+    expect(expectedCount).toBeGreaterThan(0);
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('signals');
+    expect(el.querySelectorAll('article').length).toBe(expectedCount);
+    expect(signalsChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(signalsChip?.getAttribute('tabindex')).toBe('0');
+    expect(allChip?.getAttribute('tabindex')).toBe('-1');
+    expect(tabbableChips.length).toBe(1);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.selectedLanguage.set('es');
+    fixture.componentInstance.selectedTopic.set('storage');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    expect(fixture.componentInstance.focusableTopic()).toBe('all');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
   });
 });

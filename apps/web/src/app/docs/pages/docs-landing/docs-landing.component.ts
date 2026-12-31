@@ -240,7 +240,11 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
                   data-testid="docs-card-demo-link"
                   class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 >
-                  <span aria-hidden="true">▶</span>
+                  <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
+                    <path
+                      d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                    ></path>
+                  </svg>
                   <span>Live Demo</span>
                 </a>
               }

@@ -177,3 +177,44 @@ export function createToolCallAccumulator(): ToolCallAccumulator {
     },
   };
 }
+
+/**
+ * Parses OpenAI-style function tool call entries (`{ id?, function: { name, arguments } }`)
+ * into normalized `AiToolCall` objects.
+ */
+export function parseFunctionToolCalls(rawToolCalls: unknown): AiToolCall[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+  const calls: AiToolCall[] = [];
+  for (const entry of rawToolCalls) {
+    const tc = entry as Record<string, unknown> | undefined;
+    const fn = tc?.['function'] as Record<string, unknown> | undefined;
+    const name = typeof fn?.['name'] === 'string' ? fn['name'] : undefined;
+    if (!name) {
+      continue;
+    }
+    calls.push({
+      id: typeof tc?.['id'] === 'string' ? tc['id'] : '',
+      name,
+      args: parseToolArgs(fn?.['arguments']),
+    });
+  }
+  return calls;
+}
+
+/**
+ * Serializes tool descriptors into OpenAI-style function tool definitions.
+ */
+export function serializeFunctionTools(
+  tools: readonly AnyAiToolDescriptor[],
+): Record<string, unknown>[] {
+  return tools.map((tool) => ({
+    type: 'function',
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: resolveToolInputSchema(tool),
+    },
+  }));
+}

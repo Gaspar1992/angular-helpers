@@ -16,12 +16,18 @@ export class OfflineSyncService {
   private readonly httpBackend = inject(HttpBackend, { optional: true });
   private readonly logger = resolveStorageLogger();
 
+  private destroyed = false;
+
   readonly isOnline = signal<boolean>(
     this.platform.isBrowser && this.navigatorRef ? this.navigatorRef.onLine : true,
   );
   readonly pendingSyncsCount = signal<number>(0);
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+    });
+
     if (!this.platform.isBrowser || !this.windowRef) return;
 
     // Listen to network status changes
@@ -85,9 +91,77 @@ export class OfflineSyncService {
   }
 
   /**
-   * Manually checks the number of pending queued requests in IndexedDB.
+   * Manually checks the number of pending queued requests via the worker status endpoint,
+   * falling back to a non-creating IndexedDB probe when HttpBackend is unavailable or fails.
    */
   checkPendingCount(): Promise<number> {
+    if (!this.platform.isBrowser) {
+      this.pendingSyncsCount.set(0);
+      return Promise.resolve(0);
+    }
+
+    if (this.httpBackend) {
+      return this.checkPendingCountFromBackend();
+    }
+
+    return this.checkPendingCountFromIndexedDB();
+  }
+
+  private checkPendingCountFromBackend(): Promise<number> {
+    return new Promise<number>((resolve) => {
+      const req = new HttpRequest(
+        OFFLINE_SYNC_SERVICE_DEFAULTS.HTTP_METHOD_GET,
+        OFFLINE_SYNC_SERVICE_DEFAULTS.URL_STATUS,
+      );
+
+      let settled = false;
+      const finish = (count: number): void => {
+        if (settled) return;
+        settled = true;
+        this.pendingSyncsCount.set(count);
+        resolve(count);
+      };
+
+      const fallback = (): void => {
+        if (settled) return;
+        settled = true;
+        void this.checkPendingCountFromIndexedDB().then(resolve);
+      };
+
+      try {
+        this.httpBackend!.handle(req)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (event: unknown) => {
+              if (
+                event &&
+                typeof event === 'object' &&
+                'body' in event &&
+                event.body &&
+                typeof (event.body as { pendingCount?: unknown }).pendingCount === 'number'
+              ) {
+                finish((event.body as { pendingCount: number }).pendingCount);
+              }
+            },
+            error: () => {
+              fallback();
+            },
+            complete: () => {
+              if (settled) return;
+              if (this.destroyed) {
+                finish(0);
+                return;
+              }
+              fallback();
+            },
+          });
+      } catch {
+        fallback();
+      }
+    });
+  }
+
+  private checkPendingCountFromIndexedDB(): Promise<number> {
     return new Promise<number>((resolve) => {
       const idb = this.indexedDbRef;
       if (!this.platform.isBrowser || !idb || typeof idb.open !== 'function') {
@@ -97,13 +171,19 @@ export class OfflineSyncService {
       }
 
       try {
-        const request = idb.open(
-          OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME,
-          OFFLINE_SYNC_SERVICE_DEFAULTS.DB_VERSION,
-        );
+        const request = idb.open(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME);
+        let aborted = false;
+
+        request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
+          if (!event || event.oldVersion === 0) {
+            aborted = true;
+            request.transaction?.abort();
+          }
+        };
+
         request.onsuccess = () => {
           const db = request.result;
-          if (!db.objectStoreNames.contains(OFFLINE_SYNC_SERVICE_DEFAULTS.STORE_NAME)) {
+          if (aborted || !db.objectStoreNames.contains(OFFLINE_SYNC_SERVICE_DEFAULTS.STORE_NAME)) {
             db.close();
             this.pendingSyncsCount.set(0);
             resolve(0);
