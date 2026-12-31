@@ -198,6 +198,7 @@ const INTERFACE_COLUMNS = [
                 [requiresSecureContext]="s.requiresSecureContext ?? false"
                 [since]="resolvedConfig()?.since"
                 [experimental]="resolvedConfig()?.experimental ?? false"
+                [deprecated]="s.deprecated"
                 [ssrSupport]="s.ssrSupport"
                 [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
                 [versionQueryParams]="versionQueryParams()"
@@ -205,7 +206,34 @@ const INTERFACE_COLUMNS = [
                 [sourceUrl]="sourceUrl()"
               />
 
-              @if (s.releaseChannel === 'unpublished') {
+              @if (s.deprecated; as dep) {
+                <div
+                  role="alert"
+                  data-testid="deprecated-api-banner"
+                  aria-label="Deprecation notice"
+                  class="mb-6 rounded-xl border border-error/40 bg-error/10 px-4 py-3 text-sm text-base-content"
+                >
+                  <strong class="font-bold">{{
+                    dep.since ? 'Deprecated (since ' + dep.since + '):' : 'Deprecated:'
+                  }}</strong>
+                  <span class="ms-1">
+                    @for (seg of parseNoteSegments(dep.message); track $index) {
+                      @if (seg.isCode) {
+                        <code class="docs-inline-code">{{ seg.text }}</code>
+                      } @else {
+                        {{ seg.text }}
+                      }
+                    }
+                  </span>
+                  @if (dep.replacement && !dep.message.includes(dep.replacement)) {
+                    <span class="ms-1">
+                      Use <code class="docs-inline-code">{{ dep.replacement }}</code> instead.
+                    </span>
+                  }
+                </div>
+              }
+
+              @if (releaseChannel() === 'unpublished') {
                 <div
                   role="note"
                   data-testid="unreleased-api-banner"
@@ -215,7 +243,7 @@ const INTERFACE_COLUMNS = [
                   <code class="docs-inline-code">{{ s.name }}</code> is under active development in
                   the repository and is not yet available in published npm releases.
                 </div>
-              } @else if (s.releaseChannel === 'next') {
+              } @else if (releaseChannel() === 'next') {
                 <div
                   role="note"
                   data-testid="next-channel-api-banner"
@@ -612,6 +640,14 @@ const INTERFACE_COLUMNS = [
                                   [language]="vm.activeFile.language"
                                   [filename]="vm.activeFile.name"
                                   [code]="vm.activeFile.content"
+                                  [showLineNumbers]="
+                                    vm.activeFile.showLineNumbers ??
+                                    vm.guide.showLineNumbers ??
+                                    false
+                                  "
+                                  [highlightLines]="
+                                    vm.activeFile.highlightLines ?? vm.guide.highlightLines
+                                  "
                                   [showStackBlitz]="vm.canOpenInStackBlitz"
                                   [stackBlitzBadge]="vm.unpublishedBadge"
                                   [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
@@ -625,6 +661,8 @@ const INTERFACE_COLUMNS = [
                             language="ts"
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="vm.guide.code || ''"
+                            [showLineNumbers]="vm.guide.showLineNumbers ?? false"
+                            [highlightLines]="vm.guide.highlightLines"
                             [showStackBlitz]="vm.canOpenInStackBlitz"
                             [stackBlitzBadge]="vm.unpublishedBadge"
                             [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
@@ -871,11 +909,11 @@ export class UnifiedServiceDetailComponent {
   });
 
   protected readonly npmPackage = computed(() => {
-    const channel = this.service()?.releaseChannel;
     const section = this.resolvedConfig()?.section;
     if (!section) return null;
     const basePkg = PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
     if (!basePkg) return null;
+    const channel = resolveReleaseChannel(this.service()?.releaseChannel, basePkg);
     return channel === 'next' ? `${basePkg}@next` : basePkg;
   });
 
@@ -968,6 +1006,7 @@ export class UnifiedServiceDetailComponent {
       type: input.type,
       defaultValue: input.defaultValue ?? '-',
       description: input.description,
+      ...(input.deprecated ? { deprecated: input.deprecated } : {}),
     }));
   });
 
@@ -978,6 +1017,7 @@ export class UnifiedServiceDetailComponent {
       name: output.name,
       type: output.type,
       description: output.description,
+      ...(output.deprecated ? { deprecated: output.deprecated } : {}),
     }));
   });
 

@@ -14,7 +14,9 @@ import type {
   AiAgentStepStatus,
   AiAgentTurnResult,
   AiChatMessage,
+  AiPromptContentPart,
   AiPromptInput,
+  AiPromptMessage,
   AiSession,
   AiToolApprovalRequest,
   AiToolApprovalResponse,
@@ -30,7 +32,8 @@ import {
   createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { executeAiTool } from '../utils/ai-tool-execution';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
@@ -77,6 +80,8 @@ interface StructuredAgentTurnResponse {
   }[];
   readonly text?: unknown;
 }
+
+type AiAgentPhase = 'ready' | 'submitted' | 'calling-tool' | 'streaming' | 'error';
 
 type ApprovalDecision =
   | { readonly kind: 'responded'; readonly response: AiToolApprovalResponse }
@@ -145,46 +150,119 @@ function serializeToolCatalog(tools: readonly AnyAiToolDescriptor[]): string {
   return serializeValue(toolCatalog);
 }
 
+function formatTranscriptMessage(msg: AiChatMessage): string {
+  if (msg.role === 'tool' && msg.toolResult) {
+    return `TOOL_RESULT(${msg.toolResult.name}, id=${msg.toolResult.toolCallId}): ${msg.content}`;
+  }
+  if (msg.toolCalls && msg.toolCalls.length > 0) {
+    const callsText = msg.toolCalls
+      .map((call) => `${call.name}(${serializeValue(call.args)})`)
+      .join(', ');
+    return msg.content
+      ? `ASSISTANT: ${msg.content}\nTOOL_CALLS: ${callsText}`
+      : `ASSISTANT_TOOL_CALLS: ${callsText}`;
+  }
+  return `${msg.role.toUpperCase()}: ${msg.content}`;
+}
+
 function formatTranscriptMessages(messages: readonly AiChatMessage[]): readonly string[] {
-  return messages.map((msg) => {
-    if (msg.role === 'tool' && msg.toolResult) {
-      return `TOOL_RESULT(${msg.toolResult.name}, id=${msg.toolResult.toolCallId}): ${msg.content}`;
+  return messages.map(formatTranscriptMessage);
+}
+
+function hasMediaParts(messages: readonly AiChatMessage[]): boolean {
+  return messages.some(
+    (msg) =>
+      msg.parts !== undefined &&
+      msg.parts.some((part) => part.type === 'image' || part.type === 'audio'),
+  );
+}
+
+function pushTextPart(parts: AiPromptContentPart[], text: string): void {
+  if (text.length === 0) {
+    return;
+  }
+  const last = parts[parts.length - 1];
+  if (last && last.type === 'text') {
+    parts[parts.length - 1] = { type: 'text', value: `${last.value}\n${text}` };
+  } else {
+    parts.push({ type: 'text', value: text });
+  }
+}
+
+function appendTranscriptParts(
+  parts: AiPromptContentPart[],
+  messages: readonly AiChatMessage[],
+): void {
+  for (const msg of messages) {
+    const mediaParts = msg.parts?.filter((part) => part.type !== 'text') ?? [];
+    if (mediaParts.length === 0) {
+      pushTextPart(parts, formatTranscriptMessage(msg));
+      continue;
     }
-    if (msg.toolCalls && msg.toolCalls.length > 0) {
-      const callsText = msg.toolCalls
-        .map((call) => `${call.name}(${serializeValue(call.args)})`)
-        .join(', ');
-      return msg.content
-        ? `ASSISTANT: ${msg.content}\nTOOL_CALLS: ${callsText}`
-        : `ASSISTANT_TOOL_CALLS: ${callsText}`;
+
+    if ((msg.role === 'tool' && msg.toolResult) || (msg.toolCalls && msg.toolCalls.length > 0)) {
+      pushTextPart(parts, formatTranscriptMessage(msg));
+      parts.push(...mediaParts);
+      continue;
     }
-    return `${msg.role.toUpperCase()}: ${msg.content}`;
-  });
+
+    pushTextPart(parts, `${msg.role.toUpperCase()}:`);
+    for (const part of msg.parts ?? []) {
+      if (part.type === 'text') {
+        pushTextPart(parts, part.value);
+      } else {
+        parts.push(part);
+      }
+    }
+  }
 }
 
 function formatInitialStructuredTurnPrompt(
   deltaMessages: readonly AiChatMessage[],
   serializedToolCatalog: string,
-): string {
-  return [
-    STRUCTURED_TURN_PREAMBLE,
-    `Available tools: ${serializedToolCatalog}`,
-    'Conversation:',
-    ...formatTranscriptMessages(deltaMessages),
-    STRUCTURED_TURN_SCHEMA_INSTRUCTION,
-  ].join('\n');
+): AiPromptInput {
+  if (!hasMediaParts(deltaMessages)) {
+    return [
+      STRUCTURED_TURN_PREAMBLE,
+      `Available tools: ${serializedToolCatalog}`,
+      'Conversation:',
+      ...formatTranscriptMessages(deltaMessages),
+      STRUCTURED_TURN_SCHEMA_INSTRUCTION,
+    ].join('\n');
+  }
+
+  const parts: AiPromptContentPart[] = [];
+  pushTextPart(
+    parts,
+    [STRUCTURED_TURN_PREAMBLE, `Available tools: ${serializedToolCatalog}`, 'Conversation:'].join(
+      '\n',
+    ),
+  );
+  appendTranscriptParts(parts, deltaMessages);
+  pushTextPart(parts, STRUCTURED_TURN_SCHEMA_INSTRUCTION);
+  return [{ role: 'user', content: parts }] as readonly AiPromptMessage[];
 }
 
 function formatDeltaStructuredTurnPrompt(
   deltaMessages: readonly AiChatMessage[],
   updatedToolCatalog?: string,
-): string {
-  const lines = [...formatTranscriptMessages(deltaMessages)];
-  if (updatedToolCatalog !== undefined) {
-    lines.push(`Updated available tools: ${updatedToolCatalog}`);
+): AiPromptInput {
+  if (!hasMediaParts(deltaMessages)) {
+    const lines = [...formatTranscriptMessages(deltaMessages)];
+    if (updatedToolCatalog !== undefined) {
+      lines.push(`Updated available tools: ${updatedToolCatalog}`);
+    }
+    lines.push(STRUCTURED_DELTA_SCHEMA_REMINDER);
+    return lines.join('\n');
   }
-  lines.push(STRUCTURED_DELTA_SCHEMA_REMINDER);
-  return lines.join('\n');
+
+  const parts: AiPromptContentPart[] = [];
+  appendTranscriptParts(parts, deltaMessages);
+  if (updatedToolCatalog !== undefined) {
+    pushTextPart(parts, `Updated available tools: ${updatedToolCatalog}`);
+  }
+  pushTextPart(parts, STRUCTURED_DELTA_SCHEMA_REMINDER);
+  return [{ role: 'user', content: parts }] as readonly AiPromptMessage[];
 }
 
 function normalizeToolCalls(
@@ -258,13 +336,28 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     options.initialMessages ? [...options.initialMessages] : [],
   );
   const steps = signal<readonly AiAgentStep[]>([]);
-  const status = signal<AiAgentStatus>('ready');
+  const phase = signal<AiAgentPhase>('ready');
   const activeToolCalls = signal<readonly AiToolCall[]>([]);
   const activeToolCall = computed<AiToolCall | null>(() => activeToolCalls()[0] ?? null);
   const pendingApprovals = signal<readonly AiToolApprovalRequest[]>([]);
+  const status = computed<AiAgentStatus>(() => {
+    if (pendingApprovals().length > 0) {
+      return 'awaiting-approval';
+    }
+    if (activeToolCalls().length > 0) {
+      return 'calling-tool';
+    }
+    return phase();
+  });
   const error = signal<unknown>(null);
-  const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
-    createContextMetrics();
+  const {
+    contextUsage,
+    contextWindow,
+    contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
+    syncContextMetrics,
+  } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let activeStreamUpdater: StreamingMessageUpdater | null = null;
@@ -295,10 +388,16 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     if (!resolver) {
       return;
     }
+    const pendingRequest = pendingApprovals().find(
+      (request) => request.toolCallId === response.toolCallId,
+    );
     pendingApprovalResolvers.delete(response.toolCallId);
     pendingApprovals.update((current) =>
       current.filter((request) => request.toolCallId !== response.toolCallId),
     );
+    if (pendingRequest) {
+      syncStepApprovalStatus(pendingRequest.stepIndex);
+    }
     resolver({ kind: 'responded', response });
   }
 
@@ -438,8 +537,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             toolRegistry.execute(toolCall.name, toolCall.args),
           );
         } else if (descriptor) {
-          output = await runInInjectionContext(injector, () =>
-            descriptor.execute(toolCall.args as never),
+          throw new Error(
+            `Tool "${toolCall.name}" is not registered in AiToolRegistry and cannot be executed when tools is 'registered'.`,
           );
         } else {
           throw new Error(`Unknown tool "${toolCall.name}".`);
@@ -472,6 +571,19 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     steps.update((current) => current.map((step) => (step.index === index ? updater(step) : step)));
   }
 
+  function syncStepApprovalStatus(stepIndex: number): void {
+    const hasPendingApprovals = pendingApprovals().some(
+      (request) => request.stepIndex === stepIndex,
+    );
+    updateStep(stepIndex, (step) => {
+      if (step.status !== 'running' && step.status !== 'awaiting-approval') {
+        return step;
+      }
+      const nextStatus: AiAgentStepStatus = hasPendingApprovals ? 'awaiting-approval' : 'running';
+      return step.status === nextStatus ? step : { ...step, status: nextStatus };
+    });
+  }
+
   function markActiveStep(targetStatus: AiAgentStepStatus): void {
     steps.update((current) => {
       const last = current[current.length - 1];
@@ -492,22 +604,57 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       activeAbortController.abort();
       activeAbortController = null;
     }
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     activeToolCalls.set([]);
     markActiveStep('aborted');
-    const currentStatus = status();
+    const currentPhase = phase();
     if (
-      currentStatus === 'submitted' ||
-      currentStatus === 'calling-tool' ||
-      currentStatus === 'awaiting-approval' ||
-      currentStatus === 'streaming'
+      currentPhase === 'submitted' ||
+      currentPhase === 'calling-tool' ||
+      currentPhase === 'streaming'
     ) {
-      status.set('ready');
+      phase.set('ready');
     }
   }
 
   const controller = createAiSessionController('injectAiAgent', options, stop);
 
+  function hydrateMessages(nextMessages: readonly AiChatMessage[]): void {
+    activeRunId += 1;
+    if (activeStreamUpdater) {
+      activeStreamUpdater.cancel();
+      activeStreamUpdater = null;
+    }
+    stop();
+    hasCleared = true;
+    resetSessionSyncState();
+    messages.set([...nextMessages]);
+    steps.set([]);
+    activeToolCalls.set([]);
+    pendingApprovals.set([]);
+    error.set(null);
+    phase.set('ready');
+    syncContextMetrics(null);
+    controller.resetSession();
+  }
+
+  const persistence = createAiChatPersistenceController({
+    threadId: options.threadId,
+    persistence: options.persistence,
+    onHydrate: hydrateMessages,
+    isDestroyed: () => controller.isDestroyed(),
+  });
+
+  function setMessages(nextMessages: readonly AiChatMessage[]): void {
+    persistence.invalidatePendingLoads();
+    persistence.clearError();
+    hydrateMessages(nextMessages);
+  }
+
   function destroy(): void {
+    persistence.destroy();
     stop();
     resetSessionSyncState();
     syncContextMetrics(null);
@@ -515,17 +662,9 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   }
 
   function clear(): void {
-    stop();
-    hasCleared = true;
-    resetSessionSyncState();
-    messages.set([]);
-    steps.set([]);
-    activeToolCalls.set([]);
-    pendingApprovals.set([]);
-    error.set(null);
-    status.set('ready');
-    syncContextMetrics(null);
-    controller.resetSession();
+    persistence.invalidatePendingLoads();
+    hydrateMessages([]);
+    void persistence.clearThread();
   }
 
   async function prepare(): Promise<void> {
@@ -538,8 +677,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       ensureSessionSyncState(session, initialMessagesSnapshot.length);
       syncContextMetrics(session);
     } catch (err) {
-      error.set(err);
-      status.set('error');
+      if (!isAbortError(err)) {
+        error.set(err);
+        phase.set('error');
+      }
       throw err;
     }
   }
@@ -576,7 +717,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       messages,
       messageId: assistantId,
       onFirstChunk: () => {
-        status.set('streaming');
+        phase.set('streaming');
       },
       onFlush: () => {
         syncContextMetrics(session);
@@ -645,7 +786,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         }
       }
 
-      status.set('ready');
+      phase.set('ready');
       return assistantMessage;
     } catch (streamErr) {
       streamUpdater.flush();
@@ -854,13 +995,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
         let result: AiToolResult;
         if (needsApproval) {
-          status.set('awaiting-approval');
-          updateStep(stepIndex, (step) => ({
-            ...step,
-            status: 'awaiting-approval',
-          }));
-
-          const decision = await requestToolApproval(
+          const approvalPromise = requestToolApproval(
             {
               toolCallId: toolCall.id,
               stepIndex,
@@ -870,15 +1005,15 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             },
             abortController.signal,
           );
+          syncStepApprovalStatus(stepIndex);
+
+          const decision = await approvalPromise;
 
           if (decision.kind === 'aborted' || abortController.signal.aborted || hasCommitError) {
             return;
           }
 
-          updateStep(stepIndex, (step) => ({
-            ...step,
-            status: 'running',
-          }));
+          syncStepApprovalStatus(stepIndex);
 
           if (!decision.response.approved) {
             const denialReason = decision.response.reason?.trim() || undefined;
@@ -890,12 +1025,12 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             };
           } else {
             activeToolCalls.update((current) => [...current, toolCall]);
-            status.set('calling-tool');
+            phase.set('calling-tool');
             result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
           }
         } else {
           activeToolCalls.update((current) => [...current, toolCall]);
-          status.set('calling-tool');
+          phase.set('calling-tool');
           result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
         }
 
@@ -944,10 +1079,12 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
       error.set(destroyedError);
-      status.set('error');
+      phase.set('error');
       throw destroyedError;
     }
 
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     const priorMessages = messages();
     const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
@@ -972,7 +1109,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     activeAbortController = abortController;
     activeToolCalls.set([]);
     steps.set([]);
-    status.set('submitted');
+    phase.set('submitted');
 
     try {
       const session = await controller.ensureSession(
@@ -1000,7 +1137,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             startedAt: new Date(),
           },
         ]);
-        return await runStreamingDirect(session, input, 0, abortController, runId);
+        const directResult = await runStreamingDirect(session, input, 0, abortController, runId);
+        if (!abortController.signal.aborted && isCurrentRun()) {
+          await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
+        }
+        return directResult;
       }
 
       for (let stepIndex = 0; stepIndex < maxSteps; stepIndex += 1) {
@@ -1039,7 +1180,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           startedAt: new Date(),
         };
         steps.update((current) => [...current, stepEntry]);
-        status.set('submitted');
+        phase.set('submitted');
 
         if (options.onStepStart) {
           await options.onStepStart({
@@ -1064,7 +1205,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           messages,
           messageId: generateId,
           onFirstChunk: () => {
-            status.set('streaming');
+            phase.set('streaming');
           },
           onFlush: () => {
             syncContextMetrics(session);
@@ -1164,7 +1305,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             }
           }
 
-          status.set('ready');
+          phase.set('ready');
+          await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
           return assistantMessage;
         }
 
@@ -1191,6 +1333,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           toolCalls,
         }));
 
+        phase.set('submitted');
         const batchCompleted = await executeToolBatch(
           toolCalls,
           currentTools,
@@ -1237,7 +1380,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             return null;
           }
           if (shouldStop) {
-            status.set('ready');
+            phase.set('ready');
+            await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
             return null;
           }
         }
@@ -1251,7 +1395,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             `injectAiAgent: reached maxSteps limit (${maxSteps}) without a final response.`,
           );
           error.set(limitError);
-          status.set('error');
+          phase.set('error');
           return null;
         }
       }
@@ -1262,11 +1406,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         activeStreamUpdater.flush();
         activeStreamUpdater = null;
       }
-      if (abortController.signal.aborted) {
+      if (abortController.signal.aborted || isAbortError(err)) {
         if (activeAbortController === abortController) {
           activeToolCalls.set([]);
           markActiveStep('aborted');
-          status.set('ready');
+          phase.set('ready');
         }
         return null;
       }
@@ -1276,7 +1420,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       if (isCurrentRun()) {
         markActiveStep('error');
         error.set(err);
-        status.set('error');
+        phase.set('error');
       }
       throw err;
     } finally {
@@ -1290,20 +1434,25 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   return {
     messages: messages.asReadonly(),
     steps: steps.asReadonly(),
-    status: status.asReadonly(),
+    status,
     activeToolCall,
     activeToolCalls: activeToolCalls.asReadonly(),
     pendingApprovals: pendingApprovals.asReadonly(),
     error: error.asReadonly(),
+    persistenceError: persistence.persistenceError,
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     contextUsage,
     contextWindow,
     contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
     prepare,
     run,
     respondToToolApproval,
+    setMessages,
     stop,
     clear,
     destroy,

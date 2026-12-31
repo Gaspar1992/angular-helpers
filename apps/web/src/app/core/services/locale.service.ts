@@ -54,6 +54,8 @@ export interface LocaleMessages {
     readonly copyAriaLabel: string;
     readonly copiedAriaLabel: string;
     readonly copiedAnnouncement: (pm: string) => string;
+    readonly prereleaseBadgeLabel: string;
+    readonly unpublishedBadgeLabel: string;
   };
   readonly footer: {
     readonly navAriaLabel: string;
@@ -67,6 +69,44 @@ export interface LocaleMessages {
     readonly rssAriaLabel: string;
     readonly reportIssue: string;
     readonly license: string;
+  };
+  readonly searchModal: {
+    readonly dialogTitle: string;
+    readonly inputPlaceholder: string;
+    readonly inputAriaLabel: string;
+    readonly clearQueryAriaLabel: string;
+    readonly categoryFiltersAriaLabel: string;
+    readonly scrollCategoryLeftAriaLabel: string;
+    readonly scrollCategoryRightAriaLabel: string;
+    readonly packageFiltersAriaLabel: string;
+    readonly scrollPackageLeftAriaLabel: string;
+    readonly scrollPackageRightAriaLabel: string;
+    readonly categories: {
+      readonly all: string;
+      readonly functions: string;
+      readonly services: string;
+      readonly methods: string;
+      readonly guides: string;
+      readonly demos: string;
+    };
+    readonly allPackagesLabel: string;
+    readonly resultsAriaLabel: string;
+    readonly resultsCount: (count: number) => string;
+    readonly searchingLabel: string;
+    readonly noResultsFor: (query: string) => string;
+    readonly otherFiltersHint: (count: number) => string;
+    readonly showAllResults: string;
+    readonly noResultsHint: string;
+    readonly suggestedSearches: string;
+    readonly browsePackages: string;
+    readonly recentHistory: string;
+    readonly clearHistory: string;
+    readonly resultsAnnouncement: (count: number, query: string) => string;
+    readonly noResultsAnnouncement: (query: string) => string;
+    readonly keyboardHint: string;
+    readonly apiExplorer: string;
+    readonly fullDocsShort: string;
+    readonly fullDocsLong: string;
   };
 }
 
@@ -116,6 +156,8 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       copyAriaLabel: 'Copy install command',
       copiedAriaLabel: 'Copied install command',
       copiedAnnouncement: (pm) => `${pm} install command copied to clipboard`,
+      prereleaseBadgeLabel: 'Prerelease (@next)',
+      unpublishedBadgeLabel: 'Coming in next release',
     },
     footer: {
       navAriaLabel: 'Footer navigation',
@@ -129,6 +171,46 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       rssAriaLabel: 'RSS feed',
       reportIssue: 'Report Issue',
       license: 'MIT License',
+    },
+    searchModal: {
+      dialogTitle: 'Search Ecosystem',
+      inputPlaceholder: 'Search functions, services, methods, demos...',
+      inputAriaLabel: 'Search documentation, blog, and demos',
+      clearQueryAriaLabel: 'Clear search query',
+      categoryFiltersAriaLabel: 'Filter search results by category',
+      scrollCategoryLeftAriaLabel: 'Scroll category filters left',
+      scrollCategoryRightAriaLabel: 'Scroll category filters right',
+      packageFiltersAriaLabel: 'Filter search results by package',
+      scrollPackageLeftAriaLabel: 'Scroll package filters left',
+      scrollPackageRightAriaLabel: 'Scroll package filters right',
+      categories: {
+        all: 'All',
+        functions: 'Functions',
+        services: 'Services',
+        methods: 'Methods',
+        guides: 'Guides & Blog',
+        demos: 'Demos',
+      },
+      allPackagesLabel: 'All Packages',
+      resultsAriaLabel: 'Search results',
+      resultsCount: (count) => `Found ${count} ${count === 1 ? 'result' : 'results'}`,
+      searchingLabel: 'Searching…',
+      noResultsFor: (query) => `No results for "${query}"`,
+      otherFiltersHint: (count) =>
+        `${count} ${count === 1 ? 'result exists' : 'results exist'} with other filters.`,
+      showAllResults: 'Show all results',
+      noResultsHint: 'Try a popular API symbol or jump directly to a package overview.',
+      suggestedSearches: 'Suggested searches',
+      browsePackages: 'Browse packages',
+      recentHistory: 'Recent History',
+      clearHistory: 'Clear history',
+      resultsAnnouncement: (count, query) =>
+        `Found ${count} ${count === 1 ? 'result' : 'results'} for ${query}`,
+      noResultsAnnouncement: (query) => `No results for "${query}"`,
+      keyboardHint: '↑↓ Navigate · ↵ Open',
+      apiExplorer: 'API Explorer',
+      fullDocsShort: 'Full Docs',
+      fullDocsLong: 'Full Documentation',
     },
   },
   es: {
@@ -176,6 +258,8 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       copyAriaLabel: 'Copiar comando de instalación',
       copiedAriaLabel: 'Comando de instalación copiado',
       copiedAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
+      prereleaseBadgeLabel: 'Prelanzamiento (@next)',
+      unpublishedBadgeLabel: 'Disponible en la próxima versión',
     },
     footer: {
       navAriaLabel: 'Navegación del pie de página',
@@ -189,6 +273,47 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       rssAriaLabel: 'Feed RSS',
       reportIssue: 'Reportar problema',
       license: 'Licencia MIT',
+    },
+    searchModal: {
+      dialogTitle: 'Buscador de Angular Helpers',
+      inputPlaceholder: 'Buscar funciones, servicios, métodos, demos...',
+      inputAriaLabel: 'Buscar en documentación, blog y demos',
+      clearQueryAriaLabel: 'Limpiar búsqueda',
+      categoryFiltersAriaLabel: 'Filtrar resultados de búsqueda por categoría',
+      scrollCategoryLeftAriaLabel: 'Desplazar filtros de categoría a la izquierda',
+      scrollCategoryRightAriaLabel: 'Desplazar filtros de categoría a la derecha',
+      packageFiltersAriaLabel: 'Filtrar resultados de búsqueda por paquete',
+      scrollPackageLeftAriaLabel: 'Desplazar filtros de paquete a la izquierda',
+      scrollPackageRightAriaLabel: 'Desplazar filtros de paquete a la derecha',
+      categories: {
+        all: 'Todo',
+        functions: 'Funciones',
+        services: 'Servicios',
+        methods: 'Métodos',
+        guides: 'Guías y Blog',
+        demos: 'Demos',
+      },
+      allPackagesLabel: 'Todos los paquetes',
+      resultsAriaLabel: 'Resultados de búsqueda',
+      resultsCount: (count) =>
+        `${count} ${count === 1 ? 'resultado encontrado' : 'resultados encontrados'}`,
+      searchingLabel: 'Buscando…',
+      noResultsFor: (query) => `Sin resultados para "${query}"`,
+      otherFiltersHint: (count) =>
+        `Hay ${count} ${count === 1 ? 'resultado' : 'resultados'} con otros filtros.`,
+      showAllResults: 'Mostrar todos los resultados',
+      noResultsHint: 'Prueba con un símbolo de API popular o salta directamente a un paquete.',
+      suggestedSearches: 'Búsquedas sugeridas',
+      browsePackages: 'Explorar paquetes',
+      recentHistory: 'Historial reciente',
+      clearHistory: 'Borrar historial',
+      resultsAnnouncement: (count, query) =>
+        `Se ${count === 1 ? 'encontró' : 'encontraron'} ${count} ${count === 1 ? 'resultado' : 'resultados'} para ${query}`,
+      noResultsAnnouncement: (query) => `Sin resultados para "${query}"`,
+      keyboardHint: '↑↓ Navegar · ↵ Abrir',
+      apiExplorer: 'Explorador de API',
+      fullDocsShort: 'Docs',
+      fullDocsLong: 'Documentación completa',
     },
   },
 };

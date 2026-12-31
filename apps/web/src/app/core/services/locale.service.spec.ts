@@ -39,8 +39,29 @@ describe('LocaleService', () => {
     expect(service.hasSpanishOrigin()).toBe(false);
     expect(service.messages().nav.docs).toBe('Docs');
     expect(service.messages().nav.searchPlaceholder).toBe('Search...');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prerelease (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Coming in next release',
+    );
     expect(service.messages().footer.languageLabel).toBe('Español');
     expect(service.messages().footer.languagePath).toBe('/es');
+    expect(service.messages().searchModal.inputPlaceholder).toBe(
+      'Search functions, services, methods, demos...',
+    );
+    expect(service.messages().searchModal.allPackagesLabel).toBe('All Packages');
+    expect(service.messages().searchModal.suggestedSearches).toBe('Suggested searches');
+    expect(service.messages().searchModal.browsePackages).toBe('Browse packages');
+    expect(service.messages().searchModal.resultsAnnouncement(1, 'storage')).toBe(
+      'Found 1 result for storage',
+    );
+    expect(service.messages().searchModal.resultsAnnouncement(3, 'storage')).toBe(
+      'Found 3 results for storage',
+    );
+    expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
+      'No results for "xyz"',
+    );
   });
 
   it('switches to Spanish locale and dictionary on /es and records Spanish origin in sessionStorage', async () => {
@@ -56,9 +77,31 @@ describe('LocaleService', () => {
     expect(service.messages().nav.searchPlaceholder).toBe('Buscar...');
     expect(service.messages().nav.docs).toBe('Documentación');
     expect(service.messages().nav.demo).toBe('Demos');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prelanzamiento (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Disponible en la próxima versión',
+    );
     expect(service.messages().footer.languageLabel).toBe('English');
     expect(service.messages().footer.languagePath).toBe('/');
     expect(service.messages().footer.license).toBe('Licencia MIT');
+    expect(service.messages().searchModal.inputPlaceholder).toBe(
+      'Buscar funciones, servicios, métodos, demos...',
+    );
+    expect(service.messages().searchModal.allPackagesLabel).toBe('Todos los paquetes');
+    expect(service.messages().searchModal.suggestedSearches).toBe('Búsquedas sugeridas');
+    expect(service.messages().searchModal.browsePackages).toBe('Explorar paquetes');
+    expect(service.messages().searchModal.recentHistory).toBe('Historial reciente');
+    expect(service.messages().searchModal.resultsAnnouncement(1, 'storage')).toBe(
+      'Se encontró 1 resultado para storage',
+    );
+    expect(service.messages().searchModal.resultsAnnouncement(3, 'storage')).toBe(
+      'Se encontraron 3 resultados para storage',
+    );
+    expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
+      'Sin resultados para "xyz"',
+    );
 
     // Navigating from /es to /docs switches locale back to en while preserving Spanish origin
     await router.navigateByUrl('/docs/security');
@@ -94,6 +137,12 @@ describe('LocaleService', () => {
     expect(service.isSpanish()).toBe(true);
     expect(service.messages().nav.docs).toBe('Documentación');
     expect(service.messages().packageManagerSwitcher.copyLabel).toBe('Copiar');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prelanzamiento (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Disponible en la próxima versión',
+    );
     expect(service.messages().footer.license).toBe('Licencia MIT');
 
     await router.navigateByUrl('/blog?lang=es');

@@ -4,6 +4,7 @@ export const SCHEMATICS_SERVICES: ServiceDoc[] = [
   {
     id: 'ng-add',
     name: 'ng-add',
+    symbolKind: 'schematic',
     description:
       'Angular CLI ng-add schematic that installs @angular-helpers/browser-web-apis, idempotently wires provideBrowserWebApis() into app.config.ts, verifies Angular 20–22 peer dependencies, and prints next-step generator commands.',
     scope: 'provided',
@@ -38,6 +39,7 @@ ng add @angular-helpers/schematics --project=admin --skip-install`,
   {
     id: 'api-service',
     name: 'api-service',
+    symbolKind: 'schematic',
     description:
       'Generates a typed standalone Angular 20–22 Browser Web API wrapper service using inject(), signals, SSR-safe platform checks, and a matching unit test spec file.',
     scope: 'provided',
@@ -98,6 +100,7 @@ ng generate @angular-helpers/schematics:api-service user-location --api=geolocat
   {
     id: 'signal-store',
     name: 'signal-store',
+    symbolKind: 'schematic',
     description:
       'Generates a zoneless Angular 20–22 signal-based store backed by @angular-helpers/core/state (signalState() and patchState()) with typed entity and state interfaces, read-only signals, computed() selectors, immutable state updaters, and matching unit tests.',
     scope: 'provided',

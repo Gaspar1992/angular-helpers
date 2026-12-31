@@ -10,7 +10,8 @@ import {
   computed,
 } from '@angular/core';
 import { type NavigationExtras, Router, RouterLink } from '@angular/router';
-import { NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
+import { LocaleService } from '../../../core/services/locale.service';
 import {
   SearchService,
   type SearchFilterCategory,
@@ -29,21 +30,14 @@ import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
+import { HorizontalScrollButtonDirective } from '../../directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../../directives/horizontal-scroll-strip.directive';
+import { PackageIconComponent } from '../package-icon/package-icon.component';
 
 interface CategoryFilterChip {
   id: SearchFilterCategory;
   label: string;
 }
-
-const CATEGORY_FILTER_CHIPS: readonly CategoryFilterChip[] = [
-  { id: 'all', label: 'All' },
-  { id: 'functions', label: 'Functions' },
-  { id: 'services', label: 'Services' },
-  { id: 'methods', label: 'Methods' },
-  { id: 'guides', label: 'Guides & Blog' },
-  { id: 'demos', label: 'Demos' },
-];
 
 interface PackageFilterChip {
   id: string;
@@ -65,13 +59,22 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 @Component({
   selector: 'app-search-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective, HorizontalScrollStripDirective],
+  imports: [
+    RouterLink,
+    NgOptimizedImage,
+    NgTemplateOutlet,
+    DialogFocusTrapDirective,
+    HorizontalScrollStripDirective,
+    HorizontalScrollButtonDirective,
+    PackageIconComponent,
+  ],
   template: `
     @if (search.isOpen()) {
       @let results = renderedResults();
       @let hasQuery = search.query().trim().length > 0;
+      @let messages = locale.messages().searchModal;
       <div
-        lang="en"
+        [attr.lang]="locale.locale()"
         class="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto px-4 py-4 sm:py-[8vh]"
         (click)="onBackdropClick($event)"
         (keydown.escape)="close()"
@@ -92,7 +95,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
           data-testid="search-modal-card"
           class="search-modal-card surface-elevated relative w-full max-w-[648px] rounded-2xl overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
         >
-          <h2 id="search-modal-title" class="sr-only">Search Ecosystem</h2>
+          <h2 id="search-modal-title" class="sr-only">{{ messages.dialogTitle }}</h2>
 
           <!-- Search Input Header -->
           <div
@@ -123,14 +126,14 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   #searchInput
                   type="text"
                   class="w-full bg-transparent border-none p-0 text-[15px] text-base-content font-medium placeholder:text-text-muted focus:outline-none"
-                  placeholder="Search functions, services, methods, demos..."
+                  [placeholder]="messages.inputPlaceholder"
                   [value]="search.query()"
                   (input)="onQueryInput($event)"
                   (keydown.esc)="close()"
                   (keydown.enter)="selectActiveResult()"
                   (keydown.arrowDown)="$event.preventDefault(); navigateResults(1)"
                   (keydown.arrowUp)="$event.preventDefault(); navigateResults(-1)"
-                  aria-label="Search documentation, blog, and demos"
+                  [attr.aria-label]="messages.inputAriaLabel"
                   role="combobox"
                   [attr.aria-expanded]="results.length > 0 ? 'true' : 'false'"
                   aria-autocomplete="list"
@@ -142,7 +145,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 @if (search.query().length > 0) {
                   <button
                     type="button"
-                    aria-label="Clear search query"
+                    [attr.aria-label]="messages.clearQueryAriaLabel"
                     class="ml-2 p-1 rounded-md text-base-content/65 hover:text-base-content hover:bg-base-content/10 transition-colors cursor-pointer bg-transparent border-none"
                     (click)="clearQuery()"
                   >
@@ -179,11 +182,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       data-testid="search-category-scroll-left"
-                      aria-label="Scroll category filters left"
-                      [attr.aria-disabled]="categoryScroll.canScrollLeft() ? null : 'true'"
-                      (click)="
-                        categoryScroll.canScrollLeft() && categoryScroll.scrollByDirection('left')
-                      "
+                      [attr.aria-label]="messages.scrollCategoryLeftAriaLabel"
+                      [appHorizontalScrollButton]="categoryScroll"
+                      direction="left"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -212,10 +213,10 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       "
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
-                      aria-label="Filter search results by category"
+                      [attr.aria-label]="messages.categoryFiltersAriaLabel"
                       data-testid="search-category-filters"
                     >
-                      @for (chip of filterChips; track chip.id) {
+                      @for (chip of filterChips(); track chip.id) {
                         <button
                           type="button"
                           class="shrink-0 whitespace-nowrap min-h-6 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border scroll-mx-2 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -254,11 +255,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       data-testid="search-category-scroll-right"
-                      aria-label="Scroll category filters right"
-                      [attr.aria-disabled]="categoryScroll.canScrollRight() ? null : 'true'"
-                      (click)="
-                        categoryScroll.canScrollRight() && categoryScroll.scrollByDirection('right')
-                      "
+                      [attr.aria-label]="messages.scrollCategoryRightAriaLabel"
+                      [appHorizontalScrollButton]="categoryScroll"
+                      direction="right"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -284,11 +283,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       data-testid="search-package-scroll-left"
-                      aria-label="Scroll package filters left"
-                      [attr.aria-disabled]="packageScroll.canScrollLeft() ? null : 'true'"
-                      (click)="
-                        packageScroll.canScrollLeft() && packageScroll.scrollByDirection('left')
-                      "
+                      [attr.aria-label]="messages.scrollPackageLeftAriaLabel"
+                      [appHorizontalScrollButton]="packageScroll"
+                      direction="left"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -317,7 +314,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       "
                       class="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap no-scrollbar scroll-smooth py-1 -my-1"
                       role="group"
-                      aria-label="Filter search results by package"
+                      [attr.aria-label]="messages.packageFiltersAriaLabel"
                       data-testid="search-package-filters"
                     >
                       @for (pkgChip of packageFilterChips(); track pkgChip.id) {
@@ -360,11 +357,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       data-testid="search-package-scroll-right"
-                      aria-label="Scroll package filters right"
-                      [attr.aria-disabled]="packageScroll.canScrollRight() ? null : 'true'"
-                      (click)="
-                        packageScroll.canScrollRight() && packageScroll.scrollByDirection('right')
-                      "
+                      [attr.aria-label]="messages.scrollPackageRightAriaLabel"
+                      [appHorizontalScrollButton]="packageScroll"
+                      direction="right"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -392,6 +387,65 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
             <div class="search-progress-bar shrink-0"></div>
           }
 
+          <!-- Shared Discovery Shortcuts Template -->
+          <ng-template #discoveryShortcuts>
+            <div class="space-y-5" data-testid="search-modal-discovery">
+              <!-- Suggested Searches -->
+              <section aria-labelledby="search-suggested-heading" class="space-y-2.5">
+                <h3
+                  id="search-suggested-heading"
+                  class="m-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
+                >
+                  {{ messages.suggestedSearches }}
+                </h3>
+                <div class="flex flex-wrap gap-2">
+                  @for (suggestion of suggestedQueries; track suggestion) {
+                    <button
+                      type="button"
+                      data-testid="search-modal-suggestion-chip"
+                      class="px-3 py-1.5 rounded-full text-xs font-mono font-medium bg-base-200/70 text-base-content/85 border border-base-content/15 hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                      (click)="applySuggestion(suggestion)"
+                    >
+                      {{ suggestion }}
+                    </button>
+                  }
+                </div>
+              </section>
+
+              <!-- Quick-Jump Package Links -->
+              <section aria-labelledby="search-packages-heading" class="space-y-2.5">
+                <h3
+                  id="search-packages-heading"
+                  class="m-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
+                >
+                  {{ messages.browsePackages }}
+                </h3>
+                <div
+                  data-testid="search-modal-packages-grid"
+                  class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                >
+                  @for (pkg of packages(); track pkg.name) {
+                    <a
+                      [routerLink]="pkg.docsLink"
+                      [queryParams]="getQueryParamsForUrl(pkg.docsLink)"
+                      data-testid="search-modal-package-card"
+                      class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-base-100/80 border border-base-content/10 hover:border-primary/40 hover:bg-primary/10 transition-colors no-underline group"
+                      (click)="close()"
+                    >
+                      <app-package-icon [pkg]="pkg.name" [size]="18" />
+                      <span
+                        data-testid="search-modal-package-title"
+                        class="text-[13px] font-semibold text-base-content group-hover:text-primary truncate"
+                      >
+                        {{ pkg.title ?? pkg.name }}
+                      </span>
+                    </a>
+                  }
+                </div>
+              </section>
+            </div>
+          </ng-template>
+
           <!-- Results List -->
           <div
             data-testid="search-results-container"
@@ -402,13 +456,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 <span
                   class="text-[11px] font-semibold tracking-[0.08em] uppercase text-base-content/70"
                 >
-                  Found {{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}
+                  {{ messages.resultsCount(results.length) }}
                 </span>
               </div>
               <div
                 id="search-results-list"
                 role="listbox"
-                aria-label="Search results"
+                [attr.aria-label]="messages.resultsAriaLabel"
                 class="space-y-1.5"
               >
                 @for (
@@ -491,7 +545,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                   <span
                     class="text-[11px] font-semibold tracking-[0.08em] uppercase text-base-content/70"
                   >
-                    Searching…
+                    {{ messages.searchingLabel }}
                   </span>
                 </div>
                 <div class="space-y-1.5" aria-hidden="true">
@@ -507,205 +561,128 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 </div>
               </div>
             } @else if (hasQuery) {
-              <div class="py-6 px-2 space-y-6">
+              <div class="py-4 px-2 space-y-6">
                 <div class="text-center space-y-2">
                   <p class="text-sm font-semibold text-base-content m-0">
-                    No results for "{{ search.query() }}"
+                    {{ messages.noResultsFor(search.query()) }}
                   </p>
                   @if (
                     (selectedCategory() !== 'all' || selectedPackage() !== 'all') &&
                     search.results().length > 0
                   ) {
                     <p class="text-xs text-base-content/70 m-0">
-                      {{ search.results().length }}
-                      {{ search.results().length === 1 ? 'result exists' : 'results exist' }} with
-                      other filters.
+                      {{ messages.otherFiltersHint(search.results().length) }}
                     </p>
                     <button
                       type="button"
                       class="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer"
                       (click)="resetModalFilters()"
                     >
-                      Show all results
+                      {{ messages.showAllResults }}
                     </button>
                   } @else {
                     <p class="text-xs text-base-content/70 m-0">
-                      Try a popular API symbol or jump directly to a package overview.
+                      {{ messages.noResultsHint }}
                     </p>
                   }
                 </div>
 
-                <!-- Suggested Searches -->
-                <div class="space-y-2">
-                  <div
-                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
-                  >
-                    Suggested searches
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    @for (suggestion of suggestedQueries; track suggestion) {
-                      <button
-                        type="button"
-                        class="px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-base-100 text-base-content/85 border border-base-content/15 hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
-                        (click)="applySuggestion(suggestion)"
-                      >
-                        {{ suggestion }}
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <!-- Quick-Jump Package Links -->
-                <div class="space-y-2">
-                  <div
-                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70"
-                  >
-                    Browse packages
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    @for (pkg of packages(); track pkg.name) {
-                      <a
-                        [routerLink]="pkg.docsLink"
-                        [queryParams]="getQueryParamsForUrl(pkg.docsLink)"
-                        class="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100/80 border border-base-content/10 hover:border-primary/40 hover:bg-primary/10 transition-colors no-underline group"
-                        (click)="close()"
-                      >
-                        <span class="text-base leading-none shrink-0" aria-hidden="true">{{
-                          pkg.icon
-                        }}</span>
-                        <span
-                          class="text-xs font-semibold text-base-content group-hover:text-primary truncate"
-                        >
-                          {{ pkg.title ?? pkg.name }}
-                        </span>
-                      </a>
-                    }
-                  </div>
-                </div>
+                <ng-container [ngTemplateOutlet]="discoveryShortcuts" />
               </div>
             } @else {
-              @if (historyService.historyItems().length > 0) {
-                <div
-                  class="px-2 py-2 flex items-center justify-between border-b border-base-content/10 mb-2"
-                >
-                  <span
-                    class="text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70 flex items-center gap-1.5"
-                  >
-                    <span aria-hidden="true">🕒</span> Recent History
-                  </span>
-                  <button
-                    type="button"
-                    class="text-[11px] font-semibold text-base-content/70 hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
-                    (click)="historyService.clearHistory()"
-                  >
-                    Clear history
-                  </button>
-                </div>
-                <div class="space-y-1">
-                  @for (item of historyService.historyItems(); track item.route) {
-                    <a
-                      [routerLink]="item.route"
-                      [queryParams]="getQueryParamsForUrl(item.route)"
-                      class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors no-underline hover:bg-primary/10 group border border-transparent hover:border-primary/25"
-                      (click)="close()"
+              <div class="py-2 px-2 space-y-5">
+                @if (historyService.historyItems().length > 0) {
+                  <section aria-labelledby="search-recent-history-heading">
+                    <div
+                      class="pb-2 flex items-center justify-between border-b border-base-content/10 mb-2"
                     >
-                      <div
-                        class="p-2 bg-base-content/5 rounded-lg text-base-content/70 group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
-                        aria-hidden="true"
+                      <h3
+                        id="search-recent-history-heading"
+                        class="m-0 text-[11px] font-semibold uppercase tracking-[0.08em] text-base-content/70 flex items-center gap-1.5"
                       >
-                        🕒
-                      </div>
-                      <div class="flex-1 min-w-0">
-                        <span
-                          class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate block"
+                        <span aria-hidden="true">🕒</span> {{ messages.recentHistory }}
+                      </h3>
+                      <button
+                        type="button"
+                        class="text-[11px] font-semibold text-base-content/70 hover:text-error transition-colors bg-transparent border-none cursor-pointer py-0.5 px-2 rounded hover:bg-base-content/10"
+                        (click)="historyService.clearHistory()"
+                      >
+                        {{ messages.clearHistory }}
+                      </button>
+                    </div>
+                    <div class="space-y-1">
+                      @for (item of historyService.historyItems(); track item.route) {
+                        <a
+                          [routerLink]="item.route"
+                          [queryParams]="getQueryParamsForUrl(item.route)"
+                          class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors no-underline hover:bg-primary/10 group border border-transparent hover:border-primary/25"
+                          (click)="close()"
                         >
-                          {{ item.label }}
-                        </span>
-                        <span class="text-xs text-base-content/65 font-mono truncate block">
-                          {{ item.route }}
-                        </span>
-                      </div>
-                      <span
-                        class="text-text-muted group-hover:text-primary transition-colors text-sm font-bold"
-                        aria-hidden="true"
-                        >→</span
-                      >
-                    </a>
-                  }
-                </div>
-              } @else {
-                <div class="py-10 text-center flex flex-col items-center gap-4">
-                  <div
-                    class="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-2xl text-primary border border-primary/20"
-                    aria-hidden="true"
-                  >
-                    ⌨️
-                  </div>
-                  <p class="text-sm text-base-content/75 font-semibold tracking-wide m-0">
-                    Type to search functions, services, methods, and guides
-                  </p>
-                  <div class="flex gap-4 mt-1">
-                    <div class="flex flex-col items-center gap-1">
-                      <span
-                        class="text-[10px] font-semibold text-base-content/65 uppercase tracking-wider"
-                        >Select</span
-                      >
-                      <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/15 text-[10px] text-base-content/75"
-                        >ENTER</kbd
-                      >
+                          <div
+                            class="p-2 bg-base-content/5 rounded-lg text-base-content/70 group-hover:text-primary group-hover:bg-primary/10 transition-colors shrink-0"
+                            aria-hidden="true"
+                          >
+                            🕒
+                          </div>
+                          <div class="flex-1 min-w-0">
+                            <span
+                              class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate block"
+                            >
+                              {{ item.label }}
+                            </span>
+                            <span class="text-xs text-base-content/65 font-mono truncate block">
+                              {{ item.route }}
+                            </span>
+                          </div>
+                          <span
+                            class="text-text-muted group-hover:text-primary transition-colors text-sm font-bold"
+                            aria-hidden="true"
+                            >→</span
+                          >
+                        </a>
+                      }
                     </div>
-                    <div class="flex flex-col items-center gap-1">
-                      <span
-                        class="text-[10px] font-semibold text-base-content/65 uppercase tracking-wider"
-                        >Navigate</span
-                      >
-                      <kbd
-                        class="px-2 py-1 rounded bg-base-content/5 border border-base-content/15 text-[10px] text-base-content/75"
-                        >↑↓</kbd
-                      >
-                    </div>
-                  </div>
-                </div>
-              }
+                  </section>
+                }
+
+                <ng-container [ngTemplateOutlet]="discoveryShortcuts" />
+              </div>
             }
           </div>
 
           <!-- Footer -->
           <div
             data-testid="search-modal-footer"
-            class="shrink-0 px-3.5 sm:px-4 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center gap-2 sm:gap-3 text-[10px] sm:text-[11px]"
+            class="shrink-0 px-3 sm:px-3.5 py-2.5 border-t border-base-content/10 bg-base-100/80 flex justify-between items-center gap-2 text-[10px] sm:text-[11px]"
           >
-            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+            <div class="flex items-center gap-1.5 min-w-0 shrink-0">
               <img ngSrc="icon.webp" alt="" width="16" height="16" class="opacity-60 shrink-0" />
               <span
-                class="font-semibold text-base-content/70 uppercase tracking-[0.06em] whitespace-nowrap"
+                class="font-semibold text-base-content/70 uppercase tracking-[0.03em] whitespace-nowrap"
                 >Angular Helpers</span
               >
             </div>
-            <div
-              class="text-base-content/65 font-medium tracking-wide hidden md:block whitespace-nowrap"
-            >
-              ↑↓ Navigate · ↵ Open
+            <div class="text-base-content/65 font-medium hidden md:block whitespace-nowrap">
+              {{ messages.keyboardHint }}
             </div>
-            <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+            <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
               <a
                 routerLink="/docs/api"
                 [queryParams]="versionQueryParams()"
                 data-testid="search-modal-api-explorer-link"
-                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
+                class="font-semibold text-primary hover:underline no-underline uppercase tracking-[0.03em] whitespace-nowrap"
                 (click)="close()"
-                >API Explorer</a
+                >{{ messages.apiExplorer }}</a
               >
               <a
                 routerLink="/docs"
                 [queryParams]="versionQueryParams()"
                 data-testid="search-modal-full-docs-link"
-                class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.06em] whitespace-nowrap"
+                class="font-semibold text-base-content/75 hover:text-primary hover:underline no-underline uppercase tracking-[0.03em] whitespace-nowrap"
                 (click)="close()"
               >
-                <span class="sm:hidden">Full Docs</span>
-                <span class="hidden sm:inline">Full Documentation</span>
+                <span class="sm:hidden">{{ messages.fullDocsShort }}</span>
+                <span class="hidden sm:inline">{{ messages.fullDocsLong }}</span>
               </a>
             </div>
           </div>
@@ -755,7 +732,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 export class SearchModalComponent {
   protected readonly search = inject(SearchService);
   protected readonly historyService = inject(DocsHistoryService);
-  protected readonly filterChips = CATEGORY_FILTER_CHIPS;
+  protected readonly locale = inject(LocaleService);
   protected readonly suggestedQueries = SUGGESTED_SEARCH_QUERIES;
 
   private readonly document = inject(DOCUMENT);
@@ -766,6 +743,18 @@ export class SearchModalComponent {
 
   protected readonly versionQueryParams = this.docsVersion.versionQueryParams;
 
+  protected readonly filterChips = computed<readonly CategoryFilterChip[]>(() => {
+    const categories = this.locale.messages().searchModal.categories;
+    return [
+      { id: 'all', label: categories.all },
+      { id: 'functions', label: categories.functions },
+      { id: 'services', label: categories.services },
+      { id: 'methods', label: categories.methods },
+      { id: 'guides', label: categories.guides },
+      { id: 'demos', label: categories.demos },
+    ];
+  });
+
   protected readonly packages = computed<readonly PackageInfo[]>(() => {
     const allowedIds = new Set(
       getNavLibrariesForVersion(this.docsVersion.version()).map((lib) => lib.id),
@@ -774,7 +763,7 @@ export class SearchModalComponent {
   });
 
   protected readonly packageFilterChips = computed<readonly PackageFilterChip[]>(() => [
-    { id: 'all', label: 'All Packages' },
+    { id: 'all', label: this.locale.messages().searchModal.allPackagesLabel },
     ...this.packages().map((pkg) => ({ id: pkg.name, label: pkg.title ?? pkg.name })),
   ]);
 
@@ -886,11 +875,11 @@ export class SearchModalComponent {
         return;
       }
       const results = this.filteredResults();
+      const messages = this.locale.messages().searchModal;
       if (results.length > 0) {
-        const noun = results.length === 1 ? 'result' : 'results';
-        this.liveAnnouncer.announce(`Found ${results.length} ${noun} for ${query}`);
+        this.liveAnnouncer.announce(messages.resultsAnnouncement(results.length, query));
       } else {
-        this.liveAnnouncer.announce(`No results for "${query}"`);
+        this.liveAnnouncer.announce(messages.noResultsAnnouncement(query));
       }
     });
 

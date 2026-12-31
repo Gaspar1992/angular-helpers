@@ -315,7 +315,9 @@ describe('offlineSyncQueueInterceptor', () => {
     delete (globalThis as any).indexedDB;
     (globalThis as any).navigator.onLine = false;
     const noDbInterceptor = offlineSyncQueueInterceptor();
-    await expect(noDbInterceptor(req, vi.fn())).rejects.toThrow(/No hay conexión a internet/);
+    await expect(noDbInterceptor(req, vi.fn())).rejects.toThrow(
+      OFFLINE_SYNC_DEFAULTS.MESSAGE_ENQUEUE_FAILED,
+    );
 
     // Test getQueuedRequests returning [] when indexedDB is missing
     const statusReq: SerializableRequest = {
@@ -364,7 +366,9 @@ describe('offlineSyncQueueInterceptor', () => {
       writable: true,
     });
     const upgradeInterceptor = offlineSyncQueueInterceptor();
-    await expect(upgradeInterceptor(req, vi.fn())).rejects.toThrow(/No hay conexión a internet/);
+    await expect(upgradeInterceptor(req, vi.fn())).rejects.toThrow(
+      OFFLINE_SYNC_DEFAULTS.MESSAGE_ENQUEUE_FAILED,
+    );
     expect(createObjectStoreSpy).toHaveBeenCalledWith('requests', { keyPath: 'id' });
 
     Object.defineProperty(globalThis, 'navigator', {
@@ -748,5 +752,62 @@ describe('offlineSyncQueueInterceptor', () => {
     expect(drainRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_OK);
     expect((drainRes.body as any).pendingCount).toBe(0);
     expect(customStore.getAll).toHaveBeenCalledTimes(4);
+  });
+
+  it('returns English default messages for queued responses and enqueue failures', async () => {
+    (globalThis as any).navigator.onLine = false;
+
+    const store = new InMemoryQueueStore();
+    const interceptor = offlineSyncQueueInterceptor({ store });
+
+    const queuedRes = await interceptor(req, vi.fn());
+    expect(queuedRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED);
+    expect((queuedRes.body as { message: string }).message).toBe(
+      OFFLINE_SYNC_DEFAULTS.MESSAGE_QUEUED,
+    );
+
+    const failingStore: OfflineQueueStore = {
+      enqueue: vi.fn().mockRejectedValue(new Error('QuotaExceededError')),
+      getAll: vi.fn().mockResolvedValue([]),
+      dequeue: vi.fn().mockResolvedValue(undefined),
+    };
+    const failingInterceptor = offlineSyncQueueInterceptor({ store: failingStore });
+    await expect(failingInterceptor(req, vi.fn())).rejects.toThrow(
+      OFFLINE_SYNC_DEFAULTS.MESSAGE_ENQUEUE_FAILED,
+    );
+  });
+
+  it('respects optional custom messages overrides on OfflineSyncConfig', async () => {
+    (globalThis as any).navigator.onLine = false;
+
+    const store = new InMemoryQueueStore();
+    const customQueued = 'Saved offline. Will sync automatically.';
+    const customFailed = 'Offline storage unavailable.';
+
+    const interceptor = offlineSyncQueueInterceptor({
+      store,
+      messages: {
+        queued: customQueued,
+        enqueueFailed: customFailed,
+      },
+    });
+
+    const queuedRes = await interceptor(req, vi.fn());
+    expect(queuedRes.status).toBe(OFFLINE_SYNC_DEFAULTS.STATUS_ACCEPTED);
+    expect((queuedRes.body as { message: string }).message).toBe(customQueued);
+
+    const failingStore: OfflineQueueStore = {
+      enqueue: vi.fn().mockRejectedValue(new Error('Disk full')),
+      getAll: vi.fn().mockResolvedValue([]),
+      dequeue: vi.fn().mockResolvedValue(undefined),
+    };
+    const failingInterceptor = offlineSyncQueueInterceptor({
+      store: failingStore,
+      messages: {
+        enqueueFailed: customFailed,
+      },
+    });
+
+    await expect(failingInterceptor(req, vi.fn())).rejects.toThrow(customFailed);
   });
 });

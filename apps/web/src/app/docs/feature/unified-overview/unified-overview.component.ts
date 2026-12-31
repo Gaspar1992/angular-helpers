@@ -205,7 +205,7 @@ export interface OverviewConfig {
                     [class]="
                       selectedEntryPointFilter() === filter.id
                         ? 'inline-flex items-center gap-2 rounded-full border border-primary bg-primary/15 px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                        : 'inline-flex items-center gap-2 rounded-full border border-border bg-base-200/70 px-3.5 py-1.5 text-xs font-medium text-text-secondary hover:border-primary/40 hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                        : 'inline-flex items-center gap-2 rounded-full border border-border-control bg-base-200/70 px-3.5 py-1.5 text-xs font-medium text-text-secondary hover:border-primary/40 hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                     "
                   >
                     <span>{{ filter.label }}</span>
@@ -240,15 +240,14 @@ export interface OverviewConfig {
                     <a
                       [routerLink]="[service.id]"
                       [queryParams]="versionQueryParams()"
-                      class="demo-card demo-card-interactive flex flex-col p-6 group no-underline"
+                      class="demo-card demo-card-interactive flex flex-col min-w-0 overflow-hidden p-6 group no-underline"
                     >
                       <h3
-                        class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors"
-                      >
-                        {{ service.name }}
-                      </h3>
+                        class="text-lg font-bold text-base-content m-0 mb-2.5 tracking-tight group-hover:text-primary transition-colors min-w-0 wrap-anywhere"
+                        [innerHTML]="formatSymbolName(service.name)"
+                      ></h3>
                       <p
-                        class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal"
+                        class="text-sm text-base-content/70 leading-relaxed m-0 flex-1 font-normal min-w-0 wrap-break-word"
                         [innerHTML]="formatDescription(service.description)"
                       ></p>
                       <div
@@ -380,8 +379,22 @@ export class UnifiedOverviewComponent {
     return label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   }
 
+  protected formatSymbolName(name: string): string {
+    const escaped = name
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+    return escaped
+      .replace(/([a-z0-9])([A-Z])/g, '$1<wbr>$2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1<wbr>$2');
+  }
+
   protected formatDescription(text: string): string {
     const withoutAnchors = text.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1');
-    return withoutAnchors.replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>');
+    return withoutAnchors
+      .replace(/`([^`]+)`/g, '<code class="docs-inline-code">$1</code>')
+      .replace(/<\/code>\//g, '</code>/<wbr>');
   }
 }

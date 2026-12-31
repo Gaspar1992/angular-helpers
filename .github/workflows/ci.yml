@@ -26,6 +26,7 @@ permissions: {}
 jobs:
   dependency-audit:
     name: Dependency vulnerability audit
+    needs: static-and-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,6 +37,8 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Run dependency vulnerability audit
         run: pnpm run audit:deps
@@ -167,7 +170,7 @@ jobs:
         run: pnpm run lint:packages
 
   unit-tests:
-    name: Unit tests (shard ${{ matrix.shard }}/6)
+    name: Unit tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -175,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -299,6 +302,7 @@ jobs:
 
   docs-consistency:
     name: Documentation consistency
+    needs: static-and-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -309,6 +313,8 @@ jobs:
 
       - name: Setup workspace
         uses: ./.github/actions/setup
+        with:
+          node-modules-cache: 'true'
 
       - name: Verify docs consistency
         run: pnpm exec tsx scripts/verify-docs-consistency.ts
@@ -319,8 +325,19 @@ jobs:
       - name: Verify hero and demo snippets (ngc)
         run: pnpm run verify:snippets
 
+      - name: Cache npm parity tarballs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/npm-parity
+          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-
+            ${{ runner.os }}-npm-parity-
+
       - name: Verify npm latest parity
-        run: pnpm run verify:npm-parity
+        env:
+          NPM_PARITY_CACHE_DIR: .cache/npm-parity
+        run: pnpm run verify:npm-parity -- --strict-network
 
   build-web:
     name: Build web app (SSR)

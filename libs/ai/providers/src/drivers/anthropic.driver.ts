@@ -1,9 +1,33 @@
-import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type {
+  AiChatMessage,
+  AiFinishReason,
+  AiPromptContentPart,
+  AiPromptMessage,
+  AiProvider,
+  AiSessionOptions,
+  AiToolCall,
+  AnyAiToolDescriptor,
+} from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import {
+  encodeImagePart,
+  hasMediaParts,
+  messagesHaveMediaParts,
+  wirePartsToText,
+} from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AnthropicProviderConfig } from '../providers.types';
+import {
+  AiProviderUnsupportedModalityError,
+  type AiWireContentPart,
+  type AiWireRequest,
+  type AiWireSampling,
+  type AiWireToolCallDelta,
+  type AnthropicProviderConfig,
+} from '../providers.types';
+import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk } from './driver-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 
@@ -12,9 +36,106 @@ interface AnthropicWireMessage {
   content: string | Record<string, unknown>[];
 }
 
-function serializeAnthropicChatMessages(
+function serializeAnthropicWireParts(
+  parts: readonly AiWireContentPart[],
+): Record<string, unknown>[] {
+  return parts.map((part) => {
+    if (part.type === 'text') {
+      return { type: 'text', text: part.text };
+    }
+    if (part.type === 'image') {
+      return {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: part.mimeType,
+          data: part.data,
+        },
+      };
+    }
+    throw new AiProviderUnsupportedModalityError('anthropic', 'audio');
+  });
+}
+
+function serializeAnthropicWireContent(
+  content: string | readonly AiWireContentPart[],
+): string | Record<string, unknown>[] {
+  if (typeof content === 'string') {
+    return content;
+  }
+  const hasMedia = content.some((part) => part.type !== 'text');
+  if (!hasMedia) {
+    return wirePartsToText(content);
+  }
+  return serializeAnthropicWireParts(content);
+}
+
+async function serializeAnthropicParts(
+  parts: readonly AiPromptContentPart[],
+): Promise<Record<string, unknown>[]> {
+  const blocks: Record<string, unknown>[] = [];
+  for (const part of parts) {
+    if (part.type === 'audio') {
+      throw new AiProviderUnsupportedModalityError('anthropic', 'audio');
+    }
+    if (part.type === 'text') {
+      blocks.push({ type: 'text', text: part.value });
+    } else {
+      const encoded = await encodeImagePart(part, 'anthropic');
+      blocks.push({
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: encoded.mimeType,
+          data: encoded.base64,
+        },
+      });
+    }
+  }
+  return blocks;
+}
+
+function assertNoAnthropicAudio(parts: readonly AiPromptContentPart[] | undefined): void {
+  if (parts?.some((part) => part.type === 'audio')) {
+    throw new AiProviderUnsupportedModalityError('anthropic', 'audio');
+  }
+}
+
+function appendAnthropicToolMessage(serialized: AnthropicWireMessage[], msg: AiChatMessage): void {
+  const block: Record<string, unknown> = {
+    type: 'tool_result',
+    tool_use_id: msg.toolResult?.toolCallId ?? msg.id,
+    content: msg.content,
+    ...(msg.toolResult?.isError ? { is_error: true } : {}),
+  };
+  const prev = serialized[serialized.length - 1];
+  if (prev && prev.role === 'user' && Array.isArray(prev.content)) {
+    prev.content.push(block);
+  } else {
+    serialized.push({ role: 'user', content: [block] });
+  }
+}
+
+function buildAnthropicAssistantToolMessage(
+  msg: AiChatMessage,
+  prefixBlocks: Record<string, unknown>[],
+): AnthropicWireMessage {
+  const blocks = [...prefixBlocks];
+  for (const call of msg.toolCalls!) {
+    blocks.push({
+      type: 'tool_use',
+      id: call.id,
+      name: call.name,
+      input: call.args ?? {},
+    });
+  }
+  return { role: 'assistant', content: blocks };
+}
+
+function serializeAnthropicChatMessagesSync(
   chatMessages: readonly AiChatMessage[],
   systemChunks: string[],
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
 ): AnthropicWireMessage[] {
   const serialized: AnthropicWireMessage[] = [];
 
@@ -25,45 +146,178 @@ function serializeAnthropicChatMessages(
     }
 
     if (msg.role === 'tool') {
-      const block: Record<string, unknown> = {
-        type: 'tool_result',
-        tool_use_id: msg.toolResult?.toolCallId ?? msg.id,
-        content: msg.content,
-        ...(msg.toolResult?.isError ? { is_error: true } : {}),
-      };
-      const prev = serialized[serialized.length - 1];
-      if (prev && prev.role === 'user' && Array.isArray(prev.content)) {
-        prev.content.push(block);
-      } else {
-        serialized.push({ role: 'user', content: [block] });
-      }
+      appendAnthropicToolMessage(serialized, msg);
       continue;
     }
 
+    const parts = normalizedChatParts?.[msg.id];
+
     if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
-      const blocks: Record<string, unknown>[] = [];
-      if (msg.content.length > 0) {
-        blocks.push({ type: 'text', text: msg.content });
-      }
-      for (const call of msg.toolCalls) {
-        blocks.push({
-          type: 'tool_use',
-          id: call.id,
-          name: call.name,
-          input: call.args ?? {},
-        });
-      }
-      serialized.push({ role: 'assistant', content: blocks });
+      const prefix =
+        parts && parts.length > 0
+          ? serializeAnthropicWireParts(parts)
+          : msg.content.length > 0
+            ? [{ type: 'text', text: msg.content }]
+            : [];
+      serialized.push(buildAnthropicAssistantToolMessage(msg, prefix));
       continue;
     }
 
     serialized.push({
       role: msg.role === 'assistant' ? 'assistant' : 'user',
-      content: msg.content,
+      content: parts ? serializeAnthropicWireContent(parts) : msg.content,
     });
   }
 
   return serialized;
+}
+
+async function serializeAnthropicChatMessagesAsync(
+  chatMessages: readonly AiChatMessage[],
+  systemChunks: string[],
+): Promise<AnthropicWireMessage[]> {
+  const serialized: AnthropicWireMessage[] = [];
+
+  for (const msg of chatMessages) {
+    if (msg.role === 'system') {
+      assertNoAnthropicAudio(msg.parts);
+      systemChunks.push(msg.content);
+      continue;
+    }
+
+    if (msg.role === 'tool') {
+      appendAnthropicToolMessage(serialized, msg);
+      continue;
+    }
+
+    if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+      const prefix = hasMediaParts(msg.parts)
+        ? await serializeAnthropicParts(msg.parts!)
+        : msg.content.length > 0
+          ? [{ type: 'text', text: msg.content }]
+          : [];
+      serialized.push(buildAnthropicAssistantToolMessage(msg, prefix));
+      continue;
+    }
+
+    serialized.push({
+      role: msg.role === 'assistant' ? 'assistant' : 'user',
+      content: hasMediaParts(msg.parts) ? await serializeAnthropicParts(msg.parts!) : msg.content,
+    });
+  }
+
+  return serialized;
+}
+
+async function serializeAnthropicPromptMessagesAsync(
+  messages: readonly AiPromptMessage[],
+  systemChunks: string[],
+): Promise<AnthropicWireMessage[]> {
+  const serialized: AnthropicWireMessage[] = [];
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      if (Array.isArray(msg.content)) {
+        assertNoAnthropicAudio(msg.content);
+      }
+      systemChunks.push(promptInputToText(msg));
+    } else if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+      serialized.push({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: await serializeAnthropicParts(msg.content),
+      });
+    } else {
+      serialized.push({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: promptInputToText(msg),
+      });
+    }
+  }
+  return serialized;
+}
+
+function assembleAnthropicRequest(
+  config: AnthropicProviderConfig,
+  serializedMessages: AnthropicWireMessage[],
+  systemChunks: string[],
+  options: AiSessionOptions,
+  samplingOverride: AiWireSampling | undefined,
+  tools: readonly AnyAiToolDescriptor[] | undefined,
+  responseConstraint: object | undefined,
+  stream: boolean,
+): AiWireRequest {
+  const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.anthropic.com/v1');
+
+  const body: Record<string, unknown> = {
+    model: config.model,
+    max_tokens: config.maxTokens ?? 4096,
+    messages: serializedMessages,
+    stream,
+    ...(systemChunks.length > 0 ? { system: systemChunks.join('\n\n') } : {}),
+  };
+
+  const sampling = samplingOverride ?? resolveAiSampling(options.samplingMode);
+  if (sampling) {
+    if (sampling.temperature !== undefined) {
+      body['temperature'] = Math.min(1, Math.max(0, sampling.temperature));
+    } else {
+      if (sampling.topP !== undefined) {
+        body['top_p'] = sampling.topP;
+      }
+      if (sampling.topK !== undefined) {
+        body['top_k'] = sampling.topK;
+      }
+    }
+  }
+
+  if (tools && tools.length > 0) {
+    body['tools'] = tools.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: resolveToolInputSchema(tool),
+    }));
+  } else if (responseConstraint) {
+    body['tools'] = [
+      {
+        name: STRUCTURED_OUTPUT_TOOL_NAME,
+        description: 'Return the structured JSON response matching the required schema.',
+        input_schema: resolveJsonSchemaConstraint(responseConstraint),
+      },
+    ];
+    body['tool_choice'] = {
+      type: 'tool',
+      name: STRUCTURED_OUTPUT_TOOL_NAME,
+    };
+  }
+
+  return {
+    url: `${baseUrl}/messages`,
+    method: 'POST',
+    headers: {
+      'anthropic-version': config.anthropicVersion ?? '2023-06-01',
+      ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
+    },
+    body,
+  };
+}
+
+function mapAnthropicFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'end_turn':
+    case 'stop_sequence':
+    case 'pause_turn':
+      return 'stop';
+    case 'max_tokens':
+      return 'length';
+    case 'tool_use':
+      return 'tool-calls';
+    case 'refusal':
+      return 'content-filter';
+    default:
+      return 'other';
+  }
 }
 
 /**
@@ -73,66 +327,110 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
   id: 'anthropic',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
-    const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.anthropic.com/v1');
-
+  supportedModalities: ['text', 'image'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    options,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const systemChunks: string[] = [];
-    let serializedMessages: AnthropicWireMessage[];
 
-    if (chatMessages) {
-      serializedMessages = serializeAnthropicChatMessages(chatMessages, systemChunks);
-    } else {
-      serializedMessages = [];
-      for (const msg of messages) {
-        const text = promptInputToText(msg);
+    if (chatMessages && normalizedChatParts !== undefined) {
+      const serializedMessages = serializeAnthropicChatMessagesSync(
+        chatMessages,
+        systemChunks,
+        normalizedChatParts,
+      );
+      return assembleAnthropicRequest(
+        config,
+        serializedMessages,
+        systemChunks,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
+    if (!chatMessages && normalizedMessages) {
+      const serializedMessages: AnthropicWireMessage[] = [];
+      for (const msg of normalizedMessages) {
         if (msg.role === 'system') {
-          systemChunks.push(text);
+          systemChunks.push(
+            typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
+          );
         } else {
           serializedMessages.push({
             role: msg.role === 'assistant' ? 'assistant' : 'user',
-            content: text,
+            content: serializeAnthropicWireContent(msg.content),
           });
         }
       }
+      return assembleAnthropicRequest(
+        config,
+        serializedMessages,
+        systemChunks,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
     }
 
-    const body: Record<string, unknown> = {
-      model: config.model,
-      max_tokens: config.maxTokens ?? 4096,
-      messages: serializedMessages,
-      stream,
-      ...(systemChunks.length > 0 ? { system: systemChunks.join('\n\n') } : {}),
-    };
-
-    if (tools && tools.length > 0) {
-      body['tools'] = tools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        input_schema: resolveToolInputSchema(tool),
-      }));
-    } else if (responseConstraint) {
-      body['tools'] = [
-        {
-          name: STRUCTURED_OUTPUT_TOOL_NAME,
-          description: 'Return the structured JSON response matching the required schema.',
-          input_schema: resolveJsonSchemaConstraint(responseConstraint),
-        },
-      ];
-      body['tool_choice'] = {
-        type: 'tool',
-        name: STRUCTURED_OUTPUT_TOOL_NAME,
-      };
+    if (!messagesHaveMediaParts(messages, chatMessages)) {
+      let serializedMessages: AnthropicWireMessage[];
+      if (chatMessages) {
+        serializedMessages = serializeAnthropicChatMessagesSync(chatMessages, systemChunks);
+      } else {
+        serializedMessages = [];
+        for (const msg of messages) {
+          const text = promptInputToText(msg);
+          if (msg.role === 'system') {
+            systemChunks.push(text);
+          } else {
+            serializedMessages.push({
+              role: msg.role === 'assistant' ? 'assistant' : 'user',
+              content: text,
+            });
+          }
+        }
+      }
+      return assembleAnthropicRequest(
+        config,
+        serializedMessages,
+        systemChunks,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
     }
 
-    return {
-      url: `${baseUrl}/messages`,
-      method: 'POST',
-      headers: {
-        'anthropic-version': config.anthropicVersion ?? '2023-06-01',
-        ...(config.apiKey ? { 'x-api-key': config.apiKey } : {}),
-      },
-      body,
-    };
+    return (async () => {
+      const serializedMessages = chatMessages
+        ? await serializeAnthropicChatMessagesAsync(chatMessages, systemChunks)
+        : await serializeAnthropicPromptMessagesAsync(messages, systemChunks);
+      return assembleAnthropicRequest(
+        config,
+        serializedMessages,
+        systemChunks,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    })();
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {
@@ -141,14 +439,37 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
 
     let text: string | undefined;
     const toolCalls: AiToolCall[] = [];
+    const toolCallDeltas: AiWireToolCallDelta[] = [];
     const type = frame['type'];
 
-    if (type === 'content_block_delta') {
+    if (type === 'content_block_start') {
+      const contentBlock = frame['content_block'] as Record<string, unknown> | undefined;
+      if (
+        contentBlock?.['type'] === 'tool_use' &&
+        typeof contentBlock['name'] === 'string' &&
+        contentBlock['name'] !== STRUCTURED_OUTPUT_TOOL_NAME
+      ) {
+        const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
+        const id =
+          typeof contentBlock['id'] === 'string' && contentBlock['id'].length > 0
+            ? contentBlock['id']
+            : undefined;
+        toolCallDeltas.push({
+          index,
+          ...(id !== undefined ? { id } : {}),
+          name: contentBlock['name'],
+        });
+      }
+    } else if (type === 'content_block_delta') {
       const delta = frame['delta'] as Record<string, unknown> | undefined;
       if (typeof delta?.['text'] === 'string') {
         text = delta['text'];
-      } else if (typeof delta?.['partial_json'] === 'string') {
-        text = delta['partial_json'];
+      } else if (typeof delta?.['partial_json'] === 'string' && delta['partial_json'].length > 0) {
+        const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
+        toolCallDeltas.push({
+          index,
+          argumentsDelta: delta['partial_json'],
+        });
       }
     } else if (Array.isArray(frame['content'])) {
       const textParts: string[] = [];
@@ -178,6 +499,10 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     const messageObj = frame['message'] as Record<string, unknown> | undefined;
+    const deltaObj = frame['delta'] as Record<string, unknown> | undefined;
+    const rawStopReason = frame['stop_reason'] ?? deltaObj?.['stop_reason'];
+    const finishReason = mapAnthropicFinishReason(rawStopReason);
+
     const usageRaw = (frame['usage'] ?? messageObj?.['usage']) as
       | Record<string, unknown>
       | undefined;
@@ -195,15 +520,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },
 });
 

@@ -260,41 +260,43 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               <span>Docs</span>
             </a>
 
-            <button
-              #desktopInstallTrigger
-              type="button"
-              class="demo-action-install"
-              data-testid="demo-contextual-install"
-              aria-haspopup="dialog"
-              [attr.aria-controls]="
-                installPopoverSource() === 'desktop' ? 'demo-install-popover' : null
-              "
-              [attr.aria-expanded]="installPopoverSource() === 'desktop'"
-              (click)="toggleInstallPopover('desktop')"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+            @if (activePackage().isPackageDemo) {
+              <button
+                #desktopInstallTrigger
+                type="button"
+                class="demo-action-install"
+                data-testid="demo-contextual-install"
+                aria-haspopup="dialog"
+                [attr.aria-controls]="
+                  installPopoverSource() === 'desktop' ? 'demo-install-popover' : null
+                "
+                [attr.aria-expanded]="installPopoverSource() === 'desktop'"
+                (click)="toggleInstallPopover('desktop')"
               >
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
-              <span>Install</span>
-            </button>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" x2="20" y1="19" y2="19" />
+                </svg>
+                <span>Install</span>
+              </button>
 
-            @if (installPopoverSource() === 'desktop') {
-              <ng-container
-                [ngTemplateOutlet]="installPopover"
-                [ngTemplateOutletContext]="{ $implicit: 'desktop' }"
-              />
+              @if (installPopoverSource() === 'desktop') {
+                <ng-container
+                  [ngTemplateOutlet]="installPopover"
+                  [ngTemplateOutletContext]="{ $implicit: 'desktop' }"
+                />
+              }
             }
           </div>
         </div>
@@ -320,7 +322,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               <button
                 #mobileSheetTrigger
                 type="button"
-                class="mobile-switcher__pill min-w-0"
+                class="mobile-switcher__pill flex-1 min-w-0"
                 data-testid="mobile-active-demo"
                 [attr.aria-expanded]="mobileSheetOpen()"
                 [attr.aria-controls]="mobileSheetOpen() ? 'mobile-demos-sheet' : null"
@@ -328,8 +330,10 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                 [attr.aria-label]="'Switch demo, current: ' + activeDemo().label"
                 (click)="openMobileSheet()"
               >
-                <app-package-icon [pkg]="activeDemo().iconId" [size]="15" class="shrink-0" />
-                <span class="truncate">{{ activeDemo().label }}</span>
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <app-package-icon [pkg]="activeDemo().iconId" [size]="15" class="shrink-0" />
+                  <span class="truncate">{{ activeDemo().label }}</span>
+                </span>
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="13"
@@ -350,14 +354,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
               @if (activePackage().isPackageDemo) {
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <a
-                    [routerLink]="activePackage().docsLink"
-                    class="mobile-utility__docs"
-                    data-testid="mobile-contextual-docs"
-                    [attr.aria-label]="'Docs for ' + activePackage().packageTitle"
-                  >
-                    <span>Docs</span>
-                  </a>
                   <button
                     #mobileInstallTrigger
                     type="button"
@@ -378,7 +374,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                       type="button"
                       class="mobile-utility__overflow"
                       data-testid="mobile-overflow-trigger"
-                      aria-label="More actions: Share and Copy link"
+                      aria-label="More actions: Docs, Share, and Copy link"
                       aria-haspopup="menu"
                       [attr.aria-expanded]="mobileOverflowOpen()"
                       [attr.aria-controls]="mobileOverflowOpen() ? 'mobile-overflow-menu' : null"
@@ -405,13 +401,24 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                       <div
                         #mobileOverflowMenu
                         id="mobile-overflow-menu"
-                        class="mobile-overflow-menu absolute top-full right-0 mt-2 z-120"
+                        class="mobile-overflow-menu absolute top-full right-0 mt-2 z-120 flex flex-col gap-1"
                         data-testid="mobile-overflow-menu"
                         role="menu"
                         aria-label="More actions"
                         appRovingFocus="vertical"
                         [manageTabindex]="true"
                       >
+                        <a
+                          [routerLink]="activePackage().docsLink"
+                          role="menuitem"
+                          tabindex="0"
+                          class="flex w-full items-center justify-between gap-2 min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-base-content/90 hover:bg-base-content/5 hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                          data-testid="mobile-contextual-docs"
+                          [attr.aria-label]="'Docs for ' + activePackage().packageTitle"
+                          (click)="closeMobileOverflow()"
+                        >
+                          <span>Docs</span>
+                        </a>
                         <app-share-actions
                           [title]="shareTitle()"
                           [url]="currentUrl()"
@@ -419,6 +426,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                           [compact]="true"
                           layout="menu"
                           utmCampaign="demo-share"
+                          (actionCompleted)="closeMobileOverflow(true)"
                         />
                       </div>
                     }
@@ -837,7 +845,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       /* ─── Mobile Compact Utility Bar ───────────────────── */
       .mobile-switcher__pill,
-      .mobile-utility__docs,
       .mobile-utility__install,
       .mobile-utility__overflow {
         display: inline-flex;
@@ -852,7 +859,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       }
 
       .mobile-switcher__pill,
-      .mobile-utility__docs,
       .mobile-utility__overflow {
         background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
         border: 1px solid var(--ah-border-control);
@@ -860,7 +866,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       }
 
       .mobile-switcher__pill:hover,
-      .mobile-utility__docs:hover,
       .mobile-utility__overflow:hover {
         color: var(--ah-text-main);
         background: color-mix(in oklab, var(--ah-text-main), transparent 90%);
@@ -868,17 +873,12 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       }
 
       .mobile-switcher__pill {
+        justify-content: space-between;
         gap: 0.4rem;
-        padding: 0 0.7rem;
+        padding: 0 0.75rem;
         font-size: 0.8125rem;
         font-weight: 700;
         color: var(--ah-text-main);
-      }
-
-      .mobile-utility__docs {
-        padding: 0 0.75rem;
-        font-weight: 600;
-        text-decoration: none;
       }
 
       .mobile-utility__install {
@@ -1220,6 +1220,7 @@ export class DemoLayoutComponent {
   }
 
   protected toggleInstallPopover(source: 'desktop' | 'mobile'): void {
+    if (!this.activePackage().isPackageDemo) return;
     this.dropdownOpen.set(null);
     this.mobileOverflowOpen.set(false);
     const opening = this.installPopoverSource() !== source;
@@ -1242,8 +1243,12 @@ export class DemoLayoutComponent {
       afterNextRender(
         () => {
           const trigger =
-            source === 'desktop' ? this.desktopInstallTrigger() : this.mobileInstallTrigger();
-          trigger?.nativeElement.focus();
+            source === 'desktop'
+              ? this.desktopInstallTrigger()?.nativeElement
+              : this.mobileInstallTrigger()?.nativeElement;
+          if (trigger?.isConnected) {
+            trigger.focus();
+          }
         },
         { injector: this.injector },
       );

@@ -4,7 +4,7 @@ import {
   type AiStreamFormat,
 } from './providers.types';
 
-/** Optional stream watchdog settings for `parseWireStream()`. */
+/** Optional stream watchdog and parsing settings for `parseWireStream()`. */
 export interface ParseWireStreamOptions {
   /** Maximum wait time (ms) until the first stream chunk arrives. */
   readonly firstChunkMs?: number;
@@ -12,6 +12,52 @@ export interface ParseWireStreamOptions {
   readonly chunkMs?: number;
   /** Optional callback invoked when a stream timeout triggers. */
   readonly onTimeout?: (error: AiProviderTimeoutError) => void;
+  /**
+   * When `true` with `format === 'sse'`, preserves SSE `event:` headers by emitting
+   * structured `{ event?: string, data: string | Record<string, unknown> }` frames
+   * (equivalent to `format === 'sse-events'`).
+   */
+  readonly includeSseEvent?: boolean;
+}
+
+function tryParseJsonValue(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+function parseVercelDataLine(line: string): string | Record<string, unknown> {
+  const colonIndex = line.indexOf(':');
+  if (colonIndex > 0) {
+    const prefix = line.slice(0, colonIndex).trim();
+    const rawValue = line.slice(colonIndex + 1).trim();
+    if (prefix.length > 0) {
+      return {
+        prefix,
+        value: tryParseJsonValue(rawValue),
+      };
+    }
+  }
+  return tryParseJsonObject(line);
+}
+
+function buildSseEventFrame(
+  eventName: string | undefined,
+  dataLines: readonly string[],
+): Record<string, unknown> | null {
+  if (dataLines.length === 0) {
+    return null;
+  }
+  const payload = dataLines.join('\n').trim();
+  if (payload.length === 0 || payload === '[DONE]') {
+    return null;
+  }
+  return {
+    ...(eventName !== undefined && eventName.length > 0 ? { event: eventName } : {}),
+    data: tryParseJsonObject(payload),
+  };
 }
 
 function tryParseJsonObject(raw: string): string | Record<string, unknown> {
@@ -246,7 +292,7 @@ async function* readTextChunks(
 
 /**
  * Parses an HTTP `Response` body into normalized string or JSON-object frames
- * according to the requested wire stream format (`sse`, `ndjson`, `json`, `text`).
+ * according to the requested wire stream format (`sse`, `sse-events`, `ndjson`, `json`, `text`, `vercel-data`).
  */
 export async function* parseWireStream(
   response: Response,
@@ -254,6 +300,9 @@ export async function* parseWireStream(
   signal?: AbortSignal,
   options?: ParseWireStreamOptions,
 ): AsyncIterable<string | Record<string, unknown>> {
+  const emitSseEvents =
+    format === 'sse-events' || (format === 'sse' && options?.includeSseEvent === true);
+
   if (format === 'json') {
     const { text, aborted } = await readResponseTextWithAbort(response, signal);
     if (aborted) {
@@ -270,9 +319,54 @@ export async function* parseWireStream(
     if (aborted) {
       return;
     }
-    if (text.length > 0) {
-      yield format === 'text' ? text : tryParseJsonObject(text);
+    if (text.length === 0) {
+      return;
     }
+    if (format === 'text') {
+      yield text;
+      return;
+    }
+    if (emitSseEvents) {
+      let currentEvent: string | undefined;
+      let dataLines: string[] = [];
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (line.length === 0) {
+          const frame = buildSseEventFrame(currentEvent, dataLines);
+          if (frame) {
+            yield frame;
+          }
+          currentEvent = undefined;
+          dataLines = [];
+          continue;
+        }
+        if (line.startsWith('event:')) {
+          const frame = buildSseEventFrame(currentEvent, dataLines);
+          if (frame) {
+            yield frame;
+          }
+          currentEvent = line.slice(6).trim();
+          dataLines = [];
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      const trailing = buildSseEventFrame(currentEvent, dataLines);
+      if (trailing) {
+        yield trailing;
+      }
+      return;
+    }
+    if (format === 'vercel-data') {
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (line.length > 0) {
+          yield parseVercelDataLine(line);
+        }
+      }
+      return;
+    }
+    yield tryParseJsonObject(text);
     return;
   }
 
@@ -284,6 +378,9 @@ export async function* parseWireStream(
   }
 
   let buffer = '';
+  let currentEvent: string | undefined;
+  let dataLines: string[] = [];
+
   for await (const chunk of readTextChunks(response.body, signal, options)) {
     buffer += chunk;
     const lines = buffer.split(/\r?\n/);
@@ -291,6 +388,30 @@ export async function* parseWireStream(
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
+
+      if (emitSseEvents) {
+        if (line.length === 0) {
+          const frame = buildSseEventFrame(currentEvent, dataLines);
+          if (frame) {
+            yield frame;
+          }
+          currentEvent = undefined;
+          dataLines = [];
+          continue;
+        }
+        if (line.startsWith('event:')) {
+          const frame = buildSseEventFrame(currentEvent, dataLines);
+          if (frame) {
+            yield frame;
+          }
+          currentEvent = line.slice(6).trim();
+          dataLines = [];
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+        continue;
+      }
+
       if (line.length === 0) {
         continue;
       }
@@ -304,6 +425,8 @@ export async function* parseWireStream(
           continue;
         }
         yield tryParseJsonObject(payload);
+      } else if (format === 'vercel-data') {
+        yield parseVercelDataLine(line);
       } else {
         yield tryParseJsonObject(line);
       }
@@ -311,6 +434,26 @@ export async function* parseWireStream(
   }
 
   const remainder = buffer.trim();
+  if (emitSseEvents) {
+    if (remainder.length > 0) {
+      if (remainder.startsWith('event:')) {
+        const frame = buildSseEventFrame(currentEvent, dataLines);
+        if (frame) {
+          yield frame;
+        }
+        currentEvent = remainder.slice(6).trim();
+        dataLines = [];
+      } else if (remainder.startsWith('data:')) {
+        dataLines.push(remainder.slice(5).trim());
+      }
+    }
+    const trailing = buildSseEventFrame(currentEvent, dataLines);
+    if (trailing) {
+      yield trailing;
+    }
+    return;
+  }
+
   if (remainder.length > 0) {
     if (format === 'sse') {
       if (remainder.startsWith('data:')) {
@@ -319,6 +462,8 @@ export async function* parseWireStream(
           yield tryParseJsonObject(payload);
         }
       }
+    } else if (format === 'vercel-data') {
+      yield parseVercelDataLine(remainder);
     } else {
       yield tryParseJsonObject(remainder);
     }

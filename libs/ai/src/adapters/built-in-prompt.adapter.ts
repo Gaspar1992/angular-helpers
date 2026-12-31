@@ -2,6 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import type {
   AiAvailability,
   AiAvailabilityOptions,
+  AiCumulativeUsage,
   AiExpectedModality,
   AiPromptInput,
   AiPromptMessage,
@@ -11,6 +12,7 @@ import type {
   AiSamplingPreset,
   AiSession,
   AiSessionOptions,
+  AiTurnUsage,
   AnyAiToolDescriptor,
   DeepPartial,
 } from '../models/ai.types';
@@ -314,6 +316,13 @@ function mapToolsToNative(
   return tools.length > 0 ? tools.map((tool) => mapToolToNative(tool)) : undefined;
 }
 
+function nowMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
 function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession {
   const measureFn =
     typeof nativeSession.measureContextUsage === 'function'
@@ -321,6 +330,25 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       : typeof nativeSession.measureInputUsage === 'function'
         ? nativeSession.measureInputUsage.bind(nativeSession)
         : null;
+
+  let lastTurnUsage: AiTurnUsage | undefined;
+  let turnCount = 0;
+  let cumulativeUsage: AiCumulativeUsage | undefined;
+
+  const recordTiming = (startMs: number, firstTokenMs: number | undefined): void => {
+    const durationMs = Math.max(0, nowMs() - startMs);
+    lastTurnUsage = {
+      durationMs,
+      ...(firstTokenMs !== undefined ? { timeToFirstTokenMs: firstTokenMs } : {}),
+    };
+    turnCount += 1;
+    cumulativeUsage = {
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      turnCount,
+    };
+  };
 
   return {
     get contextUsage(): number | undefined {
@@ -343,26 +371,62 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       return undefined;
     },
 
-    prompt(input: AiPromptInput, promptOptions?: AiPromptOptions): Promise<string> {
-      return nativeSession.prompt(
+    get lastTurnUsage(): AiTurnUsage | undefined {
+      return lastTurnUsage;
+    },
+
+    get cumulativeUsage(): AiCumulativeUsage | undefined {
+      return cumulativeUsage;
+    },
+
+    async prompt(input: AiPromptInput, promptOptions?: AiPromptOptions): Promise<string> {
+      const startMs = nowMs();
+      const result = await nativeSession.prompt(
         input,
         promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
       );
+      if (!promptOptions?.signal?.aborted) {
+        const elapsed = Math.max(0, nowMs() - startMs);
+        recordTiming(startMs, elapsed);
+      }
+      return result;
     },
 
     promptStreaming(input: AiPromptInput, promptOptions?: AiPromptOptions): AsyncIterable<string> {
-      if (typeof nativeSession.promptStreaming === 'function') {
-        return nativeSession.promptStreaming(
-          input,
-          promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
-        );
-      }
       return {
         async *[Symbol.asyncIterator]() {
-          yield await nativeSession.prompt(
-            input,
-            promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
-          );
+          const startMs = nowMs();
+          let firstTokenMs: number | undefined;
+          if (typeof nativeSession.promptStreaming === 'function') {
+            const stream = nativeSession.promptStreaming(
+              input,
+              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+            );
+            for await (const chunk of stream) {
+              if (promptOptions?.signal?.aborted) {
+                return;
+              }
+              if (firstTokenMs === undefined && chunk.length > 0) {
+                firstTokenMs = Math.max(0, nowMs() - startMs);
+              }
+              yield chunk;
+            }
+          } else {
+            const result = await nativeSession.prompt(
+              input,
+              promptOptions?.signal ? { signal: promptOptions.signal } : undefined,
+            );
+            if (promptOptions?.signal?.aborted) {
+              return;
+            }
+            if (result.length > 0) {
+              firstTokenMs = Math.max(0, nowMs() - startMs);
+            }
+            yield result;
+          }
+          if (!promptOptions?.signal?.aborted) {
+            recordTiming(startMs, firstTokenMs);
+          }
         },
       };
     },
@@ -372,13 +436,19 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       responseConstraint: object,
       promptOptions?: AiPromptOptions,
     ): Promise<T> {
+      const startMs = nowMs();
       const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
       const raw = await nativeSession.prompt(input, {
         responseConstraint: jsonConstraint,
         ...(promptOptions?.signal ? { signal: promptOptions.signal } : {}),
       });
       const parsed: unknown = JSON.parse(raw);
-      return await validateAiSchema<T>(responseConstraint, parsed);
+      const validated = await validateAiSchema<T>(responseConstraint, parsed);
+      if (!promptOptions?.signal?.aborted) {
+        const elapsed = Math.max(0, nowMs() - startMs);
+        recordTiming(startMs, elapsed);
+      }
+      return validated;
     },
 
     promptStructuredStreaming<T>(
@@ -389,6 +459,8 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
       const jsonConstraint = resolveJsonSchemaConstraint(responseConstraint);
       return {
         async *[Symbol.asyncIterator]() {
+          const startMs = nowMs();
+          let firstTokenMs: number | undefined;
           if (typeof nativeSession.promptStreaming !== 'function') {
             const raw = await nativeSession.prompt(input, {
               responseConstraint: jsonConstraint,
@@ -396,6 +468,10 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             });
             const parsed: unknown = JSON.parse(raw);
             const validated = await validateAiSchema<T>(responseConstraint, parsed);
+            firstTokenMs = Math.max(0, nowMs() - startMs);
+            if (!promptOptions?.signal?.aborted) {
+              recordTiming(startMs, firstTokenMs);
+            }
             yield validated as DeepPartial<T>;
             return;
           }
@@ -413,6 +489,9 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
           for await (const chunk of stream) {
             if (promptOptions?.signal?.aborted) {
               return;
+            }
+            if (firstTokenMs === undefined && chunk.length > 0) {
+              firstTokenMs = Math.max(0, nowMs() - startMs);
             }
             chunks.push(chunk);
             const partial = parser.push(chunk);
@@ -432,9 +511,12 @@ function wrapNativeSession(nativeSession: NativeLanguageModelSession): AiSession
             // Validate the final accumulated payload is strict JSON and matches the schema.
             const finalValue: unknown = JSON.parse(trimmed);
             const validated = await validateAiSchema<T>(responseConstraint, finalValue);
+            recordTiming(startMs, firstTokenMs);
             if (!hasYielded || !Object.is(validated, finalValue)) {
               yield validated as DeepPartial<T>;
             }
+          } else {
+            recordTiming(startMs, firstTokenMs);
           }
         },
       };
@@ -504,6 +586,7 @@ export function createBuiltInPromptProvider(
 ): AiProvider {
   return {
     kind: 'built-in',
+    id: 'built-in',
 
     async availability(options?: AiAvailabilityOptions): Promise<AiAvailability> {
       const resolved = resolveNativeLanguageModel(platformId);

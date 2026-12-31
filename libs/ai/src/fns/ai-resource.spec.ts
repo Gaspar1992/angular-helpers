@@ -5,7 +5,7 @@ import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
 import type { AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withFallbackProvider } from '../providers/ai.providers';
+import { provideAi, withFallbackProvider, withProvider } from '../providers/ai.providers';
 import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
 import { aiResource } from './ai-resource';
 
@@ -836,5 +836,89 @@ describe('aiResource', () => {
     resource.clear();
     await resource.reload();
     expect(capturedMessageCounts).toEqual([2, 4, 6, 2]);
+  });
+
+  it('exposes activeProviderId and aborts pending session creation when stop() is called during prepare()', async () => {
+    let seenSignal: AbortSignal | undefined;
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const destroySpy = vi.fn();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async (options) => {
+        seenSignal = options.signal;
+        const session = makeMockSession({ destroy: destroySpy });
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        request: () => undefined,
+      }),
+    );
+
+    await flushAsync();
+    expect(resource.activeProviderId?.()).toBe('fallback');
+
+    const preparePromise = resource.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(seenSignal?.aborted).toBe(false);
+    resource.stop();
+    expect(seenSignal?.aborted).toBe(true);
+
+    releaseSession();
+    await expect(preparePromise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(resource.status()).toBe('idle');
+    expect(resource.error()).toBeNull();
+  });
+
+  it('exposes activeProviderId reflecting the active named session provider', async () => {
+    const primarySession = makeMockSession({
+      prompt: vi.fn().mockResolvedValue('Primary response'),
+    });
+    const backupSession = makeMockSession({
+      prompt: vi.fn().mockResolvedValue('Backup response'),
+    });
+
+    const primaryProvider = makeMockProvider('fallback', 'available', primarySession);
+    const backupProvider = makeMockProvider('fallback', 'available', backupSession);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('cloud-primary', () => primaryProvider),
+          withProvider('cloud-backup', () => backupProvider),
+        ),
+      ],
+    });
+
+    const doc = signal<string | undefined>('Check provider');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        request: () => doc(),
+        provider: 'cloud-backup',
+        stream: false,
+      }),
+    );
+
+    await flushAsync();
+
+    expect(resource.activeProviderId?.()).toBe('cloud-backup');
+    expect(resource.value()).toBe('Backup response');
+    expect(primaryProvider.createSession).not.toHaveBeenCalled();
+    expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,10 +1,18 @@
 import { type Signal, type WritableSignal, computed, signal } from '@angular/core';
-import type { AiChatMessage, AiPromptMessage, AiSession } from '../models/ai.types';
+import type {
+  AiChatMessage,
+  AiCumulativeUsage,
+  AiPromptMessage,
+  AiSession,
+  AiTurnUsage,
+} from '../models/ai.types';
 
 export interface AiContextMetrics {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
+  readonly lastTurnUsage: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage: Signal<AiCumulativeUsage | null>;
   syncContextMetrics(session: AiSession | null): void;
 }
 
@@ -186,10 +194,24 @@ export function createStreamingMessageUpdater(
 export function toPromptMessages(
   chatMessages: readonly AiChatMessage[],
 ): readonly AiPromptMessage[] {
-  return chatMessages.map(({ role, content }) => ({
+  return chatMessages.map(({ role, content, parts }) => ({
     role: role === 'tool' ? 'user' : role,
-    content,
+    content: parts && parts.length > 0 ? [...parts] : content,
   }));
+}
+
+export async function invokeLifecycleCallback<T>(
+  callback: ((arg: T) => void | Promise<void>) | undefined,
+  arg: T,
+): Promise<void> {
+  if (!callback) {
+    return;
+  }
+  try {
+    await callback(arg);
+  } catch {
+    // Isolate user lifecycle callback errors so handle state remains consistent.
+  }
 }
 
 export function resolveInitialPrompts(
@@ -217,6 +239,8 @@ export function createFallbackIdGenerator(prefix: string): () => string {
 export function createContextMetrics(): AiContextMetrics {
   const contextUsage = signal<number | null>(null);
   const contextWindow = signal<number | null>(null);
+  const lastTurnUsage = signal<AiTurnUsage | null>(null);
+  const cumulativeUsage = signal<AiCumulativeUsage | null>(null);
   const contextUtilization = computed<number | null>(() => {
     const usage = contextUsage();
     const windowSize = contextWindow();
@@ -230,16 +254,22 @@ export function createContextMetrics(): AiContextMetrics {
     if (!session) {
       contextUsage.set(null);
       contextWindow.set(null);
+      lastTurnUsage.set(null);
+      cumulativeUsage.set(null);
       return;
     }
     contextUsage.set(typeof session.contextUsage === 'number' ? session.contextUsage : null);
     contextWindow.set(typeof session.contextWindow === 'number' ? session.contextWindow : null);
+    lastTurnUsage.set(session.lastTurnUsage ? { ...session.lastTurnUsage } : null);
+    cumulativeUsage.set(session.cumulativeUsage ? { ...session.cumulativeUsage } : null);
   }
 
   return {
     contextUsage: contextUsage.asReadonly(),
     contextWindow: contextWindow.asReadonly(),
     contextUtilization,
+    lastTurnUsage: lastTurnUsage.asReadonly(),
+    cumulativeUsage: cumulativeUsage.asReadonly(),
     syncContextMetrics,
   };
 }

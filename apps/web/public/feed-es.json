@@ -9,6 +9,132 @@
   "favicon": "https://gaspar1992.github.io/angular-helpers/icon.png",
   "items": [
     {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives-es",
+      "title": "Seguridad en cliente con tree-shaking y primitivas de Signals con @angular-helpers/security",
+      "summary": "Configura seguridad en cliente con tree-shaking en Angular 20-22 usando provideSecurity(with*()), primitivas de Signals sin configuración previa (injectRateLimiter, injectSessionIdle, injectJwt, injectPasswordStrength, injectHibp) y puntos de entrada secundarios.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png",
+      "tags": [
+        "security",
+        "angular",
+        "signals",
+        "webcrypto",
+        "rate-limiter",
+        "zoneless"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence-es",
+      "title": "Almacenamiento reactivo L1/L2 con Signals, EntityStore y Web Workers en @angular-helpers/storage",
+      "summary": "Implementa almacenamiento reactivo L1/L2 en Angular 20-22 con provideStorage(with*()), injectStorageSignal(), injectStorageResource(), EntityStore con señales O(1) y persistencia fuera del hilo principal.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png",
+      "tags": [
+        "storage",
+        "angular",
+        "signals",
+        "indexeddb",
+        "cache-api",
+        "web-workers"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource-es",
+      "title": "HttpClient fuera del hilo principal y workerHttpResource con @angular-helpers/worker-http",
+      "summary": "Mueve peticiones HttpClient de Angular 20-22, parseo JSON, reintentos, caché y firma HMAC con WebCrypto fuera del hilo principal usando provideWorkerHttpClient(), createWorkerPipeline() y workerHttpResource().",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png",
+      "tags": [
+        "worker-http",
+        "angular",
+        "web-workers",
+        "http",
+        "signals",
+        "performance"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/openlayers-webgl-vector-layer-entry-point-es",
+      "title": "Mapas OpenLayers acelerados por GPU con @angular-helpers/openlayers/webgl",
+      "summary": "Renderiza más de 10.000 geometrías vectoriales a 60 FPS usando OlWebGLVectorLayerComponent desde el punto de entrada dedicado @angular-helpers/openlayers/webgl, con división de bundle limpia mediante @defer.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/openlayers-webgl.png",
+      "tags": [
+        "openlayers",
+        "webgl",
+        "angular",
+        "gis",
+        "performance",
+        "signals"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/yjs-collaborative-signals-and-multi-doc-di-es",
+      "title": "Aplicaciones colaborativas en Angular con @angular-helpers/yjs: Signals e inyección multi-documento",
+      "summary": "Descubre cómo @angular-helpers/yjs conecta tipos compartidos CRDT de Yjs directamente a Angular Signals, gestiona salas multi-documento con YjsDocService y provideYjsDoc(), y enlaza sincronización WebSocket y persistencia IndexedDB.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/yjs.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/yjs.png",
+      "tags": [
+        "yjs",
+        "crdt",
+        "angular",
+        "signals",
+        "collaboration",
+        "offline-first"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/testing-zoneless-angular-components-with-render-es",
+      "title": "Pruebas de componentes Angular 22 zoneless con @angular-helpers/testing",
+      "summary": "Escribe pruebas legibles y centradas en accesibilidad para componentes standalone de Angular 22 zoneless usando render(), ComponentOutputs<T> fuertemente tipado, consultas semánticas (getByRole, getByText, getByLabelText) y rerender().",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/testing.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/testing.png",
+      "tags": [
+        "testing",
+        "angular",
+        "zoneless",
+        "signals",
+        "vitest",
+        "a11y"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations-es",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/angular-20-22-lts-and-ng-update-migrations-es",
+      "title": "Compatibilidad con Angular 20-22 LTS y migraciones automáticas con ng-update",
+      "summary": "Cada paquete de @angular-helpers/* soporta Angular 20, 21 y 22 LTS con matrices de compatibilidad verificadas en CI y manifiestos de migración ng-update mediante @angular-helpers/schematics.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "es",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/schematics-lts-migrations.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/schematics-lts-migrations.png",
+      "tags": [
+        "schematics",
+        "angular",
+        "lts",
+        "migration",
+        "ng-update",
+        "cli"
+      ]
+    },
+    {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges-es",
       "title": "Reactive Forms con Angular Signals sin código repetitivo: @angular-helpers/core/forms",

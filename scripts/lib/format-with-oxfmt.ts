@@ -16,3 +16,49 @@ export function formatWithOxfmt(filePath: string, rootDir: string = DEFAULT_ROOT
     execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: rootDir, stdio: 'inherit' });
   }
 }
+
+/**
+ * Formats in-memory file content with oxfmt using `--stdin-filepath` without
+ * touching disk.
+ */
+export function formatContentWithOxfmt(
+  content: string,
+  filePath: string,
+  rootDir: string = DEFAULT_ROOT_DIR,
+): string {
+  const localOxfmt = path.join(rootDir, 'node_modules', '.bin', 'oxfmt');
+  const args = [`--stdin-filepath=${filePath}`];
+  if (fs.existsSync(localOxfmt)) {
+    return execFileSync(localOxfmt, args, {
+      cwd: rootDir,
+      input: content,
+      encoding: 'utf8',
+    });
+  }
+  return execFileSync('pnpm', ['exec', 'oxfmt', ...args], {
+    cwd: rootDir,
+    input: content,
+    encoding: 'utf8',
+  });
+}
+
+/**
+ * Formats `rawContent` with oxfmt and writes `filePath` only when the file does
+ * not exist or its formatted contents changed. Returns `true` if written.
+ */
+export function writeFileIfChangedFormatted(
+  filePath: string,
+  rawContent: string,
+  rootDir: string = DEFAULT_ROOT_DIR,
+): boolean {
+  const formatted = formatContentWithOxfmt(rawContent, filePath, rootDir);
+  if (fs.existsSync(filePath)) {
+    const existing = fs.readFileSync(filePath, 'utf8');
+    if (existing === formatted) {
+      return false;
+    }
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, formatted, 'utf8');
+  return true;
+}

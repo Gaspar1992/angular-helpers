@@ -42,6 +42,7 @@ export class PageVisibilityDemoComponent {
     expect(payload.dependencies['zone.js']).toBeUndefined();
     const pkgJson = JSON.parse(payload.files['package.json']) as {
       devDependencies: Record<string, string>;
+      overrides?: Record<string, string>;
     };
     expect(Object.keys(pkgJson.devDependencies).sort()).toEqual([
       '@angular/build',
@@ -53,10 +54,60 @@ export class PageVisibilityDemoComponent {
     expect(pkgJson.devDependencies['@angular/build']).toBe('^22.3.1');
     expect(pkgJson.devDependencies['@angular/compiler-cli']).toBe('^22.3.3');
     expect(pkgJson.devDependencies['typescript']).toBe('~6.0.3');
+    expect(pkgJson.overrides).toEqual({
+      'lru-cache@^11.0.0': '11.2.5',
+    });
     const angularJson = JSON.parse(payload.files['angular.json']) as {
-      projects: { demo: { architect: { build: { builder: string } } } };
+      projects: {
+        demo: {
+          architect: {
+            build: {
+              builder: string;
+              configurations: {
+                production: { outputHashing: string };
+                development: {
+                  optimization: boolean;
+                  extractLicenses: boolean;
+                  sourceMap: boolean;
+                };
+              };
+              defaultConfiguration: string;
+            };
+            serve: {
+              builder: string;
+              options: { buildTarget: string };
+              configurations: {
+                production: { buildTarget: string };
+                development: { buildTarget: string };
+              };
+              defaultConfiguration: string;
+            };
+          };
+        };
+      };
     };
     expect(angularJson.projects.demo.architect.build.builder).toBe('@angular/build:application');
+    expect(angularJson.projects.demo.architect.build.defaultConfiguration).toBe('production');
+    expect(angularJson.projects.demo.architect.build.configurations.development).toEqual({
+      optimization: false,
+      extractLicenses: false,
+      sourceMap: true,
+    });
+    expect(angularJson.projects.demo.architect.serve).toEqual({
+      builder: '@angular/build:dev-server',
+      options: {
+        buildTarget: 'demo:build',
+      },
+      configurations: {
+        production: {
+          buildTarget: 'demo:build:production',
+        },
+        development: {
+          buildTarget: 'demo:build:development',
+        },
+      },
+      defaultConfiguration: 'development',
+    });
     expect(payload.files['src/app/app.component.ts']).toContain(
       "templateUrl: './app.component.html'",
     );
@@ -415,11 +466,16 @@ export class AiToolDemoComponent {}`,
     );
   });
 
-  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 3 /demo/ai snippets', () => {
+  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 6 /demo/ai snippets', () => {
     const snippets = Object.values(AI_SNIPPETS);
-    expect(snippets).toHaveLength(3);
+    expect(snippets).toHaveLength(6);
 
     for (const snippet of snippets) {
+      expect(validateRunnableComponentSnippet(snippet.tsCode)).toEqual({
+        valid: true,
+        issues: [],
+      });
+
       const payload = service.buildPayload({
         title: snippet.title,
         description: snippet.description,
@@ -436,13 +492,162 @@ export class AiToolDemoComponent {}`,
       expect(mainTs).toContain(
         "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
       );
-      expect(mainTs).toContain(
-        'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
-      );
-      expect(payload.files['src/app/ai-demo-fallback.provider.ts']).toContain(
-        'export function createDemoFallbackProvider(): AiProvider',
-      );
+      if (snippet.id === 'ai-tasks-suite') {
+        expect(mainTs).toContain(
+          "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
+        );
+        expect(mainTs).toContain('withTaskPromptFallback()');
+      } else {
+        expect(mainTs).toContain(
+          'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
+        );
+      }
+      const fallbackSource = payload.files['src/app/ai-demo-fallback.provider.ts'];
+      expect(fallbackSource).toContain('export function createDemoFallbackProvider(): AiProvider');
+      expect(fallbackSource).toContain('async promptToolTurn(');
+      expect(fallbackSource).toContain("if (keys.has('type') && keys.has('toolCalls'))");
+      expect(fallbackSource).toContain("if (keys.has('detections'))");
     }
+  });
+
+  it('emits a runnable StackBlitz fallback provider returning valid agent turns and language detections', async () => {
+    const ts = await import('typescript');
+    const { promptInputToText } = await import('@angular-helpers/ai');
+
+    const payload = service.buildPayload({
+      title: 'Agent & Tasks Parity',
+      packageName: '@angular-helpers/ai',
+      tsCode: AI_SNIPPETS.aiAgent.tsCode,
+      htmlCode: AI_SNIPPETS.aiAgent.htmlCode,
+      providers: AI_SNIPPETS.aiAgent.providers,
+    });
+
+    const rawSource = payload.files['src/app/ai-demo-fallback.provider.ts'];
+    expect(rawSource).toBeTruthy();
+
+    const transpiled = ts.transpileModule(rawSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+
+    const moduleExports: Record<string, unknown> = {};
+    const customRequire = (specifier: string) => {
+      if (specifier === '@angular-helpers/ai') {
+        return { promptInputToText };
+      }
+      throw new Error(`Unexpected import: ${specifier}`);
+    };
+    const evaluator = new Function('require', 'exports', transpiled) as (
+      req: (id: string) => unknown,
+      exp: Record<string, unknown>,
+    ) => void;
+    evaluator(customRequire, moduleExports);
+
+    const createDemoFallbackProvider = moduleExports['createDemoFallbackProvider'] as () => {
+      createSession: (opts: { systemPrompt?: string }) => Promise<{
+        prompt: (input: string) => Promise<string>;
+        promptStructured: <T>(input: string, schema: object) => Promise<T>;
+        promptToolTurn: (input: {
+          messages: readonly {
+            id: string;
+            role: 'user' | 'assistant' | 'tool';
+            content: string;
+            toolResult?: { toolCallId: string; name: string; output?: unknown };
+            createdAt: Date;
+          }[];
+          tools: readonly { name: string; description: string; execute: () => unknown }[];
+        }) => Promise<{
+          text?: string;
+          toolCalls?: readonly { id: string; name: string; args: Record<string, unknown> }[];
+        }>;
+        destroy: () => void;
+      }>;
+    };
+
+    const provider = createDemoFallbackProvider();
+    const session = await provider.createSession({});
+
+    const turn1 = await session.promptToolTurn({
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          content: 'Check release status for v2.4.0',
+          createdAt: new Date(),
+        },
+      ],
+      tools: [
+        {
+          name: 'getReleaseStatus',
+          description: 'Fetches release health',
+          execute: () => ({ status: 'at_risk' }),
+        },
+      ],
+    });
+    expect(turn1.toolCalls?.[0]?.name).toBe('getReleaseStatus');
+
+    const turn2 = await session.promptToolTurn({
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          content: 'Check release status for v2.4.0',
+          createdAt: new Date(),
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: JSON.stringify({
+            release: 'v2.4.0',
+            status: 'at_risk',
+            blockers: ['Safari timeout'],
+          }),
+          toolResult: { toolCallId: 'c1', name: 'getReleaseStatus' },
+          createdAt: new Date(),
+        },
+      ],
+      tools: [],
+    });
+    expect(turn2.text).toContain('v2.4.0');
+    expect(turn2.text).toContain('at_risk');
+
+    const agentSchema = {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['tool_call', 'final'] },
+        toolCalls: { type: 'array' },
+        text: { type: 'string' },
+      },
+      required: ['type'],
+    } as const;
+
+    const structuredTurn = await session.promptStructured<{
+      type: string;
+      toolCalls?: { name: string }[];
+    }>(
+      'Available tools: [{"name":"getReleaseStatus","description":"Check release"}]\nConversation:\nUSER: Check release status',
+      agentSchema,
+    );
+    expect(structuredTurn.type).toBe('tool_call');
+    expect(structuredTurn.toolCalls?.[0]?.name).toBe('getReleaseStatus');
+
+    const langSchema = {
+      type: 'object',
+      properties: {
+        detections: { type: 'array' },
+      },
+      required: ['detections'],
+    } as const;
+
+    const langResult = await session.promptStructured<{
+      detections: { detectedLanguage: string; confidence: number }[];
+    }>('Hola equipo, las señales de Angular son geniales.', langSchema);
+    expect(langResult.detections[0]?.detectedLanguage).toBe('es');
+    expect(langResult.detections[0]?.confidence).toBeGreaterThan(0.8);
+
+    session.destroy();
   });
 
   it('resolves root package dependency to next when releaseChannel is next and defaults to latest', () => {

@@ -1,15 +1,19 @@
 import type {
   AiAvailability,
   AiChatMessage,
+  AiFinishReason,
+  AiModalityType,
   AiPromptMessage,
   AiPromptOptions,
+  AiPromptRole,
+  AiSamplingPreset,
   AiSessionOptions,
   AiToolCall,
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 
 /** Wire streaming transport format supported by `parseWireStream()` and `AiWireDriver`. */
-export type AiStreamFormat = 'sse' | 'ndjson' | 'json' | 'text';
+export type AiStreamFormat = 'sse' | 'sse-events' | 'ndjson' | 'json' | 'text' | 'vercel-data';
 
 /** Serialized HTTP request produced by an `AiWireDriver.buildRequest()` call. */
 export interface AiWireRequest {
@@ -27,21 +31,74 @@ export interface AiWireUsage {
   readonly outputTokens?: number;
 }
 
+/** Incremental tool-call delta emitted by a streaming `AiWireDriver.parseFrame()` call. */
+export interface AiWireToolCallDelta {
+  readonly index: number;
+  readonly id?: string;
+  readonly name?: string;
+  readonly argumentsDelta?: string;
+}
+
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
+  readonly toolCallDeltas?: readonly AiWireToolCallDelta[];
   readonly usage?: AiWireUsage;
+  readonly finishReason?: AiFinishReason;
+}
+
+/** Normalized text content part passed to `AiWireDriver.buildRequest()`. */
+export interface AiWireTextPart {
+  readonly type: 'text';
+  readonly text: string;
+}
+
+/** Normalized base64-encoded image or audio part passed to `AiWireDriver.buildRequest()`. */
+export interface AiWireMediaPart {
+  readonly type: 'image' | 'audio';
+  readonly mimeType: string;
+  readonly data: string;
+}
+
+/** Normalized content part in `AiWireMessage`. */
+export type AiWireContentPart = AiWireTextPart | AiWireMediaPart;
+
+/** Pre-normalized conversation message with base64-encoded media parts. */
+export interface AiWireMessage {
+  readonly role: AiPromptRole;
+  readonly content: string | readonly AiWireContentPart[];
+  readonly prefix?: boolean;
+}
+
+/** Resolved numeric sampling parameters derived from `AiSessionOptions.samplingMode`. */
+export interface AiWireSampling {
+  readonly preset?: AiSamplingPreset;
+  readonly temperature?: number;
+  readonly topP?: number;
+  readonly topK?: number;
 }
 
 /** Context passed to `AiWireDriver.buildRequest()`. */
 export interface AiWireRequestContext<TConfig> {
   readonly config: TConfig;
   readonly messages: readonly AiPromptMessage[];
+  /**
+   * Pre-normalized messages with `Blob`, `BufferSource`, `ImageBitmapSource`, and `AudioBuffer`
+   * parts converted to base64 payloads with MIME types.
+   */
+  readonly normalizedMessages?: readonly AiWireMessage[];
+  /**
+   * Pre-normalized content parts keyed by `AiChatMessage.id` when `chatMessages` is provided
+   * (e.g. during `promptToolTurn()`).
+   */
+  readonly normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>;
   readonly chatMessages?: readonly AiChatMessage[];
   readonly tools?: readonly AnyAiToolDescriptor[];
   readonly options: AiSessionOptions;
   readonly promptOptions?: AiPromptOptions;
+  /** Resolved numeric sampling parameters derived from `options.samplingMode`. */
+  readonly sampling?: AiWireSampling;
   readonly responseConstraint?: object;
   readonly stream: boolean;
 }
@@ -56,10 +113,25 @@ export interface AiWireDriver<TConfig> {
   readonly id: string;
   readonly streamFormat: AiStreamFormat;
   /**
-   * When `true`, `createAiProvider()` attaches `AiSession.promptToolTurn()` so `injectAiAgent()`
-   * uses native provider tool calling instead of prompt-serialized JSON fallback.
+   * When `true`, `createAiProvider()` attaches `AiSession.promptToolTurn()` and
+   * `AiSession.promptToolTurnStreaming()` so `injectAiAgent()` uses native provider
+   * tool calling instead of prompt-serialized JSON fallback.
    */
   readonly supportsToolCalling?: boolean;
+  /**
+   * Input modalities supported by this wire driver (e.g. `['text', 'image']` or `['text', 'image', 'audio']`).
+   * Used by `createAiProvider()` to enforce capability checks in `availability()` and before dispatch.
+   */
+  readonly supportedModalities?: readonly AiModalityType[];
+  /**
+   * Optional hook to resolve the wire stream format from the HTTP response (e.g. via
+   * protocol negotiation headers) instead of using the static `streamFormat` or `'json'` default.
+   */
+  resolveStreamFormat?(
+    response: Response,
+    config: TConfig,
+    stream: boolean,
+  ): AiStreamFormat | undefined;
   buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;
   parseFrame(frame: string | Record<string, unknown>, config: TConfig): AiWireChunk | null;
   checkAvailability?(config: TConfig, signal?: AbortSignal): Promise<AiAvailability>;
@@ -126,6 +198,54 @@ export interface AiBaseHttpProviderConfig {
 /** Configuration for OpenAI-compatible `/v1/chat/completions` endpoints (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`). */
 export interface OpenAiCompatibleProviderConfig extends AiBaseHttpProviderConfig {
   readonly model: string;
+}
+
+/** Configuration for the OpenAI Responses API (`/v1/responses`). */
+export interface OpenAiResponsesProviderConfig extends AiBaseHttpProviderConfig {
+  /** Model identifier forwarded in `/v1/responses` requests. */
+  readonly model: string;
+  /**
+   * Optional system-level instructions forwarded as top-level `instructions`.
+   * Combined with any `system` messages in the conversation when both are present.
+   */
+  readonly instructions?: string;
+  /**
+   * Optional previous response ID (`previous_response_id`) for server-side conversation chaining.
+   * Accepts either a static string or a dynamic getter function.
+   */
+  readonly previousResponseId?: string | (() => string | undefined);
+  /** Whether OpenAI should persist the generated response server-side (`store`). */
+  readonly store?: boolean;
+  /** Optional maximum output token limit (`max_output_tokens`). */
+  readonly maxOutputTokens?: number;
+  /**
+   * Optional schema name for `text.format` structured output (`text.format.name`).
+   * Default: `'response'`.
+   */
+  readonly structuredOutputName?: string;
+  /** Optional strict JSON schema enforcement flag (`text.format.strict`). */
+  readonly structuredOutputStrict?: boolean;
+}
+
+/** Stream protocol selection for `createVercelAiProvider()`. */
+export type VercelAiStreamProtocol = 'auto' | 'ui-message-stream' | 'data-stream';
+
+/** Configuration for Vercel AI SDK BFF endpoints (v5 UI Message Stream and v4 Data Stream). */
+export interface VercelAiProviderConfig extends AiBaseHttpProviderConfig {
+  /** Full Vercel AI SDK BFF endpoint URL (e.g. `/api/chat`). */
+  readonly url: string;
+  /**
+   * Wire stream protocol selection.
+   * - `'auto'` (default): negotiates from response headers (`x-vercel-ai-ui-message-stream`
+   *   and `x-vercel-ai-data-stream`) and `content-type`.
+   * - `'ui-message-stream'`: Vercel AI SDK v5+ UI Message Stream (SSE JSON frames).
+   * - `'data-stream'`: Vercel AI SDK v4 Data Stream (line-prefixed frames like `0:"..."`, `9:{...}`).
+   */
+  readonly protocol?: VercelAiStreamProtocol;
+  /** Optional extra top-level fields merged into the default request body. */
+  readonly body?: Record<string, unknown>;
+  /** Custom request body builder overriding the default Vercel AI SDK request payload. */
+  readonly mapRequest?: (ctx: AiWireRequestContext<VercelAiProviderConfig>) => unknown;
 }
 
 /** Configuration for Google Gemini native REST API (`:generateContent` / `:streamGenerateContent?alt=sse`). */
@@ -216,5 +336,24 @@ export class AiProviderTimeoutError extends Error {
     this.name = 'AiProviderTimeoutError';
     this.kind = kind;
     this.timeoutMs = timeoutMs;
+  }
+}
+
+/**
+ * Typed error thrown when a provider wire driver or runtime environment
+ * does not support a requested input modality (such as `audio` on Anthropic/Ollama
+ * or browser-only DOM media handles during SSR).
+ */
+export class AiProviderUnsupportedModalityError extends Error {
+  readonly driverId: string;
+  readonly modality: AiModalityType;
+
+  constructor(driverId: string, modality: AiModalityType, message?: string) {
+    super(
+      message ?? `AI provider driver "${driverId}" does not support "${modality}" content parts.`,
+    );
+    this.name = 'AiProviderUnsupportedModalityError';
+    this.driverId = driverId;
+    this.modality = modality;
   }
 }

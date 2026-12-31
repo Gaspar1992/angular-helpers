@@ -2,7 +2,10 @@ import { assertInInjectionContext, signal } from '@angular/core';
 import type {
   AiChatHandle,
   AiChatMessage,
+  AiChatMessagesUpdater,
   AiChatOptions,
+  AiChatRegenerateOptions,
+  AiChatSendMessageOptions,
   AiChatStatus,
   AiPromptInput,
   AiPromptMessage,
@@ -12,9 +15,11 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  invokeLifecycleCallback,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const defaultGenerateId = createFallbackIdGenerator('ai-msg-');
@@ -37,18 +42,30 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   );
   const status = signal<AiChatStatus>('ready');
   const error = signal<unknown>(null);
-  const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
-    createContextMetrics();
+  const {
+    contextUsage,
+    contextWindow,
+    contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
+    syncContextMetrics,
+  } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let activeStreamUpdater: StreamingMessageUpdater | null = null;
+  let turnEpoch = 0;
   let hasCleared = false;
 
-  function stop(): void {
+  function abortActiveRequest(flushBufferedChunks: boolean): void {
     if (activeStreamUpdater) {
-      activeStreamUpdater.flush();
+      if (flushBufferedChunks) {
+        activeStreamUpdater.flush();
+      } else {
+        activeStreamUpdater.cancel();
+      }
       activeStreamUpdater = null;
     }
+    turnEpoch += 1;
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
@@ -59,22 +76,57 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
+  function stop(): void {
+    abortActiveRequest(true);
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
+  }
+
   const controller = createAiSessionController('injectChat', options, stop);
 
+  function hydrateMessages(nextMessages: readonly AiChatMessage[]): void {
+    abortActiveRequest(false);
+    hasCleared = true;
+    messages.set([...nextMessages]);
+    error.set(null);
+    status.set('ready');
+    syncContextMetrics(null);
+    controller.resetSession();
+  }
+
+  const persistence = createAiChatPersistenceController({
+    threadId: options.threadId,
+    persistence: options.persistence,
+    onHydrate: hydrateMessages,
+    isDestroyed: () => controller.isDestroyed(),
+  });
+
+  function setMessages(next: AiChatMessagesUpdater): void {
+    persistence.invalidatePendingLoads();
+    persistence.clearError();
+    const resolved = typeof next === 'function' ? next(messages()) : next;
+    hydrateMessages(resolved);
+  }
+
   function destroy(): void {
+    persistence.destroy();
     stop();
     syncContextMetrics(null);
     controller.destroy();
   }
 
-  function clear(): void {
-    stop();
-    hasCleared = true;
-    messages.set([]);
+  function clearError(): void {
     error.set(null);
-    status.set('ready');
-    syncContextMetrics(null);
-    controller.resetSession();
+    if (status() === 'error') {
+      status.set('ready');
+    }
+  }
+
+  function clear(): void {
+    persistence.invalidatePendingLoads();
+    hydrateMessages([]);
+    void persistence.clearThread();
   }
 
   async function prepare(): Promise<void> {
@@ -83,87 +135,126 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       const session = await controller.ensureSession(resolveInitialPrompts(messages(), hasCleared));
       syncContextMetrics(session);
     } catch (err) {
-      error.set(err);
-      status.set('error');
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+        await invokeLifecycleCallback(options.onError, err);
+      }
       throw err;
     }
   }
 
   async function streamAssistantTurn(
     promptInput: AiPromptInput,
-    initialPrompts?: readonly AiPromptMessage[],
+    initialPrompts: readonly AiPromptMessage[] | undefined,
+    turnThreadId: string | null,
+    turnLoadToken: number,
   ): Promise<AiChatMessage | null> {
     error.set(null);
-    if (activeStreamUpdater) {
-      activeStreamUpdater.flush();
-      activeStreamUpdater = null;
-    }
-    activeAbortController?.abort();
+    abortActiveRequest(false);
+
     const abortController = new AbortController();
     activeAbortController = abortController;
+    const myEpoch = ++turnEpoch;
+    const isStale = (): boolean =>
+      abortController.signal.aborted || myEpoch !== turnEpoch || controller.isDestroyed();
+
     status.set('submitted');
 
     let streamUpdater: StreamingMessageUpdater | null = null;
 
     try {
       const session = await controller.ensureSession(initialPrompts);
-      syncContextMetrics(session);
-      if (abortController.signal.aborted) {
+      if (isStale()) {
         return null;
       }
+      syncContextMetrics(session);
 
       const assistantId = generateId();
-      const updater = createStreamingMessageUpdater({
-        messages,
-        messageId: assistantId,
-        onFirstChunk: () => {
-          status.set('streaming');
-        },
-        onFlush: () => {
-          syncContextMetrics(session);
-        },
-        canWrite: () => !abortController.signal.aborted,
-      });
-      streamUpdater = updater;
-      activeStreamUpdater = updater;
+      let assistantMessage: AiChatMessage | null = null;
 
-      for await (const chunk of session.promptStreaming(promptInput, {
-        signal: abortController.signal,
-      })) {
-        if (abortController.signal.aborted) {
-          return updater.flush();
+      if (typeof session.promptStreaming === 'function') {
+        const updater = createStreamingMessageUpdater({
+          messages,
+          messageId: assistantId,
+          onFirstChunk: () => {
+            if (!isStale()) {
+              status.set('streaming');
+            }
+          },
+          onFlush: () => {
+            if (!isStale()) {
+              syncContextMetrics(session);
+            }
+          },
+          canWrite: () => !isStale(),
+        });
+        streamUpdater = updater;
+        activeStreamUpdater = updater;
+
+        for await (const chunk of session.promptStreaming(promptInput, {
+          signal: abortController.signal,
+        })) {
+          if (isStale()) {
+            return updater.getMessage();
+          }
+          updater.appendChunk(chunk);
         }
-        updater.appendChunk(chunk);
-      }
 
-      if (abortController.signal.aborted) {
-        return updater.flush();
-      }
+        if (isStale()) {
+          return updater.getMessage();
+        }
 
-      let assistantMessage = updater.flush();
-      if (!assistantMessage) {
+        assistantMessage = updater.flush();
+        if (!assistantMessage) {
+          assistantMessage = {
+            id: assistantId,
+            role: 'assistant',
+            content: '',
+            createdAt: new Date(),
+          };
+          messages.update((current) => [...current, assistantMessage as AiChatMessage]);
+        }
+      } else {
+        const responseText = await session.prompt(promptInput, {
+          signal: abortController.signal,
+        });
+        if (isStale()) {
+          return null;
+        }
         assistantMessage = {
           id: assistantId,
           role: 'assistant',
-          content: '',
+          content: responseText,
           createdAt: new Date(),
         };
         messages.update((current) => [...current, assistantMessage as AiChatMessage]);
       }
 
+      if (isStale()) {
+        return null;
+      }
+
       syncContextMetrics(session);
       status.set('ready');
+      await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
+      await invokeLifecycleCallback(options.onFinish, {
+        message: assistantMessage,
+        messages: messages(),
+        isAbort: false,
+      });
       return assistantMessage;
     } catch (err) {
-      const flushedMessage = streamUpdater?.flush() ?? null;
-      if (abortController.signal.aborted) {
-        if (activeAbortController === abortController) {
+      if (isStale() || isAbortError(err)) {
+        if (activeAbortController === abortController && myEpoch === turnEpoch) {
           status.set('ready');
         }
-        return flushedMessage;
+        return streamUpdater?.getMessage() ?? null;
       }
+      streamUpdater?.flush();
       error.set(err);
       status.set('error');
+      await invokeLifecycleCallback(options.onError, err);
       throw err;
     } finally {
       streamUpdater?.cancel();
@@ -176,14 +267,75 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     }
   }
 
-  async function sendMessage(input: AiPromptInput): Promise<AiChatMessage | null> {
+  async function editMessage(
+    messageId: string,
+    input: AiPromptInput,
+  ): Promise<AiChatMessage | null> {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectChat: handle has been destroyed.');
       error.set(destroyedError);
       status.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
       throw destroyedError;
     }
 
+    const current = messages();
+    const targetIndex = current.findIndex((m) => m.id === messageId);
+    if (targetIndex === -1) {
+      throw new Error(`injectChat: message "${messageId}" was not found.`);
+    }
+
+    const target = current[targetIndex];
+    if (target.role !== 'user') {
+      throw new Error(
+        `injectChat: only user messages can be edited (message "${messageId}" has role "${target.role}").`,
+      );
+    }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
+    abortActiveRequest(false);
+
+    const parts = extractPromptContentParts(input);
+    const updatedUserMessage: AiChatMessage = {
+      id: target.id,
+      role: 'user',
+      content: promptInputToText(input),
+      ...(parts ? { parts } : {}),
+      createdAt: new Date(),
+    };
+    const priorMessages = current.slice(0, targetIndex);
+    messages.set([...priorMessages, updatedUserMessage]);
+
+    syncContextMetrics(null);
+    controller.resetSession();
+
+    return streamAssistantTurn(
+      input,
+      resolveInitialPrompts(priorMessages, hasCleared),
+      turnThreadId,
+      turnLoadToken,
+    );
+  }
+
+  async function sendMessage(
+    input: AiPromptInput,
+    sendOptions?: AiChatSendMessageOptions,
+  ): Promise<AiChatMessage | null> {
+    if (sendOptions?.messageId !== undefined) {
+      return editMessage(sendOptions.messageId, input);
+    }
+
+    if (controller.isDestroyed()) {
+      const destroyedError = new Error('injectChat: handle has been destroyed.');
+      error.set(destroyedError);
+      status.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
+      throw destroyedError;
+    }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     const priorMessages = messages();
     const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
@@ -195,20 +347,23 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     };
     messages.update((current) => [...current, userMessage]);
 
-    return streamAssistantTurn(input, resolveInitialPrompts(priorMessages, hasCleared));
+    return streamAssistantTurn(
+      input,
+      resolveInitialPrompts(priorMessages, hasCleared),
+      turnThreadId,
+      turnLoadToken,
+    );
   }
 
-  async function regenerate(): Promise<AiChatMessage | null> {
+  async function regenerate(
+    regenerateOptions?: AiChatRegenerateOptions,
+  ): Promise<AiChatMessage | null> {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectChat: handle has been destroyed.');
       error.set(destroyedError);
       status.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
       throw destroyedError;
-    }
-
-    if (activeStreamUpdater) {
-      activeStreamUpdater.cancel();
-      activeStreamUpdater = null;
     }
 
     const current = messages();
@@ -216,43 +371,75 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       return null;
     }
 
-    let trimmed = current;
-    if (trimmed[trimmed.length - 1]?.role === 'assistant') {
-      trimmed = trimmed.slice(0, -1);
-      messages.set(trimmed);
-    }
+    let targetUserIndex = -1;
 
-    let lastUserIndex = -1;
-    for (let i = trimmed.length - 1; i >= 0; i--) {
-      if (trimmed[i].role === 'user') {
-        lastUserIndex = i;
-        break;
+    if (regenerateOptions?.messageId !== undefined) {
+      const targetIndex = current.findIndex((m) => m.id === regenerateOptions.messageId);
+      if (targetIndex === -1) {
+        throw new Error(`injectChat: message "${regenerateOptions.messageId}" was not found.`);
+      }
+
+      const target = current[targetIndex];
+      if (target.role === 'user') {
+        targetUserIndex = targetIndex;
+      } else if (target.role === 'assistant') {
+        for (let i = targetIndex - 1; i >= 0; i -= 1) {
+          if (current[i].role === 'user') {
+            targetUserIndex = i;
+            break;
+          }
+        }
+      } else {
+        return null;
+      }
+    } else {
+      let trimmedEnd = current.length;
+      if (current[trimmedEnd - 1]?.role === 'assistant') {
+        trimmedEnd -= 1;
+      }
+      for (let i = trimmedEnd - 1; i >= 0; i -= 1) {
+        if (current[i].role === 'user') {
+          targetUserIndex = i;
+          break;
+        }
       }
     }
 
-    if (lastUserIndex === -1) {
+    if (targetUserIndex === -1) {
       return null;
     }
 
-    const lastUserMessage = trimmed[lastUserIndex];
-    const priorMessages = trimmed.slice(0, lastUserIndex);
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
+    abortActiveRequest(false);
 
-    activeAbortController?.abort();
-    activeAbortController = null;
+    const nextMessages = current.slice(0, targetUserIndex + 1);
+    messages.set(nextMessages);
+
+    const targetUserMessage = nextMessages[targetUserIndex];
+    const priorMessages = nextMessages.slice(0, targetUserIndex);
+
+    syncContextMetrics(null);
     controller.resetSession();
 
     const replayInput: AiPromptInput =
-      lastUserMessage.parts && lastUserMessage.parts.length > 0
-        ? [{ role: 'user', content: lastUserMessage.parts }]
-        : lastUserMessage.content;
+      targetUserMessage.parts && targetUserMessage.parts.length > 0
+        ? [{ role: 'user', content: targetUserMessage.parts }]
+        : targetUserMessage.content;
 
-    return streamAssistantTurn(replayInput, resolveInitialPrompts(priorMessages, hasCleared));
+    return streamAssistantTurn(
+      replayInput,
+      resolveInitialPrompts(priorMessages, hasCleared),
+      turnThreadId,
+      turnLoadToken,
+    );
   }
 
   return {
     messages: messages.asReadonly(),
     status: status.asReadonly(),
     error: error.asReadonly(),
+    persistenceError: persistence.persistenceError,
     availability: controller.availability,
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
@@ -260,9 +447,14 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     contextUsage,
     contextWindow,
     contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
     prepare,
     sendMessage,
     regenerate,
+    setMessages,
+    editMessage,
+    clearError,
     stop,
     clear,
     destroy,

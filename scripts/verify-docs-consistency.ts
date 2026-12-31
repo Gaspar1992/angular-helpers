@@ -49,19 +49,32 @@ import {
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
+  checkBilingualBlogCoverage,
   checkLibraryExportCoverage,
   type LibraryDocsRegistration,
 } from './lib/docs-consistency-coverage.ts';
 import {
   API_EXPLORER_META_OUTPUT_PATH,
+  API_EXPLORER_META_PACKAGE_IDS,
   API_EXPLORER_META_REL_PATH,
+  API_EXPLORER_META_SHARDS_OUTPUT_DIR,
+  API_EXPLORER_META_SHARDS_REL_DIR,
   buildApiExplorerMeta,
+  buildApiExplorerMetaByPackage,
+  getApiExplorerMetaShardOutputPath,
+  getApiExplorerMetaShardRelPath,
   type ApiExplorerDocMeta,
 } from './generate-api-explorer-meta.ts';
 import {
   DOCS_SOURCE_MAP_OUTPUT_PATH,
+  DOCS_SOURCE_MAP_PACKAGE_IDS,
   DOCS_SOURCE_MAP_REL_PATH,
+  DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR,
+  DOCS_SOURCE_MAP_SHARDS_REL_DIR,
   buildDocsSourceMap,
+  buildDocsSourceMapByPackage,
+  getDocsSourceMapShardOutputPath,
+  getDocsSourceMapShardRelPath,
   type DocsSourceEntry,
 } from './generate-docs-source-map.ts';
 import {
@@ -230,7 +243,12 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectIsBrowser',
     'BrowserSupportUtil',
   ]),
-  'browser-web-apis/router': new Set(['permissionGuard', 'createPermissionGuard']),
+  'browser-web-apis/router': new Set([
+    'permissionGuard',
+    'createPermissionGuard',
+    'PERMISSION_GUARD_CONFIG',
+    'providePermissionGuardConfig',
+  ]),
   'browser-web-apis/clipboard': new Set([
     // Deprecated re-exports kept for v22 backwards compatibility (removed in v23)
     'FileSystemAccessService',
@@ -316,6 +334,8 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'clearFeatureSyncCache',
     'syncVectorSourceFeatures',
     'resolveVectorSourceConfig',
+    'getMapViewProjection',
+    'onMapReady',
   ]),
   'openlayers/interactions': new Set([
     'OlInteractionService',
@@ -495,6 +515,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'collectRegisteredAiProviders',
     'createAiProviderProbeManager',
     'createAiSessionWithFailover',
+    'createAiTelemetryMiddleware',
     'executeAiTool',
     'isReadyFirstRouting',
     'isStandardSchema',
@@ -503,6 +524,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'resolveJsonSchemaConstraint',
     'validateAiSchema',
     'validateJsonSchema',
+    'wrapAiProvider',
     'wrapValidatedToolExecutor',
   ]),
   // Low-level ADK SSE formatting, request validation, and schema conversion helpers
@@ -894,11 +916,14 @@ function extractMarkdownLinkTargets(markdown: string): string[] {
   return targets;
 }
 
+const blogFrontmatterBySlug = new Map<string, ReturnType<typeof parseBlogFrontmatter>>();
+
 for (const fileName of blogFiles) {
   const relPath = `apps/web/public/content/blog/${fileName}`;
   const slug = fileName.replace(/\.md$/, '');
   const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
   const fm = parseBlogFrontmatter(raw);
+  blogFrontmatterBySlug.set(slug, fm);
   const postMeta = blogPostsBySlug.get(slug);
 
   assert(fm.hasFrontmatter, `Blog post "${fileName}" is missing YAML frontmatter`, relPath);
@@ -973,6 +998,34 @@ for (const fileName of blogFiles) {
 }
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
+
+// 7b. Check bilingual stable-package blog coverage and reciprocal alternateSlug links
+console.log('🌍 Checking bilingual stable-package blog coverage and alternateSlug links...');
+const EXPERIMENTAL_BLOG_PACKAGES: ReadonlySet<string> = new Set(['ai']);
+const stableBlogPackages = PACKAGES.map((p) => p.name.toLowerCase()).filter(
+  (name) => !EXPERIMENTAL_BLOG_PACKAGES.has(name),
+);
+
+const bilingualCoverage = checkBilingualBlogCoverage({
+  posts: BLOG_POSTS.map((post) => ({
+    ...post,
+    package: post.package ?? blogFrontmatterBySlug.get(post.slug)?.package,
+  })),
+  stablePackages: stableBlogPackages,
+  resolvePackage: (post) =>
+    resolveRelatedPackage({
+      package: post.package ?? undefined,
+      tags: [...post.tags],
+    })?.name ?? null,
+});
+
+for (const issue of bilingualCoverage.issues) {
+  assert(false, issue.message, issue.file);
+}
+
+console.log(
+  `✅ Verified bilingual EN/ES coverage across ${bilingualCoverage.checkedStablePackages} stable packages and ${bilingualCoverage.checkedAlternateLinks} alternateSlug links\n`,
+);
 
 // 8. Check README.md <-> README.es.md parity (published packages & Angular version range)
 console.log('🌐 Checking README.md / README.es.md parity...');
@@ -1056,44 +1109,80 @@ if (fs.existsSync(readmeEnPath) && fs.existsSync(readmeEsPath)) {
 
 console.log('✅ README.md / README.es.md parity checked\n');
 
-// 9. Check generated API Explorer metadata index parity
+// 9. Check generated API Explorer metadata index parity (per-package shards + barrel)
 console.log('🧭 Checking API Explorer generated metadata index...');
-if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
-  assert(
-    false,
-    `Missing generated API Explorer metadata index (${API_EXPLORER_META_REL_PATH}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-    API_EXPLORER_META_REL_PATH,
-  );
-} else {
-  const generatedMod = (await import(pathToFileURL(API_EXPLORER_META_OUTPUT_PATH).href)) as {
-    API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
-  };
-  const actualEntries = generatedMod.API_EXPLORER_DOC_META;
+{
+  const expectedByPackage = buildApiExplorerMetaByPackage();
   const expectedEntries = buildApiExplorerMeta();
+  const expectedShardFiles = new Set(
+    API_EXPLORER_META_PACKAGE_IDS.map((packageId) => `${packageId}.generated.ts`),
+  );
 
-  if (!Array.isArray(actualEntries)) {
+  if (!fs.existsSync(API_EXPLORER_META_SHARDS_OUTPUT_DIR)) {
     assert(
       false,
-      `${API_EXPLORER_META_REL_PATH} must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-      API_EXPLORER_META_REL_PATH,
+      `Missing generated API Explorer metadata shard directory (${API_EXPLORER_META_SHARDS_REL_DIR}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_SHARDS_REL_DIR,
     );
   } else {
+    for (const fileName of fs.readdirSync(API_EXPLORER_META_SHARDS_OUTPUT_DIR).sort()) {
+      if (!expectedShardFiles.has(fileName)) {
+        assert(
+          false,
+          `Orphaned API Explorer metadata shard "${fileName}" in ${API_EXPLORER_META_SHARDS_REL_DIR}. Remove the orphaned file or register the package in scripts/generate-api-explorer-meta.ts.`,
+          `${API_EXPLORER_META_SHARDS_REL_DIR}/${fileName}`,
+        );
+      }
+    }
+  }
+
+  let allApiMetaShardsPresent = true;
+
+  for (const packageId of API_EXPLORER_META_PACKAGE_IDS) {
+    const shardPath = getApiExplorerMetaShardOutputPath(packageId);
+    const shardRelPath = getApiExplorerMetaShardRelPath(packageId);
+    const expectedPackageEntries = expectedByPackage[packageId] ?? [];
+
+    if (!fs.existsSync(shardPath)) {
+      allApiMetaShardsPresent = false;
+      assert(
+        false,
+        `Missing generated API Explorer metadata shard for package "${packageId}" (${shardRelPath}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+        shardRelPath,
+      );
+      continue;
+    }
+
+    const shardMod = (await import(pathToFileURL(shardPath).href)) as {
+      API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
+    };
+    const actualPackageEntries = shardMod.API_EXPLORER_DOC_META;
+
+    if (!Array.isArray(actualPackageEntries)) {
+      assert(
+        false,
+        `API Explorer metadata shard for package "${packageId}" (${shardRelPath}) must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+        shardRelPath,
+      );
+      continue;
+    }
+
     assert(
-      actualEntries.length === expectedEntries.length,
-      `API Explorer metadata index has ${actualEntries.length} entries, expected ${expectedEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-      API_EXPLORER_META_REL_PATH,
+      actualPackageEntries.length === expectedPackageEntries.length,
+      `API Explorer metadata shard for package "${packageId}" has ${actualPackageEntries.length} entries, expected ${expectedPackageEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      shardRelPath,
     );
 
-    const actualByRoute = new Map(actualEntries.map((entry) => [entry.route, entry]));
-    const expectedByRoute = new Map(expectedEntries.map((entry) => [entry.route, entry]));
+    const actualByRoute = new Map(actualPackageEntries.map((entry) => [entry.route, entry]));
+    const expectedByRoute = new Map(expectedPackageEntries.map((entry) => [entry.route, entry]));
 
-    for (const expected of expectedEntries) {
+    for (const expected of expectedPackageEntries) {
       const actual = actualByRoute.get(expected.route);
       if (!actual) {
         assert(
           false,
-          `API Explorer metadata index is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-          API_EXPLORER_META_REL_PATH,
+          `API Explorer metadata shard for package "${packageId}" is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          shardRelPath,
         );
         continue;
       }
@@ -1101,23 +1190,76 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
         actual.description !== expected.description ||
         actual.fnName !== expected.fnName ||
         actual.apiName !== expected.apiName ||
-        actual.importPath !== expected.importPath
+        actual.ssrSupport !== expected.ssrSupport ||
+        actual.deprecated !== expected.deprecated ||
+        actual.importPath !== expected.importPath ||
+        actual.symbolKind !== expected.symbolKind
       ) {
         assert(
           false,
-          `API Explorer metadata index is out of sync for "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-          API_EXPLORER_META_REL_PATH,
+          `API Explorer metadata shard for package "${packageId}" is out of sync for "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          shardRelPath,
         );
       }
     }
 
-    for (const actual of actualEntries) {
+    for (const actual of actualPackageEntries) {
       if (!expectedByRoute.has(actual.route)) {
         assert(
           false,
-          `API Explorer metadata index contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
-          API_EXPLORER_META_REL_PATH,
+          `API Explorer metadata shard for package "${packageId}" contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+          shardRelPath,
         );
+      }
+    }
+  }
+
+  if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
+    assert(
+      false,
+      `Missing generated API Explorer metadata index (${API_EXPLORER_META_REL_PATH}). Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+      API_EXPLORER_META_REL_PATH,
+    );
+  } else if (allApiMetaShardsPresent) {
+    const generatedMod = (await import(pathToFileURL(API_EXPLORER_META_OUTPUT_PATH).href)) as {
+      API_EXPLORER_DOC_META?: readonly ApiExplorerDocMeta[];
+    };
+    const actualEntries = generatedMod.API_EXPLORER_DOC_META;
+
+    if (!Array.isArray(actualEntries)) {
+      assert(
+        false,
+        `${API_EXPLORER_META_REL_PATH} must export API_EXPLORER_DOC_META array. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+        API_EXPLORER_META_REL_PATH,
+      );
+    } else {
+      assert(
+        actualEntries.length === expectedEntries.length,
+        `API Explorer metadata barrel has ${actualEntries.length} entries, expected ${expectedEntries.length}. Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+        API_EXPLORER_META_REL_PATH,
+      );
+
+      const actualByRoute = new Map(actualEntries.map((entry) => [entry.route, entry]));
+      const expectedByRoute = new Map(expectedEntries.map((entry) => [entry.route, entry]));
+
+      for (const expected of expectedEntries) {
+        if (!actualByRoute.has(expected.route)) {
+          assert(
+            false,
+            `API Explorer metadata barrel is missing route "${expected.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+            API_EXPLORER_META_REL_PATH,
+          );
+        }
+      }
+
+      for (const actual of actualEntries) {
+        if (!expectedByRoute.has(actual.route)) {
+          assert(
+            false,
+            `API Explorer metadata barrel contains stale route "${actual.route}". Run "pnpm exec tsx scripts/generate-api-explorer-meta.ts".`,
+            API_EXPLORER_META_REL_PATH,
+          );
+        }
       }
     }
   }
@@ -1125,63 +1267,156 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
 
 console.log('✅ API Explorer metadata index checked\n');
 
-// 9b. Check generated docs source map index parity
+// 9b. Check generated docs source map index parity (per-package shards + barrel)
 console.log('🔗 Checking docs source map generated index...');
-if (!fs.existsSync(DOCS_SOURCE_MAP_OUTPUT_PATH)) {
-  assert(
-    false,
-    `Missing generated docs source map (${DOCS_SOURCE_MAP_REL_PATH}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-    DOCS_SOURCE_MAP_REL_PATH,
-  );
-} else {
-  const generatedSourceMod = (await import(pathToFileURL(DOCS_SOURCE_MAP_OUTPUT_PATH).href)) as {
-    DOCS_SOURCE_MAP?: Readonly<Record<string, DocsSourceEntry>>;
-  };
-  const actualMap = generatedSourceMod.DOCS_SOURCE_MAP;
+{
+  const expectedByPackage = buildDocsSourceMapByPackage();
   const expectedMap = buildDocsSourceMap();
+  const expectedShardFiles = new Set(
+    DOCS_SOURCE_MAP_PACKAGE_IDS.map((packageId) => `${packageId}.generated.ts`),
+  );
 
-  if (!actualMap || typeof actualMap !== 'object') {
+  if (!fs.existsSync(DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR)) {
     assert(
       false,
-      `${DOCS_SOURCE_MAP_REL_PATH} must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-      DOCS_SOURCE_MAP_REL_PATH,
+      `Missing generated docs source map shard directory (${DOCS_SOURCE_MAP_SHARDS_REL_DIR}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      DOCS_SOURCE_MAP_SHARDS_REL_DIR,
     );
   } else {
-    const actualKeys = Object.keys(actualMap);
-    const expectedKeys = Object.keys(expectedMap);
+    for (const fileName of fs.readdirSync(DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR).sort()) {
+      if (!expectedShardFiles.has(fileName)) {
+        assert(
+          false,
+          `Orphaned docs source map shard "${fileName}" in ${DOCS_SOURCE_MAP_SHARDS_REL_DIR}. Remove the orphaned file or register the package in scripts/generate-docs-source-map.ts.`,
+          `${DOCS_SOURCE_MAP_SHARDS_REL_DIR}/${fileName}`,
+        );
+      }
+    }
+  }
+
+  let allSourceMapShardsPresent = true;
+
+  for (const packageId of DOCS_SOURCE_MAP_PACKAGE_IDS) {
+    const shardPath = getDocsSourceMapShardOutputPath(packageId);
+    const shardRelPath = getDocsSourceMapShardRelPath(packageId);
+    const expectedPackageMap = expectedByPackage[packageId] ?? {};
+
+    if (!fs.existsSync(shardPath)) {
+      allSourceMapShardsPresent = false;
+      assert(
+        false,
+        `Missing generated docs source map shard for package "${packageId}" (${shardRelPath}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        shardRelPath,
+      );
+      continue;
+    }
+
+    const shardMod = (await import(pathToFileURL(shardPath).href)) as {
+      DOCS_SOURCE_MAP?: Readonly<Record<string, DocsSourceEntry>>;
+    };
+    const actualPackageMap = shardMod.DOCS_SOURCE_MAP;
+
+    if (!actualPackageMap || typeof actualPackageMap !== 'object') {
+      assert(
+        false,
+        `Docs source map shard for package "${packageId}" (${shardRelPath}) must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        shardRelPath,
+      );
+      continue;
+    }
+
+    const actualKeys = Object.keys(actualPackageMap);
+    const expectedKeys = Object.keys(expectedPackageMap);
+    const sortedActualKeys = [...actualKeys].sort((a, b) => a.localeCompare(b));
+
+    assert(
+      actualKeys.every((key, idx) => key === sortedActualKeys[idx]),
+      `Docs source map shard for package "${packageId}" keys are not sorted alphabetically. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      shardRelPath,
+    );
+
     assert(
       actualKeys.length === expectedKeys.length,
-      `Docs source map has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-      DOCS_SOURCE_MAP_REL_PATH,
+      `Docs source map shard for package "${packageId}" has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      shardRelPath,
     );
 
     for (const route of expectedKeys) {
-      const actual = actualMap[route];
-      const expected = expectedMap[route];
+      const actual = actualPackageMap[route];
+      const expected = expectedPackageMap[route];
       if (!actual) {
         assert(
           false,
-          `Docs source map is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-          DOCS_SOURCE_MAP_REL_PATH,
+          `Docs source map shard for package "${packageId}" is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          shardRelPath,
         );
         continue;
       }
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         assert(
           false,
-          `Docs source map is out of sync for "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-          DOCS_SOURCE_MAP_REL_PATH,
+          `Docs source map shard for package "${packageId}" is out of sync for "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          shardRelPath,
         );
       }
     }
 
     for (const route of actualKeys) {
-      if (!(route in expectedMap)) {
+      if (!(route in expectedPackageMap)) {
         assert(
           false,
-          `Docs source map contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
-          DOCS_SOURCE_MAP_REL_PATH,
+          `Docs source map shard for package "${packageId}" contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          shardRelPath,
         );
+      }
+    }
+  }
+
+  if (!fs.existsSync(DOCS_SOURCE_MAP_OUTPUT_PATH)) {
+    assert(
+      false,
+      `Missing generated docs source map (${DOCS_SOURCE_MAP_REL_PATH}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      DOCS_SOURCE_MAP_REL_PATH,
+    );
+  } else if (allSourceMapShardsPresent) {
+    const generatedSourceMod = (await import(pathToFileURL(DOCS_SOURCE_MAP_OUTPUT_PATH).href)) as {
+      DOCS_SOURCE_MAP?: Readonly<Record<string, DocsSourceEntry>>;
+    };
+    const actualMap = generatedSourceMod.DOCS_SOURCE_MAP;
+
+    if (!actualMap || typeof actualMap !== 'object') {
+      assert(
+        false,
+        `${DOCS_SOURCE_MAP_REL_PATH} must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        DOCS_SOURCE_MAP_REL_PATH,
+      );
+    } else {
+      const actualKeys = Object.keys(actualMap);
+      const expectedKeys = Object.keys(expectedMap);
+      assert(
+        actualKeys.length === expectedKeys.length,
+        `Docs source map barrel has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        DOCS_SOURCE_MAP_REL_PATH,
+      );
+
+      for (const route of expectedKeys) {
+        if (!(route in actualMap)) {
+          assert(
+            false,
+            `Docs source map barrel is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+            DOCS_SOURCE_MAP_REL_PATH,
+          );
+        }
+      }
+
+      for (const route of actualKeys) {
+        if (!(route in expectedMap)) {
+          assert(
+            false,
+            `Docs source map barrel contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+            DOCS_SOURCE_MAP_REL_PATH,
+          );
+        }
       }
     }
   }

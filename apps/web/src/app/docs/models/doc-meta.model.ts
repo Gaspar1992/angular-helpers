@@ -3,11 +3,21 @@ import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
 
 export type { ReleaseChannel };
 
+export interface DeprecationInfo {
+  /** Migration guidance explaining why this API is deprecated and what to use instead */
+  readonly message: string;
+  /** Optional replacement symbol name (e.g. 'getStatusSignal', 'withAsyncStorageSync') */
+  readonly replacement?: string;
+  /** Optional version when deprecated (e.g. 'v22') */
+  readonly since?: string;
+}
+
 export interface MethodDoc {
   name: string;
   signature: string;
   description: string;
   returns: string;
+  deprecated?: DeprecationInfo;
 }
 
 export interface InputDoc {
@@ -15,12 +25,14 @@ export interface InputDoc {
   type: string;
   defaultValue?: string;
   description: string;
+  deprecated?: DeprecationInfo;
 }
 
 export interface OutputDoc {
   name: string;
   type: string;
   description: string;
+  deprecated?: DeprecationInfo;
 }
 
 export interface ApiColumn {
@@ -29,7 +41,9 @@ export interface ApiColumn {
   cellClass: string;
 }
 
-export type ApiRow = Record<string, string>;
+export type ApiRow = Record<string, string | DeprecationInfo | undefined> & {
+  deprecated?: DeprecationInfo;
+};
 
 export const METHODS_COLUMNS: ApiColumn[] = [
   { key: 'name', header: 'Method', cellClass: 'docs-code-name' },
@@ -42,6 +56,7 @@ export interface FnFieldDoc {
   name: string;
   type: string;
   description: string;
+  deprecated?: DeprecationInfo;
 }
 
 export const FN_FIELDS_COLUMNS: ApiColumn[] = [
@@ -76,6 +91,15 @@ export interface FnDoc {
 
 export type SsrSupport = 'ssr-safe' | 'ssr-noop' | 'browser-only';
 
+export type ApiSymbolKind =
+  | 'service'
+  | 'function'
+  | 'component'
+  | 'directive'
+  | 'class'
+  | 'schematic'
+  | 'utility';
+
 export interface RelatedApiLink {
   readonly label: string;
   readonly route: string;
@@ -85,6 +109,7 @@ export interface ServiceDoc {
   id: string;
   name: string;
   apiName?: string;
+  symbolKind: ApiSymbolKind;
   description: string;
   scope: 'root' | 'component' | 'provided' | 'injection-context' | 'helper';
   importPath: string;
@@ -108,6 +133,8 @@ export interface ServiceDoc {
   guides?: GuideDoc[];
   /** Structured SSR compatibility status */
   ssrSupport?: SsrSupport;
+  /** Structured deprecation metadata and migration guidance */
+  deprecated?: DeprecationInfo;
   /** Related API route slugs (same-section slug e.g. 'is-transferable' or cross-package e.g. 'browser-web-apis/web-worker') */
   related?: string[];
 }
@@ -116,6 +143,8 @@ export interface GuideFile {
   name: string;
   language: string;
   content: string;
+  showLineNumbers?: boolean;
+  highlightLines?: string | readonly number[];
 }
 
 export interface GuideDoc {
@@ -123,6 +152,8 @@ export interface GuideDoc {
   description: string;
   code?: string;
   files?: GuideFile[];
+  showLineNumbers?: boolean;
+  highlightLines?: string | readonly number[];
 }
 
 /** Service categories for automatic overview grouping */

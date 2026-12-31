@@ -21,8 +21,9 @@ import type {
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
+import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
 const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
 
@@ -62,6 +63,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   const isLoading = computed(() => status() === 'loading' || status() === 'streaming');
   const error = signal<unknown>(null);
   const prepared = signal(false);
+  const { lastTurnUsage, cumulativeUsage, syncContextMetrics } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let lastTriggeredRequest: AiPromptInput | typeof NO_REQUEST = NO_REQUEST;
@@ -101,6 +103,9 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     const currentStatus = status();
     if (currentStatus === 'loading' || currentStatus === 'streaming') {
       status.set(value() !== undefined ? 'resolved' : 'idle');
@@ -115,6 +120,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   function destroy(): void {
     effectRef?.destroy();
     effectRef = null;
+    syncContextMetrics(null);
     controller.destroy();
   }
 
@@ -125,6 +131,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     partialValue.set(undefined);
     error.set(null);
     status.set('idle');
+    syncContextMetrics(null);
     controller.resetSession();
   }
 
@@ -134,7 +141,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       await controller.ensureSession();
       prepared.set(true);
     } catch (err) {
-      if (!controller.isDestroyed()) {
+      if (!controller.isDestroyed() && !isAbortError(err)) {
         error.set(err);
         status.set('error');
       }
@@ -157,11 +164,13 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     const schema = options.schema;
     let cleanupEphemeralSession: (() => void) | null = null;
     let removeAbortListener: (() => void) | null = null;
+    let activeTurnSession: AiSession | null = null;
 
     try {
       let session: AiSession;
       if (sessionMode === 'stateless') {
         session = await controller.acquireIsolatedSession(abortController.signal);
+        activeTurnSession = session;
         const cleanup = trackEphemeralSession(session);
         cleanupEphemeralSession = cleanup;
         if (abortController.signal.aborted) {
@@ -177,6 +186,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         };
       } else {
         session = await controller.ensureSession();
+        activeTurnSession = session;
       }
 
       if (!isCurrentRequest(abortController)) {
@@ -269,13 +279,19 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       status.set('resolved');
       return textResult;
     } catch (err) {
-      if (!isCurrentRequest(abortController)) {
+      if (!isCurrentRequest(abortController) || isAbortError(err)) {
+        if (activeAbortController === abortController) {
+          status.set(value() !== undefined ? 'resolved' : 'idle');
+        }
         return undefined;
       }
       error.set(err);
       status.set('error');
       throw err;
     } finally {
+      if (activeTurnSession && isCurrentRequest(abortController)) {
+        syncContextMetrics(activeTurnSession);
+      }
       removeAbortListener?.();
       cleanupEphemeralSession?.();
       if (activeAbortController === abortController) {
@@ -309,7 +325,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     if (req === undefined) {
       untracked(() => {
         lastTriggeredRequest = NO_REQUEST;
-        stop();
+        if (activeAbortController) {
+          activeAbortController.abort();
+          activeAbortController = null;
+        }
         value.set(undefined);
         partialValue.set(undefined);
         error.set(null);
@@ -352,7 +371,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
+    lastTurnUsage,
+    cumulativeUsage,
     hasValue: () => value() !== undefined,
     prepare,
     reload,

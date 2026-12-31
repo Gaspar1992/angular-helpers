@@ -159,22 +159,68 @@ describe('GettingStartedComponent', () => {
     expect(codeBlocks.length).toBe(3);
   });
 
+  it('renders responsive lg:hidden single-row anchor nav and inline Recommended badge row', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    const anchorNav = el.querySelector<HTMLElement>('[data-testid="getting-started-anchor-nav"]');
+    expect(anchorNav).toBeTruthy();
+    expect(anchorNav?.classList.contains('lg:hidden')).toBe(true);
+    expect(anchorNav?.classList.contains('flex-nowrap')).toBe(true);
+    expect(anchorNav?.classList.contains('overflow-x-auto')).toBe(true);
+    expect(anchorNav?.classList.contains('flex-wrap')).toBe(false);
+
+    const anchorLinks = Array.from(anchorNav?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
+    expect(anchorLinks.length).toBe(4);
+    for (const link of anchorLinks) {
+      expect(link.classList.contains('shrink-0')).toBe(true);
+      expect(link.classList.contains('whitespace-nowrap')).toBe(true);
+    }
+
+    const heading = el.querySelector<HTMLElement>('#installation-heading');
+    const headingRow = heading?.parentElement;
+    expect(headingRow?.classList.contains('flex')).toBe(true);
+    expect(headingRow?.classList.contains('items-center')).toBe(true);
+    expect(headingRow?.classList.contains('justify-between')).toBe(true);
+    expect(headingRow?.classList.contains('flex-wrap')).toBe(false);
+
+    const badge = headingRow?.querySelector<HTMLElement>('span');
+    expect(badge?.textContent?.trim()).toBe('Recommended');
+    expect(badge?.classList.contains('shrink-0')).toBe(true);
+
+    const subtitle = headingRow?.nextElementSibling;
+    expect(subtitle?.tagName).toBe('P');
+    expect(subtitle?.textContent).toContain('Use Angular CLI schematics');
+  });
+
   it('updates version-specific contextual notes when switching between Angular v21 and v22', () => {
     const el = fixture.nativeElement as HTMLElement;
-    const note = () => el.querySelector('[data-testid="version-context-note"]')?.textContent ?? '';
+    const noteEl = () => el.querySelector<HTMLElement>('[data-testid="version-context-note"]');
+    const summaryEl = () =>
+      el.querySelector<HTMLElement>('[data-testid="version-context-summary"]');
     const badge = () =>
       el.querySelector('[data-testid="getting-started-version-badge"]')?.textContent?.trim();
 
     expect(badge()).toBe('Angular v22');
-    expect(note()).toContain('Viewing Angular v22 docs:');
+    expect(noteEl()).toBeNull();
+    expect(summaryEl()?.textContent).toContain(`${PACKAGE_COMPATIBILITY_MATRIX.length} packages`);
+    expect(summaryEl()?.textContent).toContain('new v22 APIs enabled');
 
     versionService.setVersion(AngularVersion.v21);
     fixture.detectChanges();
 
     expect(badge()).toBe('Angular v21');
-    expect(note()).toContain('Viewing Angular v21 LTS docs:');
-    expect(note()).toContain(`8 of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages`);
-    expect(note()).not.toContain(`All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages support`);
+    expect(summaryEl()).toBeNull();
+    expect(noteEl()).toBeTruthy();
+    expect(noteEl()?.classList.contains('bg-warning/10')).toBe(true);
+    expect(noteEl()?.textContent).toContain('Viewing Angular v21 LTS docs:');
+    expect(noteEl()?.textContent).toContain(`8 of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages`);
+    expect(noteEl()?.textContent).not.toContain(
+      `All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages support`,
+    );
+
+    const migrationLink = noteEl()?.querySelector<HTMLAnchorElement>('a');
+    expect(migrationLink?.getAttribute('href')).toContain('#migration');
+    expect(migrationLink?.textContent?.trim()).toBe('v21 → v22 Migration');
   });
 
   it('registers Getting Started Markdown with DocsMarkdownService and clears on destroy', () => {

@@ -36,8 +36,11 @@ export type AiFeatureKind =
   | 'provider'
   | 'routing-policy'
   | 'tool-registry'
+  | 'chat-persistence'
+  | 'middleware'
   | 'webmcp'
-  | 'task-prompt-fallback';
+  | 'task-prompt-fallback'
+  | 'interceptors';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -249,10 +252,87 @@ export type DeepPartial<T> = T extends readonly (infer U)[]
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
 
+/** Per-turn token and latency telemetry snapshot reported by an `AiSession`. */
+export interface AiTurnUsage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens?: number;
+  readonly durationMs?: number;
+  readonly timeToFirstTokenMs?: number;
+}
+
+/** Cumulative token usage and turn count aggregated across an `AiSession` lifetime. */
+export interface AiCumulativeUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+  readonly turnCount: number;
+}
+
+/** Model operation name intercepted by `AiInterceptorFn`. */
+export type AiInterceptorOperation =
+  | 'prompt'
+  | 'promptStreaming'
+  | 'promptStructured'
+  | 'promptStructuredStreaming'
+  | 'promptToolTurn'
+  | 'promptToolTurnStreaming';
+
+/** Normalized request context passed to functional `AiInterceptorFn` handlers. */
+export interface AiInterceptorRequest {
+  readonly operation: AiInterceptorOperation;
+  readonly providerId: string | null;
+  readonly model?: string;
+  readonly input: AiPromptInput | AiToolTurnInput;
+  readonly responseConstraint?: object;
+  readonly tools?: readonly AnyAiToolDescriptor[];
+  readonly signal?: AbortSignal;
+  readonly session: AiSession;
+}
+
+/** Return value produced by an `AiInterceptorFn` or downstream `AiInterceptorNext` handler. */
+export type AiInterceptorResult = Promise<unknown> | AsyncIterable<unknown>;
+
+/** Downstream handler passed to an `AiInterceptorFn`. */
+export type AiInterceptorNext = (request: AiInterceptorRequest) => AiInterceptorResult;
+
+/**
+ * Functional AI interceptor registered via `withAiInterceptors()`.
+ * Can inspect or transform inputs before calling `next`, short-circuit with a cached
+ * or blocked response, observe streaming chunks, and inspect completion telemetry or errors.
+ */
+export type AiInterceptorFn = (
+  request: AiInterceptorRequest,
+  next: AiInterceptorNext,
+) => AiInterceptorResult;
+
+/**
+ * Normalized completion finish reason across AI providers,
+ * aligned with OpenTelemetry GenAI semantic conventions.
+ */
+export type AiFinishReason =
+  | 'stop'
+  | 'length'
+  | 'content-filter'
+  | 'tool-calls'
+  | 'error'
+  | 'other'
+  | 'unknown';
+
 /** Active inference session backed by a built-in or fallback provider. */
 export interface AiSession {
   readonly contextUsage?: number;
   readonly contextWindow?: number;
+  readonly lastTurnUsage?: AiTurnUsage;
+  readonly cumulativeUsage?: AiCumulativeUsage;
+  /** Input (prompt) token count for the most recent completed turn, when reported by the provider. */
+  readonly inputTokens?: number;
+  /** Output (completion) token count for the most recent completed turn, when reported by the provider. */
+  readonly outputTokens?: number;
+  /** Total token count for the most recent completed turn, when reported by the provider. */
+  readonly totalTokens?: number;
+  /** Normalized completion finish reason for the most recent turn, when reported by the provider. */
+  readonly finishReason?: AiFinishReason;
   prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string>;
   promptStreaming(input: AiPromptInput, options?: AiPromptOptions): AsyncIterable<string>;
   promptStructured<T>(
@@ -280,11 +360,138 @@ export interface AiSession {
 /** Provider contract implemented by the built-in Prompt API adapter and custom fallbacks. */
 export interface AiProvider {
   readonly kind: Exclude<AiProviderKind, 'none'>;
+  /** Optional provider identifier (e.g. `'built-in'`, `'openai-compatible'`, `'anthropic'`). */
+  readonly id?: string;
+  /** Optional default model identifier configured on this provider. */
+  readonly model?: string;
   availability(options?: AiAvailabilityOptions): Promise<AiAvailability>;
   createSession(
     options: AiSessionOptions,
     onDownloadProgress?: (percent: number) => void,
   ): Promise<AiSession>;
+}
+
+/** Session operation intercepted by an `AiProviderMiddleware`. */
+export type AiMiddlewareOperation =
+  | 'prompt'
+  | 'promptStreaming'
+  | 'promptStructured'
+  | 'promptStructuredStreaming'
+  | 'promptToolTurn'
+  | 'promptToolTurnStreaming';
+
+/** Non-streaming session operation intercepted by `AiProviderMiddleware.wrapGenerate`. */
+export type AiMiddlewareGenerateOperation = 'prompt' | 'promptStructured' | 'promptToolTurn';
+
+/** Streaming session operation intercepted by `AiProviderMiddleware.wrapStream`. */
+export type AiMiddlewareStreamOperation =
+  | 'promptStreaming'
+  | 'promptStructuredStreaming'
+  | 'promptToolTurnStreaming';
+
+/** Metadata about the provider and session executing an intercepted AI call. */
+export interface AiMiddlewareCallContext {
+  readonly providerId?: string;
+  readonly providerKind: Exclude<AiProviderKind, 'none'>;
+  readonly model?: string;
+  readonly sessionOptions: Readonly<AiSessionOptions>;
+  readonly session: AiSession;
+}
+
+/** Normalized call parameters passed through `transformParams`, `wrapGenerate`, and `wrapStream`. */
+export interface AiMiddlewareParams {
+  readonly operation: AiMiddlewareOperation;
+  readonly input: AiPromptInput | AiToolTurnInput;
+  readonly responseConstraint?: object;
+  readonly options?: AiPromptOptions;
+}
+
+/** Arguments passed to `AiProviderMiddleware.transformParams()`. */
+export interface AiMiddlewareTransformParamsArgs {
+  readonly params: AiMiddlewareParams;
+  readonly type: 'generate' | 'stream';
+  readonly context: AiMiddlewareCallContext;
+}
+
+/** Arguments passed to `AiProviderMiddleware.wrapGenerate()`. */
+export interface AiMiddlewareWrapGenerateArgs {
+  readonly doGenerate: () => Promise<unknown>;
+  readonly params: AiMiddlewareParams;
+  readonly context: AiMiddlewareCallContext;
+}
+
+/** Arguments passed to `AiProviderMiddleware.wrapStream()`. */
+export interface AiMiddlewareWrapStreamArgs {
+  readonly doStream: () => AsyncIterable<unknown> | Promise<AsyncIterable<unknown>>;
+  readonly params: AiMiddlewareParams;
+  readonly context: AiMiddlewareCallContext;
+}
+
+/**
+ * Composable middleware contract for intercepting `AiProvider` session calls
+ * (`prompt`, `promptStreaming`, `promptStructured`, `promptStructuredStreaming`,
+ * `promptToolTurn`, and `promptToolTurnStreaming`).
+ *
+ * When multiple middlewares `[m1, m2]` are composed:
+ * - `m1` is outermost and `m2` is innermost (closest to the underlying provider).
+ * - `transformParams` executes sequentially (`m1` -> `m2`).
+ * - `wrapGenerate` and `wrapStream` wrap onion-style (`m1` before -> `m2` before -> provider -> `m2` after -> `m1` after).
+ */
+export interface AiProviderMiddleware {
+  readonly name?: string;
+  readonly transformParams?: (
+    args: AiMiddlewareTransformParamsArgs,
+  ) => AiMiddlewareParams | Promise<AiMiddlewareParams>;
+  readonly wrapGenerate?: (args: AiMiddlewareWrapGenerateArgs) => Promise<unknown>;
+  readonly wrapStream?: (
+    args: AiMiddlewareWrapStreamArgs,
+  ) => AsyncIterable<unknown> | Promise<AsyncIterable<unknown>>;
+}
+
+/** Optional metadata overrides passed to `wrapAiProvider()`. */
+export interface WrapAiProviderOptions {
+  readonly providerId?: string;
+}
+
+/** OpenTelemetry GenAI semantic attributes emitted by `createAiTelemetryMiddleware()`. */
+export type AiTelemetryAttributeValue = string | number | boolean | readonly string[];
+
+/** Lifecycle event emitted by `createAiTelemetryMiddleware()` when a call starts. */
+export interface AiTelemetryStartEvent {
+  readonly operation: AiMiddlewareOperation;
+  readonly type: 'generate' | 'stream';
+  readonly providerId?: string;
+  readonly providerKind: Exclude<AiProviderKind, 'none'>;
+  readonly model?: string;
+  readonly startedAt: number;
+  readonly attributes: Readonly<Record<string, AiTelemetryAttributeValue>>;
+}
+
+/** Lifecycle event emitted by `createAiTelemetryMiddleware()` when a call finishes. */
+export interface AiTelemetryFinishEvent extends AiTelemetryStartEvent {
+  readonly finishedAt: number;
+  readonly durationMs: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens?: number;
+  readonly finishReason?: AiFinishReason;
+  readonly aborted: boolean;
+}
+
+/** Lifecycle event emitted by `createAiTelemetryMiddleware()` when a call throws an error. */
+export interface AiTelemetryErrorEvent extends AiTelemetryStartEvent {
+  readonly finishedAt: number;
+  readonly durationMs: number;
+  readonly error: unknown;
+}
+
+/** Options for `createAiTelemetryMiddleware()`. */
+export interface AiTelemetryMiddlewareOptions {
+  readonly onStart?: (event: AiTelemetryStartEvent) => void;
+  readonly onFinish?: (event: AiTelemetryFinishEvent) => void;
+  readonly onError?: (event: AiTelemetryErrorEvent) => void;
+  /** Optional clock returning milliseconds (defaults to `Date.now`). */
+  readonly now?: () => number;
 }
 
 /** Options for `injectLanguageModel()`. */
@@ -312,6 +519,8 @@ export interface LanguageModelHandle {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextOverflow: Signal<boolean>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   prompt(input: AiPromptInput): Promise<string>;
   promptStreaming(input: AiPromptInput): Promise<string>;
@@ -362,10 +571,122 @@ export interface AiChatMessage {
   readonly createdAt: Date;
 }
 
+/** Policy controlling how binary multimodal `parts` are handled during message serialization. */
+export type AiChatBinaryPartsPolicy = 'strip' | 'placeholder' | 'preserve';
+
+/** Options for `serializeChatMessages()`. */
+export interface AiChatCodecOptions {
+  /**
+   * Policy for binary `'image'` and `'audio'` content parts:
+   * - `'strip'` (default): Drops binary parts so the output is strictly JSON-safe.
+   * - `'placeholder'`: Replaces binary parts with `{ type: 'text', value: ... }` placeholders.
+   * - `'preserve'`: Keeps binary parts intact for structured-clone storage such as IndexedDB.
+   */
+  readonly binaryParts?: AiChatBinaryPartsPolicy;
+  /** Custom placeholder text generator used when `binaryParts` is `'placeholder'`. */
+  readonly binaryPlaceholder?: (part: AiPromptImagePart | AiPromptAudioPart) => string;
+}
+
+/** JSON-serializable representation of a single `AiChatMessage`. */
+export interface AiSerializedChatMessage {
+  readonly id: string;
+  readonly role: AiChatRole;
+  readonly content: string;
+  readonly parts?: readonly AiPromptContentPart[];
+  readonly toolCalls?: readonly AiToolCall[];
+  readonly toolResult?: AiToolResult;
+  readonly createdAt: string;
+}
+
+/** Versioned envelope returned by `serializeChatMessages()` and accepted by `deserializeChatMessages()`. */
+export interface AiSerializedChatMessages {
+  readonly version: 1;
+  readonly messages: readonly AiSerializedChatMessage[];
+}
+
+/** Context passed to persistence error hooks when a storage operation fails. */
+export interface AiChatPersistenceErrorContext {
+  readonly operation: 'load' | 'save' | 'delete';
+  readonly threadId: string;
+}
+
+/** Pluggable async persistence adapter for storing and hydrating conversation threads. */
+export interface AiChatPersistenceAdapter {
+  load(
+    threadId: string,
+  ): Promise<readonly AiChatMessage[] | null> | readonly AiChatMessage[] | null;
+  save(threadId: string, messages: readonly AiChatMessage[]): Promise<void> | void;
+  delete?(threadId: string): Promise<void> | void;
+  listThreads?(): Promise<readonly string[]> | readonly string[];
+}
+
+/** Per-handle persistence configuration accepted by `injectChat()` and `injectAiAgent()`. */
+export interface AiChatPersistenceOptions {
+  /** Optional adapter override. Defaults to the DI-provided `AI_CHAT_PERSISTENCE` adapter. */
+  readonly adapter?: AiChatPersistenceAdapter;
+  /** Non-fatal error hook invoked when a storage load, save, or delete fails. */
+  readonly onError?: (error: unknown, context: AiChatPersistenceErrorContext) => void;
+}
+
+/** Static or reactive thread identifier used for conversation persistence and thread switching. */
+export type AiChatThreadId =
+  | string
+  | Signal<string | null | undefined>
+  | (() => string | null | undefined);
+
+/** Options for `createWebStorageChatPersistenceAdapter()` and `withChatPersistence()`. */
+export interface WebStorageChatPersistenceOptions extends AiChatCodecOptions {
+  /** Web Storage backend to use. Defaults to `'localStorage'`. */
+  readonly storage?: 'localStorage' | 'sessionStorage' | Storage;
+  /** Key prefix prepended to thread IDs. Defaults to `'@angular-helpers/ai:chat:'`. */
+  readonly keyPrefix?: string;
+  /** Angular `PLATFORM_ID` value used for SSR detection. Automatically injected by `withChatPersistence()`. */
+  readonly platformId?: object;
+}
+
+/** Lifecycle event emitted by `AiChatOptions.onFinish` when a chat turn completes. */
+export interface AiChatFinishEvent {
+  readonly message: AiChatMessage;
+  readonly messages: readonly AiChatMessage[];
+  readonly isAbort: boolean;
+}
+
+/** Options for `AiChatHandle.sendMessage()`. */
+export interface AiChatSendMessageOptions {
+  /**
+   * Optional ID of an existing user message to replace and branch from.
+   * When provided, drops all subsequent messages, resets the active session,
+   * and streams a fresh assistant response.
+   */
+  readonly messageId?: string;
+}
+
+/** Options for `AiChatHandle.regenerate()`. */
+export interface AiChatRegenerateOptions {
+  /**
+   * Optional ID of an existing user or assistant message to regenerate from.
+   * When omitted, regenerates from the final turn.
+   */
+  readonly messageId?: string;
+}
+
+/** Value or functional updater accepted by `AiChatHandle.setMessages()`. */
+export type AiChatMessagesUpdater =
+  | readonly AiChatMessage[]
+  | ((messages: readonly AiChatMessage[]) => readonly AiChatMessage[]);
+
 /** Options for `injectChat()`. */
 export interface AiChatOptions extends LanguageModelOptions {
   readonly initialMessages?: readonly AiChatMessage[];
   readonly generateId?: () => string;
+  /** Static or reactive thread identifier for automatic persistence and thread switching. */
+  readonly threadId?: AiChatThreadId;
+  /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
+  readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
+  /** Optional lifecycle hook invoked when a chat turn completes normally. */
+  readonly onFinish?: (event: AiChatFinishEvent) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when a chat operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectChat()`. */
@@ -373,6 +694,7 @@ export interface AiChatHandle {
   readonly messages: Signal<readonly AiChatMessage[]>;
   readonly status: Signal<AiChatStatus>;
   readonly error: Signal<unknown>;
+  readonly persistenceError: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
@@ -380,9 +702,17 @@ export interface AiChatHandle {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
-  sendMessage(input: AiPromptInput): Promise<AiChatMessage | null>;
-  regenerate(): Promise<AiChatMessage | null>;
+  sendMessage(
+    input: AiPromptInput,
+    options?: AiChatSendMessageOptions,
+  ): Promise<AiChatMessage | null>;
+  regenerate(options?: AiChatRegenerateOptions): Promise<AiChatMessage | null>;
+  setMessages(messages: AiChatMessagesUpdater): void;
+  editMessage(messageId: string, input: AiPromptInput): Promise<AiChatMessage | null>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;
@@ -391,9 +721,23 @@ export interface AiChatHandle {
 /** Lifecycle status of an `injectStructuredObject()` handle. */
 export type AiStructuredObjectStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 
+/** Lifecycle event emitted by `AiStructuredObjectOptions.onFinish` when a submission completes. */
+export interface AiStructuredObjectFinishEvent<T> {
+  readonly object: T | undefined;
+  readonly error: unknown;
+}
+
 /** Options for `injectStructuredObject()`. */
 export interface AiStructuredObjectOptions<Schema extends AiSchema> extends LanguageModelOptions {
   readonly schema: Schema;
+  /** Optional initial value exposed immediately on `object()` before the first `submit()`. */
+  readonly initialValue?: DeepPartial<InferAiSchema<Schema>>;
+  /** Optional lifecycle hook invoked when a structured object submission completes normally. */
+  readonly onFinish?: (
+    event: AiStructuredObjectFinishEvent<InferAiSchema<Schema>>,
+  ) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when a structured object operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectStructuredObject()`. */
@@ -406,8 +750,11 @@ export interface AiStructuredObjectHandle<T> {
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;
@@ -477,7 +824,10 @@ export interface AiResourceHandle<T> {
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   hasValue(): boolean;
   prepare(): Promise<void>;
   reload(): Promise<T | undefined>;
@@ -625,6 +975,10 @@ export interface AiAgentOptions extends LanguageModelOptions {
   readonly stopWhen?: (context: AiAgentStopContext) => boolean | Promise<boolean>;
   /** Optional lifecycle hook invoked after each tool call completes. */
   readonly onToolCall?: (event: AiAgentToolCallEvent) => void | Promise<void>;
+  /** Static or reactive thread identifier for automatic persistence and thread switching. */
+  readonly threadId?: AiChatThreadId;
+  /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
+  readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
 }
 
 /** Signal-first handle returned by `injectAiAgent()`. */
@@ -636,15 +990,20 @@ export interface AiAgentHandle {
   readonly activeToolCalls: Signal<readonly AiToolCall[]>;
   readonly pendingApprovals: Signal<readonly AiToolApprovalRequest[]>;
   readonly error: Signal<unknown>;
+  readonly persistenceError: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
   respondToToolApproval(response: AiToolApprovalResponse): void;
+  setMessages(messages: readonly AiChatMessage[]): void;
   stop(): void;
   clear(): void;
   destroy(): void;

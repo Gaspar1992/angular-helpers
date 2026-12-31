@@ -15,6 +15,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness with `provideAiTesting()` and `AiTestingController`)
 - `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, BFF HTTP proxy, and ADK proxy wire drivers)
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
+- `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
 
 ## Installation
 
@@ -566,6 +567,63 @@ export const adkWebHandler = createAdkWebHandler({
   runner: registryRunner,
   resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
 });
+```
+
+## Angular Forms Primitives (`@angular-helpers/ai/forms` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
+
+Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@angular/forms` is declared as an optional peer dependency so non-form consumers incur zero overhead):
+
+- `injectAiFormAutofill` — streams `DeepPartial<T>` previews on top of `injectStructuredObject`, preserves dirty controls by default (`preserveDirty: true`), supports selective `apply()` and one-step `revert()` snapshots, and maps `AiSchemaValidationError` issues onto matching form control paths.
+- `injectAiFieldCompletion` — streams debounced, abortable inline suggestions on top of `aiResource` with explicit `accept()` and `dismiss()` actions.
+- `createAiAsyncValidator` — creates a debounced, abortable Angular `AsyncValidatorFn` returning standard `ValidationErrors` when a control value violates semantic criteria.
+
+```typescript
+import { Component } from '@angular/core';
+import { FormControl, FormGroup } from '@angular/forms';
+import {
+  createAiAsyncValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+} from '@angular-helpers/ai/forms';
+
+const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    bio: { type: 'string' },
+  },
+  required: ['name', 'bio'],
+} as const;
+
+@Component({
+  selector: 'app-profile-form',
+  template: '',
+})
+export class ProfileFormComponent {
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true }),
+    bio: new FormControl('', {
+      nonNullable: true,
+      asyncValidators: [
+        createAiAsyncValidator({
+          criteria: 'Must be a professional bio without personal phone numbers.',
+        }),
+      ],
+    }),
+  });
+
+  readonly autofill = injectAiFormAutofill({
+    form: this.form,
+    schema: PROFILE_SCHEMA,
+  });
+
+  readonly bioCompletion = injectAiFieldCompletion({
+    control: this.form.controls.bio,
+    buildPrompt: (val) => `Suggest a concise continuation for this bio: ${val}`,
+  });
+}
 ```
 
 ## Interactive Documentation & Demo

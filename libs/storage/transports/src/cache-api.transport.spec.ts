@@ -510,4 +510,42 @@ describe('CacheApiTransport', () => {
       await deletePromise;
     });
   });
+
+  it('should support readMany, writeMany, deleteMany, clear, keys, values, and entries', async () => {
+    mockCache.keys = vi
+      .fn()
+      .mockImplementation(async () => Array.from(cacheStore.keys()).map((url) => ({ url })));
+    mockCacheStorage.delete = vi.fn().mockImplementation(async () => {
+      cacheStore.clear();
+      return true;
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new CacheApiTransport(passphrase, undefined, testStrategies);
+
+      await transport.writeMany([
+        ['item/1', { id: 1 }],
+        ['item/2', { id: 2 }],
+      ]);
+
+      expect(await transport.readMany<{ id: number }>(['item/1', 'missing', 'item/2'])).toEqual([
+        { id: 1 },
+        undefined,
+        { id: 2 },
+      ]);
+      expect(await transport.keys()).toEqual(['item/1', 'item/2']);
+      expect(await transport.values<{ id: number }>()).toEqual([{ id: 1 }, { id: 2 }]);
+      expect(await transport.entries<{ id: number }>()).toEqual([
+        ['item/1', { id: 1 }],
+        ['item/2', { id: 2 }],
+      ]);
+
+      await transport.deleteMany(['item/1']);
+      expect(await transport.keys()).toEqual(['item/2']);
+
+      await transport.clear();
+      expect(mockCacheStorage.delete).toHaveBeenCalledWith('ah_cache');
+      expect(await transport.keys()).toEqual([]);
+    });
+  });
 });

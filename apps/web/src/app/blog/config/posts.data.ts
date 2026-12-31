@@ -2,6 +2,128 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'security-tree-shakable-providers-and-signal-primitives',
+    title: 'Tree-Shakable Client Security and Signal Primitives with @angular-helpers/security',
+    publishedAt: '2026-12-30',
+    alternateSlug: 'security-tree-shakable-providers-and-signal-primitives-es',
+    readingTimeMinutes: 3,
+    tags: ['security', 'angular', 'signals', 'webcrypto', 'rate-limiter', 'zoneless'],
+    spotlightImage: 'security',
+    excerpt:
+      'Configure tree-shakable client-side security in Angular 20-22 with provideSecurity(with*()), zero-config signal primitives (injectRateLimiter, injectSessionIdle, injectJwt, injectPasswordStrength, injectHibp), and modular secondary entry points.',
+  },
+  {
+    slug: 'security-tree-shakable-providers-and-signal-primitives-es',
+    title:
+      'Seguridad en cliente con tree-shaking y primitivas de Signals con @angular-helpers/security',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'security-tree-shakable-providers-and-signal-primitives',
+    readingTimeMinutes: 3,
+    tags: ['security', 'angular', 'signals', 'webcrypto', 'rate-limiter', 'zoneless'],
+    spotlightImage: 'security',
+    excerpt:
+      'Configura seguridad en cliente con tree-shaking en Angular 20-22 usando provideSecurity(with*()), primitivas de Signals sin configuración previa (injectRateLimiter, injectSessionIdle, injectJwt, injectPasswordStrength, injectHibp) y puntos de entrada secundarios.',
+  },
+  {
+    slug: 'storage-reactive-l1-l2-entity-store-and-worker-persistence',
+    title:
+      'Tiered L1/L2 Signal Storage, EntityStore, and Worker Persistence with @angular-helpers/storage',
+    publishedAt: '2026-12-30',
+    alternateSlug: 'storage-reactive-l1-l2-entity-store-and-worker-persistence-es',
+    readingTimeMinutes: 3,
+    tags: ['storage', 'angular', 'signals', 'indexeddb', 'cache-api', 'web-workers'],
+    spotlightImage: 'storage',
+    excerpt:
+      'Build tiered L1/L2 reactive storage in Angular 20-22 with provideStorage(with*()), injectStorageSignal(), injectStorageResource(), O(1) EntityStore signals, and off-main-thread worker persistence.',
+  },
+  {
+    slug: 'storage-reactive-l1-l2-entity-store-and-worker-persistence-es',
+    title:
+      'Almacenamiento reactivo L1/L2 con Signals, EntityStore y Web Workers en @angular-helpers/storage',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'storage-reactive-l1-l2-entity-store-and-worker-persistence',
+    readingTimeMinutes: 3,
+    tags: ['storage', 'angular', 'signals', 'indexeddb', 'cache-api', 'web-workers'],
+    spotlightImage: 'storage',
+    excerpt:
+      'Implementa almacenamiento reactivo L1/L2 en Angular 20-22 con provideStorage(with*()), injectStorageSignal(), injectStorageResource(), EntityStore con señales O(1) y persistencia fuera del hilo principal.',
+  },
+  {
+    slug: 'worker-http-off-main-thread-httpclient-and-worker-resource',
+    title: 'Off-Main-Thread HttpClient and workerHttpResource with @angular-helpers/worker-http',
+    publishedAt: '2026-12-30',
+    alternateSlug: 'worker-http-off-main-thread-httpclient-and-worker-resource-es',
+    readingTimeMinutes: 3,
+    tags: ['worker-http', 'angular', 'web-workers', 'http', 'signals', 'performance'],
+    spotlightImage: 'worker-http',
+    excerpt:
+      'Move Angular 20-22 HttpClient requests, JSON parsing, retries, caching, and WebCrypto HMAC signing off the main thread using provideWorkerHttpClient(), createWorkerPipeline(), and workerHttpResource().',
+  },
+  {
+    slug: 'worker-http-off-main-thread-httpclient-and-worker-resource-es',
+    title:
+      'HttpClient fuera del hilo principal y workerHttpResource con @angular-helpers/worker-http',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'worker-http-off-main-thread-httpclient-and-worker-resource',
+    readingTimeMinutes: 3,
+    tags: ['worker-http', 'angular', 'web-workers', 'http', 'signals', 'performance'],
+    spotlightImage: 'worker-http',
+    excerpt:
+      'Mueve peticiones HttpClient de Angular 20-22, parseo JSON, reintentos, caché y firma HMAC con WebCrypto fuera del hilo principal usando provideWorkerHttpClient(), createWorkerPipeline() y workerHttpResource().',
+  },
+  {
+    slug: 'openlayers-webgl-vector-layer-entry-point-es',
+    title: 'Mapas OpenLayers acelerados por GPU con @angular-helpers/openlayers/webgl',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'openlayers-webgl-vector-layer-entry-point',
+    readingTimeMinutes: 3,
+    tags: ['openlayers', 'webgl', 'angular', 'gis', 'performance', 'signals'],
+    spotlightImage: 'openlayers-webgl',
+    excerpt:
+      'Renderiza más de 10.000 geometrías vectoriales a 60 FPS usando OlWebGLVectorLayerComponent desde el punto de entrada dedicado @angular-helpers/openlayers/webgl, con división de bundle limpia mediante @defer.',
+  },
+  {
+    slug: 'yjs-collaborative-signals-and-multi-doc-di-es',
+    title:
+      'Aplicaciones colaborativas en Angular con @angular-helpers/yjs: Signals e inyección multi-documento',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'yjs-collaborative-signals-and-multi-doc-di',
+    readingTimeMinutes: 2,
+    tags: ['yjs', 'crdt', 'angular', 'signals', 'collaboration', 'offline-first'],
+    spotlightImage: 'yjs',
+    excerpt:
+      'Descubre cómo @angular-helpers/yjs conecta tipos compartidos CRDT de Yjs directamente a Angular Signals, gestiona salas multi-documento con YjsDocService y provideYjsDoc(), y enlaza sincronización WebSocket y persistencia IndexedDB.',
+  },
+  {
+    slug: 'testing-zoneless-angular-components-with-render-es',
+    title: 'Pruebas de componentes Angular 22 zoneless con @angular-helpers/testing',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'testing-zoneless-angular-components-with-render',
+    readingTimeMinutes: 2,
+    tags: ['testing', 'angular', 'zoneless', 'signals', 'vitest', 'a11y'],
+    spotlightImage: 'testing',
+    excerpt:
+      'Escribe pruebas legibles y centradas en accesibilidad para componentes standalone de Angular 22 zoneless usando render(), ComponentOutputs<T> fuertemente tipado, consultas semánticas (getByRole, getByText, getByLabelText) y rerender().',
+  },
+  {
+    slug: 'angular-20-22-lts-and-ng-update-migrations-es',
+    title: 'Compatibilidad con Angular 20-22 LTS y migraciones automáticas con ng-update',
+    publishedAt: '2026-12-30',
+    lang: 'es',
+    alternateSlug: 'angular-20-22-lts-and-ng-update-migrations',
+    readingTimeMinutes: 3,
+    tags: ['schematics', 'angular', 'lts', 'migration', 'ng-update', 'cli'],
+    spotlightImage: 'schematics-lts-migrations',
+    excerpt:
+      'Cada paquete de @angular-helpers/* soporta Angular 20, 21 y 22 LTS con matrices de compatibilidad verificadas en CI y manifiestos de migración ng-update mediante @angular-helpers/schematics.',
+  },
+  {
     slug: 'ai-browser-native-prompt-api-and-webmcp',
     title:
       'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai',
@@ -123,6 +245,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'openlayers-webgl-vector-layer-entry-point',
     title: 'GPU-Accelerated OpenLayers Maps with @angular-helpers/openlayers/webgl',
     publishedAt: '2026-12-24',
+    alternateSlug: 'openlayers-webgl-vector-layer-entry-point-es',
     readingTimeMinutes: 3,
     tags: ['openlayers', 'webgl', 'angular', 'gis', 'performance', 'signals'],
     spotlightImage: 'openlayers-webgl',
@@ -133,6 +256,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'angular-20-22-lts-and-ng-update-migrations',
     title: 'Angular 20-22 LTS Compatibility and Automated ng-update Migrations',
     publishedAt: '2026-12-24',
+    alternateSlug: 'angular-20-22-lts-and-ng-update-migrations-es',
     readingTimeMinutes: 3,
     tags: ['schematics', 'angular', 'lts', 'migration', 'ng-update', 'cli'],
     spotlightImage: 'schematics-lts-migrations',
@@ -170,6 +294,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'yjs-collaborative-signals-and-multi-doc-di',
     title: 'Collaborative Angular Apps with @angular-helpers/yjs: Signals and Multi-Doc DI',
     publishedAt: '2026-12-19',
+    alternateSlug: 'yjs-collaborative-signals-and-multi-doc-di-es',
     readingTimeMinutes: 2,
     tags: ['yjs', 'crdt', 'angular', 'signals', 'collaboration', 'offline-first'],
     excerpt:
@@ -179,6 +304,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     slug: 'testing-zoneless-angular-components-with-render',
     title: 'Zoneless Angular 22 Component Testing with @angular-helpers/testing',
     publishedAt: '2026-12-16',
+    alternateSlug: 'testing-zoneless-angular-components-with-render-es',
     readingTimeMinutes: 2,
     tags: ['testing', 'angular', 'zoneless', 'signals', 'vitest', 'a11y'],
     excerpt:
