@@ -4,6 +4,7 @@ export const SECURITY_SERVICES: ServiceDoc[] = [
   {
     id: 'regex-security',
     name: 'RegexSecurityService',
+    symbolKind: 'service',
     description:
       'Executes regular expressions safely in a Web Worker to prevent ReDoS (Regular Expression Denial of Service) attacks. Provides timeout protection, complexity analysis, and safe mode enforcement.',
     scope: 'provided',
@@ -192,6 +193,7 @@ export class SecureValidatorComponent {
   {
     id: 'regex-security-builder',
     name: 'RegexSecurityBuilder',
+    symbolKind: 'class',
     description:
       'Fluent builder for constructing regular expressions with built-in security analysis. Supports method chaining for readable pattern construction. Obtain an instance via RegexSecurityService.builder().',
     scope: 'root',
@@ -327,6 +329,7 @@ export class PatternComponent {
   {
     id: 'web-crypto',
     name: 'WebCryptoService',
+    symbolKind: 'service',
     description:
       'Provides cryptographic operations using the Web Crypto API (SubtleCrypto). Supports hashing, AES-GCM encryption/decryption, key generation, key import/export, and secure random generation.',
     scope: 'provided',
@@ -474,6 +477,7 @@ export class CryptoComponent {
   {
     id: 'secure-storage',
     name: 'SecureStorageService',
+    symbolKind: 'service',
     description:
       'Transparent AES-GCM encrypted storage on top of localStorage/sessionStorage. Supports ephemeral in-memory keys for single-session security or passphrase-derived keys via PBKDF2 for cross-session persistence.',
     scope: 'provided',
@@ -571,6 +575,7 @@ export class UserSettingsComponent {
   {
     id: 'input-sanitizer',
     name: 'InputSanitizerService',
+    symbolKind: 'service',
     description:
       'Structured input sanitization to defend against XSS, URL injection, and unsafe HTML. This is defense-in-depth and does NOT replace a Content Security Policy (CSP).',
     scope: 'provided',
@@ -669,6 +674,7 @@ export class CommentComponent {
   {
     id: 'password-strength',
     name: 'PasswordStrengthService',
+    symbolKind: 'service',
     description:
       'Entropy-based password strength evaluation. All methods are synchronous and side-effect free — safely wrappable in Angular computed(). Detects sequences, repetitions, keyboard walks, and common passwords.',
     scope: 'provided',
@@ -719,6 +725,7 @@ export class RegistrationComponent {
   {
     id: 'jwt',
     name: 'JwtService',
+    symbolKind: 'service',
     description:
       'Client-side JWT decode and inspection utilities. Explicitly NON-verifying — signature validation must happen server-side. Use for reading expiration, extracting claims for UX, or detecting expired tokens to redirect to login.',
     scope: 'provided',
@@ -786,6 +793,7 @@ export class SessionGuard {
   {
     id: 'hibp',
     name: 'HibpService',
+    symbolKind: 'service',
     description:
       'Have I Been Pwned k-anonymity leaked-password check. Only the first 5 hex chars of the SHA-1 hash leave the browser; the full password is never transmitted. Fail-open on network errors.',
     scope: 'provided',
@@ -836,6 +844,7 @@ export class RegistrationComponent {
   {
     id: 'csrf',
     name: 'CsrfService',
+    symbolKind: 'service',
     description:
       'Double-submit CSRF token helper. Generates cryptographically secure tokens via WebCryptoService and persists them in the configured storage. Pair with withCsrfHeader() functional interceptor for automatic header injection.',
     scope: 'provided',
@@ -907,6 +916,7 @@ export class CsrfDemoComponent {
   {
     id: 'rate-limiter',
     name: 'RateLimiterService',
+    symbolKind: 'service',
     description:
       'Client-side rate limiter with per-key policies. Supports token-bucket (smooth limiting with burst capacity) and sliding-window (strict max operations per time window). Signal-based state for reactive UIs.',
     scope: 'provided',
@@ -994,6 +1004,7 @@ export class SearchComponent {
   {
     id: 'sensitive-clipboard',
     name: 'SensitiveClipboardService',
+    symbolKind: 'service',
     description:
       'Copies sensitive strings to the clipboard with verified automatic clearing. Mirrors password-manager behaviour: reads the clipboard before clearing and skips when the content no longer matches what was written, preventing clobbering of unrelated user copies.',
     scope: 'provided',
@@ -1059,6 +1070,7 @@ export class ApiKeyPanel {
   {
     id: 'security-validators',
     name: 'SecurityValidators (Reactive Forms)',
+    symbolKind: 'class',
     description:
       'Static factory class exposing Reactive Forms validators that bridge the shared security helpers into Angular ValidatorFn contracts. Lives in the @angular-helpers/security/forms sub-entry so consumers not using Reactive Forms do not pay a bundle cost.',
     scope: 'root',
@@ -1131,6 +1143,7 @@ export class SignupFormComponent {
   {
     id: 'signal-forms-validators',
     name: 'Signal Forms validators',
+    symbolKind: 'utility',
     description:
       'Angular v21 Signal Forms rule functions mirroring the Reactive Forms validators, plus an async hibpPassword() rule. Lives in the @angular-helpers/security/signal-forms sub-entry. Both paradigms delegate to the same shared core helpers, guaranteeing behavioural parity for the same input.',
     scope: 'root',

@@ -76,6 +76,15 @@ export interface FnDoc {
 
 export type SsrSupport = 'ssr-safe' | 'ssr-noop' | 'browser-only';
 
+export type ApiSymbolKind =
+  | 'service'
+  | 'function'
+  | 'component'
+  | 'directive'
+  | 'class'
+  | 'schematic'
+  | 'utility';
+
 export interface RelatedApiLink {
   readonly label: string;
   readonly route: string;
@@ -85,6 +94,7 @@ export interface ServiceDoc {
   id: string;
   name: string;
   apiName?: string;
+  symbolKind: ApiSymbolKind;
   description: string;
   scope: 'root' | 'component' | 'provided' | 'injection-context' | 'helper';
   importPath: string;

@@ -8,6 +8,14 @@ export interface ApiExplorerDocMeta {
   readonly apiName: string | null;
   readonly ssrSupport: 'ssr-safe' | 'ssr-noop' | 'browser-only' | null;
   readonly importPath: string;
+  readonly symbolKind:
+    | 'service'
+    | 'function'
+    | 'component'
+    | 'directive'
+    | 'class'
+    | 'schematic'
+    | 'utility';
 }
 
 export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
@@ -19,6 +27,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/is-transferable',
@@ -28,6 +37,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/worker-pool',
@@ -37,6 +47,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/core',
+    symbolKind: 'class',
   },
   {
     route: '/docs/core/inject-error-boundary-reporter',
@@ -46,6 +57,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/assert-injector',
@@ -55,6 +67,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/create-injection-token',
@@ -64,6 +77,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/debounced-signal',
@@ -73,6 +87,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/throttled-signal',
@@ -82,6 +97,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/timer-signal',
@@ -91,6 +107,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/previous-signal',
@@ -100,6 +117,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/signal-method',
@@ -109,6 +127,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/mutation-signal',
@@ -118,6 +137,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/history-signal',
@@ -127,6 +147,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/select-signal',
@@ -136,6 +157,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/signal-state',
@@ -145,6 +167,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/state',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/patch-state',
@@ -154,6 +177,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/state',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/with-storage-sync',
@@ -163,6 +187,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/state',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/with-async-storage-sync',
@@ -172,6 +197,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/core/state',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/control-value-signal',
@@ -181,6 +207,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/control-status-signal',
@@ -190,6 +217,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/control-state-signal',
@@ -199,6 +227,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/control-events-signal',
@@ -208,6 +237,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/forms',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/inject-params',
@@ -217,6 +247,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/inject-query-params',
@@ -226,6 +257,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/inject-route-data',
@@ -235,6 +267,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/inject-fragment',
@@ -244,6 +277,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/inject-navigation-end',
@@ -253,6 +287,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/linked-query-param',
@@ -262,6 +297,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/rx-method',
@@ -271,6 +307,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/rxjs-interop',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/rx-mutation-signal',
@@ -280,6 +317,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/rxjs-interop',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/pausable',
@@ -289,6 +327,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'createPausable',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/core/derived-async',
@@ -298,6 +337,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/component-resource',
@@ -307,6 +347,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core',
+    symbolKind: 'function',
   },
   {
     route: '/docs/core/rx-derived-async',
@@ -316,6 +357,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/core/rxjs-interop',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/battery',
@@ -325,6 +367,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/inject-battery-resource',
@@ -334,6 +377,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-network-information-resource',
@@ -343,6 +387,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/browser-capability',
@@ -352,6 +397,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/camera',
@@ -361,6 +407,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/clipboard',
@@ -370,6 +417,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/copy-button-directive',
@@ -379,6 +427,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '[copyButton]',
     ssrSupport: null,
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'directive',
   },
   {
     route: '/docs/browser-web-apis/geolocation',
@@ -388,6 +437,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/media-devices',
@@ -397,6 +447,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/notification',
@@ -406,6 +457,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/permissions',
@@ -415,6 +467,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-share',
@@ -424,6 +477,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-socket',
@@ -433,6 +487,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-storage',
@@ -442,6 +497,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-worker',
@@ -451,6 +507,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/intersection-observer',
@@ -460,6 +517,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Intersection Observer',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/resize-observer',
@@ -469,6 +527,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Resize Observer',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/page-visibility',
@@ -478,6 +537,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Page Visibility',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/broadcast-channel',
@@ -487,6 +547,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/network-information',
@@ -496,6 +557,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Network Information',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/screen-wake-lock',
@@ -505,6 +567,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/screen-orientation',
@@ -514,6 +577,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Screen Orientation',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/fullscreen',
@@ -523,6 +587,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/file-system-access',
@@ -532,6 +597,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/media-recorder',
@@ -541,6 +607,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/server-sent-events',
@@ -550,6 +617,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/vibration',
@@ -559,6 +627,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/speech-synthesis',
@@ -568,6 +637,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/mutation-observer',
@@ -577,6 +647,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Mutation Observer',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/performance-observer',
@@ -586,6 +657,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Performance Observer',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/idle-detector',
@@ -595,6 +667,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Idle Detection',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/eye-dropper',
@@ -604,6 +677,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'EyeDropper',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/barcode-detector',
@@ -613,6 +687,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Barcode Detection',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-audio',
@@ -622,6 +697,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web Audio',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/gamepad',
@@ -631,6 +707,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Gamepad',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-bluetooth',
@@ -640,6 +717,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web Bluetooth',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-usb',
@@ -649,6 +727,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebUSB',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-nfc',
@@ -658,6 +737,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web NFC',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/payment-request',
@@ -667,6 +747,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Payment Request',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/credential-management',
@@ -676,6 +757,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Credential Management',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis/experimental',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-locks',
@@ -685,6 +767,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Web Locks',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/storage-manager',
@@ -694,6 +777,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Storage Manager',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/compression',
@@ -703,6 +787,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Compression Streams',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-transport',
@@ -712,6 +797,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebTransport (Signal Resource)',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/device-motion',
@@ -721,6 +807,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/device-orientation',
@@ -730,6 +817,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/speech-recognition',
@@ -739,6 +827,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-hid',
@@ -748,6 +837,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/web-serial',
@@ -757,6 +847,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/live-announcer',
@@ -766,6 +857,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'service',
   },
   {
     route: '/docs/browser-web-apis/inject-active-element',
@@ -775,6 +867,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectActiveElement',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-click-outside',
@@ -784,6 +877,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectClickOutside',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-element-bounding',
@@ -793,6 +887,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectElementBounding',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-event-listener',
@@ -802,6 +897,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectEventListener',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-window-size',
@@ -811,6 +907,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectWindowSize',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-media-query',
@@ -820,6 +917,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMediaQuery',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-mouse-position',
@@ -829,6 +927,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMousePosition',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-window-scroll',
@@ -838,6 +937,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectWindowScroll',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-document-title',
@@ -847,6 +947,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectDocumentTitle',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-permission-state',
@@ -856,6 +957,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectPermissionState',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-key-stroke',
@@ -865,6 +967,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectKeyStroke',
     ssrSupport: null,
     importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-magic-keys',
@@ -874,6 +977,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectMagicKeys',
     ssrSupport: null,
     importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
   },
   {
     route: '/docs/browser-web-apis/inject-key-modifier',
@@ -883,6 +987,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'injectKeyModifier',
     ssrSupport: null,
     importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
   },
   {
     route: '/docs/security/regex-security',
@@ -892,6 +997,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/regex-security-builder',
@@ -901,6 +1007,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security',
+    symbolKind: 'class',
   },
   {
     route: '/docs/security/web-crypto',
@@ -910,6 +1017,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/secure-storage',
@@ -919,6 +1027,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/input-sanitizer',
@@ -928,6 +1037,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/password-strength',
@@ -937,6 +1047,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/jwt',
@@ -946,6 +1057,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/hibp',
@@ -955,6 +1067,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/csrf',
@@ -964,6 +1077,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/rate-limiter',
@@ -973,6 +1087,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/sensitive-clipboard',
@@ -982,6 +1097,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/security',
+    symbolKind: 'service',
   },
   {
     route: '/docs/security/security-validators',
@@ -991,6 +1107,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security/forms',
+    symbolKind: 'class',
   },
   {
     route: '/docs/security/signal-forms-validators',
@@ -1000,6 +1117,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/security/signal-forms',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/transport',
@@ -1009,6 +1127,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/transport',
+    symbolKind: 'function',
   },
   {
     route: '/docs/worker-http/interceptors',
@@ -1018,6 +1137,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/interceptors',
+    symbolKind: 'function',
   },
   {
     route: '/docs/worker-http/serializer',
@@ -1027,6 +1147,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/serializer',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/backend',
@@ -1036,6 +1157,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/worker-http/backend',
+    symbolKind: 'function',
   },
   {
     route: '/docs/worker-http/crypto',
@@ -1045,6 +1167,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/crypto',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/streams-polyfill',
@@ -1054,6 +1177,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/streams-polyfill',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/esbuild-plugin',
@@ -1063,6 +1187,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/worker-http/esbuild-plugin',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/realtime',
@@ -1072,6 +1197,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/worker-http/realtime',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/worker-http/worker-http-resource',
@@ -1081,6 +1207,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/worker-http/backend',
+    symbolKind: 'function',
   },
   {
     route: '/docs/worker-http/worker-http-mutation',
@@ -1090,6 +1217,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/worker-http/backend',
+    symbolKind: 'function',
   },
   {
     route: '/docs/storage/inject-storage-signal',
@@ -1099,6 +1227,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage',
+    symbolKind: 'function',
   },
   {
     route: '/docs/storage/inject-entity-store',
@@ -1108,6 +1237,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage/entity-store',
+    symbolKind: 'function',
   },
   {
     route: '/docs/storage/local-transport',
@@ -1117,6 +1247,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage/transports',
+    symbolKind: 'class',
   },
   {
     route: '/docs/storage/offline-sync',
@@ -1126,6 +1257,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/storage/offline-sync',
+    symbolKind: 'service',
   },
   {
     route: '/docs/storage/worker-transport',
@@ -1135,6 +1267,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/storage/transports',
+    symbolKind: 'class',
   },
   {
     route: '/docs/storage/storage-transport',
@@ -1144,6 +1277,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/storage/storage-resource',
@@ -1153,6 +1287,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage',
+    symbolKind: 'function',
   },
   {
     route: '/docs/storage/inject-storage-resource',
@@ -1162,6 +1297,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/storage',
+    symbolKind: 'function',
   },
   {
     route: '/docs/openlayers/map',
@@ -1171,6 +1307,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/tile-layer',
@@ -1180,6 +1317,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/vector-layer',
@@ -1189,6 +1327,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/marker',
@@ -1198,6 +1337,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '<ol-marker>',
     ssrSupport: null,
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/polyline',
@@ -1207,6 +1347,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '<ol-polyline>',
     ssrSupport: null,
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/polygon',
@@ -1216,6 +1357,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '<ol-polygon>',
     ssrSupport: null,
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/circle',
@@ -1225,6 +1367,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '<ol-circle>',
     ssrSupport: null,
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/zoom-control',
@@ -1233,6 +1376,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/attribution-control',
@@ -1242,6 +1386,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/scale-line-control',
@@ -1251,6 +1396,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/fullscreen-control',
@@ -1260,6 +1406,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/heatmap-layer',
@@ -1269,6 +1416,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/cluster',
@@ -1278,6 +1426,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/layer-switcher',
@@ -1287,6 +1436,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/basemap-switcher',
@@ -1296,6 +1446,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/webgl-tile-layer',
@@ -1305,6 +1456,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/layers',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/webgl-vector-layer',
@@ -1314,6 +1466,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/webgl',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/popup',
@@ -1323,6 +1476,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/overlays',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/tooltip',
@@ -1332,6 +1486,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/overlays',
+    symbolKind: 'directive',
   },
   {
     route: '/docs/openlayers/geometry',
@@ -1341,6 +1496,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/core',
+    symbolKind: 'service',
   },
   {
     route: '/docs/openlayers/time-service',
@@ -1350,6 +1506,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/core',
+    symbolKind: 'service',
   },
   {
     route: '/docs/openlayers/timeline-control',
@@ -1359,6 +1516,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/controls',
+    symbolKind: 'component',
   },
   {
     route: '/docs/openlayers/select-interaction',
@@ -1368,6 +1526,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/openlayers/interactions',
+    symbolKind: 'component',
   },
   {
     route: '/docs/yjs/yjs-signal',
@@ -1377,6 +1536,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/yjs',
+    symbolKind: 'function',
   },
   {
     route: '/docs/yjs/inject-yjs-undo-manager',
@@ -1386,6 +1546,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/yjs',
+    symbolKind: 'function',
   },
   {
     route: '/docs/yjs/inject-yjs-awareness',
@@ -1395,6 +1556,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/yjs/awareness',
+    symbolKind: 'function',
   },
   {
     route: '/docs/yjs/inject-yjs-websocket',
@@ -1404,6 +1566,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/yjs/websocket',
+    symbolKind: 'function',
   },
   {
     route: '/docs/yjs/inject-yjs-indexeddb',
@@ -1413,6 +1576,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/yjs/indexeddb',
+    symbolKind: 'function',
   },
   {
     route: '/docs/yjs/yjs-text-directive',
@@ -1422,6 +1586,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/yjs',
+    symbolKind: 'directive',
   },
   {
     route: '/docs/yjs/yjs-provider',
@@ -1431,6 +1596,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/yjs',
+    symbolKind: 'service',
   },
   {
     route: '/docs/ai/provide-ai',
@@ -1440,6 +1606,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel / Prompt API',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-built-in-prompt',
@@ -1449,6 +1616,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.LanguageModel',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-fallback-provider',
@@ -1458,6 +1626,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiProvider',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-provider',
@@ -1467,6 +1636,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI_PROVIDERS',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-routing-policy',
@@ -1476,6 +1646,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI_ROUTING_POLICY',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-tool-registry',
@@ -1485,6 +1656,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiToolRegistry',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-language-model',
@@ -1494,6 +1666,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-chat',
@@ -1503,6 +1676,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel / Chat',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-structured-object',
@@ -1512,6 +1686,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel / Structured JSON',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/ai-resource',
@@ -1521,6 +1696,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel / Reactive Resource',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-ai-agent',
@@ -1530,6 +1706,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'LanguageModel / Agent Tool Loop',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/ai-tool-registry',
@@ -1539,6 +1716,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiToolRegistry',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'service',
   },
   {
     route: '/docs/ai/define-ai-tool',
@@ -1548,6 +1726,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiToolDescriptor',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/create-built-in-prompt-provider',
@@ -1557,6 +1736,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.LanguageModel',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/normalize-ai-availability',
@@ -1566,6 +1746,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiAvailability',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-task-prompt-fallback',
@@ -1575,6 +1756,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AiTaskPromptFallback',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-summarizer',
@@ -1584,6 +1766,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.Summarizer',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-translator',
@@ -1593,6 +1776,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.Translator',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-language-detector',
@@ -1602,6 +1786,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.LanguageDetector',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-writer',
@@ -1611,6 +1796,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.Writer',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-rewriter',
@@ -1620,6 +1806,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'window.Rewriter',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/provide-ai-tools',
@@ -1629,6 +1816,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebMCP / provideExperimentalWebMcpTools',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/with-web-mcp-bridge',
@@ -1638,6 +1826,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/register-ai-tool',
@@ -1647,6 +1836,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebMCP / declareExperimentalWebMcpTool',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/expose-signal-as-tool',
@@ -1656,6 +1846,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebMCP / Signal Snapshot Tool',
     ssrSupport: 'ssr-noop',
     importPath: '@angular-helpers/ai/webmcp',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/inject-web-mcp-support',
@@ -1665,6 +1856,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'WebMCP / navigator.modelContext',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/webmcp',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/create-ai-provider',
@@ -1674,6 +1866,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI Providers / Abstract Factory',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/providers',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/builtin-ai-providers',
@@ -1683,6 +1876,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI Providers / Drivers',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/providers',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/ai/adk-ssr',
@@ -1692,6 +1886,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: '@angular-helpers/ai/adk',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/adk',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/ai/parse-partial-json',
@@ -1701,6 +1896,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Streaming JSON Parser',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/ai/provide-ai-testing',
@@ -1710,6 +1906,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI Testing Harness',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/ai/ai-testing-controller',
@@ -1719,6 +1916,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI Testing Controller',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/testing',
+    symbolKind: 'service',
   },
   {
     route: '/docs/ai/ai-test-request',
@@ -1728,6 +1926,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'AI Test Request Handle',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/testing',
+    symbolKind: 'class',
   },
   {
     route: '/docs/ai/mock-ai-helpers',
@@ -1737,6 +1936,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',
     importPath: '@angular-helpers/ai/testing',
+    symbolKind: 'utility',
   },
   {
     route: '/docs/testing/render',
@@ -1746,6 +1946,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-service',
@@ -1755,6 +1956,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-component',
@@ -1764,6 +1966,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-pipe',
@@ -1773,6 +1976,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/render-with-router',
@@ -1782,6 +1986,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-router',
@@ -1791,6 +1996,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-activated-route',
@@ -1800,6 +2006,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing/router',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/mock-http',
@@ -1809,6 +2016,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/signal-testing',
@@ -1818,6 +2026,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/testing/environment-mocks',
@@ -1827,6 +2036,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/testing',
+    symbolKind: 'function',
   },
   {
     route: '/docs/schematics/ng-add',
@@ -1836,6 +2046,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/schematics',
+    symbolKind: 'schematic',
   },
   {
     route: '/docs/schematics/api-service',
@@ -1845,6 +2056,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/schematics',
+    symbolKind: 'schematic',
   },
   {
     route: '/docs/schematics/signal-store',
@@ -1854,5 +2066,6 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     apiName: null,
     ssrSupport: null,
     importPath: '@angular-helpers/schematics',
+    symbolKind: 'schematic',
   },
 ];

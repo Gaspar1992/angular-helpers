@@ -4,6 +4,7 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
   {
     id: 'battery',
     name: 'BatteryService',
+    symbolKind: 'service',
     description:
       'Provides access to the Battery Status API, allowing you to monitor device battery level, charging state, and receive reactive updates via Observables.',
     scope: 'provided',
@@ -132,6 +133,7 @@ export class BatteryComponent {
   {
     id: 'inject-battery-resource',
     name: 'injectBatteryResource',
+    symbolKind: 'function',
     description:
       'Provides a reactive Angular Resource (rxResource) for monitoring device battery level, charging state, and times.',
     scope: 'provided',
@@ -205,6 +207,7 @@ export class BatteryResourceComponent {
   {
     id: 'inject-network-information-resource',
     name: 'injectNetworkInformationResource',
+    symbolKind: 'function',
     description:
       'Provides a reactive Angular Resource (rxResource) for monitoring the device network connection status.',
     scope: 'provided',
@@ -300,6 +303,7 @@ export class NetworkResourceComponent {
   {
     id: 'browser-capability',
     name: 'BrowserCapabilityService',
+    symbolKind: 'service',
     description:
       'Detects browser capabilities and feature support. Allows you to check whether specific browser APIs are available before using them.',
     scope: 'provided',
@@ -374,6 +378,7 @@ export class MyComponent {
   {
     id: 'camera',
     name: 'CameraService',
+    symbolKind: 'service',
     description:
       'Manages camera access via the MediaDevices API. Handles permission checks, stream lifecycle, and photo capture with typed constraints.',
     scope: 'provided',
@@ -579,6 +584,7 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
   {
     id: 'clipboard',
     name: 'ClipboardService',
+    symbolKind: 'service',
     description:
       'Provides a type-safe wrapper around the Clipboard API for reading from and writing to the system clipboard, with automatic permission verification.',
     scope: 'provided',
@@ -706,6 +712,7 @@ export class CopySnippetComponent {
   {
     id: 'copy-button-directive',
     name: 'CopyButtonDirective',
+    symbolKind: 'directive',
     apiName: '[copyButton]',
     description: `Standalone directive (\`[copyButton]\`, \`exportAs: "copyButton"\`) that copies text on click, toggles a reactive \`copied()\` signal and \`[data-copied="true"]\` host attribute for \`copiedDuring\` ms, supports optional legacy fallback, and announces copy results to screen readers via \`LiveAnnouncerService\`.`,
     scope: 'component',
@@ -807,6 +814,7 @@ export class InstallBadgeComponent {
   {
     id: 'geolocation',
     name: 'GeolocationService',
+    symbolKind: 'service',
     description:
       'Wraps the Geolocation API with typed Promises and Observables. Supports one-time position queries and continuous position watching with automatic cleanup.',
     scope: 'provided',
@@ -912,6 +920,7 @@ export class MapComponent {
   {
     id: 'media-devices',
     name: 'MediaDevicesService',
+    symbolKind: 'service',
     description:
       'Enumerates and manages media input/output devices (cameras, microphones, speakers). Provides reactive device change detection.',
     scope: 'provided',
@@ -993,6 +1002,7 @@ export class DeviceSelectorComponent {
   {
     id: 'notification',
     name: 'NotificationService',
+    symbolKind: 'service',
     description:
       'Manages browser push notifications — requesting permissions and displaying notifications with typed options.',
     scope: 'provided',
@@ -1046,6 +1056,7 @@ export class AlertComponent {
   {
     id: 'permissions',
     name: 'PermissionsService',
+    symbolKind: 'service',
     description:
       'Centralizes browser permission queries. Used internally by other services and directly available for custom permission checks.',
     scope: 'provided',
@@ -1084,6 +1095,7 @@ export class PermissionCheckComponent {
   {
     id: 'web-share',
     name: 'WebShareService',
+    symbolKind: 'service',
     description:
       'Wraps the Web Share API to trigger the native device share sheet. Supports sharing URLs, text, and files.',
     scope: 'provided',
@@ -1144,6 +1156,7 @@ export class ShareButtonComponent {
   {
     id: 'web-socket',
     name: 'WebSocketService',
+    symbolKind: 'service',
     description:
       'Manages WebSocket connections with automatic reconnection, heartbeat support, binary/string raw payloads, default-on outbound send buffering, and typed message streams via Observables.',
     scope: 'provided',
@@ -1212,6 +1225,7 @@ export class ChatComponent {
   {
     id: 'web-storage',
     name: 'WebStorageService',
+    symbolKind: 'service',
     description: `Type-safe wrapper for localStorage and sessionStorage with unified \`local\` and \`session\` namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.`,
     scope: 'provided',
     importPath: '@angular-helpers/browser-web-apis',
@@ -1325,6 +1339,7 @@ export class ThemeStorageComponent {
   {
     id: 'web-worker',
     name: 'WebWorkerService',
+    symbolKind: 'service',
     description:
       'Manages Web Worker lifecycle — creation, typed message passing, status tracking, and cleanup — with an Observable-based API.',
     scope: 'provided',
@@ -1477,6 +1492,7 @@ export class ProcessingComponent {
   {
     id: 'intersection-observer',
     name: 'IntersectionObserverService',
+    symbolKind: 'service',
     apiName: 'Intersection Observer',
     description:
       'Wraps the IntersectionObserver API with an Observable-based interface. Detects when elements enter or leave the viewport with configurable thresholds and root margins.',
@@ -1562,6 +1578,7 @@ export class LazyCardComponent {
   {
     id: 'resize-observer',
     name: 'ResizeObserverService',
+    symbolKind: 'service',
     apiName: 'Resize Observer',
     description:
       'Wraps the ResizeObserver API. Emits element size information whenever the observed element changes dimensions.',
@@ -1659,6 +1676,7 @@ export class ResponsiveComponent {
   {
     id: 'page-visibility',
     name: 'PageVisibilityService',
+    symbolKind: 'service',
     apiName: 'Page Visibility',
     description:
       'Tracks document visibility state using the Page Visibility API. Useful for pausing background tasks when the tab is hidden.',
@@ -1751,6 +1769,7 @@ export class VideoComponent {
   {
     id: 'broadcast-channel',
     name: 'BroadcastChannelService',
+    symbolKind: 'service',
     description:
       'Provides Observable-based inter-tab and inter-context communication via the BroadcastChannel API. Channels are auto-closed on component destroy.',
     scope: 'provided',
@@ -1822,6 +1841,7 @@ export class SyncComponent {
   {
     id: 'network-information',
     name: 'NetworkInformationService',
+    symbolKind: 'service',
     apiName: 'Network Information',
     description:
       'Provides access to the Network Information API. Reports online status, connection type, effective type, downlink speed, and round-trip time.',
@@ -1919,6 +1939,7 @@ export class OfflineBannerComponent {
   {
     id: 'screen-wake-lock',
     name: 'ScreenWakeLockService',
+    symbolKind: 'service',
     description:
       'Prevents the device screen from dimming or locking via the Screen Wake Lock API. Automatically re-acquires the lock when the tab becomes visible again.',
     scope: 'provided',
@@ -2023,6 +2044,7 @@ export class PresentationComponent {
   {
     id: 'screen-orientation',
     name: 'ScreenOrientationService',
+    symbolKind: 'service',
     apiName: 'Screen Orientation',
     description:
       'Reads and watches the screen orientation type and angle. Supports programmatic orientation locking for mobile applications.',
@@ -2142,6 +2164,7 @@ export class MobileComponent {
   {
     id: 'fullscreen',
     name: 'FullscreenService',
+    symbolKind: 'service',
     description:
       'Manages fullscreen mode for any DOM element. Supports entering, exiting, and toggling fullscreen with webkit prefix fallback.',
     scope: 'provided',
@@ -2214,6 +2237,7 @@ export class VideoPlayerComponent {
   {
     id: 'file-system-access',
     name: 'FileSystemAccessService',
+    symbolKind: 'service',
     description:
       'Provides access to the File System Access API for opening and saving files via the native OS picker. Supports single/multiple file selection, save dialogs, and directory access.',
     scope: 'provided',
@@ -2355,6 +2379,7 @@ export class FilePickerComponent {
   {
     id: 'media-recorder',
     name: 'MediaRecorderService',
+    symbolKind: 'service',
     description:
       'Wraps the MediaRecorder API for recording audio and video from a MediaStream. Provides start, pause, resume, and stop controls with Observable state and data streams.',
     scope: 'provided',
@@ -2450,6 +2475,7 @@ export class RecorderComponent {
   {
     id: 'server-sent-events',
     name: 'ServerSentEventsService',
+    symbolKind: 'service',
     description:
       'Manages Server-Sent Events (SSE) connections. Supports typed message streams, custom event types, and multiple concurrent connections identified by URL.',
     scope: 'provided',
@@ -2522,6 +2548,7 @@ export class LiveFeedComponent {
   {
     id: 'vibration',
     name: 'VibrationService',
+    symbolKind: 'service',
     description:
       'Triggers haptic feedback patterns via the Vibration API. Includes built-in presets for common interactions (success, error, notification, double-tap).',
     scope: 'provided',
@@ -2652,6 +2679,7 @@ export class HapticButtonComponent {
   {
     id: 'speech-synthesis',
     name: 'SpeechSynthesisService',
+    symbolKind: 'service',
     description:
       'Text-to-speech via the Web Speech Synthesis API. Supports voice selection, language, pitch, rate, and volume. Exposes speaking state as an Observable.',
     scope: 'provided',
@@ -2730,6 +2758,7 @@ export class VoiceComponent {
   {
     id: 'mutation-observer',
     name: 'MutationObserverService',
+    symbolKind: 'service',
     apiName: 'Mutation Observer',
     description:
       'Wraps the MutationObserver API with an Observable-based interface. Detects DOM mutations such as child additions, attribute changes, and text content modifications.',
@@ -2805,6 +2834,7 @@ export class DomWatcherComponent {
   {
     id: 'performance-observer',
     name: 'PerformanceObserverService',
+    symbolKind: 'service',
     apiName: 'Performance Observer',
     description:
       'Wraps the PerformanceObserver API for monitoring performance entries such as LCP, FID, CLS, navigation timing, and resource loading metrics.',
@@ -2897,6 +2927,7 @@ export class MetricsComponent {
   {
     id: 'idle-detector',
     name: 'IdleDetectorService',
+    symbolKind: 'service',
     apiName: 'Idle Detection',
     description:
       'Detects user idle state and screen lock status using the Idle Detection API. Useful for auto-logout, presence indicators, or pausing resource-intensive tasks.',
@@ -2988,6 +3019,7 @@ export class PresenceComponent {
   {
     id: 'eye-dropper',
     name: 'EyeDropperService',
+    symbolKind: 'service',
     apiName: 'EyeDropper',
     description:
       'Provides access to the EyeDropper API for picking colors from anywhere on the screen. Opens a system color picker that returns the selected color in sRGB hex format.',
@@ -3028,6 +3060,7 @@ export class ColorPickerComponent {
   {
     id: 'barcode-detector',
     name: 'BarcodeDetectorService',
+    symbolKind: 'service',
     apiName: 'Barcode Detection',
     description:
       'Wraps the Barcode Detection API (Shape Detection API) for scanning barcodes and QR codes from images, video frames, or canvas elements.',
@@ -3095,6 +3128,7 @@ export class ScannerComponent {
   {
     id: 'web-audio',
     name: 'WebAudioService',
+    symbolKind: 'service',
     apiName: 'Web Audio',
     description:
       'Manages Web Audio API contexts, nodes, and audio processing. Supports oscillators, gain control, analysers for visualization, audio decoding, and playback.',
@@ -3205,6 +3239,7 @@ export class ToneComponent {
   {
     id: 'gamepad',
     name: 'GamepadService',
+    symbolKind: 'service',
     apiName: 'Gamepad',
     description:
       'Provides access to the Gamepad API for reading game controller input. Supports connection events, polling for button/axis state, and listing connected gamepads.',
@@ -3311,6 +3346,7 @@ export class GameInputComponent {
   {
     id: 'web-bluetooth',
     name: 'WebBluetoothService',
+    symbolKind: 'service',
     apiName: 'Web Bluetooth',
     description:
       'Provides access to the Web Bluetooth API for connecting to Bluetooth Low Energy (BLE) devices. Supports device discovery, GATT service/characteristic read/write, and notifications.',
@@ -3405,6 +3441,7 @@ export class BleComponent {
   {
     id: 'web-usb',
     name: 'WebUsbService',
+    symbolKind: 'service',
     apiName: 'WebUSB',
     description:
       'Provides access to the WebUSB API for communicating with USB devices from the browser. Supports device discovery, configuration, interface claiming, and data transfer.',
@@ -3487,6 +3524,7 @@ export class UsbComponent {
   {
     id: 'web-nfc',
     name: 'WebNfcService',
+    symbolKind: 'service',
     apiName: 'Web NFC',
     description:
       'Provides access to the Web NFC API for reading and writing NFC tags. Supports NDEF message scanning and writing.',
@@ -3548,6 +3586,7 @@ export class NfcComponent {
   {
     id: 'payment-request',
     name: 'PaymentRequestService',
+    symbolKind: 'service',
     apiName: 'Payment Request',
     description:
       'Wraps the Payment Request API for initiating native payment flows. Supports payment method validation, payment sheet display, and result handling.',
@@ -3616,6 +3655,7 @@ export class CheckoutComponent {
   {
     id: 'credential-management',
     name: 'CredentialManagementService',
+    symbolKind: 'service',
     apiName: 'Credential Management',
     description:
       'Wraps the Credential Management API for managing user credentials. Supports password credentials, public key credentials (WebAuthn/passkeys), and silent sign-in prevention.',
@@ -3712,6 +3752,7 @@ export class LoginComponent {
   {
     id: 'web-locks',
     name: 'WebLocksService',
+    symbolKind: 'service',
     apiName: 'Web Locks',
     description:
       'Coordinates exclusive or shared access to a named resource across tabs and workers using the Web Locks API. Useful for preventing concurrent operations on shared resources.',
@@ -3823,6 +3864,7 @@ export class LockSyncComponent {
   {
     id: 'storage-manager',
     name: 'StorageManagerService',
+    symbolKind: 'service',
     apiName: 'Storage Manager',
     description:
       'Provides access to the Storage Manager API for checking storage quotas and requesting persistent storage that is protected from automatic eviction.',
@@ -3952,6 +3994,7 @@ export class StorageQuotaComponent {
   {
     id: 'compression',
     name: 'CompressionService',
+    symbolKind: 'service',
     apiName: 'Compression Streams',
     description:
       'Wraps the Compression Streams API for gzip/deflate compression and decompression of Uint8Array data. Useful for reducing transfer sizes or storing compressed data locally.',
@@ -4086,6 +4129,7 @@ export class CompressorComponent {
   {
     id: 'web-transport',
     name: 'injectWebTransportResource',
+    symbolKind: 'function',
     apiName: 'WebTransport (Signal Resource)',
     description:
       'Provides modern, low-latency, HTTP/3 & QUIC multiplexed stream and datagram transport via Angular Signal rxResource().',
@@ -4166,6 +4210,7 @@ export class RealtimeComponent {
   {
     id: 'device-motion',
     name: 'DeviceMotionService',
+    symbolKind: 'service',
     description:
       'Provides reactive access to the DeviceMotionEvent API for accelerometer and gyroscope motion data with iOS permission support.',
     scope: 'provided',
@@ -4222,6 +4267,7 @@ export class DeviceMotionDemoComponent {
   {
     id: 'device-orientation',
     name: 'DeviceOrientationService',
+    symbolKind: 'service',
     description:
       'Provides reactive access to the DeviceOrientationEvent API for compass heading and physical device tilt (alpha, beta, gamma).',
     scope: 'provided',
@@ -4278,6 +4324,7 @@ export class DeviceOrientationDemoComponent {
   {
     id: 'speech-recognition',
     name: 'SpeechRecognitionService',
+    symbolKind: 'service',
     description:
       'Wraps the Web Speech Recognition API with reactive transcript streams and lifecycle-safe cleanup.',
     scope: 'provided',
@@ -4338,6 +4385,7 @@ export class SpeechRecognitionDemoComponent {
   {
     id: 'web-hid',
     name: 'WebHidService',
+    symbolKind: 'service',
     description:
       'Provides typed Angular integration for the WebHID API to connect and communicate with Human Interface Devices.',
     scope: 'provided',
@@ -4430,6 +4478,7 @@ export class WebHidDemoComponent {
   {
     id: 'web-serial',
     name: 'WebSerialService',
+    symbolKind: 'service',
     description:
       'Provides typed Angular integration for the Web Serial API to open, read, and write to serial ports.',
     scope: 'provided',
@@ -4510,6 +4559,7 @@ export class WebSerialDemoComponent {
   {
     id: 'live-announcer',
     name: 'LiveAnnouncerService',
+    symbolKind: 'service',
     description:
       'Shared ARIA live region announcer for browser directives and application components. Creates at most one visually-hidden live region per document and cleans it up automatically on destroy.',
     scope: 'root',
@@ -4557,6 +4607,7 @@ export class SaveStatusComponent {
   {
     id: 'inject-active-element',
     name: 'injectActiveElement',
+    symbolKind: 'function',
     apiName: 'injectActiveElement',
     description: `Tracks the currently focused DOM element reactively via passive \`focusin\` and \`focusout\` document listeners, with optional open Shadow DOM traversal.`,
     scope: 'provided',
@@ -4629,6 +4680,7 @@ export class FocusTrackerComponent {
   {
     id: 'inject-click-outside',
     name: 'injectClickOutside',
+    symbolKind: 'function',
     apiName: 'injectClickOutside',
     description: `Detects pointer or click interactions outside a target element or Signal target, with Shadow DOM \`composedPath()\` support and ignored elements/selectors.`,
     scope: 'provided',
@@ -4722,6 +4774,7 @@ export class DropdownComponent {
   {
     id: 'inject-element-bounding',
     name: 'injectElementBounding',
+    symbolKind: 'function',
     apiName: 'injectElementBounding',
     description: `Tracks reactive \`DOMRect\` coordinates (\`x\`, \`y\`, \`top\`, \`right\`, \`bottom\`, \`left\`, \`width\`, \`height\`) of an element by combining \`ResizeObserver\` with passive window scroll and resize listeners.`,
     scope: 'provided',
@@ -4814,6 +4867,7 @@ export class MeasuredCardComponent {
   {
     id: 'inject-event-listener',
     name: 'injectEventListener',
+    symbolKind: 'function',
     apiName: 'injectEventListener',
     description: `Attaches a strongly typed DOM event listener to \`Window\`, \`Document\`, \`Element\`, \`ElementRef\`, \`EventTarget\`, or a reactive \`Signal\` target with automatic \`DestroyRef\` cleanup.`,
     scope: 'provided',
@@ -4889,6 +4943,7 @@ export class ShortcutListenerComponent {
   {
     id: 'inject-window-size',
     name: 'injectWindowSize',
+    symbolKind: 'function',
     apiName: 'injectWindowSize',
     description: `Tracks reactive viewport \`width\` and \`height\` signals using passive \`resize\` and optional \`orientationchange\` listeners on \`WINDOW\`.`,
     scope: 'provided',
@@ -4954,6 +5009,7 @@ export class ViewportSizeComponent {
   {
     id: 'inject-media-query',
     name: 'injectMediaQuery',
+    symbolKind: 'function',
     apiName: 'injectMediaQuery',
     description: `Evaluates a static or reactive \`Signal<string>\` CSS media query via \`window.matchMedia()\` and returns a readonly \`Signal<boolean>\` (or a \`Pausable\` \`MediaQueryRef\` when \`{ controls: true }\` is passed).`,
     scope: 'provided',
@@ -5030,6 +5086,7 @@ export class ResponsiveNavComponent {
   {
     id: 'inject-mouse-position',
     name: 'injectMousePosition',
+    symbolKind: 'function',
     apiName: 'injectMousePosition',
     description: `Tracks mouse pointer coordinates (\`x\`, \`y\`, \`clientX\`, \`clientY\`, \`pageX\`, \`pageY\`, \`screenX\`, \`screenY\`) using a shared passive \`mousemove\` listener coalesced per animation frame outside \`NgZone\`.`,
     scope: 'provided',
@@ -5106,6 +5163,7 @@ export class PointerHudComponent {
   {
     id: 'inject-window-scroll',
     name: 'injectWindowScroll',
+    symbolKind: 'function',
     apiName: 'injectWindowScroll',
     description: `Tracks reactive window scroll coordinates (\`x\`, \`y\`) via a shared passive \`scroll\` listener coalesced to at most one signal flush per animation frame outside \`NgZone\`.`,
     scope: 'provided',
@@ -5178,6 +5236,7 @@ export class StickyHeaderComponent {
   {
     id: 'inject-document-title',
     name: 'injectDocumentTitle',
+    symbolKind: 'function',
     apiName: 'injectDocumentTitle',
     description: `Syncs \`document.title\` reactively with a \`WritableSignal<string>\` and \`Pausable\` lifecycle controls, supporting static or reactive \`Signal<string>\` inputs and optional title restoration on destroy.`,
     scope: 'provided',
@@ -5249,6 +5308,7 @@ export class PageTitleComponent {
   {
     id: 'inject-permission-state',
     name: 'injectPermissionState',
+    symbolKind: 'function',
     apiName: 'injectPermissionState',
     description: `Queries and reactively tracks a browser \`PermissionState\` (\`granted\`, \`denied\`, \`prompt\`, \`loading\`, or \`unsupported\`) using the Permissions API with \`Pausable\` lifecycle controls.`,
     scope: 'provided',
@@ -5323,6 +5383,7 @@ export class PermissionBadgeComponent {
   {
     id: 'inject-key-stroke',
     name: 'injectKeyStroke',
+    symbolKind: 'function',
     apiName: 'injectKeyStroke',
     description: `Listens for matching keyboard events on \`window\` or a custom target with optional repeat deduplication (\`dedupe\`), editable-element filtering (\`ignoreInputs\`), and \`Pausable\` lifecycle controls.`,
     scope: 'injection-context',
@@ -5389,6 +5450,7 @@ export class ShortcutDemoComponent {
   {
     id: 'inject-magic-keys',
     name: 'injectMagicKeys',
+    symbolKind: 'function',
     apiName: 'injectMagicKeys',
     description: `Tracks pressed keyboard keys and multi-key chords reactively via a Proxy-backed map of cached \`Signal<boolean>\` entries and a \`current: Signal<ReadonlySet<string>>\` with alias normalization and \`Pausable\` controls.`,
     scope: 'injection-context',
@@ -5457,6 +5519,7 @@ export class CommandPaletteHintComponent {
   {
     id: 'inject-key-modifier',
     name: 'injectKeyModifier',
+    symbolKind: 'function',
     apiName: 'injectKeyModifier',
     description: `Tracks the active state of a standard DOM modifier key (\`Shift\`, \`Control\`, \`Alt\`, \`Meta\`, \`CapsLock\`, etc.) using \`getModifierState()\` across keyboard, pointer, and window \`blur\` events.`,
     scope: 'injection-context',

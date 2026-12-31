@@ -4,6 +4,7 @@ export const YJS_SERVICES: ServiceDoc[] = [
   {
     id: 'yjs-signal',
     name: 'yjsSignal',
+    symbolKind: 'function',
     description:
       'Creates a bidirectional Angular WritableSignal synchronized with Yjs CRDT types (Y.Map, Y.Array, Y.Text). Features non-destructive delta reconciliation, recursive nested CRDT structure preservation, key-level mapping, and configurable batching. Fully interoperable as a model driver for Angular Signal Forms (@angular/forms/signals).',
     scope: 'provided',
@@ -118,6 +119,7 @@ export class YjsDemoComponent {
   {
     id: 'inject-yjs-undo-manager',
     name: 'injectYjsUndoManager',
+    symbolKind: 'function',
     description:
       'Creates a reactive Angular adapter for Yjs UndoManager. Exposes canUndo and canRedo read-only Signals to easily bind undo/redo UI buttons in collaborative editors. Automatically tracks local signal and directive edits by default.',
     scope: 'provided',
@@ -193,6 +195,7 @@ export class UndoDemoComponent {
   {
     id: 'inject-yjs-awareness',
     name: 'injectYjsAwareness',
+    symbolKind: 'function',
     description:
       'Connects an Angular component or service to a Yjs Awareness protocol instance. Exposes reactive signals for local presence, active remote collaborators, and cursor/state updates with automatic tab visibility resync and phantom cleanup.',
     scope: 'provided',
@@ -313,6 +316,7 @@ export class PresenceDemoComponent {
   {
     id: 'inject-yjs-websocket',
     name: 'injectYjsWebsocket',
+    symbolKind: 'function',
     description:
       'Connects a Y.Doc to a y-websocket server with static or reactive Signal inputs. Exposes 5-state status(), syncStatus(), error(), lastCloseEvent(), reconnectAttempts(), lostConnection(), and providerSignal() read-only Signals.',
     scope: 'provided',
@@ -400,6 +404,7 @@ export class WsDemoComponent {
   {
     id: 'inject-yjs-indexeddb',
     name: 'injectYjsIndexeddb',
+    symbolKind: 'function',
     description:
       'Persists a Y.Doc to local IndexedDB storage using y-indexeddb with static or reactive Signal inputs. Exposes isHydrated, isHydrating, synced, error, and providerSignal Signals plus whenSynced() for async hydration.',
     scope: 'provided',
@@ -475,6 +480,7 @@ export class DbDemoComponent {
   {
     id: 'yjs-text-directive',
     name: 'YjsTextDirective',
+    symbolKind: 'directive',
     description:
       'Angular directive that binds a Y.Text CRDT instance to an <input> or <textarea> element. Automatically synchronizes collaborative edits bidirectionally and retains cursor and selection position across concurrent remote changes.',
     scope: 'component',
@@ -516,6 +522,7 @@ export class CollabEditorComponent {
   {
     id: 'yjs-provider',
     name: 'YjsDocService',
+    symbolKind: 'service',
     description:
       'Injectable Angular service providing a managed singleton Y.Doc instance with lifecycle management and cleanup helpers.',
     scope: 'provided',

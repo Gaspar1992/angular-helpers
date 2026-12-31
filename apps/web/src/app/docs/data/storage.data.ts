@@ -10,6 +10,7 @@ export const STORAGE_SERVICES: ServiceDoc[] = [
   {
     id: 'inject-storage-signal',
     name: 'injectStorageSignal',
+    symbolKind: 'function',
     description:
       'An advanced reactive L1 Signal backed by asynchronous L2 storage transport. Now featuring direct data access and separate loading/error sub-signals.',
     scope: 'provided',
@@ -210,6 +211,7 @@ export class OfflineSettingsComponent {
   {
     id: 'inject-entity-store',
     name: 'injectEntityStore',
+    symbolKind: 'function',
     description:
       'Surgical, reactive entity management store with strict immutability (Freeze-on-Write) and optional L2 storage persistence. Now with batch write debouncing and easy patch/update API.',
     scope: 'provided',
@@ -424,6 +426,7 @@ export class ProductListComponent {
   {
     id: 'local-transport',
     name: 'LocalStorageTransport',
+    symbolKind: 'class',
     description:
       'Strategy-based storage transport implementation. Supports LocalStorage, SessionStorage, CacheAPI, and IndexedDB with automatic worker delegation support.',
     scope: 'provided',
@@ -486,6 +489,7 @@ attachStorageWorker();`,
   {
     id: 'offline-sync',
     name: 'OfflineSyncService',
+    symbolKind: 'service',
     description:
       'A reactive main-thread service that bridges network status changes to the background Http Web Worker. Monitors navigator.onLine reactively using Angular Signals, counts pending queued offline mutations, and triggers background synchronization on network recovery.',
     scope: 'provided',
@@ -532,6 +536,7 @@ export class OfflineStatusComponent {
   {
     id: 'worker-transport',
     name: 'WorkerStorageTransport',
+    symbolKind: 'class',
     description:
       'Web Worker based storage transport. Proxies storage operations to a dedicated worker thread for high performance and isolation.',
     scope: 'provided',
@@ -575,6 +580,7 @@ const transport = new WorkerStorageTransport(() => new Worker(new URL('./app.wor
   {
     id: 'storage-transport',
     name: 'StorageTransport',
+    symbolKind: 'utility',
     description:
       'Interface definition for pluggable storage backends. Enables the Strategy pattern used by LocalStorageTransport.',
     scope: 'provided',
@@ -632,6 +638,7 @@ export class StorageTransportDemoComponent {
   {
     id: 'storage-resource',
     name: 'storageResource',
+    symbolKind: 'function',
     description:
       'Creates a reactive Angular `resource()` connected to a storage driver (`persistedResource` alias) with optimistic updates via `linkedSignal`, automatic rollback on write failure, Stale-While-Revalidate / Network-First / Cache-First strategies, and optional SSR `transferState` hydration.',
     scope: 'provided',
@@ -715,6 +722,7 @@ export class UserProfileComponent {
   {
     id: 'inject-storage-resource',
     name: 'injectStorageResource',
+    symbolKind: 'function',
     description:
       'Injects a reactive Angular `resource()` synchronized with an L2 storage transport, accepting either a static `string` key or a reactive `Signal<string>` key with schema-drift validation and cross-tab sync.',
     scope: 'provided',

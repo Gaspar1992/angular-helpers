@@ -1,10 +1,36 @@
 import { PACKAGES } from '../../../core/config/packages.data';
 import { getNavLibrariesForVersion } from '../../config/docs-nav.data';
 import { AngularVersion } from '../../models/angular-version.model';
-import type { SsrSupport } from '../../models/doc-meta.model';
+import type { ApiSymbolKind, SsrSupport } from '../../models/doc-meta.model';
 import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
 
 export type ApiSortOption = 'package' | 'az' | 'section';
+
+const API_SYMBOL_KIND_ORDER: readonly ApiSymbolKind[] = [
+  'service',
+  'function',
+  'component',
+  'directive',
+  'class',
+  'schematic',
+  'utility',
+];
+
+export const API_SYMBOL_KIND_LABELS: Readonly<Record<ApiSymbolKind, string>> = {
+  service: 'Service',
+  function: 'Function',
+  component: 'Component',
+  directive: 'Directive',
+  class: 'Class',
+  schematic: 'Schematic',
+  utility: 'Utility',
+};
+
+export interface ApiSymbolKindOption {
+  readonly id: ApiSymbolKind;
+  readonly label: string;
+  readonly count: number;
+}
 
 export interface ApiCatalogEntry {
   readonly id: string;
@@ -21,6 +47,7 @@ export interface ApiCatalogEntry {
   readonly hasFn: boolean;
   readonly experimental: boolean;
   readonly ssrSupport: SsrSupport | null;
+  readonly symbolKind: ApiSymbolKind;
   readonly since?: AngularVersion;
   readonly searchHaystack: string;
 }
@@ -55,6 +82,7 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
         const apiName = meta?.apiName ?? null;
         const ssrSupport = meta?.ssrSupport ?? null;
         const importPath = meta?.importPath ?? npmPackage;
+        const symbolKind: ApiSymbolKind = meta?.symbolKind ?? 'utility';
 
         const searchParts = [
           item.label,
@@ -66,6 +94,8 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           description,
           fnName ?? '',
           apiName ?? '',
+          symbolKind,
+          API_SYMBOL_KIND_LABELS[symbolKind],
           item.hasFn ? 'fn function inject' : '',
           item.experimental ? 'exp experimental' : '',
           ssrSupport === 'ssr-safe'
@@ -92,6 +122,7 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           hasFn: Boolean(item.hasFn),
           experimental: Boolean(item.experimental),
           ssrSupport,
+          symbolKind,
           since: item.since,
           searchHaystack: searchParts.join(' ').toLowerCase(),
         });
@@ -112,6 +143,27 @@ export function buildPackageOptionsForVersion(
     npmPackage: NPM_PACKAGE_BY_ID.get(lib.id) ?? `@angular-helpers/${lib.id}`,
     count: lib.sections.reduce((sum, sec) => sum + sec.items.length, 0),
   }));
+}
+
+export function buildSymbolKindOptionsForVersion(
+  version: AngularVersion,
+): readonly ApiSymbolKindOption[] {
+  const libraries = getNavLibrariesForVersion(version);
+  const counts = new Map<ApiSymbolKind, number>();
+
+  for (const lib of libraries) {
+    for (const section of lib.sections) {
+      for (const item of section.items) {
+        const kind: ApiSymbolKind = DOC_META_BY_ROUTE.get(item.route)?.symbolKind ?? 'utility';
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      }
+    }
+  }
+
+  return API_SYMBOL_KIND_ORDER.flatMap((id) => {
+    const count = counts.get(id) ?? 0;
+    return count > 0 ? [{ id, label: API_SYMBOL_KIND_LABELS[id], count }] : [];
+  });
 }
 
 export function parseSortOption(raw: string | null | undefined): ApiSortOption {
