@@ -13,6 +13,7 @@ import {
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { BlogPostComponent } from './blog-post.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
+import * as relatedPostsUtils from '../../utils/related-posts';
 
 const MOCK_SUGGESTIONS: SearchResult[] = [
   {
@@ -1303,7 +1304,7 @@ describe('BlogPostComponent', () => {
     }
   });
 
-  it('sets lang="en" on untranslated English chrome and preserves Spanish share controls and card title langs on Spanish articles', () => {
+  it('inherits Spanish lang on localized containers and sets lang="en" only on untranslated English passages on Spanish articles', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -1324,7 +1325,7 @@ describe('BlogPostComponent', () => {
     expect(el.querySelector('.prose-angular')?.getAttribute('lang')).toBeNull();
 
     const publishMeta = el.querySelector('article header time')?.parentElement;
-    expect(publishMeta?.getAttribute('lang')).toBe('en');
+    expect(publishMeta?.getAttribute('lang')).toBeNull();
 
     const headerShare = el.querySelector('article header app-share-actions');
     expect(headerShare).not.toBeNull();
@@ -1337,30 +1338,86 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-    expect(
-      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
-    ).toBe('en');
+
+    const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(tryInstallSection?.getAttribute('lang')).toBeNull();
+    const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
+    expect(taglineParagraph?.getAttribute('lang')).toBe('en');
 
     const shareSection = el.querySelector('section app-share-actions')?.closest('section');
     expect(shareSection?.getAttribute('lang')).toBeNull();
     expect(shareSection?.querySelector('app-share-actions')?.getAttribute('lang')).toBe('es');
 
     const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
-    expect(continueSection?.getAttribute('lang')).toBe('en');
+    expect(continueSection?.getAttribute('lang')).toBeNull();
 
     const continueItems = fixture.componentInstance.continueReadingPosts();
     const continueHeadings = Array.from(continueSection?.querySelectorAll('h3') ?? []);
     expect(continueHeadings.length).toBe(continueItems.length);
     continueItems.forEach((item, index) => {
       expect(continueHeadings[index].getAttribute('lang')).toBe(
-        item.post.lang === 'es' ? 'es' : null,
+        item.post.lang === 'es' ? null : 'en',
       );
     });
 
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
-      expect(card.getAttribute('lang')).toBe('en');
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+  });
+
+  it('sets lang="en" on English fallback continue-reading headings in Spanish articles and omits lang on same-language headings', () => {
+    const spy = vi.spyOn(relatedPostsUtils, 'getContinueReadingPosts').mockReturnValue([
+      {
+        label: 'Siguiente artículo',
+        post: {
+          slug: 'spanish-sibling-es',
+          title: 'Artículo en español',
+          publishedAt: '2026-12-20',
+          tags: ['core'],
+          excerpt: 'Resumen.',
+          lang: 'es',
+        },
+      },
+      {
+        label: 'Artículo relacionado',
+        post: {
+          slug: 'english-fallback-post',
+          title: 'English Fallback Article Title',
+          publishedAt: '2026-12-18',
+          tags: ['core'],
+          excerpt: 'English summary.',
+        },
+      },
+    ]);
+
+    try {
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        meta: {
+          slug: 'core-forms-reactive-signal-bridges-es',
+          title: 'Reactive Forms con Angular Signals',
+          publishedAt: '2026-12-25',
+          tags: ['core', 'forms'],
+          excerpt: 'Resumen.',
+          lang: 'es',
+        },
+      });
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const headings = Array.from(
+        el.querySelectorAll<HTMLHeadingElement>(
+          'section[aria-labelledby="continue-reading-heading"] h3',
+        ),
+      );
+      expect(headings).toHaveLength(2);
+      expect(headings[0].getAttribute('lang')).toBeNull();
+      expect(headings[1].getAttribute('lang')).toBe('en');
+    } finally {
+      spy.mockRestore();
     }
   });
 
@@ -1387,8 +1444,10 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
+    const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     expect(
-      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
+      tryInstallSection?.querySelector('#try-install-heading + p')?.getAttribute('lang'),
     ).toBeNull();
     expect(
       el.querySelector('section[aria-label="Share this article"]')?.getAttribute('lang'),
@@ -1536,5 +1595,31 @@ describe('BlogPostComponent', () => {
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="translation-switcher"]')).toBeNull();
+  });
+
+  it('copies only .code-line-content joined by newlines when line-number gutters are rendered', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <div class="code-block-wrapper">
+          <div class="code-header">
+            <span class="lang-badge">ts</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code class="hljs language-ts has-line-formatting"><span class="code-line"><span class="code-line-number" role="presentation" aria-hidden="true">1</span><span class="code-line-content">const first = 1;</span></span><span class="code-line code-line-highlighted"><span class="code-line-number" role="presentation" aria-hidden="true">2</span><span class="code-line-content">const second = 2;</span></span></code></pre>
+        </div>
+      `),
+    });
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(writeTextMock).toHaveBeenCalledWith('const first = 1;\nconst second = 2;');
+    expect(copyBtn.textContent).toBe('Copied!');
   });
 });

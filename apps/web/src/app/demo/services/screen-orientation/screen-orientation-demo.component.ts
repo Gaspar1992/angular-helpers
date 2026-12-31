@@ -1,17 +1,33 @@
-import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ScreenOrientationService,
   injectScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoApiCodeExampleComponent } from '../../shared/demo-api-code-example.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
 
 type LockMode = Parameters<ScreenOrientationService['lock']>[0];
+
+const SIGNAL_CODE = `import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
+
+readonly orient = injectScreenOrientation();
+
+// Signals:
+// orient.type(), orient.angle()`;
+
+const SERVICE_CODE = `import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
+
+readonly svc = inject(ScreenOrientationService);
+
+this.svc.watch().subscribe(info => {
+  const { type, angle } = info;
+  // handle change
+});`;
 
 @Component({
   selector: 'app-screen-orientation-demo',
@@ -19,7 +35,7 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
   providers: [ScreenOrientationService],
   imports: [
     DemoCardComponent,
-    CodeBlockComponent,
+    DemoApiCodeExampleComponent,
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
   ],
@@ -93,59 +109,22 @@ type LockMode = Parameters<ScreenOrientationService['lock']>[0];
           }
         </div>
 
-        <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          @if (apiMode() === 'Signal Fn') {
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Composition API
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { injectScreenOrientation } from '@angular-helpers/browser-web-apis';
-
-readonly orient = injectScreenOrientation();
-
-// Signals:
-// orient.type(), orient.angle()"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          } @else {
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Service Subscription
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { ScreenOrientationService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(ScreenOrientationService);
-
-this.svc.watch().subscribe(info => {
-  const { type, angle } = info;
-  // handle change
-});"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          }
-        </div>
+        <app-demo-api-code-example
+          [mode]="apiMode()"
+          signalTitle="Composition API"
+          [signalCode]="signalCode"
+          serviceTitle="Service Subscription"
+          [serviceCode]="serviceCode"
+        />
       </app-api-support-banner>
     </app-demo-card>
   `,
 })
-export class ScreenOrientationDemoComponent implements OnDestroy {
+export class ScreenOrientationDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['screen-orientation'];
+  protected readonly signalCode = SIGNAL_CODE;
+  protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(ScreenOrientationService);
-  private readonly subs: Subscription[] = [];
 
   readonly supported = this.svc.isSupported();
   readonly orientation = signal<string>('unknown');
@@ -161,15 +140,16 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
       const snapshot = this.svc.getSnapshot();
       this.orientation.set(snapshot.type);
       this.angle.set(snapshot.angle);
-      this.subs.push(
-        this.svc.watch().subscribe({
+      this.svc
+        .watch()
+        .pipe(takeUntilDestroyed())
+        .subscribe({
           next: (info) => {
             this.orientation.set(info.type);
             this.angle.set(info.angle);
           },
           error: (err: unknown) => this.error.set(normalizeApiError(err, 'Screen Orientation')),
-        }),
-      );
+        });
     }
   }
 
@@ -207,9 +187,5 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }

@@ -140,24 +140,26 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             >
               FN
             </button>
-            <button
-              type="button"
-              data-testid="api-toggle-exp"
-              [attr.aria-pressed]="expOnly() ? 'true' : 'false'"
-              (click)="toggleExp()"
-              title="Filter to experimental Web Platform APIs"
-              class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.border-warning]="expOnly()"
-              [class.bg-warning/15]="expOnly()"
-              [class.text-warning]="expOnly()"
-              [class.border-border-subtle]="!expOnly()"
-              [class.bg-base-100]="!expOnly()"
-              [class.text-base-content/75]="!expOnly()"
-              [class.hover:text-base-content]="!expOnly()"
-              [class.hover:border-border]="!expOnly()"
-            >
-              EXP
-            </button>
+            @if (showExpToggle()) {
+              <button
+                type="button"
+                data-testid="api-toggle-exp"
+                [attr.aria-pressed]="expOnly() ? 'true' : 'false'"
+                (click)="toggleExp()"
+                title="Filter to experimental Web Platform APIs"
+                class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.border-warning]="expOnly()"
+                [class.bg-warning/15]="expOnly()"
+                [class.text-warning]="expOnly()"
+                [class.border-border-subtle]="!expOnly()"
+                [class.bg-base-100]="!expOnly()"
+                [class.text-base-content/75]="!expOnly()"
+                [class.hover:text-base-content]="!expOnly()"
+                [class.hover:border-border]="!expOnly()"
+              >
+                EXP
+              </button>
+            }
             <button
               type="button"
               data-testid="api-toggle-ssr"
@@ -432,7 +434,17 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               Try a broader search term, select additional packages, or reset your active filters.
             }
           </p>
-          <div class="pt-1">
+          <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
+            @if (expOnly() && versionService.version() === AngularVersion.v21) {
+              <button
+                type="button"
+                data-testid="api-switch-v22"
+                (click)="switchToV22()"
+                class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-content border border-primary hover:brightness-110 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                Switch to Angular v22
+              </button>
+            }
             <button
               type="button"
               (click)="resetFilters()"
@@ -489,6 +501,12 @@ export class ApiExplorerComponent {
   );
 
   readonly totalCount = computed(() => this.allEntries().length);
+
+  readonly experimentalCount = computed(
+    () => this.allEntries().filter((entry) => entry.experimental).length,
+  );
+
+  readonly showExpToggle = computed(() => this.experimentalCount() > 0 || this.expOnly());
 
   readonly activeVersionLabel = computed(() =>
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
@@ -682,6 +700,11 @@ export class ApiExplorerComponent {
       : [...current, kind];
     this.selectedSymbolKinds.set(next);
     this.syncFiltersToUrl();
+  }
+
+  protected switchToV22(): void {
+    this.hasUserInteracted.set(true);
+    this.versionService.setVersion(AngularVersion.v22);
   }
 
   protected resetFilters(): void {

@@ -318,4 +318,23 @@ describe('DocsLandingComponent', () => {
 
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/ai@next');
   });
+
+  it('renders monochrome inline SVG play icons on package card Live Demo links without raw play or stop glyphs', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toMatch(/[\u25b6\u23f9]/);
+
+    const demoLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="docs-card-demo-link"]'),
+    );
+    expect(demoLinks).toHaveLength(DOCUMENTED_PACKAGES.length);
+
+    for (const link of demoLinks) {
+      const icon = link.querySelector('svg[aria-hidden="true"]');
+      expect(icon).toBeTruthy();
+      expect(icon?.classList.contains('fill-current')).toBe(true);
+      expect(icon?.classList.contains('shrink-0')).toBe(true);
+      expect(link.textContent?.trim()).toBe('Live Demo');
+      expect(link.textContent).not.toMatch(/[\u25b6\u23f9]/);
+    }
+  });
 });

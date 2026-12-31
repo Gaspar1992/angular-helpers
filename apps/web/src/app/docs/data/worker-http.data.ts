@@ -1131,6 +1131,12 @@ export const WORKER_HTTP_INTERFACES = [
         description:
           'Optional logger for queue events and errors (defaults to silent NOOP_WORKER_HTTP_LOGGER).',
       },
+      {
+        name: 'messages?',
+        type: 'OfflineSyncMessages',
+        description:
+          'Optional custom messages for 202 queued responses (queued) and enqueue failures (enqueueFailed).',
+      },
     ],
   },
 ];

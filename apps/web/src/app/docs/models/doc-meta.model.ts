@@ -126,6 +126,8 @@ export interface GuideFile {
   name: string;
   language: string;
   content: string;
+  showLineNumbers?: boolean;
+  highlightLines?: string | readonly number[];
 }
 
 export interface GuideDoc {
@@ -133,6 +135,8 @@ export interface GuideDoc {
   description: string;
   code?: string;
   files?: GuideFile[];
+  showLineNumbers?: boolean;
+  highlightLines?: string | readonly number[];
 }
 
 /** Service categories for automatic overview grouping */
