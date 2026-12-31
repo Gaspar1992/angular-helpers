@@ -178,6 +178,12 @@ export default defineConfig({
       '@angular-helpers/browser-web-apis/clipboard': here(
         './libs/browser-web-apis/clipboard/src/index.ts',
       ),
+      '@angular-helpers/browser-web-apis/storage': here(
+        './libs/browser-web-apis/storage/src/index.ts',
+      ),
+      '@angular-helpers/browser-web-apis/system': here(
+        './libs/browser-web-apis/system/src/index.ts',
+      ),
       '@angular-helpers/browser-web-apis/realtime': here(
         './libs/browser-web-apis/realtime/src/index.ts',
       ),

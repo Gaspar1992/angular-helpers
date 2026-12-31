@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 51 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 53 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (51 Entry Points)
+## Complete Secondary Entry Point Index (53 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -42,6 +42,8 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/browser-web-apis/realtime` (source: `libs/browser-web-apis/realtime/src/index.ts`)
 - `@angular-helpers/browser-web-apis/router` (source: `libs/browser-web-apis/router/src/index.ts`)
 - `@angular-helpers/browser-web-apis/sensors` (source: `libs/browser-web-apis/sensors/src/index.ts`)
+- `@angular-helpers/browser-web-apis/storage` (source: `libs/browser-web-apis/storage/src/index.ts`)
+- `@angular-helpers/browser-web-apis/system` (source: `libs/browser-web-apis/system/src/index.ts`)
 - `@angular-helpers/storage/entity-store` (source: `libs/storage/entity-store/src/index.ts`)
 - `@angular-helpers/storage/offline-sync` (source: `libs/storage/offline-sync/src/index.ts`)
 - `@angular-helpers/storage/transports` (source: `libs/storage/transports/src/index.ts`)
@@ -168,6 +170,8 @@ export class SearchBoxComponent {
 - `@angular-helpers/browser-web-apis/realtime` (`libs/browser-web-apis/realtime/src/index.ts`)
 - `@angular-helpers/browser-web-apis/router` (`libs/browser-web-apis/router/src/index.ts`)
 - `@angular-helpers/browser-web-apis/sensors` (`libs/browser-web-apis/sensors/src/index.ts`)
+- `@angular-helpers/browser-web-apis/storage` (`libs/browser-web-apis/storage/src/index.ts`)
+- `@angular-helpers/browser-web-apis/system` (`libs/browser-web-apis/system/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
 

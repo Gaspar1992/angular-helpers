@@ -135,6 +135,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [ShellCmp, BannerCmp],
+        providers: [provideSecurity(withSessionIdle())],
       });
 
       const shellFixture = TestBed.createComponent(ShellCmp);
@@ -172,6 +173,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [OwnerACmp, OwnerBCmp],
+        providers: [provideSecurity(withSessionIdle())],
       });
 
       const fixtureA = TestBed.createComponent(OwnerACmp);
@@ -205,6 +207,7 @@ describe('Security DX Hardening (T1)', () => {
 
       TestBed.configureTestingModule({
         imports: [ShellCmp, ForceStopCmp],
+        providers: [provideSecurity(withSessionIdle())],
       });
 
       const shellFixture = TestBed.createComponent(ShellCmp);
@@ -218,7 +221,9 @@ describe('Security DX Hardening (T1)', () => {
     });
 
     it('supports custom injector outside constructor', () => {
-      TestBed.configureTestingModule({});
+      TestBed.configureTestingModule({
+        providers: [provideSecurity(withSessionIdle())],
+      });
       const injector = TestBed.inject(Injector);
       const idle = injectSessionIdle({ timeoutMs: 3000 }, { injector });
 

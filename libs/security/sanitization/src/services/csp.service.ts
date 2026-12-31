@@ -219,9 +219,7 @@ export class CspPolicyBuilder {
 /**
  * Service for dynamically applying and auditing Content Security Policies (CSP).
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class CspService {
   private readonly meta = inject(Meta);
 

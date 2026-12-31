@@ -16,9 +16,7 @@ interface WindowWithEyeDropper extends Window {
   };
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class EyeDropperService extends BrowserApiBaseService {
   protected override getApiName(): string {
     return 'eye-dropper';

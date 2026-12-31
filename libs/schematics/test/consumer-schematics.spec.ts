@@ -465,9 +465,9 @@ describe('api-service schematic', () => {
     ['battery', 'injectBattery', '@angular-helpers/browser-web-apis/sensors'],
     ['wake-lock', 'injectWakeLock', '@angular-helpers/browser-web-apis/sensors'],
     ['clipboard', 'injectClipboard', '@angular-helpers/browser-web-apis/clipboard'],
-    ['notifications', 'injectNotifications', '@angular-helpers/browser-web-apis/clipboard'],
-    ['fullscreen', 'injectFullscreen', '@angular-helpers/browser-web-apis/clipboard'],
-    ['web-share', 'injectWebShare', '@angular-helpers/browser-web-apis/clipboard'],
+    ['notifications', 'injectNotifications', '@angular-helpers/browser-web-apis/system'],
+    ['fullscreen', 'injectFullscreen', '@angular-helpers/browser-web-apis/system'],
+    ['web-share', 'injectWebShare', '@angular-helpers/browser-web-apis/system'],
   ] as const)(
     'adds @angular-helpers/browser-web-apis dependency and imports %s from %s',
     async (preset, injectFn, expectedImportPath) => {

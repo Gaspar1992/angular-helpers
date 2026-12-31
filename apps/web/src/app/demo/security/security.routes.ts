@@ -10,6 +10,7 @@ import {
   withRegexSecurity,
   withSecureStorage,
   withSensitiveClipboard,
+  withWebAuthn,
   withWebCrypto,
 } from '@angular-helpers/security';
 import type { Routes } from '@angular/router';
@@ -26,6 +27,7 @@ export const SECURITY_DEMO_ROUTES: Routes = [
         withInputSanitizer(),
         withPasswordStrength(),
         withRateLimiter(),
+        withWebAuthn(),
       ),
     ],
   },
