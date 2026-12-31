@@ -1,6 +1,7 @@
 export {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  AiProviderUnsupportedModalityError,
   type AiBaseHttpProviderConfig,
   type AiProviderHttpErrorOptions,
   type AiProviderTimeoutBudget,
@@ -18,17 +19,32 @@ export {
   type HttpProxyProviderConfig,
   type OllamaProviderConfig,
   type OpenAiCompatibleProviderConfig,
+  type OpenAiResponsesProviderConfig,
+  type VercelAiProviderConfig,
+  type VercelAiStreamProtocol,
 } from './providers.types';
 
 export { createAiSessionHistory, type AiSessionHistory } from './session-history';
 export { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
 export { createAiProvider, defineAiProviderDriver } from './provider-factory';
+export {
+  encodeAudioPart,
+  encodeImagePart,
+  encodeMediaPart,
+  type AiEncodedMedia,
+} from './media-encoding';
+export { resolveAiSampling, type AiResolvedSampling } from './sampling';
 
 export { createOpenAiCompatibleProvider, openAiWireDriver } from './drivers/openai.driver';
+export {
+  createOpenAiResponsesProvider,
+  openAiResponsesWireDriver,
+} from './drivers/openai-responses.driver';
 export { createGeminiProvider, geminiWireDriver } from './drivers/gemini.driver';
 export { createAnthropicProvider, anthropicWireDriver } from './drivers/anthropic.driver';
 export { createOllamaProvider, ollamaWireDriver } from './drivers/ollama.driver';
 export { createHttpProxyProvider, httpProxyWireDriver } from './drivers/http-proxy.driver';
+export { createVercelAiProvider, vercelAiWireDriver } from './drivers/vercel-ai.driver';
 export {
   createAdkProxyProvider,
   type AdkProxyProviderConfig,

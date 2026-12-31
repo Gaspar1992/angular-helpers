@@ -211,7 +211,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         promptOptions?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
       const parseAndMergeFrame = createTurnUsageMerger();
@@ -346,7 +348,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
       role: msg.role === 'tool' ? 'user' : msg.role,
-      content: msg.content,
+      content: msg.parts && msg.parts.length > 0 ? [...msg.parts] : msg.content,
     }));
 
     const ctx: AiWireRequestContext<TConfig> = {
@@ -372,7 +374,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         options?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let text = '';
       let yieldedText = false;
