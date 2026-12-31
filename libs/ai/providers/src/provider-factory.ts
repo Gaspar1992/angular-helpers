@@ -3,6 +3,7 @@ import type {
   AiAvailability,
   AiAvailabilityOptions,
   AiChatMessage,
+  AiCumulativeUsage,
   AiFinishReason,
   AiPromptInput,
   AiPromptMessage,
@@ -12,6 +13,7 @@ import type {
   AiSessionOptions,
   AiToolCall,
   AiToolTurnInput,
+  AiTurnUsage,
   DeepPartial,
 } from '@angular-helpers/ai';
 import {
@@ -73,6 +75,13 @@ export function defineAiProviderDriver<TConfig>(
   return driver;
 }
 
+function nowMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
 function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   driver: AiWireDriver<TConfig>,
   config: TConfig,
@@ -91,6 +100,38 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let currentOutputTokens: number | undefined;
   let currentTotalTokens: number | undefined;
   let currentFinishReason: AiFinishReason | undefined;
+  let lastTurnUsage: AiTurnUsage | undefined;
+  let cumulativeInputTokens = 0;
+  let cumulativeOutputTokens = 0;
+  let cumulativeTotalTokens = 0;
+  let cumulativeTurnCount = 0;
+  let cumulativeUsage: AiCumulativeUsage | undefined;
+
+  const recordTurnUsage = (startMs: number, firstTokenMs: number | undefined): void => {
+    const durationMs = Math.max(0, nowMs() - startMs);
+    const hasInputTokens = currentInputTokens !== undefined;
+    const hasOutputTokens = currentOutputTokens !== undefined;
+    const totalTokens = currentTotalTokens;
+
+    lastTurnUsage = {
+      ...(hasInputTokens ? { inputTokens: currentInputTokens } : {}),
+      ...(hasOutputTokens ? { outputTokens: currentOutputTokens } : {}),
+      ...(totalTokens !== undefined ? { totalTokens } : {}),
+      durationMs,
+      ...(firstTokenMs !== undefined ? { timeToFirstTokenMs: firstTokenMs } : {}),
+    };
+
+    cumulativeInputTokens += hasInputTokens ? currentInputTokens! : 0;
+    cumulativeOutputTokens += hasOutputTokens ? currentOutputTokens! : 0;
+    cumulativeTotalTokens += totalTokens ?? 0;
+    cumulativeTurnCount += 1;
+    cumulativeUsage = {
+      inputTokens: cumulativeInputTokens,
+      outputTokens: cumulativeOutputTokens,
+      totalTokens: cumulativeTotalTokens,
+      turnCount: cumulativeTurnCount,
+    };
+  };
 
   const ensureAlive = (): void => {
     if (destroyed) {
@@ -183,6 +224,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     const streamWatchdog = createStreamWatchdog(stream, timeoutContext);
 
     try {
+      const turnStartMs = nowMs();
+      let firstTokenMs: number | undefined;
       const response = await executeWireFetch(
         request,
         effectiveConfig,
@@ -226,6 +269,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           }
         }
         if (chunkText.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
           accumulated += chunkText;
           yield chunkText;
         }
@@ -237,6 +283,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       }
 
       if (!promptOptions?.signal?.aborted) {
+        recordTurnUsage(turnStartMs, firstTokenMs);
         history.commitTurn(input, accumulated);
       }
     } finally {
@@ -351,6 +398,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     const streamWatchdog = createStreamWatchdog(stream, timeoutContext);
 
     try {
+      const turnStartMs = nowMs();
+      let firstTokenMs: number | undefined;
       const response = await executeWireFetch(
         request,
         effectiveConfig,
@@ -385,14 +434,23 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           continue;
         }
         if (parsed.toolCalls && parsed.toolCalls.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
           toolCalls.push(
             ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, nextToolCallIndex),
           );
         }
         if (parsed.toolCallDeltas && parsed.toolCallDeltas.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
           deltaAccumulator.push(parsed.toolCallDeltas);
         }
         if (parsed.text && parsed.text.length > 0) {
+          if (firstTokenMs === undefined) {
+            firstTokenMs = Math.max(0, nowMs() - turnStartMs);
+          }
           text += parsed.text;
           if (stream) {
             yieldedText = true;
@@ -408,6 +466,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       if (options?.signal?.aborted) {
         return;
       }
+
+      recordTurnUsage(turnStartMs, firstTokenMs);
 
       const accumulatedToolCalls = deltaAccumulator.finalize(driver.id, nextToolCallIndex);
       if (accumulatedToolCalls.length > 0) {
@@ -449,6 +509,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     },
     get contextWindow() {
       return currentContextWindow;
+    },
+    get lastTurnUsage() {
+      return lastTurnUsage;
+    },
+    get cumulativeUsage() {
+      return cumulativeUsage;
     },
     get inputTokens() {
       return currentInputTokens;
