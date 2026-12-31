@@ -2,13 +2,8 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ConnectionRegistryBaseService } from '@angular-helpers/browser-web-apis/common';
 import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/common';
-import {
-  createSSEReconnectScheduler,
-  getEventSourceClosedState,
-  parseSSEMessage,
-  type SSEAutoReconnectOptions,
-  type SSESerializer,
-} from '../utils/sse-reconnect';
+import { createSSEConnection } from '../utils/sse-connection';
+import type { SSEAutoReconnectOptions, SSESerializer } from '../utils/sse-reconnect';
 
 export type { SSEAutoReconnectOptions, SSESerializer };
 
@@ -85,107 +80,41 @@ export class ServerSentEventsService extends ConnectionRegistryBaseService<Event
     const urlKey = this.toUrlKey(url);
 
     return new Observable<SSEMessage<T>>((observer) => {
-      const scheduler = createSSEReconnectScheduler(config.autoReconnect);
-      const customEventTypes = Array.from(
-        new Set((config.eventTypes ?? []).filter((type) => type !== 'message')),
-      );
-
-      let activeSource: EventSource | null = null;
       let closed = false;
-
-      const openHandler = () => {
-        scheduler.reset();
-      };
-
-      const detachSource = (): void => {
-        if (!activeSource) return;
-        const current = activeSource;
-        activeSource = null;
-        current.removeEventListener('open', openHandler);
-        current.removeEventListener('message', messageHandler);
-        current.removeEventListener('error', errorHandler);
-        for (const type of customEventTypes) {
-          current.removeEventListener(type, messageHandler as EventListener);
-        }
-        if (this.connections.get(urlKey) === current) {
-          this.removeConnection(urlKey);
-        } else {
-          try {
-            current.close();
-          } catch {
-            // Ignore if already closed
-          }
-        }
-      };
 
       const cleanup = (): void => {
         if (closed) return;
         closed = true;
-        scheduler.cancel();
+        connection.cancelReconnect();
         this.unregisterTeardown(urlKey, cleanup);
-        detachSource();
+        connection.detach();
       };
 
-      const messageHandler = (event: MessageEvent) => {
-        try {
-          observer.next(parseSSEMessage<T>(event, config.serializer));
-        } catch (err) {
-          cleanup();
-          observer.error(err instanceof Error ? err : new Error(String(err)));
-        }
+      const fail = (err: Error): void => {
+        cleanup();
+        observer.error(err);
       };
 
-      const errorHandler = (_event: Event) => {
-        if (activeSource && activeSource.readyState === getEventSourceClosedState()) {
-          detachSource();
-          const scheduled =
-            !closed &&
-            scheduler.schedule(() => {
-              if (!closed) {
-                openConnection();
-              }
-            });
-
-          if (scheduled) {
-            this.logWarn('SSE connection closed, scheduling reconnect...');
-          } else {
-            cleanup();
-            observer.error(new Error('SSE connection closed unexpectedly'));
-          }
-        } else {
-          this.logWarn('SSE connection error, reconnecting...');
-        }
-      };
-
-      const openConnection = (): void => {
-        if (closed) return;
-        detachSource();
-
-        try {
-          activeSource = new EventSource(urlKey, {
-            withCredentials: config.withCredentials ?? false,
-          });
-          this.connections.set(urlKey, activeSource);
-
-          activeSource.addEventListener('open', openHandler);
-          activeSource.addEventListener('message', messageHandler);
-          activeSource.addEventListener('error', errorHandler);
-
-          for (const type of customEventTypes) {
-            activeSource.addEventListener(type, messageHandler as EventListener);
-          }
-        } catch (err) {
-          cleanup();
-          observer.error(err instanceof Error ? err : new Error(String(err)));
-        }
-      };
+      const connection = createSSEConnection<T>({
+        ...config,
+        isActive: () => !closed,
+        closeSource: (source, closeDefault) => {
+          if (this.connections.get(urlKey) === source) this.removeConnection(urlKey);
+          else closeDefault();
+        },
+        onSourceCreated: (source) => this.connections.set(urlKey, source),
+        onMessage: (message) => observer.next(message),
+        onParseError: fail,
+        onTransientError: () => this.logWarn('SSE connection error, reconnecting...'),
+        onReconnectScheduled: () => this.logWarn('SSE connection closed, scheduling reconnect...'),
+        onFatalError: fail,
+        onConstructError: fail,
+      });
 
       this.registerTeardown(urlKey, cleanup);
-      openConnection();
+      connection.open(urlKey);
 
-      return () => {
-        cleanup();
-      };
+      return cleanup;
     });
   }
 
