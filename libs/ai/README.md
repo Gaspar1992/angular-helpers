@@ -627,7 +627,9 @@ export class ProfileFormComponent {
 }
 ```
 
-## RAG & Embeddings (`@angular-helpers/ai/rag`)
+## RAG & Embeddings (`@angular-helpers/ai/rag` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/rag`, the embedding drivers in `@angular-helpers/ai/providers`, and the mock embedding helpers in `@angular-helpers/ai/testing`.
 
 The `@angular-helpers/ai/rag` secondary entry point provides tree-shakeable embedding contracts, pure vector utilities (`cosineSimilarity()`, `dotProduct()`, `normalizeVector()`, `chunkText()`), a pluggable in-memory vector store with optional SSR-safe IndexedDB persistence (`createInMemoryVectorStore()`), signal primitives (`injectEmbedding()`, `injectRagRetriever()`), and an agent tool helper (`createRagRetrievalTool()`).
 
