@@ -1754,4 +1754,111 @@ describe('DocsLayoutComponent', () => {
       'https://github.com/Gaspar1992/angular-helpers/tree/main/libs/browser-web-apis',
     );
   });
+
+  it('preserves breadcrumb, package switcher identity, v21 sidebar catalog, and shared footer on v22-only package routes in v21', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    mockVersionService.version.set('v21');
+    mockVersionService.versionQueryParams.set({ v: '21' });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    for (const { route, id, label } of [
+      { route: '/docs/yjs?v=21', id: 'yjs', label: 'Yjs CRDT' },
+      { route: '/docs/testing?v=21', id: 'testing', label: 'Testing' },
+    ]) {
+      routerEvents$.next(new NavigationEnd(1, route, route));
+      fixture.detectChanges();
+
+      expect(cmp.routeLibrary()?.id).toBe(id);
+      expect(cmp.activeLibrary()).toBeNull();
+      expect(cmp.isRouteLibraryUnavailableInVersion()).toBe(true);
+
+      // Breadcrumb keeps package identity + v22 only badge
+      const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
+      expect(breadcrumb.textContent).toContain('docs');
+      expect(breadcrumb.textContent).toContain(label);
+      expect(
+        breadcrumb.querySelector('[data-testid="breadcrumb-version-badge"]')?.textContent?.trim(),
+      ).toBe('v22 only');
+      expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(label);
+
+      // Package switcher shows current package + v22 badge
+      const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
+      expect(switcherTrigger.textContent).toContain(label);
+      expect(switcherTrigger.textContent).not.toContain('All Packages');
+      expect(
+        switcherTrigger
+          .querySelector('[data-testid="package-switcher-version-badge"]')
+          ?.textContent?.trim(),
+      ).toBe('v22');
+
+      // Sidebar body keeps Guide + 8 v21-compatible packages
+      const guideNav = el.querySelector('aside nav[aria-label="Guide"]');
+      const packagesNav = el.querySelector('aside nav[aria-label="Packages"]');
+      expect(guideNav).toBeTruthy();
+      expect(packagesNav?.querySelectorAll('a').length).toBe(8);
+
+      // Shared footer renders Library Source, Report Issue, and View llms.txt, without Previous/Next or Edit on GitHub
+      const footer = el.querySelector('[data-testid="docs-utility-footer"]') as HTMLElement;
+      expect(footer).toBeTruthy();
+      expect(footer.querySelector('.grid')).toBeNull();
+
+      const footerLinks = Array.from(footer.querySelectorAll('a'));
+      const sourceLink = footerLinks.find((a) => a.textContent?.includes('Library Source'));
+      const reportLink = footerLinks.find((a) => a.textContent?.includes('Report Issue'));
+      const editLink = footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub'));
+      const llmsLink = footer.querySelector('[data-testid="footer-llms-link"]');
+
+      expect(sourceLink?.getAttribute('href')).toBe(
+        `https://github.com/Gaspar1992/angular-helpers/tree/main/libs/${id}`,
+      );
+      expect(reportLink?.getAttribute('href')).toContain(`docs%28${id}%29`);
+      expect(editLink).toBeUndefined();
+      expect(llmsLink?.textContent?.trim()).toBe('View llms.txt');
+    }
+
+    // Available v21 package route (/docs/ai?v=21) keeps full library sidebar, breadcrumb without badge, and Previous/Next footer
+    routerEvents$.next(new NavigationEnd(3, '/docs/ai?v=21', '/docs/ai?v=21'));
+    fixture.detectChanges();
+
+    expect(cmp.routeLibrary()?.id).toBe('ai');
+    expect(cmp.activeLibrary()?.id).toBe('ai');
+    expect(cmp.isRouteLibraryUnavailableInVersion()).toBe(false);
+    expect(el.querySelector('[data-testid="breadcrumb-version-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="package-switcher-version-badge"]')).toBeNull();
+    expect(el.querySelector('aside nav[aria-label="Documentation sections"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="docs-utility-footer"] .grid')).toBeTruthy();
+  });
+
+  it('renders shared docs utility footer on non-library routes and styles topbar llms.txt with border and surface tokens', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Topbar llms.txt control has matching border and surface styling
+    const topbarLlms = el.querySelector('[data-testid="topbar-llms-link"]') as HTMLAnchorElement;
+    expect(topbarLlms).toBeTruthy();
+    expect(topbarLlms.className).toContain('border');
+    expect(topbarLlms.className).toContain('border-border-subtle');
+    expect(topbarLlms.className).toContain('bg-base-200/70');
+
+    for (const route of ['/docs/getting-started', '/docs/api']) {
+      routerEvents$.next(new NavigationEnd(1, route, route));
+      fixture.detectChanges();
+
+      const footer = el.querySelector('[data-testid="docs-utility-footer"]') as HTMLElement;
+      expect(footer).toBeTruthy();
+      expect(footer.querySelector('.grid')).toBeNull();
+
+      const footerLinks = Array.from(footer.querySelectorAll('a'));
+      expect(footerLinks.find((a) => a.textContent?.includes('Report Issue'))).toBeTruthy();
+      expect(footer.querySelector('[data-testid="footer-llms-link"]')).toBeTruthy();
+      expect(footerLinks.find((a) => a.textContent?.includes('Library Source'))).toBeUndefined();
+      expect(
+        footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub')),
+      ).toBeUndefined();
+    }
+  });
 });

@@ -1,6 +1,7 @@
 // OlVectorLayerComponent
 
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -72,6 +73,7 @@ function unwrapDeclarativeOlFeature(olFeature: OLFeature, layerId: string): OLFe
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-vector-layer',
   template: '<ng-content />',
   providers: [

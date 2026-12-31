@@ -477,6 +477,7 @@ export interface AiResourceHandle<T> {
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   hasValue(): boolean;
   prepare(): Promise<void>;
@@ -638,6 +639,7 @@ export interface AiAgentHandle {
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
+  readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
