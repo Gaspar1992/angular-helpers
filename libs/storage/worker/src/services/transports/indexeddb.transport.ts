@@ -274,6 +274,39 @@ export class IndexedDBTransport implements StorageTransport {
   private openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
     return this.runExclusive(dbName, () => this.openDBInternal(dbName, storeName));
   }
+  private async decodeRawValue<T>(
+    raw: string | undefined,
+    options?: StorageSignalOptions,
+  ): Promise<T | undefined> {
+    if (!raw) {
+      return undefined;
+    }
+
+    if (options?.encrypt) {
+      const passphrase = options.passphrase ?? this.secretPassphrase;
+      if (!passphrase) throw new Error('Encryption passphrase not provided');
+      const decrypted = await decrypt(raw, passphrase);
+      return deserializeData<T>(decrypted, options?.serializer === 'toon');
+    }
+
+    return deserializeData<T>(raw, options?.serializer === 'toon');
+  }
+
+  private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<string> {
+    const encryptData = options?.encrypt ?? false;
+    const useToon = options?.serializer === 'toon';
+
+    let payload = await serializeData(data, useToon);
+
+    if (encryptData) {
+      const passphrase = options?.passphrase ?? this.secretPassphrase;
+      if (!passphrase) throw new Error('Encryption passphrase not provided');
+      payload = await encrypt(payload, passphrase);
+    }
+
+    return payload;
+  }
+
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
     if (typeof indexedDB === 'undefined') return undefined;
 
@@ -292,37 +325,78 @@ export class IndexedDBTransport implements StorageTransport {
         });
       });
 
-      if (!raw) {
-        return undefined;
-      }
-
-      if (options?.encrypt) {
-        const passphrase = options.passphrase ?? this.secretPassphrase;
-        if (!passphrase) throw new Error('Encryption passphrase not provided');
-        const decrypted = await decrypt(raw, passphrase);
-        return deserializeData<T>(decrypted, options?.serializer === 'toon');
-      }
-
-      return deserializeData<T>(raw, options?.serializer === 'toon');
+      return await this.decodeRawValue<T>(raw, options);
     } catch {
       return undefined;
     }
   }
+
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    if (keys.length === 0) return [];
+    if (typeof indexedDB === 'undefined') return keys.map(() => undefined);
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    try {
+      const rawResults = await this.withStoreTransaction(dbName, storeName, (db) => {
+        return new Promise<Array<string | undefined>>((resolve, reject) => {
+          const transaction = db.transaction(storeName, 'readonly');
+          const store = transaction.objectStore(storeName);
+          const results: Array<string | undefined> = Array.from({ length: keys.length });
+          let remaining = keys.length;
+          let settled = false;
+
+          const fail = (error: unknown) => {
+            if (!settled) {
+              settled = true;
+              reject(error);
+            }
+          };
+
+          transaction.onerror = () =>
+            fail(transaction.error ?? new Error('IndexedDB transaction failed'));
+          transaction.onabort = () =>
+            fail(transaction.error ?? new Error('IndexedDB transaction aborted'));
+
+          for (let i = 0; i < keys.length; i++) {
+            const request = store.get(keys[i]);
+            request.onsuccess = () => {
+              results[i] = request.result as string | undefined;
+              remaining--;
+              if (remaining === 0 && !settled) {
+                settled = true;
+                resolve(results);
+              }
+            };
+            request.onerror = () => fail(request.error);
+          }
+        });
+      });
+
+      return await Promise.all(
+        rawResults.map(async (raw) => {
+          try {
+            return await this.decodeRawValue<T>(raw, options);
+          } catch {
+            return undefined;
+          }
+        }),
+      );
+    } catch {
+      return keys.map(() => undefined);
+    }
+  }
+
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
     if (typeof indexedDB === 'undefined') return;
 
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
-    const encryptData = options?.encrypt ?? false;
-    const useToon = options?.serializer === 'toon';
-
-    let payload = await serializeData(data, useToon);
-
-    if (encryptData) {
-      const passphrase = options?.passphrase ?? this.secretPassphrase;
-      if (!passphrase) throw new Error('Encryption passphrase not provided');
-      payload = await encrypt(payload, passphrase);
-    }
+    const payload = await this.prepareWritePayload(data, options);
 
     return await this.withStoreTransaction(dbName, storeName, (db) => {
       return new Promise<void>((resolve, reject) => {
@@ -332,6 +406,60 @@ export class IndexedDBTransport implements StorageTransport {
 
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
+      });
+    });
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    if (typeof indexedDB === 'undefined' || entries.length === 0) return;
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    // Serialize and encrypt all payloads BEFORE opening the readwrite transaction
+    // so the IDB transaction never auto-commits across async microtasks.
+    const prepared = await Promise.all(
+      entries.map(
+        async ([key, data]) => [key, await this.prepareWritePayload(data, options)] as const,
+      ),
+    );
+
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        let requestError: unknown;
+        let settled = false;
+
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+
+        const fail = (error: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+        };
+
+        transaction.oncomplete = finish;
+        transaction.onerror = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction failed'));
+        transaction.onabort = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction aborted'));
+
+        for (const [key, payload] of prepared) {
+          const request = store.put(payload, key);
+          request.onerror = () => {
+            requestError = request.error;
+          };
+        }
       });
     });
   }
@@ -352,5 +480,245 @@ export class IndexedDBTransport implements StorageTransport {
         request.onerror = () => reject(request.error);
       });
     });
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    if (typeof indexedDB === 'undefined' || keys.length === 0) return;
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        let requestError: unknown;
+        let settled = false;
+
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+
+        const fail = (error: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+        };
+
+        transaction.oncomplete = finish;
+        transaction.onerror = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction failed'));
+        transaction.onabort = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction aborted'));
+
+        for (const key of keys) {
+          const request = store.delete(key);
+          request.onerror = () => {
+            requestError = request.error;
+          };
+        }
+      });
+    });
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    if (typeof indexedDB === 'undefined') return;
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readwrite');
+        const store = transaction.objectStore(storeName);
+        let requestError: unknown;
+        let settled = false;
+
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+
+        const fail = (error: unknown) => {
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+        };
+
+        transaction.oncomplete = finish;
+        transaction.onerror = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction failed'));
+        transaction.onabort = () =>
+          fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction aborted'));
+
+        const request = store.clear();
+        request.onerror = () => {
+          requestError = request.error;
+        };
+      });
+    });
+  }
+
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    if (typeof indexedDB === 'undefined') return [];
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    return await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<string[]>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readonly');
+        const store = transaction.objectStore(storeName);
+
+        if (typeof store.getAllKeys === 'function') {
+          const request = store.getAllKeys();
+          request.onsuccess = () => resolve((request.result as IDBValidKey[]).map(String));
+          request.onerror = () => reject(request.error);
+          return;
+        }
+
+        const result: string[] = [];
+        const request =
+          typeof store.openKeyCursor === 'function' ? store.openKeyCursor() : store.openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve(result);
+            return;
+          }
+          result.push(String(cursor.key));
+          cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      });
+    });
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    if (typeof indexedDB === 'undefined') return [];
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    const rawValues = await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<string[]>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readonly');
+        const store = transaction.objectStore(storeName);
+
+        if (typeof store.getAll === 'function') {
+          const request = store.getAll();
+          request.onsuccess = () => resolve(request.result as string[]);
+          request.onerror = () => reject(request.error);
+          return;
+        }
+
+        const result: string[] = [];
+        const request = store.openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve(result);
+            return;
+          }
+          result.push(cursor.value as string);
+          cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      });
+    });
+
+    const decoded: T[] = [];
+    for (const raw of rawValues) {
+      try {
+        const value = await this.decodeRawValue<T>(raw, options);
+        if (value !== undefined) {
+          decoded.push(value);
+        }
+      } catch {
+        // Skip undecryptable or corrupted entries
+      }
+    }
+    return decoded;
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    if (typeof indexedDB === 'undefined') return [];
+
+    const dbName = options?.dbName ?? 'ah_db';
+    const storeName = options?.storeName ?? 'kv';
+
+    const rawEntries = await this.withStoreTransaction(dbName, storeName, (db) => {
+      return new Promise<Array<readonly [string, string]>>((resolve, reject) => {
+        const transaction = db.transaction(storeName, 'readonly');
+        const store = transaction.objectStore(storeName);
+
+        if (typeof store.getAllKeys === 'function' && typeof store.getAll === 'function') {
+          let keysResult: IDBValidKey[] | undefined;
+          let valuesResult: string[] | undefined;
+          let settled = false;
+
+          const fail = (error: unknown) => {
+            if (!settled) {
+              settled = true;
+              reject(error);
+            }
+          };
+
+          const tryResolve = () => {
+            if (!settled && keysResult !== undefined && valuesResult !== undefined) {
+              settled = true;
+              resolve(keysResult.map((k, idx) => [String(k), valuesResult![idx]] as const));
+            }
+          };
+
+          const keysReq = store.getAllKeys();
+          const valuesReq = store.getAll();
+          keysReq.onsuccess = () => {
+            keysResult = keysReq.result as IDBValidKey[];
+            tryResolve();
+          };
+          valuesReq.onsuccess = () => {
+            valuesResult = valuesReq.result as string[];
+            tryResolve();
+          };
+          keysReq.onerror = () => fail(keysReq.error);
+          valuesReq.onerror = () => fail(valuesReq.error);
+          return;
+        }
+
+        const result: Array<readonly [string, string]> = [];
+        const request = store.openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve(result);
+            return;
+          }
+          result.push([String(cursor.key), cursor.value as string]);
+          cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      });
+    });
+
+    const decoded: Array<[string, T]> = [];
+    for (const [key, raw] of rawEntries) {
+      try {
+        const value = await this.decodeRawValue<T>(raw, options);
+        if (value !== undefined) {
+          decoded.push([key, value]);
+        }
+      } catch {
+        // Skip undecryptable or corrupted entries
+      }
+    }
+    return decoded;
   }
 }

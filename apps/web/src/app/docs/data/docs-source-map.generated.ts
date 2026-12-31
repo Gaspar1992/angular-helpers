@@ -982,7 +982,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/local-transport': {
     sourcePath: 'libs/storage/transports/src/local.transport.ts',
     startLine: 58,
-    endLine: 441,
+    endLine: 601,
   },
   '/docs/storage/offline-sync': {
     sourcePath: 'libs/storage/offline-sync/src/offline-sync.service.ts',
@@ -997,12 +997,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/storage-transport': {
     sourcePath: 'libs/storage/worker/src/services/storage-transport.ts',
     startLine: 3,
-    endLine: 29,
+    endLine: 70,
   },
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
     startLine: 21,
-    endLine: 360,
+    endLine: 479,
   },
   '/docs/testing/environment-mocks': {
     sourcePath: 'libs/testing/src/environment-mocks.ts',

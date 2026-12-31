@@ -17,6 +17,47 @@ export interface StorageTransport {
   delete(key: string, options?: StorageSignalOptions): Promise<void>;
 
   /**
+   * Reads multiple persisted values asynchronously in a single operation when supported.
+   */
+  readMany?<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>>;
+
+  /**
+   * Writes multiple persisted entries asynchronously in a single operation when supported.
+   */
+  writeMany?<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void>;
+
+  /**
+   * Deletes multiple persisted keys asynchronously in a single operation when supported.
+   */
+  deleteMany?(keys: readonly string[], options?: StorageSignalOptions): Promise<void>;
+
+  /**
+   * Removes all persisted entries from the target store/namespace asynchronously.
+   */
+  clear?(options?: StorageSignalOptions): Promise<void>;
+
+  /**
+   * Lists all persisted keys in the target store/namespace asynchronously.
+   */
+  keys?(options?: StorageSignalOptions): Promise<string[]>;
+
+  /**
+   * Lists all persisted values in the target store/namespace asynchronously.
+   */
+  values?<T = unknown>(options?: StorageSignalOptions): Promise<T[]>;
+
+  /**
+   * Lists all persisted `[key, value]` entries in the target store/namespace asynchronously.
+   */
+  entries?<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>>;
+
+  /**
    * Subscribes a callback for external changes (multi-tab synchronization).
    * Passes `undefined` when the key is deleted or storage is cleared.
    * Returns an unsubscribe function.

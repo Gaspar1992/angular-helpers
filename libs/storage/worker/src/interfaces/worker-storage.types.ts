@@ -1,11 +1,23 @@
 import type { StorageSignalOptions } from './storage-options.types';
 
-export type WorkerStorageAction = 'init' | 'read' | 'write' | 'delete';
+export type WorkerStorageAction =
+  | 'init'
+  | 'read'
+  | 'write'
+  | 'delete'
+  | 'readMany'
+  | 'writeMany'
+  | 'deleteMany'
+  | 'clear'
+  | 'keys'
+  | 'values'
+  | 'entries';
 
 export interface WorkerStorageRequest {
   type: WorkerStorageAction;
   requestId: string;
   key?: string;
+  keys?: readonly string[];
   payload?: any;
   options?: StorageSignalOptions & {
     useToon?: boolean;
@@ -14,7 +26,7 @@ export interface WorkerStorageRequest {
 }
 
 export interface WorkerStorageResponse {
-  type: 'response' | 'change' | 'error';
+  type: 'response' | 'change' | 'clear' | 'error';
   requestId?: string;
   key?: string;
   payload?: any;
