@@ -4,6 +4,7 @@ export const WORKER_HTTP_ENTRIES: ServiceDoc[] = [
   {
     id: 'transport',
     name: 'createWorkerTransport',
+    symbolKind: 'function',
     description:
       'Typed RPC bridge between main thread and Web Worker. Wraps postMessage with request/response correlation, Observable API, and automatic cancellation on unsubscribe.',
     scope: 'root',
@@ -61,6 +62,7 @@ transport.terminate();`,
   {
     id: 'interceptors',
     name: 'createWorkerPipeline',
+    symbolKind: 'function',
     description:
       'Creates a request pipeline inside the worker using pure-function interceptors. No Angular DI, no DOM access — just (req, next) => Promise<response>.',
     scope: 'root',
@@ -169,6 +171,7 @@ createWorkerPipeline([
   {
     id: 'serializer',
     name: 'Serializers',
+    symbolKind: 'utility',
     description:
       'Pluggable serialization for the postMessage boundary. Structured clone (zero overhead), seroval (full type fidelity), or auto-detect (smart selection).',
     scope: 'root',
@@ -248,6 +251,7 @@ export class WorkerSerializerDemoComponent {
   {
     id: 'backend',
     name: 'provideWorkerHttpClient',
+    symbolKind: 'function',
     description:
       'Angular HttpBackend replacement that routes HttpClient requests to Web Workers off the main thread. Drop-in integration with Angular DI — use WorkerHttpClient just like HttpClient.',
     scope: 'root',
@@ -432,6 +436,7 @@ export const appConfig: ApplicationConfig = {
   {
     id: 'crypto',
     name: 'WebCrypto Utilities',
+    symbolKind: 'utility',
     description:
       'Standalone WebCrypto primitives for HMAC signing, AES-GCM encryption, and content hashing. Useful in workers and main thread; workers provide memory isolation for key material.',
     scope: 'root',
@@ -539,6 +544,7 @@ export class WorkerCryptoDemoComponent {
   {
     id: 'streams-polyfill',
     name: 'Streams Polyfill',
+    symbolKind: 'utility',
     description:
       'Safari Transferable Streams Ponyfill. Provides ReadableStream, TransformStream, and WritableStream implementations that support structuredClone transfer to/from Web Workers on Safari 16-17.',
     scope: 'root',
@@ -602,6 +608,7 @@ export class StreamsPolyfillDemoComponent {
   {
     id: 'esbuild-plugin',
     name: 'esbuild Plugin',
+    symbolKind: 'utility',
     description:
       'Build-time esbuild plugin for bundling worker interceptors. Auto-discovers and injects interceptor imports into worker files during compilation.',
     scope: 'root',
@@ -648,6 +655,7 @@ export default {
   {
     id: 'realtime',
     name: 'Realtime Clients',
+    symbolKind: 'utility',
     description:
       'Off-main-thread WebSockets and Server-Sent Events (SSE) clients running inside Web Workers. Offloads high-frequency stream parsing and data filtering from the main thread, communicating status and message streams via Angular Signals and RxJS.',
     scope: 'root',
@@ -758,6 +766,7 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
   {
     id: 'worker-http-resource',
     name: 'workerHttpResource',
+    symbolKind: 'function',
     description:
       'Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`. Automatically merges `WORKER_TARGET` and `WORKER_HTTP_TIMEOUT` into a fresh `HttpContext` without mutating caller-supplied contexts.',
     scope: 'provided',
@@ -825,6 +834,7 @@ export class UserDirectoryComponent {
   {
     id: 'worker-http-mutation',
     name: 'workerHttpMutation',
+    symbolKind: 'function',
     description:
       'Creates a declarative HTTP mutation primitive over `WorkerHttpClient` and `@angular-helpers/core` `mutationSignal` with reactive state, optimistic rollback hooks, `AbortSignal` cancellation, declarative cache invalidation, and offline-queued HTTP 202 detection.',
     scope: 'provided',

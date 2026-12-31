@@ -14,7 +14,14 @@ import { YJS_SERVICES } from '../../data/yjs.data';
 import { AngularVersion } from '../../models/angular-version.model';
 import type { ServiceDoc } from '../../models/doc-meta.model';
 import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
-import { buildApiCatalogForVersion } from './api-explorer.models';
+import {
+  API_SYMBOL_KIND_LABELS,
+  DEFAULT_API_STATUSES,
+  buildApiCatalogForVersion,
+  buildSymbolKindOptionsForVersion,
+  isDefaultStatusSelection,
+  parseStatusParam,
+} from './api-explorer.models';
 
 const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
   { packageId: 'core', docs: CORE_SERVICES },
@@ -39,7 +46,9 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
         ssrSupport: doc.ssrSupport ?? null,
+        deprecated: Boolean(doc.deprecated),
         importPath: doc.importPath,
+        symbolKind: doc.symbolKind,
       });
     }
   }
@@ -104,5 +113,65 @@ describe('api-explorer.models metadata index', () => {
     for (const helper of ['injectkeystroke', 'injectmagickeys', 'injectkeymodifier']) {
       expect(catalog.some((entry) => entry.searchHaystack.includes(helper))).toBe(true);
     }
+  });
+
+  it('exposes symbolKind on every catalog entry, indexes kind names in searchHaystack, and builds per-version symbol-kind options', () => {
+    const v22Catalog = buildApiCatalogForVersion(AngularVersion.v22);
+    expect(v22Catalog.length).toBeGreaterThan(0);
+
+    const resizeObserver = v22Catalog.find(
+      (entry) => entry.route === '/docs/browser-web-apis/resize-observer',
+    );
+    expect(resizeObserver?.symbolKind).toBe('service');
+    expect(resizeObserver?.searchHaystack).toContain('service');
+
+    const copyButton = v22Catalog.find(
+      (entry) => entry.route === '/docs/browser-web-apis/copy-button-directive',
+    );
+    expect(copyButton?.symbolKind).toBe('directive');
+    expect(copyButton?.searchHaystack).toContain('directive');
+
+    const olMap = v22Catalog.find((entry) => entry.route === '/docs/openlayers/map');
+    expect(olMap?.symbolKind).toBe('component');
+    expect(olMap?.searchHaystack).toContain('component');
+
+    const ngAdd = v22Catalog.find((entry) => entry.route === '/docs/schematics/ng-add');
+    expect(ngAdd?.symbolKind).toBe('schematic');
+    expect(ngAdd?.searchHaystack).toContain('schematic');
+
+    const v22Options = buildSymbolKindOptionsForVersion(AngularVersion.v22);
+    expect(v22Options.map((opt) => opt.id)).toEqual([
+      'service',
+      'function',
+      'component',
+      'directive',
+      'class',
+      'schematic',
+      'utility',
+    ]);
+    expect(v22Options.reduce((sum, opt) => sum + opt.count, 0)).toBe(v22Catalog.length);
+    for (const opt of v22Options) {
+      expect(opt.label).toBe(API_SYMBOL_KIND_LABELS[opt.id]);
+      expect(opt.count).toBeGreaterThan(0);
+    }
+
+    const v21Catalog = buildApiCatalogForVersion(AngularVersion.v21);
+    const v21Options = buildSymbolKindOptionsForVersion(AngularVersion.v21);
+    expect(v21Options.reduce((sum, opt) => sum + opt.count, 0)).toBe(v21Catalog.length);
+    expect(v21Catalog.length).toBeLessThan(v22Catalog.length);
+  });
+
+  it('parses ?status= query params and maps legacy ?exp=1 to experimental status', () => {
+    expect(parseStatusParam([], false)).toEqual(DEFAULT_API_STATUSES);
+    expect(parseStatusParam([], true)).toEqual(['experimental']);
+    expect(parseStatusParam(['deprecated'], false)).toEqual(['deprecated']);
+    expect(parseStatusParam(['deprecated,stable'], false)).toEqual(['stable', 'deprecated']);
+    expect(parseStatusParam(['stable'], true)).toEqual(['stable']);
+    expect(parseStatusParam(['invalid'], false)).toEqual(DEFAULT_API_STATUSES);
+
+    expect(isDefaultStatusSelection(['stable', 'experimental'])).toBe(true);
+    expect(isDefaultStatusSelection(['experimental', 'stable'])).toBe(true);
+    expect(isDefaultStatusSelection(['stable', 'experimental', 'deprecated'])).toBe(false);
+    expect(isDefaultStatusSelection(['experimental'])).toBe(false);
   });
 });

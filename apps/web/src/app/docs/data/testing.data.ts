@@ -4,6 +4,7 @@ export const TESTING_SERVICES: ServiceDoc[] = [
   {
     id: 'render',
     name: 'render',
+    symbolKind: 'function',
     description:
       'Lightweight, intuitive component rendering utility for modern Angular unit tests. Supports signals, inputs, outputs, template projections, and custom providers without verbose TestBed boilerplate.',
     scope: 'provided',
@@ -92,6 +93,7 @@ it('renders user name, handles element events, and awaits async updates', async 
   {
     id: 'mock-service',
     name: 'provideMockService',
+    symbolKind: 'function',
     description:
       'Creates auto-spied mocks for Angular services and providers. Replaces all methods with runner-agnostic spies (Vitest, Jest, Jasmine, or custom spyFactory) while preserving type signatures.',
     scope: 'provided',
@@ -122,6 +124,7 @@ TestBed.configureTestingModule({
   {
     id: 'mock-component',
     name: 'MockComponent',
+    symbolKind: 'function',
     description:
       'Creates lightweight stub components matching real component selectors and input/output contracts for shallow unit testing.',
     scope: 'provided',
@@ -147,6 +150,7 @@ TestBed.configureTestingModule({
   {
     id: 'mock-pipe',
     name: 'MockPipe',
+    symbolKind: 'function',
     description:
       'Creates a stub pipe that returns input value directly or custom transforms for test isolation.',
     scope: 'provided',
@@ -168,6 +172,7 @@ TestBed.configureTestingModule({
   {
     id: 'render-with-router',
     name: 'renderWithRouter',
+    symbolKind: 'function',
     description:
       'Renders a standalone Angular component with real routing configured via provideRouter() and provideLocationMocks(), initial route navigation, and a change-detecting navigate() helper.',
     scope: 'provided',
@@ -207,6 +212,7 @@ it('renders initial route and transitions via navigate()', async () => {
   {
     id: 'mock-router',
     name: 'provideMockRouter',
+    symbolKind: 'function',
     description:
       'Provides a mock Angular Router with runner-agnostic spy-backed navigation methods (navigate, navigateByUrl) and observable URL events.',
     scope: 'provided',
@@ -229,6 +235,7 @@ TestBed.configureTestingModule({
   {
     id: 'mock-activated-route',
     name: 'provideMockActivatedRoute',
+    symbolKind: 'function',
     description:
       'Provides a mock ActivatedRoute with configurable params, queryParams, and data streams/signals.',
     scope: 'provided',
@@ -256,6 +263,7 @@ TestBed.configureTestingModule({
   {
     id: 'mock-http',
     name: 'provideMockHttp',
+    symbolKind: 'function',
     description:
       'In-memory HTTP backend and MockHttpController for testing HttpClient requests with fluent expectations and responses.',
     scope: 'provided',
@@ -283,6 +291,7 @@ mockHttpRoute(httpCtrl, '/api/items', [{ id: 1 }]);`,
   {
     id: 'signal-testing',
     name: 'flushEffects',
+    symbolKind: 'function',
     description:
       'Forces immediate synchronous evaluation of Angular effect() queues in test environments.',
     scope: 'provided',
@@ -310,6 +319,7 @@ expect(double).toBe(10);`,
   {
     id: 'environment-mocks',
     name: 'setupHeadlessBrowserMocks',
+    symbolKind: 'function',
     description:
       'Installs comprehensive, deterministic headless browser mocks (ResizeObserver, IntersectionObserver, BroadcastChannel, WebCrypto, Canvas2D) into globalThis.',
     scope: 'provided',

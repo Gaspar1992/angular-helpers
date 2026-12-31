@@ -1,6 +1,14 @@
+import { ReadableStream } from 'node:stream/web';
 import { Component, Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  createAnthropicProvider,
+  createGeminiProvider,
+  createHttpProxyProvider,
+  createOllamaProvider,
+  createOpenAiCompatibleProvider,
+} from '@angular-helpers/ai/providers';
 import type {
   AiAgentStatus,
   AiAgentToolCallEvent,
@@ -1696,6 +1704,174 @@ describe('injectAiAgent', () => {
     expect(reply?.content).toBe('Hello streaming world!');
     expect(agent.status()).toBe('ready');
     expect(agent.messages().filter((m) => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('streams progressive assistant text through injectAiAgent across all five built-in HTTP providers with registered tools', async () => {
+    const encoder = new TextEncoder();
+    const makeAsyncStreamResponse = (
+      chunks: readonly string[],
+      contentType: string,
+      onBeforeChunk?: (chunkIndex: number) => void,
+    ): Response => {
+      let index = 0;
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (index >= chunks.length) {
+            controller.close();
+            return;
+          }
+          const currentIndex = index++;
+          if (currentIndex > 0) {
+            await new Promise<void>((resolve) => {
+              requestAnimationFrame(() => resolve());
+            });
+            onBeforeChunk?.(currentIndex);
+          }
+          controller.enqueue(encoder.encode(chunks[currentIndex]));
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'Content-Type': contentType } });
+    };
+
+    const getWeatherTool = defineAiTool({
+      name: 'get_weather',
+      description: 'Look up weather for a city',
+      inputSchema: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      execute: ({ city }: { city: string }) => ({ city, tempC: 21 }),
+    });
+
+    const cases: Array<{
+      name: string;
+      createProvider: (fetchImpl: typeof fetch) => AiProvider;
+      contentType: string;
+      turn1Chunks: readonly string[];
+      turn2Chunks: readonly string[];
+      expectedFinal: string;
+    }> = [
+      {
+        name: 'openai',
+        createProvider: (fetchImpl) =>
+          createOpenAiCompatibleProvider({ model: 'gpt-4.1-mini', fetch: fetchImpl }),
+        contentType: 'text/event-stream',
+        turn1Chunks: [
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\\"city\\":"}}]}}]}\n\n',
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"Oslo\\"}"}}]}}]}\n\n',
+          'data: [DONE]\n\n',
+        ],
+        turn2Chunks: [
+          'data: {"choices":[{"delta":{"content":"Oslo is "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"21C."}}]}\n\n',
+          'data: [DONE]\n\n',
+        ],
+        expectedFinal: 'Oslo is 21C.',
+      },
+      {
+        name: 'anthropic',
+        createProvider: (fetchImpl) =>
+          createAnthropicProvider({ model: 'claude-sonnet-4-20250514', fetch: fetchImpl }),
+        contentType: 'text/event-stream',
+        turn1Chunks: [
+          'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"get_weather","input":{}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"city\\":\\"Oslo\\"}"}}\n\n',
+        ],
+        turn2Chunks: [
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oslo is "}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"21C."}}\n\n',
+        ],
+        expectedFinal: 'Oslo is 21C.',
+      },
+      {
+        name: 'gemini',
+        createProvider: (fetchImpl) =>
+          createGeminiProvider({ model: 'gemini-2.5-flash', fetch: fetchImpl }),
+        contentType: 'text/event-stream',
+        turn1Chunks: [
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Oslo"}}}]}}]}\n\n',
+        ],
+        turn2Chunks: [
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Oslo is "}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"21C."}]}}]}\n\n',
+        ],
+        expectedFinal: 'Oslo is 21C.',
+      },
+      {
+        name: 'ollama',
+        createProvider: (fetchImpl) =>
+          createOllamaProvider({ model: 'llama3.2', fetch: fetchImpl }),
+        contentType: 'application/x-ndjson',
+        turn1Chunks: [
+          '{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_weather","arguments":{"city":"Oslo"}}}]},"done":true}\n',
+        ],
+        turn2Chunks: [
+          '{"message":{"role":"assistant","content":"Oslo is "},"done":false}\n',
+          '{"message":{"role":"assistant","content":"21C."},"done":true}\n',
+        ],
+        expectedFinal: 'Oslo is 21C.',
+      },
+      {
+        name: 'http-proxy',
+        createProvider: (fetchImpl) =>
+          createHttpProxyProvider({ url: 'https://bff.example.test/api/agent', fetch: fetchImpl }),
+        contentType: 'text/event-stream',
+        turn1Chunks: [
+          'data: {"toolCalls":[{"id":"proxy_1","name":"get_weather","args":{"city":"Oslo"}}]}\n\n',
+        ],
+        turn2Chunks: ['data: {"text":"Oslo is "}\n\n', 'data: {"text":"21C."}\n\n'],
+        expectedFinal: 'Oslo is 21C.',
+      },
+    ];
+
+    for (const testCase of cases) {
+      let turn = 0;
+      const observedStatuses: AiAgentStatus[] = [];
+      const observedPartials: string[] = [];
+      let activeAgent: ReturnType<typeof injectAiAgent> | undefined = undefined;
+      const mockFetch = vi.fn(async () => {
+        turn += 1;
+        return makeAsyncStreamResponse(
+          turn === 1 ? testCase.turn1Chunks : testCase.turn2Chunks,
+          testCase.contentType,
+          turn === 2
+            ? (chunkIndex) => {
+                if (chunkIndex === 1 && activeAgent) {
+                  observedStatuses.push(activeAgent.status());
+                  observedPartials.push(
+                    activeAgent.messages()[activeAgent.messages().length - 1]?.content ?? '',
+                  );
+                }
+              }
+            : undefined,
+        );
+      });
+
+      const provider = testCase.createProvider(mockFetch as typeof fetch);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [getWeatherTool],
+        }),
+      );
+      activeAgent = agent;
+
+      const reply = await agent.run('Weather in Oslo?');
+
+      expect(reply?.content, testCase.name).toBe(testCase.expectedFinal);
+      expect(agent.status(), testCase.name).toBe('ready');
+      expect(agent.steps(), testCase.name).toHaveLength(2);
+      expect(agent.steps()[0].toolCalls[0]?.name, testCase.name).toBe('get_weather');
+      expect(agent.steps()[0].toolCalls[0]?.args, testCase.name).toEqual({ city: 'Oslo' });
+      expect(observedStatuses, testCase.name).toEqual(['streaming']);
+      expect(observedPartials, testCase.name).toEqual(['Oslo is ']);
+    }
   });
 
   it('invokes step hooks on direct streaming and supports prepareStep message overrides with registered tools', async () => {
