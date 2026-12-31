@@ -22,12 +22,16 @@ import {
   createHttpProxyProvider,
   createOllamaProvider,
   createOpenAiCompatibleProvider,
+  createOpenAiResponsesProvider,
+  createVercelAiProvider,
   defineAiProviderDriver,
   geminiWireDriver,
   httpProxyWireDriver,
   ollamaWireDriver,
+  openAiResponsesWireDriver,
   openAiWireDriver,
   parseWireStream,
+  vercelAiWireDriver,
   type AiBaseHttpProviderConfig,
 } from './index';
 
@@ -2247,6 +2251,448 @@ describe('@angular-helpers/ai/providers', () => {
     expect(history.snapshot()).toEqual([
       { role: 'user', content: 'Describe this image\nBe concise' },
       { role: 'assistant', content: 'A tiny PNG.' },
+    ]);
+  });
+
+  it('parses SSE event metadata with sse-events format and includeSseEvent option without breaking sse', async () => {
+    const sseChunks = [
+      'event: response.output_text.delta\n',
+      'data: {"delta":"Hello "}\n\n',
+      'event: response.output_text.',
+      'delta\ndata: {"delta":"world"}\n\n',
+      'data: {"type":"plain"}\n\n',
+      'data: [DONE]\n\n',
+    ];
+
+    const sseEventsFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse-events')) {
+      sseEventsFrames.push(frame);
+    }
+
+    expect(sseEventsFrames).toEqual([
+      { event: 'response.output_text.delta', data: { delta: 'Hello ' } },
+      { event: 'response.output_text.delta', data: { delta: 'world' } },
+      { data: { type: 'plain' } },
+    ]);
+
+    const optionFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse', undefined, {
+      includeSseEvent: true,
+    })) {
+      optionFrames.push(frame);
+    }
+    expect(optionFrames).toEqual(sseEventsFrames);
+
+    // Default 'sse' format preserves backward-compatible raw payload behavior.
+    const defaultSseFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse')) {
+      defaultSseFrames.push(frame);
+    }
+    expect(defaultSseFrames).toEqual([{ delta: 'Hello ' }, { delta: 'world' }, { type: 'plain' }]);
+
+    // Also handles back-to-back event blocks without blank lines and trailing remainder.
+    const compactResponse = makeStreamResponse([
+      'event: first\ndata: {"n":1}\nevent: second\ndata: {"n":2}',
+    ]);
+    const compactFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(compactResponse, 'sse-events')) {
+      compactFrames.push(frame);
+    }
+    expect(compactFrames).toEqual([
+      { event: 'first', data: { n: 1 } },
+      { event: 'second', data: { n: 2 } },
+    ]);
+  });
+
+  it('parses line-prefixed Vercel v4 Data Stream frames with vercel-data format', async () => {
+    const response = makeStreamResponse(
+      [
+        '0:"Hello "\n',
+        '0:"https://example.com:8080"\n',
+        '9:{"toolCallId":"call_1","toolName":"getWeather","args":{"city":"Madrid"}}\n',
+        'd:{"finishReason":"stop","usage":{"promptTokens":12,"completionTokens":8}}',
+      ],
+      'text/plain; charset=utf-8',
+    );
+
+    const frames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(response, 'vercel-data')) {
+      frames.push(frame);
+    }
+
+    expect(frames).toEqual([
+      { prefix: '0', value: 'Hello ' },
+      { prefix: '0', value: 'https://example.com:8080' },
+      {
+        prefix: '9',
+        value: {
+          toolCallId: 'call_1',
+          toolName: 'getWeather',
+          args: { city: 'Madrid' },
+        },
+      },
+      {
+        prefix: 'd',
+        value: {
+          finishReason: 'stop',
+          usage: { promptTokens: 12, completionTokens: 8 },
+        },
+      },
+    ]);
+  });
+
+  it('supports Vercel AI SDK v5 UI Message Stream via header negotiation (text, tool calls, usage, auth)', async () => {
+    let seenHeaders: Record<string, string> = {};
+    let seenBody: Record<string, unknown> = {};
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenHeaders = (init?.headers as Record<string, string>) ?? {};
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const events = [
+            'data: {"type":"start","messageId":"msg_1"}\n\n',
+            'data: {"type":"text-delta","id":"t1","delta":"Hola "}\n\n',
+            'data: {"type":"text-delta","id":"t1","delta":"mundo"}\n\n',
+            'data: {"type":"tool-input-start","toolCallId":"call_v5","toolName":"getWeather"}\n\n',
+            'data: {"type":"tool-input-available","toolCallId":"call_v5","toolName":"getWeather","input":{"city":"Madrid"}}\n\n',
+            'data: {"type":"finish","messageMetadata":{"usage":{"inputTokens":20,"outputTokens":14,"totalTokens":34}}}\n\n',
+            'data: [DONE]\n\n',
+          ];
+          for (const chunk of events) {
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'x-vercel-ai-ui-message-stream': 'v1',
+        },
+      });
+    });
+
+    const provider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat',
+      model: 'gpt-4.1-mini',
+      getAuthHeaders: async () => ({ Authorization: 'Bearer bff-token' }),
+      contextWindow: 128000,
+      body: { chatId: 'chat-42' },
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession();
+    const streamed: string[] = [];
+    for await (const chunk of session.promptStreaming!('Saluda')) {
+      streamed.push(chunk);
+    }
+
+    expect(streamed.join('')).toBe('Hola mundo');
+    expect(seenHeaders['Authorization']).toBe('Bearer bff-token');
+    expect(seenBody['chatId']).toBe('chat-42');
+    expect(seenBody['model']).toBe('gpt-4.1-mini');
+    expect(session.contextUsage).toBe(34);
+    expect(session.contextWindow).toBe(128000);
+
+    // Also verifies tool calls and usage extraction in promptToolTurn against SSE BFF response.
+    const turnResult = await session.promptToolTurn!({
+      messages: [{ id: 'u1', role: 'user', content: 'Weather in Madrid?', createdAt: new Date(0) }],
+      tools: [
+        defineAiTool({
+          name: 'getWeather',
+          description: 'Get weather by city',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+          execute: async () => ({ temp: 22 }),
+        }),
+      ],
+    });
+
+    expect(turnResult.text).toBe('Hola mundo');
+    expect(turnResult.toolCalls).toEqual([
+      { id: 'call_v5', name: 'getWeather', args: { city: 'Madrid' } },
+    ]);
+  });
+
+  it('supports Vercel AI SDK v4 Data Stream via response-header negotiation and explicit protocol', async () => {
+    const makeV4Response = (includeHeader: boolean): Response => {
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const lines = [
+            'f:{"messageId":"msg_v4"}\n',
+            '0:"Weather: "\n',
+            '0:"sunny"\n',
+            '9:{"toolCallId":"call_v4","toolName":"lookupForecast","args":{"city":"Seville"}}\n',
+            'd:{"finishReason":"tool-calls","usage":{"promptTokens":15,"completionTokens":9}}\n',
+          ];
+          for (const line of lines) {
+            controller.enqueue(encoder.encode(line));
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          ...(includeHeader ? { 'x-vercel-ai-data-stream': 'v1' } : {}),
+        },
+      });
+    };
+
+    // 1. Auto-negotiated via x-vercel-ai-data-stream header
+    const autoProvider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat-v4',
+      contextWindow: 64000,
+      fetch: vi.fn(async () => makeV4Response(true)) as typeof fetch,
+    });
+    const autoSession = await autoProvider.createSession();
+    const textChunks: string[] = [];
+    for await (const chunk of autoSession.promptStreaming!('Forecast?')) {
+      textChunks.push(chunk);
+    }
+    expect(textChunks.join('')).toBe('Weather: sunny');
+    expect(autoSession.contextUsage).toBe(24);
+    expect(autoSession.contextWindow).toBe(64000);
+
+    // 2. Explicit protocol: 'data-stream' without needing response headers
+    const explicitProvider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat-v4',
+      protocol: 'data-stream',
+      fetch: vi.fn(async () => makeV4Response(false)) as typeof fetch,
+    });
+    const explicitSession = await explicitProvider.createSession();
+    const toolTurn = await explicitSession.promptToolTurn!({
+      messages: [{ id: 'u1', role: 'user', content: 'Check Seville', createdAt: new Date(0) }],
+      tools: [],
+    });
+
+    expect(toolTurn.text).toBe('Weather: sunny');
+    expect(toolTurn.toolCalls).toEqual([
+      { id: 'call_v4', name: 'lookupForecast', args: { city: 'Seville' } },
+    ]);
+    expect(explicitSession.contextUsage).toBe(24);
+    expect(vercelAiWireDriver.id).toBe('vercel-ai');
+  });
+
+  it('supports OpenAI Responses API (/v1/responses) streaming SSE, structured output, previousResponseId, and usage', async () => {
+    let seenUrl = '';
+    let seenAuth = '';
+    let seenBody: Record<string, unknown> = {};
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      seenUrl = String(url);
+      const headers = (init?.headers as Record<string, string>) ?? {};
+      seenAuth = headers['Authorization'];
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return makeStreamResponse([
+        'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_2"}}\n\n',
+        'event: response.output_text.delta\ndata: {"delta":"{\\"status\\":"}\n\n',
+        'event: response.output_text.delta\ndata: {"delta":"\\"ok\\"}"}\n\n',
+        'event: response.output_item.done\ndata: {"item":{"type":"function_call","call_id":"call_resp_1","name":"notify","arguments":"{\\"channel\\":\\"ops\\"}"}}\n\n',
+        'event: response.completed\ndata: {"response":{"id":"resp_2","usage":{"input_tokens":30,"output_tokens":12,"total_tokens":42}}}\n\n',
+      ]);
+    });
+
+    let prevId: string | undefined = 'resp_1';
+    const provider = createOpenAiResponsesProvider({
+      baseUrl: 'https://api.openai.com/v1/',
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-resp-test',
+      instructions: 'Follow policy.',
+      previousResponseId: () => prevId,
+      store: true,
+      maxOutputTokens: 512,
+      structuredOutputName: 'status_payload',
+      structuredOutputStrict: true,
+      contextWindow: 128000,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'Be concise.' });
+    const snapshots: Array<{ status?: string }> = [];
+    for await (const snap of session.promptStructuredStreaming!<{ status: string }>('Ping', {
+      type: 'object',
+      properties: { status: { type: 'string' } },
+      required: ['status'],
+      additionalProperties: false,
+    })) {
+      snapshots.push(snap);
+    }
+
+    expect(seenUrl).toBe('https://api.openai.com/v1/responses');
+    expect(seenAuth).toBe('Bearer sk-resp-test');
+    expect(seenBody['model']).toBe('gpt-4.1-mini');
+    expect(seenBody['instructions']).toBe('Follow policy.\n\nBe concise.');
+    expect(seenBody['previous_response_id']).toBe('resp_1');
+    expect(seenBody['store']).toBe(true);
+    expect(seenBody['max_output_tokens']).toBe(512);
+    expect(seenBody['stream']).toBe(true);
+    expect(seenBody['input']).toEqual([{ role: 'user', content: 'Ping' }]);
+    expect(seenBody['text']).toEqual({
+      format: {
+        type: 'json_schema',
+        name: 'status_payload',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: { status: { type: 'string' } },
+          required: ['status'],
+          additionalProperties: false,
+        },
+      },
+    });
+    expect(snapshots[snapshots.length - 1]).toEqual({ status: 'ok' });
+    expect(session.contextUsage).toBe(42);
+    expect(session.contextWindow).toBe(128000);
+
+    // Verify parseFrame extracts function_call from response.output_item.done SSE envelope.
+    const toolFrame = openAiResponsesWireDriver.parseFrame(
+      {
+        event: 'response.output_item.done',
+        data: {
+          item: {
+            type: 'function_call',
+            call_id: 'call_resp_1',
+            name: 'notify',
+            arguments: '{"channel":"ops"}',
+          },
+        },
+      },
+      { model: 'gpt-4.1-mini' },
+    );
+    expect(toolFrame).toEqual({
+      toolCalls: [{ id: 'call_resp_1', name: 'notify', args: { channel: 'ops' } }],
+    });
+
+    prevId = undefined;
+  });
+
+  it('supports OpenAI Responses API non-streaming JSON output arrays and multi-turn tool calling', async () => {
+    const capturedBodies: Record<string, unknown>[] = [];
+    let callCount = 0;
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callCount += 1;
+      if (callCount === 1) {
+        return makeJsonResponse({
+          id: 'resp_tool_1',
+          object: 'response',
+          output: [
+            {
+              type: 'function_call',
+              call_id: 'call_weather_1',
+              name: 'getWeather',
+              arguments: '{"city":"Madrid"}',
+            },
+          ],
+          usage: { input_tokens: 18, output_tokens: 11, total_tokens: 29 },
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_tool_2',
+        object: 'response',
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Madrid is 22C and sunny.' }],
+          },
+        ],
+        usage: { input_tokens: 40, output_tokens: 10, total_tokens: 50 },
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-resp-tools',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'You are a weather assistant.' });
+    const weatherTool = defineAiTool({
+      name: 'getWeather',
+      description: 'Fetch weather by city',
+      inputSchema: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      execute: async () => ({ tempC: 22 }),
+    });
+
+    const turn1 = await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'What is the weather in Madrid?',
+          createdAt: new Date(0),
+        },
+      ],
+      tools: [weatherTool],
+    });
+
+    expect(turn1.toolCalls).toEqual([
+      { id: 'call_weather_1', name: 'getWeather', args: { city: 'Madrid' } },
+    ]);
+    expect(session.contextUsage).toBe(29);
+    expect(capturedBodies[0]['instructions']).toBe('You are a weather assistant.');
+    expect(capturedBodies[0]['tools']).toEqual([
+      {
+        type: 'function',
+        name: 'getWeather',
+        description: 'Fetch weather by city',
+        parameters: {
+          type: 'object',
+          properties: { city: { type: 'string' } },
+          required: ['city'],
+        },
+      },
+    ]);
+
+    const turn2 = await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'What is the weather in Madrid?',
+          createdAt: new Date(0),
+        },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: '',
+          toolCalls: turn1.toolCalls,
+          createdAt: new Date(1),
+        },
+        {
+          id: 'm3',
+          role: 'tool',
+          content: '{"tempC":22}',
+          toolResult: { toolCallId: 'call_weather_1', name: 'getWeather', output: { tempC: 22 } },
+          createdAt: new Date(2),
+        },
+      ],
+      tools: [weatherTool],
+    });
+
+    expect(turn2.text).toBe('Madrid is 22C and sunny.');
+    expect(session.contextUsage).toBe(50);
+    expect(capturedBodies[1]['input']).toEqual([
+      { role: 'user', content: 'What is the weather in Madrid?' },
+      {
+        type: 'function_call',
+        call_id: 'call_weather_1',
+        name: 'getWeather',
+        arguments: '{"city":"Madrid"}',
+      },
+      {
+        type: 'function_call_output',
+        call_id: 'call_weather_1',
+        output: '{"tempC":22}',
+      },
     ]);
   });
 });

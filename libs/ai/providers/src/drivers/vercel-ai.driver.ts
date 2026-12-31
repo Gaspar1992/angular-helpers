@@ -1,0 +1,263 @@
+import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
+import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
+import type { AiStreamFormat, AiWireUsage, VercelAiProviderConfig } from '../providers.types';
+import { promptInputToText } from '../session-history';
+import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasEnabledHeader(response: Response, headerName: string): boolean {
+  const value = response.headers?.get(headerName);
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 && normalized !== 'false' && normalized !== '0';
+}
+
+function parseVercelUsage(
+  rawUsage: unknown,
+  contextWindow: number | undefined,
+): AiWireUsage | undefined {
+  if (!isPlainRecord(rawUsage)) {
+    return undefined;
+  }
+
+  const inputTokens =
+    typeof rawUsage['inputTokens'] === 'number'
+      ? rawUsage['inputTokens']
+      : typeof rawUsage['promptTokens'] === 'number'
+        ? rawUsage['promptTokens']
+        : typeof rawUsage['input_tokens'] === 'number'
+          ? rawUsage['input_tokens']
+          : typeof rawUsage['prompt_tokens'] === 'number'
+            ? rawUsage['prompt_tokens']
+            : undefined;
+
+  const outputTokens =
+    typeof rawUsage['outputTokens'] === 'number'
+      ? rawUsage['outputTokens']
+      : typeof rawUsage['completionTokens'] === 'number'
+        ? rawUsage['completionTokens']
+        : typeof rawUsage['output_tokens'] === 'number'
+          ? rawUsage['output_tokens']
+          : typeof rawUsage['completion_tokens'] === 'number'
+            ? rawUsage['completion_tokens']
+            : undefined;
+
+  const totalTokens =
+    typeof rawUsage['totalTokens'] === 'number'
+      ? rawUsage['totalTokens']
+      : typeof rawUsage['total_tokens'] === 'number'
+        ? rawUsage['total_tokens']
+        : undefined;
+
+  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
+    ...(contextWindow !== undefined ? { contextWindow } : {}),
+  };
+}
+
+function parseVercelToolCall(raw: unknown): AiToolCall | null {
+  if (!isPlainRecord(raw)) {
+    return null;
+  }
+  const name =
+    typeof raw['toolName'] === 'string'
+      ? raw['toolName']
+      : typeof raw['name'] === 'string'
+        ? raw['name']
+        : undefined;
+  if (!name) {
+    return null;
+  }
+  const id =
+    typeof raw['toolCallId'] === 'string'
+      ? raw['toolCallId']
+      : typeof raw['id'] === 'string'
+        ? raw['id']
+        : '';
+  return {
+    id,
+    name,
+    args: parseToolArgs(raw['input'] ?? raw['args'] ?? raw['arguments']),
+  };
+}
+
+function parseVercelDataStreamFrame(
+  prefix: string,
+  value: unknown,
+  config: VercelAiProviderConfig,
+) {
+  if (prefix === '0') {
+    return typeof value === 'string' && value.length > 0 ? { text: value } : null;
+  }
+
+  if (prefix === '9') {
+    const call = parseVercelToolCall(value);
+    return call ? { toolCalls: [call] } : null;
+  }
+
+  if ((prefix === 'd' || prefix === 'e') && isPlainRecord(value)) {
+    const usage = parseVercelUsage(value['usage'], config.contextWindow);
+    return usage ? { usage } : null;
+  }
+
+  return null;
+}
+
+function parseVercelUiMessageFrame(frame: Record<string, unknown>, config: VercelAiProviderConfig) {
+  const type = frame['type'];
+
+  if (type === 'text-delta') {
+    const delta =
+      typeof frame['delta'] === 'string'
+        ? frame['delta']
+        : typeof frame['textDelta'] === 'string'
+          ? frame['textDelta']
+          : undefined;
+    return delta !== undefined && delta.length > 0 ? { text: delta } : null;
+  }
+
+  if (type === 'tool-input-available' || type === 'tool-call') {
+    const call = parseVercelToolCall(frame);
+    return call ? { toolCalls: [call] } : null;
+  }
+
+  if (type === 'finish' || type === 'finish-step') {
+    const metadata = isPlainRecord(frame['messageMetadata']) ? frame['messageMetadata'] : undefined;
+    const usage = parseVercelUsage(
+      frame['usage'] ?? frame['totalUsage'] ?? metadata?.['usage'],
+      config.contextWindow,
+    );
+    return usage ? { usage } : null;
+  }
+
+  return null;
+}
+
+/**
+ * Protocol driver for Vercel AI SDK BFF endpoints supporting both:
+ * - Vercel AI SDK v5+ UI Message Stream (`x-vercel-ai-ui-message-stream`, SSE JSON frames)
+ * - Vercel AI SDK v4 Data Stream (`x-vercel-ai-data-stream`, line-prefixed frames like `0:"..."`, `9:{...}`)
+ */
+export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>({
+  id: 'vercel-ai',
+  streamFormat: 'sse',
+  supportsToolCalling: true,
+  resolveStreamFormat(response, config, stream): AiStreamFormat {
+    if (config.protocol === 'data-stream') {
+      return 'vercel-data';
+    }
+    if (config.protocol === 'ui-message-stream') {
+      return 'sse';
+    }
+    if (hasEnabledHeader(response, 'x-vercel-ai-ui-message-stream')) {
+      return 'sse';
+    }
+    if (hasEnabledHeader(response, 'x-vercel-ai-data-stream')) {
+      return 'vercel-data';
+    }
+
+    const contentType = response.headers?.get('content-type')?.toLowerCase() ?? '';
+    if (contentType.includes('text/event-stream')) {
+      return 'sse';
+    }
+    if (contentType.includes('application/json')) {
+      return 'json';
+    }
+    return stream ? 'sse' : 'json';
+  },
+  buildRequest(ctx) {
+    const body = ctx.config.mapRequest
+      ? ctx.config.mapRequest(ctx)
+      : {
+          ...ctx.config.body,
+          ...(ctx.config.model ? { model: ctx.config.model } : {}),
+          messages: ctx.chatMessages
+            ? ctx.chatMessages.map((msg) => ({
+                id: msg.id,
+                role: msg.role,
+                content: msg.content,
+                ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
+                ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
+              }))
+            : ctx.messages.map((msg) => ({
+                role: msg.role,
+                content: promptInputToText(msg),
+              })),
+          stream: ctx.stream,
+          ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
+          ...(ctx.tools && ctx.tools.length > 0
+            ? {
+                tools: ctx.tools.map((tool) => ({
+                  name: tool.name,
+                  description: tool.description,
+                  inputSchema: resolveToolInputSchema(tool),
+                })),
+              }
+            : {}),
+        };
+
+    return {
+      url: ctx.config.url,
+      method: 'POST',
+      headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
+      body,
+    };
+  },
+  parseFrame(frame, config) {
+    if (typeof frame === 'string') {
+      return null;
+    }
+
+    if (typeof frame['prefix'] === 'string' && 'value' in frame) {
+      return parseVercelDataStreamFrame(frame['prefix'], frame['value'], config);
+    }
+
+    if (typeof frame['type'] === 'string') {
+      return parseVercelUiMessageFrame(frame, config);
+    }
+
+    const text =
+      typeof frame['text'] === 'string' && frame['text'].length > 0 ? frame['text'] : undefined;
+    const rawToolCalls = Array.isArray(frame['toolCalls']) ? frame['toolCalls'] : [];
+    const toolCalls: AiToolCall[] = [];
+    for (const entry of rawToolCalls) {
+      const parsed = parseVercelToolCall(entry);
+      if (parsed) {
+        toolCalls.push(parsed);
+      }
+    }
+    const usage = parseVercelUsage(frame['usage'], config.contextWindow);
+
+    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
+      return null;
+    }
+
+    return {
+      ...(text !== undefined ? { text } : {}),
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      ...(usage !== undefined ? { usage } : {}),
+    };
+  },
+});
+
+/**
+ * Creates an `AiProvider` targeting a Vercel AI SDK BFF endpoint (v5 UI Message Stream or v4 Data Stream).
+ */
+export function createVercelAiProvider(config: VercelAiProviderConfig): AiProvider {
+  const driver =
+    config.protocol === 'data-stream'
+      ? { ...vercelAiWireDriver, streamFormat: 'vercel-data' as const }
+      : vercelAiWireDriver;
+  return createAiProvider(driver, config);
+}

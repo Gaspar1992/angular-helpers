@@ -98,7 +98,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         promptOptions?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
       let turnInputTokens = 0;
@@ -252,7 +254,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     let turnInputTokens = 0;
     let turnOutputTokens = 0;
 
-    for await (const frame of parseWireStream(response, 'json', options?.signal)) {
+    const format = driver.resolveStreamFormat?.(response, effectiveConfig, false) ?? 'json';
+
+    for await (const frame of parseWireStream(response, format, options?.signal)) {
       if (options?.signal?.aborted) {
         return {};
       }
