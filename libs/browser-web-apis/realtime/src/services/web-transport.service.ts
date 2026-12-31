@@ -27,7 +27,7 @@ export interface WebTransportBidirectionalStream {
   writable: WritableStream<Uint8Array>;
 }
 
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class WebTransportService {
   private readonly destroyRef = inject(DestroyRef);
   private readonly isSupportedToken = inject(WEB_TRANSPORT_SUPPORTED, { optional: true }) ?? false;

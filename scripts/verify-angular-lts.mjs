@@ -18,6 +18,12 @@ const NODE_ONLY_ENTRY_POINTS = new Set([
   '@angular-helpers/ai/adk',
 ]);
 
+// Third-party optional peer SDKs whose own published .d.ts files reference uninstalled optional
+// packages (e.g. @google/adk references @google-cloud/storage, @kubernetes/client-node,
+// @modelcontextprotocol/sdk, openapi-types). These entry points are still type-checked by both
+// tsc and ngc, using skipLibCheck: true so all other entry points remain under skipLibCheck: false.
+const SKIP_LIB_CHECK_ENTRY_POINTS = new Set(['@angular-helpers/ai/adk']);
+
 export function getLtsPackages(rootDir) {
   return discoverWorkspacePackages(rootDir).allSlugs;
 }
@@ -147,14 +153,14 @@ export class LtsCompatTypecheckComponent {
 `;
 }
 
-function buildTsConfigCompat() {
+function buildTsConfigCompat(files = ['compat-types.ts'], { skipLibCheck = false } = {}) {
   return (
     JSON.stringify(
       {
         compilerOptions: {
           strict: true,
           noEmit: true,
-          skipLibCheck: false,
+          skipLibCheck,
           noImplicitOverride: true,
           noPropertyAccessFromIndexSignature: true,
           noImplicitReturns: true,
@@ -172,7 +178,7 @@ function buildTsConfigCompat() {
           strictTemplates: true,
           strictStandalone: true,
         },
-        files: ['compat-types.ts'],
+        files,
       },
       null,
       2,
@@ -865,8 +871,11 @@ function main() {
         '@angular/forms': `^${major}.0.0`,
         '@angular/platform-browser': `^${major}.0.0`,
         '@angular/router': `^${major}.0.0`,
+        '@google/adk': '^2.7.0',
+        '@opentelemetry/api': '~1.9.0',
         '@toon-format/toon': '^2.3.1',
         esbuild: '^0.28.2',
+        express: '^5.3.0',
         ol: '^10.11.0',
         rxjs: '^7.8.2',
         seroval: '^1.7.6',
@@ -883,6 +892,7 @@ function main() {
         '@angular/compiler-cli': `^${major}.0.0`,
         '@babel/core': getBabelCoreRange(major),
         '@schematics/angular': `^${major}.0.0`,
+        '@types/express': '^5.0.6',
         jsdom: '^29.1.1',
         typescript: getTypeScriptRange(major),
         vitest: '^4.1.12',
@@ -894,12 +904,13 @@ function main() {
       JSON.stringify(consumerPkgJson, null, 2) + '\n',
       'utf8',
     );
-    const localOverrides = Object.entries(packageTarballs)
-      .map(([name, ref]) => `  '${name}': '${ref}'`)
-      .join('\n');
+    const localOverrides = [
+      ...Object.entries(packageTarballs).map(([name, ref]) => `  '${name}': '${ref}'`),
+      `  '@types/node': '^24.0.0'`,
+    ].join('\n');
     fs.writeFileSync(
       path.join(tempDir, 'pnpm-workspace.yaml'),
-      `strictPeerDependencies: true\nautoInstallPeers: false\nallowBuilds:\n  esbuild: true\noverrides:\n${localOverrides}\n`,
+      `strictPeerDependencies: true\nautoInstallPeers: false\nallowBuilds:\n  '@google/genai': false\n  cpu-features: false\n  esbuild: true\n  protobufjs: false\n  ssh2: false\noverrides:\n${localOverrides}\n`,
       'utf8',
     );
     fs.writeFileSync(
@@ -936,12 +947,31 @@ function main() {
       `🔎 Discovered ${discovered.all.length} entry points (${discovered.primary.length} primary, ${discovered.secondary.length} secondary): ${discovered.compatible.length} compatible (${discovered.browserCompatible.length} browser, ${discovered.nodeCompatible.length} node), ${discovered.gatedOut.length} version-gated on Angular ${major}.`,
     );
 
+    const strictTypecheckEntries = discovered.compatible.filter(
+      (entry) => !SKIP_LIB_CHECK_ENTRY_POINTS.has(entry.specifier),
+    );
+    const skipLibCheckTypecheckEntries = discovered.compatible.filter((entry) =>
+      SKIP_LIB_CHECK_ENTRY_POINTS.has(entry.specifier),
+    );
+
     fs.writeFileSync(
       path.join(tempDir, 'compat-types.ts'),
-      buildCompatTypesFixture(major, discovered.compatible),
+      buildCompatTypesFixture(major, strictTypecheckEntries),
       'utf8',
     );
     fs.writeFileSync(path.join(tempDir, 'tsconfig.compat.json'), buildTsConfigCompat(), 'utf8');
+    if (skipLibCheckTypecheckEntries.length > 0) {
+      fs.writeFileSync(
+        path.join(tempDir, 'compat-types-optional-peers.ts'),
+        buildCompatTypesFixture(major, skipLibCheckTypecheckEntries),
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'tsconfig.compat-optional-peers.json'),
+        buildTsConfigCompat(['compat-types-optional-peers.ts'], { skipLibCheck: true }),
+        'utf8',
+      );
+    }
     fs.writeFileSync(path.join(tempDir, 'verify-ivy-linker.mjs'), buildIvyLinkerVerifier(), 'utf8');
     fs.writeFileSync(
       path.join(tempDir, 'subentries-browser-compat.spec.ts'),
@@ -956,10 +986,20 @@ function main() {
 
     console.log(`🔎 Running TypeScript (${getTypeScriptRange(major)}) tsc --noEmit...`);
     run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.compat.json', '--noEmit'], { cwd: tempDir });
+    if (skipLibCheckTypecheckEntries.length > 0) {
+      run('pnpm', ['exec', 'tsc', '-p', 'tsconfig.compat-optional-peers.json', '--noEmit'], {
+        cwd: tempDir,
+      });
+    }
     console.log(`✅ tsc --noEmit passed on Angular ${major}.`);
 
     console.log(`🔎 Running Angular ${major} compiler (ngc --noEmit)...`);
     run('pnpm', ['exec', 'ngc', '-p', 'tsconfig.compat.json', '--noEmit'], { cwd: tempDir });
+    if (skipLibCheckTypecheckEntries.length > 0) {
+      run('pnpm', ['exec', 'ngc', '-p', 'tsconfig.compat-optional-peers.json', '--noEmit'], {
+        cwd: tempDir,
+      });
+    }
     console.log(`✅ ngc --noEmit passed on Angular ${major}.`);
 
     console.log(`🔗 Linking all fesm2022/*.mjs bundles with Angular ${major} Ivy linker...`);

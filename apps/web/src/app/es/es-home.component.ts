@@ -14,6 +14,7 @@ import { PackageManagerService } from '../core/services/package-manager.service'
 import { getPackageReleaseChannel } from '../core/config/release-channel';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
+import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
 import {
   PackageManagerSwitcherComponent,
@@ -28,6 +29,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ExternalLinkIconComponent,
     PackageIconComponent,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
@@ -97,7 +99,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <span>README.es.md</span>
-                <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+                <app-external-link-icon class="opacity-75" />
               </a>
             </div>
 
@@ -403,9 +405,10 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               target="_blank"
               rel="noopener noreferrer"
               hreflang="es"
-              class="btn btn-outline min-h-11 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-6 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+              class="btn btn-outline min-h-11 gap-1.5 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-6 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
             >
-              Leer README.es.md ↗
+              <span>Leer README.es.md</span>
+              <app-external-link-icon class="opacity-75" />
             </a>
             <a
               routerLink="/"

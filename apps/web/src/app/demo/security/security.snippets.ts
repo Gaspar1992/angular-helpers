@@ -230,6 +230,13 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/security',
     sourcePath: 'libs/security/auth/src/services/web-authn.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withWebAuthn'],
+        expression: 'provideSecurity(withWebAuthn())',
+      },
+    ],
     tsCode: `import { Component, inject } from '@angular/core';
 import { WebAuthnService } from '@angular-helpers/security';
 
@@ -316,6 +323,13 @@ export class AppComponent {
     packageName: PKG,
     docsRoute: '/docs/security/hibp',
     sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
+    providers: [
+      {
+        importFrom: PKG,
+        imports: ['provideSecurity', 'withHibp'],
+        expression: 'provideSecurity(withHibp())',
+      },
+    ],
     tsCode: `import { Component, inject, signal } from '@angular/core';
 import { HibpService } from '@angular-helpers/security';
 

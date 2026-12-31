@@ -349,6 +349,97 @@ describe('@angular-helpers/ai/adk', () => {
         anyOf: [{ type: 'STRING' }, { type: 'BOOLEAN' }],
       });
     });
+
+    it('validates JSON Schema primitive types, enums, array items, and Standard Schema fallbacks', async () => {
+      const schemaTool = toAdkFunctionTool({
+        name: 'validate_types',
+        description: 'Validate all JSON Schema primitive types',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            count: { type: 'number' },
+            retries: { type: 'integer' },
+            active: { type: 'boolean' },
+            empty: { type: 'null' },
+            tags: { type: 'array', items: { type: 'string' } },
+            mode: { type: 'string', enum: ['fast', 'accurate'] },
+            meta: { type: 'object' },
+            extra: { type: 'custom' },
+          },
+        } as const,
+        execute: (args) => args,
+      });
+
+      const validPayload = {
+        count: 1.5,
+        retries: 3,
+        active: true,
+        empty: null,
+        tags: ['a', 'b'],
+        mode: 'fast',
+        meta: { ok: true },
+        extra: 'anything',
+      };
+      expect(
+        await schemaTool.runAsync({ args: validPayload, toolContext: undefined as never }),
+      ).toEqual(validPayload);
+
+      await expect(
+        schemaTool.runAsync({ args: { mode: 'invalid' }, toolContext: undefined as never }),
+      ).rejects.toThrow(/Expected one of/);
+
+      await expect(
+        schemaTool.runAsync({ args: { tags: ['ok', 42] }, toolContext: undefined as never }),
+      ).rejects.toThrow(/tags\.1/);
+
+      await expect(
+        schemaTool.runAsync({ args: { retries: 1.5 }, toolContext: undefined as never }),
+      ).rejects.toThrow(/Expected integer/);
+
+      // Standard Schema with input-only jsonSchema and no jsonSchema fallback
+      const inputOnlySchema: StandardSchemaV1<unknown, { id: string }> = {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          jsonSchema: {
+            input: () => ({
+              type: 'object',
+              properties: { id: { type: 'string' } },
+              required: ['id'],
+            }),
+          },
+          validate: (v) => ({ value: v as { id: string } }),
+        },
+      };
+      const inputOnlyTool = toAdkFunctionTool({
+        name: 'input_only',
+        description: 'Input-only schema',
+        inputSchema: inputOnlySchema,
+        execute: (args) => args,
+      });
+      expect(inputOnlyTool._getDeclaration().parameters).toEqual({
+        type: 'OBJECT',
+        properties: { id: { type: 'STRING' } },
+        required: ['id'],
+      });
+
+      const noJsonSchema: StandardSchemaV1<unknown, Record<string, unknown>> = {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate: (v) => ({ value: v as Record<string, unknown> }),
+        },
+      };
+      const fallbackTool = toAdkFunctionTool({
+        name: 'fallback_schema',
+        description: 'Fallback schema',
+        inputSchema: noJsonSchema,
+        execute: (args) => args,
+      });
+      expect(fallbackTool._getDeclaration().parameters).toEqual({
+        type: 'OBJECT',
+      });
+    });
   });
 
   describe('createAdkWebHandler()', () => {

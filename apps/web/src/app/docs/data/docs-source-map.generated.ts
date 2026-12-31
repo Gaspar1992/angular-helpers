@@ -225,9 +225,14 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     },
   },
   '/docs/browser-web-apis/compression': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/compression.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/compression.service.ts',
     startLine: 28,
     endLine: 117,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/system/src/fns/inject-compression.ts',
+      startLine: 67,
+      endLine: 163,
+    },
   },
   '/docs/browser-web-apis/copy-button-directive': {
     sourcePath: 'libs/browser-web-apis/clipboard/src/directives/copy-button.directive.ts',
@@ -237,7 +242,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/credential-management': {
     sourcePath: 'libs/browser-web-apis/experimental/src/services/credential-management.service.ts',
     startLine: 30,
-    endLine: 104,
+    endLine: 102,
   },
   '/docs/browser-web-apis/device-motion': {
     sourcePath: 'libs/browser-web-apis/sensors/src/services/device-motion.service.ts',
@@ -252,15 +257,20 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/eye-dropper': {
     sourcePath: 'libs/browser-web-apis/experimental/src/services/eye-dropper.service.ts',
     startLine: 19,
-    endLine: 49,
+    endLine: 47,
   },
   '/docs/browser-web-apis/file-system-access': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/file-system-access.service.ts',
+    sourcePath: 'libs/browser-web-apis/storage/src/services/file-system-access.service.ts',
     startLine: 33,
     endLine: 114,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/storage/src/fns/inject-file-system-access.ts',
+      startLine: 40,
+      endLine: 158,
+    },
   },
   '/docs/browser-web-apis/fullscreen': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/fullscreen.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/fullscreen.service.ts',
     startLine: 6,
     endLine: 111,
   },
@@ -415,7 +425,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     },
   },
   '/docs/browser-web-apis/notification': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/notification.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/notification.service.ts',
     startLine: 5,
     endLine: 47,
   },
@@ -495,14 +505,24 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     endLine: 123,
   },
   '/docs/browser-web-apis/storage-manager': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/storage-manager.service.ts',
+    sourcePath: 'libs/browser-web-apis/storage/src/services/storage-manager.service.ts',
     startLine: 29,
     endLine: 81,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/storage/src/fns/inject-storage-manager.ts',
+      startLine: 39,
+      endLine: 156,
+    },
   },
   '/docs/browser-web-apis/vibration': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/vibration.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/vibration.service.ts',
     startLine: 14,
     endLine: 61,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/system/src/fns/inject-vibration.ts',
+      startLine: 30,
+      endLine: 55,
+    },
   },
   '/docs/browser-web-apis/web-audio': {
     sourcePath: 'libs/browser-web-apis/media/src/services/web-audio.service.ts',
@@ -520,9 +540,14 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     endLine: 250,
   },
   '/docs/browser-web-apis/web-locks': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/web-locks.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/web-locks.service.ts',
     startLine: 47,
     endLine: 95,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/system/src/fns/inject-web-locks.ts',
+      startLine: 52,
+      endLine: 141,
+    },
   },
   '/docs/browser-web-apis/web-nfc': {
     sourcePath: 'libs/browser-web-apis/experimental/src/web-nfc.service.ts',
@@ -535,7 +560,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     endLine: 281,
   },
   '/docs/browser-web-apis/web-share': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/web-share.service.ts',
+    sourcePath: 'libs/browser-web-apis/system/src/services/web-share.service.ts',
     startLine: 10,
     endLine: 55,
   },
@@ -545,9 +570,14 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     endLine: 65,
   },
   '/docs/browser-web-apis/web-storage': {
-    sourcePath: 'libs/browser-web-apis/clipboard/src/services/web-storage.service.ts',
+    sourcePath: 'libs/browser-web-apis/storage/src/services/web-storage.service.ts',
     startLine: 30,
     endLine: 121,
+    fnSource: {
+      sourcePath: 'libs/browser-web-apis/storage/src/fns/inject-web-storage.ts',
+      startLine: 46,
+      endLine: 271,
+    },
   },
   '/docs/browser-web-apis/web-transport': {
     sourcePath: 'libs/browser-web-apis/realtime/src/fns/inject-web-transport-resource.ts',
@@ -856,8 +886,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/schematics/api-service': {
     sourcePath: 'libs/schematics/src/api-service/index.ts',
-    startLine: 82,
-    endLine: 146,
+    startLine: 83,
+    endLine: 147,
   },
   '/docs/schematics/ng-add': {
     sourcePath: 'libs/schematics/src/ng-add/index.ts',
@@ -877,7 +907,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/security/hibp': {
     sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
     startLine: 45,
-    endLine: 116,
+    endLine: 114,
   },
   '/docs/security/input-sanitizer': {
     sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',

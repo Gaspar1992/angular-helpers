@@ -5,7 +5,17 @@ export * from '@angular-helpers/browser-web-apis/common';
 export * from '@angular-helpers/browser-web-apis/observers';
 export * from '@angular-helpers/browser-web-apis/sensors';
 export * from '@angular-helpers/browser-web-apis/media';
-export * from '@angular-helpers/browser-web-apis/clipboard';
+export {
+  ClipboardService,
+  type ClipboardWriteOptions,
+  CopyButtonDirective,
+  injectClipboard,
+  type ClipboardOptions,
+  type ClipboardRef,
+  provideClipboard,
+} from '@angular-helpers/browser-web-apis/clipboard';
+export * from '@angular-helpers/browser-web-apis/storage';
+export * from '@angular-helpers/browser-web-apis/system';
 export * from '@angular-helpers/browser-web-apis/realtime';
 export * from '@angular-helpers/browser-web-apis/hardware';
 export * from '@angular-helpers/browser-web-apis/dom';

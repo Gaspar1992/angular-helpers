@@ -100,11 +100,11 @@ describe('overviewResolver', () => {
     expect(cfg.providerFilename).toBe('terminal');
   });
 
-  it('should resolve ai overview with 5 entry points on v22 and 4 entry points on v21', async () => {
+  it('should resolve ai overview with 6 entry points on v22 and 5 entry points on v21', async () => {
     const { getOverviewConfig } = await import('./overview.resolver');
 
     const v22 = await getOverviewConfig('ai', 'v22');
-    expect(v22.compatibilityChips).toContain('5 Entry Points');
+    expect(v22.compatibilityChips).toContain('6 Entry Points');
     expect(v22.serviceGroups.map((g) => g.filterId)).toEqual([
       'prompt-api',
       'ai-providers',
@@ -122,7 +122,7 @@ describe('overviewResolver', () => {
     ]);
 
     const v21 = await getOverviewConfig('ai', 'v21');
-    expect(v21.compatibilityChips).toContain('4 Entry Points (v21)');
+    expect(v21.compatibilityChips).toContain('5 Entry Points (v21)');
     expect(v21.serviceGroups.map((g) => g.filterId)).toEqual([
       'prompt-api',
       'ai-providers',

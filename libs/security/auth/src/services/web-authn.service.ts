@@ -74,9 +74,7 @@ export interface PublicKeyCredentialAuthenticationJSON {
  * Service to facilitate WebAuthn (Passkeys) registration and authentication.
  * Translates between browser binary ArrayBuffers and JSON-friendly base64url strings.
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class WebAuthnService {
   /**
    * Checks if WebAuthn is supported in the current environment.

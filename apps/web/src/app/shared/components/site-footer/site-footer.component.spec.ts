@@ -40,12 +40,20 @@ describe('SiteFooterComponent', () => {
       'Demo',
       'Blog',
       'Español',
-      'README.es.md ↗',
-      'GitHub ↗',
-      'LinkedIn ↗',
-      'RSS ↗',
-      'Report Issue ↗',
+      'README.es.md',
+      'GitHub',
+      'LinkedIn',
+      'RSS',
+      'Report Issue',
     ]);
+
+    const externalLinks = links.filter((a) => a.getAttribute('target') === '_blank');
+    expect(externalLinks).toHaveLength(5);
+    for (const link of externalLinks) {
+      const icon = link.querySelector('app-external-link-icon svg[aria-hidden="true"]');
+      expect(icon).not.toBeNull();
+      expect(icon?.getAttribute('stroke')).toBe('currentColor');
+    }
 
     const esLink = links.find((a) => a.textContent?.trim() === 'Español');
     expect(esLink?.getAttribute('href')).toBe('/es');
@@ -158,11 +166,11 @@ describe('SiteFooterComponent', () => {
       'Demos',
       'Blog',
       'English',
-      'README.es.md ↗',
-      'GitHub ↗',
-      'LinkedIn ↗',
-      'RSS ↗',
-      'Reportar problema ↗',
+      'README.es.md',
+      'GitHub',
+      'LinkedIn',
+      'RSS',
+      'Reportar problema',
     ]);
 
     const enLink = links.find((a) => a.textContent?.trim() === 'English');

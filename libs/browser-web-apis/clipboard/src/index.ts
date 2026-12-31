@@ -1,53 +1,91 @@
-// Clipboard, storage, notification & system services
+// Clipboard APIs
 export { ClipboardService, type ClipboardWriteOptions } from './services/clipboard.service';
-export { WebShareService } from './services/web-share.service';
-export { NotificationService } from './services/notification.service';
-export { FullscreenService } from './services/fullscreen.service';
-export {
-  VibrationService,
-  type VibrationPattern,
-  type VibrationPreset,
-} from './services/vibration.service';
-export {
-  FileSystemAccessService,
-  type FileOpenOptions,
-  type FileSaveOptions,
-} from './services/file-system-access.service';
-export {
-  StorageManagerService,
-  type StorageQuotaEstimate,
-} from './services/storage-manager.service';
-export {
-  WebStorageService,
-  type StorageOptions,
-  type StorageEvent,
-  type StorageNamespace,
-} from './services/web-storage.service';
-export { WebLocksService } from './services/web-locks.service';
-export { CompressionService, type CompressionFormat } from './services/compression.service';
-
-// Directives
 export { CopyButtonDirective } from './directives/copy-button.directive';
-export {
-  VibrateFeedbackDirective,
-  type VibrateFeedbackType,
-} from './directives/vibrate-feedback.directive';
-export { FullscreenFocusDirective } from './directives/fullscreen-focus.directive';
-
-// Signal inject* functions
 export { injectClipboard, type ClipboardOptions, type ClipboardRef } from './fns/inject-clipboard';
-export { injectWebShare, type WebShareRef, type WebShareResult } from './fns/inject-web-share';
-export { injectNotifications, type NotificationsRef } from './fns/inject-notifications';
-export { injectFullscreen, type FullscreenRef } from './fns/inject-fullscreen';
-
-// Providers
 export { provideClipboard } from './providers/clipboard';
-export { provideWebShare } from './providers/web-share';
-export { provideNotifications } from './providers/notifications';
-export { provideFullscreen } from './providers/fullscreen';
-export { provideVibration } from './providers/vibration';
-export { provideFileSystemAccess } from './providers/file-system-access';
-export { provideStorageManager } from './providers/storage-manager';
-export { provideWebStorage } from './providers/web-storage';
-export { provideWebLocks } from './providers/web-locks';
-export { provideCompression } from './providers/compression';
+
+// ---------------------------------------------------------------------------
+// Deprecated re-exports kept for v22 backwards compatibility (removed in v23).
+// Import storage & file APIs from `@angular-helpers/browser-web-apis/storage`
+// and system/UI/notification/concurrency APIs from `@angular-helpers/browser-web-apis/system`.
+// ---------------------------------------------------------------------------
+
+export {
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage` (or prefer `injectFileSystemAccess()`). Will be removed in v23. */
+  FileSystemAccessService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type FileOpenOptions,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type FileSaveOptions,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage` (or prefer `injectStorageManager()`). Will be removed in v23. */
+  StorageManagerService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type StorageQuotaEstimate,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage` (or prefer `injectWebStorage()`). Will be removed in v23. */
+  WebStorageService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type StorageOptions,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type StorageEvent,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  type StorageNamespace,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  provideFileSystemAccess,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  provideStorageManager,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/storage`. Will be removed in v23. */
+  provideWebStorage,
+} from '@angular-helpers/browser-web-apis/storage';
+
+export {
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectWebShare()`). Will be removed in v23. */
+  WebShareService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectNotifications()`). Will be removed in v23. */
+  NotificationService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectFullscreen()`). Will be removed in v23. */
+  FullscreenService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectVibration()`). Will be removed in v23. */
+  VibrationService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type VibrationPattern,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type VibrationPreset,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectWebLocks()`). Will be removed in v23. */
+  WebLocksService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system` (or prefer `injectCompression()`). Will be removed in v23. */
+  CompressionService,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type CompressionFormat,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  VibrateFeedbackDirective,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type VibrateFeedbackType,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  FullscreenFocusDirective,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  injectWebShare,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type WebShareRef,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type WebShareResult,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  injectNotifications,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type NotificationsRef,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  injectFullscreen,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  type FullscreenRef,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideWebShare,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideNotifications,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideFullscreen,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideVibration,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideWebLocks,
+  /** @deprecated Import from `@angular-helpers/browser-web-apis/system`. Will be removed in v23. */
+  provideCompression,
+} from '@angular-helpers/browser-web-apis/system';

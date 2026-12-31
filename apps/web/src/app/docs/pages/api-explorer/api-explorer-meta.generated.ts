@@ -438,7 +438,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/web-storage',
     description:
       'Type-safe wrapper for localStorage and sessionStorage with unified local and session namespaces, JSON serialization, optional key prefixing, and reactive change detection via Observables.',
-    fnName: null,
+    fnName: 'injectWebStorage',
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
@@ -528,7 +528,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/file-system-access',
     description:
       'Provides access to the File System Access API for opening and saving files via the native OS picker. Supports single/multiple file selection, save dialogs, and directory access.',
-    fnName: null,
+    fnName: 'injectFileSystemAccess',
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
@@ -555,7 +555,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/vibration',
     description:
       'Triggers haptic feedback patterns via the Vibration API. Includes built-in presets for common interactions (success, error, notification, double-tap).',
-    fnName: null,
+    fnName: 'injectVibration',
     apiName: null,
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
@@ -681,7 +681,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/web-locks',
     description:
       'Coordinates exclusive or shared access to a named resource across tabs and workers using the Web Locks API. Useful for preventing concurrent operations on shared resources.',
-    fnName: null,
+    fnName: 'injectWebLocks',
     apiName: 'Web Locks',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
@@ -690,7 +690,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/storage-manager',
     description:
       'Provides access to the Storage Manager API for checking storage quotas and requesting persistent storage that is protected from automatic eviction.',
-    fnName: null,
+    fnName: 'injectStorageManager',
     apiName: 'Storage Manager',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',
@@ -699,7 +699,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     route: '/docs/browser-web-apis/compression',
     description:
       'Wraps the Compression Streams API for gzip/deflate compression and decompression of Uint8Array data. Useful for reducing transfer sizes or storing compressed data locally.',
-    fnName: null,
+    fnName: 'injectCompression',
     apiName: 'Compression Streams',
     ssrSupport: 'browser-only',
     importPath: '@angular-helpers/browser-web-apis',

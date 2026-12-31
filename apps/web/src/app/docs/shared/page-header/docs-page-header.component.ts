@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, inject, computed } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
 import type { AngularVersion } from '../../models/angular-version.model';
@@ -8,7 +9,7 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
 @Component({
   selector: 'app-docs-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ShareActionsComponent],
+  imports: [RouterLink, ExternalLinkIconComponent, ShareActionsComponent],
   template: `
     <header class="docs-page-header">
       <div class="header-top">
@@ -27,7 +28,7 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
                 class="badge badge-primary font-mono no-underline min-h-6 hover:brightness-110 transition-all focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <span>{{ badge() }}</span>
-                <span aria-hidden="true">↗</span>
+                <app-external-link-icon [size]="11" />
               </a>
             } @else {
               <span class="badge badge-primary font-mono select-none">
@@ -94,7 +95,7 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-base-200/80 border border-border-control text-base-content/85 hover:border-primary hover:text-primary no-underline transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
               <span>View source</span>
-              <span aria-hidden="true" class="text-[10px] opacity-75">↗</span>
+              <app-external-link-icon [size]="11" class="opacity-75" />
             </a>
           }
 
