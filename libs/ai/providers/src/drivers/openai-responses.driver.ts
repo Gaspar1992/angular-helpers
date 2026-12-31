@@ -483,62 +483,19 @@ function createChainedResponsesSession(
   };
 
   const sessionProvider = createAiProvider(sessionDriver, config);
-  return sessionProvider.createSession(options).then((innerSession) => ({
-    get contextUsage() {
-      return innerSession.contextUsage;
-    },
-    get contextWindow() {
-      return innerSession.contextWindow;
-    },
-    get lastTurnUsage() {
-      return innerSession.lastTurnUsage;
-    },
-    get cumulativeUsage() {
-      return innerSession.cumulativeUsage;
-    },
-    get inputTokens() {
-      return innerSession.inputTokens;
-    },
-    get outputTokens() {
-      return innerSession.outputTokens;
-    },
-    get totalTokens() {
-      return innerSession.totalTokens;
-    },
-    get finishReason() {
-      return innerSession.finishReason;
-    },
-    prompt: (input, promptOptions) => innerSession.prompt(input, promptOptions),
-    promptStreaming: (input, promptOptions) => innerSession.promptStreaming(input, promptOptions),
-    promptStructured: (input, schema, promptOptions) =>
-      innerSession.promptStructured(input, schema, promptOptions),
-    ...(innerSession.promptStructuredStreaming
-      ? {
-          promptStructuredStreaming: (input, schema, promptOptions) =>
-            innerSession.promptStructuredStreaming!(input, schema, promptOptions),
-        }
-      : {}),
-    ...(innerSession.promptToolTurn
-      ? {
-          promptToolTurn: (input, promptOptions) =>
-            innerSession.promptToolTurn!(input, promptOptions),
-        }
-      : {}),
-    ...(innerSession.promptToolTurnStreaming
-      ? {
-          promptToolTurnStreaming: (input, promptOptions) =>
-            innerSession.promptToolTurnStreaming!(input, promptOptions),
-        }
-      : {}),
-    ...(innerSession.append
-      ? { append: (input, promptOptions) => innerSession.append!(input, promptOptions) }
-      : {}),
-    ...(innerSession.clone ? { clone: () => innerSession.clone!() } : {}),
-    destroy: () => {
-      lastResponseId = undefined;
-      innerSession.destroy();
-    },
-  }));
+  return sessionProvider.createSession(options).then((innerSession) => {
+    const innerDestroy = innerSession.destroy;
+    Object.defineProperty(innerSession, 'destroy', {
+      value: () => {
+        lastResponseId = undefined;
+        innerDestroy();
+      },
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+    return innerSession;
+  });
 }
 
 /**
