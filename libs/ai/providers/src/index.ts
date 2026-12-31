@@ -1,6 +1,7 @@
 export {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  AiProviderUnsupportedModalityError,
   type AiBaseHttpProviderConfig,
   type AiProviderHttpErrorOptions,
   type AiProviderTimeoutBudget,
@@ -23,6 +24,13 @@ export {
 export { createAiSessionHistory, type AiSessionHistory } from './session-history';
 export { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
 export { createAiProvider, defineAiProviderDriver } from './provider-factory';
+export {
+  encodeAudioPart,
+  encodeImagePart,
+  encodeMediaPart,
+  type AiEncodedMedia,
+} from './media-encoding';
+export { resolveAiSampling, type AiResolvedSampling } from './sampling';
 
 export { createOpenAiCompatibleProvider, openAiWireDriver } from './drivers/openai.driver';
 export { createGeminiProvider, geminiWireDriver } from './drivers/gemini.driver';

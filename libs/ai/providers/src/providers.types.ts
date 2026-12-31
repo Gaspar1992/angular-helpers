@@ -2,6 +2,7 @@ import type {
   AiAvailability,
   AiChatMessage,
   AiFinishReason,
+  AiModalityType,
   AiPromptMessage,
   AiPromptOptions,
   AiSessionOptions,
@@ -228,5 +229,24 @@ export class AiProviderTimeoutError extends Error {
     this.name = 'AiProviderTimeoutError';
     this.kind = kind;
     this.timeoutMs = timeoutMs;
+  }
+}
+
+/**
+ * Typed error thrown when a provider wire driver or runtime environment
+ * does not support a requested input modality (such as `audio` on Anthropic/Ollama
+ * or browser-only DOM media handles during SSR).
+ */
+export class AiProviderUnsupportedModalityError extends Error {
+  readonly driverId: string;
+  readonly modality: AiModalityType;
+
+  constructor(driverId: string, modality: AiModalityType, message?: string) {
+    super(
+      message ?? `AI provider driver "${driverId}" does not support "${modality}" content parts.`,
+    );
+    this.name = 'AiProviderUnsupportedModalityError';
+    this.driverId = driverId;
+    this.modality = modality;
   }
 }

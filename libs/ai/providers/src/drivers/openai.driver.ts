@@ -1,11 +1,74 @@
-import type { AiChatMessage, AiFinishReason, AiProvider } from '@angular-helpers/ai';
+import type {
+  AiChatMessage,
+  AiFinishReason,
+  AiPromptContentPart,
+  AiPromptMessage,
+  AiProvider,
+  AiSessionOptions,
+  AnyAiToolDescriptor,
+} from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import {
+  encodeAudioPart,
+  encodeImagePart,
+  hasMediaParts,
+  messagesHaveMediaParts,
+} from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AiWireToolCallDelta, OpenAiCompatibleProviderConfig } from '../providers.types';
+import type {
+  AiWireRequest,
+  AiWireToolCallDelta,
+  OpenAiCompatibleProviderConfig,
+} from '../providers.types';
+import { resolveAiSampling } from '../sampling';
+import { promptInputToText } from '../session-history';
 import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
-function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown> {
+function resolveOpenAiAudioFormat(mimeType: string): string {
+  const normalized = mimeType.toLowerCase().split(';')[0].trim();
+  if (normalized === 'audio/mpeg' || normalized === 'audio/mp3') {
+    return 'mp3';
+  }
+  if (normalized === 'audio/wav' || normalized === 'audio/x-wav' || normalized === 'audio/wave') {
+    return 'wav';
+  }
+  if (normalized.startsWith('audio/')) {
+    return normalized.slice('audio/'.length) || 'wav';
+  }
+  return 'wav';
+}
+
+async function serializeOpenAiParts(
+  parts: readonly AiPromptContentPart[],
+): Promise<Record<string, unknown>[]> {
+  const blocks: Record<string, unknown>[] = [];
+  for (const part of parts) {
+    if (part.type === 'text') {
+      blocks.push({ type: 'text', text: part.value });
+    } else if (part.type === 'image') {
+      const encoded = await encodeImagePart(part, 'openai-compatible');
+      blocks.push({
+        type: 'image_url',
+        image_url: {
+          url: `data:${encoded.mimeType};base64,${encoded.base64}`,
+        },
+      });
+    } else {
+      const encoded = await encodeAudioPart(part, 'openai-compatible');
+      blocks.push({
+        type: 'input_audio',
+        input_audio: {
+          data: encoded.base64,
+          format: resolveOpenAiAudioFormat(encoded.mimeType),
+        },
+      });
+    }
+  }
+  return blocks;
+}
+
+function serializeOpenAiChatMessageSync(msg: AiChatMessage): Record<string, unknown> {
   if (msg.role === 'tool') {
     return {
       role: 'tool',
@@ -30,6 +93,81 @@ function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown>
   return {
     role: msg.role,
     content: msg.content,
+  };
+}
+
+async function serializeOpenAiChatMessageAsync(
+  msg: AiChatMessage,
+): Promise<Record<string, unknown>> {
+  if (msg.role !== 'tool' && hasMediaParts(msg.parts)) {
+    return {
+      role: msg.role,
+      content: await serializeOpenAiParts(msg.parts!),
+    };
+  }
+  return serializeOpenAiChatMessageSync(msg);
+}
+
+async function serializeOpenAiPromptMessageAsync(
+  msg: AiPromptMessage,
+): Promise<Record<string, unknown>> {
+  if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+    return {
+      role: msg.role,
+      content: await serializeOpenAiParts(msg.content),
+    };
+  }
+  return {
+    role: msg.role,
+    content: promptInputToText(msg),
+  };
+}
+
+function assembleOpenAiRequest(
+  config: OpenAiCompatibleProviderConfig,
+  serializedMessages: Record<string, unknown>[],
+  options: AiSessionOptions,
+  tools: readonly AnyAiToolDescriptor[] | undefined,
+  responseConstraint: object | undefined,
+  stream: boolean,
+): AiWireRequest {
+  const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
+  const body: Record<string, unknown> = {
+    model: config.model,
+    messages: serializedMessages,
+    stream,
+    ...(stream ? { stream_options: { include_usage: true } } : {}),
+  };
+
+  const sampling = resolveAiSampling(options.samplingMode);
+  if (sampling) {
+    if (sampling.temperature !== undefined) {
+      body['temperature'] = Math.min(2, Math.max(0, sampling.temperature));
+    }
+    if (sampling.topP !== undefined) {
+      body['top_p'] = sampling.topP;
+    }
+  }
+
+  if (tools && tools.length > 0) {
+    body['tools'] = serializeFunctionTools(tools);
+  }
+
+  if (responseConstraint) {
+    body['response_format'] = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'response',
+        schema: responseConstraint,
+      },
+    };
+  }
+
+  return {
+    url: `${baseUrl}/chat/completions`,
+    method: 'POST',
+    headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
+    body,
   };
 }
 
@@ -90,39 +228,34 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
   id: 'openai-compatible',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
-    const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
-    const serializedMessages = chatMessages
-      ? chatMessages.map(serializeOpenAiChatMessage)
-      : mapPlainPromptMessages(messages);
-
-    const body: Record<string, unknown> = {
-      model: config.model,
-      messages: serializedMessages,
-      stream,
-      ...(stream ? { stream_options: { include_usage: true } } : {}),
-    };
-
-    if (tools && tools.length > 0) {
-      body['tools'] = serializeFunctionTools(tools);
+  buildRequest({ config, messages, chatMessages, tools, options, responseConstraint, stream }) {
+    if (!messagesHaveMediaParts(messages, chatMessages)) {
+      const serializedMessages = chatMessages
+        ? chatMessages.map(serializeOpenAiChatMessageSync)
+        : mapPlainPromptMessages(messages);
+      return assembleOpenAiRequest(
+        config,
+        serializedMessages,
+        options,
+        tools,
+        responseConstraint,
+        stream,
+      );
     }
 
-    if (responseConstraint) {
-      body['response_format'] = {
-        type: 'json_schema',
-        json_schema: {
-          name: 'response',
-          schema: responseConstraint,
-        },
-      };
-    }
-
-    return {
-      url: `${baseUrl}/chat/completions`,
-      method: 'POST',
-      headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
-      body,
-    };
+    return (async () => {
+      const serializedMessages = chatMessages
+        ? await Promise.all(chatMessages.map(serializeOpenAiChatMessageAsync))
+        : await Promise.all(messages.map(serializeOpenAiPromptMessageAsync));
+      return assembleOpenAiRequest(
+        config,
+        serializedMessages,
+        options,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    })();
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {

@@ -2721,6 +2721,46 @@ export class WebMcpStatusComponent {
         returns: 'AiProviderTimeoutError',
       },
       {
+        name: 'AiProviderUnsupportedModalityError',
+        signature:
+          'new AiProviderUnsupportedModalityError(driverId: string, modality: AiModalityType, message?: string)',
+        description:
+          'Typed error thrown before sending HTTP traffic when a wire driver or runtime environment (e.g. SSR) does not support a requested input modality such as `audio` or browser-only DOM media handles.',
+        returns: 'AiProviderUnsupportedModalityError',
+      },
+      {
+        name: 'encodeImagePart',
+        signature:
+          'encodeImagePart(part: AiPromptImagePart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Encodes an `AiPromptImagePart` (`Blob`, `BufferSource`, or browser `ImageBitmapSource`) into a `{ mimeType, base64 }` payload with SSR-safe guards.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'encodeAudioPart',
+        signature:
+          'encodeAudioPart(part: AiPromptAudioPart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Encodes an `AiPromptAudioPart` (`Blob`, `AudioBuffer`, or `BufferSource`) into a `{ mimeType, base64 }` payload, using a dependency-free 16-bit PCM WAV encoder for `AudioBuffer`.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'encodeMediaPart',
+        signature:
+          'encodeMediaPart(part: AiPromptImagePart | AiPromptAudioPart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Dispatches multimodal image or audio content parts to `encodeImagePart()` or `encodeAudioPart()`.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'resolveAiSampling',
+        signature:
+          'resolveAiSampling(samplingMode: AiSamplingMode | undefined): AiResolvedSampling | undefined',
+        description:
+          'Maps all seven W3C `AiSamplingPreset` values, `default`, `greedy`, and `AiLegacySamplingConfig` into normalized `{ temperature, topP, topK }` parameters aligned with `BuiltInPromptAdapter`.',
+        returns: 'AiResolvedSampling | undefined',
+      },
+      {
         name: 'createAiSessionHistory',
         signature:
           'createAiSessionHistory(systemPrompt?: string, initialPrompts?: readonly AiPromptMessage[]): AiSessionHistory',
