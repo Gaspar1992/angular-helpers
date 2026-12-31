@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage } from '@angular/common';
 import { LocaleService } from '../../../core/services/locale.service';
+import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
 export type SiteFooterVariant = 'default' | 'compact';
 
 @Component({
   selector: 'app-site-footer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NgOptimizedImage],
+  imports: [RouterLink, NgOptimizedImage, ExternalLinkIconComponent],
   template: `
     <footer
       [attr.lang]="locale.locale()"
@@ -93,8 +94,8 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >README.es.md <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
-          >
+            >README.es.md <app-external-link-icon class="opacity-75"
+          /></a>
           <a
             href="https://github.com/Gaspar1992/angular-helpers"
             target="_blank"
@@ -102,8 +103,8 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >GitHub <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
-          >
+            >GitHub <app-external-link-icon class="opacity-75"
+          /></a>
           <a
             href="https://www.linkedin.com/in/grodriguez1992"
             target="_blank"
@@ -111,8 +112,8 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >LinkedIn <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
-          >
+            >LinkedIn <app-external-link-icon class="opacity-75"
+          /></a>
           <a
             [href]="locale.messages().footer.rssPath"
             target="_blank"
@@ -121,8 +122,8 @@ export type SiteFooterVariant = 'default' | 'compact';
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
             [attr.aria-label]="locale.messages().footer.rssAriaLabel"
-            >RSS <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
-          >
+            >RSS <app-external-link-icon class="opacity-75"
+          /></a>
           <a
             href="https://github.com/Gaspar1992/angular-helpers/issues/new"
             target="_blank"
@@ -130,9 +131,8 @@ export type SiteFooterVariant = 'default' | 'compact';
             class="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
-            >{{ locale.messages().footer.reportIssue }}
-            <span aria-hidden="true" class="text-xs opacity-75">↗</span></a
-          >
+            >{{ locale.messages().footer.reportIssue }} <app-external-link-icon class="opacity-75"
+          /></a>
         </nav>
 
         <p

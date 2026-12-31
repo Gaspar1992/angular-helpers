@@ -122,6 +122,7 @@ jobs:
         with:
           name: dist-packages
           path: dist/
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
 

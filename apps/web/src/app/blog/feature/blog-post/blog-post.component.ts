@@ -23,6 +23,7 @@ import { LocaleService } from '../../../core/services/locale.service';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
 import type { DocsTocItem } from '../../../docs/shared/toc/docs-toc.utils';
+import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { NotFoundComponent } from '../../../shared/components/not-found/not-found.component';
 import { PackageManagerSwitcherComponent } from '../../../shared/components/package-manager-switcher/package-manager-switcher.component';
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
@@ -176,6 +177,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
   encapsulation: ViewEncapsulation.None,
   imports: [
     RouterLink,
+    ExternalLinkIconComponent,
     SiteFooterComponent,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
@@ -498,7 +500,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                     class="btn btn-sm bg-base-200 border border-border-subtle text-base-content hover:border-primary hover:text-primary no-underline font-bold gap-1.5"
                   >
                     <span>{{ copy().followOnLinkedIn }}</span>
-                    <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+                    <app-external-link-icon class="opacity-75" />
                   </a>
                 </div>
 

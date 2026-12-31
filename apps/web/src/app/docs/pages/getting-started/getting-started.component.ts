@@ -15,6 +15,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { SeoService } from '../../../core/services/seo.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
+import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
@@ -47,6 +48,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ExternalLinkIconComponent,
     PackageManagerSwitcherComponent,
     CodeBlockComponent,
     ScrollableRegionDirective,
@@ -410,7 +412,7 @@ import {
                         "
                         class="inline-flex items-center min-h-7 px-3 py-1 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/25 text-primary text-xs font-mono font-bold no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                       >
-                        npm <span aria-hidden="true" class="ml-1">↗</span>
+                        npm <app-external-link-icon [size]="11" class="ml-1" />
                       </a>
                     </td>
                   </tr>
@@ -448,7 +450,7 @@ import {
                     "
                     class="inline-flex items-center min-h-7 px-3 py-1 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/25 text-primary text-xs font-mono font-bold no-underline shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   >
-                    npm <span aria-hidden="true" class="ml-1">↗</span>
+                    npm <app-external-link-icon [size]="11" class="ml-1" />
                   </a>
                 </div>
                 <div class="pt-2.5 border-t border-border-subtle/60 space-y-2.5 text-sm">
