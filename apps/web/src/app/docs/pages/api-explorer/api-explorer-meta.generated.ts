@@ -840,6 +840,24 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/browser-web-apis',
   },
   {
+    route: '/docs/browser-web-apis/inject-scroll',
+    description:
+      'Tracks reactive scroll coordinates (x, y), scrolling activity (isScrolling), edge arrival state (arrivedState), and movement directions for any HTMLElement, SVGElement, Window, Document, ElementRef, or deferred Signal target.',
+    fnName: 'injectScroll',
+    apiName: 'injectScroll',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-infinite-scroll',
+    description:
+      'Layers guarded async pagination on top of injectScroll, invoking onLoadMore when a scrollable container approaches the configured direction edge within distance pixels.',
+    fnName: 'injectInfiniteScroll',
+    apiName: 'injectInfiniteScroll',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
     route: '/docs/browser-web-apis/inject-document-title',
     description:
       'Syncs document.title reactively with a WritableSignal<string> and Pausable lifecycle controls, supporting static or reactive Signal<string> inputs and optional title restoration on destroy.',

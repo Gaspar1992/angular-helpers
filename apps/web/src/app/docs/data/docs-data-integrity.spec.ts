@@ -172,6 +172,8 @@ describe('Docs data integrity', () => {
       'inject-media-query',
       'inject-mouse-position',
       'inject-window-scroll',
+      'inject-scroll',
+      'inject-infinite-scroll',
       'inject-document-title',
     ]);
 

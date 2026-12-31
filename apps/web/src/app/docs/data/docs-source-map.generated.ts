@@ -334,6 +334,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 57,
     endLine: 192,
   },
+  '/docs/browser-web-apis/inject-infinite-scroll': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',
+    startLine: 130,
+    endLine: 317,
+  },
   '/docs/browser-web-apis/inject-key-modifier': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-modifier.ts',
     startLine: 88,
@@ -368,6 +373,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/common/src/fns/inject-permission-state.ts',
     startLine: 36,
     endLine: 137,
+  },
+  '/docs/browser-web-apis/inject-scroll': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
+    startLine: 339,
+    endLine: 757,
   },
   '/docs/browser-web-apis/inject-window-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-window-scroll.ts',
