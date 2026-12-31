@@ -5,6 +5,14 @@ import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 const INTERNAL_DESCRIPTION_PATTERN = /\b(internal|private)\b/i;
 const EXCLUDED_SUB_ENTRIES = new Set(['utils', 'testing', 'experimental', 'core']);
 
+export const REQUIRED_README_DISCOVERY_URLS = [
+  'https://gaspar1992.github.io/angular-helpers/blog',
+  'https://gaspar1992.github.io/angular-helpers/es',
+  'https://gaspar1992.github.io/angular-helpers/rss.xml',
+  'https://gaspar1992.github.io/angular-helpers/rss-es.xml',
+  'https://gaspar1992.github.io/angular-helpers/feed.json',
+];
+
 /**
  * Extracts sorted unique Angular major versions from a semver peerDependencies range.
  * Example: "^20.0.0 || ^21.0.0 || ^22.0.0" -> { minMajor: 20, maxMajor: 22, majors: [20, 21, 22] }
@@ -249,6 +257,135 @@ export function validatePackageReadmeExports(pkg, repoRoot = process.cwd()) {
     if (!entryPattern.test(readmeContent)) {
       errors.push(
         `README for ${pkgName} (libs/${pkg}/README.md) is missing documentation for exported secondary entry point "${fullEntry}" ("./${subEntry}").`,
+      );
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+function stripFencedCodeBlocks(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const keptLines = [];
+  let activeFenceChar = null;
+  let activeFenceLen = 0;
+
+  for (const line of lines) {
+    if (activeFenceChar === null) {
+      const openMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (openMatch) {
+        activeFenceChar = openMatch[1][0];
+        activeFenceLen = openMatch[1].length;
+        continue;
+      }
+      keptLines.push(line);
+    } else {
+      const closeMatch = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/);
+      if (
+        closeMatch &&
+        closeMatch[1][0] === activeFenceChar &&
+        closeMatch[1].length >= activeFenceLen
+      ) {
+        activeFenceChar = null;
+        activeFenceLen = 0;
+      }
+    }
+  }
+
+  return keptLines.join('\n');
+}
+
+function stripInlineCodeSpans(text) {
+  return text.replace(/(`+)([\s\S]*?)\1/g, '');
+}
+
+function extractMarkdownLinkTargets(markdown) {
+  const withoutCode = stripInlineCodeSpans(stripFencedCodeBlocks(markdown));
+  const targets = [];
+
+  const inlineLinkPattern = /!?\[[^\]]*\]\(((?:\([^)\n]*\)|[^()\n])+)\)/g;
+  for (const match of withoutCode.matchAll(inlineLinkPattern)) {
+    const rawTarget = match[1].trim();
+    if (!rawTarget) continue;
+    const urlPart = rawTarget.startsWith('<')
+      ? rawTarget.slice(1, rawTarget.indexOf('>') === -1 ? undefined : rawTarget.indexOf('>'))
+      : rawTarget.split(/\s+/)[0];
+    if (urlPart) {
+      targets.push(urlPart);
+    }
+  }
+
+  const refDefPattern = /^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/gm;
+  for (const match of withoutCode.matchAll(refDefPattern)) {
+    const urlPart = match[1].trim();
+    if (urlPart) {
+      targets.push(urlPart);
+    }
+  }
+
+  return targets;
+}
+
+function isAllowedAbsoluteOrAnchorLink(target) {
+  return (
+    target.startsWith('https://') ||
+    target.startsWith('http://') ||
+    target.startsWith('#') ||
+    target.startsWith('mailto:')
+  );
+}
+
+function normalizeDiscoveryUrl(url) {
+  return url.replace(/\/+$/, '');
+}
+
+/**
+ * Validates that `libs/<pkg>/README.md`:
+ * - contains no relative Markdown links outside fenced code blocks
+ * - includes absolute HTTPS discovery links to `/blog`, `/es`, `rss.xml`, `rss-es.xml`, and `feed.json`
+ */
+export function validatePackageReadmeLinks(pkg, repoRoot = process.cwd()) {
+  const errors = [];
+  const pkgJsonPath = path.join(repoRoot, 'libs', pkg, 'package.json');
+  const readmePath = path.join(repoRoot, 'libs', pkg, 'README.md');
+
+  if (!fs.existsSync(readmePath)) {
+    return {
+      ok: false,
+      errors: [`Missing README.md for @angular-helpers/${pkg} at ${readmePath}.`],
+    };
+  }
+
+  let pkgName = `@angular-helpers/${pkg}`;
+  if (fs.existsSync(pkgJsonPath)) {
+    try {
+      const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+      if (typeof pkgJson.name === 'string' && pkgJson.name.trim().length > 0) {
+        pkgName = pkgJson.name.trim();
+      }
+    } catch {
+      // Fallback to @angular-helpers/<pkg> if package.json is unreadable
+    }
+  }
+
+  const readmeContent = fs.readFileSync(readmePath, 'utf8');
+  const targets = extractMarkdownLinkTargets(readmeContent);
+
+  const reportedRelative = new Set();
+  for (const target of targets) {
+    if (!isAllowedAbsoluteOrAnchorLink(target) && !reportedRelative.has(target)) {
+      reportedRelative.add(target);
+      errors.push(
+        `README for ${pkgName} (libs/${pkg}/README.md) contains a relative Markdown link "${target}". Use an absolute HTTPS URL so links resolve on npmjs.com.`,
+      );
+    }
+  }
+
+  const normalizedTargets = new Set(targets.map(normalizeDiscoveryUrl));
+  for (const requiredUrl of REQUIRED_README_DISCOVERY_URLS) {
+    if (!normalizedTargets.has(normalizeDiscoveryUrl(requiredUrl))) {
+      errors.push(
+        `README for ${pkgName} (libs/${pkg}/README.md) is missing required discovery link "${requiredUrl}".`,
       );
     }
   }

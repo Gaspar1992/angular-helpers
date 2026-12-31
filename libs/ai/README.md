@@ -336,6 +336,8 @@ export const appConfig: ApplicationConfig = {
 - **[AI Live Demo](https://gaspar1992.github.io/angular-helpers/demo/ai)**
 - **[Quick-Start Blog Guide (EN)](https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp)** · **[Guía rápida en español (ES)](https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp-es)**
 - **[Design Proposal](https://github.com/Gaspar1992/angular-helpers/blob/main/docs/design-proposals/ai-package-prompt-api-webmcp.md)**
+- **[Blog & Guides (EN)](https://gaspar1992.github.io/angular-helpers/blog)** · **[Documentación y guías en español (ES)](https://gaspar1992.github.io/angular-helpers/es)**
+- **Feeds**: [RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml) · [RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml) · [JSON Feed](https://gaspar1992.github.io/angular-helpers/feed.json)
 
 ## License
 

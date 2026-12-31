@@ -1,7 +1,7 @@
 {
   "name": "@angular-helpers/security",
   "version": "22.14.0-next.1",
-  "description": "Angular security helpers for preventing ReDoS and other security vulnerabilities",
+  "description": "Angular security helpers for WebCrypto, WebAuthn (Passkeys), JWT, XSS sanitization, ReDoS prevention, session management, and Angular Forms & Signal Forms",
   "schematics": "./schematics/collection.json",
   "ng-update": {
     "migrations": "./schematics/migrations.json"
