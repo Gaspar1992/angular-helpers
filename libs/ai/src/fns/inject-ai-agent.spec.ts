@@ -1619,6 +1619,9 @@ describe('injectAiAgent', () => {
       observedStatuses.push(agent.status());
       observedPartialContents.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
       yield { type: 'final', text: 'Stock is 17 units.' };
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
       observedStatuses.push(agent.status());
       observedPartialContents.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
     });
@@ -1662,6 +1665,9 @@ describe('injectAiAgent', () => {
       observedStatuses.push(agent.status());
       observedPartials.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
       yield { text: 'Hello streaming world!' };
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
       observedStatuses.push(agent.status());
       observedPartials.push(agent.messages()[agent.messages().length - 1]?.content ?? '');
     });
@@ -2220,5 +2226,87 @@ describe('injectAiAgent', () => {
     expect(agent.activeToolCalls()).toEqual([]);
     expect(agent.activeToolCall()).toBeNull();
     expect(agent.steps()[0].status).toBe('error');
+  });
+
+  it('coalesces multi-chunk streaming bursts and flushes buffered text on stop() in direct and tool-turn streaming', async () => {
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(123);
+    const cancelRafSpy = vi
+      .spyOn(globalThis, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+
+    try {
+      const chunks = Array.from({ length: 80 }, (_, i) => `c${i}-`);
+      const directSession = makeMockSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          for (const chunk of chunks) {
+            yield chunk;
+          }
+        }),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => makeMockProvider('fallback', 'available', directSession)),
+          ),
+        ],
+      });
+
+      const directAgent = TestBed.runInInjectionContext(() => injectAiAgent());
+      const reply = await directAgent.run('Direct burst');
+      expect(reply?.content).toBe(chunks.join(''));
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      expect(cancelRafSpy).toHaveBeenCalledWith(123);
+
+      // Verify stop() flushes buffered text synchronously during promptToolTurnStreaming
+      rafSpy.mockClear();
+      cancelRafSpy.mockClear();
+
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      const toolSession = makeMockSession({
+        promptToolTurnStreaming: vi.fn().mockImplementation(async function* () {
+          yield { text: 'Alpha ' };
+          yield { text: 'Alpha Beta' };
+          await gate;
+          yield { text: 'Alpha Beta Gamma' };
+        }),
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => makeMockProvider('fallback', 'available', toolSession)),
+          ),
+        ],
+      });
+
+      const noopTool = defineAiTool({
+        name: 'noop',
+        description: 'No-op',
+        execute: () => null,
+      });
+      const toolAgent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [noopTool] }));
+      const pendingRun = toolAgent.run('Tool stream stop');
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(toolAgent.status()).toBe('streaming');
+      expect(toolAgent.messages()[1]?.content).toBe('Alpha ');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      toolAgent.stop();
+      expect(cancelRafSpy).toHaveBeenCalledWith(123);
+      expect(toolAgent.messages()[1]?.content).toBe('Alpha Beta');
+
+      releaseGate();
+      await pendingRun;
+      expect(toolAgent.status()).toBe('ready');
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
   });
 });

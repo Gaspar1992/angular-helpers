@@ -1110,7 +1110,8 @@ describe('StorageDemoComponent', () => {
     fixture.destroy();
   });
 
-  it('renders horizontal tab scroll cues, updates via ResizeObserver, and scrolls active tab into view', () => {
+  it('renders horizontal tab scroll cues, updates via ResizeObserver, and scrolls active tab into view', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const originalResizeObserver = globalThis.ResizeObserver;
     const observers: Array<{
       callback: ResizeObserverCallback;
@@ -1164,6 +1165,7 @@ describe('StorageDemoComponent', () => {
       // Overflow at scroll start -> both external buttons render, left disabled, right enabled
       setMetrics(360, 780, 0);
       tablist!.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const leftBtn = el.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
@@ -1178,6 +1180,7 @@ describe('StorageDemoComponent', () => {
       // Mid-scroll -> both buttons enabled
       tablist!.scrollLeft = 180;
       tablist!.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(leftBtn?.disabled).toBe(false);
@@ -1186,6 +1189,7 @@ describe('StorageDemoComponent', () => {
       // End of scroll -> left enabled, right disabled
       tablist!.scrollLeft = 419.5;
       tablist!.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(leftBtn?.disabled).toBe(false);

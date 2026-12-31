@@ -1,5 +1,6 @@
 import type {
   AiAvailability,
+  AiAvailabilityOptions,
   AiProvider,
   AiRegisteredProvider,
   AiRoutingPolicy,
@@ -21,6 +22,167 @@ export interface ResolvedAiProviderCandidate {
 export interface CreatedAiProviderSession<Session> {
   readonly session: Session;
   readonly entry: AiRegisteredProvider;
+}
+
+/** Configuration for `createAiProviderProbeManager()`. */
+export interface CreateAiProviderProbeManagerConfig {
+  /** Base capability options passed to `provider.availability(...)` (e.g., `{ model }`). */
+  readonly availabilityOptions?: AiAvailabilityOptions;
+  /** Returns whether the owning controller has been destroyed. */
+  readonly isDestroyed: () => boolean;
+  /** Returns the current session epoch of the owning controller. */
+  readonly getEpoch: () => number;
+}
+
+/** Shared per-controller availability probe cache, in-flight deduplication, and abort lifecycle manager. */
+export interface AiProviderProbeManager {
+  /** Returns the active probe `AbortSignal`, creating a fresh `AbortController` if needed. */
+  getSignal(): AbortSignal;
+  /** Builds `AiAvailabilityOptions` with `signal` attached as a non-enumerable property. */
+  buildAvailabilityOptions(signal?: AbortSignal): AiAvailabilityOptions | undefined;
+  /** Directly probes a provider's availability, forwarding non-enumerable `signal`. */
+  probeAvailability(provider: AiProvider, signal?: AbortSignal): Promise<AiAvailability>;
+  /**
+   * Probes a registered candidate with per-candidate caching and in-flight deduplication.
+   * Only caches settled results while the owning controller is alive, on the same `epoch`,
+   * and the probe `signal` has not been aborted.
+   */
+  probeCandidate(
+    candidate: AiRegisteredProvider,
+    epoch: number,
+    signal?: AbortSignal,
+  ): Promise<AiAvailability>;
+  /** Returns `true` when `candidate.id` is already cached as `'unavailable'`. */
+  isCandidateExcluded(candidate: AiRegisteredProvider): boolean;
+  /** Aborts any active probe `AbortController` and clears in-flight probe tracking. */
+  abortActiveProbes(): void;
+  /** Clears cached probe results without aborting active probes. */
+  clearCache(): void;
+  /** Aborts active probes and clears cached probe results. */
+  reset(): void;
+}
+
+/**
+ * Builds `AiAvailabilityOptions` with `signal` attached as a non-enumerable property so
+ * callers inspecting capability fields (or asserting deep equality on capability options)
+ * continue to see only capability keys, while `options?.signal` remains directly accessible
+ * to providers.
+ */
+export function buildAiProbeAvailabilityOptions(
+  baseOptions?: AiAvailabilityOptions,
+  signal?: AbortSignal,
+): AiAvailabilityOptions | undefined {
+  if (!signal) {
+    return baseOptions;
+  }
+  const opts: AiAvailabilityOptions = baseOptions ? { ...baseOptions } : {};
+  Object.defineProperty(opts, 'signal', {
+    value: signal,
+    enumerable: false,
+    configurable: true,
+  });
+  return opts;
+}
+
+/**
+ * Creates a per-controller availability probe manager encapsulating candidate caching,
+ * in-flight probe deduplication, epoch gating, and `AbortController` cancellation.
+ */
+export function createAiProviderProbeManager(
+  config: CreateAiProviderProbeManagerConfig,
+): AiProviderProbeManager {
+  const { availabilityOptions, isDestroyed, getEpoch } = config;
+  let probeAbortController: AbortController | null = null;
+  const probeCache = new Map<string, AiAvailability>();
+  const inFlightProbes = new Map<string, Promise<AiAvailability>>();
+
+  function getSignal(): AbortSignal {
+    if (!probeAbortController || probeAbortController.signal.aborted) {
+      probeAbortController = new AbortController();
+    }
+    return probeAbortController.signal;
+  }
+
+  function buildAvailabilityOptions(signal?: AbortSignal): AiAvailabilityOptions | undefined {
+    return buildAiProbeAvailabilityOptions(availabilityOptions, signal);
+  }
+
+  function probeAvailability(provider: AiProvider, signal?: AbortSignal): Promise<AiAvailability> {
+    const opts = buildAvailabilityOptions(signal);
+    return opts ? provider.availability(opts) : provider.availability();
+  }
+
+  function probeCandidate(
+    candidate: AiRegisteredProvider,
+    epoch: number,
+    signal?: AbortSignal,
+  ): Promise<AiAvailability> {
+    const cached = probeCache.get(candidate.id);
+    if (cached !== undefined) {
+      return Promise.resolve(cached);
+    }
+
+    const existing = inFlightProbes.get(candidate.id);
+    if (existing) {
+      return existing;
+    }
+
+    const effectiveSignal = signal ?? getSignal();
+    let rawPromise: Promise<AiAvailability>;
+    try {
+      rawPromise = probeAvailability(candidate.provider, effectiveSignal);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    inFlightProbes.set(candidate.id, rawPromise);
+    rawPromise.then(
+      (status) => {
+        if (inFlightProbes.get(candidate.id) === rawPromise) {
+          inFlightProbes.delete(candidate.id);
+        }
+        if (!isDestroyed() && epoch === getEpoch() && !effectiveSignal.aborted) {
+          probeCache.set(candidate.id, status);
+        }
+      },
+      () => {
+        if (inFlightProbes.get(candidate.id) === rawPromise) {
+          inFlightProbes.delete(candidate.id);
+        }
+      },
+    );
+    return rawPromise;
+  }
+
+  function isCandidateExcluded(candidate: AiRegisteredProvider): boolean {
+    return probeCache.get(candidate.id) === 'unavailable';
+  }
+
+  function abortActiveProbes(): void {
+    probeAbortController?.abort();
+    probeAbortController = null;
+    inFlightProbes.clear();
+  }
+
+  function clearCache(): void {
+    probeCache.clear();
+  }
+
+  function reset(): void {
+    abortActiveProbes();
+    clearCache();
+  }
+
+  return {
+    getSignal,
+    buildAvailabilityOptions,
+    probeAvailability,
+    probeCandidate,
+    isCandidateExcluded,
+    abortActiveProbes,
+    clearCache,
+    reset,
+  };
 }
 
 /** Configuration for `createAiSessionWithFailover()`. */

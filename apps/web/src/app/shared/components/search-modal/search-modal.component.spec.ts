@@ -1005,7 +1005,8 @@ describe('SearchModalComponent', () => {
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 
-  it('shows horizontal scroll buttons and conditional fades only on overflowing filter strips', () => {
+  it('shows horizontal scroll buttons and conditional fades only on overflowing filter strips', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
 
@@ -1026,6 +1027,7 @@ describe('SearchModalComponent', () => {
     });
     categoryStrip.dispatchEvent(new Event('scroll'));
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
@@ -1044,6 +1046,7 @@ describe('SearchModalComponent', () => {
       scrollLeft: 0,
     });
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
@@ -1075,6 +1078,7 @@ describe('SearchModalComponent', () => {
     // Mid-scroll: both buttons enabled, both fades visible
     packageStrip.scrollLeft = 240;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
@@ -1087,6 +1091,7 @@ describe('SearchModalComponent', () => {
     // At end boundary: left enabled, right aria-disabled, left fade only
     packageStrip.scrollLeft = 615;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
@@ -1097,7 +1102,8 @@ describe('SearchModalComponent', () => {
     expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeNull();
   });
 
-  it('scrolls overflowing filter strips with scrollBy and falls back to scrollLeft when unavailable', () => {
+  it('scrolls overflowing filter strips with scrollBy and falls back to scrollLeft when unavailable', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
 
@@ -1121,6 +1127,7 @@ describe('SearchModalComponent', () => {
     });
     packageStrip.scrollBy = scrollBySpy as unknown as typeof packageStrip.scrollBy;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const pkgLeft = el.querySelector<HTMLButtonElement>(
@@ -1156,6 +1163,7 @@ describe('SearchModalComponent', () => {
     });
     Object.defineProperty(categoryStrip, 'scrollBy', { configurable: true, value: undefined });
     categoryStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const catRight = el.querySelector<HTMLButtonElement>(
@@ -1287,7 +1295,8 @@ describe('SearchModalComponent', () => {
     expect(fixture.componentInstance.selectedPackage()).toBe('storage');
   });
 
-  it('retains focus on scroll buttons at boundaries, ignores disabled activation, and preserves Tab order', () => {
+  it('retains focus on scroll buttons at boundaries, ignores disabled activation, and preserves Tab order', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -1325,6 +1334,7 @@ describe('SearchModalComponent', () => {
 
       categoryStrip.dispatchEvent(new Event('scroll'));
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const catLeft = el.querySelector<HTMLButtonElement>(
@@ -1399,7 +1409,8 @@ describe('SearchModalComponent', () => {
     }
   });
 
-  it('moves focus to the search input when resize removes overflow while a scroll button holds focus', () => {
+  it('moves focus to the search input when resize removes overflow while a scroll button holds focus', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -1416,6 +1427,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const pkgRight = el.querySelector<HTMLButtonElement>(
@@ -1431,6 +1443,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
@@ -1443,6 +1456,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const packageChip = el.querySelector<HTMLButtonElement>(
@@ -1457,6 +1471,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(document.activeElement).toBe(packageChip);
@@ -1464,5 +1479,192 @@ describe('SearchModalComponent', () => {
       fixture.destroy();
       el.remove();
     }
+  });
+
+  it('keeps renderedResults view-model references stable and skips highlight scans during activeIndex navigation', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?v=21');
+
+    const demoParams = { tab: 'storage', service: 'clipboard' };
+    results.set([
+      {
+        id: 'fn:storage:inject-storage',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        packageId: 'storage',
+        title: 'injectStorage()',
+        description: 'Reactive storage helper',
+        snippet: 'Reactive storage helper',
+        url: '/docs/storage/inject-storage',
+        queryParams: { variant: 'fn' },
+        icon: '💾',
+      },
+      {
+        id: 'svc:storage',
+        type: 'docs',
+        kind: 'service',
+        category: 'services',
+        packageId: 'storage',
+        title: 'StorageService',
+        description: 'Worker storage service',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+      {
+        id: 'demo:storage',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        packageId: 'storage',
+        title: 'Storage Demo',
+        description: 'Interactive storage demo',
+        url: '/demo/storage',
+        queryParams: demoParams,
+        icon: '🧪',
+      },
+    ]);
+    query.set('storage');
+    settledQuery.set('storage');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    const initialRendered = comp.renderedResults();
+    expect(initialRendered.length).toBe(3);
+
+    // Fast-path reference stability: docs without extraParams reuses versionQueryParams;
+    // non-docs with extraParams reuses extraParams directly.
+    const versionService = TestBed.inject(DocsVersionService);
+    expect(initialRendered[1].queryParams).toBe(versionService.versionQueryParams());
+    expect(initialRendered[2].queryParams).toBe(demoParams);
+    expect(initialRendered[0].queryParams).toEqual({ v: '21', variant: 'fn' });
+
+    const highlightSpy = vi.spyOn(comp, 'getHighlightSegments');
+
+    for (let step = 0; step < 6; step++) {
+      comp.navigateResults(1);
+      fixture.detectChanges();
+
+      const currentRendered = comp.renderedResults();
+      expect(currentRendered).toBe(initialRendered);
+      for (let i = 0; i < initialRendered.length; i++) {
+        expect(currentRendered[i]).toBe(initialRendered[i]);
+        expect(currentRendered[i].titleSegments).toBe(initialRendered[i].titleSegments);
+        expect(currentRendered[i].snippetSegments).toBe(initialRendered[i].snippetSegments);
+        expect(currentRendered[i].queryParams).toBe(initialRendered[i].queryParams);
+      }
+    }
+
+    expect(highlightSpy).not.toHaveBeenCalled();
+
+    // selectActiveResult reuses precomputed queryParams
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    comp.selectActiveResult();
+    expect(navigateSpy).toHaveBeenCalledWith(['/docs/storage/inject-storage'], {
+      queryParams: initialRendered[0].queryParams,
+    });
+  });
+
+  it('recomputes renderedResults on query, filter, and version changes while preserving queryParams precedence and docs gating', async () => {
+    const versionService = TestBed.inject(DocsVersionService);
+    const docsOverrideParams = { v: 'custom', variant: 'fn' };
+    const demoParams = { tab: 'storage' };
+
+    results.set([
+      {
+        id: 'fn:storage:inject-storage',
+        type: 'docs',
+        kind: 'function',
+        category: 'functions',
+        packageId: 'storage',
+        title: 'injectStorage()',
+        description: 'Reactive storage helper',
+        url: '/docs/storage/inject-storage',
+        queryParams: docsOverrideParams,
+        icon: '💾',
+      },
+      {
+        id: 'svc:storage',
+        type: 'docs',
+        kind: 'service',
+        category: 'services',
+        packageId: 'storage',
+        title: 'StorageService',
+        description: 'Worker storage service',
+        url: '/docs/storage',
+        queryParams: {},
+        icon: '💾',
+      },
+      {
+        id: 'blog:storage-release',
+        type: 'blog',
+        kind: 'blog',
+        category: 'guides',
+        title: 'Storage Release',
+        description: 'Blog post about storage',
+        url: '/blog/storage-release',
+        icon: '📝',
+      },
+      {
+        id: 'demo:storage',
+        type: 'demo',
+        kind: 'demo',
+        category: 'demos',
+        packageId: 'storage',
+        title: 'Storage Demo',
+        description: 'Interactive storage demo',
+        url: '/demo/storage',
+        queryParams: demoParams,
+        icon: '🧪',
+      },
+    ]);
+    query.set('storage');
+    settledQuery.set('storage');
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+
+    // Without explicit version param: empty extraParams returns null, non-empty returns extraParams directly
+    const beforeVersion = comp.renderedResults();
+    expect(beforeVersion[0].queryParams).toBe(docsOverrideParams);
+    expect(beforeVersion[1].queryParams).toBeNull();
+    expect(beforeVersion[2].queryParams).toBeNull();
+    expect(beforeVersion[3].queryParams).toBe(demoParams);
+    expect(beforeVersion[0].titleSegments.some((s) => s.highlighted && s.text === 'Storage')).toBe(
+      true,
+    );
+
+    // Changing versionQueryParams recomputes docs queryParams, keeps extraParams precedence, and never adds v to blog/demo
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
+    const afterVersion = comp.renderedResults();
+    expect(afterVersion).not.toBe(beforeVersion);
+    expect(afterVersion[0].queryParams).toEqual({ v: 'custom', variant: 'fn' });
+    expect(afterVersion[1].queryParams).toBe(versionService.versionQueryParams());
+    expect(afterVersion[2].queryParams).toBeNull();
+    expect(afterVersion[3].queryParams).toBe(demoParams);
+
+    // Changing query recomputes highlight segments
+    query.set('worker');
+    settledQuery.set('worker');
+    fixture.detectChanges();
+    const afterQuery = comp.renderedResults();
+    expect(afterQuery).not.toBe(afterVersion);
+    expect(afterQuery[1].snippetSegments.some((s) => s.highlighted && s.text === 'Worker')).toBe(
+      true,
+    );
+    expect(afterQuery[1].titleSegments.some((s) => s.highlighted)).toBe(false);
+
+    // Changing filter signals recomputes renderedResults
+    comp.selectCategory('services');
+    fixture.detectChanges();
+    const afterFilter = comp.renderedResults();
+    expect(afterFilter.length).toBe(1);
+    expect(afterFilter[0].result.id).toBe('svc:storage');
+    expect(afterFilter[0].kindLabel).toBe('SERVICE');
+    expect(afterFilter[0].isCode).toBe(false);
   });
 });

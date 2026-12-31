@@ -396,16 +396,14 @@ export function linkedQueryParam<T = string | null>(
       extractNavigationConfig(options),
     );
 
-    const rawState = signal<{ readonly value: string | null }>({
-      value: readRawQueryParam(route?.snapshot?.queryParams, key),
-    });
+    const rawState = signal<string | null>(readRawQueryParam(route?.snapshot?.queryParams, key));
 
     if (route) {
       const stream = route.queryParams as SubscribableStream<Params> | undefined;
       if (stream) {
         const destroyRef = inject(DestroyRef, { optional: true });
         const subscription = stream.subscribe((nextParams) => {
-          rawState.set({ value: readRawQueryParam(nextParams, key) });
+          rawState.set(readRawQueryParam(nextParams, key));
         });
         destroyRef?.onDestroy(() => {
           subscription.unsubscribe();
@@ -413,10 +411,7 @@ export function linkedQueryParam<T = string | null>(
       }
     }
 
-    const state = linkedSignal<
-      { readonly raw: { readonly value: string | null }; readonly sourceValue: T },
-      T
-    >({
+    const state = linkedSignal<{ readonly raw: string | null; readonly sourceValue: T }, T>({
       source: () => ({
         raw: rawState(),
         sourceValue: (hasSource ? options!.source!() : undefined) as T,
@@ -430,7 +425,7 @@ export function linkedQueryParam<T = string | null>(
         ) {
           return current.sourceValue;
         }
-        return parseQueryParamValue(current.raw.value, options, hasDefaultValue, {
+        return parseQueryParamValue(current.raw, options, hasDefaultValue, {
           hasSource,
           value: current.sourceValue,
         });

@@ -2,7 +2,6 @@ import { isPlatformBrowser } from '@angular/common';
 import { DestroyRef, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
-  AiAvailabilityOptions,
   AiPromptMessage,
   AiProvider,
   AiProviderKind,
@@ -22,6 +21,7 @@ import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import {
   type ResolvedAiProviderCandidate,
   collectRegisteredAiProviders,
+  createAiProviderProbeManager,
   createAiSessionWithFailover,
   isReadyFirstRouting,
   orderAiProviderCandidates,
@@ -127,9 +127,6 @@ export function createAiSessionControllerFromDeps(
   let pendingProvider: Promise<ResolvedAiProviderCandidate | null> | null = null;
   let pendingSession: Promise<AiSession> | null = null;
   let sessionAbortController: AbortController | null = null;
-  let probeAbortController: AbortController | null = null;
-  const probeCache = new Map<string, AiAvailability>();
-  const inFlightProbes = new Map<string, Promise<AiAvailability>>();
   let sessionEpoch = 0;
   let destroyed = false;
 
@@ -141,81 +138,11 @@ export function createAiSessionControllerFromDeps(
     registeredProviders,
   );
   const isReadyFirst = isReadyFirstRouting(options, routingPolicy);
-
-  function getOrCreateProbeAbortController(): AbortController {
-    if (!probeAbortController || probeAbortController.signal.aborted) {
-      probeAbortController = new AbortController();
-    }
-    return probeAbortController;
-  }
-
-  function abortActiveProbes(): void {
-    probeAbortController?.abort();
-    probeAbortController = null;
-    inFlightProbes.clear();
-  }
-
-  function buildProbeAvailabilityOptions(signal?: AbortSignal): AiAvailabilityOptions | undefined {
-    if (!signal) {
-      return availabilityOpts;
-    }
-    const opts: AiAvailabilityOptions = availabilityOpts ? { ...availabilityOpts } : {};
-    // Attach `signal` as non-enumerable so callers inspecting capability fields
-    // (or asserting deep equality on capability options) continue to see only capability keys,
-    // while `options?.signal` remains directly accessible to providers.
-    Object.defineProperty(opts, 'signal', {
-      value: signal,
-      enumerable: false,
-      configurable: true,
-    });
-    return opts;
-  }
-
-  function probeAvailability(provider: AiProvider, signal?: AbortSignal): Promise<AiAvailability> {
-    const opts = buildProbeAvailabilityOptions(signal);
-    return opts ? provider.availability(opts) : provider.availability();
-  }
-
-  function probeCandidate(
-    candidate: AiRegisteredProvider,
-    epoch: number,
-    signal: AbortSignal,
-  ): Promise<AiAvailability> {
-    const cached = probeCache.get(candidate.id);
-    if (cached !== undefined) {
-      return Promise.resolve(cached);
-    }
-
-    const existing = inFlightProbes.get(candidate.id);
-    if (existing) {
-      return existing;
-    }
-
-    let rawPromise: Promise<AiAvailability>;
-    try {
-      rawPromise = probeAvailability(candidate.provider, signal);
-    } catch (err) {
-      return Promise.reject(err);
-    }
-
-    inFlightProbes.set(candidate.id, rawPromise);
-    rawPromise.then(
-      (status) => {
-        if (inFlightProbes.get(candidate.id) === rawPromise) {
-          inFlightProbes.delete(candidate.id);
-        }
-        if (!destroyed && epoch === sessionEpoch && !signal.aborted) {
-          probeCache.set(candidate.id, status);
-        }
-      },
-      () => {
-        if (inFlightProbes.get(candidate.id) === rawPromise) {
-          inFlightProbes.delete(candidate.id);
-        }
-      },
-    );
-    return rawPromise;
-  }
+  const probeManager = createAiProviderProbeManager({
+    availabilityOptions: availabilityOpts,
+    isDestroyed: () => destroyed,
+    getEpoch: () => sessionEpoch,
+  });
 
   function resolveProvider(): Promise<ResolvedAiProviderCandidate | null> {
     if (destroyed) {
@@ -243,11 +170,12 @@ export function createAiSessionControllerFromDeps(
     }
 
     const epoch = sessionEpoch;
-    const probeSignal = getOrCreateProbeAbortController().signal;
-    const probe = resolveAiProviderFromCandidates(candidates, probeAvailability, {
+    const probeSignal = probeManager.getSignal();
+    const probe = resolveAiProviderFromCandidates(candidates, probeManager.probeAvailability, {
       readyFirst: isReadyFirst,
       signal: probeSignal,
-      probeCandidate: (candidate, sig) => probeCandidate(candidate, epoch, sig ?? probeSignal),
+      probeCandidate: (candidate, sig) =>
+        probeManager.probeCandidate(candidate, epoch, sig ?? probeSignal),
       isStale: () => destroyed || epoch !== sessionEpoch,
       onResolved: (matched) => {
         if (matched) {
@@ -294,11 +222,11 @@ export function createAiSessionControllerFromDeps(
           downloadProgress.set(percent);
           availability.set(percent >= 100 ? 'available' : 'downloading');
         }),
-      probeAvailability,
+      probeAvailability: probeManager.probeAvailability,
       probeCandidate: (candidate, sig) =>
-        probeCandidate(candidate, epoch, sig ?? getOrCreateProbeAbortController().signal),
-      getProbeSignal: () => getOrCreateProbeAbortController().signal,
-      isCandidateExcluded: (candidate) => probeCache.get(candidate.id) === 'unavailable',
+        probeManager.probeCandidate(candidate, epoch, sig ?? probeManager.getSignal()),
+      getProbeSignal: () => probeManager.getSignal(),
+      isCandidateExcluded: (candidate) => probeManager.isCandidateExcluded(candidate),
       checkLifecycleError: () => {
         if (destroyed) {
           return new Error(`${callerName}: handle was destroyed during session creation.`);
@@ -400,14 +328,13 @@ export function createAiSessionControllerFromDeps(
     sessionAbortController?.abort();
     sessionAbortController = null;
     pendingSession = null;
-    abortActiveProbes();
+    probeManager.abortActiveProbes();
     pendingProvider = null;
   }
 
   function resetSession(): void {
     sessionEpoch += 1;
-    abortActiveProbes();
-    probeCache.clear();
+    probeManager.reset();
     sessionAbortController?.abort();
     sessionAbortController = null;
     pendingSession = null;
@@ -468,8 +395,7 @@ export function createAiSessionControllerFromDeps(
     }
     destroyed = true;
     sessionEpoch += 1;
-    abortActiveProbes();
-    probeCache.clear();
+    probeManager.reset();
     sessionAbortController?.abort();
     sessionAbortController = null;
     pendingSession = null;

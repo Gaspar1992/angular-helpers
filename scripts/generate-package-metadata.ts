@@ -17,7 +17,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
+import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 export interface PackageMetadata {
@@ -140,18 +141,6 @@ function getWorkspaceReleaseVersions(rootDir: string): {
       : null;
 
   return { version, nextVersion };
-}
-
-function resolveAliasedSymbol(checker: ts.TypeChecker, sym: ts.Symbol): ts.Symbol {
-  let resolved = sym;
-  const seen = new Set<ts.Symbol>([resolved]);
-  while (resolved.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(resolved);
-    if (!next || next === resolved || seen.has(next)) break;
-    seen.add(next);
-    resolved = next;
-  }
-  return resolved;
 }
 
 function isConcreteClassSymbol(symbol: ts.Symbol): boolean {
@@ -277,16 +266,6 @@ export const GENERATED_METADATA = {
 export const SERVICE_COUNT = GENERATED_METADATA.browserWebApis.serviceCount;
 export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
 `;
-}
-
-function formatWithOxfmt(filePath: string): void {
-  const rootDir = path.resolve(import.meta.dirname, '..');
-  const localOxfmt = path.join(rootDir, 'node_modules', '.bin', 'oxfmt');
-  if (fs.existsSync(localOxfmt)) {
-    execFileSync(localOxfmt, [filePath], { cwd: rootDir, stdio: 'inherit' });
-  } else {
-    execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: rootDir, stdio: 'inherit' });
-  }
 }
 
 function main(): void {
