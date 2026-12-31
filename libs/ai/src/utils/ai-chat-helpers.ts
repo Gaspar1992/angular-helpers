@@ -1,4 +1,4 @@
-import { type Signal, computed, signal } from '@angular/core';
+import { type Signal, type WritableSignal, computed, signal } from '@angular/core';
 import type { AiChatMessage, AiPromptMessage, AiSession } from '../models/ai.types';
 
 export interface AiContextMetrics {
@@ -6,6 +6,181 @@ export interface AiContextMetrics {
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
   syncContextMetrics(session: AiSession | null): void;
+}
+
+export interface StreamingMessageUpdaterOptions {
+  readonly messages: WritableSignal<readonly AiChatMessage[]>;
+  readonly messageId: string | (() => string);
+  readonly onFirstChunk?: () => void;
+  readonly onFlush?: () => void;
+  readonly canWrite?: () => boolean;
+}
+
+export interface StreamingMessageUpdater {
+  setContent(content: string): void;
+  appendChunk(chunk: string): void;
+  flush(): AiChatMessage | null;
+  cancel(): void;
+  replaceMessage(nextMessage: AiChatMessage): AiChatMessage;
+  getMessage(): AiChatMessage | null;
+}
+
+/**
+ * Immutably replaces a message matching `updated.id`, checking the tail slot first in O(1)
+ * and falling back to a reverse scan only if the target message moved from the tail.
+ */
+export function replaceMessageById(
+  messages: readonly AiChatMessage[],
+  updated: AiChatMessage,
+): readonly AiChatMessage[] {
+  const len = messages.length;
+  if (len === 0) {
+    return messages;
+  }
+  const lastIdx = len - 1;
+  if (messages[lastIdx].id === updated.id) {
+    const next = messages.slice();
+    next[lastIdx] = updated;
+    return next;
+  }
+  for (let i = lastIdx - 1; i >= 0; i -= 1) {
+    if (messages[i].id === updated.id) {
+      const next = messages.slice();
+      next[i] = updated;
+      return next;
+    }
+  }
+  return messages;
+}
+
+/**
+ * Coalesces rapid streaming text updates into at most one signal write per animation frame
+ * (or timer/microtask fallback when `requestAnimationFrame` is unavailable), while appending
+ * the first chunk immediately and updating the assistant message at the tail slot in O(1).
+ */
+export function createStreamingMessageUpdater(
+  options: StreamingMessageUpdaterOptions,
+): StreamingMessageUpdater {
+  const { messages, messageId, onFirstChunk, onFlush, canWrite } = options;
+
+  let currentMessage: AiChatMessage | null = null;
+  let bufferedContent = '';
+  let hasPendingContent = false;
+  let cancelScheduled: (() => void) | null = null;
+  let scheduleToken = 0;
+
+  function cancel(): void {
+    scheduleToken += 1;
+    if (cancelScheduled) {
+      const cancelFn = cancelScheduled;
+      cancelScheduled = null;
+      cancelFn();
+    }
+  }
+
+  function flush(): AiChatMessage | null {
+    cancel();
+    if (!hasPendingContent || !currentMessage) {
+      return currentMessage;
+    }
+    if (canWrite && !canWrite()) {
+      hasPendingContent = false;
+      return currentMessage;
+    }
+    hasPendingContent = false;
+    if (currentMessage.content === bufferedContent) {
+      return currentMessage;
+    }
+    const updated: AiChatMessage = {
+      ...currentMessage,
+      content: bufferedContent,
+    };
+    currentMessage = updated;
+    messages.update((current) => replaceMessageById(current, updated));
+    onFlush?.();
+    return updated;
+  }
+
+  function scheduleFlush(): void {
+    if (cancelScheduled) {
+      return;
+    }
+    const token = ++scheduleToken;
+    const run = (): void => {
+      if (token !== scheduleToken) {
+        return;
+      }
+      cancelScheduled = null;
+      flush();
+    };
+
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      const frameId = globalThis.requestAnimationFrame(run);
+      cancelScheduled = () => {
+        if (typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(frameId);
+        }
+      };
+    } else if (typeof globalThis.setTimeout === 'function') {
+      const timerId = globalThis.setTimeout(run, 0);
+      cancelScheduled = () => {
+        globalThis.clearTimeout(timerId);
+      };
+    } else {
+      queueMicrotask(run);
+      cancelScheduled = () => undefined;
+    }
+  }
+
+  function setContent(content: string): void {
+    if (canWrite && !canWrite()) {
+      return;
+    }
+    bufferedContent = content;
+
+    if (!currentMessage) {
+      onFirstChunk?.();
+      currentMessage = {
+        id: typeof messageId === 'function' ? messageId() : messageId,
+        role: 'assistant',
+        content,
+        createdAt: new Date(),
+      };
+      hasPendingContent = false;
+      messages.update((current) => [...current, currentMessage as AiChatMessage]);
+      onFlush?.();
+      return;
+    }
+
+    if (currentMessage.content === content && !hasPendingContent) {
+      return;
+    }
+
+    hasPendingContent = true;
+    scheduleFlush();
+  }
+
+  function appendChunk(chunk: string): void {
+    setContent(bufferedContent + chunk);
+  }
+
+  function replaceMessage(nextMessage: AiChatMessage): AiChatMessage {
+    cancel();
+    hasPendingContent = false;
+    bufferedContent = nextMessage.content;
+    currentMessage = nextMessage;
+    messages.update((current) => replaceMessageById(current, nextMessage));
+    return nextMessage;
+  }
+
+  return {
+    setContent,
+    appendChunk,
+    flush,
+    cancel,
+    replaceMessage,
+    getMessage: () => currentMessage,
+  };
 }
 
 export function toPromptMessages(
