@@ -1732,7 +1732,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-testing-controller',
     description:
-      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, failover rejection, and context overflow events.',
     fnName: null,
     apiName: 'AI Testing Controller',
     ssrSupport: 'ssr-safe',
@@ -1750,7 +1750,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/mock-ai-helpers',
     description:
-      'Test-runner-agnostic factories (createMockAiProvider and createMockAiSession) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom AiProvider routing, non-TestBed helpers, and session lifecycle assertions.',
+      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
     fnName: null,
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',

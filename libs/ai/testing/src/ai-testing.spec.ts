@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  AI_PROVIDERS,
+  AI_ROUTING_POLICY,
   defineAiTool,
   injectAiAgent,
   injectChat,
@@ -10,9 +12,22 @@ import {
   withFallbackProvider,
 } from '@angular-helpers/ai';
 import {
+  injectLanguageDetector,
+  injectRewriter,
+  injectSummarizer,
+  injectTranslator,
+  injectWriter,
+} from '@angular-helpers/ai/tasks';
+import {
   AiTestingController,
   createMockAiProvider,
   createMockAiSession,
+  createMockLanguageDetectorAdapter,
+  createMockRewriterAdapter,
+  createMockSummarizerAdapter,
+  createMockTranslatorAdapter,
+  createMockWriterAdapter,
+  provideAiTasksTesting,
   provideAiTesting,
 } from './index';
 
@@ -764,6 +779,434 @@ describe('@angular-helpers/ai/testing', () => {
       expect(await overrideSession.promptToolTurn?.(turnInput)).toEqual({
         toolCalls: [{ id: 'c1', name: 'echo', args: { value: 1 } }],
       });
+    });
+  });
+
+  describe('multi-provider routing, providerId targeting, and failover', () => {
+    it('registers AI_PROVIDERS and AI_ROUTING_POLICY and matches requests by providerId', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({
+            providers: [
+              { id: 'built-in', kind: 'built-in', availability: 'available' },
+              { id: 'gemini', kind: 'fallback', availability: 'available' },
+              { id: 'openai', kind: 'fallback', availability: 'available' },
+            ],
+            routingPolicy: ['gemini', 'openai', 'built-in'],
+          }),
+        ],
+      });
+
+      const registered = TestBed.inject(AI_PROVIDERS);
+      const routingPolicy = TestBed.inject(AI_ROUTING_POLICY);
+      expect(registered.map((entry) => entry.id)).toEqual(['built-in', 'gemini', 'openai']);
+      expect(routingPolicy).toEqual(['gemini', 'openai', 'built-in']);
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(lm.activeProviderId()).toBe('gemini');
+      expect(lm.providerKind()).toBe('fallback');
+
+      const pending = lm.prompt('Hello multi-provider');
+      await flushMicrotasks();
+
+      controller.expectNone({ providerId: 'openai' });
+      expect(() => controller.expectOne({ method: 'prompt', providerId: 'built-in' })).toThrow(
+        /providerId=built-in/,
+      );
+
+      const req = controller.expectOne({
+        method: 'prompt',
+        providerId: 'gemini',
+        input: 'Hello multi-provider',
+      });
+      expect(req.providerId).toBe('gemini');
+      req.flush('Gemini reply');
+
+      expect(await pending).toBe('Gemini reply');
+      controller.verify();
+    });
+
+    it('supports fallback-first and ready-first routing policies and per-provider setAvailability()', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({
+            providers: [
+              { id: 'local', kind: 'built-in', availability: 'downloadable' },
+              { id: 'cloud', kind: 'fallback', availability: 'available' },
+            ],
+            routingPolicy: 'ready-first',
+          }),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const readyFirstLm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(readyFirstLm.activeProviderId()).toBe('cloud');
+
+      // Flip cloud to unavailable and local to available via providerId-targeted setAvailability()
+      controller.setAvailability('unavailable', 'cloud');
+      controller.setAvailability('available', 'local');
+
+      const localLm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(localLm.activeProviderId()).toBe('local');
+      expect(localLm.providerKind()).toBe('built-in');
+
+      const pending = localLm.prompt('Local prompt');
+      await flushMicrotasks();
+
+      controller.expectOne({ providerId: 'local', input: 'Local prompt' }).flush('Local reply');
+      expect(await pending).toBe('Local reply');
+
+      expect(() => controller.setAvailability('available', 'does-not-exist')).toThrow(
+        /Unknown AI testing provider "does-not-exist"/,
+      );
+
+      controller.verify();
+    });
+
+    it('triggers deterministic failover via rejectSession() on primary provider to secondary provider', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({
+            providers: [
+              {
+                id: 'primary',
+                kind: 'built-in',
+                availability: 'available',
+                deferSessionCreation: true,
+              },
+              {
+                id: 'secondary',
+                kind: 'fallback',
+                availability: 'available',
+              },
+            ],
+            routingPolicy: ['primary', 'secondary'],
+          }),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      expect(lm.activeProviderId()).toBe('primary');
+
+      const pending = lm.prompt('Failover prompt');
+      await flushMicrotasks();
+
+      // Primary session creation is deferred; no prompt has been sent yet.
+      controller.expectNone();
+
+      // Reject the primary provider session to trigger createAiSessionWithFailover().
+      controller.rejectSession(new Error('Primary GPU OOM'), 'primary');
+      await flushMicrotasks(12);
+
+      expect(lm.activeProviderId()).toBe('secondary');
+      expect(lm.providerKind()).toBe('fallback');
+
+      const retriedReq = controller.expectOne({
+        method: 'prompt',
+        providerId: 'secondary',
+        input: 'Failover prompt',
+      });
+      retriedReq.flush('Recovered via secondary');
+
+      expect(await pending).toBe('Recovered via secondary');
+      expect(lm.text()).toBe('Recovered via secondary');
+      controller.verify();
+    });
+
+    it('supports providerId-targeted emitDownloadProgress(), flushSession(), and rejectSession()', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({
+            providers: [
+              {
+                id: 'primary',
+                kind: 'built-in',
+                availability: 'downloadable',
+                deferSessionCreation: true,
+              },
+              {
+                id: 'secondary',
+                kind: 'fallback',
+                availability: 'downloadable',
+                deferSessionCreation: true,
+              },
+            ],
+            routingPolicy: ['primary', 'secondary'],
+          }),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const lm = TestBed.runInInjectionContext(() => injectLanguageModel());
+      await flushMicrotasks();
+
+      const preparing = lm.prepare();
+      await flushMicrotasks();
+
+      // Progress on primary updates downloadProgress; rejecting primary fails over to secondary.
+      controller.emitDownloadProgress(40, 'primary');
+      expect(lm.downloadProgress()).toBe(40);
+
+      controller.rejectSession('Primary download failed', 'primary');
+      await flushMicrotasks(12);
+
+      expect(lm.activeProviderId()).toBe('secondary');
+
+      // Now secondary is deferred; emit progress and flush specifically for secondary.
+      controller.emitDownloadProgress(65, 'secondary');
+      expect(lm.downloadProgress()).toBe(65);
+      controller.flushSession('secondary');
+      await preparing;
+
+      const pending = lm.prompt('After failover');
+      await flushMicrotasks();
+      controller.expectOne({ providerId: 'secondary' }).flush('Secondary ready');
+      expect(await pending).toBe('Secondary ready');
+
+      expect(() => controller.flushSession('missing')).toThrow(/Unknown AI testing provider/);
+      expect(() => controller.rejectSession(new Error('x'), 'missing')).toThrow(
+        /Unknown AI testing provider/,
+      );
+      expect(() => controller.emitDownloadProgress(50, 'missing')).toThrow(
+        /Unknown AI testing provider/,
+      );
+
+      controller.verify();
+    });
+  });
+
+  describe('provideAiTasksTesting() & runner-agnostic task mock factories', () => {
+    it('mocks injectSummarizer() with call recording, streaming chunks, dynamic availability, errors, and destroy count', async () => {
+      const summarizerMock = createMockSummarizerAdapter({
+        availability: 'downloadable',
+        downloadProgressSteps: [30, 100],
+        response: (input, opts) => `Summary(${opts?.context ?? 'none'}): ${input}`,
+        streamChunks: ['Part 1 ', 'Part 2'],
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAiTasksTesting({ summarizer: summarizerMock })],
+      });
+
+      const summarizer = TestBed.runInInjectionContext(() =>
+        injectSummarizer({ type: 'tldr', length: 'short' }),
+      );
+      await flushMicrotasks();
+
+      expect(summarizer.availability()).toBe('downloadable');
+      expect(summarizerMock.availabilityCalls).toHaveLength(1);
+      expect(summarizerMock.availabilityCalls[0].type).toBe('tldr');
+
+      const result = await summarizer.summarize('Long article', { context: 'tech' });
+      expect(result).toBe('Summary(tech): Long article');
+      expect(summarizer.text()).toBe('Summary(tech): Long article');
+      expect(summarizer.downloadProgress()).toBe(100);
+      expect(summarizerMock.createSessionCalls).toHaveLength(1);
+      expect(summarizerMock.createSessionCalls[0].length).toBe('short');
+
+      const streamed = await summarizer.summarizeStreaming('Stream article');
+      expect(streamed).toBe('Part 1 Part 2');
+      expect(summarizerMock.calls.map((c) => c.method)).toEqual([
+        'summarize',
+        'summarizeStreaming',
+      ]);
+
+      // Error simulation for both invocation and streaming
+      summarizerMock.setError(new Error('Summarizer failed'));
+      await expect(summarizer.summarize('boom')).rejects.toThrow('Summarizer failed');
+      await expect(summarizer.summarizeStreaming('boom stream')).rejects.toThrow(
+        'Summarizer failed',
+      );
+      summarizerMock.setError(null);
+
+      // Destroy count tracking
+      expect(summarizerMock.destroyCount).toBe(0);
+      summarizer.destroy();
+      expect(summarizerMock.destroyCount).toBe(1);
+
+      // Dynamic availability update
+      summarizerMock.setAvailability('unavailable');
+      const second = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+      expect(second.availability()).toBe('unavailable');
+    });
+
+    it('mocks injectTranslator() via createMockTranslatorAdapter() and inline provideAiTasksTesting() options', async () => {
+      const translatorMock = createMockTranslatorAdapter({
+        response: (input) => `[es] ${input}`,
+        streamChunks: ['Ho', 'la'],
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAiTasksTesting({ translator: translatorMock })],
+      });
+
+      const translator = TestBed.runInInjectionContext(() =>
+        injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+      );
+      await flushMicrotasks();
+
+      expect(translator.availability()).toBe('available');
+      expect(await translator.translate('Hello')).toBe('[es] Hello');
+      expect(await translator.translateStreaming('Hello')).toBe('Hola');
+
+      expect(translatorMock.availabilityCalls[0]).toMatchObject({
+        sourceLanguage: 'en',
+        targetLanguage: 'es',
+      });
+      expect(translatorMock.createSessionCalls[0]).toMatchObject({
+        sourceLanguage: 'en',
+        targetLanguage: 'es',
+      });
+      expect(translatorMock.calls.map((c) => c.method)).toEqual([
+        'translate',
+        'translateStreaming',
+      ]);
+
+      translator.destroy();
+      expect(translatorMock.destroyCount).toBe(1);
+    });
+
+    it('mocks injectLanguageDetector() via createMockLanguageDetectorAdapter()', async () => {
+      const detectorMock = createMockLanguageDetectorAdapter({
+        results: (input) =>
+          input.includes('Bonjour')
+            ? [{ detectedLanguage: 'fr', confidence: 0.97 }]
+            : [{ detectedLanguage: 'en', confidence: 0.95 }],
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAiTasksTesting({ languageDetector: detectorMock })],
+      });
+
+      const detector = TestBed.runInInjectionContext(() =>
+        injectLanguageDetector({ expectedInputLanguages: ['en', 'fr'] }),
+      );
+      await flushMicrotasks();
+
+      expect(detector.availability()).toBe('available');
+      const results = await detector.detect('Bonjour le monde');
+      expect(results).toEqual([{ detectedLanguage: 'fr', confidence: 0.97 }]);
+      expect(detector.topLanguage()).toEqual({ detectedLanguage: 'fr', confidence: 0.97 });
+      expect(detectorMock.calls).toHaveLength(1);
+      expect(detectorMock.calls[0]).toMatchObject({
+        method: 'detect',
+        input: 'Bonjour le monde',
+      });
+
+      detectorMock.setError('Detector unavailable');
+      await expect(detector.detect('fail')).rejects.toThrow('Detector unavailable');
+
+      detector.destroy();
+      expect(detectorMock.destroyCount).toBe(1);
+    });
+
+    it('mocks injectWriter() and injectRewriter() with session creation errors and inline config', async () => {
+      const writerMock = createMockWriterAdapter({
+        createSessionError: new Error('Writer init failed'),
+      });
+      const rewriterMock = createMockRewriterAdapter({
+        response: 'Polished text',
+        supportsStreaming: false,
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTasksTesting({
+            writer: writerMock,
+            rewriter: rewriterMock,
+          }),
+        ],
+      });
+
+      const writer = TestBed.runInInjectionContext(() => injectWriter({ tone: 'formal' }));
+      const rewriter = TestBed.runInInjectionContext(() => injectRewriter({ tone: 'more-casual' }));
+      await flushMicrotasks();
+
+      // Session creation error simulation
+      await expect(writer.write('Draft email')).rejects.toThrow('Writer init failed');
+      writerMock.setCreateSessionError(null);
+      expect(await writer.write('Draft email')).toBe('Mock draft');
+      expect(await writer.writeStreaming('Draft stream')).toBe('Mock draft');
+      expect(writerMock.calls.map((c) => c.method)).toEqual(['write', 'writeStreaming']);
+
+      // Rewriter with supportsStreaming: false falls back to non-streaming rewrite()
+      expect(await rewriter.rewrite('Rough text')).toBe('Polished text');
+      expect(await rewriter.rewriteStreaming('Rough text')).toBe('Polished text');
+      expect(rewriterMock.calls.map((c) => c.method)).toEqual(['rewrite', 'rewrite']);
+
+      writer.destroy();
+      rewriter.destroy();
+      expect(writerMock.destroyCount).toBe(1);
+      expect(rewriterMock.destroyCount).toBe(1);
+    });
+
+    it('supports inline mock options in provideAiTasksTesting() without manual factory calls', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTasksTesting({
+            summarizer: { response: 'Inline summary' },
+            translator: { response: 'Inline translation' },
+            languageDetector: { results: [{ detectedLanguage: 'es', confidence: 0.92 }] },
+            writer: { response: 'Inline draft' },
+            rewriter: { response: 'Inline rewrite' },
+          }),
+        ],
+      });
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      const translator = TestBed.runInInjectionContext(() =>
+        injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+      );
+      const detector = TestBed.runInInjectionContext(() => injectLanguageDetector());
+      const writer = TestBed.runInInjectionContext(() => injectWriter());
+      const rewriter = TestBed.runInInjectionContext(() => injectRewriter());
+      await flushMicrotasks();
+
+      expect(await summarizer.summarize('x')).toBe('Inline summary');
+      expect(await translator.translate('x')).toBe('Inline translation');
+      expect(await detector.detect('x')).toEqual([{ detectedLanguage: 'es', confidence: 0.92 }]);
+      expect(await writer.write('x')).toBe('Inline draft');
+      expect(await rewriter.rewrite('x')).toBe('Inline rewrite');
+    });
+
+    it('integrates AI_TASK_PROMPT_FALLBACK with provideAiTesting() and AiTestingController', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting(), provideAiTasksTesting({ promptFallback: true })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer({ type: 'tldr' }));
+      await flushMicrotasks();
+
+      expect(summarizer.availability()).toBe('available');
+      expect(summarizer.providerKind()).toBe('fallback');
+      expect(summarizer.activeProviderId?.()).toBe('fallback');
+
+      const pending = summarizer.summarize('Angular signals simplify reactivity.');
+      await flushMicrotasks(8);
+
+      const req = controller.expectOne({
+        method: 'prompt',
+        providerId: 'fallback',
+        input: 'Angular signals simplify reactivity.',
+      });
+      req.flush('Signals simplify Angular reactivity.');
+
+      expect(await pending).toBe('Signals simplify Angular reactivity.');
+      expect(summarizer.text()).toBe('Signals simplify Angular reactivity.');
+      controller.verify();
     });
   });
 });

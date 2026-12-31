@@ -2396,7 +2396,14 @@ export function createSummaryParser() {
         name: 'provideAiTesting',
         signature: 'provideAiTesting(config?: AiTestingConfig): EnvironmentProviders',
         description:
-          'Registers `AiTestingController` and wires either `AI_FALLBACK_PROVIDER` (default) or `AI_BUILT_IN_PROVIDER` (`providerKind: "built-in"`). Supports `availability`, `contextUsage`, `contextWindow`, `supportsStructuredStreaming`, and `deferSessionCreation`.',
+          'Registers `AiTestingController` and wires either a single provider (`AI_FALLBACK_PROVIDER` or `AI_BUILT_IN_PROVIDER`) or multiple named `AI_PROVIDERS` with optional `routingPolicy` (`AI_ROUTING_POLICY`). Supports `availability`, `contextUsage`, `contextWindow`, `supportsStructuredStreaming`, and `deferSessionCreation`.',
+        returns: 'EnvironmentProviders',
+      },
+      {
+        name: 'provideAiTasksTesting',
+        signature: 'provideAiTasksTesting(config?: AiTasksTestingConfig): EnvironmentProviders',
+        description:
+          'Registers mock task adapters (instances or inline options) for `AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, and `AI_REWRITER_ADAPTER`, and optionally enables `AI_TASK_PROMPT_FALLBACK`.',
         returns: 'EnvironmentProviders',
       },
     ],
@@ -2430,9 +2437,10 @@ export async function runPromptTest(): Promise<string> {
     browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     requiresSecureContext: false,
     notes: [
-      'By default registers `AI_FALLBACK_PROVIDER` with `availability: "available"`; pass `{ providerKind: "built-in" }` to simulate `AI_BUILT_IN_PROVIDER`.',
-      'Set `deferSessionCreation: true` to test model download progress UIs with `controller.emitDownloadProgress(percent)` and `controller.flushSession()`.',
+      'By default registers `AI_FALLBACK_PROVIDER` with `availability: "available"`; pass `{ providerKind: "built-in" }` to simulate `AI_BUILT_IN_PROVIDER`, or pass `providers` + `routingPolicy` to register multiple named `AI_PROVIDERS` for failover testing.',
+      'Set `deferSessionCreation: true` to test model download progress UIs with `controller.emitDownloadProgress(percent, providerId?)`, `controller.flushSession(providerId?)`, and `controller.rejectSession(error, providerId?)`.',
       'Set `supportsStructuredStreaming: false` to verify fallback behavior from `promptStructuredStreaming()` to `promptStructured()`.',
+      'Combine `provideAiTesting()` with `provideAiTasksTesting({ promptFallback: true })` to test `@angular-helpers/ai/tasks` prompt fallback deterministically.',
     ],
   },
   {
@@ -2440,7 +2448,7 @@ export async function runPromptTest(): Promise<string> {
     name: 'AiTestingController',
     apiName: 'AI Testing Controller',
     description:
-      'Deterministic `TestBed` controller for `@angular-helpers/ai`, modeled on Angular `HttpTestingController`. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+      'Deterministic `TestBed` controller for `@angular-helpers/ai`, modeled on Angular `HttpTestingController`. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, failover rejection, and context overflow events.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/testing',
     releaseChannel: 'next',
@@ -2458,7 +2466,7 @@ export async function runPromptTest(): Promise<string> {
         name: 'expectOne',
         signature: 'expectOne(matcher?: AiTestRequestMatcher, description?: string): AiTestRequest',
         description:
-          'Asserts that exactly one open unmatched request matches `matcher` (string, `RegExp`, `{ method, input, schema }`, or predicate) and returns its `AiTestRequest` handle.',
+          'Asserts that exactly one open unmatched request matches `matcher` (string, `RegExp`, `{ method, input, schema, providerId }`, or predicate) and returns its `AiTestRequest` handle.',
         returns: 'AiTestRequest',
       },
       {
@@ -2484,23 +2492,30 @@ export async function runPromptTest(): Promise<string> {
       },
       {
         name: 'setAvailability',
-        signature: 'setAvailability(availability: AiAvailability): void',
+        signature: 'setAvailability(availability: AiAvailability, providerId?: string): void',
         description:
-          'Updates the `AiAvailability` status returned by subsequent `provider.availability()` probes.',
+          'Updates the `AiAvailability` status returned by subsequent `provider.availability()` probes (for all providers or a specific `providerId`).',
         returns: 'void',
       },
       {
         name: 'emitDownloadProgress',
-        signature: 'emitDownloadProgress(percent: number): void',
+        signature: 'emitDownloadProgress(percent: number, providerId?: string): void',
         description:
-          'Emits a model download progress percentage (`0`–`100`) to active or pending session listeners; automatically flushes deferred sessions at `>= 100`.',
+          'Emits a model download progress percentage (`0`–`100`) to active or pending session listeners (optionally scoped to `providerId`); automatically flushes deferred sessions at `>= 100`.',
         returns: 'void',
       },
       {
         name: 'flushSession',
-        signature: 'flushSession(): void',
+        signature: 'flushSession(providerId?: string): void',
         description:
-          'Resolves all pending deferred `createSession()` calls immediately when `deferSessionCreation: true` is enabled.',
+          'Resolves pending deferred `createSession()` calls immediately (all providers or a specific `providerId`) when `deferSessionCreation: true` is enabled.',
+        returns: 'void',
+      },
+      {
+        name: 'rejectSession',
+        signature: 'rejectSession(error: unknown, providerId?: string): void',
+        description:
+          'Rejects pending deferred `createSession()` calls (all providers or a specific `providerId`) to deterministically trigger `createAiSessionWithFailover()`.',
         returns: 'void',
       },
       {
@@ -2550,7 +2565,7 @@ export async function verifyDownloadAndStreaming(): Promise<string> {
     requiresSecureContext: false,
     notes: [
       'Register via `provideAiTesting(config?)` and inject with `TestBed.inject(AiTestingController)`.',
-      'Supports matching by exact prompt string, `RegExp`, `{ method, input, schema }`, or a custom `(request: AiTestRequest) => boolean` predicate.',
+      'Supports matching by exact prompt string, `RegExp`, `{ method, input, schema, providerId }`, or a custom `(request: AiTestRequest) => boolean` predicate.',
     ],
   },
   {
@@ -2648,7 +2663,7 @@ export async function testStructuredStreaming() {
     browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     requiresSecureContext: false,
     notes: [
-      'Exposes readonly properties `method`, `input`, `promptText`, `schema`, `signal`, `aborted`, and `settled` for assertions.',
+      'Exposes readonly properties `method`, `input`, `promptText`, `schema`, `providerId`, `signal`, `aborted`, and `settled` for assertions.',
       'When the caller invokes `handle.abort()`, `req.aborted` flips to `true` and the request settles automatically.',
     ],
   },
@@ -2657,7 +2672,7 @@ export async function testStructuredStreaming() {
     name: 'createMockAiProvider & createMockAiSession',
     apiName: 'Mock AI Helpers',
     description:
-      'Test-runner-agnostic factories (`createMockAiProvider` and `createMockAiSession`) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom `AiProvider` routing, non-`TestBed` helpers, and session lifecycle assertions.',
+      'Test-runner-agnostic factories (`createMockAiProvider`, `createMockAiSession`, and the five `@angular-helpers/ai/tasks` adapter mocks: `createMockSummarizerAdapter`, `createMockTranslatorAdapter`, `createMockLanguageDetectorAdapter`, `createMockWriterAdapter`, and `createMockRewriterAdapter`) with zero Vitest, Jest, or Jasmine coupling.',
     scope: 'helper',
     importPath: '@angular-helpers/ai/testing',
     releaseChannel: 'next',
@@ -2683,6 +2698,45 @@ export async function testStructuredStreaming() {
         description:
           'Creates a mock `AiSession` recording all invocations in `calls` and tracking `destroyed` / `destroyCount`, with configurable `promptResponse`, `streamChunks`, `structuredResponse`, and `structuredStreamPartials`.',
         returns: 'MockAiSession',
+      },
+      {
+        name: 'createMockSummarizerAdapter',
+        signature:
+          'createMockSummarizerAdapter(options?: MockSummarizerAdapterOptions): MockSummarizerAdapter',
+        description:
+          'Creates a runner-agnostic mock `AiSummarizerAdapter` for `AI_SUMMARIZER_ADAPTER` recording `availabilityCalls`, `createSessionCalls`, `calls`, and `destroyCount`.',
+        returns: 'MockSummarizerAdapter',
+      },
+      {
+        name: 'createMockTranslatorAdapter',
+        signature:
+          'createMockTranslatorAdapter(options?: MockTranslatorAdapterOptions): MockTranslatorAdapter',
+        description:
+          'Creates a runner-agnostic mock `AiTranslatorAdapter` for `AI_TRANSLATOR_ADAPTER` recording `availabilityCalls`, `createSessionCalls`, `calls`, and `destroyCount`.',
+        returns: 'MockTranslatorAdapter',
+      },
+      {
+        name: 'createMockLanguageDetectorAdapter',
+        signature:
+          'createMockLanguageDetectorAdapter(options?: MockLanguageDetectorAdapterOptions): MockLanguageDetectorAdapter',
+        description:
+          'Creates a runner-agnostic mock `AiLanguageDetectorAdapter` for `AI_LANGUAGE_DETECTOR_ADAPTER` returning configurable `AiLanguageDetectionResult[]` entries.',
+        returns: 'MockLanguageDetectorAdapter',
+      },
+      {
+        name: 'createMockWriterAdapter',
+        signature: 'createMockWriterAdapter(options?: MockWriterAdapterOptions): MockWriterAdapter',
+        description:
+          'Creates a runner-agnostic mock `AiWriterAdapter` for `AI_WRITER_ADAPTER` recording `availabilityCalls`, `createSessionCalls`, `calls`, and `destroyCount`.',
+        returns: 'MockWriterAdapter',
+      },
+      {
+        name: 'createMockRewriterAdapter',
+        signature:
+          'createMockRewriterAdapter(options?: MockRewriterAdapterOptions): MockRewriterAdapter',
+        description:
+          'Creates a runner-agnostic mock `AiRewriterAdapter` for `AI_REWRITER_ADAPTER` recording `availabilityCalls`, `createSessionCalls`, `calls`, and `destroyCount`.',
+        returns: 'MockRewriterAdapter',
       },
     ],
     example: `import { provideAi, withProvider } from '@angular-helpers/ai';
