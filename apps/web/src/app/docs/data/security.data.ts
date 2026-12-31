@@ -104,7 +104,7 @@ export class SecureValidatorComponent {
       // 1. Analyze regular expression pattern for structural ReDoS vulnerabilities without executing it
       const analysis = await this.securityService.analyzePatternSecurity(val.pattern);
 
-      if (!analysis.safe && analysis.riskLevel === 'high') {
+      if (!analysis.safe && analysis.risk === 'high') {
         this.evaluationResult.set({
           safe: false,
           timeout: false,
@@ -312,15 +312,11 @@ export class PatternComponent {
   private regexSecurity = inject(RegexSecurityService);
 
   async validateUsername(username: string): Promise<boolean> {
-    const result = await RegexSecurityService.builder()
-      .startOfLine()
-      .characterSet('a-zA-Z')
-      .characterSet('a-zA-Z0-9_')
-      .quantifier('{2,19}')
-      .endOfLine()
-      .timeout(2000)
-      .safeMode()
-      .execute(username, this.regexSecurity);
+    const result = await this.regexSecurity.testRegex(
+      '^[a-zA-Z][a-zA-Z0-9_]{2,19}$',
+      username,
+      { timeout: 2000, safeMode: true },
+    );
 
     return result.match;
   }
@@ -989,14 +985,15 @@ export class SearchComponent {
   canSearch = this.rateLimiter.canExecute('search');   // Signal<boolean>
   remaining = this.rateLimiter.remaining('search');    // Signal<number>
 
-  async search(query: string) {
+  async search(query: string): Promise<string[]> {
     try {
       await this.rateLimiter.consume('search');
-      return this.api.search(query);
+      return [query];
     } catch (err) {
       if (err instanceof RateLimitExceededError) {
         // show countdown using err.retryAfterMs
       }
+      return [];
     }
   }
 }`,

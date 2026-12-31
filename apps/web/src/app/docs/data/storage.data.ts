@@ -289,8 +289,8 @@ export class UsersAdminComponent {
           {
             name: 'product-repository.interface.ts',
             language: 'ts',
-            content: `import { Signal } from '@angular/core';
-import { Product } from './product.model';
+            content: `import type { Signal } from '@angular/core';
+import type { Product } from './product.model';
 
 // 1. Ports Definition: Enforce Hexagonal Architecture decoupled abstractions
 export interface ProductRepository {
@@ -306,8 +306,8 @@ export interface ProductRepository {
             language: 'ts',
             content: `import { Injectable, computed } from '@angular/core';
 import { injectEntityStore } from '@angular-helpers/storage/entity-store';
-import { Product } from './product.model';
-import { ProductRepository } from './product-repository.interface';
+import type { Product } from './product.model';
+import type { ProductRepository } from './product-repository.interface';
 
 @Injectable({ providedIn: 'root' })
 export class ProductIndexedDbRepository implements ProductRepository {
@@ -351,7 +351,7 @@ export class ProductIndexedDbRepository implements ProductRepository {
             language: 'ts',
             content: `import { Component, inject } from '@angular/core';
 import { ProductIndexedDbRepository } from './product-indexeddb.repository';
-import { Product } from './product.model';
+import type { Product } from './product.model';
 
 @Component({
   selector: 'app-product-list',
@@ -572,10 +572,11 @@ export class OfflineStatusComponent {
         returns: 'Promise<void>',
       },
     ],
-    example: `import { WorkerStorageTransport } from '@angular-helpers/storage';
+    example: `import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 
-// Manually instantiating a worker-based transport
-const transport = new WorkerStorageTransport(() => new Worker(new URL('./app.worker', import.meta.url)));`,
+// Instantiate or inject a worker-based transport (configured via STORAGE_WORKER_FACTORY)
+const transport = new WorkerStorageTransport();
+void transport.write('demo_key', { ready: true }, { storageType: 'indexeddb' });`,
   },
   {
     id: 'storage-transport',

@@ -17,15 +17,44 @@ import { SeoService } from '../../../core/services/seo.service';
 import type { ApiSymbolKind } from '../../models/doc-meta.model';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import {
+  ALL_API_STATUSES,
   API_SYMBOL_KIND_LABELS,
+  DEFAULT_API_STATUSES,
   buildApiCatalogForVersion,
   buildPackageOptionsForVersion,
   buildSymbolKindOptionsForVersion,
+  isDefaultStatusSelection,
   parseSortOption,
+  parseStatusParam,
   sortApiEntries,
   type ApiCatalogEntry,
   type ApiSortOption,
+  type ApiStabilityStatus,
 } from './api-explorer.models';
+
+interface StatusFilterOption {
+  readonly id: ApiStabilityStatus;
+  readonly label: string;
+  readonly title: string;
+}
+
+const STATUS_FILTER_OPTIONS: readonly StatusFilterOption[] = [
+  {
+    id: 'stable',
+    label: 'Stable',
+    title: 'Include stable, production-ready APIs',
+  },
+  {
+    id: 'experimental',
+    label: 'Experimental',
+    title: 'Include experimental Web Platform APIs',
+  },
+  {
+    id: 'deprecated',
+    label: 'Deprecated',
+    title: 'Include deprecated APIs (hidden by default)',
+  },
+];
 
 const SEARCH_URL_SYNC_DEBOUNCE_MS = 200;
 const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
@@ -120,7 +149,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             }
           </div>
 
-          <!-- Capability & Status Toggles -->
+          <!-- Capability Toggles -->
           <div class="flex items-center gap-2" role="group" aria-label="Capability filters">
             <button
               type="button"
@@ -140,26 +169,6 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             >
               FN
             </button>
-            @if (showExpToggle()) {
-              <button
-                type="button"
-                data-testid="api-toggle-exp"
-                [attr.aria-pressed]="expOnly() ? 'true' : 'false'"
-                (click)="toggleExp()"
-                title="Filter to experimental Web Platform APIs"
-                class="min-h-10 min-w-11 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                [class.border-warning]="expOnly()"
-                [class.bg-warning/15]="expOnly()"
-                [class.text-warning]="expOnly()"
-                [class.border-border-subtle]="!expOnly()"
-                [class.bg-base-100]="!expOnly()"
-                [class.text-base-content/75]="!expOnly()"
-                [class.hover:text-base-content]="!expOnly()"
-                [class.hover:border-border]="!expOnly()"
-              >
-                EXP
-              </button>
-            }
             <button
               type="button"
               data-testid="api-toggle-ssr"
@@ -200,7 +209,44 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
           </label>
         </div>
 
-        <!-- Second Row: Multi-select Package Filter Chips -->
+        <!-- Stability Status Multi-select Chips -->
+        <div
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Filter APIs by stability status"
+        >
+          <span class="text-xs font-medium text-text-muted me-0.5">Status:</span>
+          @for (option of statusOptions; track option.id) {
+            @let active = isStatusSelected(option.id);
+            <button
+              type="button"
+              [attr.data-testid]="'api-status-' + option.id"
+              [attr.aria-pressed]="active ? 'true' : 'false'"
+              [attr.title]="option.title"
+              (click)="toggleStatus(option.id)"
+              class="inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              [class.border-success]="active && option.id === 'stable'"
+              [class.bg-success/15]="active && option.id === 'stable'"
+              [class.text-success]="active && option.id === 'stable'"
+              [class.border-warning]="active && option.id === 'experimental'"
+              [class.bg-warning/15]="active && option.id === 'experimental'"
+              [class.text-warning]="active && option.id === 'experimental'"
+              [class.border-error]="active && option.id === 'deprecated'"
+              [class.bg-error/15]="active && option.id === 'deprecated'"
+              [class.text-error]="active && option.id === 'deprecated'"
+              [class.font-semibold]="active"
+              [class.border-border-subtle]="!active"
+              [class.bg-base-100]="!active"
+              [class.text-base-content/75]="!active"
+              [class.hover:text-base-content]="!active"
+              [class.hover:border-border]="!active"
+            >
+              <span>{{ option.label }}</span>
+            </button>
+          }
+        </div>
+
+        <!-- Third Row: Multi-select Package Filter Chips -->
         <div class="relative">
           <div
             class="flex flex-nowrap items-center gap-2 py-1 pr-6 sm:pr-0 overflow-x-auto no-scrollbar sm:flex-wrap [mask-image:linear-gradient(to_right,black_88%,transparent_100%)] sm:[mask-image:none]"
@@ -264,7 +310,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
           </div>
         </div>
 
-        <!-- Third Row: Multi-select Symbol-Kind Filter Chips -->
+        <!-- Fourth Row: Multi-select Symbol-Kind Filter Chips -->
         <div class="relative">
           <div
             class="flex flex-nowrap items-center gap-2 py-1 pr-6 sm:pr-0 overflow-x-auto no-scrollbar sm:flex-wrap [mask-image:linear-gradient(to_right,black_88%,transparent_100%)] sm:[mask-image:none]"
@@ -372,6 +418,15 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
                   [class]="getSymbolKindBadgeClass(entry.symbolKind)"
                   >{{ getSymbolKindLabel(entry.symbolKind) }}</span
                 >
+                @if (entry.deprecated) {
+                  <span
+                    data-testid="api-card-deprecated-badge"
+                    title="Deprecated API"
+                    aria-label="Deprecated"
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-error/15 text-error border border-error/30 select-none leading-none"
+                    >DEP</span
+                  >
+                }
                 @if (entry.ssrSupport === 'ssr-safe') {
                   <span
                     data-testid="api-card-ssr-badge"
@@ -427,7 +482,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             No APIs match your current filters
           </p>
           <p class="text-sm text-text-muted max-w-md mx-auto m-0">
-            @if (expOnly() && versionService.version() === AngularVersion.v21) {
+            @if (isExperimentalOnlySelected() && versionService.version() === AngularVersion.v21) {
               Experimental Web Platform APIs are only documented in Angular v22. Clear filters or
               switch to Angular v22 to view them.
             } @else {
@@ -435,7 +490,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
             }
           </p>
           <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
-            @if (expOnly() && versionService.version() === AngularVersion.v21) {
+            @if (isExperimentalOnlySelected() && versionService.version() === AngularVersion.v21) {
               <button
                 type="button"
                 data-testid="api-switch-v22"
@@ -469,14 +524,21 @@ export class ApiExplorerComponent {
   protected readonly AngularVersion = AngularVersion;
   private urlSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
+  protected readonly statusOptions = STATUS_FILTER_OPTIONS;
+
   readonly query = signal('');
   readonly selectedPackages = signal<readonly string[]>([]);
   readonly selectedSymbolKinds = signal<readonly ApiSymbolKind[]>([]);
+  readonly selectedStatuses = signal<readonly ApiStabilityStatus[]>(DEFAULT_API_STATUSES);
   readonly fnOnly = signal(false);
-  readonly expOnly = signal(false);
   readonly ssrOnly = signal(false);
   readonly sortBy = signal<ApiSortOption>('package');
   private readonly hasUserInteracted = signal(false);
+
+  protected readonly isExperimentalOnlySelected = computed(() => {
+    const statuses = this.selectedStatuses();
+    return statuses.length === 1 && statuses[0] === 'experimental';
+  });
 
   readonly packageOptions = computed(() =>
     buildPackageOptionsForVersion(this.versionService.version()),
@@ -506,8 +568,6 @@ export class ApiExplorerComponent {
     () => this.allEntries().filter((entry) => entry.experimental).length,
   );
 
-  readonly showExpToggle = computed(() => this.experimentalCount() > 0 || this.expOnly());
-
   readonly activeVersionLabel = computed(() =>
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
   );
@@ -519,8 +579,8 @@ export class ApiExplorerComponent {
       this.query().trim().length > 0 ||
       this.selectedPackages().length > 0 ||
       this.selectedSymbolKinds().length > 0 ||
+      !isDefaultStatusSelection(this.selectedStatuses()) ||
       this.fnOnly() ||
-      this.expOnly() ||
       this.ssrOnly() ||
       this.sortBy() !== 'package',
   );
@@ -533,15 +593,14 @@ export class ApiExplorerComponent {
     const pkgSet = selectedPkgs.length > 0 ? new Set(selectedPkgs) : null;
     const selectedKinds = this.selectedSymbolKinds();
     const kindSet = selectedKinds.length > 0 ? new Set(selectedKinds) : null;
+    const statusSet = new Set(this.selectedStatuses());
     const requireFn = this.fnOnly();
-    const requireExp = this.expOnly();
     const requireSsr = this.ssrOnly();
 
-    if (!pkgSet && !kindSet && !requireFn && !requireExp && !requireSsr && tokens.length === 0) {
-      return entries;
-    }
-
     return entries.filter((entry) => {
+      if (!statusSet.has(entry.status)) {
+        return false;
+      }
       if (pkgSet && !pkgSet.has(entry.packageId)) {
         return false;
       }
@@ -549,9 +608,6 @@ export class ApiExplorerComponent {
         return false;
       }
       if (requireFn && !entry.hasFn) {
-        return false;
-      }
-      if (requireExp && !entry.experimental) {
         return false;
       }
       if (requireSsr && entry.ssrSupport !== 'ssr-safe') {
@@ -612,6 +668,23 @@ export class ApiExplorerComponent {
     return SYMBOL_KIND_BADGE_CLASSES[kind];
   }
 
+  protected isStatusSelected(status: ApiStabilityStatus): boolean {
+    return this.selectedStatuses().includes(status);
+  }
+
+  protected toggleStatus(status: ApiStabilityStatus): void {
+    this.hasUserInteracted.set(true);
+    const current = new Set(this.selectedStatuses());
+    if (current.has(status)) {
+      current.delete(status);
+    } else {
+      current.add(status);
+    }
+    const next = ALL_API_STATUSES.filter((item) => current.has(item));
+    this.selectedStatuses.set(next);
+    this.syncFiltersToUrl();
+  }
+
   protected getCardTitle(entry: ApiCatalogEntry): string {
     if (this.fnOnly() && entry.fnName) {
       return entry.fnName;
@@ -642,12 +715,6 @@ export class ApiExplorerComponent {
   protected toggleFn(): void {
     this.hasUserInteracted.set(true);
     this.fnOnly.update((val) => !val);
-    this.syncFiltersToUrl();
-  }
-
-  protected toggleExp(): void {
-    this.hasUserInteracted.set(true);
-    this.expOnly.update((val) => !val);
     this.syncFiltersToUrl();
   }
 
@@ -712,8 +779,8 @@ export class ApiExplorerComponent {
     this.query.set('');
     this.selectedPackages.set([]);
     this.selectedSymbolKinds.set([]);
+    this.selectedStatuses.set(DEFAULT_API_STATUSES);
     this.fnOnly.set(false);
-    this.expOnly.set(false);
     this.ssrOnly.set(false);
     this.sortBy.set('package');
     this.syncFiltersToUrl();
@@ -738,7 +805,8 @@ export class ApiExplorerComponent {
       .filter((entry): entry is ApiSymbolKind => validKinds.has(entry as ApiSymbolKind));
     const uniqueTypes = Array.from(new Set(rawTypes));
     const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
-    const exp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
+    const legacyExp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
+    const statuses = parseStatusParam(paramMap.getAll('status'), legacyExp);
     const ssr = paramMap.get('ssr') === '1' || paramMap.get('ssr') === 'true';
     const sort = parseSortOption(paramMap.get('sort'));
 
@@ -751,11 +819,11 @@ export class ApiExplorerComponent {
     if (!this.sameStringList(this.selectedSymbolKinds(), uniqueTypes)) {
       this.selectedSymbolKinds.set(uniqueTypes);
     }
+    if (!this.sameStringList(this.selectedStatuses(), statuses)) {
+      this.selectedStatuses.set(statuses);
+    }
     if (this.fnOnly() !== fn) {
       this.fnOnly.set(fn);
-    }
-    if (this.expOnly() !== exp) {
-      this.expOnly.set(exp);
     }
     if (this.ssrOnly() !== ssr) {
       this.ssrOnly.set(ssr);
@@ -785,6 +853,9 @@ export class ApiExplorerComponent {
     const trimmedQuery = this.query().trim();
     const pkgs = this.selectedPackages();
     const types = this.selectedSymbolKinds();
+    const statuses = this.selectedStatuses();
+    const statusParam =
+      statuses.length > 0 && !isDefaultStatusSelection(statuses) ? statuses.join(',') : null;
     const sort = this.sortBy();
 
     void this.router.navigate([], {
@@ -793,8 +864,9 @@ export class ApiExplorerComponent {
         q: trimmedQuery.length > 0 ? trimmedQuery : null,
         pkg: pkgs.length > 0 ? pkgs.join(',') : null,
         type: types.length > 0 ? types.join(',') : null,
+        status: statusParam,
         fn: this.fnOnly() ? '1' : null,
-        exp: this.expOnly() ? '1' : null,
+        exp: null,
         ssr: this.ssrOnly() ? '1' : null,
         sort: sort !== 'package' ? sort : null,
       },

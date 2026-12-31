@@ -16,8 +16,11 @@ import type { ServiceDoc } from '../../models/doc-meta.model';
 import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
 import {
   API_SYMBOL_KIND_LABELS,
+  DEFAULT_API_STATUSES,
   buildApiCatalogForVersion,
   buildSymbolKindOptionsForVersion,
+  isDefaultStatusSelection,
+  parseStatusParam,
 } from './api-explorer.models';
 
 const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
@@ -43,6 +46,7 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
         ssrSupport: doc.ssrSupport ?? null,
+        deprecated: Boolean(doc.deprecated),
         importPath: doc.importPath,
         symbolKind: doc.symbolKind,
       });
@@ -155,5 +159,19 @@ describe('api-explorer.models metadata index', () => {
     const v21Options = buildSymbolKindOptionsForVersion(AngularVersion.v21);
     expect(v21Options.reduce((sum, opt) => sum + opt.count, 0)).toBe(v21Catalog.length);
     expect(v21Catalog.length).toBeLessThan(v22Catalog.length);
+  });
+
+  it('parses ?status= query params and maps legacy ?exp=1 to experimental status', () => {
+    expect(parseStatusParam([], false)).toEqual(DEFAULT_API_STATUSES);
+    expect(parseStatusParam([], true)).toEqual(['experimental']);
+    expect(parseStatusParam(['deprecated'], false)).toEqual(['deprecated']);
+    expect(parseStatusParam(['deprecated,stable'], false)).toEqual(['stable', 'deprecated']);
+    expect(parseStatusParam(['stable'], true)).toEqual(['stable']);
+    expect(parseStatusParam(['invalid'], false)).toEqual(DEFAULT_API_STATUSES);
+
+    expect(isDefaultStatusSelection(['stable', 'experimental'])).toBe(true);
+    expect(isDefaultStatusSelection(['experimental', 'stable'])).toBe(true);
+    expect(isDefaultStatusSelection(['stable', 'experimental', 'deprecated'])).toBe(false);
+    expect(isDefaultStatusSelection(['experimental'])).toBe(false);
   });
 });

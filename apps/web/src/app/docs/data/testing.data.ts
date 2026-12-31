@@ -67,8 +67,12 @@ export const TESTING_SERVICES: ServiceDoc[] = [
         returns: 'Promise<void>',
       },
     ],
-    example: `import { render, waitFor, waitForElementToBeRemoved } from '@angular-helpers/testing';
-import { UserCardComponent } from './user-card.component';
+    example: `import type { Type } from '@angular/core';
+import { expect, it } from 'vitest';
+import { render, waitFor } from '@angular-helpers/testing';
+
+// Component under test (e.g. imported from './user-card.component')
+declare const UserCardComponent: Type<unknown>;
 
 it('renders user name, handles element events, and awaits async updates', async () => {
   const { getByText, getByRole, queryByTestId, findByText, click } = await render(
@@ -103,9 +107,15 @@ it('renders user name, handles element events, and awaits async updates', async 
       'Preserves TypeScript types for full autocomplete on mock methods.',
     ],
     methods: [],
-    example: `import { TestBed } from '@angular/core/testing';
+    example: `import { Injectable } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { provideMockService } from '@angular-helpers/testing';
-import { AnalyticsService } from './analytics.service';
+
+@Injectable({ providedIn: 'root' })
+class AnalyticsService {
+  trackEvent(_name: string): void {}
+}
 
 TestBed.configureTestingModule({
   providers: [provideMockService(AnalyticsService, { trackEvent: vi.fn() })],
@@ -129,12 +139,12 @@ TestBed.configureTestingModule({
       'For ControlValueAccessor stubs, import MockControlValueAccessorComponent from @angular-helpers/testing/forms.',
     ],
     methods: [],
-    example: `import { MockComponent } from '@angular-helpers/testing';
-import { HeavyChartComponent } from './heavy-chart.component';
+    example: `import { TestBed } from '@angular/core/testing';
+import { MockComponent } from '@angular-helpers/testing';
 
 // In test imports:
 TestBed.configureTestingModule({
-  imports: [MockComponent(HeavyChartComponent)],
+  imports: [MockComponent({ selector: 'app-heavy-chart', inputs: ['data'] })],
 });`,
   },
   {
@@ -152,11 +162,11 @@ TestBed.configureTestingModule({
       'Isolates component templates from expensive pipe logic (e.g. date formatting, translations).',
     ],
     methods: [],
-    example: `import { MockPipe } from '@angular-helpers/testing';
-import { TranslatePipe } from './translate.pipe';
+    example: `import { TestBed } from '@angular/core/testing';
+import { MockPipe } from '@angular-helpers/testing';
 
 TestBed.configureTestingModule({
-  imports: [MockPipe(TranslatePipe, (val) => val)],
+  imports: [MockPipe({ name: 'translate', transformFn: (val: string) => val })],
 });`,
   },
   {
@@ -177,9 +187,14 @@ TestBed.configureTestingModule({
       'Works in both zoneless and Zone.js test environments across Angular 20–22.',
     ],
     methods: [],
-    example: `import { renderWithRouter } from '@angular-helpers/testing/router';
-import { AppShellComponent } from './app-shell.component';
-import { routes } from './app.routes';
+    example: `import type { Type } from '@angular/core';
+import type { Routes } from '@angular/router';
+import { expect, it } from 'vitest';
+import { renderWithRouter } from '@angular-helpers/testing/router';
+
+// Shell component and routes under test (e.g. imported from './app-shell.component' and './app.routes')
+declare const AppShellComponent: Type<unknown>;
+declare const routes: Routes;
 
 it('renders initial route and transitions via navigate()', async () => {
   const { getByText, navigate, router, location } = await renderWithRouter(AppShellComponent, {
@@ -262,14 +277,16 @@ TestBed.configureTestingModule({
       'Works seamlessly with WorkerHttpClient and standard HttpClient.',
     ],
     methods: [],
-    example: `import { TestBed } from '@angular/core/testing';
-import { provideMockHttp, MockHttpController } from '@angular-helpers/testing';
+    example: `import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { mockHttpRoute } from '@angular-helpers/testing';
 
 TestBed.configureTestingModule({
-  providers: [provideMockHttp()],
+  providers: [provideHttpClient(), provideHttpClientTesting()],
 });
-const httpCtrl = TestBed.inject(MockHttpController);
-httpCtrl.expectOne('/api/items').flush([{ id: 1 }]);`,
+const httpCtrl = TestBed.inject(HttpTestingController);
+mockHttpRoute(httpCtrl, '/api/items', [{ id: 1 }]);`,
   },
   {
     id: 'signal-testing',
@@ -288,6 +305,7 @@ httpCtrl.expectOne('/api/items').flush([{ id: 1 }]);`,
     ],
     methods: [],
     example: `import { signal, effect } from '@angular/core';
+import { expect } from 'vitest';
 import { flushEffects } from '@angular-helpers/testing';
 
 const count = signal(0);

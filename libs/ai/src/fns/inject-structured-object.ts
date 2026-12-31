@@ -10,7 +10,7 @@ import type {
 } from '../models/ai.types';
 import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
@@ -47,6 +47,9 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     const currentStatus = status();
     if (currentStatus === 'submitted' || currentStatus === 'streaming') {
       status.set('ready');
@@ -79,9 +82,11 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     try {
       await controller.ensureSession();
     } catch (err) {
-      error.set(err);
-      status.set('error');
-      await invokeLifecycleCallback(options.onError, err);
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+        await invokeLifecycleCallback(options.onError, err);
+      }
       throw err;
     }
   }
@@ -159,7 +164,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       });
       return validated;
     } catch (err) {
-      if (isStale()) {
+      if (isStale() || isAbortError(err)) {
         if (activeAbortController === abortController && myEpoch === submitEpoch) {
           status.set('ready');
         }

@@ -74,7 +74,7 @@ export const BROWSER_WEB_APIS_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
-import { BatteryService } from '@angular-helpers/browser-web-apis';
+import { BatteryService, type BatteryInfo } from '@angular-helpers/browser-web-apis';
 
 @Component({
   selector: 'app-battery-demo',
@@ -479,7 +479,7 @@ export class PhotoComponent {
           {
             name: 'avatar-capture.component.ts',
             language: 'ts',
-            content: `import { Component, inject, signal, ViewChild, ElementRef, OnInit, OnDestroy } from '@angular/core';
+            content: `import { Component, inject, signal, ViewChild, ElementRef, type OnInit, type OnDestroy } from '@angular/core';
 import { CameraService } from '@angular-helpers/browser-web-apis';
 
 @Component({
@@ -523,7 +523,17 @@ export class AvatarCaptureComponent implements OnInit, OnDestroy {
     if (!this.stream() || !this.videoElement) return;
 
     try {
-      const photoBlob = await this.cameraService.takePhoto(this.videoElement.nativeElement);
+      const video = this.videoElement.nativeElement;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const photoBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/png'),
+      );
+      if (!photoBlob) return;
+
       const url = URL.createObjectURL(photoBlob);
       this.capturedImage.set(url);
 
@@ -995,7 +1005,7 @@ export class DeviceSelectorComponent {
   cameras = signal<MediaDeviceInfo[]>([]);
 
   async ngOnInit() {
-    this.cameras.set(await this.devices.getVideoDevices());
+    this.cameras.set(await this.devices.getVideoInputDevices());
   }
 }`,
   },
@@ -1422,6 +1432,11 @@ const result = await ws.request<{ ok: boolean }>('worker', 'compute', { n: 1 });
         description:
           'Returns an Observable emitting lifecycle status transitions for the named Web Worker.',
         returns: 'Observable<WorkerStatus>',
+        deprecated: {
+          message:
+            'Use `getStatusSignal` instead. Kept as an Observable for backward compatibility.',
+          replacement: 'getStatusSignal',
+        },
       },
       {
         name: 'getStatusSignal',
@@ -1478,10 +1493,10 @@ export class ProcessingComponent {
     this.workerService.createWorker('processor', '/assets/workers/processor.js')
       .subscribe(status => console.log('Worker status:', status));
 
-    this.workerService.messages$<unknown[]>('processor')
+    this.workerService.getMessages<unknown[]>('processor')
       .subscribe(msg => console.log('Result:', msg.data));
 
-    this.workerService.sendMessage('processor', {
+    this.workerService.postMessage('processor', {
       id: crypto.randomUUID(),
       type: 'process',
       data,
@@ -1721,6 +1736,14 @@ export class VideoComponent {
       if (state === 'hidden') this.pauseVideo();
       else this.resumeVideo();
     });
+  }
+
+  private pauseVideo() {
+    console.log('Video paused');
+  }
+
+  private resumeVideo() {
+    console.log('Video resumed');
   }
 }`,
     fnVersion: {
@@ -2971,7 +2994,7 @@ export class PresenceComponent {
   async start() {
     await this.idle.requestPermission();
     this.idle.watch({ threshold: 120_000 }).subscribe(state => {
-      console.log('User:', state.user, 'Screen:', state.screen);
+      console.log('User:', state.userState, 'Screen:', state.screenState);
     });
   }
 }`,
@@ -3430,10 +3453,10 @@ export class BleComponent {
     const device = await this.bt.requestDevice({
       filters: [{ services: ['heart_rate'] }],
     });
-    const server = await this.bt.connect(device);
-    const value = await this.bt.readCharacteristic(
-      server, 'heart_rate', 'heart_rate_measurement'
-    );
+    const server = await this.bt.connectGatt(device);
+    const service = await server.getPrimaryService('heart_rate');
+    const characteristic = await service.getCharacteristic('heart_rate_measurement');
+    const value = await this.bt.readCharacteristic(characteristic);
     console.log('Heart rate:', new Uint8Array(value.buffer));
   }
 }`,
@@ -3516,7 +3539,7 @@ export class UsbComponent {
 
   async connectDevice() {
     const device = await this.usb.requestDevice([{ vendorId: 0x1234 }]);
-    await this.usb.open(device);
+    await device.open();
     console.log('Connected to:', device.productName);
   }
 }`,
@@ -3739,7 +3762,7 @@ export class LoginComponent {
   private credentials = inject(CredentialManagementService);
 
   async autoLogin() {
-    const cred = await this.credentials.get({ password: true, mediation: 'optional' });
+    const cred = await this.credentials.get({ mediation: 'optional' });
     if (cred) console.log('Auto-signed in as:', cred.id);
   }
 
@@ -3806,6 +3829,10 @@ export class SyncComponent {
     await this.locks.acquire('user-cache', async () => {
       await this.performSync();
     });
+  }
+
+  private async performSync(): Promise<void> {
+    // Sync user state safely across tabs
   }
 }`,
     fnVersion: {

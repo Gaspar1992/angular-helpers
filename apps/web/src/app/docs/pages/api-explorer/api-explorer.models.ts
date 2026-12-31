@@ -32,6 +32,18 @@ export interface ApiSymbolKindOption {
   readonly count: number;
 }
 
+export type ApiStabilityStatus = 'stable' | 'experimental' | 'deprecated';
+
+export const ALL_API_STATUSES: readonly ApiStabilityStatus[] = [
+  'stable',
+  'experimental',
+  'deprecated',
+];
+
+export const DEFAULT_API_STATUSES: readonly ApiStabilityStatus[] = ['stable', 'experimental'];
+
+const VALID_API_STATUS_SET = new Set<string>(ALL_API_STATUSES);
+
 export interface ApiCatalogEntry {
   readonly id: string;
   readonly label: string;
@@ -45,6 +57,8 @@ export interface ApiCatalogEntry {
   readonly fnName: string | null;
   readonly hasFn: boolean;
   readonly experimental: boolean;
+  readonly deprecated: boolean;
+  readonly status: ApiStabilityStatus;
   readonly ssrSupport: SsrSupport | null;
   readonly symbolKind: ApiSymbolKind;
   readonly since?: AngularVersion;
@@ -80,6 +94,13 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
         const fnName = meta?.fnName ?? null;
         const apiName = meta?.apiName ?? null;
         const ssrSupport = meta?.ssrSupport ?? null;
+        const deprecated = Boolean(meta?.deprecated);
+        const experimental = Boolean(item.experimental);
+        const status: ApiStabilityStatus = deprecated
+          ? 'deprecated'
+          : experimental
+            ? 'experimental'
+            : 'stable';
         const importPath = meta?.importPath ?? npmPackage;
         const symbolKind: ApiSymbolKind = meta?.symbolKind ?? 'utility';
 
@@ -96,7 +117,9 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           symbolKind,
           API_SYMBOL_KIND_LABELS[symbolKind],
           item.hasFn ? 'fn function inject' : '',
-          item.experimental ? 'exp experimental' : '',
+          experimental ? 'exp experimental' : '',
+          deprecated ? 'dep deprecated' : '',
+          status,
           ssrSupport === 'ssr-safe'
             ? 'ssr ssr-safe server'
             : ssrSupport === 'ssr-noop'
@@ -118,7 +141,9 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           description,
           fnName,
           hasFn: Boolean(item.hasFn),
-          experimental: Boolean(item.experimental),
+          experimental,
+          deprecated,
+          status,
           ssrSupport,
           symbolKind,
           since: item.since,
@@ -162,6 +187,35 @@ export function buildSymbolKindOptionsForVersion(
     const count = counts.get(id) ?? 0;
     return count > 0 ? [{ id, label: API_SYMBOL_KIND_LABELS[id], count }] : [];
   });
+}
+
+export function parseStatusParam(
+  rawValues: readonly string[],
+  legacyExp: boolean,
+): readonly ApiStabilityStatus[] {
+  const parsed = rawValues
+    .flatMap((entry) => entry.split(','))
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry): entry is ApiStabilityStatus => VALID_API_STATUS_SET.has(entry));
+
+  if (parsed.length > 0) {
+    const selectedSet = new Set(parsed);
+    return ALL_API_STATUSES.filter((status) => selectedSet.has(status));
+  }
+
+  if (legacyExp) {
+    return ['experimental'];
+  }
+
+  return DEFAULT_API_STATUSES;
+}
+
+export function isDefaultStatusSelection(statuses: readonly ApiStabilityStatus[]): boolean {
+  if (statuses.length !== DEFAULT_API_STATUSES.length) {
+    return false;
+  }
+  const set = new Set(statuses);
+  return DEFAULT_API_STATUSES.every((status) => set.has(status));
 }
 
 export function parseSortOption(raw: string | null | undefined): ApiSortOption {
