@@ -686,8 +686,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',
-    startLine: 343,
-    endLine: 463,
+    startLine: 391,
+    endLine: 556,
   },
   '/docs/core/mutation-signal': {
     sourcePath: 'libs/core/src/fns/mutation-signal.ts',
