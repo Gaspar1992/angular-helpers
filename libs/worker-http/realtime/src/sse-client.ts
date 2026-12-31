@@ -1,6 +1,7 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
 import { generateId } from '@angular-helpers/core/utils';
 import { Observable, Subject } from 'rxjs';
+import { startMessagePort } from './start-message-port';
 
 export interface SseClientConfig {
   url: string;
@@ -65,6 +66,7 @@ export class WorkerSseClient {
     };
 
     this.worker.addEventListener('message', this.listener as EventListener);
+    startMessagePort(this.worker);
 
     if (destroyRef) {
       destroyRef.onDestroy(() => this.close());

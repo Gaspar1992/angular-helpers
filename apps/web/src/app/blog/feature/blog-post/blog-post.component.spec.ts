@@ -1614,4 +1614,30 @@ describe('BlogPostComponent', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="translation-switcher"]')).toBeNull();
   });
+
+  it('copies only .code-line-content joined by newlines when line-number gutters are rendered', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <div class="code-block-wrapper">
+          <div class="code-header">
+            <span class="lang-badge">ts</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code class="hljs language-ts has-line-formatting"><span class="code-line"><span class="code-line-number" role="presentation" aria-hidden="true">1</span><span class="code-line-content">const first = 1;</span></span><span class="code-line code-line-highlighted"><span class="code-line-number" role="presentation" aria-hidden="true">2</span><span class="code-line-content">const second = 2;</span></span></code></pre>
+        </div>
+      `),
+    });
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(writeTextMock).toHaveBeenCalledWith('const first = 1;\nconst second = 2;');
+    expect(copyBtn.textContent).toBe('Copied!');
+  });
 });

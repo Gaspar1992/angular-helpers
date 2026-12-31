@@ -7,6 +7,11 @@ import css from 'highlight.js/lib/languages/css';
 import bash from 'highlight.js/lib/languages/bash';
 import json from 'highlight.js/lib/languages/json';
 import type { BlogTocItem } from './blog-post.resolver';
+import {
+  formatCodeLines,
+  parseCodeFenceInfo,
+  parseHighlightLines,
+} from '../../docs/shared/code-block/code-line-formatter';
 
 hljs.registerLanguage('typescript', typescript);
 hljs.registerLanguage('ts', typescript);
@@ -189,11 +194,15 @@ export function renderMarkedWithEnhancements(
   };
 
   localRenderer.code = ({ text, lang }: { text: string; lang?: string }) => {
-    const rawLang = (lang || 'plaintext').trim();
-    const language = /^[a-z0-9_-]+$/i.test(rawLang) ? rawLang : 'plaintext';
+    const { language, showLineNumbers, highlightLines } = parseCodeFenceInfo(lang);
     const highlighted = hljs.getLanguage(language)
       ? hljs.highlight(text, { language }).value
       : escapeHtml(text);
+    const hasLineFormatting = showLineNumbers || parseHighlightLines(highlightLines).size > 0;
+    const formattedCode = formatCodeLines(highlighted, { showLineNumbers, highlightLines });
+    const codeClass = hasLineFormatting
+      ? `hljs language-${language} has-line-formatting`
+      : `hljs language-${language}`;
     const displayLang = language === 'plaintext' ? 'text' : language;
     codeBlockCount += 1;
     const regionLabel = escapeHtml(formatCodeRegionLabel(language, codeBlockCount, postLang));
@@ -203,7 +212,7 @@ export function renderMarkedWithEnhancements(
     <span class="lang-badge">${displayLang}</span>
     <button type="button" class="copy-btn">${copyLabel}</button>
   </div>
-  <pre tabindex="0" role="region" aria-label="${regionLabel}"><code class="hljs language-${language}">${highlighted}</code></pre>
+  <pre tabindex="0" role="region" aria-label="${regionLabel}"><code class="${codeClass}">${formattedCode}</code></pre>
 </div>`;
   };
   localRenderer.heading = function ({ tokens, depth }) {

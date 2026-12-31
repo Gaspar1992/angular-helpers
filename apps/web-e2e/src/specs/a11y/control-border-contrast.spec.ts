@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { waitForFiniteAnimations } from './a11y-helpers';
 
 const BORDER_THEMES = ['angular-helpers-light', 'angular-helpers'] as const;
@@ -14,10 +14,13 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
     selectors: [
       '[data-testid="sidebar-quick-filter"]',
       '[data-testid="sidebar-toggle-fn"]',
-      '[data-testid="sidebar-toggle-exp"]',
       'button[title="Copy page as Markdown"]',
       '[data-testid="entry-point-filter-bar"] button[aria-pressed="false"]',
     ],
+  },
+  {
+    route: '/docs/browser-web-apis',
+    selectors: ['[data-testid="sidebar-toggle-exp"]'],
   },
   { route: '/blog', selectors: ['#blog-article-search'] },
   {
@@ -41,7 +44,16 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
   },
 ];
 
-async function measureBorderContrast(target: import('@playwright/test').Locator) {
+async function clickStopIfEnabled(button: Locator): Promise<void> {
+  await button.evaluate((el) => {
+    if (el instanceof HTMLButtonElement && !el.disabled) {
+      el.click();
+    }
+  });
+  await expect(button).toBeDisabled();
+}
+
+async function measureBorderContrast(target: Locator) {
   return target.evaluate((el) => {
     const rootBorder = getComputedStyle(document.documentElement)
       .getPropertyValue('--border')
@@ -190,7 +202,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await chatStopBtn.click();
+      await clickStopIfEnabled(chatStopBtn);
 
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
@@ -219,7 +231,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-structured-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await structuredStopBtn.click();
+      await clickStopIfEnabled(structuredStopBtn);
     });
   }
 });

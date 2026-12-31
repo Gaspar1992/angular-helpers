@@ -618,7 +618,9 @@ describe('generate-feeds.mjs', () => {
     );
     const parsedPosts = feeds.parseBlogPosts(postsSource);
     const pairedPosts = parsedPosts.filter((p) => Boolean(p.alternateSlug));
-    expect(pairedPosts).toHaveLength(10);
+    const expectedPairedCount = BLOG_POSTS.filter((p) => Boolean(p.alternateSlug)).length;
+    expect(pairedPosts).toHaveLength(expectedPairedCount);
+    expect(pairedPosts.length).toBeGreaterThanOrEqual(24);
 
     const xml = feeds.generateSitemapXml(parsedPosts, { overviewRoutes: [], detailRoutes: [] });
     const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];

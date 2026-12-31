@@ -6,9 +6,9 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   viewChild,
-  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
@@ -16,6 +16,7 @@ import { filter } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
+import { HorizontalScrollButtonDirective } from '../shared/directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../shared/directives/horizontal-scroll-strip.directive';
 import { PopupDismissDirective } from '../shared/directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
@@ -106,26 +107,26 @@ const BLOG_COPY: Readonly<Record<'en' | 'es', BlogCopy>> = {
       {
         href: 'rss.xml',
         label: 'RSS Feed',
-        ariaLabel: 'Subscribe via RSS feed',
+        ariaLabel: 'RSS Feed, subscribe',
         icon: 'rss',
       },
       {
         href: 'feed.json',
         label: 'JSON Feed',
-        ariaLabel: 'Subscribe via JSON Feed',
+        ariaLabel: 'JSON Feed, subscribe',
         icon: 'json',
       },
       {
         href: 'rss-es.xml',
         label: 'RSS (ES)',
-        ariaLabel: 'Subscribe via Spanish RSS feed',
+        ariaLabel: 'RSS (ES), subscribe via Spanish RSS feed',
         icon: 'rss',
         hreflang: 'es',
       },
       {
         href: 'feed-es.json',
         label: 'JSON (ES)',
-        ariaLabel: 'Subscribe via Spanish JSON Feed',
+        ariaLabel: 'JSON (ES), subscribe via Spanish JSON Feed',
         icon: 'json',
         hreflang: 'es',
       },
@@ -174,28 +175,28 @@ const BLOG_COPY: Readonly<Record<'en' | 'es', BlogCopy>> = {
       {
         href: 'rss.xml',
         label: 'Feed RSS (EN)',
-        ariaLabel: 'Suscribirse al feed RSS en inglés',
+        ariaLabel: 'Feed RSS (EN), suscribirse al feed RSS en inglés',
         icon: 'rss',
         hreflang: 'en',
       },
       {
         href: 'feed.json',
         label: 'Feed JSON (EN)',
-        ariaLabel: 'Suscribirse al feed JSON en inglés',
+        ariaLabel: 'Feed JSON (EN), suscribirse al feed JSON en inglés',
         icon: 'json',
         hreflang: 'en',
       },
       {
         href: 'rss-es.xml',
         label: 'Feed RSS (ES)',
-        ariaLabel: 'Suscribirse al feed RSS en español',
+        ariaLabel: 'Feed RSS (ES), suscribirse al feed RSS en español',
         icon: 'rss',
         hreflang: 'es',
       },
       {
         href: 'feed-es.json',
         label: 'Feed JSON (ES)',
-        ariaLabel: 'Suscribirse al feed JSON en español',
+        ariaLabel: 'Feed JSON (ES), suscribirse al feed JSON en español',
         icon: 'json',
         hreflang: 'es',
       },
@@ -260,6 +261,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
     SiteFooterComponent,
     RovingFocusDirective,
     HorizontalScrollStripDirective,
+    HorizontalScrollButtonDirective,
     PopupDismissDirective,
   ],
   template: `
@@ -343,18 +345,19 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
 
               @if (feedsMenuOpen()) {
                 <div
+                  #feedsMenu
                   id="blog-feeds-menu"
                   role="menu"
                   [attr.aria-label]="copy().feedsNavAriaLabel"
                   appRovingFocus="vertical"
+                  [manageTabindex]="true"
                   itemSelector="[role='menuitem']"
                   class="absolute left-0 sm:left-auto sm:right-0 mt-2 w-56 rounded-xl bg-bg-elevated border border-border p-1.5 shadow-[var(--ah-shadow-elevated)] z-50"
                 >
                   @for (feed of feedLinks(); track feed.href) {
                     <a
-                      #feedMenuItem
                       role="menuitem"
-                      tabindex="-1"
+                      [attr.tabindex]="$first ? 0 : -1"
                       [attr.href]="feed.href"
                       [attr.hreflang]="feed.hreflang ?? null"
                       target="_blank"
@@ -497,7 +500,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                   type="button"
                   [attr.data-topic]="topic.value"
                   [attr.aria-pressed]="selectedTopic() === topic.value"
-                  [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
+                  [attr.tabindex]="focusableTopic() === topic.value ? 0 : -1"
                   (click)="selectTopic(topic.value)"
                   class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   [class.bg-primary]="selectedTopic() === topic.value"
@@ -527,16 +530,28 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                 data-scroll-fade="left"
                 class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-base-100 via-base-100/85 to-transparent sm:hidden"
               ></div>
+            }
+
+            @if (topicScroll.canScrollRight()) {
+              <div
+                aria-hidden="true"
+                data-scroll-fade="right"
+                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
+              ></div>
+            }
+
+            @if (topicScroll.hasOverflow()) {
               <button
                 type="button"
                 data-scroll-arrow="left"
                 [attr.aria-label]="copy().scrollTopicsLeftAriaLabel"
-                (click)="topicScroll.scrollByDirection('left')"
-                class="absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                [appHorizontalScrollButton]="topicScroll"
+                direction="left"
+                class="group absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"
-                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content hover:border-primary hover:text-primary transition-colors"
+                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content group-not-aria-disabled:group-hover:border-primary group-not-aria-disabled:group-hover:text-primary group-aria-disabled:bg-base-200/40 transition-colors"
                 >
                   <svg
                     class="w-3.5 h-3.5"
@@ -549,24 +564,18 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                   </svg>
                 </span>
               </button>
-            }
 
-            @if (topicScroll.canScrollRight()) {
-              <div
-                aria-hidden="true"
-                data-scroll-fade="right"
-                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
-              ></div>
               <button
                 type="button"
                 data-scroll-arrow="right"
                 [attr.aria-label]="copy().scrollTopicsRightAriaLabel"
-                (click)="topicScroll.scrollByDirection('right')"
-                class="absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                [appHorizontalScrollButton]="topicScroll"
+                direction="right"
+                class="group absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"
-                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content hover:border-primary hover:text-primary transition-colors"
+                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content group-not-aria-disabled:group-hover:border-primary group-not-aria-disabled:group-hover:text-primary group-aria-disabled:bg-base-200/40 transition-colors"
                 >
                   <svg
                     class="w-3.5 h-3.5"
@@ -741,11 +750,12 @@ export class BlogComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly injector = inject(Injector);
 
   private readonly topicChipStrip = viewChild<ElementRef<HTMLElement>>('topicChipStrip');
   private readonly topicScroll = viewChild<HorizontalScrollStripDirective>('topicScroll');
   private readonly feedsTrigger = viewChild<ElementRef<HTMLButtonElement>>('feedsTrigger');
-  private readonly feedMenuItems = viewChildren<ElementRef<HTMLAnchorElement>>('feedMenuItem');
+  private readonly feedsMenu = viewChild('feedsMenu', { read: RovingFocusDirective });
   private readonly canonicalTopicValues = new Set(BLOG_TOPICS.map((topic) => topic.value));
 
   protected readonly posts = BLOG_POSTS;
@@ -756,9 +766,6 @@ export class BlogComponent {
   protected readonly feedsMenuOpen = signal(false);
 
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
-  readonly selectedTopic = signal<BlogTopic>(
-    normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
-  );
   readonly selectedLanguage = signal<BlogLanguageFilter>(
     normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
   );
@@ -768,18 +775,18 @@ export class BlogComponent {
     buildBlogLanguageOptions(this.copy().allLanguagesLabel),
   );
   protected readonly feedLinks = computed<readonly BlogFeedLink[]>(() => this.copy().feedLinks);
-  readonly topics = computed<readonly BlogTopicItem[]>(() => {
-    const lang = this.selectedLanguage();
-    const allTopicsLabel = this.copy().allTopicsLabel;
-    const languagePosts =
-      lang === 'all' ? this.posts : this.posts.filter((post) => (post.lang ?? 'en') === lang);
-
-    return buildBlogTopics(languagePosts)
-      .filter(
-        (topic) =>
-          topic.value === 'all' || (this.canonicalTopicValues.has(topic.value) && topic.count > 0),
-      )
-      .map((topic) => (topic.value === 'all' ? { ...topic, label: allTopicsLabel } : topic));
+  readonly topics = computed<readonly BlogTopicItem[]>(() =>
+    this.getTopicsForLanguage(this.selectedLanguage(), this.copy().allTopicsLabel),
+  );
+  readonly selectedTopic = signal<BlogTopic>(
+    this.resolveTopicForLanguage(
+      normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
+      this.selectedLanguage(),
+    ),
+  );
+  readonly focusableTopic = computed<BlogTopic>(() => {
+    const selected = this.selectedTopic();
+    return this.topics().some((topic) => topic.value === selected) ? selected : 'all';
   });
   readonly isUnfiltered = computed(
     () =>
@@ -825,17 +832,25 @@ export class BlogComponent {
 
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const q = params.get('q') ?? '';
-      const topic = normalizeTopic(params.get('topic'));
       const lang = normalizeLanguage(params.get('lang'));
+      const rawTopic = params.get('topic');
+      const normalizedTopic = normalizeTopic(rawTopic);
+
       if (this.searchQuery() !== q) {
         this.searchQuery.set(q);
       }
+      if (this.selectedLanguage() !== lang) {
+        this.selectedLanguage.set(lang);
+      }
+
+      const topic = this.resolveTopicForLanguage(normalizedTopic, lang);
       if (this.selectedTopic() !== topic) {
         this.selectedTopic.set(topic);
         this.scrollTopicIntoView(topic);
       }
-      if (this.selectedLanguage() !== lang) {
-        this.selectedLanguage.set(lang);
+
+      if (normalizedTopic !== topic || (rawTopic !== null && topic === 'all')) {
+        this.syncQueryParams();
       }
     });
 
@@ -865,7 +880,7 @@ export class BlogComponent {
       this.closeFeedsMenu(false);
       return;
     }
-    this.feedsMenuOpen.set(true);
+    this.openFeedsMenuAndFocus(0);
   }
 
   protected closeFeedsMenu(restoreFocus = false): void {
@@ -914,10 +929,10 @@ export class BlogComponent {
   protected selectLanguage(lang: BlogLanguageFilter): void {
     this.selectedLanguage.set(lang);
     const currentTopic = this.selectedTopic();
-    let topicReset = false;
-    if (currentTopic !== 'all' && !this.topics().some((topic) => topic.value === currentTopic)) {
-      this.selectedTopic.set('all');
-      topicReset = true;
+    const resolvedTopic = this.resolveTopicForLanguage(currentTopic, lang);
+    const topicReset = resolvedTopic !== currentTopic;
+    if (topicReset) {
+      this.selectedTopic.set(resolvedTopic);
     }
     this.syncQueryParams();
     if (topicReset) {
@@ -945,14 +960,15 @@ export class BlogComponent {
 
   private openFeedsMenuAndFocus(targetIndex: number): void {
     this.feedsMenuOpen.set(true);
-    queueMicrotask(() => {
-      const items = this.feedMenuItems();
-      if (items.length === 0) {
-        return;
-      }
-      const index = Math.max(0, Math.min(targetIndex, items.length - 1));
-      items[index].nativeElement.focus();
-    });
+    afterNextRender(
+      () => {
+        if (!this.feedsMenuOpen()) {
+          return;
+        }
+        this.feedsMenu()?.focusItem(targetIndex);
+      },
+      { injector: this.injector },
+    );
   }
 
   private scrollTopicIntoView(topic: BlogTopic): void {
@@ -969,6 +985,30 @@ export class BlogComponent {
       (btn) => btn.getAttribute('data-topic') === topic,
     );
     this.topicScroll()?.scrollElementIntoView(chip, { smooth: true });
+  }
+
+  private getTopicsForLanguage(
+    lang: BlogLanguageFilter,
+    allTopicsLabel = BLOG_COPY[lang === 'es' ? 'es' : 'en'].allTopicsLabel,
+  ): readonly BlogTopicItem[] {
+    const languagePosts =
+      lang === 'all' ? this.posts : this.posts.filter((post) => (post.lang ?? 'en') === lang);
+
+    return buildBlogTopics(languagePosts)
+      .filter(
+        (topic) =>
+          topic.value === 'all' || (this.canonicalTopicValues.has(topic.value) && topic.count > 0),
+      )
+      .map((topic) => (topic.value === 'all' ? { ...topic, label: allTopicsLabel } : topic));
+  }
+
+  private resolveTopicForLanguage(topic: BlogTopic, lang: BlogLanguageFilter): BlogTopic {
+    if (topic === 'all') {
+      return 'all';
+    }
+    const availableTopics =
+      lang === this.selectedLanguage() ? this.topics() : this.getTopicsForLanguage(lang);
+    return availableTopics.some((item) => item.value === topic) ? topic : 'all';
   }
 
   private syncQueryParams(): void {

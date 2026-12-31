@@ -110,3 +110,129 @@ export function checkLibraryExportCoverage(
     issues,
   };
 }
+
+export interface BlogPostCoverageEntry {
+  slug: string;
+  lang?: 'en' | 'es';
+  channel?: 'stable' | 'next' | 'experimental';
+  alternateSlug?: string;
+  package?: string | null;
+  tags: readonly string[];
+}
+
+export interface BilingualBlogCoverageResult {
+  checkedStablePackages: number;
+  checkedAlternateLinks: number;
+  coveredPackagesByLang: {
+    en: string[];
+    es: string[];
+  };
+  issues: DocsCoverageIssue[];
+}
+
+export interface CheckBilingualBlogCoverageOptions {
+  posts: readonly BlogPostCoverageEntry[];
+  stablePackages: readonly string[];
+  resolvePackage: (post: BlogPostCoverageEntry) => string | null;
+  postsFile?: string;
+}
+
+/**
+ * Verifies that every non-experimental published package has at least one stable
+ * English post and one stable Spanish post, and that every declared `alternateSlug`
+ * points to a valid reciprocal counterpart in the opposite language.
+ */
+export function checkBilingualBlogCoverage(
+  options: CheckBilingualBlogCoverageOptions,
+): BilingualBlogCoverageResult {
+  const {
+    posts,
+    stablePackages,
+    resolvePackage,
+    postsFile = 'apps/web/src/app/blog/config/posts.data.ts',
+  } = options;
+
+  const postsBySlug = new Map(posts.map((post) => [post.slug, post]));
+  const stablePackageSet = new Set(stablePackages.map((pkg) => pkg.toLowerCase()));
+  const coveredEn = new Set<string>();
+  const coveredEs = new Set<string>();
+  const issues: DocsCoverageIssue[] = [];
+  let checkedAlternateLinks = 0;
+
+  for (const post of posts) {
+    const channel = post.channel ?? 'stable';
+    const lang = post.lang ?? 'en';
+
+    if (channel === 'stable') {
+      const resolvedPkg = resolvePackage(post)?.toLowerCase() ?? null;
+      if (resolvedPkg && stablePackageSet.has(resolvedPkg)) {
+        if (lang === 'es') {
+          coveredEs.add(resolvedPkg);
+        } else {
+          coveredEn.add(resolvedPkg);
+        }
+      }
+    }
+
+    if (post.alternateSlug) {
+      checkedAlternateLinks++;
+
+      if (post.alternateSlug === post.slug) {
+        issues.push({
+          message: `BLOG_POSTS entry "${post.slug}" cannot reference itself as alternateSlug`,
+          file: postsFile,
+        });
+        continue;
+      }
+
+      const target = postsBySlug.get(post.alternateSlug);
+      if (!target) {
+        issues.push({
+          message: `BLOG_POSTS entry "${post.slug}" has alternateSlug "${post.alternateSlug}" which does not exist in BLOG_POSTS`,
+          file: postsFile,
+        });
+        continue;
+      }
+
+      const targetLang = target.lang ?? 'en';
+      if (targetLang === lang) {
+        issues.push({
+          message: `BLOG_POSTS entry "${post.slug}" (${lang}) has alternateSlug "${post.alternateSlug}" in the same language (${targetLang})`,
+          file: postsFile,
+        });
+      }
+
+      if (target.alternateSlug !== post.slug) {
+        issues.push({
+          message: `BLOG_POSTS entry "${post.slug}" points to alternateSlug "${post.alternateSlug}", but "${post.alternateSlug}" does not reciprocate (found ${target.alternateSlug ? `"${target.alternateSlug}"` : 'none'})`,
+          file: postsFile,
+        });
+      }
+    }
+  }
+
+  for (const pkg of [...stablePackageSet].sort()) {
+    if (!coveredEn.has(pkg)) {
+      issues.push({
+        message: `Stable package "@angular-helpers/${pkg}" is missing a stable English blog post in BLOG_POSTS`,
+        file: postsFile,
+      });
+    }
+    if (!coveredEs.has(pkg)) {
+      issues.push({
+        message: `Stable package "@angular-helpers/${pkg}" is missing a stable Spanish (lang: 'es') blog post in BLOG_POSTS`,
+        file: postsFile,
+      });
+    }
+  }
+
+  return {
+    checkedStablePackages: stablePackageSet.size,
+    checkedAlternateLinks,
+    coveredPackagesByLang: {
+      en: [...coveredEn].sort(),
+      es: [...coveredEs].sort(),
+    },
+    issues,
+  };
+}
