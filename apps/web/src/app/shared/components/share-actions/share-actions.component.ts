@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -109,6 +110,7 @@ export class ShareActionsComponent {
   readonly linkedInVariant = input<'default' | 'primary'>('default');
   readonly utmCampaign = input<string>('');
   readonly locale = input<'en' | 'es'>('en');
+  readonly actionCompleted = output<'linkedin' | 'copy'>();
 
   private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 2000 });
   readonly copyFailed = signal(false);
@@ -254,6 +256,7 @@ export class ShareActionsComponent {
       props['campaign'] = campaign;
     }
     this.analytics.trackEvent('share_linkedin', props);
+    this.actionCompleted.emit('linkedin');
   }
 
   copyLink(): void {
@@ -279,6 +282,7 @@ export class ShareActionsComponent {
           const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
           this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
         }
+        this.actionCompleted.emit('copy');
         return;
       }
 

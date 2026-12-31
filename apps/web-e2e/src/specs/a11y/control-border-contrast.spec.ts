@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { waitForFiniteAnimations } from './a11y-helpers';
 
 const BORDER_THEMES = ['angular-helpers-light', 'angular-helpers'] as const;
@@ -9,6 +9,16 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
 }> = [
   { route: '/', selectors: ['app-package-manager-switcher select'] },
   { route: '/docs', selectors: ['app-package-manager-switcher select'] },
+  {
+    route: '/docs/ai',
+    selectors: [
+      '[data-testid="sidebar-quick-filter"]',
+      '[data-testid="sidebar-toggle-fn"]',
+      '[data-testid="sidebar-toggle-exp"]',
+      'button[title="Copy page as Markdown"]',
+      '[data-testid="entry-point-filter-bar"] button[aria-pressed="false"]',
+    ],
+  },
   { route: '/blog', selectors: ['#blog-article-search'] },
   {
     route: '/demo/schematics',
@@ -31,7 +41,16 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
   },
 ];
 
-async function measureBorderContrast(target: import('@playwright/test').Locator) {
+async function clickStopIfEnabled(button: Locator): Promise<void> {
+  await button.evaluate((el) => {
+    if (el instanceof HTMLButtonElement && !el.disabled) {
+      el.click();
+    }
+  });
+  await expect(button).toBeDisabled();
+}
+
+async function measureBorderContrast(target: Locator) {
   return target.evaluate((el) => {
     const rootBorder = getComputedStyle(document.documentElement)
       .getPropertyValue('--border')
@@ -100,15 +119,6 @@ async function measureBorderContrast(target: import('@playwright/test').Locator)
   });
 }
 
-async function stopIfActive(stopBtn: import('@playwright/test').Locator): Promise<void> {
-  if (await stopBtn.isEnabled()) {
-    await stopBtn.click({ timeout: 2_000 }).catch(() => {
-      // Simulated stream may finish and disable the Stop button before click completes.
-    });
-  }
-  await expect(stopBtn).toBeDisabled();
-}
-
 test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
   for (const theme of BORDER_THEMES) {
     for (const { route, selectors } of ROUTE_CONTROL_CHECKS) {
@@ -142,6 +152,29 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
       });
     }
 
+    test(`/docs/ai (${theme}) mobile Pages button meets >= 3:1 border contrast`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/docs/ai');
+      await page.evaluate((nextTheme) => {
+        document.documentElement.setAttribute('data-theme', nextTheme);
+      }, theme);
+      await waitForFiniteAnimations(page);
+
+      const pagesBtn = page.getByRole('button', { name: 'Pages' });
+      await expect(pagesBtn, `Expected mobile Pages button visible on /docs/ai`).toBeVisible();
+
+      const metrics = await measureBorderContrast(pagesBtn);
+
+      expect(metrics.rootBorder, `--border token on /docs/ai (${theme})`).toBe('1px');
+      expect(metrics.borderWidth, `border-width on mobile Pages button (${theme})`).toBe('1px');
+      expect(metrics.borderStyle, `border-style on mobile Pages button (${theme})`).toBe('solid');
+      expect(metrics.contrast, `contrast on mobile Pages button (${theme})`).toBeGreaterThanOrEqual(
+        3,
+      );
+    });
+
     test(`/demo/ai (${theme}) active Stop buttons and context progressbar meet >= 3:1 border contrast`, async ({
       page,
     }) => {
@@ -166,7 +199,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await stopIfActive(chatStopBtn);
+      await clickStopIfEnabled(chatStopBtn);
 
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
@@ -195,7 +228,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-structured-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await stopIfActive(structuredStopBtn);
+      await clickStopIfEnabled(structuredStopBtn);
     });
   }
 });
