@@ -160,6 +160,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'linkedControlValue',
+            route: '/docs/core/linked-control-value',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'controlStatusSignal',
             route: '/docs/core/control-status-signal',
             hasFn: true,

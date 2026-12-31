@@ -5,6 +5,7 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  invokeLifecycleCallback,
   replaceMessageById,
   resolveInitialPrompts,
   toPromptMessages,
@@ -95,6 +96,34 @@ describe('ai-chat-helpers', () => {
       ]);
       // Ensure parts array is cloned, not shared by reference
       expect(result[0]?.content).not.toBe(imageParts);
+    });
+  });
+
+  describe('invokeLifecycleCallback', () => {
+    it('invokes sync and async callbacks and isolates thrown or rejected errors', async () => {
+      const syncFn = vi.fn();
+      await invokeLifecycleCallback(syncFn, 'hello');
+      expect(syncFn).toHaveBeenCalledWith('hello');
+
+      const asyncFn = vi.fn(async () => {
+        await Promise.resolve();
+      });
+      await invokeLifecycleCallback(asyncFn, 42);
+      expect(asyncFn).toHaveBeenCalledWith(42);
+
+      await expect(
+        invokeLifecycleCallback(() => {
+          throw new Error('sync boom');
+        }, 'x'),
+      ).resolves.toBeUndefined();
+
+      await expect(
+        invokeLifecycleCallback(async () => {
+          throw new Error('async boom');
+        }, 'y'),
+      ).resolves.toBeUndefined();
+
+      await expect(invokeLifecycleCallback(undefined, 'z')).resolves.toBeUndefined();
     });
   });
 

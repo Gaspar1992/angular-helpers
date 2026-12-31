@@ -40,6 +40,13 @@ export interface EntityWithId {
 export type SelectEntityId<Entity> = (entity: Entity) => EntityId;
 
 /**
+ * Comparator function defining the sort order of entities in `ids`.
+ * Follows the standard `Array.prototype.sort` contract (negative if `a < b`,
+ * `0` if equal, positive if `a > b`).
+ */
+export type SortComparer<Entity> = (a: Entity, b: Entity) => number;
+
+/**
  * Predicate function used to match entities in bulk update or remove operations.
  */
 export type EntityPredicate<Entity> = (entity: Entity) => boolean;
@@ -99,11 +106,13 @@ export interface NamedCollectionConfig<Collection extends string> {
 }
 
 /**
- * Reusable entity configuration supporting optional `selectId` and `collection` prefix.
+ * Reusable entity configuration supporting optional `selectId`, `collection` prefix,
+ * and `sortComparer`.
  */
 export interface EntityConfig<Entity = unknown, Collection extends string = string> {
   readonly selectId?: SelectEntityId<Entity>;
   readonly collection?: Collection;
+  readonly sortComparer?: SortComparer<Entity>;
 }
 
 /**
@@ -112,26 +121,47 @@ export interface EntityConfig<Entity = unknown, Collection extends string = stri
 export type EntityIdSource = EntityId | null | undefined | (() => EntityId | null | undefined);
 
 /**
- * Defines a reusable, strongly typed entity configuration with optional custom `selectId`
- * and/or named `collection` prefix.
+ * Defines a reusable, strongly typed entity configuration with optional custom `selectId`,
+ * named `collection` prefix, and/or `sortComparer`.
  *
  * @example
  * ```ts
  * const productsConfig = entityConfig({
  *   collection: 'products',
  *   selectId: (product: Product) => product.sku,
+ *   sortComparer: (a, b) => a.name.localeCompare(b.name),
  * });
  * ```
  */
 export function entityConfig<Entity, Collection extends string>(config: {
   readonly collection: Collection;
   readonly selectId: SelectEntityId<Entity>;
+  readonly sortComparer: SortComparer<Entity>;
+}): {
+  readonly collection: Collection;
+  readonly selectId: SelectEntityId<Entity>;
+  readonly sortComparer: SortComparer<Entity>;
+};
+export function entityConfig<Entity, Collection extends string>(config: {
+  readonly collection: Collection;
+  readonly selectId: SelectEntityId<Entity>;
 }): { readonly collection: Collection; readonly selectId: SelectEntityId<Entity> };
+export function entityConfig<Entity, Collection extends string>(config: {
+  readonly collection: Collection;
+  readonly sortComparer: SortComparer<Entity>;
+}): { readonly collection: Collection; readonly sortComparer: SortComparer<Entity> };
+export function entityConfig<Entity>(config: {
+  readonly selectId: SelectEntityId<Entity>;
+  readonly sortComparer: SortComparer<Entity>;
+}): { readonly selectId: SelectEntityId<Entity>; readonly sortComparer: SortComparer<Entity> };
 export function entityConfig<Collection extends string>(config: {
   readonly collection: Collection;
 }): { readonly collection: Collection };
 export function entityConfig<Entity>(config: { readonly selectId: SelectEntityId<Entity> }): {
   readonly selectId: SelectEntityId<Entity>;
+};
+export function entityConfig<Entity>(config: { readonly sortComparer: SortComparer<Entity> }): {
+  readonly sortComparer: SortComparer<Entity>;
 };
 export function entityConfig<Entity, Collection extends string>(
   config: EntityConfig<Entity, Collection>,
@@ -155,12 +185,24 @@ export function initialEntityState<Entity>(): EntityState<Entity>;
 export function initialEntityState<Entity, Collection extends string>(config: {
   readonly collection: Collection;
   readonly selectId: SelectEntityId<Entity>;
+  readonly sortComparer?: SortComparer<Entity>;
+}): NamedEntityState<Entity, Collection>;
+export function initialEntityState<Entity, Collection extends string>(config: {
+  readonly collection: Collection;
+  readonly sortComparer: SortComparer<Entity>;
+  readonly selectId?: undefined;
 }): NamedEntityState<Entity, Collection>;
 export function initialEntityState<Entity, Collection extends string>(
   config: NamedCollectionConfig<Collection>,
 ): NamedEntityState<Entity, Collection>;
 export function initialEntityState<Entity>(config: {
   readonly selectId: SelectEntityId<Entity>;
+  readonly sortComparer?: SortComparer<Entity>;
+  readonly collection?: undefined;
+}): EntityState<Entity>;
+export function initialEntityState<Entity>(config: {
+  readonly sortComparer: SortComparer<Entity>;
+  readonly selectId?: undefined;
   readonly collection?: undefined;
 }): EntityState<Entity>;
 export function initialEntityState<Entity, Collection extends string>(
