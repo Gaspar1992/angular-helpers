@@ -4,6 +4,7 @@ import type {
   AiPromptInput,
   AiProvider,
   AiProviderKind,
+  AiProviderMiddleware,
   AiRegisteredProvider,
   AiRoutingPolicy,
   AiSchema,
@@ -15,6 +16,7 @@ import type {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
@@ -36,6 +38,7 @@ interface HandleDependencies {
   readonly registeredProviders: readonly AiRegisteredProvider[] | null;
   readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
+  readonly middlewares?: readonly AiProviderMiddleware[] | null;
   readonly initialProvider?: AiRegisteredProvider | null;
   readonly initialSession?: AiSession | null;
   readonly initialAvailability?: AiAvailability;
@@ -92,6 +95,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     registeredProviders: deps.registeredProviders,
     routingPolicy: deps.routingPolicy,
     toolRegistry: deps.toolRegistry,
+    middlewares: deps.middlewares,
     initialProvider: deps.initialProvider,
     initialSession: deps.initialSession,
     initialAvailability: deps.initialAvailability,
@@ -402,5 +406,6 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     registeredProviders: inject(AI_PROVIDERS, { optional: true }),
     routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
+    middlewares: inject(AI_MIDDLEWARE, { optional: true }),
   });
 }

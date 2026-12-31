@@ -246,4 +246,37 @@ describe('WorkerHttpBenchmarkComponent', () => {
     expect(resetBtn.classList.contains('btn-sm')).toBe(true);
     expect(resetBtn.classList.contains('btn-ghost')).toBe(false);
   });
+
+  it('renders monochrome inline SVG icons on action buttons without raw play or stop glyphs', () => {
+    const { fixture } = setup(async (scenario, mode) => makeResult(scenario.id, mode));
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).not.toMatch(/[\u25b6\u23f9]/);
+
+    const runAllBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Run all scenarios'),
+    ) as HTMLButtonElement;
+    const cancelBtn = el.querySelector('[data-testid="benchmark-cancel-btn"]') as HTMLButtonElement;
+    const runScenarioBtns = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('section header button'),
+    );
+
+    expect(runAllBtn).toBeTruthy();
+    expect(cancelBtn).toBeTruthy();
+    expect(runScenarioBtns.length).toBeGreaterThan(0);
+
+    for (const button of [runAllBtn, cancelBtn, ...runScenarioBtns]) {
+      const icon = button.querySelector('svg[aria-hidden="true"]');
+      expect(icon).toBeTruthy();
+      expect(icon?.classList.contains('fill-current')).toBe(true);
+      expect(icon?.classList.contains('shrink-0')).toBe(true);
+      expect(button.textContent).not.toMatch(/[\u25b6\u23f9]/);
+    }
+
+    expect(runAllBtn.textContent?.trim()).toBe('Run all scenarios');
+    expect(cancelBtn.textContent?.trim()).toBe('Cancel');
+    for (const button of runScenarioBtns) {
+      expect(button.textContent?.trim()).toBe('Run');
+    }
+  });
 });

@@ -19,9 +19,35 @@ export interface UserEventOptions {
   delay?: number | null;
 }
 
+export interface PointerCoords {
+  x?: number;
+  y?: number;
+  clientX?: number;
+  clientY?: number;
+  pageX?: number;
+  pageY?: number;
+  screenX?: number;
+  screenY?: number;
+}
+
+export interface PointerAction {
+  /** Pointer key sequence such as `'[MouseLeft]'`, `'[MouseRight]'`, `'[MouseLeft>]'`, `'[/MouseLeft]'`, or `'[TouchA]'`. */
+  keys?: string;
+  /** Target DOM element for this pointer step. Defaults to the active pointer target or `document.body`. */
+  target?: Element;
+  /** Coordinates for this pointer step (`x`/`y` map to `clientX`/`clientY` when not explicitly provided). */
+  coords?: PointerCoords;
+  /** Explicit pointer name (such as `'mouse'` or `'TouchA'`) for move-only steps. */
+  pointerName?: string;
+}
+
+export type PointerInput = string | PointerAction | ReadonlyArray<string | PointerAction>;
+
 export interface UserEvent {
   click(target: HTMLElement): Promise<void>;
   dblClick(target: HTMLElement): Promise<void>;
+  tripleClick(target: HTMLElement): Promise<void>;
+  pointer(input: PointerInput): Promise<void>;
   type(target: HTMLElement, text: string): Promise<void>;
   clear(target: HTMLElement): Promise<void>;
   selectOptions(
@@ -134,12 +160,115 @@ function isHiddenForTab(el: HTMLElement): boolean {
   return false;
 }
 
-function createPointerOrMouseEvent(type: string, init: MouseEventInit = {}): Event {
-  const eventInit: MouseEventInit = { bubbles: true, cancelable: true, ...init };
+function createPointerOrMouseEvent(type: string, init: PointerEventInit = {}): Event {
+  const eventInit: PointerEventInit = { bubbles: true, cancelable: true, ...init };
   if (type.startsWith('pointer') && typeof PointerEvent === 'function') {
     return new PointerEvent(type, eventInit);
   }
   return new MouseEvent(type, eventInit);
+}
+
+type PointerType = 'mouse' | 'touch';
+
+interface PointerKeyDescriptor {
+  pointerName: string;
+  pointerType: PointerType;
+  button: number;
+  buttonBit: number;
+}
+
+interface PointerToken extends PointerKeyDescriptor {
+  action: KeyAction;
+}
+
+interface PointerState {
+  pointerId: number;
+  pointerType: PointerType;
+  isPrimary: boolean;
+  target: Element | null;
+  downTarget: Element | null;
+  downButton: number | null;
+  clientX: number;
+  clientY: number;
+  pageX: number;
+  pageY: number;
+  screenX: number;
+  screenY: number;
+  isDown: boolean;
+  clickCount: number;
+  lastClickTarget: Element | null;
+  lastClickButton: number | null;
+}
+
+const MOUSE_POINTER_KEYS: Record<string, PointerKeyDescriptor> = {
+  MouseLeft: { pointerName: 'mouse', pointerType: 'mouse', button: 0, buttonBit: 1 },
+  MouseMiddle: { pointerName: 'mouse', pointerType: 'mouse', button: 1, buttonBit: 4 },
+  MouseRight: { pointerName: 'mouse', pointerType: 'mouse', button: 2, buttonBit: 2 },
+};
+
+function resolvePointerKeyDescriptor(keyName: string): PointerKeyDescriptor {
+  const mouseKey = MOUSE_POINTER_KEYS[keyName];
+  if (mouseKey) {
+    return mouseKey;
+  }
+  if (/^Touch[A-Za-z0-9_-]*$/.test(keyName)) {
+    return {
+      pointerName: keyName,
+      pointerType: 'touch',
+      button: 0,
+      buttonBit: 1,
+    };
+  }
+  throw new Error(`Unsupported pointer key: "${keyName}".`);
+}
+
+function tokenizePointerKeys(keys: string): PointerToken[] {
+  const tokens: PointerToken[] = [];
+  let i = 0;
+
+  while (i < keys.length) {
+    if (/\s/.test(keys[i])) {
+      i += 1;
+      continue;
+    }
+
+    if (keys[i] !== '[') {
+      throw new Error(`Invalid pointer key syntax near "${keys.slice(i)}". Expected "[Key]".`);
+    }
+
+    const closeIndex = keys.indexOf(']', i + 1);
+    if (closeIndex === -1) {
+      throw new Error(`Unterminated pointer key token in "${keys}".`);
+    }
+
+    const raw = keys.slice(i + 1, closeIndex).trim();
+    const match = /^(\/?)([A-Za-z0-9_-]+)(?:>(\d*)(\/?))?$/.exec(raw);
+    if (!match) {
+      throw new Error(`Invalid pointer key token "[${raw}]".`);
+    }
+
+    const [, leadingSlash, keyName, repeatRaw, trailingSlash] = match;
+    if (leadingSlash && (repeatRaw !== undefined || trailingSlash)) {
+      throw new Error(`Invalid pointer key token "[${raw}]".`);
+    }
+
+    const descriptor = resolvePointerKeyDescriptor(keyName);
+    if (leadingSlash) {
+      tokens.push({ ...descriptor, action: 'release' });
+    } else if (repeatRaw !== undefined) {
+      const repeatCount = repeatRaw.length > 0 ? Math.max(1, Number.parseInt(repeatRaw, 10)) : 1;
+      for (let count = 0; count < repeatCount - 1; count++) {
+        tokens.push({ ...descriptor, action: 'press' });
+      }
+      tokens.push({ ...descriptor, action: trailingSlash ? 'press' : 'hold' });
+    } else {
+      tokens.push({ ...descriptor, action: 'press' });
+    }
+
+    i = closeIndex + 1;
+  }
+
+  return tokens;
 }
 
 function dispatchHoverIn(target: HTMLElement): void {
@@ -468,6 +597,54 @@ export function createUserEvent(
   let lastHovered: HTMLElement | null = null;
   const heldKeys = new Set<string>();
   let clipboardBuffer = '';
+  const pressedMouseButtons = new Set<number>();
+  const pointers = new Map<string, PointerState>();
+  let nextPointerId = 2;
+  let activePointerName = 'mouse';
+
+  const getMouseButtonsMask = (): number => {
+    let mask = 0;
+    for (const bit of pressedMouseButtons) {
+      mask |= bit;
+    }
+    return mask;
+  };
+
+  const hasActiveTouchPointer = (): boolean => {
+    for (const state of pointers.values()) {
+      if (state.pointerType === 'touch' && state.isDown) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const getOrCreatePointer = (name: string, pointerType: PointerType): PointerState => {
+    const existing = pointers.get(name);
+    if (existing) {
+      return existing;
+    }
+    const created: PointerState = {
+      pointerId: pointerType === 'mouse' ? 1 : nextPointerId++,
+      pointerType,
+      isPrimary: pointerType === 'mouse' ? true : !hasActiveTouchPointer(),
+      target: null,
+      downTarget: null,
+      downButton: null,
+      clientX: 0,
+      clientY: 0,
+      pageX: 0,
+      pageY: 0,
+      screenX: 0,
+      screenY: 0,
+      isDown: false,
+      clickCount: 0,
+      lastClickTarget: null,
+      lastClickButton: null,
+    };
+    pointers.set(name, created);
+    return created;
+  };
 
   const getModifierFlags = (activeKey?: string): ModifierFlags => ({
     ctrlKey: heldKeys.has('Control') || activeKey === 'Control',
@@ -475,6 +652,282 @@ export function createUserEvent(
     shiftKey: heldKeys.has('Shift') || activeKey === 'Shift',
     altKey: heldKeys.has('Alt') || activeKey === 'Alt',
   });
+
+  const getDefaultPointerTarget = (): Element => {
+    const doc = fixture?.nativeElement?.ownerDocument ?? document;
+    return doc.body;
+  };
+
+  const applyPointerCoords = (state: PointerState, coords?: PointerCoords): void => {
+    if (!coords) {
+      return;
+    }
+    const nextClientX = coords.clientX ?? coords.x ?? state.clientX;
+    const nextClientY = coords.clientY ?? coords.y ?? state.clientY;
+    state.clientX = nextClientX;
+    state.clientY = nextClientY;
+    state.pageX = coords.pageX ?? nextClientX;
+    state.pageY = coords.pageY ?? nextClientY;
+    state.screenX = coords.screenX ?? nextClientX;
+    state.screenY = coords.screenY ?? nextClientY;
+  };
+
+  const buildPointerEventInit = (
+    state: PointerState,
+    overrides: PointerEventInit = {},
+  ): PointerEventInit => {
+    const buttons = state.pointerType === 'mouse' ? getMouseButtonsMask() : state.isDown ? 1 : 0;
+    return {
+      bubbles: true,
+      cancelable: true,
+      pointerId: state.pointerId,
+      pointerType: state.pointerType,
+      isPrimary: state.isPrimary,
+      buttons,
+      clientX: state.clientX,
+      clientY: state.clientY,
+      screenX: state.screenX,
+      screenY: state.screenY,
+      ...getModifierFlags(),
+      ...overrides,
+    };
+  };
+
+  const buildMouseEventInit = (
+    state: PointerState,
+    overrides: MouseEventInit = {},
+  ): MouseEventInit => {
+    const buttons = state.pointerType === 'mouse' ? getMouseButtonsMask() : state.isDown ? 1 : 0;
+    return {
+      bubbles: true,
+      cancelable: true,
+      buttons,
+      clientX: state.clientX,
+      clientY: state.clientY,
+      screenX: state.screenX,
+      screenY: state.screenY,
+      ...getModifierFlags(),
+      ...overrides,
+    };
+  };
+
+  const movePointerTo = (
+    state: PointerState,
+    target: Element,
+    coords?: PointerCoords,
+    forceMoveEvent = false,
+  ): void => {
+    const previousTarget = state.target;
+    const coordsChanged =
+      coords !== undefined &&
+      ((coords.clientX ?? coords.x ?? state.clientX) !== state.clientX ||
+        (coords.clientY ?? coords.y ?? state.clientY) !== state.clientY ||
+        (coords.pageX ?? state.pageX) !== state.pageX ||
+        (coords.pageY ?? state.pageY) !== state.pageY ||
+        (coords.screenX ?? state.screenX) !== state.screenX ||
+        (coords.screenY ?? state.screenY) !== state.screenY);
+
+    applyPointerCoords(state, coords);
+    const targetChanged = previousTarget !== target;
+
+    if (state.pointerType === 'mouse') {
+      if (targetChanged && previousTarget && previousTarget.isConnected) {
+        previousTarget.dispatchEvent(
+          createPointerOrMouseEvent('pointerout', buildPointerEventInit(state)),
+        );
+        previousTarget.dispatchEvent(
+          createPointerOrMouseEvent(
+            'pointerleave',
+            buildPointerEventInit(state, { bubbles: false, cancelable: false }),
+          ),
+        );
+        previousTarget.dispatchEvent(new MouseEvent('mouseout', buildMouseEventInit(state)));
+        previousTarget.dispatchEvent(
+          new MouseEvent(
+            'mouseleave',
+            buildMouseEventInit(state, { bubbles: false, cancelable: false }),
+          ),
+        );
+      }
+
+      if (targetChanged) {
+        target.dispatchEvent(
+          createPointerOrMouseEvent('pointerover', buildPointerEventInit(state)),
+        );
+        target.dispatchEvent(
+          createPointerOrMouseEvent(
+            'pointerenter',
+            buildPointerEventInit(state, { bubbles: false, cancelable: false }),
+          ),
+        );
+        target.dispatchEvent(new MouseEvent('mouseover', buildMouseEventInit(state)));
+        target.dispatchEvent(
+          new MouseEvent(
+            'mouseenter',
+            buildMouseEventInit(state, { bubbles: false, cancelable: false }),
+          ),
+        );
+      }
+
+      if (targetChanged || coordsChanged || forceMoveEvent) {
+        target.dispatchEvent(
+          createPointerOrMouseEvent('pointermove', buildPointerEventInit(state)),
+        );
+        target.dispatchEvent(new MouseEvent('mousemove', buildMouseEventInit(state)));
+      }
+
+      state.target = target;
+      lastHovered = target instanceof HTMLElement ? target : null;
+      return;
+    }
+
+    state.target = target;
+    if (state.isDown && (targetChanged || coordsChanged || forceMoveEvent)) {
+      target.dispatchEvent(createPointerOrMouseEvent('pointermove', buildPointerEventInit(state)));
+    }
+  };
+
+  const dispatchPointerDown = (
+    state: PointerState,
+    target: Element,
+    token: PointerToken,
+    coords?: PointerCoords,
+  ): void => {
+    if (isDisabledControl(target)) {
+      return;
+    }
+
+    if (state.pointerType === 'mouse') {
+      movePointerTo(state, target, coords, false);
+    } else {
+      applyPointerCoords(state, coords);
+      state.target = target;
+      state.isPrimary = !hasActiveTouchPointer();
+    }
+
+    if (state.pointerType === 'mouse') {
+      pressedMouseButtons.add(token.buttonBit);
+    } else {
+      state.isDown = true;
+    }
+
+    if (state.lastClickTarget === target && state.lastClickButton === token.button) {
+      state.clickCount += 1;
+    } else {
+      state.clickCount = 1;
+      state.lastClickTarget = target;
+      state.lastClickButton = token.button;
+    }
+
+    state.downTarget = target;
+    state.downButton = token.button;
+
+    const detail = state.clickCount;
+
+    if (state.pointerType === 'touch') {
+      target.dispatchEvent(createPointerOrMouseEvent('pointerover', buildPointerEventInit(state)));
+      target.dispatchEvent(
+        createPointerOrMouseEvent(
+          'pointerenter',
+          buildPointerEventInit(state, { bubbles: false, cancelable: false }),
+        ),
+      );
+    }
+
+    const pointerDown = createPointerOrMouseEvent(
+      'pointerdown',
+      buildPointerEventInit(state, { button: token.button, detail }),
+    );
+    target.dispatchEvent(pointerDown);
+
+    const mouseDown = new MouseEvent(
+      'mousedown',
+      buildMouseEventInit(state, { button: token.button, detail }),
+    );
+    target.dispatchEvent(mouseDown);
+
+    if (
+      token.button === 0 &&
+      !pointerDown.defaultPrevented &&
+      !mouseDown.defaultPrevented &&
+      target instanceof HTMLElement
+    ) {
+      focusElement(target);
+    }
+
+    if (token.button === 2) {
+      target.dispatchEvent(
+        new MouseEvent('contextmenu', buildMouseEventInit(state, { button: 2, detail })),
+      );
+    }
+  };
+
+  const dispatchPointerUp = (
+    state: PointerState,
+    target: Element,
+    token: PointerToken,
+    coords?: PointerCoords,
+  ): void => {
+    const isPressed =
+      state.pointerType === 'mouse' ? pressedMouseButtons.has(token.buttonBit) : state.isDown;
+    if (!isPressed) {
+      return;
+    }
+
+    if (state.pointerType === 'mouse') {
+      if (coords !== undefined || state.target !== target) {
+        movePointerTo(state, target, coords, false);
+      }
+      pressedMouseButtons.delete(token.buttonBit);
+    } else {
+      applyPointerCoords(state, coords);
+      state.target = target;
+      state.isDown = false;
+    }
+
+    const detail = state.clickCount || 1;
+    const downTarget = state.downTarget;
+    state.downTarget = null;
+    state.downButton = null;
+
+    target.dispatchEvent(
+      createPointerOrMouseEvent(
+        'pointerup',
+        buildPointerEventInit(state, { button: token.button, detail }),
+      ),
+    );
+
+    if (state.pointerType === 'touch') {
+      target.dispatchEvent(createPointerOrMouseEvent('pointerout', buildPointerEventInit(state)));
+      target.dispatchEvent(
+        createPointerOrMouseEvent(
+          'pointerleave',
+          buildPointerEventInit(state, { bubbles: false, cancelable: false }),
+        ),
+      );
+    }
+
+    target.dispatchEvent(
+      new MouseEvent('mouseup', buildMouseEventInit(state, { button: token.button, detail })),
+    );
+
+    if (!isDisabledControl(target) && downTarget === target) {
+      if (token.button === 0) {
+        target.dispatchEvent(
+          new MouseEvent('click', buildMouseEventInit(state, { button: 0, detail })),
+        );
+        if (detail === 2) {
+          target.dispatchEvent(
+            new MouseEvent('dblclick', buildMouseEventInit(state, { button: 0, detail: 2 })),
+          );
+        }
+      } else if (token.button === 1) {
+        target.dispatchEvent(
+          new MouseEvent('auxclick', buildMouseEventInit(state, { button: 1, detail })),
+        );
+      }
+    }
+  };
 
   const getActiveTarget = (): { doc: Document; target: HTMLElement } => {
     const doc = fixture?.nativeElement?.ownerDocument ?? document;
@@ -676,6 +1129,140 @@ export function createUserEvent(
       syncChangeDetection(fixture);
     },
 
+    async tripleClick(target: HTMLElement): Promise<void> {
+      if (isDisabledControl(target)) {
+        return;
+      }
+
+      const modifiers = getModifierFlags();
+
+      for (const detail of [1, 2, 3]) {
+        if (detail > 1) {
+          await wait();
+        }
+        target.dispatchEvent(
+          createPointerOrMouseEvent('pointerdown', {
+            button: 0,
+            buttons: 1,
+            detail,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            ...modifiers,
+          }),
+        );
+        target.dispatchEvent(
+          new MouseEvent('mousedown', {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            buttons: 1,
+            detail,
+            ...modifiers,
+          }),
+        );
+        if (detail === 1) {
+          focusElement(target);
+        }
+        target.dispatchEvent(
+          createPointerOrMouseEvent('pointerup', {
+            button: 0,
+            buttons: 0,
+            detail,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            ...modifiers,
+          }),
+        );
+        target.dispatchEvent(
+          new MouseEvent('mouseup', {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            buttons: 0,
+            detail,
+            ...modifiers,
+          }),
+        );
+        target.dispatchEvent(
+          new MouseEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            buttons: 0,
+            detail,
+            ...modifiers,
+          }),
+        );
+        if (detail === 2) {
+          target.dispatchEvent(
+            new MouseEvent('dblclick', {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+              buttons: 0,
+              detail: 2,
+              ...modifiers,
+            }),
+          );
+        }
+      }
+
+      syncChangeDetection(fixture);
+    },
+
+    async pointer(input: PointerInput): Promise<void> {
+      const steps: PointerAction[] = (Array.isArray(input) ? input : [input]).map((step) =>
+        typeof step === 'string' ? { keys: step } : step,
+      );
+
+      for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+        if (stepIndex > 0) {
+          await wait();
+        }
+
+        const step = steps[stepIndex];
+        const tokens = step.keys ? tokenizePointerKeys(step.keys) : [];
+
+        if (tokens.length === 0) {
+          const pointerName = step.pointerName ?? activePointerName;
+          const pointerType: PointerType = pointerName === 'mouse' ? 'mouse' : 'touch';
+          const state = getOrCreatePointer(pointerName, pointerType);
+          activePointerName = pointerName;
+          const resolvedTarget =
+            step.target ??
+            (state.target && state.target.isConnected ? state.target : getDefaultPointerTarget());
+          movePointerTo(state, resolvedTarget, step.coords, true);
+          continue;
+        }
+
+        for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex++) {
+          if (tokenIndex > 0) {
+            await wait();
+          }
+
+          const token = tokens[tokenIndex];
+          const state = getOrCreatePointer(token.pointerName, token.pointerType);
+          activePointerName = token.pointerName;
+          const resolvedTarget =
+            step.target ??
+            (state.target && state.target.isConnected ? state.target : getDefaultPointerTarget());
+
+          if (token.action === 'hold') {
+            dispatchPointerDown(state, resolvedTarget, token, step.coords);
+          } else if (token.action === 'release') {
+            dispatchPointerUp(state, resolvedTarget, token, step.coords);
+          } else {
+            dispatchPointerDown(state, resolvedTarget, token, step.coords);
+            dispatchPointerUp(state, resolvedTarget, token, step.coords);
+          }
+        }
+      }
+
+      syncChangeDetection(fixture);
+    },
+
     async type(target: HTMLElement, text: string): Promise<void> {
       if (isDisabledControl(target)) {
         return;
@@ -796,6 +1383,8 @@ export function createUserEvent(
       }
       dispatchHoverIn(target);
       lastHovered = target;
+      const mouseState = getOrCreatePointer('mouse', 'mouse');
+      mouseState.target = target;
       await wait();
       syncChangeDetection(fixture);
     },
@@ -807,6 +1396,10 @@ export function createUserEvent(
       dispatchHoverOut(target);
       if (lastHovered === target) {
         lastHovered = null;
+      }
+      const mouseState = pointers.get('mouse');
+      if (mouseState && mouseState.target === target) {
+        mouseState.target = null;
       }
       await wait();
       syncChangeDetection(fixture);

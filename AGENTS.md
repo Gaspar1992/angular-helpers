@@ -30,6 +30,7 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 ### Components
 
 - Keep components small and focused on a single responsibility
+- Explicitly declare `changeDetection: ChangeDetectionStrategy.OnPush` on all production components in publishable libraries under `libs/` so Angular 20 and 21 consumers receive OnPush in partial compilation output (enforced by `eslint.config.js` via `pnpm run lint`)
 - Use `input()` and `output()` functions instead of decorators
 - Use `computed()` for derived state
 - Prefer inline templates for small components
@@ -76,7 +77,7 @@ SKIP_SCHEMATICS_BUILD=1 pnpm nx test @angular-helpers/schematics
 pnpm nx run-many -t build:prod
 pnpm run lint:packages
 
-# 3. Unit tests with V8 coverage (CI shards Vitest across 6 runners and merges reports)
+# 3. Unit tests with V8 coverage (CI shards Vitest across 4 runners and merges reports)
 pnpm exec vitest run --coverage
 node scripts/generate-coverage-summary.js
 
@@ -89,6 +90,7 @@ node scripts/verify-angular-lts.mjs --angular 22
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
+pnpm run verify:npm-parity -- --strict-network
 
 # 6. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
 pnpm nx build web --configuration production
@@ -99,10 +101,10 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
-- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints and schematics override parity) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`).
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, and library `libs/**/*.ts` OnPush enforcement) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
-- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/6 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
-- `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint`, and `pnpm run lint:tokens`.
+- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
+- `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint` (including `@angular-eslint/prefer-on-push-component-change-detection` across `apps/web/src/app/**/*.ts` and `libs/**/*.ts`, plus explicit `changeDetection: ChangeDetectionStrategy.OnPush` on all non-test, non-benchmark publishable library components under `libs/**/*.ts`), and `pnpm run lint:tokens`.
 - `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`. In CI, `build-packages` runs `build:prod` once and uploads `dist/` as the `dist-packages` artifact for both `validate-packages` and `angular-lts-compat`.
 - `web:build` compiles `@angular-helpers/*` directly from `libs/*/src/` via `tsconfig.json` path mappings and does not depend on upstream `^build` library builds. `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]` on `web-e2e`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
 - `test:browser ci` accepts optional Playwright flags such as `--shard=1/4`, `--workers=4`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/4 --workers=4` after `pnpm nx build web --configuration production`; CI defaults to `workers: 4` per shard in `apps/web-e2e/playwright.config.ts`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache (including `web:build-workers` and its worker verification) so `web-e2e` reuses the cached production build without rebuilding twice.

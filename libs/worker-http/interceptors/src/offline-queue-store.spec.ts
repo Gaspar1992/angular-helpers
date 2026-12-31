@@ -202,3 +202,225 @@ describe('InMemoryQueueStore & offlineSyncQueueInterceptor', () => {
     expect(await unavailableStore.count()).toBe(0);
   });
 });
+
+function createStatefulFakeIndexedDB() {
+  const databases = new Map<
+    string,
+    { version: number; stores: Map<string, Map<string, unknown>> }
+  >();
+
+  const makeDB = (
+    name: string,
+    state: { version: number; stores: Map<string, Map<string, unknown>> },
+  ) => ({
+    name,
+    version: state.version,
+    objectStoreNames: {
+      contains: (storeName: string) => state.stores.has(storeName),
+    },
+    createObjectStore: (storeName: string) => {
+      if (!state.stores.has(storeName)) {
+        state.stores.set(storeName, new Map());
+      }
+      return {};
+    },
+    transaction: (storeName: string) => {
+      const storeMap = state.stores.get(storeName);
+      if (!storeMap) {
+        throw Object.assign(new Error(`Object store '${storeName}' not found`), {
+          name: 'NotFoundError',
+        });
+      }
+      return {
+        objectStore: () => ({
+          add: (item: { id: string }) => {
+            storeMap.set(item.id, item);
+            const req: {
+              result: string;
+              onsuccess: (() => void) | null;
+              onerror: (() => void) | null;
+            } = {
+              result: item.id,
+              onsuccess: null,
+              onerror: null,
+            };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+          getAll: () => {
+            const req: {
+              result: unknown[];
+              onsuccess: (() => void) | null;
+              onerror: (() => void) | null;
+            } = {
+              result: Array.from(storeMap.values()),
+              onsuccess: null,
+              onerror: null,
+            };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+          delete: (id: string) => {
+            storeMap.delete(id);
+            const req: {
+              result: undefined;
+              onsuccess: (() => void) | null;
+              onerror: (() => void) | null;
+            } = {
+              result: undefined,
+              onsuccess: null,
+              onerror: null,
+            };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+          count: () => {
+            const req: {
+              result: number;
+              onsuccess: (() => void) | null;
+              onerror: (() => void) | null;
+            } = {
+              result: storeMap.size,
+              onsuccess: null,
+              onerror: null,
+            };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+        }),
+      };
+    },
+    close: vi.fn(),
+  });
+
+  const indexedDB = {
+    open: vi.fn((name: string, requestedVersion?: number) => {
+      const openReq: {
+        result: unknown;
+        error: unknown;
+        onupgradeneeded: ((event: IDBVersionChangeEvent) => void) | null;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+      } = {
+        result: null,
+        error: null,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+      };
+
+      queueMicrotask(() => {
+        const existing = databases.get(name);
+        const oldVersion = existing ? existing.version : 0;
+
+        if (requestedVersion !== undefined && existing && requestedVersion < existing.version) {
+          openReq.error = Object.assign(new Error('VersionError'), { name: 'VersionError' });
+          openReq.onerror?.();
+          return;
+        }
+
+        const targetVersion = requestedVersion ?? (existing ? existing.version : 1);
+        const needsUpgrade = !existing || targetVersion > oldVersion;
+
+        if (needsUpgrade) {
+          const pendingStores = new Map<string, Map<string, unknown>>();
+          if (existing) {
+            for (const [k, v] of existing.stores.entries()) {
+              pendingStores.set(k, new Map(v));
+            }
+          }
+          const pendingState = { version: targetVersion, stores: pendingStores };
+          const db = makeDB(name, pendingState);
+          openReq.result = db;
+          openReq.onupgradeneeded?.({
+            oldVersion,
+            newVersion: targetVersion,
+          } as IDBVersionChangeEvent);
+          databases.set(name, pendingState);
+          openReq.onsuccess?.();
+          return;
+        }
+
+        openReq.result = makeDB(name, existing);
+        openReq.onsuccess?.();
+      });
+
+      return openReq;
+    }),
+  };
+
+  return { indexedDB, databases };
+}
+
+describe('IndexedDBQueueStore schema v2 upgrade and self-healing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('upgrades an existing empty v1 ah_offline_sync database to v2 and creates the requests store without NotFoundError', async () => {
+    const { indexedDB, databases } = createStatefulFakeIndexedDB();
+    databases.set(OFFLINE_SYNC_DEFAULTS.DB_NAME, {
+      version: 1,
+      stores: new Map(),
+    });
+    vi.stubGlobal('indexedDB', indexedDB);
+
+    const store = new IndexedDBQueueStore();
+    const id = await store.enqueue(makeRequest({ url: '/api/recovered' }));
+
+    expect(id).toBeTruthy();
+    expect(databases.get(OFFLINE_SYNC_DEFAULTS.DB_NAME)?.version).toBe(2);
+    expect(
+      databases.get(OFFLINE_SYNC_DEFAULTS.DB_NAME)?.stores.has(OFFLINE_SYNC_DEFAULTS.STORE_NAME),
+    ).toBe(true);
+    expect(await store.count()).toBe(1);
+
+    const items = await store.getAll();
+    expect(items).toHaveLength(1);
+    expect(items[0].request.url).toBe('/api/recovered');
+  });
+
+  it('retains all existing queued records when upgrading a healthy v1 database to v2', async () => {
+    const { indexedDB, databases } = createStatefulFakeIndexedDB();
+    const existingStore = new Map<string, unknown>([
+      ['q-1', { id: 'q-1', timestamp: 100, request: makeRequest({ url: '/api/first' }) }],
+      ['q-2', { id: 'q-2', timestamp: 200, request: makeRequest({ url: '/api/second' }) }],
+    ]);
+    databases.set(OFFLINE_SYNC_DEFAULTS.DB_NAME, {
+      version: 1,
+      stores: new Map([[OFFLINE_SYNC_DEFAULTS.STORE_NAME, existingStore]]),
+    });
+    vi.stubGlobal('indexedDB', indexedDB);
+
+    const store = new IndexedDBQueueStore();
+
+    expect(await store.count()).toBe(2);
+    const items = await store.getAll();
+    expect(items.map((item) => item.id)).toEqual(['q-1', 'q-2']);
+    expect(items.map((item) => item.request.url)).toEqual(['/api/first', '/api/second']);
+    expect(databases.get(OFFLINE_SYNC_DEFAULTS.DB_NAME)?.version).toBe(2);
+  });
+
+  it('self-heals a v2 database missing the requests store by reopening at db.version + 1 and recovers on subsequent sessions', async () => {
+    const { indexedDB, databases } = createStatefulFakeIndexedDB();
+    databases.set(OFFLINE_SYNC_DEFAULTS.DB_NAME, {
+      version: 2,
+      stores: new Map(),
+    });
+    vi.stubGlobal('indexedDB', indexedDB);
+
+    const store = new IndexedDBQueueStore();
+    const id = await store.enqueue(makeRequest({ url: '/api/self-healed' }));
+
+    expect(id).toBeTruthy();
+    expect(databases.get(OFFLINE_SYNC_DEFAULTS.DB_NAME)?.version).toBe(3);
+    expect(await store.count()).toBe(1);
+
+    // Subsequent session opening with a fresh IndexedDBQueueStore recovers from VersionError (2 < 3)
+    const nextSessionStore = new IndexedDBQueueStore();
+    expect(await nextSessionStore.count()).toBe(1);
+    const all = await nextSessionStore.getAll();
+    expect(all[0].request.url).toBe('/api/self-healed');
+  });
+});

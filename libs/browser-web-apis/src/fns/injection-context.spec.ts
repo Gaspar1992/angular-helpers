@@ -26,6 +26,7 @@ import {
   injectHid,
   injectIdleBatterySaver,
   injectIdleDetector,
+  injectInfiniteScroll,
   injectIntersectionObserver,
   injectKeyModifier,
   injectKeyStroke,
@@ -43,6 +44,7 @@ import {
   injectReducedMotion,
   injectResizeObserver,
   injectScreenOrientation,
+  injectScroll,
   injectSerial,
   injectServerSentEvents,
   injectSpeechRecognition,
@@ -175,6 +177,11 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectIdleDetector({ injector }),
   },
   {
+    name: 'injectInfiniteScroll',
+    callWithoutInjector: () => injectInfiniteScroll(signal(null), () => {}),
+    callWithInjector: (injector) => injectInfiniteScroll(signal(null), () => {}, { injector }),
+  },
+  {
     name: 'injectIntersectionObserver',
     callWithoutInjector: () => injectIntersectionObserver(signal(null)),
     callWithInjector: (injector) => injectIntersectionObserver(signal(null), { injector }),
@@ -261,6 +268,11 @@ const injectFns: InjectHelperCase[] = [
     callWithInjector: (injector) => injectScreenOrientation({ injector }),
   },
   {
+    name: 'injectScroll',
+    callWithoutInjector: () => injectScroll(signal(null)),
+    callWithInjector: (injector) => injectScroll(signal(null), { injector }),
+  },
+  {
     name: 'injectSerial',
     callWithoutInjector: () => injectSerial(),
     callWithInjector: (injector) => injectSerial({ injector }),
@@ -329,8 +341,8 @@ describe('Browser Web APIs Injection Context Checks', () => {
     });
   });
 
-  it('should cover all 50 browser-web-apis inject* helpers', () => {
-    expect(injectFns).toHaveLength(50);
+  it('should cover all 52 browser-web-apis inject* helpers', () => {
+    expect(injectFns).toHaveLength(52);
   });
 
   injectFns.forEach(({ name, callWithoutInjector, callWithInjector }) => {

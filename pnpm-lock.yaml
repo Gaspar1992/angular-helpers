@@ -606,6 +606,9 @@ importers:
       '@angular/core':
         specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
+      '@angular/forms':
+        specifier: 22.3.3
+        version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@google/adk':
         specifier: ^2.7.0
         version: 2.7.0(@bufbuild/protobuf@2.16.0)(@grpc/grpc-js@1.14.7)(@opentelemetry/api-logs@0.223.3)(@opentelemetry/api@1.9.1)(express@5.3.0(supports-color@8.1.1))(supports-color@8.1.1)

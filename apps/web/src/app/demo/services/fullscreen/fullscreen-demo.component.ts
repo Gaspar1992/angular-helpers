@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FullscreenService } from '@angular-helpers/browser-web-apis';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
@@ -80,10 +80,9 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
     </app-demo-card>
   `,
 })
-export class FullscreenDemoComponent implements OnDestroy {
+export class FullscreenDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['fullscreen'];
   private readonly svc = inject(FullscreenService);
-  private readonly subs: Subscription[] = [];
 
   readonly supported = this.svc.isSupported();
   readonly isFullscreen = signal(false);
@@ -91,12 +90,13 @@ export class FullscreenDemoComponent implements OnDestroy {
 
   constructor() {
     if (this.supported) {
-      this.subs.push(
-        this.svc.watch().subscribe({
+      this.svc
+        .watch()
+        .pipe(takeUntilDestroyed())
+        .subscribe({
           next: (f) => this.isFullscreen.set(f),
           error: (err: unknown) => this.error.set(normalizeApiError(err, 'Fullscreen')),
-        }),
-      );
+        });
     }
   }
 
@@ -112,9 +112,5 @@ export class FullscreenDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }

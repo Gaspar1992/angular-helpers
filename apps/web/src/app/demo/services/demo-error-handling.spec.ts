@@ -3,7 +3,9 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
 import {
+  FullscreenService,
   IntersectionObserverService,
+  type NetworkInformation,
   NetworkInformationService,
   NotificationService,
   PageVisibilityService,
@@ -11,6 +13,7 @@ import {
   ScreenOrientationService,
   ServerSentEventsService,
 } from '@angular-helpers/browser-web-apis';
+import { FullscreenDemoComponent } from './fullscreen/fullscreen-demo.component';
 import { GeolocationDemoComponent } from './geolocation/geolocation-demo.component';
 import { NotificationDemoComponent } from './notification/notification-demo.component';
 import { CameraDemoComponent } from './camera/camera-demo.component';
@@ -869,5 +872,179 @@ describe('Browser Web API demo error recovery', () => {
     fixture.destroy();
     expect(disconnect).toHaveBeenCalledWith('https://other.example.com/events');
     expect(streams[1].observed).toBe(false);
+  });
+
+  it('NetworkInformationDemoComponent and PageVisibilityDemoComponent unsubscribe prior watch streams on retry and teardown on destroy', () => {
+    const netStreams: Subject<NetworkInformation>[] = [];
+    const pvStreams: Subject<DocumentVisibilityState>[] = [];
+
+    TestBed.overrideComponent(NetworkInformationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: NetworkInformationService,
+            useValue: {
+              isSupported: () => true,
+              getSnapshot: () => ({ online: true }),
+              watch: () => {
+                const subject = new Subject<NetworkInformation>();
+                netStreams.push(subject);
+                return subject.asObservable();
+              },
+            },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(PageVisibilityDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: PageVisibilityService,
+            useValue: {
+              isSupported: () => true,
+              watch: () => {
+                const subject = new Subject<DocumentVisibilityState>();
+                pvStreams.push(subject);
+                return subject.asObservable();
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    const netFixture = TestBed.createComponent(NetworkInformationDemoComponent);
+    netFixture.detectChanges();
+    expect(netStreams).toHaveLength(1);
+    expect(netStreams[0].observed).toBe(true);
+
+    netFixture.componentInstance.startWatch();
+    expect(netStreams).toHaveLength(2);
+    expect(netStreams[0].observed).toBe(false);
+    expect(netStreams[1].observed).toBe(true);
+
+    netStreams[1].next({ online: false, effectiveType: '2g' });
+    expect(netFixture.componentInstance.networkInfo().online).toBe(false);
+
+    netFixture.destroy();
+    expect(netStreams[1].observed).toBe(false);
+
+    const pvFixture = TestBed.createComponent(PageVisibilityDemoComponent);
+    pvFixture.detectChanges();
+    expect(pvStreams).toHaveLength(1);
+    expect(pvStreams[0].observed).toBe(true);
+
+    pvFixture.componentInstance.startWatch();
+    expect(pvStreams).toHaveLength(2);
+    expect(pvStreams[0].observed).toBe(false);
+    expect(pvStreams[1].observed).toBe(true);
+
+    pvStreams[1].next('hidden');
+    expect(pvFixture.componentInstance.visibilityState()).toBe('hidden');
+    expect(pvFixture.componentInstance.pageVisible()).toBe(false);
+
+    pvFixture.destroy();
+    expect(pvStreams[1].observed).toBe(false);
+  });
+
+  it('Fullscreen, ScreenOrientation, IntersectionObserver, and ResizeObserver demos unsubscribe active streams on destroy', () => {
+    const fsStream = new Subject<boolean>();
+    const orientStream = new Subject<{ type: OrientationType; angle: number }>();
+    const ioStream = new Subject<boolean>();
+    const roStream = new Subject<ResizeObserverEntry[]>();
+
+    TestBed.overrideComponent(FullscreenDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: FullscreenService,
+            useValue: {
+              isSupported: () => true,
+              watch: () => fsStream.asObservable(),
+              toggle: vi.fn(),
+            },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(ScreenOrientationDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ScreenOrientationService,
+            useValue: {
+              isSupported: () => true,
+              getSnapshot: () => ({ type: 'landscape-primary', angle: 90 }),
+              watch: () => orientStream.asObservable(),
+              lock: vi.fn(),
+              unlock: vi.fn(),
+            },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(IntersectionObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: IntersectionObserverService,
+            useValue: {
+              isSupported: () => true,
+              observeVisibility: () => ioStream.asObservable(),
+            },
+          },
+        ],
+      },
+    });
+    TestBed.overrideComponent(ResizeObserverDemoComponent, {
+      set: {
+        providers: [
+          {
+            provide: ResizeObserverService,
+            useValue: {
+              isSupported: () => true,
+              observe: () => roStream.asObservable(),
+            },
+          },
+        ],
+      },
+    });
+
+    const fsFixture = TestBed.createComponent(FullscreenDemoComponent);
+    fsFixture.detectChanges();
+    expect(fsStream.observed).toBe(true);
+    fsStream.next(true);
+    expect(fsFixture.componentInstance.isFullscreen()).toBe(true);
+    fsFixture.destroy();
+    expect(fsStream.observed).toBe(false);
+
+    const orientFixture = TestBed.createComponent(ScreenOrientationDemoComponent);
+    orientFixture.detectChanges();
+    expect(orientStream.observed).toBe(true);
+    orientStream.next({ type: 'portrait-primary', angle: 0 });
+    expect(orientFixture.componentInstance.orientation()).toBe('portrait-primary');
+    expect(orientFixture.componentInstance.angle()).toBe(0);
+    orientFixture.destroy();
+    expect(orientStream.observed).toBe(false);
+
+    const ioFixture = TestBed.createComponent(IntersectionObserverDemoComponent);
+    ioFixture.detectChanges();
+    ioFixture.componentInstance.attach();
+    expect(ioStream.observed).toBe(true);
+    ioStream.next(true);
+    expect(ioFixture.componentInstance.isIntersecting()).toBe(true);
+    ioFixture.destroy();
+    expect(ioStream.observed).toBe(false);
+
+    const roFixture = TestBed.createComponent(ResizeObserverDemoComponent);
+    roFixture.detectChanges();
+    roFixture.componentInstance.attach();
+    expect(roStream.observed).toBe(true);
+    roStream.next([{ contentRect: { width: 420, height: 240 } } as ResizeObserverEntry]);
+    expect(roFixture.componentInstance.width()).toBe(420);
+    expect(roFixture.componentInstance.height()).toBe(240);
+    roFixture.destroy();
+    expect(roStream.observed).toBe(false);
   });
 });

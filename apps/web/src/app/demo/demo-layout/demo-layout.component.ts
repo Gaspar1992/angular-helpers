@@ -419,6 +419,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
                           [compact]="true"
                           layout="menu"
                           utmCampaign="demo-share"
+                          (actionCompleted)="closeMobileOverflow(true)"
                         />
                       </div>
                     }

@@ -143,6 +143,7 @@ function parseStep(stepLines) {
 
   const nonCommentLines = normalizedLines.filter((line) => !line.trim().startsWith('#'));
   let uses = null;
+  let ifCondition = null;
   const withInputs = {};
   const runLines = [];
 
@@ -156,6 +157,12 @@ function parseStep(stepLines) {
     const usesMatch = /^uses:\s*(.+)$/.exec(trimmed);
     if (usesMatch) {
       uses = unquoteYamlScalar(usesMatch[1]);
+      continue;
+    }
+
+    const ifMatch = /^if:\s*(.+)$/.exec(trimmed);
+    if (ifMatch) {
+      ifCondition = unquoteYamlScalar(ifMatch[1]);
       continue;
     }
 
@@ -204,6 +211,7 @@ function parseStep(stepLines) {
 
   return {
     uses,
+    if: ifCondition,
     withInputs,
     run: runLines.join('\n'),
   };
@@ -267,6 +275,26 @@ function assertPublishJobIsolation(workflowYaml) {
       'Publish job isolation violation: actions/setup-node in "publish" must set "registry-url: https://registry.npmjs.org".',
     );
   }
+}
+
+function assertDistPackagesUploadIncludesHiddenFiles(workflowYaml) {
+  const buildJobYaml = extractJobSection(workflowYaml, 'build');
+  const buildSteps = extractJobSteps(buildJobYaml, 'build');
+
+  const uploadStep = buildSteps.find(
+    (step) =>
+      step.uses?.startsWith('actions/upload-artifact@') && step.withInputs.name === 'dist-packages',
+  );
+
+  assert.ok(
+    uploadStep,
+    'Expected "build" job in .github/workflows/release.yml to upload the "dist-packages" artifact.',
+  );
+  assert.equal(
+    uploadStep.withInputs['include-hidden-files'],
+    'true',
+    'Expected "Upload built packages" step in .github/workflows/release.yml to set "include-hidden-files: true" so hidden files (e.g. .npmignore) are preserved for dist-packages.sha256 verification.',
+  );
 }
 
 describe('release workflow publish job isolation', () => {
@@ -472,23 +500,118 @@ jobs:
 
   it('includes hidden files when uploading dist-packages artifact so dotfiles (.npmignore) pass SHA-256 verification', () => {
     const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
-    const buildJobYaml = extractJobSection(workflowYaml, 'build');
-    const buildSteps = extractJobSteps(buildJobYaml, 'build');
+    assert.doesNotThrow(() => assertDistPackagesUploadIncludesHiddenFiles(workflowYaml));
+  });
 
-    const uploadStep = buildSteps.find(
-      (step) =>
-        step.uses?.startsWith('actions/upload-artifact@') &&
-        step.withInputs.name === 'dist-packages',
+  it('fails when dist-packages upload omits include-hidden-files or sets it to false', () => {
+    const omittedHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(omittedHiddenFilesWorkflow),
+      /include-hidden-files: true/,
+    );
+
+    const falseHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          include-hidden-files: false
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(falseHiddenFilesWorkflow),
+      /include-hidden-files: true/,
+    );
+
+    const quotedFalseHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          include-hidden-files: 'false'
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(quotedFalseHiddenFilesWorkflow),
+      /include-hidden-files: true/,
+    );
+  });
+
+  it('runs SLSA attestation when steps.publish fails with published tarballs and skips when cancelled or dry-run', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+    const publishSteps = extractPublishSteps(publishJobYaml);
+
+    const attestStep = publishSteps.find((step) =>
+      step.uses?.startsWith('actions/attest-build-provenance@'),
     );
 
     assert.ok(
-      uploadStep,
-      'Expected "build" job in .github/workflows/release.yml to upload the "dist-packages" artifact.',
+      attestStep,
+      'Expected "publish" job in .github/workflows/release.yml to invoke actions/attest-build-provenance.',
     );
-    assert.equal(
-      uploadStep.withInputs['include-hidden-files'],
-      'true',
-      'Expected "Upload built packages" step in .github/workflows/release.yml to set "include-hidden-files: true" so hidden files (e.g. .npmignore) are preserved for dist-packages.sha256 verification.',
+    assert.ok(
+      typeof attestStep.if === 'string' && attestStep.if.length > 0,
+      'Expected SLSA attestation step to define an explicit "if" condition.',
+    );
+    assert.match(
+      attestStep.if,
+      /!cancelled\(\)/,
+      'Expected SLSA attestation step to require !cancelled() so cancelled runs skip attestation while failed publish runs can still attest.',
+    );
+    assert.doesNotMatch(
+      attestStep.if,
+      /\balways\(\)/,
+      'Expected SLSA attestation step not to use always(), which would run even on cancelled workflows.',
+    );
+    assert.match(
+      attestStep.if,
+      /steps\.publish\.outcome\s*==\s*'success'/,
+      'Expected SLSA attestation step to run when steps.publish.outcome is success.',
+    );
+    assert.match(
+      attestStep.if,
+      /steps\.publish\.outcome\s*==\s*'failure'/,
+      'Expected SLSA attestation step to run when steps.publish.outcome is failure so partial batches are attested.',
+    );
+    assert.match(
+      attestStep.if,
+      /inputs\.dry_run\s*!=\s*true/,
+      'Expected SLSA attestation step to skip when inputs.dry_run is true.',
+    );
+    assert.match(
+      attestStep.if,
+      /github\.event\.inputs\.dry_run\s*!=\s*'true'/,
+      'Expected SLSA attestation step to skip when github.event.inputs.dry_run is "true".',
+    );
+    assert.match(
+      attestStep.if,
+      /steps\.publish\.outputs\.published_tarballs\s*!=\s*''/,
+      'Expected SLSA attestation step to skip when published_tarballs output is empty.',
     );
   });
 });

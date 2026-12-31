@@ -46,6 +46,9 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
   const storeName = OFFLINE_SYNC_DEFAULTS.STORE_NAME;
   const store = config?.store ?? new IndexedDBQueueStore(dbName, storeName);
   const logger = config?.logger ?? NOOP_WORKER_HTTP_LOGGER;
+  const queuedMessage = config?.messages?.queued ?? OFFLINE_SYNC_DEFAULTS.MESSAGE_QUEUED;
+  const enqueueFailedMessage =
+    config?.messages?.enqueueFailed ?? OFFLINE_SYNC_DEFAULTS.MESSAGE_ENQUEUE_FAILED;
 
   ensureOnlineEventListener();
 
@@ -270,14 +273,13 @@ export function offlineSyncQueueInterceptor(config?: OfflineSyncConfig): WorkerI
           body: {
             queued: true,
             queueId,
-            message:
-              'La solicitud se ha encolado localmente y se procesará cuando vuelva la conexión.',
+            message: queuedMessage,
           },
           url: req.url,
         };
       } catch (err: unknown) {
         logger.error?.('[offlineSyncQueueInterceptor] Failed to queue request:', err);
-        throw new Error('No hay conexión a internet y no se pudo encolar la solicitud.');
+        throw new Error(enqueueFailedMessage);
       }
     }
 

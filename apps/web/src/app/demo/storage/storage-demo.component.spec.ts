@@ -1174,8 +1174,10 @@ describe('StorageDemoComponent', () => {
       expect(rightBtn).toBeTruthy();
       expect(tablist!.contains(leftBtn!)).toBe(false);
       expect(tablist!.contains(rightBtn!)).toBe(false);
-      expect(leftBtn?.disabled).toBe(true);
+      expect(leftBtn?.disabled).toBe(false);
+      expect(leftBtn?.getAttribute('aria-disabled')).toBe('true');
       expect(rightBtn?.disabled).toBe(false);
+      expect(rightBtn?.getAttribute('aria-disabled')).toBeNull();
 
       // Mid-scroll -> both buttons enabled
       tablist!.scrollLeft = 180;
@@ -1184,16 +1186,20 @@ describe('StorageDemoComponent', () => {
       fixture.detectChanges();
 
       expect(leftBtn?.disabled).toBe(false);
+      expect(leftBtn?.getAttribute('aria-disabled')).toBeNull();
       expect(rightBtn?.disabled).toBe(false);
+      expect(rightBtn?.getAttribute('aria-disabled')).toBeNull();
 
-      // End of scroll -> left enabled, right disabled
+      // End of scroll -> left enabled, right aria-disabled
       tablist!.scrollLeft = 419.5;
       tablist!.dispatchEvent(new Event('scroll'));
       await flushFrame();
       fixture.detectChanges();
 
       expect(leftBtn?.disabled).toBe(false);
-      expect(rightBtn?.disabled).toBe(true);
+      expect(leftBtn?.getAttribute('aria-disabled')).toBeNull();
+      expect(rightBtn?.disabled).toBe(false);
+      expect(rightBtn?.getAttribute('aria-disabled')).toBe('true');
 
       // Resize to desktop where all tabs fit -> ResizeObserver hides both scroll buttons
       expect(observers.length).toBeGreaterThan(0);

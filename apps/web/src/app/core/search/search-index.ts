@@ -240,41 +240,34 @@ const BROWSER_API_DEMOS: readonly BrowserApiDemoEntry[] = [
   },
 ];
 
-const FUNCTION_NAME_PREFIXES = [
-  'inject',
-  'create',
-  'provide',
-  'is',
-  'yjs',
-  'render',
-  'flush',
-  'setup',
-  'assert',
-  'debounced',
-  'throttled',
-  'timer',
-  'previous',
-  'signal',
-  'mutation',
-  'history',
-  'select',
-  'patch',
-  'with',
-  'worker',
-  'storage',
-  'rx',
-];
+const CAMEL_CASE_IDENTIFIER_RE = /^[a-z][a-zA-Z0-9]*$/;
 
 function isFunctionSymbolName(name: string): boolean {
-  const trimmed = name.trim();
-  if (!trimmed || trimmed.includes(' ')) {
-    return false;
+  return CAMEL_CASE_IDENTIFIER_RE.test(name.trim());
+}
+
+function normalizeSymbolName(name: string): string {
+  return name.replace(/\(\)$/, '').trim().toLowerCase();
+}
+
+interface NavRouteMeta {
+  readonly libraryId: string;
+  readonly hasFn: boolean;
+}
+
+function buildNavRouteLookup(): ReadonlyMap<string, NavRouteMeta> {
+  const lookup = new Map<string, NavRouteMeta>();
+  for (const lib of DOCS_NAV_LIBRARIES) {
+    for (const section of lib.sections) {
+      for (const item of section.items) {
+        lookup.set(item.route, {
+          libraryId: lib.id,
+          hasFn: Boolean(item.hasFn),
+        });
+      }
+    }
   }
-  const firstChar = trimmed[0];
-  if (firstChar !== firstChar.toLowerCase()) {
-    return false;
-  }
-  return FUNCTION_NAME_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+  return lookup;
 }
 
 function stripMarkdownBackticks(text: string): string {
@@ -406,6 +399,7 @@ export function buildSearchIndex(): SearchIndexEntry[] {
   const packageUrls = new Set(PACKAGES.map((p) => p.docsLink));
   const packageIcons = new Map(PACKAGES.map((p) => [p.name, p.icon]));
   const indexedDocRoutes = new Set<string>();
+  const navRouteLookup = buildNavRouteLookup();
 
   // 0. Core Documentation Guides (/docs/getting-started, its 4 section anchors, and /docs/api)
   entries.push(
@@ -533,7 +527,13 @@ export function buildSearchIndex(): SearchIndexEntry[] {
         .map((part) => part.trim())
         .filter(Boolean);
 
-      const standaloneFn = nameParts.length === 1 && isFunctionSymbolName(nameParts[0]);
+      const navMeta = navRouteLookup.get(url);
+      const isSchematicRoute = packageId === 'schematics' || navMeta?.libraryId === 'schematics';
+      const standaloneFn =
+        !isSchematicRoute &&
+        nameParts.length === 1 &&
+        isFunctionSymbolName(nameParts[0]) &&
+        (navMeta === undefined || navMeta.hasFn || !doc.fnVersion);
       const primaryKind: SearchResultKind = standaloneFn ? 'function' : 'service';
       const primaryCategory: Exclude<SearchFilterCategory, 'all'> = standaloneFn
         ? 'functions'
@@ -547,53 +547,58 @@ export function buildSearchIndex(): SearchIndexEntry[] {
         ...nameParts,
       ];
 
-      entries.push(
-        createEntry(
-          {
-            id: `${primaryKind}:${packageId}:${doc.id}`,
-            type: 'docs',
-            kind: primaryKind,
-            category: primaryCategory,
-            packageId,
-            symbolName: standaloneFn ? nameParts[0] : doc.name,
-            subtitle: doc.importPath,
-            title: standaloneFn ? `${nameParts[0]}()` : doc.name,
-            description: cleanDesc,
-            url,
-            icon,
-            tags: baseTags,
-          },
-          standaloneFn ? nameParts[0] : doc.name,
-          [...nameParts, ...(doc.apiName ? [doc.apiName] : []), doc.id],
-          docNotes,
-        ),
+      const emittedFunctionEntries = new Map<string, SearchIndexEntry>();
+
+      const primaryEntry = createEntry(
+        {
+          id: `${primaryKind}:${packageId}:${doc.id}`,
+          type: 'docs',
+          kind: primaryKind,
+          category: primaryCategory,
+          packageId,
+          symbolName: standaloneFn ? nameParts[0] : doc.name,
+          subtitle: doc.importPath,
+          title: standaloneFn ? `${nameParts[0]}()` : doc.name,
+          description: cleanDesc,
+          url,
+          icon,
+          tags: baseTags,
+        },
+        standaloneFn ? nameParts[0] : doc.name,
+        [...nameParts, ...(doc.apiName ? [doc.apiName] : []), doc.id],
+        docNotes,
       );
+      entries.push(primaryEntry);
+
+      if (standaloneFn) {
+        emittedFunctionEntries.set(normalizeSymbolName(nameParts[0]), primaryEntry);
+      }
 
       // Emit dedicated function entries for compound names like "WorkerPool / injectWorkerPool"
-      if (nameParts.length > 1) {
+      if (!isSchematicRoute && nameParts.length > 1) {
         for (const part of nameParts) {
           if (isFunctionSymbolName(part) && doc.fnVersion?.name !== part) {
-            entries.push(
-              createEntry(
-                {
-                  id: `fn:${packageId}:${doc.id}:${part}`,
-                  type: 'docs',
-                  kind: 'function',
-                  category: 'functions',
-                  packageId,
-                  symbolName: part,
-                  subtitle: doc.importPath,
-                  title: `${part}()`,
-                  description: cleanDesc,
-                  url,
-                  icon,
-                  tags: [packageId, doc.importPath, doc.name, 'function', 'inject'],
-                },
-                part,
-                [doc.name, ...(doc.apiName ? [doc.apiName] : [])],
-                docNotes,
-              ),
+            const compoundFnEntry = createEntry(
+              {
+                id: `fn:${packageId}:${doc.id}:${part}`,
+                type: 'docs',
+                kind: 'function',
+                category: 'functions',
+                packageId,
+                symbolName: part,
+                subtitle: doc.importPath,
+                title: `${part}()`,
+                description: cleanDesc,
+                url,
+                icon,
+                tags: [packageId, doc.importPath, doc.name, 'function', 'inject'],
+              },
+              part,
+              [doc.name, ...(doc.apiName ? [doc.apiName] : [])],
+              docNotes,
             );
+            entries.push(compoundFnEntry);
+            emittedFunctionEntries.set(normalizeSymbolName(part), compoundFnEntry);
           }
         }
       }
@@ -601,38 +606,51 @@ export function buildSearchIndex(): SearchIndexEntry[] {
       // Dedicated fnVersion entry (skip if already emitted as the standalone primary function)
       if (doc.fnVersion && !(standaloneFn && doc.fnVersion.name === nameParts[0])) {
         const fnDesc = stripMarkdownBackticks(doc.fnVersion.description);
-        entries.push(
-          createEntry(
-            {
-              id: `fn:${packageId}:${doc.id}:${doc.fnVersion.name}`,
-              type: 'docs',
-              kind: 'function',
-              category: 'functions',
+        const fnVersionEntry = createEntry(
+          {
+            id: `fn:${packageId}:${doc.id}:${doc.fnVersion.name}`,
+            type: 'docs',
+            kind: 'function',
+            category: 'functions',
+            packageId,
+            symbolName: doc.fnVersion.name,
+            subtitle: doc.fnVersion.importPath || doc.importPath,
+            title: `${doc.fnVersion.name}()`,
+            description: fnDesc,
+            url,
+            queryParams: { variant: 'fn' },
+            icon,
+            tags: [
               packageId,
-              symbolName: doc.fnVersion.name,
-              subtitle: doc.fnVersion.importPath || doc.importPath,
-              title: `${doc.fnVersion.name}()`,
-              description: fnDesc,
-              url,
-              queryParams: { variant: 'fn' },
-              icon,
-              tags: [
-                packageId,
-                doc.fnVersion.importPath || doc.importPath,
-                doc.name,
-                'function',
-                'inject',
-              ],
-            },
-            doc.fnVersion.name,
-            [doc.name, ...(doc.apiName ? [doc.apiName] : [])],
-            docNotes,
-          ),
+              doc.fnVersion.importPath || doc.importPath,
+              doc.name,
+              'function',
+              'inject',
+            ],
+          },
+          doc.fnVersion.name,
+          [doc.name, ...(doc.apiName ? [doc.apiName] : [])],
+          docNotes,
         );
+        entries.push(fnVersionEntry);
+        emittedFunctionEntries.set(normalizeSymbolName(doc.fnVersion.name), fnVersionEntry);
       }
 
       // Methods
       for (const method of doc.methods ?? []) {
+        const owningFunctionEntry = emittedFunctionEntries.get(normalizeSymbolName(method.name));
+        if (owningFunctionEntry) {
+          const normalizedSignature = method.signature ? normalizeSymbolName(method.signature) : '';
+          if (
+            normalizedSignature.length > 0 &&
+            normalizedSignature !== owningFunctionEntry.primarySymbolLower &&
+            !owningFunctionEntry.secondarySymbolsLower.includes(normalizedSignature)
+          ) {
+            owningFunctionEntry.secondarySymbolsLower.push(normalizedSignature);
+          }
+          continue;
+        }
+
         const methodDesc = formatMethodDescription(
           method.name,
           method.description,
@@ -720,7 +738,8 @@ export function buildSearchIndex(): SearchIndexEntry[] {
         if (packageUrls.has(item.route) || indexedDocRoutes.has(item.route)) {
           continue;
         }
-        const isFn = Boolean(item.hasFn) || isFunctionSymbolName(item.label);
+        const isFn =
+          lib.id !== 'schematics' && (Boolean(item.hasFn) || isFunctionSymbolName(item.label));
         entries.push(
           createEntry(
             {

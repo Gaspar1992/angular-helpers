@@ -276,4 +276,185 @@ export class CacheApiTransport implements StorageTransport {
       throw err;
     }
   }
+
+  private extractKeyFromCacheUrl(url: string): string | null {
+    if (!url.startsWith(this.VIRTUAL_BASE_URL)) {
+      return null;
+    }
+    const suffix = url.slice(this.VIRTUAL_BASE_URL.length);
+    try {
+      return decodeURIComponent(suffix);
+    } catch {
+      return suffix;
+    }
+  }
+
+  private assertCapabilities(options?: StorageSignalOptions): void {
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+
+    if (encryptData && !this.crypto) {
+      throw missingCryptoError('CacheApiTransport');
+    }
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'CacheApiTransport');
+    }
+  }
+
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    this.assertCapabilities(options);
+    if (keys.length === 0) return [];
+    if (this.platform.isServer) return keys.map(() => undefined);
+
+    return Promise.all(keys.map((key) => this.read<T>(key, options)));
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    this.assertCapabilities(options);
+    if (this.platform.isServer || entries.length === 0) return;
+
+    const cacheName = options?.cacheName ?? 'ah_cache';
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+    const useToon = serializerName === 'toon';
+
+    try {
+      const cacheContext = this.getCaches();
+      if (!cacheContext) throw new Error('Cache API is not supported in this environment');
+
+      let resolvedPassphrase: string | undefined;
+      if (encryptData) {
+        resolvedPassphrase = options?.passphrase ?? this.secretPassphrase;
+        if (!resolvedPassphrase) throw new Error('Encryption passphrase not provided');
+      }
+
+      const prepared = await Promise.all(
+        entries.map(async ([key, data]) => {
+          let payload = await serializeWithStrategies(
+            data,
+            serializerName,
+            this.serializers,
+            'CacheApiTransport',
+          );
+          if (encryptData) {
+            payload = await this.crypto!.encrypt(payload, resolvedPassphrase!);
+          }
+          return [key, payload] as const;
+        }),
+      );
+
+      const cache = await this.openCache(cacheContext, cacheName);
+      const timestamp = new Date().toISOString();
+      const contentType = useToon && !encryptData ? 'application/toon' : 'application/json';
+
+      await Promise.all(
+        prepared.map(([key, payload]) => {
+          const url = this.buildCacheUrl(key);
+          const response = new Response(payload, {
+            headers: {
+              'Content-Type': contentType,
+              'X-Storage-Date': timestamp,
+            },
+          });
+          return cache.put(url, response);
+        }),
+      );
+    } catch (err) {
+      this.logger.error(`[CacheApiTransport] Error writing batch keys:`, err);
+      throw err;
+    }
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    if (this.platform.isServer || keys.length === 0) return;
+    await Promise.all(keys.map((key) => this.delete(key, options)));
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    if (this.platform.isServer) return;
+
+    const cacheName = options?.cacheName ?? 'ah_cache';
+    try {
+      const cacheContext = this.getCaches();
+      if (!cacheContext) throw new Error('Cache API is not supported in this environment');
+
+      if (typeof cacheContext.delete === 'function') {
+        await cacheContext.delete(cacheName);
+      } else {
+        const cache = await this.openCache(cacheContext, cacheName);
+        if (typeof cache.keys === 'function') {
+          const requests = await cache.keys();
+          await Promise.all(requests.map((req) => cache.delete(req.url)));
+        }
+      }
+
+      this.cacheHandles.get(cacheContext)?.delete(cacheName);
+      this.legacyUrlIndexes.get(cacheContext)?.delete(cacheName);
+    } catch (err) {
+      this.logger.error(`[CacheApiTransport] Error clearing cache:`, cacheName, err);
+      throw err;
+    }
+  }
+
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    if (this.platform.isServer) return [];
+
+    const cacheName = options?.cacheName ?? 'ah_cache';
+    try {
+      const cacheContext = this.getCaches();
+      if (!cacheContext) throw new Error('Cache API is not supported in this environment');
+
+      const cache = await this.openCache(cacheContext, cacheName);
+      if (typeof cache.keys !== 'function') {
+        return [];
+      }
+
+      const requests = await cache.keys();
+      const seen = new Set<string>();
+      const result: string[] = [];
+      for (const req of requests) {
+        const key = this.extractKeyFromCacheUrl(req.url);
+        if (key !== null && !seen.has(key)) {
+          seen.add(key);
+          result.push(key);
+        }
+      }
+      return result;
+    } catch (err) {
+      this.logger.error(`[CacheApiTransport] Error listing keys:`, err);
+      return [];
+    }
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    const allEntries = await this.entries<T>(options);
+    return allEntries.map(([, value]) => value);
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    this.assertCapabilities(options);
+    if (this.platform.isServer) return [];
+
+    const allKeys = await this.keys(options);
+    const decoded = await Promise.all(
+      allKeys.map(async (key) => [key, await this.read<T>(key, options)] as const),
+    );
+    const result: Array<[string, T]> = [];
+    for (const [key, value] of decoded) {
+      if (value !== undefined) {
+        result.push([key, value]);
+      }
+    }
+    return result;
+  }
 }

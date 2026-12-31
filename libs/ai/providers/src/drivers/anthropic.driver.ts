@@ -1,9 +1,10 @@
-import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AnthropicProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk } from './driver-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 
@@ -64,6 +65,26 @@ function serializeAnthropicChatMessages(
   }
 
   return serialized;
+}
+
+function mapAnthropicFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'end_turn':
+    case 'stop_sequence':
+    case 'pause_turn':
+      return 'stop';
+    case 'max_tokens':
+      return 'length';
+    case 'tool_use':
+      return 'tool-calls';
+    case 'refusal':
+      return 'content-filter';
+    default:
+      return 'other';
+  }
 }
 
 /**
@@ -178,6 +199,10 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     const messageObj = frame['message'] as Record<string, unknown> | undefined;
+    const deltaObj = frame['delta'] as Record<string, unknown> | undefined;
+    const rawStopReason = frame['stop_reason'] ?? deltaObj?.['stop_reason'];
+    const finishReason = mapAnthropicFinishReason(rawStopReason);
+
     const usageRaw = (frame['usage'] ?? messageObj?.['usage']) as
       | Record<string, unknown>
       | undefined;
@@ -195,15 +220,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage, finishReason);
   },
 });
 

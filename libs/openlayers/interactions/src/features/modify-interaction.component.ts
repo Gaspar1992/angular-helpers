@@ -1,4 +1,11 @@
-import { Component, DestroyRef, effect, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+} from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
@@ -8,6 +15,7 @@ import type { AccessibleInteractionConfig } from '../models/interaction.types';
  * Declarative component to configure an OpenLayers Modify Interaction.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-modify-interaction',
   template: '',
 })
