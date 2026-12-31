@@ -9,7 +9,6 @@
  * Run with: pnpm exec tsx scripts/generate-api-explorer-meta.ts
  */
 
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
@@ -24,11 +23,13 @@ import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.d
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import {
+  buildApiExplorerMetaByPackageFromSources,
   buildApiExplorerMetaFromSources,
-  renderApiExplorerMetaModule,
+  renderApiExplorerMetaBarrelModule,
+  renderApiExplorerMetaShardModule,
   type ApiExplorerDocMeta,
 } from './lib/api-explorer-meta.ts';
-import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
+import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 
 export type { ApiExplorerDocMeta };
 
@@ -39,6 +40,15 @@ export const API_EXPLORER_META_OUTPUT_PATH = path.resolve(
   import.meta.dirname,
   '..',
   API_EXPLORER_META_REL_PATH,
+);
+
+export const API_EXPLORER_META_SHARDS_REL_DIR =
+  'apps/web/src/app/docs/pages/api-explorer/api-explorer-meta';
+
+export const API_EXPLORER_META_SHARDS_OUTPUT_DIR = path.resolve(
+  import.meta.dirname,
+  '..',
+  API_EXPLORER_META_SHARDS_REL_DIR,
 );
 
 const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
@@ -54,18 +64,46 @@ const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceD
   { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
 ];
 
+export const API_EXPLORER_META_PACKAGE_IDS: readonly string[] = PACKAGE_DOC_SOURCES.map(
+  ({ packageId }) => packageId,
+);
+
+export function getApiExplorerMetaShardRelPath(packageId: string): string {
+  return `${API_EXPLORER_META_SHARDS_REL_DIR}/${packageId}.generated.ts`;
+}
+
+export function getApiExplorerMetaShardOutputPath(packageId: string): string {
+  return path.resolve(API_EXPLORER_META_SHARDS_OUTPUT_DIR, `${packageId}.generated.ts`);
+}
+
+export function buildApiExplorerMetaByPackage(): Record<string, ApiExplorerDocMeta[]> {
+  return buildApiExplorerMetaByPackageFromSources(PACKAGE_DOC_SOURCES);
+}
+
 export function buildApiExplorerMeta(): ApiExplorerDocMeta[] {
   return buildApiExplorerMetaFromSources(PACKAGE_DOC_SOURCES);
 }
 
 function main(): void {
-  const entries = buildApiExplorerMeta();
-  const content = renderApiExplorerMetaModule(entries);
-  fs.mkdirSync(path.dirname(API_EXPLORER_META_OUTPUT_PATH), { recursive: true });
-  fs.writeFileSync(API_EXPLORER_META_OUTPUT_PATH, content, 'utf8');
-  formatWithOxfmt(API_EXPLORER_META_OUTPUT_PATH);
+  const byPackage = buildApiExplorerMetaByPackage();
+  let totalEntries = 0;
+  let updatedShards = 0;
+
+  for (const packageId of API_EXPLORER_META_PACKAGE_IDS) {
+    const entries = byPackage[packageId];
+    totalEntries += entries.length;
+    const shardPath = getApiExplorerMetaShardOutputPath(packageId);
+    const shardContent = renderApiExplorerMetaShardModule(packageId, entries);
+    if (writeFileIfChangedFormatted(shardPath, shardContent)) {
+      updatedShards += 1;
+    }
+  }
+
+  const barrelContent = renderApiExplorerMetaBarrelModule(API_EXPLORER_META_PACKAGE_IDS);
+  const barrelUpdated = writeFileIfChangedFormatted(API_EXPLORER_META_OUTPUT_PATH, barrelContent);
+
   console.log(
-    `✅ Generated ${API_EXPLORER_META_REL_PATH} with ${entries.length} API Explorer metadata entries`,
+    `✅ Generated ${API_EXPLORER_META_SHARDS_REL_DIR} (${API_EXPLORER_META_PACKAGE_IDS.length} package shards, ${updatedShards} updated; barrel ${barrelUpdated ? 'updated' : 'unchanged'}) with ${totalEntries} API Explorer metadata entries`,
   );
 }
 
