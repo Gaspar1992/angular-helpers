@@ -3,6 +3,7 @@ import {
   createEnvironmentInjector,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
 } from '@angular/core';
@@ -150,6 +151,106 @@ describe('injectKeyModifier', () => {
       expect(ctrlRef.isActive()).toBe(false);
       ctrlRef.pause();
       ctrlRef.stop();
+    });
+  });
+
+  it('should attach listeners outside NgZone and only re-enter NgZone when modifier state changes', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    const attachedOutsideByEvent = new Map<string, boolean>();
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const originalAdd = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      attachedOutsideByEvent.set(type, insideRunOutside);
+      originalAdd(type, listener, options);
+    }) as typeof window.addEventListener);
+
+    const runSpy = vi.spyOn(ngZone, 'run');
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectKeyModifier('Shift', { controls: true });
+
+      expect(attachedOutsideByEvent.get('keydown')).toBe(true);
+      expect(attachedOutsideByEvent.get('keyup')).toBe(true);
+      expect(attachedOutsideByEvent.get('mousedown')).toBe(true);
+      expect(attachedOutsideByEvent.get('blur')).toBe(true);
+
+      runSpy.mockClear();
+
+      // Unchanged false state across keydown, mousedown, and blur -> 0 NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', shiftKey: false }));
+      window.dispatchEvent(new MouseEvent('mousedown', { shiftKey: false }));
+      window.dispatchEvent(new Event('blur'));
+      expect(ref.value()).toBe(false);
+      expect(runSpy).not.toHaveBeenCalled();
+
+      // Transition false -> true -> 1 NgZone.run call
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      expect(ref.value()).toBe(true);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Repeated Shift keydown while already true -> 0 additional NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      window.dispatchEvent(new MouseEvent('mousedown', { shiftKey: true }));
+      expect(ref.value()).toBe(true);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Transition true -> false via keyup -> 1 additional NgZone.run call (total 2)
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false }));
+      expect(ref.value()).toBe(false);
+      expect(runSpy).toHaveBeenCalledTimes(2);
+
+      // Transition false -> true, then blur resets true -> false (total 4)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      expect(runSpy).toHaveBeenCalledTimes(3);
+      window.dispatchEvent(new Event('blur'));
+      expect(ref.value()).toBe(false);
+      expect(runSpy).toHaveBeenCalledTimes(4);
+
+      // Subsequent blur while already false -> 0 additional NgZone.run calls
+      window.dispatchEvent(new Event('blur'));
+      expect(runSpy).toHaveBeenCalledTimes(4);
+
+      ref.stop();
+    });
+  });
+
+  it('should work in zoneless environments (NgZone: null) without errors', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectKeyModifier('Shift', { controls: true });
+
+      expect(ref.value()).toBe(false);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }));
+      expect(ref.value()).toBe(true);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(ref.value()).toBe(false);
+
+      ref.stop();
     });
   });
 });

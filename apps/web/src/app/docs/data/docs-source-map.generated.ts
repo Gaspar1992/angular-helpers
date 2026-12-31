@@ -331,23 +331,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-event-listener': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-event-listener.ts',
-    startLine: 50,
-    endLine: 176,
+    startLine: 57,
+    endLine: 192,
   },
   '/docs/browser-web-apis/inject-key-modifier': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-modifier.ts',
-    startLine: 80,
-    endLine: 167,
+    startLine: 88,
+    endLine: 193,
   },
   '/docs/browser-web-apis/inject-key-stroke': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-stroke.ts',
     startLine: 94,
-    endLine: 149,
+    endLine: 154,
   },
   '/docs/browser-web-apis/inject-magic-keys': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-magic-keys.ts',
-    startLine: 142,
-    endLine: 319,
+    startLine: 143,
+    endLine: 341,
   },
   '/docs/browser-web-apis/inject-media-query': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-media-query.ts',

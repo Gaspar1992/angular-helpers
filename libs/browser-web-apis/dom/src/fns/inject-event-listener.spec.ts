@@ -4,6 +4,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -186,6 +187,170 @@ describe('injectEventListener', () => {
       const stop = injectEventListener(window, 'resize', handler);
       expect(addSpy).not.toHaveBeenCalled();
       expect(() => stop()).not.toThrow();
+    });
+  });
+
+  it('should not call NgZone.runOutsideAngular by default when runOutsideAngular is omitted or false', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    const runOutsideSpy = vi.spyOn(ngZone, 'runOutsideAngular');
+    const el = document.createElement('button');
+
+    TestBed.runInInjectionContext(() => {
+      const stopDefault = injectEventListener(el, 'click', () => {});
+      const stopExplicitFalse = injectEventListener(el, 'click', () => {}, {
+        runOutsideAngular: false,
+      });
+
+      expect(runOutsideSpy).not.toHaveBeenCalled();
+
+      stopDefault();
+      stopExplicitFalse();
+    });
+  });
+
+  it('should attach inside NgZone.runOutsideAngular when runOutsideAngular is true without leaking the option', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    const injector = TestBed.inject(Injector);
+    const el = document.createElement('button');
+
+    let insideRunOutside = false;
+    const attachStates: boolean[] = [];
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const originalAdd = el.addEventListener.bind(el);
+    const addSpy = vi.spyOn(el, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      attachStates.push(insideRunOutside);
+      if (options !== undefined) {
+        originalAdd(type, listener, options);
+      } else {
+        originalAdd(type, listener);
+      }
+    }) as typeof el.addEventListener);
+    const removeSpy = vi.spyOn(el, 'removeEventListener');
+
+    const stopPlain = injectEventListener(el, 'click', () => {}, {
+      injector,
+      runOutsideAngular: true,
+    });
+    expect(addSpy).toHaveBeenLastCalledWith('click', expect.any(Function));
+
+    const stopWithNativeOpts = injectEventListener(el, 'mousedown', () => {}, {
+      injector,
+      passive: true,
+      capture: true,
+      runOutsideAngular: true,
+    });
+    expect(addSpy).toHaveBeenLastCalledWith('mousedown', expect.any(Function), {
+      passive: true,
+      capture: true,
+    });
+    expect(attachStates).toEqual([true, true]);
+
+    stopPlain();
+    expect(removeSpy).toHaveBeenNthCalledWith(1, 'click', expect.any(Function));
+
+    stopWithNativeOpts();
+    expect(removeSpy).toHaveBeenNthCalledWith(2, 'mousedown', expect.any(Function), {
+      passive: true,
+      capture: true,
+    });
+  });
+
+  it('should attach reactive Signal targets inside NgZone.runOutsideAngular on initial bind and rebind', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    const attachStates: boolean[] = [];
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const el1 = document.createElement('button');
+    const el2 = document.createElement('button');
+    for (const el of [el1, el2]) {
+      const originalAdd = el.addEventListener.bind(el);
+      vi.spyOn(el, 'addEventListener').mockImplementation(((
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions,
+      ) => {
+        attachStates.push(insideRunOutside);
+        if (options !== undefined) {
+          originalAdd(type, listener, options);
+        } else {
+          originalAdd(type, listener);
+        }
+      }) as typeof el.addEventListener);
+    }
+
+    TestBed.runInInjectionContext(() => {
+      const targetSignal = signal<HTMLElement | null>(el1);
+      const handler = vi.fn();
+
+      const stop = injectEventListener(targetSignal, 'click', handler, {
+        runOutsideAngular: true,
+      });
+      TestBed.tick();
+
+      el1.click();
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      targetSignal.set(el2);
+      TestBed.tick();
+
+      el2.click();
+      expect(handler).toHaveBeenCalledTimes(2);
+      expect(attachStates).toEqual([true, true]);
+
+      stop();
+    });
+  });
+
+  it('should work in zoneless environments (NgZone: null) with runOutsideAngular: true', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const el = document.createElement('button');
+    const handler = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      const stop = injectEventListener(el, 'click', handler, { runOutsideAngular: true });
+      el.click();
+      expect(handler).toHaveBeenCalledTimes(1);
+      stop();
     });
   });
 });

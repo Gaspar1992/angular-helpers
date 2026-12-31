@@ -1,4 +1,12 @@
-import { DestroyRef, inject, Injector, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  DestroyRef,
+  inject,
+  Injector,
+  NgZone,
+  PLATFORM_ID,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
   assertInjector,
@@ -107,18 +115,30 @@ export function injectKeyModifier(
       });
     } else {
       const injector = inject(Injector);
+      const ngZone = inject(NgZone, { optional: true });
       const win = inject(WINDOW);
       const resolvedTarget: EventTargetInput = options?.target !== undefined ? options.target : win;
       const events = options?.events ?? DEFAULT_MODIFIER_EVENTS;
 
+      const updateState = (next: boolean): void => {
+        if (state() === next) {
+          return;
+        }
+        if (ngZone) {
+          ngZone.run(() => state.set(next));
+        } else {
+          state.set(next);
+        }
+      };
+
       const onModifierEvent = (event: KeyboardEvent | MouseEvent): void => {
         if (typeof event.getModifierState === 'function') {
-          state.set(event.getModifierState(modifier));
+          updateState(event.getModifierState(modifier));
         }
       };
 
       const onBlur = (): void => {
-        state.set(false);
+        updateState(false);
       };
 
       controller = createPausable({
@@ -133,13 +153,19 @@ export function injectKeyModifier(
                 resolvedTarget,
                 eventName,
                 onModifierEvent,
-                { injector, passive: true },
+                { injector, passive: true, runOutsideAngular: true },
               ),
             );
           }
 
           if (win) {
-            cleanups.push(injectEventListener(win, 'blur', onBlur, { injector, passive: true }));
+            cleanups.push(
+              injectEventListener(win, 'blur', onBlur, {
+                injector,
+                passive: true,
+                runOutsideAngular: true,
+              }),
+            );
           }
 
           return () => {

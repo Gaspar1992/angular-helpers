@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injector, PLATFORM_ID } from '@angular/core';
+import { DestroyRef, inject, Injector, NgZone, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import {
   assertInjector,
@@ -111,6 +111,7 @@ export function injectKeyStroke(
     }
 
     const injector = inject(Injector);
+    const ngZone = inject(NgZone, { optional: true });
     const resolvedTarget: EventTargetInput =
       options?.target !== undefined ? options.target : inject(WINDOW);
     const eventName: KeyStrokeEventName = options?.eventName ?? 'keydown';
@@ -118,7 +119,7 @@ export function injectKeyStroke(
     const ignoreInputs = options?.ignoreInputs ?? false;
     const predicate = createKeyPredicate(key);
 
-    const listenerOptions: InjectEventListenerOptions = { injector };
+    const listenerOptions: InjectEventListenerOptions = { injector, runOutsideAngular: true };
     if (options?.passive !== undefined) {
       listenerOptions.passive = options.passive;
     }
@@ -134,7 +135,11 @@ export function injectKeyStroke(
         return;
       }
       if (predicate(event)) {
-        handler(event);
+        if (ngZone) {
+          ngZone.run(() => handler(event));
+        } else {
+          handler(event);
+        }
       }
     };
 

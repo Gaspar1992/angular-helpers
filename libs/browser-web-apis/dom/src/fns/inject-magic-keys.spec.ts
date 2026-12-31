@@ -3,6 +3,7 @@ import {
   createEnvironmentInjector,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
 } from '@angular/core';
@@ -270,6 +271,115 @@ describe('injectMagicKeys', () => {
       keys.resume();
       expect(keys.isActive()).toBe(false);
       keys.pause();
+      keys.stop();
+    });
+  });
+
+  it('should attach listeners outside NgZone and only re-enter NgZone when active keys change or reset', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    const attachedOutsideByEvent = new Map<string, boolean>();
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const originalAdd = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      attachedOutsideByEvent.set(type, insideRunOutside);
+      originalAdd(type, listener, options);
+    }) as typeof window.addEventListener);
+
+    const runSpy = vi.spyOn(ngZone, 'run');
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    TestBed.runInInjectionContext(() => {
+      const keys = injectMagicKeys({ ignoreInputs: true });
+
+      expect(attachedOutsideByEvent.get('keydown')).toBe(true);
+      expect(attachedOutsideByEvent.get('keyup')).toBe(true);
+      expect(attachedOutsideByEvent.get('blur')).toBe(true);
+      expect(attachedOutsideByEvent.get('focus')).toBe(true);
+
+      runSpy.mockClear();
+
+      // Ignored input keydown, no-op keyup, idle blur, and idle focus -> 0 NgZone.run calls
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'z', code: 'KeyZ' }));
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      expect(keys.current().size).toBe(0);
+      expect(runSpy).not.toHaveBeenCalled();
+
+      // First keydown adds key -> 1 NgZone.run call
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA' }));
+      expect(keys['a']()).toBe(true);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Held-key repeats for same key/code -> 0 additional NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', repeat: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', repeat: true }));
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Keyup for non-active key -> 0 additional NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'b', code: 'KeyB' }));
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Keyup for active key -> 1 additional NgZone.run call (total 2)
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA' }));
+      expect(keys['a']()).toBe(false);
+      expect(runSpy).toHaveBeenCalledTimes(2);
+
+      // Press key, then blur resets active keys -> 2 additional NgZone.run calls (total 4)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK' }));
+      expect(runSpy).toHaveBeenCalledTimes(3);
+      window.dispatchEvent(new Event('blur'));
+      expect(keys['k']()).toBe(false);
+      expect(runSpy).toHaveBeenCalledTimes(4);
+
+      // Idle blur/focus after reset -> 0 additional NgZone.run calls
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      expect(runSpy).toHaveBeenCalledTimes(4);
+
+      keys.stop();
+    });
+
+    input.remove();
+  });
+
+  it('should work in zoneless environments (NgZone: null) without errors', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const keys = injectMagicKeys();
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', code: 'ControlLeft' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK' }));
+      expect(keys['ctrl_k']()).toBe(true);
+
+      window.dispatchEvent(new Event('blur'));
+      expect(keys['ctrl_k']()).toBe(false);
+
       keys.stop();
     });
   });
