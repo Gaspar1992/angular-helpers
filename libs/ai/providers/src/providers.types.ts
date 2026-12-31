@@ -11,7 +11,7 @@ import type {
 } from '@angular-helpers/ai';
 
 /** Wire streaming transport format supported by `parseWireStream()` and `AiWireDriver`. */
-export type AiStreamFormat = 'sse' | 'ndjson' | 'json' | 'text';
+export type AiStreamFormat = 'sse' | 'sse-events' | 'ndjson' | 'json' | 'text' | 'vercel-data';
 
 /** Serialized HTTP request produced by an `AiWireDriver.buildRequest()` call. */
 export interface AiWireRequest {
@@ -73,6 +73,15 @@ export interface AiWireDriver<TConfig> {
    * tool calling instead of prompt-serialized JSON fallback.
    */
   readonly supportsToolCalling?: boolean;
+  /**
+   * Optional hook to resolve the wire stream format from the HTTP response (e.g. via
+   * protocol negotiation headers) instead of using the static `streamFormat` or `'json'` default.
+   */
+  resolveStreamFormat?(
+    response: Response,
+    config: TConfig,
+    stream: boolean,
+  ): AiStreamFormat | undefined;
   buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;
   parseFrame(frame: string | Record<string, unknown>, config: TConfig): AiWireChunk | null;
   checkAvailability?(config: TConfig, signal?: AbortSignal): Promise<AiAvailability>;
@@ -139,6 +148,54 @@ export interface AiBaseHttpProviderConfig {
 /** Configuration for OpenAI-compatible `/v1/chat/completions` endpoints (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`). */
 export interface OpenAiCompatibleProviderConfig extends AiBaseHttpProviderConfig {
   readonly model: string;
+}
+
+/** Configuration for the OpenAI Responses API (`/v1/responses`). */
+export interface OpenAiResponsesProviderConfig extends AiBaseHttpProviderConfig {
+  /** Model identifier forwarded in `/v1/responses` requests. */
+  readonly model: string;
+  /**
+   * Optional system-level instructions forwarded as top-level `instructions`.
+   * Combined with any `system` messages in the conversation when both are present.
+   */
+  readonly instructions?: string;
+  /**
+   * Optional previous response ID (`previous_response_id`) for server-side conversation chaining.
+   * Accepts either a static string or a dynamic getter function.
+   */
+  readonly previousResponseId?: string | (() => string | undefined);
+  /** Whether OpenAI should persist the generated response server-side (`store`). */
+  readonly store?: boolean;
+  /** Optional maximum output token limit (`max_output_tokens`). */
+  readonly maxOutputTokens?: number;
+  /**
+   * Optional schema name for `text.format` structured output (`text.format.name`).
+   * Default: `'response'`.
+   */
+  readonly structuredOutputName?: string;
+  /** Optional strict JSON schema enforcement flag (`text.format.strict`). */
+  readonly structuredOutputStrict?: boolean;
+}
+
+/** Stream protocol selection for `createVercelAiProvider()`. */
+export type VercelAiStreamProtocol = 'auto' | 'ui-message-stream' | 'data-stream';
+
+/** Configuration for Vercel AI SDK BFF endpoints (v5 UI Message Stream and v4 Data Stream). */
+export interface VercelAiProviderConfig extends AiBaseHttpProviderConfig {
+  /** Full Vercel AI SDK BFF endpoint URL (e.g. `/api/chat`). */
+  readonly url: string;
+  /**
+   * Wire stream protocol selection.
+   * - `'auto'` (default): negotiates from response headers (`x-vercel-ai-ui-message-stream`
+   *   and `x-vercel-ai-data-stream`) and `content-type`.
+   * - `'ui-message-stream'`: Vercel AI SDK v5+ UI Message Stream (SSE JSON frames).
+   * - `'data-stream'`: Vercel AI SDK v4 Data Stream (line-prefixed frames like `0:"..."`, `9:{...}`).
+   */
+  readonly protocol?: VercelAiStreamProtocol;
+  /** Optional extra top-level fields merged into the default request body. */
+  readonly body?: Record<string, unknown>;
+  /** Custom request body builder overriding the default Vercel AI SDK request payload. */
+  readonly mapRequest?: (ctx: AiWireRequestContext<VercelAiProviderConfig>) => unknown;
 }
 
 /** Configuration for Google Gemini native REST API (`:generateContent` / `:streamGenerateContent?alt=sse`). */

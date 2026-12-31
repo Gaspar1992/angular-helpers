@@ -2825,6 +2825,14 @@ export const myProvider = createAiProvider(myDriver, {
         returns: 'AiProvider',
       },
       {
+        name: 'createOpenAiResponsesProvider',
+        signature:
+          'createOpenAiResponsesProvider(config: OpenAiResponsesProviderConfig): AiProvider',
+        description:
+          'OpenAI Responses API (`/v1/responses`) adapter with `instructions`, `input`, `tools`, `text.format` structured output, `previousResponseId`, `store`, and event-typed SSE streaming.',
+        returns: 'AiProvider',
+      },
+      {
         name: 'createGeminiProvider',
         signature: 'createGeminiProvider(config: GeminiProviderConfig): AiProvider',
         description:
@@ -2849,7 +2857,14 @@ export const myProvider = createAiProvider(myDriver, {
         name: 'createHttpProxyProvider',
         signature: 'createHttpProxyProvider(config: HttpProxyProviderConfig): AiProvider',
         description:
-          'Generic backend-for-frontend (BFF) proxy adapter supporting `sse`, `ndjson`, `json`, and `text` streams plus custom `mapRequest` / `extractText`.',
+          'Generic backend-for-frontend (BFF) proxy adapter supporting `sse`, `sse-events`, `ndjson`, `json`, `text`, and `vercel-data` streams plus custom `mapRequest` / `extractText`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createVercelAiProvider',
+        signature: 'createVercelAiProvider(config: VercelAiProviderConfig): AiProvider',
+        description:
+          'Vercel AI SDK BFF adapter supporting v5 UI Message Stream (SSE) and v4 Data Stream (line-prefixed) with explicit protocol selection or response-header negotiation.',
         returns: 'AiProvider',
       },
       {
@@ -2864,6 +2879,12 @@ export const myProvider = createAiProvider(myDriver, {
         signature: 'openAiWireDriver: AiWireDriver<OpenAiCompatibleProviderConfig>',
         description: 'OpenAI-compatible `/v1/chat/completions` SSE wire driver.',
         returns: 'AiWireDriver<OpenAiCompatibleProviderConfig>',
+      },
+      {
+        name: 'openAiResponsesWireDriver',
+        signature: 'openAiResponsesWireDriver: AiWireDriver<OpenAiResponsesProviderConfig>',
+        description: 'OpenAI Responses API (`/v1/responses`) event-typed SSE wire driver.',
+        returns: 'AiWireDriver<OpenAiResponsesProviderConfig>',
       },
       {
         name: 'geminiWireDriver',
@@ -2888,6 +2909,13 @@ export const myProvider = createAiProvider(myDriver, {
         signature: 'httpProxyWireDriver: AiWireDriver<HttpProxyProviderConfig>',
         description: 'Generic HTTP proxy wire driver supporting custom request/response mapping.',
         returns: 'AiWireDriver<HttpProxyProviderConfig>',
+      },
+      {
+        name: 'vercelAiWireDriver',
+        signature: 'vercelAiWireDriver: AiWireDriver<VercelAiProviderConfig>',
+        description:
+          'Vercel AI SDK BFF wire driver supporting v5 UI Message Stream and v4 Data Stream protocols.',
+        returns: 'AiWireDriver<VercelAiProviderConfig>',
       },
     ],
     example: `import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
