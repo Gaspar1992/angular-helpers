@@ -865,4 +865,53 @@ describe('createBuiltInPromptProvider', () => {
     });
     expect(calls).toEqual([{ role: 'viewer' }]);
   });
+
+  it('records durationMs and timeToFirstTokenMs on lastTurnUsage while leaving unavailable token fields undefined', async () => {
+    setGlobalLanguageModel({
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        contextUsage: 42,
+        contextWindow: 4096,
+        prompt: vi.fn().mockResolvedValue('Unary reply'),
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Stream ';
+          yield 'reply';
+        }),
+        destroy: vi.fn(),
+      }),
+    });
+
+    const provider = createBuiltInPromptProvider('browser');
+    const session = await provider.createSession({});
+
+    expect(session.lastTurnUsage).toBeUndefined();
+    expect(session.cumulativeUsage).toBeUndefined();
+
+    await expect(session.prompt('Hello')).resolves.toBe('Unary reply');
+    expect(session.contextUsage).toBe(42);
+    expect(session.contextWindow).toBe(4096);
+    expect(session.lastTurnUsage?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(session.lastTurnUsage?.timeToFirstTokenMs).toBeGreaterThanOrEqual(0);
+    expect(session.lastTurnUsage?.inputTokens).toBeUndefined();
+    expect(session.lastTurnUsage?.outputTokens).toBeUndefined();
+    expect(session.lastTurnUsage?.totalTokens).toBeUndefined();
+    expect(session.cumulativeUsage).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      turnCount: 1,
+    });
+
+    const chunks: string[] = [];
+    for await (const chunk of session.promptStreaming('Stream me')) {
+      chunks.push(chunk);
+    }
+    expect(chunks).toEqual(['Stream ', 'reply']);
+    expect(session.lastTurnUsage?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(session.lastTurnUsage?.timeToFirstTokenMs).toBeGreaterThanOrEqual(0);
+    expect(session.lastTurnUsage?.inputTokens).toBeUndefined();
+    expect(session.lastTurnUsage?.outputTokens).toBeUndefined();
+    expect(session.lastTurnUsage?.totalTokens).toBeUndefined();
+    expect(session.cumulativeUsage?.turnCount).toBe(2);
+  });
 });

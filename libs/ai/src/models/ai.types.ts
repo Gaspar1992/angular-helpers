@@ -39,7 +39,8 @@ export type AiFeatureKind =
   | 'chat-persistence'
   | 'middleware'
   | 'webmcp'
-  | 'task-prompt-fallback';
+  | 'task-prompt-fallback'
+  | 'interceptors';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -251,6 +252,60 @@ export type DeepPartial<T> = T extends readonly (infer U)[]
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
 
+/** Per-turn token and latency telemetry snapshot reported by an `AiSession`. */
+export interface AiTurnUsage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens?: number;
+  readonly durationMs?: number;
+  readonly timeToFirstTokenMs?: number;
+}
+
+/** Cumulative token usage and turn count aggregated across an `AiSession` lifetime. */
+export interface AiCumulativeUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+  readonly turnCount: number;
+}
+
+/** Model operation name intercepted by `AiInterceptorFn`. */
+export type AiInterceptorOperation =
+  | 'prompt'
+  | 'promptStreaming'
+  | 'promptStructured'
+  | 'promptStructuredStreaming'
+  | 'promptToolTurn'
+  | 'promptToolTurnStreaming';
+
+/** Normalized request context passed to functional `AiInterceptorFn` handlers. */
+export interface AiInterceptorRequest {
+  readonly operation: AiInterceptorOperation;
+  readonly providerId: string | null;
+  readonly model?: string;
+  readonly input: AiPromptInput | AiToolTurnInput;
+  readonly responseConstraint?: object;
+  readonly tools?: readonly AnyAiToolDescriptor[];
+  readonly signal?: AbortSignal;
+  readonly session: AiSession;
+}
+
+/** Return value produced by an `AiInterceptorFn` or downstream `AiInterceptorNext` handler. */
+export type AiInterceptorResult = Promise<unknown> | AsyncIterable<unknown>;
+
+/** Downstream handler passed to an `AiInterceptorFn`. */
+export type AiInterceptorNext = (request: AiInterceptorRequest) => AiInterceptorResult;
+
+/**
+ * Functional AI interceptor registered via `withAiInterceptors()`.
+ * Can inspect or transform inputs before calling `next`, short-circuit with a cached
+ * or blocked response, observe streaming chunks, and inspect completion telemetry or errors.
+ */
+export type AiInterceptorFn = (
+  request: AiInterceptorRequest,
+  next: AiInterceptorNext,
+) => AiInterceptorResult;
+
 /**
  * Normalized completion finish reason across AI providers,
  * aligned with OpenTelemetry GenAI semantic conventions.
@@ -268,6 +323,8 @@ export type AiFinishReason =
 export interface AiSession {
   readonly contextUsage?: number;
   readonly contextWindow?: number;
+  readonly lastTurnUsage?: AiTurnUsage;
+  readonly cumulativeUsage?: AiCumulativeUsage;
   /** Input (prompt) token count for the most recent completed turn, when reported by the provider. */
   readonly inputTokens?: number;
   /** Output (completion) token count for the most recent completed turn, when reported by the provider. */
@@ -462,6 +519,8 @@ export interface LanguageModelHandle {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextOverflow: Signal<boolean>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   prompt(input: AiPromptInput): Promise<string>;
   promptStreaming(input: AiPromptInput): Promise<string>;
@@ -643,6 +702,8 @@ export interface AiChatHandle {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   sendMessage(
     input: AiPromptInput,
@@ -689,6 +750,8 @@ export interface AiStructuredObjectHandle<T> {
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
   clearError(): void;
@@ -763,6 +826,8 @@ export interface AiResourceHandle<T> {
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   hasValue(): boolean;
   prepare(): Promise<void>;
   reload(): Promise<T | undefined>;
@@ -933,6 +998,8 @@ export interface AiAgentHandle {
   readonly contextUsage: Signal<number | null>;
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
+  readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
+  readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
   respondToToolApproval(response: AiToolApprovalResponse): void;

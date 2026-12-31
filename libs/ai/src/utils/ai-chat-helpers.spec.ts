@@ -212,6 +212,51 @@ describe('ai-chat-helpers', () => {
       expect(metrics.contextUsage()).toBeNull();
       expect(metrics.contextWindow()).toBeNull();
       expect(metrics.contextUtilization()).toBeNull();
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
+    });
+
+    it('syncs lastTurnUsage and cumulativeUsage snapshots from a session and clears on null', () => {
+      const metrics = createContextMetrics();
+
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
+
+      const sessionWithTelemetry = {
+        ...makeSessionMetrics(75, 1000),
+        lastTurnUsage: {
+          inputTokens: 50,
+          outputTokens: 25,
+          totalTokens: 75,
+          durationMs: 120,
+          timeToFirstTokenMs: 35,
+        },
+        cumulativeUsage: {
+          inputTokens: 150,
+          outputTokens: 80,
+          totalTokens: 230,
+          turnCount: 3,
+        },
+      };
+
+      metrics.syncContextMetrics(sessionWithTelemetry);
+      expect(metrics.lastTurnUsage()).toEqual({
+        inputTokens: 50,
+        outputTokens: 25,
+        totalTokens: 75,
+        durationMs: 120,
+        timeToFirstTokenMs: 35,
+      });
+      expect(metrics.cumulativeUsage()).toEqual({
+        inputTokens: 150,
+        outputTokens: 80,
+        totalTokens: 230,
+        turnCount: 3,
+      });
+
+      metrics.syncContextMetrics(null);
+      expect(metrics.lastTurnUsage()).toBeNull();
+      expect(metrics.cumulativeUsage()).toBeNull();
     });
   });
 
