@@ -22,7 +22,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,
-    endLine: 363,
+    endLine: 364,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
@@ -66,8 +66,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 243,
-    endLine: 1311,
+    startLine: 245,
+    endLine: 1334,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
