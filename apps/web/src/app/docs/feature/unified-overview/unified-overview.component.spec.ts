@@ -76,6 +76,32 @@ describe('UnifiedOverviewComponent', () => {
     ) as HTMLElement | null;
     expect(code).not.toBeNull();
     expect(code?.textContent).toBe('signal()');
+
+    fixture.componentRef.setInput('config', {
+      ...config,
+      serviceGroups: [
+        {
+          label: 'Utilities',
+          icon: '⚡',
+          items: [
+            {
+              id: 'component-resource',
+              name: 'componentResource',
+              description: 'Typed `inputBinding`/`outputBinding`/`twoWayBinding` support.',
+            },
+          ],
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    const description = fixture.nativeElement.querySelector(
+      'a.demo-card p',
+    ) as HTMLParagraphElement | null;
+    expect(description?.querySelectorAll('wbr').length).toBe(2);
+    expect(description?.textContent).toBe(
+      'Typed inputBinding/outputBinding/twoWayBinding support.',
+    );
   });
 
   it('registers overview config with DocsMarkdownService and clears on destroy', async () => {
@@ -486,5 +512,65 @@ describe('UnifiedOverviewComponent', () => {
     expect(el.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim()).toBe(
       'Prerelease (@next)',
     );
+  });
+
+  it('inserts semantic <wbr> break points at camelCase and PascalCase boundaries while preserving exact symbol text', () => {
+    const config: OverviewConfig = {
+      packageName: 'browser-web-apis',
+      npmPackage: '@angular-helpers/browser-web-apis',
+      lead: 'Browser Web APIs.',
+      providerExample: 'provideBrowserWebApis();',
+      serviceGroups: [
+        {
+          label: 'APIs',
+          icon: '🌐',
+          items: [
+            {
+              id: 'network-information',
+              name: 'injectNetworkInformationResource',
+              description: 'Reactive network state.',
+            },
+            {
+              id: 'webgl-vector-layer',
+              name: 'OlWebGLVectorLayerComponent',
+              description: 'WebGL vector layer.',
+            },
+            {
+              id: 'generic-helper',
+              name: 'createStore<T>',
+              description: 'Generic store helper.',
+            },
+          ],
+        },
+      ],
+    };
+
+    fixture.componentRef.setInput('config', config);
+    fixture.detectChanges();
+
+    const cards = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.demo-card'),
+    );
+    expect(cards.length).toBe(3);
+
+    for (const card of cards) {
+      expect(card.classList.contains('min-w-0')).toBe(true);
+      expect(card.classList.contains('overflow-hidden')).toBe(true);
+
+      const heading = card.querySelector('h3');
+      expect(heading?.classList.contains('min-w-0')).toBe(true);
+      expect(heading?.classList.contains('wrap-anywhere')).toBe(true);
+    }
+
+    const headings = cards.map((card) => card.querySelector('h3') as HTMLHeadingElement);
+
+    expect(headings[0].innerHTML).toBe('inject<wbr>Network<wbr>Information<wbr>Resource');
+    expect(headings[0].textContent).toBe('injectNetworkInformationResource');
+
+    expect(headings[1].innerHTML).toBe('Ol<wbr>Web<wbr>GL<wbr>Vector<wbr>Layer<wbr>Component');
+    expect(headings[1].textContent).toBe('OlWebGLVectorLayerComponent');
+
+    expect(headings[2].innerHTML).toBe('create<wbr>Store&lt;T&gt;');
+    expect(headings[2].textContent).toBe('createStore<T>');
   });
 });
