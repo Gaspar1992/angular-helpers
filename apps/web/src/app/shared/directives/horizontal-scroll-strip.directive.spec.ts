@@ -66,8 +66,20 @@ describe('HorizontalScrollStripDirective', () => {
   });
 
   it('computes overflow and edge states using default 1px tolerance and respects custom tolerance', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    let nextRafId = 0;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return ++nextRafId;
+    }) as unknown as typeof requestAnimationFrame;
+    const flushRaf = (): void => {
+      const pending = rafCallbacks.splice(0, rafCallbacks.length);
+      for (const cb of pending) cb(16);
+    };
+
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
+    flushRaf();
 
     const stripEl = fixture.nativeElement.querySelector('div') as HTMLElement;
     const directive = fixture.componentInstance.directive();
@@ -82,6 +94,7 @@ describe('HorizontalScrollStripDirective', () => {
     // Overflowing at start edge
     mockHorizontalScrollMetrics(stripEl, { clientWidth: 300, scrollWidth: 600, scrollLeft: 0 });
     stripEl.dispatchEvent(new Event('scroll'));
+    flushRaf();
     expect(directive.hasOverflow()).toBe(true);
     expect(directive.canScrollLeft()).toBe(false);
     expect(directive.canScrollRight()).toBe(true);
@@ -89,18 +102,21 @@ describe('HorizontalScrollStripDirective', () => {
     // Within 1px of start edge -> canScrollLeft stays false
     stripEl.scrollLeft = 1;
     stripEl.dispatchEvent(new Event('scroll'));
+    flushRaf();
     expect(directive.canScrollLeft()).toBe(false);
     expect(directive.canScrollRight()).toBe(true);
 
     // Mid-scroll -> both edges active
     stripEl.scrollLeft = 120;
     stripEl.dispatchEvent(new Event('scroll'));
+    flushRaf();
     expect(directive.canScrollLeft()).toBe(true);
     expect(directive.canScrollRight()).toBe(true);
 
     // Within 1px of end edge (299.5 + 300 >= 600 - 1) -> canScrollRight becomes false
     stripEl.scrollLeft = 299.5;
     stripEl.dispatchEvent(new Event('scroll'));
+    flushRaf();
     expect(directive.canScrollLeft()).toBe(true);
     expect(directive.canScrollRight()).toBe(false);
 
@@ -116,7 +132,7 @@ describe('HorizontalScrollStripDirective', () => {
     expect(directive.canScrollLeft()).toBe(true);
   });
 
-  it('emits scrollStateChange whenever refresh evaluates state', () => {
+  it('emits scrollStateChange only when overflow or edge flags transition', () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
 
@@ -124,12 +140,146 @@ describe('HorizontalScrollStripDirective', () => {
     const directive = fixture.componentInstance.directive();
     fixture.componentInstance.stateHistory.length = 0;
 
+    // Transition from non-overflowing to mid-scroll overflowing -> emits once
     mockHorizontalScrollMetrics(stripEl, { clientWidth: 250, scrollWidth: 700, scrollLeft: 50 });
     directive.refresh();
 
     expect(fixture.componentInstance.stateHistory).toEqual([
       { hasOverflow: true, canScrollLeft: true, canScrollRight: true },
     ]);
+
+    // Repeated refresh with unchanged flags -> 0 additional emissions
+    stripEl.scrollLeft = 120;
+    directive.refresh();
+    directive.refresh();
+    expect(fixture.componentInstance.stateHistory).toHaveLength(1);
+
+    // Changing tolerance without flipping any flag -> 0 additional emissions
+    fixture.componentInstance.tolerance.set(5);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.stateHistory).toHaveLength(1);
+
+    // Changing tolerance so scrollLeft <= tolerance flips canScrollLeft -> emits once
+    stripEl.scrollLeft = 4;
+    directive.refresh();
+    expect(fixture.componentInstance.stateHistory).toEqual([
+      { hasOverflow: true, canScrollLeft: true, canScrollRight: true },
+      { hasOverflow: true, canScrollLeft: false, canScrollRight: true },
+    ]);
+  });
+
+  it('coalesces 10 consecutive mid-scroll events into at most 1 geometry read and 0 emissions when flags are unchanged', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    let nextRafId = 0;
+    const rafSpy = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return ++nextRafId;
+    });
+    globalThis.requestAnimationFrame = rafSpy as unknown as typeof requestAnimationFrame;
+
+    const flushRaf = (): void => {
+      const pending = rafCallbacks.splice(0, rafCallbacks.length);
+      for (const cb of pending) cb(16);
+    };
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+    flushRaf();
+
+    const stripEl = fixture.nativeElement.querySelector('div') as HTMLElement;
+    const directive = fixture.componentInstance.directive();
+
+    let currentScrollLeft = 100;
+    let scrollLeftReads = 0;
+    Object.defineProperty(stripEl, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(stripEl, 'scrollWidth', { configurable: true, value: 900 });
+    Object.defineProperty(stripEl, 'scrollLeft', {
+      configurable: true,
+      get: () => {
+        scrollLeftReads++;
+        return currentScrollLeft;
+      },
+      set: (value: number) => {
+        currentScrollLeft = value;
+      },
+    });
+
+    // Establish mid-scroll state (hasOverflow: true, canScrollLeft: true, canScrollRight: true)
+    directive.refresh();
+    expect(directive.hasOverflow()).toBe(true);
+    expect(directive.canScrollLeft()).toBe(true);
+    expect(directive.canScrollRight()).toBe(true);
+
+    fixture.componentInstance.stateHistory.length = 0;
+    scrollLeftReads = 0;
+    rafSpy.mockClear();
+
+    // Dispatch 10 consecutive mid-scroll events within a single animation frame
+    for (let i = 1; i <= 10; i++) {
+      currentScrollLeft = 100 + i * 10;
+      stripEl.dispatchEvent(new Event('scroll'));
+    }
+
+    // No synchronous reads before rAF executes, and only 1 rAF scheduled
+    expect(scrollLeftReads).toBe(0);
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+
+    flushRaf();
+
+    // At most 1 geometry read for the entire frame and 0 redundant emissions
+    expect(scrollLeftReads).toBe(1);
+    expect(fixture.componentInstance.stateHistory).toEqual([]);
+  });
+
+  it('emits scrollStateChange exactly once when crossing a scroll edge via rAF-coalesced scroll events', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    let nextRafId = 0;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return ++nextRafId;
+    }) as unknown as typeof requestAnimationFrame;
+
+    const flushRaf = (): void => {
+      const pending = rafCallbacks.splice(0, rafCallbacks.length);
+      for (const cb of pending) cb(16);
+    };
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+    flushRaf();
+
+    const stripEl = fixture.nativeElement.querySelector('div') as HTMLElement;
+    const directive = fixture.componentInstance.directive();
+
+    mockHorizontalScrollMetrics(stripEl, { clientWidth: 300, scrollWidth: 900, scrollLeft: 0 });
+    directive.refresh();
+    fixture.componentInstance.stateHistory.length = 0;
+
+    // Cross the left edge from scrollLeft = 0 -> 120
+    stripEl.scrollLeft = 120;
+    stripEl.dispatchEvent(new Event('scroll'));
+    flushRaf();
+
+    expect(fixture.componentInstance.stateHistory).toEqual([
+      { hasOverflow: true, canScrollLeft: true, canScrollRight: true },
+    ]);
+  });
+
+  it('registers a passive scroll listener in browser environments and removes it on destroy', () => {
+    const addSpy = vi.spyOn(HTMLElement.prototype, 'addEventListener');
+    const removeSpy = vi.spyOn(HTMLElement.prototype, 'removeEventListener');
+
+    const fixture = TestBed.createComponent(TestHostComponent);
+    fixture.detectChanges();
+
+    const scrollRegistration = addSpy.mock.calls.find(([type]) => type === 'scroll');
+    expect(scrollRegistration).toBeTruthy();
+    expect(scrollRegistration?.[2]).toEqual({ passive: true });
+
+    const registeredHandler = scrollRegistration?.[1];
+    fixture.destroy();
+
+    expect(removeSpy).toHaveBeenCalledWith('scroll', registeredHandler);
   });
 
   it('scrolls smoothly with scrollBy using 0.7x viewport step with 120px minimum', () => {
