@@ -42,6 +42,7 @@ export type AiTestRequestMethod =
   | 'promptStructured'
   | 'promptStructuredStreaming'
   | 'promptToolTurn'
+  | 'promptToolTurnStreaming'
   | 'measureContextUsage'
   | 'append';
 
@@ -78,10 +79,15 @@ export interface AiTestingProviderConfig {
    */
   readonly supportsStructuredStreaming?: boolean;
   /**
-   * Whether sessions created by this provider implement `promptToolTurn()`
+   * Whether sessions created by this provider implement `promptToolTurn()` and `promptToolTurnStreaming()`
    * (defaults to top-level `supportsToolCalling` or `true`).
    */
   readonly supportsToolCalling?: boolean;
+  /**
+   * Whether sessions created by this provider implement `promptToolTurnStreaming()` when
+   * `supportsToolCalling` is enabled (defaults to top-level `supportsToolTurnStreaming` or `true`).
+   */
+  readonly supportsToolTurnStreaming?: boolean;
   /**
    * When `true`, `createSession()` for this provider remains pending until
    * `controller.flushSession()`, `controller.rejectSession()`, or
@@ -110,10 +116,16 @@ export interface AiTestingConfig {
    */
   readonly supportsStructuredStreaming?: boolean;
   /**
-   * Whether created testing sessions implement `promptToolTurn()`
+   * Whether created testing sessions implement `promptToolTurn()` and `promptToolTurnStreaming()`
    * (defaults to `true`). Set to `false` to test fallback to `promptStructured()`.
    */
   readonly supportsToolCalling?: boolean;
+  /**
+   * Whether created testing sessions implement `promptToolTurnStreaming()` when
+   * `supportsToolCalling` is enabled (defaults to `true`). Set to `false` to test
+   * fallback to non-streaming `promptToolTurn()`.
+   */
+  readonly supportsToolTurnStreaming?: boolean;
   /**
    * When `true`, `createSession()` remains pending until `controller.flushSession()`,
    * `controller.rejectSession()`, or `controller.emitDownloadProgress(100)` is called.
@@ -182,6 +194,14 @@ export interface MockAiSessionOptions extends Partial<AiSession> {
         input: AiToolTurnInput,
         options?: AiPromptOptions,
       ) => AiAgentTurnResult | Promise<AiAgentTurnResult>);
+  /**
+   * Optional progressive turn results or handler for `promptToolTurnStreaming()`.
+   * When omitted (and `promptToolTurnStreaming` override is not provided),
+   * `promptToolTurnStreaming` is left undefined so fallback behavior can be tested.
+   */
+  readonly toolTurnStream?:
+    | readonly AiAgentTurnResult[]
+    | ((input: AiToolTurnInput, options?: AiPromptOptions) => AsyncIterable<AiAgentTurnResult>);
 }
 
 /** Runner-agnostic mock `AiSession` returned by `createMockAiSession()`. */

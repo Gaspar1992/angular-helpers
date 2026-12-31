@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { ApiColumn, ApiRow } from '../../models/doc-meta.model';
+import type { ApiColumn, ApiRow, DeprecationInfo } from '../../models/doc-meta.model';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { DocsHeadingAnchorComponent } from '../heading-anchor/docs-heading-anchor.component';
 import {
@@ -23,11 +23,44 @@ import {
   tokenizeApiCode,
 } from './docs-api-symbol.utils';
 
+interface DeprecationSegment {
+  readonly text: string;
+  readonly isCode: boolean;
+}
+
 interface ApiRowViewModel {
   readonly id: string;
   readonly label: string;
-  readonly row: ApiRow;
+  readonly cells: Record<string, string>;
   readonly tokensByKey: Record<string, readonly ApiCodeToken[]>;
+  readonly deprecated: DeprecationInfo | null;
+  readonly deprecationSegments: readonly DeprecationSegment[];
+}
+
+function parseInlineCodeSegments(text: string): DeprecationSegment[] {
+  const segments: DeprecationSegment[] = [];
+  const regex = /`([^`]+)`/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ text: text.slice(lastIndex, match.index), isCode: false });
+    }
+    segments.push({ text: match[1], isCode: true });
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ text: text.slice(lastIndex), isCode: false });
+  }
+
+  return segments;
+}
+
+function getRowCellText(row: ApiRow, key: string): string {
+  const value = row[key];
+  return typeof value === 'string' ? value : '';
 }
 
 @Component({
@@ -58,14 +91,22 @@ interface ApiRowViewModel {
           </thead>
           <tbody>
             @for (rowVm of rowViewModels(); track rowVm.id) {
-              <tr [id]="rowVm.id" class="group">
+              <tr
+                [id]="rowVm.id"
+                class="group"
+                [class.api-row-deprecated]="rowVm.deprecated !== null"
+                [attr.data-deprecated]="rowVm.deprecated ? 'true' : null"
+              >
                 @for (col of columns(); track col.key) {
                   <td>
                     @if (col.cellClass !== 'docs-cell-desc') {
                       @if ($first) {
                         <div class="api-row-name-cell">
                           @if (rowVm.tokensByKey[col.key]; as tokens) {
-                            <code [class]="col.cellClass">
+                            <code
+                              [class]="col.cellClass"
+                              [class.api-symbol-deprecated]="rowVm.deprecated !== null"
+                            >
                               @for (token of tokens; track $index) {
                                 @if (token.target; as target) {
                                   <a
@@ -86,7 +127,20 @@ interface ApiRowViewModel {
                               }
                             </code>
                           } @else {
-                            <code [class]="col.cellClass">{{ rowVm.row[col.key] }}</code>
+                            <code
+                              [class]="col.cellClass"
+                              [class.api-symbol-deprecated]="rowVm.deprecated !== null"
+                              >{{ rowVm.cells[col.key] }}</code
+                            >
+                          }
+                          @if (rowVm.deprecated) {
+                            <span
+                              class="api-row-deprecated-badge"
+                              data-testid="api-row-deprecated-badge"
+                              aria-label="Deprecated"
+                            >
+                              Deprecated
+                            </span>
                           }
                           <app-docs-heading-anchor [fragment]="rowVm.id" [label]="rowVm.label" />
                         </div>
@@ -110,10 +164,31 @@ interface ApiRowViewModel {
                           }
                         </code>
                       } @else {
-                        <code [class]="col.cellClass">{{ rowVm.row[col.key] }}</code>
+                        <code [class]="col.cellClass">{{ rowVm.cells[col.key] }}</code>
                       }
                     } @else {
-                      <span class="docs-cell-desc" [innerHTML]="rowVm.row[col.key]"></span>
+                      <span class="docs-cell-desc" [innerHTML]="rowVm.cells[col.key]"></span>
+                      @if (rowVm.deprecated; as dep) {
+                        <p
+                          class="api-row-deprecated-note"
+                          data-testid="api-row-deprecated-note"
+                          role="note"
+                        >
+                          <strong>{{
+                            dep.since ? 'Deprecated (' + dep.since + '):' : 'Deprecated:'
+                          }}</strong>
+                          @for (seg of rowVm.deprecationSegments; track $index) {
+                            @if (seg.isCode) {
+                              <code class="docs-inline-code">{{ seg.text }}</code>
+                            } @else {
+                              {{ seg.text }}
+                            }
+                          }
+                          @if (dep.replacement && !dep.message.includes(dep.replacement)) {
+                            Use <code class="docs-inline-code">{{ dep.replacement }}</code> instead.
+                          }
+                        </p>
+                      }
                     }
                   </td>
                 }
@@ -258,6 +333,51 @@ interface ApiRowViewModel {
               line-height: 1.6;
               overflow-wrap: break-word;
             }
+
+            code.api-symbol-deprecated {
+              text-decoration: line-through;
+              color: var(--ah-text-muted);
+            }
+
+            .api-row-deprecated-badge {
+              display: inline-flex;
+              align-items: center;
+              padding-inline: 0.45rem;
+              padding-block: 0.15rem;
+              border-radius: var(--ah-radius-full);
+              background-color: var(--color-error);
+              color: var(--color-error-content);
+              font-family: var(--font-mono);
+              font-size: 0.65rem;
+              font-weight: 700;
+              line-height: 1.25;
+              letter-spacing: 0.02em;
+              user-select: none;
+            }
+
+            .api-row-deprecated-note {
+              margin-block-start: 0.5rem;
+              margin-block-end: 0;
+              padding-inline-start: 0.5rem;
+              border-inline-start: 2px solid var(--ah-error);
+              font-size: var(--ah-fs-xs);
+              line-height: 1.5;
+              color: var(--ah-text-main);
+              overflow-wrap: break-word;
+
+              strong {
+                margin-inline-end: 0.25rem;
+                font-weight: 700;
+              }
+            }
+          }
+
+          tbody tr.api-row-deprecated td {
+            background-color: color-mix(in oklab, var(--ah-error) 5%, transparent);
+          }
+
+          tbody tr.api-row-deprecated td:first-child {
+            box-shadow: inset 3px 0 0 color-mix(in oklab, var(--ah-error) 60%, transparent);
           }
 
           tr:last-child td {
@@ -316,8 +436,16 @@ export class DocsApiTableComponent {
     const counts = new Map<string, number>();
 
     return rows.map((row) => {
+      const cells: Record<string, string> = {};
+      for (const col of cols) {
+        cells[col.key] = getRowCellText(row, col.key);
+      }
+
       const label =
-        row['name']?.trim() || row[firstColKey]?.trim() || row['signature']?.trim() || 'row';
+        getRowCellText(row, 'name').trim() ||
+        cells[firstColKey]?.trim() ||
+        getRowCellText(row, 'signature').trim() ||
+        'row';
       const baseId = buildRowAnchorId(label, prefix);
       const seen = counts.get(baseId) ?? 0;
       counts.set(baseId, seen + 1);
@@ -327,13 +455,16 @@ export class DocsApiTableComponent {
       if (symbols && symbols.size > 0) {
         for (const col of cols) {
           if (col.cellClass !== 'docs-cell-desc' && LINKABLE_API_CELL_KEYS.has(col.key)) {
-            const value = row[col.key] ?? '';
+            const value = cells[col.key] ?? '';
             tokensByKey[col.key] = tokenizeApiCode(value, symbols);
           }
         }
       }
 
-      return { id, label, row, tokensByKey };
+      const deprecated = row.deprecated ?? null;
+      const deprecationSegments = deprecated ? parseInlineCodeSegments(deprecated.message) : [];
+
+      return { id, label, cells, tokensByKey, deprecated, deprecationSegments };
     });
   });
 

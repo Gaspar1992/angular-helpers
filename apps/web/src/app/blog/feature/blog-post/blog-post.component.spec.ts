@@ -1338,7 +1338,6 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
@@ -1363,6 +1362,25 @@ describe('BlogPostComponent', () => {
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+    // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'general-spanish-article-es',
+        title: 'Guía general de arquitectura Angular',
+        publishedAt: '2026-06-01',
+        tags: ['angular', 'architecture'],
+        excerpt: 'Notas de arquitectura en español.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackInstallCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(fallbackInstallCards.length).toBeGreaterThan(0);
+    for (const card of fallbackInstallCards) {
       expect(card.getAttribute('lang')).toBeNull();
     }
   });
@@ -1595,6 +1613,129 @@ describe('BlogPostComponent', () => {
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="translation-switcher"]')).toBeNull();
+  });
+
+  it('syncs @next heading, prerelease badge, and command without duplicate dist-tags for channel: next and experimental AI posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+
+    // Case 1: channel: 'next' post targeting a latest-channel package (@angular-helpers/core)
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-state-signal-state-and-storage-sync',
+        channel: 'next',
+        tags: ['core', 'signals', 'state'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
+    const bottomCta = el.querySelector('section[aria-labelledby="try-install-heading"]');
+
+    expect(fixture.componentInstance.installReleaseChannel()).toBe('next');
+    expect(fixture.componentInstance.installPackageName()).toBe('@angular-helpers/core@next');
+    expect(sidebarCard?.querySelector('p')?.textContent?.trim()).toBe('@angular-helpers/core@next');
+    expect(
+      sidebarCard?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/core@next');
+    expect(
+      mobileBar?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/core@next');
+    expect(
+      bottomCta?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/core@next',
+    );
+
+    // Case 2: channel: 'experimental' post targeting @angular-helpers/ai (package default is next)
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'ai-browser-native-prompt-api-and-webmcp',
+        channel: 'experimental',
+        tags: ['ai', 'angular', 'prompt-api'],
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.installReleaseChannel()).toBe('next');
+    expect(fixture.componentInstance.installPackageName()).toBe('@angular-helpers/ai@next');
+    expect(sidebarCard?.querySelector('p')?.textContent?.trim()).toBe('@angular-helpers/ai@next');
+    expect(
+      sidebarCard?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+  });
+
+  it('renders Spanish Prelanzamiento (@next) badge in blog install switchers on Spanish AI post routes', async () => {
+    TestBed.resetTestingModule();
+    window.sessionStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([{ path: 'blog/:slug', component: BlogPostComponent }]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/blog/ai-browser-native-prompt-api-and-webmcp-es');
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'ai-browser-native-prompt-api-and-webmcp-es',
+        lang: 'es',
+        channel: 'experimental',
+        tags: ['ai', 'angular', 'prompt-api'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const badges = Array.from(
+      el.querySelectorAll<HTMLElement>('[data-testid="install-channel-badge"]'),
+    );
+    expect(badges.length).toBe(3);
+    for (const badge of badges) {
+      expect(badge.textContent?.trim()).toBe('Prelanzamiento (@next)');
+    }
+    expect(el.textContent).not.toContain('Prerelease (@next)');
+    expect(el.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+    window.sessionStorage.clear();
   });
 
   it('copies only .code-line-content joined by newlines when line-number gutters are rendered', async () => {

@@ -16,132 +16,50 @@ import os from 'node:os';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
-import { BROWSER_API_SNIPPETS } from '../apps/web/src/app/demo/browser-apis/browser-apis.snippets';
+import { DEMO_REGISTRY } from '../apps/web/src/app/demo/shared/demo-registry';
 import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
 import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
 import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
 import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
+import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/schematics.data';
 import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/security.data';
 import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/storage.data';
+import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/testing.data';
 import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
+import { NON_TS_DOC_LIBRARIES, assertSnippetLibraryCoverage } from './lib/snippet-coverage.ts';
 
 const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
 
 /**
- * Browser API demo snippet IDs verified by ngc with strictTemplates: true.
- * Additional demo snippets can be added here as they are audited against
- * current package exports.
+ * All TypeScript documentation datasets verified by `ngc` with strict compiler flags.
+ * Every `doc.example` and every `.ts` file in `doc.guides` is compiled automatically
+ * (opt-out discovery — no per-snippet ID allowlists).
  */
-const COVERED_BROWSER_API_SNIPPET_IDS = [
-  'page-visibility',
-  'network-information',
-  'media-recorder',
-  'speech-synthesis',
-  'screen-wake-lock',
-  'screen-orientation',
-  'fullscreen',
-  'vibration',
-  'eye-dropper',
-  'clipboard',
-  'broadcast-channel',
-  'geolocation',
-] as const;
+const TS_DOC_DATASETS: Readonly<Record<string, readonly ServiceDoc[]>> = {
+  ai: AI_SERVICES,
+  'browser-web-apis': BROWSER_WEB_APIS_SERVICES,
+  core: CORE_SERVICES,
+  openlayers: OPENLAYERS_SERVICES,
+  security: SECURITY_SERVICES,
+  storage: STORAGE_SERVICES,
+  testing: TESTING_SERVICES,
+  'worker-http': WORKER_HTTP_ENTRIES,
+  yjs: YJS_SERVICES,
+};
 
-const COVERED_DOC_EXAMPLES: ReadonlyArray<{
-  pkg: string;
-  docs: readonly ServiceDoc[];
-  ids: readonly string[];
-}> = [
-  {
-    pkg: 'openlayers',
-    docs: OPENLAYERS_SERVICES,
-    ids: ['webgl-vector-layer'],
+/**
+ * Non-TypeScript documentation datasets explicitly opted out of `ngc` compilation.
+ */
+const NON_TS_DOC_DATASETS: Readonly<
+  Record<string, { reason: string; docs: readonly ServiceDoc[] }>
+> = {
+  schematics: {
+    reason: NON_TS_DOC_LIBRARIES['schematics'],
+    docs: SCHEMATICS_SERVICES,
   },
-  {
-    pkg: 'core',
-    docs: CORE_SERVICES,
-    ids: [
-      'inject-platform',
-      'is-transferable',
-      'worker-pool',
-      'assert-injector',
-      'signal-state',
-      'patch-state',
-      'with-storage-sync',
-      'rx-method',
-      'pausable',
-      'debounced-signal',
-      'throttled-signal',
-      'timer-signal',
-      'previous-signal',
-      'history-signal',
-      'inject-params',
-      'inject-query-params',
-      'linked-query-param',
-    ],
-  },
-  {
-    pkg: 'browser-web-apis',
-    docs: BROWSER_WEB_APIS_SERVICES,
-    ids: [
-      'inject-battery-resource',
-      'inject-network-information-resource',
-      'device-motion',
-      'device-orientation',
-      'speech-recognition',
-      'web-hid',
-      'web-serial',
-      'inject-active-element',
-      'inject-click-outside',
-      'inject-element-bounding',
-      'inject-event-listener',
-      'inject-window-size',
-      'inject-media-query',
-      'inject-mouse-position',
-      'inject-window-scroll',
-      'inject-document-title',
-      'inject-permission-state',
-    ],
-  },
-  {
-    pkg: 'security',
-    docs: SECURITY_SERVICES,
-    ids: [
-      'web-crypto',
-      'secure-storage',
-      'input-sanitizer',
-      'password-strength',
-      'jwt',
-      'hibp',
-      'csrf',
-      'sensitive-clipboard',
-      'security-validators',
-      'signal-forms-validators',
-    ],
-  },
-  {
-    pkg: 'storage',
-    docs: STORAGE_SERVICES,
-    ids: ['storage-transport'],
-  },
-  {
-    pkg: 'worker-http',
-    docs: WORKER_HTTP_ENTRIES,
-    ids: ['serializer', 'crypto', 'streams-polyfill'],
-  },
-  {
-    pkg: 'yjs',
-    docs: YJS_SERVICES,
-    ids: ['yjs-signal', 'inject-yjs-undo-manager', 'yjs-provider'],
-  },
-  {
-    pkg: 'ai',
-    docs: AI_SERVICES,
-    ids: AI_SERVICES.map((doc) => doc.id),
-  },
-];
+};
 
 function htmlToText(html: string): string {
   return JSDOM.fragment(html).textContent ?? '';
@@ -182,7 +100,17 @@ function verifyHeroHtmlParity(): boolean {
 }
 
 function verifySnippetsWithNgc(): boolean {
-  console.log('⚙️  Compiling hero and demo snippets with ngc (strictTemplates: true)...');
+  assertSnippetLibraryCoverage(
+    WORKSPACE_ROOT,
+    Object.keys(TS_DOC_DATASETS),
+    Object.fromEntries(
+      Object.entries(NON_TS_DOC_DATASETS).map(([pkg, entry]) => [pkg, entry.reason]),
+    ),
+  );
+
+  console.log(
+    '⚙️  Compiling hero, demo, docs, and guide snippets with ngc (strictTemplates: true)...',
+  );
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'angular-helpers-snippets-'));
 
@@ -206,53 +134,45 @@ function verifySnippetsWithNgc(): boolean {
       snippetLabels.set(relPath, `HOME_CODE_TABS[${tab.title}]`);
     }
 
-    for (const id of COVERED_BROWSER_API_SNIPPET_IDS) {
-      const snippet = BROWSER_API_SNIPPETS[id];
-      if (!snippet) {
-        console.error(`❌ Covered demo snippet "${id}" not found in BROWSER_API_SNIPPETS`);
-        return false;
-      }
-
-      const relDir = path.join('demo', 'browser-apis', id);
+    for (const demo of DEMO_REGISTRY) {
+      const pkgSlug = demo.packageName
+        .replace(/^@angular-helpers\//, '')
+        .replace(/[^a-z0-9-]/gi, '-');
+      const relDir = path.join('demo', pkgSlug, demo.id);
       const absDir = path.join(tmpDir, relDir);
       fs.mkdirSync(absDir, { recursive: true });
 
-      const templateMatch = snippet.tsCode.match(/templateUrl:\s*['"]\.\/([^'"]+)['"]/);
+      const templateMatch = demo.tsCode.match(/templateUrl:\s*['"]\.\/([^'"]+)['"]/);
       if (templateMatch) {
         const htmlRelPath = path.join(relDir, templateMatch[1]);
-        fs.writeFileSync(path.join(tmpDir, htmlRelPath), snippet.htmlCode, 'utf8');
-        snippetLabels.set(htmlRelPath, `BROWSER_API_SNIPPETS[${id}] (htmlCode)`);
+        fs.writeFileSync(path.join(tmpDir, htmlRelPath), demo.htmlCode, 'utf8');
+        snippetLabels.set(htmlRelPath, `DEMO_REGISTRY[${demo.id}] (htmlCode)`);
       }
 
-      const tsRelPath = path.join(relDir, `${id}.component.ts`);
+      const tsRelPath = path.join(relDir, `${demo.id}.component.ts`);
       const tsAbsPath = path.join(tmpDir, tsRelPath);
-      fs.writeFileSync(tsAbsPath, snippet.tsCode, 'utf8');
+      fs.writeFileSync(tsAbsPath, demo.tsCode, 'utf8');
       files.push(tsAbsPath);
-      snippetLabels.set(tsRelPath, `BROWSER_API_SNIPPETS[${id}] (tsCode)`);
+      snippetLabels.set(tsRelPath, `DEMO_REGISTRY[${demo.id}] (tsCode)`);
     }
 
     let coveredDocCount = 0;
     let coveredGuideFileCount = 0;
-    for (const group of COVERED_DOC_EXAMPLES) {
-      for (const id of group.ids) {
-        const doc = group.docs.find((entry) => entry.id === id);
-        if (!doc) {
-          console.error(`❌ Covered doc example "${group.pkg}/${id}" not found in docs dataset`);
-          return false;
-        }
-        const relPath = path.join('docs', group.pkg, `${id}.example.ts`);
+    for (const [pkg, docs] of Object.entries(TS_DOC_DATASETS)) {
+      for (const doc of docs) {
+        const relPath = path.join('docs', pkg, `${doc.id}.example.ts`);
         const absPath = path.join(tmpDir, relPath);
         fs.mkdirSync(path.dirname(absPath), { recursive: true });
         fs.writeFileSync(absPath, doc.example, 'utf8');
         files.push(absPath);
-        snippetLabels.set(relPath, `DOCS[${group.pkg}/${id}]`);
+        snippetLabels.set(relPath, `DOCS[${pkg}/${doc.id}]`);
         coveredDocCount += 1;
 
         for (const [guideIndex, guide] of (doc.guides ?? []).entries()) {
           if (!guide.files?.length) {
             continue;
           }
-          const guideRelDir = path.join('docs', group.pkg, id, `guide-${guideIndex}`);
+          const guideRelDir = path.join('docs', pkg, doc.id, `guide-${guideIndex}`);
           const guideAbsDir = path.join(tmpDir, guideRelDir);
           fs.mkdirSync(guideAbsDir, { recursive: true });
 
@@ -263,7 +183,7 @@ function verifySnippetsWithNgc(): boolean {
             fs.writeFileSync(fileAbsPath, guideFile.content, 'utf8');
             snippetLabels.set(
               fileRelPath,
-              `DOCS[${group.pkg}/${id}] guide #${guideIndex + 1} (${guideFile.name})`,
+              `DOCS[${pkg}/${doc.id}] guide #${guideIndex + 1} (${guideFile.name})`,
             );
             if (guideFile.name.endsWith('.ts')) {
               files.push(fileAbsPath);
@@ -341,7 +261,7 @@ function verifySnippetsWithNgc(): boolean {
     }
 
     console.log(
-      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets, ${COVERED_BROWSER_API_SNIPPET_IDS.length} browser-apis demo snippets, ${coveredDocCount} docs examples, and ${coveredGuideFileCount} guide files with 0 ngc errors\n`,
+      `✅ Compiled ${HOME_CODE_TABS.length} hero snippets, ${DEMO_REGISTRY.length} demo snippets, ${coveredDocCount} docs examples, and ${coveredGuideFileCount} guide files with 0 ngc errors\n`,
     );
     return true;
   } finally {

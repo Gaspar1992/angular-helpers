@@ -31,8 +31,8 @@ export class AppComponent {
   readonly result = signal<string>('');
 
   async test(pattern: string, input: string) {
-    const res = await this.regex.test(pattern, input, { timeout: 1000 });
-    this.result.set(res.matched ? 'Match found' : 'No match');
+    const res = await this.regex.testRegex(pattern, input, { timeout: 1000 });
+    this.result.set(res.match ? 'Match found' : 'No match');
   }
 }`,
     htmlCode: `<button (click)="test('^[a-z0-9._%+-]+@[a-z0-9-]+\\\\.[a-z]+$', 'user@example.com')">
@@ -68,7 +68,7 @@ export class AppComponent {
   readonly hash = signal('');
 
   async sha256(text: string) {
-    this.hash.set(await this.crypto.sha256(text));
+    this.hash.set(await this.crypto.hash(text, 'SHA-256'));
   }
 }`,
     htmlCode: `<button (click)="sha256('Hello Angular Helpers')">Compute SHA-256</button>
@@ -104,11 +104,11 @@ export class AppComponent {
   readonly loaded = signal<unknown>(null);
 
   async save() {
-    await this.storage.setItem('profile', { role: 'admin' });
+    await this.storage.set('profile', { role: 'admin' });
   }
 
   async load() {
-    this.loaded.set(await this.storage.getItem('profile'));
+    this.loaded.set(await this.storage.get('profile'));
   }
 }`,
     htmlCode: `<button (click)="save()">Save Encrypted</button>
@@ -177,7 +177,7 @@ import { PasswordStrengthService } from '@angular-helpers/security';
 })
 export class AppComponent {
   private readonly strength = inject(PasswordStrengthService);
-  readonly assessment = signal(this.strength.evaluate('P@ssw0rd!2026'));
+  readonly assessment = signal(this.strength.assess('P@ssw0rd!2026'));
 }`,
     htmlCode: `<p>Score: {{ assessment().score }}/4 ({{ assessment().label }})</p>
 <p>Entropy: {{ assessment().entropy }} bits</p>`,
@@ -198,7 +198,7 @@ export class AppComponent {
         expression: 'provideSecurity(withRateLimiter())',
       },
     ],
-    tsCode: `import { Component, inject, signal } from '@angular/core';
+    tsCode: `import { Component, inject } from '@angular/core';
 import { RateLimiterService } from '@angular-helpers/security';
 
 @Component({
@@ -207,15 +207,19 @@ import { RateLimiterService } from '@angular-helpers/security';
 })
 export class AppComponent {
   private readonly limiter = inject(RateLimiterService);
-  readonly remaining = signal(10);
+  readonly remaining = this.limiter.remaining('api');
 
   constructor() {
-    this.limiter.configure('api', { capacity: 10, refillRate: 0.2, storage: 'localStorage' });
+    void this.limiter.configure('api', {
+      type: 'token-bucket',
+      capacity: 10,
+      refillPerSecond: 0.2,
+      storage: 'local',
+    });
   }
 
-  consume() {
-    this.limiter.consume('api');
-    this.remaining.set(this.limiter.getRemaining('api'));
+  async consume() {
+    await this.limiter.consume('api');
   }
 }`,
     htmlCode: `<p>Remaining tokens: {{ remaining() }} / 10</p>
@@ -342,7 +346,7 @@ export class AppComponent {
   readonly count = signal<number | null>(null);
 
   async check(password: string) {
-    const res = await this.hibp.checkPassword(password);
+    const res = await this.hibp.isPasswordLeaked(password);
     this.count.set(res.count);
   }
 }`,

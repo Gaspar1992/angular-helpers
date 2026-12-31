@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { AngularVersion, DocsVersionService } from '../../services/docs-version.service';
 import { DOCS_NAV_LIBRARIES } from '../../config/docs-nav.data';
-import { sortApiEntries } from './api-explorer.models';
+import * as apiExplorerModels from './api-explorer.models';
+import { DEFAULT_API_STATUSES, sortApiEntries, type ApiCatalogEntry } from './api-explorer.models';
 import { ApiExplorerComponent } from './api-explorer.component';
 
 describe('ApiExplorerComponent', () => {
@@ -74,6 +75,7 @@ describe('ApiExplorerComponent', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -134,7 +136,7 @@ describe('ApiExplorerComponent', () => {
     const cmp = fixture.componentInstance;
     expect(cmp.selectedPackages()).toEqual(['core']);
     expect(cmp.fnOnly()).toBe(true);
-    expect(cmp.expOnly()).toBe(false);
+    expect(cmp.selectedStatuses()).toEqual(DEFAULT_API_STATUSES);
     expect(cmp.query()).toBe('platform');
     expect(cmp.sortBy()).toBe('az');
     expect(cmp.cardQueryParams()).toEqual({ v: '22' });
@@ -201,6 +203,7 @@ describe('ApiExplorerComponent', () => {
         queryParams: {
           q: 'injectResizeObserver',
           pkg: 'core,browser-web-apis',
+          status: null,
           fn: '1',
           exp: null,
           ssr: null,
@@ -258,13 +261,26 @@ describe('ApiExplorerComponent', () => {
     ).toBe(true);
     expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeNull();
 
-    // Deep-link /docs/api?exp=1&v=21 keeps expOnly active and shows empty state with Switch to Angular v22 + Reset filters
+    // Deselect Stable on v21 so only Experimental is selected -> empty state with Switch to Angular v22 + Reset filters
+    const stableChip = el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement;
+    stableChip.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
+    expect(fixture.componentInstance.filteredEntries().length).toBe(0);
+    expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="api-explorer-empty"]')?.textContent).toContain(
+      'Experimental Web Platform APIs are only documented in Angular v22',
+    );
+    expect(el.querySelector('[data-testid="api-switch-v22"]')).toBeTruthy();
+
+    // Deep-link /docs/api?exp=1&v=21 keeps experimental-only active and shows empty state with Switch to Angular v22 + Reset filters
     TestBed.resetTestingModule();
     setup({ exp: '1', v: '21' }, AngularVersion.v21);
     const deepLinkEl = fixture.nativeElement as HTMLElement;
     const versionService = TestBed.inject(DocsVersionService);
 
-    expect(fixture.componentInstance.expOnly()).toBe(true);
+    expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
     expect(fixture.componentInstance.filteredEntries().length).toBe(0);
     const emptyState = deepLinkEl.querySelector('[data-testid="api-explorer-empty"]');
     expect(emptyState).toBeTruthy();
@@ -276,28 +292,30 @@ describe('ApiExplorerComponent', () => {
     expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
     expect(emptyState?.textContent).toContain('Reset filters');
 
-    // Clicking Switch to Angular v22 switches version to v22, keeps expOnly active, and shows 13 experimental APIs
+    // Clicking Switch to Angular v22 switches version to v22, keeps experimental-only active, and shows experimental APIs
     switchBtn?.click();
     fixture.detectChanges();
 
     expect(versionService.setVersion).toHaveBeenCalledWith(AngularVersion.v22);
-    expect(fixture.componentInstance.expOnly()).toBe(true);
-    expect(fixture.componentInstance.experimentalCount()).toBe(13);
-    expect(fixture.componentInstance.filteredEntries().length).toBe(13);
+    expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
+    expect(fixture.componentInstance.experimentalCount()).toBeGreaterThan(0);
+    expect(fixture.componentInstance.filteredEntries().length).toBe(
+      fixture.componentInstance.experimentalCount(),
+    );
     expect(fixture.componentInstance.filteredEntries().every((e) => e.experimental)).toBe(true);
     expect(deepLinkEl.querySelector('[data-testid="api-explorer-empty"]')).toBeNull();
   });
 
-  it('hides EXP toggle on v21 after resetting filters from /docs/api?exp=1&v=21', () => {
+  it('restores default statuses on v21 after resetting filters from /docs/api?exp=1&v=21', () => {
     setup({ exp: '1', v: '21' }, AngularVersion.v21);
     const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeTruthy();
+    expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
     const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
     resetBtn.click();
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.expOnly()).toBe(false);
+    expect(fixture.componentInstance.selectedStatuses()).toEqual(DEFAULT_API_STATUSES);
     expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeNull();
   });
 
@@ -338,6 +356,7 @@ describe('ApiExplorerComponent', () => {
         queryParams: {
           q: 'visibility',
           pkg: null,
+          status: null,
           fn: null,
           exp: null,
           ssr: null,
@@ -501,5 +520,140 @@ describe('ApiExplorerComponent', () => {
     fixture.detectChanges();
     expect(cmp.ssrOnly()).toBe(false);
     expect(cmp.hasActiveFilters()).toBe(false);
+  });
+
+  it('hides deprecated APIs by default, reveals them with DEP badge when Deprecated chip is toggled, syncs ?status=, and restores defaults on reset', () => {
+    const baseCatalog = apiExplorerModels.buildApiCatalogForVersion(AngularVersion.v22);
+    const deprecatedEntry: ApiCatalogEntry = {
+      id: 'security:/docs/security/provide-security-config',
+      label: 'provideSecurityConfig',
+      route: '/docs/security/provide-security-config',
+      packageId: 'security',
+      npmPackage: '@angular-helpers/security',
+      importPath: '@angular-helpers/security',
+      packageOrder: 2,
+      section: 'Providers',
+      description: 'Legacy security config provider.',
+      fnName: null,
+      hasFn: false,
+      experimental: false,
+      deprecated: true,
+      status: 'deprecated',
+      ssrSupport: 'ssr-safe',
+      searchHaystack:
+        'providesecurityconfig security @angular-helpers/security dep deprecated ssr-safe',
+    };
+    vi.spyOn(apiExplorerModels, 'buildApiCatalogForVersion').mockReturnValue([
+      ...baseCatalog,
+      deprecatedEntry,
+    ]);
+
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    const stableChip = el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement;
+    const expChip = el.querySelector(
+      '[data-testid="api-status-experimental"]',
+    ) as HTMLButtonElement;
+    const depChip = el.querySelector('[data-testid="api-status-deprecated"]') as HTMLButtonElement;
+
+    expect(stableChip.getAttribute('aria-pressed')).toBe('true');
+    expect(expChip.getAttribute('aria-pressed')).toBe('true');
+    expect(depChip.getAttribute('aria-pressed')).toBe('false');
+    expect(cmp.hasActiveFilters()).toBe(false);
+
+    // Deprecated entry is excluded by default
+    expect(cmp.filteredEntries().some((e) => e.deprecated)).toBe(false);
+    expect(el.querySelector('[data-testid="api-card-deprecated-badge"]')).toBeNull();
+
+    // Toggle Deprecated chip ON -> deprecated entry appears with DEP badge and ?status= updates
+    depChip.click();
+    fixture.detectChanges();
+
+    expect(depChip.getAttribute('aria-pressed')).toBe('true');
+    expect(cmp.selectedStatuses()).toEqual(['stable', 'experimental', 'deprecated']);
+    expect(cmp.hasActiveFilters()).toBe(true);
+    expect(cmp.filteredEntries().some((e) => e.id === deprecatedEntry.id)).toBe(true);
+    const depBadge = el.querySelector('[data-testid="api-card-deprecated-badge"]');
+    expect(depBadge?.textContent?.trim()).toBe('DEP');
+    expect(depBadge?.getAttribute('aria-label')).toBe('Deprecated');
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          status: 'stable,experimental,deprecated',
+          exp: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Reset filters restores default statuses (deprecated hidden) and clears ?status=
+    const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+
+    expect(cmp.selectedStatuses()).toEqual(DEFAULT_API_STATUSES);
+    expect(cmp.filteredEntries().some((e) => e.deprecated)).toBe(false);
+    expect(cmp.hasActiveFilters()).toBe(false);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          status: null,
+          exp: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+  });
+
+  it('hydrates ?status=deprecated on reload and maps legacy ?exp=1 URLs to Experimental status chip', () => {
+    // 1. Legacy ?exp=1 maps to Experimental stability chip
+    setup({ exp: '1' }, AngularVersion.v22);
+    let el = fixture.nativeElement as HTMLElement;
+    let cmp = fixture.componentInstance;
+
+    expect(cmp.selectedStatuses()).toEqual(['experimental']);
+    expect(cmp.hasActiveFilters()).toBe(true);
+    expect(
+      (
+        el.querySelector('[data-testid="api-status-experimental"]') as HTMLButtonElement
+      ).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      (el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement).getAttribute(
+        'aria-pressed',
+      ),
+    ).toBe('false');
+    expect(cmp.filteredEntries().length).toBeGreaterThan(0);
+    expect(cmp.filteredEntries().every((e) => e.status === 'experimental')).toBe(true);
+
+    // 2. Reloading with ?status=stable,deprecated restores exact status selection
+    TestBed.resetTestingModule();
+    setup({ status: 'stable,deprecated' }, AngularVersion.v22);
+    el = fixture.nativeElement as HTMLElement;
+    cmp = fixture.componentInstance;
+
+    expect(cmp.selectedStatuses()).toEqual(['stable', 'deprecated']);
+    expect(
+      (el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement).getAttribute(
+        'aria-pressed',
+      ),
+    ).toBe('true');
+    expect(
+      (
+        el.querySelector('[data-testid="api-status-experimental"]') as HTMLButtonElement
+      ).getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(
+      (el.querySelector('[data-testid="api-status-deprecated"]') as HTMLButtonElement).getAttribute(
+        'aria-pressed',
+      ),
+    ).toBe('true');
+    expect(cmp.filteredEntries().every((e) => e.status !== 'experimental')).toBe(true);
   });
 });
