@@ -911,7 +911,12 @@ export class BlogPostComponent {
       if (!this.clipboard.isSupported()) {
         return;
       }
-      const codeText = copyBtn.parentElement?.nextElementSibling?.textContent ?? '';
+      const preEl = copyBtn.parentElement?.nextElementSibling;
+      const lineContents = preEl?.querySelectorAll('.code-line-content');
+      const codeText =
+        lineContents && lineContents.length > 0
+          ? Array.from(lineContents, (el) => el.textContent ?? '').join('\n')
+          : (preEl?.textContent ?? '');
       void this.clipboard.writeText(codeText).then((ok) => {
         if (this.isDestroyed) return;
         const copyStrings = this.copy();

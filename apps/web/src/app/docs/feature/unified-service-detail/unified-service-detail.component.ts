@@ -612,6 +612,14 @@ const INTERFACE_COLUMNS = [
                                   [language]="vm.activeFile.language"
                                   [filename]="vm.activeFile.name"
                                   [code]="vm.activeFile.content"
+                                  [showLineNumbers]="
+                                    vm.activeFile.showLineNumbers ??
+                                    vm.guide.showLineNumbers ??
+                                    false
+                                  "
+                                  [highlightLines]="
+                                    vm.activeFile.highlightLines ?? vm.guide.highlightLines
+                                  "
                                   [showStackBlitz]="vm.canOpenInStackBlitz"
                                   [stackBlitzBadge]="vm.unpublishedBadge"
                                   [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
@@ -625,6 +633,8 @@ const INTERFACE_COLUMNS = [
                             language="ts"
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="vm.guide.code || ''"
+                            [showLineNumbers]="vm.guide.showLineNumbers ?? false"
+                            [highlightLines]="vm.guide.highlightLines"
                             [showStackBlitz]="vm.canOpenInStackBlitz"
                             [stackBlitzBadge]="vm.unpublishedBadge"
                             [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"

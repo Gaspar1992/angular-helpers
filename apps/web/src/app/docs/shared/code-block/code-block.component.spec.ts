@@ -414,4 +414,51 @@ describe('CodeBlockComponent', () => {
     expect(writeTextMock).toHaveBeenCalledWith(code);
     expect(cmp.copied()).toBe(true);
   });
+
+  it('should render line-number gutters and highlighted lines for both fallback and highlighted code while keeping clipboard copy clean', async () => {
+    let resolveLoader!: (mod: { highlightCodeSync: typeof highlightCodeSync }) => void;
+    const loaderSpy = vi.fn(
+      () =>
+        new Promise<{ highlightCodeSync: typeof highlightCodeSync }>((resolve) => {
+          resolveLoader = resolve;
+        }),
+    );
+
+    TestBed.configureTestingModule({
+      imports: [CodeBlockComponent],
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: CODE_HIGHLIGHTER_LOADER, useValue: loaderSpy },
+      ],
+    });
+
+    const code = ['const a = 1;', 'const b = 2;', 'const c = 3;'].join('\n');
+    const fixture = TestBed.createComponent(CodeBlockComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('language', 'ts');
+    fixture.componentRef.setInput('showLineNumbers', true);
+    fixture.componentRef.setInput('highlightLines', '2-3');
+    fixture.detectChanges();
+
+    const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
+    expect(codeEl.classList.contains('has-line-formatting')).toBe(true);
+    expect(codeEl.querySelectorAll('.code-line')).toHaveLength(3);
+    expect(codeEl.querySelectorAll('.code-line-number')).toHaveLength(3);
+    expect(codeEl.querySelectorAll('.code-line-highlighted')).toHaveLength(2);
+    expect(codeEl.querySelector('.code-line-number')?.getAttribute('aria-hidden')).toBe('true');
+
+    resolveLoader({ highlightCodeSync });
+    for (let i = 0; i < 5; i += 1) {
+      await Promise.resolve();
+    }
+    fixture.detectChanges();
+
+    expect(codeEl.innerHTML).toContain('hljs-keyword');
+    expect(codeEl.querySelectorAll('.code-line')).toHaveLength(3);
+    expect(codeEl.querySelectorAll('.code-line-highlighted')).toHaveLength(2);
+
+    const cmp = fixture.componentInstance as any;
+    await cmp.copy();
+    expect(writeTextMock).toHaveBeenCalledWith(code);
+  });
 });
