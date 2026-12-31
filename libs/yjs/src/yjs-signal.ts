@@ -1,13 +1,21 @@
 import {
+  type EffectRef,
+  type Signal,
   type WritableSignal,
+  Injector,
+  PLATFORM_ID,
   signal,
   DestroyRef,
+  effect,
   inject,
+  untracked,
   assertInInjectionContext,
 } from '@angular/core';
 import * as Y from 'yjs';
 
 export type YjsBatchingMode = 'none' | 'microtask' | 'animationFrame' | number;
+export type YjsSharedType = Y.Map<any> | Y.Array<any> | Y.Text;
+export type YjsSignalReactiveInput<T> = T | Signal<T> | (() => T);
 
 export type YjsTrackByFn<T = any> = (
   item: T extends readonly (infer U)[] ? U : any,
@@ -39,6 +47,13 @@ export interface YjsSignalOptions<T = any> {
    * inject(DestroyRef) will be used to automatically unobserve on destroy.
    */
   destroyRef?: DestroyRef;
+
+  /**
+   * Optional Angular Injector used to register the reactive effect and cleanup
+   * when `yType` is a Signal or getter function and `yjsSignal` is called outside
+   * an injection context.
+   */
+  injector?: Injector;
 
   /**
    * Transaction origin label for local changes.
@@ -771,10 +786,38 @@ function reconcileText(yText: Y.Text, nextText: string) {
   }
 }
 
+function resolveSignalInput<T>(input: YjsSignalReactiveInput<T>): T {
+  return typeof input === 'function' ? (input as () => T)() : input;
+}
+
+function createWritableSignalWrapper<T>(
+  sig: WritableSignal<T>,
+  setFn: (value: T) => void,
+): WritableSignal<T> {
+  const writable: WritableSignal<T> = Object.assign(() => sig(), {
+    set: setFn,
+    update: (fn: (current: T) => T) => {
+      const nextValue = fn(sig());
+      setFn(nextValue);
+    },
+    asReadonly: () => sig.asReadonly(),
+  }) as WritableSignal<T>;
+
+  // Preserve Angular's internal [SIGNAL] symbol so isSignal(writable) returns true
+  for (const sym of Object.getOwnPropertySymbols(sig)) {
+    Object.defineProperty(writable, sym, {
+      value: (sig as unknown as Record<symbol, unknown>)[sym],
+    });
+  }
+
+  return writable;
+}
+
 /**
  * Creates an Angular WritableSignal that synchronizes bidirectionally with a Yjs shared type
  * (Y.Map, Y.Array, Y.Text) or a single key of a Y.Map.
  *
+ * Accepts a static shared type or a reactive Signal/getter for room switching.
  * Supports recursive nested CRDT types and configurable batching.
  *
  * @example
@@ -790,79 +833,128 @@ function reconcileText(yText: Y.Text, nextText: string) {
  * ```
  */
 export function yjsSignal<T>(
-  yType: Y.Map<any> | Y.Array<any> | Y.Text,
+  yType: YjsSignalReactiveInput<YjsSharedType | null | undefined>,
   options: YjsSignalOptions<T> = {},
 ): WritableSignal<T> {
+  const isReactive = typeof yType === 'function';
+
+  let activeInjector = options.injector;
+  if (!activeInjector) {
+    try {
+      assertInInjectionContext(yjsSignal);
+      activeInjector = inject(Injector);
+    } catch {
+      // Called outside injection context without explicit injector
+    }
+  }
+
+  if (isReactive && !activeInjector) {
+    throw new Error(
+      'yjsSignal() with a reactive Signal or getter input must be called within an Angular injection context or with an explicit `options.injector`.',
+    );
+  }
+
+  const platformId = activeInjector ? activeInjector.get(PLATFORM_ID, null) : null;
+  const isBrowser = platformId !== null ? platformId === 'browser' : typeof window !== 'undefined';
+
+  if (!isBrowser) {
+    const inertSig = signal<T>(options.initialValue as T);
+    return createWritableSignalWrapper(inertSig, (value: T) => {
+      inertSig.set(value);
+    });
+  }
+
   const origin = options.origin ?? 'yjs-signal';
-  const doc = yType.doc;
   const key = options.key;
   const batching = options.batching ?? 'none';
   const arrayEqual = options.equal as ArrayItemComparator | undefined;
   const trackBy = options.trackBy;
+  const useDeep = key === undefined;
 
-  // Initial value resolution & seed if initialValue provided
-  let initialValue: T;
+  const sig = signal<T>(options.initialValue as T);
 
-  if (key !== undefined && yType instanceof Y.Map) {
-    if (yType.has(key)) {
-      initialValue = yType.get(key) as T;
-    } else if (options.initialValue !== undefined) {
-      initialValue = options.initialValue;
-      if (doc) {
-        doc.transact(() => {
-          yType.set(key, initialValue);
-        }, origin);
-      } else {
-        yType.set(key, initialValue);
-      }
-    } else {
-      initialValue = undefined as unknown as T;
-    }
-  } else {
-    const snapshot = getSnapshot<T>(yType);
-    const isEmpty =
-      yType instanceof Y.Map
-        ? yType.size === 0
-        : yType instanceof Y.Array
-          ? yType.length === 0
-          : yType instanceof Y.Text
-            ? yType.length === 0
-            : false;
-
-    if (isEmpty && options.initialValue !== undefined) {
-      initialValue = options.initialValue;
-      if (doc) {
-        doc.transact(() => {
-          if (yType instanceof Y.Map && initialValue && typeof initialValue === 'object') {
-            for (const [k, v] of Object.entries(initialValue as Record<string, any>)) {
-              yType.set(k, v);
-            }
-          } else if (yType instanceof Y.Array && Array.isArray(initialValue)) {
-            yType.insert(0, initialValue);
-          } else if (yType instanceof Y.Text && typeof initialValue === 'string') {
-            yType.insert(0, initialValue);
-          }
-        }, origin);
-      }
-    } else {
-      initialValue = snapshot;
-    }
-  }
-
-  const sig = signal<T>(initialValue);
-
-  // Batching scheduler state
+  // Active target and batching scheduler state
+  let currentType: YjsSharedType | null = null;
+  let hasInitialized = false;
   let isBatchPending = false;
   let destroyed = false;
   let rafId: number | null = null;
   let debounceTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  let microtaskToken = 0;
   const pendingPatches: CapturedPatch[] = [];
   let needsFullSnapshot = false;
 
+  const cancelPendingBatch = () => {
+    microtaskToken++;
+    isBatchPending = false;
+    pendingPatches.length = 0;
+    needsFullSnapshot = false;
+    if (debounceTimeoutId !== null) {
+      clearTimeout(debounceTimeoutId);
+      debounceTimeoutId = null;
+    }
+    if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
+  const readOrSeedValue = (target: YjsSharedType): T => {
+    const doc = target.doc;
+    if (key !== undefined && target instanceof Y.Map) {
+      if (target.has(key)) {
+        return target.get(key) as T;
+      }
+      if (options.initialValue !== undefined) {
+        if (doc) {
+          doc.transact(() => {
+            target.set(key, options.initialValue);
+          }, origin);
+        } else {
+          target.set(key, options.initialValue);
+        }
+        return options.initialValue;
+      }
+      return undefined as unknown as T;
+    }
+
+    const snapshot = getSnapshot<T>(target);
+    const isEmpty =
+      target instanceof Y.Map
+        ? target.size === 0
+        : target instanceof Y.Array
+          ? target.length === 0
+          : target instanceof Y.Text
+            ? target.length === 0
+            : false;
+
+    if (isEmpty && options.initialValue !== undefined) {
+      const seedValue = options.initialValue;
+      if (doc) {
+        doc.transact(() => {
+          if (target instanceof Y.Map && seedValue && typeof seedValue === 'object') {
+            for (const [k, v] of Object.entries(seedValue as Record<string, any>)) {
+              target.set(k, v);
+            }
+          } else if (target instanceof Y.Array && Array.isArray(seedValue)) {
+            target.insert(0, seedValue);
+          } else if (target instanceof Y.Text && typeof seedValue === 'string') {
+            target.insert(0, seedValue);
+          }
+        }, origin);
+      }
+      return seedValue;
+    }
+
+    return snapshot;
+  };
+
   const applyRemoteUpdate = () => {
-    if (destroyed) return;
-    if (key !== undefined && yType instanceof Y.Map) {
-      const val = yType.has(key) ? (yType.get(key) as T) : (options.initialValue as T);
+    if (destroyed || !currentType) return;
+    const target = currentType;
+
+    if (key !== undefined && target instanceof Y.Map) {
+      const val = target.has(key) ? (target.get(key) as T) : (options.initialValue as T);
       sig.set(val);
       return;
     }
@@ -870,7 +962,7 @@ export function yjsSignal<T>(
     if (needsFullSnapshot) {
       needsFullSnapshot = false;
       pendingPatches.length = 0;
-      sig.set(getSnapshot<T>(yType));
+      sig.set(getSnapshot<T>(target));
       return;
     }
 
@@ -883,7 +975,7 @@ export function yjsSignal<T>(
     for (const patch of patchesToApply) {
       nextValue = applyPatchAtPath(nextValue, patch.path, 0, patch);
       if (nextValue === PATCH_FAILED) {
-        sig.set(getSnapshot<T>(yType));
+        sig.set(getSnapshot<T>(target));
         return;
       }
     }
@@ -891,13 +983,17 @@ export function yjsSignal<T>(
   };
 
   const scheduleRemoteUpdate = () => {
-    if (destroyed) return;
+    if (destroyed || !currentType) return;
     if (batching === 'none') {
       applyRemoteUpdate();
     } else if (batching === 'microtask') {
       if (!isBatchPending) {
         isBatchPending = true;
+        const token = microtaskToken;
         queueMicrotask(() => {
+          if (token !== microtaskToken) {
+            return;
+          }
           isBatchPending = false;
           applyRemoteUpdate();
         });
@@ -912,7 +1008,7 @@ export function yjsSignal<T>(
         });
       }
     } else if (typeof batching === 'number' && batching > 0) {
-      if (debounceTimeoutId) {
+      if (debounceTimeoutId !== null) {
         clearTimeout(debounceTimeoutId);
       }
       debounceTimeoutId = setTimeout(() => {
@@ -924,14 +1020,12 @@ export function yjsSignal<T>(
     }
   };
 
-  const useDeep = key === undefined;
-
   const shallowObserver = (event: Y.YEvent<any>, transaction: Y.Transaction) => {
-    if (transaction.origin === origin) {
+    if (destroyed || !currentType || transaction.origin === origin) {
       return;
     }
 
-    if (key !== undefined && yType instanceof Y.Map) {
+    if (key !== undefined && currentType instanceof Y.Map) {
       const mapEvent = event as Y.YMapEvent<any>;
       if (mapEvent.keysChanged?.has(key)) {
         scheduleRemoteUpdate();
@@ -942,7 +1036,7 @@ export function yjsSignal<T>(
   };
 
   const deepObserver = (events: Y.YEvent<any>[], transaction: Y.Transaction) => {
-    if (transaction.origin === origin) {
+    if (destroyed || !currentType || transaction.origin === origin) {
       return;
     }
 
@@ -966,92 +1060,110 @@ export function yjsSignal<T>(
     scheduleRemoteUpdate();
   };
 
-  if (useDeep) {
-    yType.observeDeep(deepObserver);
-  } else {
-    yType.observe(shallowObserver);
+  const detachType = () => {
+    cancelPendingBatch();
+    if (currentType) {
+      if (useDeep) {
+        currentType.unobserveDeep(deepObserver);
+      } else {
+        currentType.unobserve(shallowObserver);
+      }
+      currentType = null;
+    }
+  };
+
+  const reconcile = (nextType: YjsSharedType | null | undefined) => {
+    if (destroyed) {
+      return;
+    }
+    const normalized = nextType ?? null;
+    if (hasInitialized && normalized === currentType) {
+      return;
+    }
+
+    detachType();
+    hasInitialized = true;
+
+    if (!normalized) {
+      sig.set(options.initialValue as T);
+      return;
+    }
+
+    currentType = normalized;
+    sig.set(readOrSeedValue(normalized));
+
+    if (useDeep) {
+      normalized.observeDeep(deepObserver);
+    } else {
+      normalized.observe(shallowObserver);
+    }
+  };
+
+  reconcile(resolveSignalInput(yType));
+
+  let effectRef: EffectRef | null = null;
+  if (isReactive && activeInjector) {
+    effectRef = effect(
+      () => {
+        const nextType = resolveSignalInput(yType);
+        untracked(() => {
+          reconcile(nextType);
+        });
+      },
+      { injector: activeInjector },
+    );
   }
 
   // Setup automatic cleanup when host component/service destroys
   let cleanupRef = options.destroyRef;
-  if (!cleanupRef) {
-    try {
-      assertInInjectionContext(yjsSignal);
-      cleanupRef = inject(DestroyRef);
-    } catch {
-      // Called outside injection context without explicit destroyRef
-    }
+  if (!cleanupRef && activeInjector) {
+    cleanupRef = activeInjector.get(DestroyRef, null) ?? undefined;
   }
 
   cleanupRef?.onDestroy(() => {
     destroyed = true;
-    pendingPatches.length = 0;
-    needsFullSnapshot = false;
-    if (debounceTimeoutId) {
-      clearTimeout(debounceTimeoutId);
-      debounceTimeoutId = null;
-    }
-    if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    if (useDeep) {
-      yType.unobserveDeep(deepObserver);
-    } else {
-      yType.unobserve(shallowObserver);
-    }
+    effectRef?.destroy();
+    detachType();
   });
 
-  const writable: WritableSignal<T> = Object.assign(() => sig(), {
-    set: (value: T) => {
-      pendingPatches.length = 0;
-      needsFullSnapshot = false;
+  return createWritableSignalWrapper(sig, (value: T) => {
+    cancelPendingBatch();
 
-      if (!doc) {
-        if (key !== undefined && yType instanceof Y.Map) {
-          if (value === undefined) {
-            yType.delete(key);
-          } else {
-            yType.set(key, value);
-          }
-        }
-        sig.set(value);
-        return;
-      }
-
-      doc.transact(() => {
-        if (key !== undefined && yType instanceof Y.Map) {
-          if (value === undefined) {
-            yType.delete(key);
-          } else if (yType.get(key) !== value) {
-            yType.set(key, value);
-          }
-        } else if (yType instanceof Y.Map) {
-          reconcileMap(yType, value as Record<string, any>, arrayEqual);
-        } else if (yType instanceof Y.Array) {
-          reconcileArray(yType, Array.isArray(value) ? value : [], trackBy, arrayEqual);
-        } else if (yType instanceof Y.Text) {
-          reconcileText(yType, typeof value === 'string' ? value : String(value ?? ''));
-        }
-      }, origin);
-
+    const target = currentType;
+    if (!target) {
       sig.set(value);
-    },
+      return;
+    }
 
-    update: (fn: (current: T) => T) => {
-      const nextValue = fn(sig());
-      writable.set(nextValue);
-    },
+    const doc = target.doc;
+    if (!doc) {
+      if (key !== undefined && target instanceof Y.Map) {
+        if (value === undefined) {
+          target.delete(key);
+        } else {
+          target.set(key, value);
+        }
+      }
+      sig.set(value);
+      return;
+    }
 
-    asReadonly: () => sig.asReadonly(),
-  }) as WritableSignal<T>;
+    doc.transact(() => {
+      if (key !== undefined && target instanceof Y.Map) {
+        if (value === undefined) {
+          target.delete(key);
+        } else if (target.get(key) !== value) {
+          target.set(key, value);
+        }
+      } else if (target instanceof Y.Map) {
+        reconcileMap(target, value as Record<string, any>, arrayEqual);
+      } else if (target instanceof Y.Array) {
+        reconcileArray(target, Array.isArray(value) ? value : [], trackBy, arrayEqual);
+      } else if (target instanceof Y.Text) {
+        reconcileText(target, typeof value === 'string' ? value : String(value ?? ''));
+      }
+    }, origin);
 
-  // Preserve Angular's internal [SIGNAL] symbol so isSignal(writable) returns true
-  for (const sym of Object.getOwnPropertySymbols(sig)) {
-    Object.defineProperty(writable, sym, {
-      value: (sig as unknown as Record<symbol, unknown>)[sym],
-    });
-  }
-
-  return writable;
+    sig.set(value);
+  });
 }

@@ -36,10 +36,10 @@ export function findNgPackages(
 }
 
 /**
- * Resolves aliased TypeScript symbols (with cycle guards) and returns true if the
- * underlying symbol represents a runtime value export rather than a type-only export.
+ * Follows TypeScript alias symbols to their underlying target symbol, guarding
+ * against self-referential or cyclic alias chains.
  */
-export function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
+export function resolveAliasedSymbol(checker: ts.TypeChecker, sym: ts.Symbol): ts.Symbol {
   let resolved = sym;
   const seen = new Set<ts.Symbol>([resolved]);
   while (resolved.flags & ts.SymbolFlags.Alias) {
@@ -48,6 +48,15 @@ export function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolea
     seen.add(next);
     resolved = next;
   }
+  return resolved;
+}
+
+/**
+ * Resolves aliased TypeScript symbols (with cycle guards) and returns true if the
+ * underlying symbol represents a runtime value export rather than a type-only export.
+ */
+export function isRuntimeSymbol(checker: ts.TypeChecker, sym: ts.Symbol): boolean {
+  const resolved = resolveAliasedSymbol(checker, sym);
   const valueFlags =
     ts.SymbolFlags.Function |
     ts.SymbolFlags.Class |

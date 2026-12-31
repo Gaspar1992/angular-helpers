@@ -4,6 +4,7 @@ import {
   ElementRef,
   inject,
   isSignal,
+  NgZone,
   PLATFORM_ID,
   type EffectRef,
   type Signal,
@@ -17,7 +18,13 @@ import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
  * Options for `injectEventListener`, combining native `AddEventListenerOptions`
  * with Angular's `InjectorOptions`.
  */
-export interface InjectEventListenerOptions extends AddEventListenerOptions, InjectorOptions {}
+export interface InjectEventListenerOptions extends AddEventListenerOptions, InjectorOptions {
+  /**
+   * Attach the DOM event listener outside `NgZone` via `NgZone.runOutsideAngular()`
+   * when `NgZone` is available. Defaults to `false`.
+   */
+  runOutsideAngular?: boolean;
+}
 
 /**
  * Cleanup function returned by `injectEventListener` to manually remove the listener early.
@@ -95,7 +102,7 @@ export function injectEventListener(
   listener: (event: never) => void,
   options?: InjectEventListenerOptions,
 ): EventListenerCleanup {
-  const { injector, ...restOptions } = options ?? {};
+  const { injector, runOutsideAngular = false, ...restOptions } = options ?? {};
   const listenerOptions: AddEventListenerOptions | undefined =
     Object.keys(restOptions).length > 0 ? restOptions : undefined;
 
@@ -106,6 +113,7 @@ export function injectEventListener(
     }
 
     const destroyRef = inject(DestroyRef);
+    const ngZone = inject(NgZone, { optional: true });
     const eventListener = listener as unknown as EventListener;
 
     let stopped = false;
@@ -129,10 +137,18 @@ export function injectEventListener(
         return;
       }
 
-      if (listenerOptions) {
-        resolved.addEventListener(event, eventListener, listenerOptions);
+      const registerListener = (): void => {
+        if (listenerOptions) {
+          resolved.addEventListener(event, eventListener, listenerOptions);
+        } else {
+          resolved.addEventListener(event, eventListener);
+        }
+      };
+
+      if (runOutsideAngular && ngZone) {
+        ngZone.runOutsideAngular(registerListener);
       } else {
-        resolved.addEventListener(event, eventListener);
+        registerListener();
       }
 
       activeCleanup = () => {

@@ -187,5 +187,6 @@ export const WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN = new InjectionToken<
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     refetchInterval: false,
+    refetchIntervalInBackground: false,
   }),
 });

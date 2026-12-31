@@ -32,3 +32,22 @@ export {
   toAdkFunctionTool,
   type AdkToolParametersSchema,
 } from './to-adk-function-tool';
+export { geminiSchemaToJsonSchema } from './adk-llm-translation';
+export { AdkWireDriverLlm, type AdkWireDriverLlmParams } from './adk-wire-driver-llm';
+export {
+  createAdkAnthropicModel,
+  createAdkOllamaModel,
+  createAdkOpenAiModel,
+  createAdkWireModel,
+  registerAdkAnthropicModels,
+  registerAdkOllamaModels,
+  registerAdkOpenAiModels,
+  registerAdkWireModel,
+  type AdkAnthropicModelConfig,
+  type AdkOllamaModelConfig,
+  type AdkOpenAiModelConfig,
+  type RegisterAdkAnthropicModelsOptions,
+  type RegisterAdkOllamaModelsOptions,
+  type RegisterAdkOpenAiModelsOptions,
+  type RegisterAdkWireModelOptions,
+} from './adk-models';

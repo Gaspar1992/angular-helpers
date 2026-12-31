@@ -2,6 +2,7 @@ import {
   DestroyRef,
   inject,
   Injector,
+  NgZone,
   PLATFORM_ID,
   signal,
   type Signal,
@@ -143,6 +144,7 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
   return assertInjector(injectMagicKeys, options?.injector, () => {
     const platformId = inject(PLATFORM_ID);
     const destroyRef = inject(DestroyRef);
+    const ngZone = inject(NgZone, { optional: true });
     const isBrowser = isPlatformBrowser(platformId);
     const aliasMap = buildAliasMap(options?.aliasMap);
 
@@ -163,13 +165,21 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
       }
     };
 
+    const syncSignalsInZone = (): void => {
+      if (ngZone) {
+        ngZone.run(syncSignals);
+      } else {
+        syncSignals();
+      }
+    };
+
     const resetKeys = (): void => {
       if (activeKeys.size === 0 && activeCodes.size === 0) {
         return;
       }
       activeKeys.clear();
       activeCodes.clear();
-      syncSignals();
+      syncSignalsInZone();
     };
 
     let controller: Pausable;
@@ -188,7 +198,11 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
       const passive = options?.passive ?? true;
       const ignoreInputs = options?.ignoreInputs ?? false;
 
-      const listenerOptions: InjectEventListenerOptions = { injector, passive };
+      const listenerOptions: InjectEventListenerOptions = {
+        injector,
+        passive,
+        runOutsideAngular: true,
+      };
 
       const onKeyDown = (event: KeyboardEvent): void => {
         if (ignoreInputs && isEditableEventTarget(event)) {
@@ -208,7 +222,7 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
         }
 
         if (changed) {
-          syncSignals();
+          syncSignalsInZone();
         }
       };
 
@@ -241,7 +255,7 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
         }
 
         if (changed) {
-          syncSignals();
+          syncSignalsInZone();
         }
       };
 
@@ -262,8 +276,16 @@ export function injectMagicKeys(options?: MagicKeysOptions): MagicKeysRef {
 
           if (win) {
             cleanups.push(
-              injectEventListener(win, 'blur', resetKeys, { injector, passive: true }),
-              injectEventListener(win, 'focus', resetKeys, { injector, passive: true }),
+              injectEventListener(win, 'blur', resetKeys, {
+                injector,
+                passive: true,
+                runOutsideAngular: true,
+              }),
+              injectEventListener(win, 'focus', resetKeys, {
+                injector,
+                passive: true,
+                runOutsideAngular: true,
+              }),
             );
           }
 

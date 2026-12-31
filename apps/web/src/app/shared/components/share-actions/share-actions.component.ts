@@ -7,13 +7,55 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { AnalyticsService } from '../../../core/services/analytics.service';
 import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
+const TRACKING_PARAM_NAMES = new Set(['fbclid', 'gclid']);
+
+function isTrackingParam(name: string): boolean {
+  const normalized = name.toLowerCase();
+  return normalized.startsWith('utm_') || TRACKING_PARAM_NAMES.has(normalized);
+}
+
+function sanitizeShareUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return SITE_BASE_URL;
+  }
+
+  let parsed: URL;
+  try {
+    if (/^https?:\/\//i.test(trimmed)) {
+      parsed = new URL(trimmed);
+    } else {
+      const relative = trimmed.replace(/^\/+/, '');
+      parsed = new URL(relative, `${SITE_BASE_URL}/`);
+    }
+  } catch {
+    return SITE_BASE_URL;
+  }
+
+  for (const key of Array.from(parsed.searchParams.keys())) {
+    if (isTrackingParam(key)) {
+      parsed.searchParams.delete(key);
+    }
+  }
+
+  const cleanPathname = parsed.pathname.replace(/\/+$/, '');
+  parsed.pathname = cleanPathname || '/';
+
+  if (!cleanPathname && !parsed.search && !parsed.hash) {
+    return parsed.origin;
+  }
+
+  return parsed.toString();
+}
 
 @Component({
   selector: 'app-share-actions',
@@ -79,17 +121,19 @@ export class ShareActionsComponent {
   private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
   private isDestroyed = false;
 
+  private readonly routerUrl = this.router?.events
+    ? toSignal(
+        this.router.events.pipe(
+          filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          map((event) => event.urlAfterRedirects),
+        ),
+        { initialValue: this.router.url },
+      )
+    : computed(() => this.router?.url ?? '');
+
   readonly canonicalUrl = computed(() => {
-    const raw = this.url().trim() || this.router?.url || '';
-    if (/^https?:\/\//i.test(raw)) {
-      return raw.replace(/\/+$/, '');
-    }
-    const cleanPath = raw.split(/[?#]/, 1)[0].replace(/\/+$/, '');
-    if (!cleanPath) {
-      return SITE_BASE_URL;
-    }
-    const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
-    return `${SITE_BASE_URL}${normalizedPath}`;
+    const raw = this.url().trim() || this.routerUrl();
+    return sanitizeShareUrl(raw);
   });
 
   readonly linkedInShareUrl = computed(() => {

@@ -1029,3 +1029,32 @@ export function getNavLibrariesForVersion(version: AngularVersion): readonly Lib
   }
   return DOCS_NAV_LIBRARIES;
 }
+
+export function getExcludedNavRoutesForVersion(version: AngularVersion): ReadonlySet<string> {
+  const includedLibraries = getNavLibrariesForVersion(version);
+  if (includedLibraries === DOCS_NAV_LIBRARIES) {
+    return new Set();
+  }
+
+  const includedLibraryIds = new Set(includedLibraries.map((lib) => lib.id));
+  const includedItemRoutes = new Set(
+    includedLibraries.flatMap((lib) =>
+      lib.sections.flatMap((section) => section.items.map((item) => item.route)),
+    ),
+  );
+
+  const excluded = new Set<string>();
+  for (const lib of DOCS_NAV_LIBRARIES) {
+    if (!includedLibraryIds.has(lib.id)) {
+      excluded.add(lib.overviewRoute);
+    }
+    for (const section of lib.sections) {
+      for (const item of section.items) {
+        if (!includedItemRoutes.has(item.route)) {
+          excluded.add(item.route);
+        }
+      }
+    }
+  }
+  return excluded;
+}

@@ -38,6 +38,10 @@ export function normalizeSSEUrl(url: string | URL | null | undefined): string | 
   return trimmed.length > 0 ? trimmed : null;
 }
 
+export function normalizeSSEEventTypes(eventTypes?: string[]): string[] {
+  return Array.from(new Set((eventTypes ?? []).filter((type) => type !== 'message')));
+}
+
 export function getEventSourceClosedState(): number {
   return typeof EventSource !== 'undefined' && typeof EventSource.CLOSED === 'number'
     ? EventSource.CLOSED

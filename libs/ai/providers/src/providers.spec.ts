@@ -2229,4 +2229,24 @@ describe('@angular-helpers/ai/providers', () => {
     await customSession.prompt('Custom');
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
+
+  it('normalizes multimodal message content parts to plain text in session history', () => {
+    const history = createAiSessionHistory();
+    history.commitTurn(
+      {
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Describe this image' },
+          { type: 'image', value: new Uint8Array([1, 2, 3]), mimeType: 'image/png' },
+          { type: 'text', value: 'Be concise' },
+        ],
+      },
+      'A tiny PNG.',
+    );
+
+    expect(history.snapshot()).toEqual([
+      { role: 'user', content: 'Describe this image\nBe concise' },
+      { role: 'assistant', content: 'A tiny PNG.' },
+    ]);
+  });
 });
