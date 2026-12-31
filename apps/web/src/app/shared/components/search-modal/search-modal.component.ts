@@ -185,7 +185,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       [attr.aria-label]="messages.scrollCategoryLeftAriaLabel"
                       [appHorizontalScrollButton]="categoryScroll"
                       direction="left"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-border-control bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-primary focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -225,9 +225,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           [class.border-primary/50]="selectedCategory() === chip.id"
                           [class.bg-base-200/80]="selectedCategory() !== chip.id"
                           [class.text-base-content/75]="selectedCategory() !== chip.id"
-                          [class.border-base-content/15]="selectedCategory() !== chip.id"
+                          [class.border-border-control]="selectedCategory() !== chip.id"
                           [class.hover:text-base-content]="selectedCategory() !== chip.id"
-                          [class.hover:border-base-content/30]="selectedCategory() !== chip.id"
+                          [class.hover:border-primary]="selectedCategory() !== chip.id"
                           [attr.aria-pressed]="selectedCategory() === chip.id ? 'true' : 'false'"
                           (focus)="onFilterChipFocus($event, categoryScroll)"
                           (click)="onCategoryChipClick(chip.id, $event)"
@@ -258,7 +258,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       [attr.aria-label]="messages.scrollCategoryRightAriaLabel"
                       [appHorizontalScrollButton]="categoryScroll"
                       direction="right"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-border-control bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-primary focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -286,7 +286,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       [attr.aria-label]="messages.scrollPackageLeftAriaLabel"
                       [appHorizontalScrollButton]="packageScroll"
                       direction="left"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-border-control bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-primary focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -327,9 +327,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                           [class.border-info/50]="selectedPackage() === pkgChip.id"
                           [class.bg-base-200/60]="selectedPackage() !== pkgChip.id"
                           [class.text-base-content/70]="selectedPackage() !== pkgChip.id"
-                          [class.border-base-content/15]="selectedPackage() !== pkgChip.id"
+                          [class.border-border-control]="selectedPackage() !== pkgChip.id"
                           [class.hover:text-base-content]="selectedPackage() !== pkgChip.id"
-                          [class.hover:border-base-content/30]="selectedPackage() !== pkgChip.id"
+                          [class.hover:border-primary]="selectedPackage() !== pkgChip.id"
                           [attr.aria-pressed]="selectedPackage() === pkgChip.id ? 'true' : 'false'"
                           (focus)="onFilterChipFocus($event, packageScroll)"
                           (click)="onPackageChipClick(pkgChip.id, $event)"
@@ -360,7 +360,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       [attr.aria-label]="messages.scrollPackageRightAriaLabel"
                       [appHorizontalScrollButton]="packageScroll"
                       direction="right"
-                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
+                      class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-border-control bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-primary focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
                         aria-hidden="true"
@@ -403,7 +403,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                     <button
                       type="button"
                       data-testid="search-modal-suggestion-chip"
-                      class="px-3 py-1.5 rounded-full text-xs font-mono font-medium bg-base-200/70 text-base-content/85 border border-base-content/15 hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+                      class="px-3 py-1.5 rounded-full text-xs font-mono font-medium bg-base-200/70 text-base-content/85 border border-border-control hover:border-primary hover:text-primary transition-colors cursor-pointer"
                       (click)="applySuggestion(suggestion)"
                     >
                       {{ suggestion }}

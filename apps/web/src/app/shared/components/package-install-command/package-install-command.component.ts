@@ -26,7 +26,7 @@ export type PackageInstallCommandVariant = 'card' | 'button';
       <button
         type="button"
         [attr.data-testid]="buttonTestId()"
-        class="flex items-start justify-between gap-2.5 w-full min-h-11 sm:min-h-8 max-w-full rounded-xl border border-primary/25 bg-primary/10 px-3 py-2 text-left font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        class="flex items-start justify-between gap-2.5 w-full min-h-11 sm:min-h-8 max-w-full rounded-xl border border-border-control bg-primary/10 px-3 py-2 text-left font-mono text-[11px] sm:text-xs text-primary hover:border-primary hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
         [class.text-success]="copied()"
         [class.border-success/40]="copied()"
         [class.bg-success/10]="copied()"
@@ -84,7 +84,7 @@ export type PackageInstallCommandVariant = 'card' | 'button';
         <button
           type="button"
           [attr.data-testid]="buttonTestId()"
-          class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg bg-base-content/5 hover:bg-base-content/10 text-xs font-bold text-base-content/85 hover:text-base-content shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+          class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg border border-border-control bg-base-content/5 hover:border-primary hover:bg-base-content/10 text-xs font-bold text-base-content/85 hover:text-base-content shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
           [attr.aria-label]="ariaLabel()"
           (click)="copy()"
