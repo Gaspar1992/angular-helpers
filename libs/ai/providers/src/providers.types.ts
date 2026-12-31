@@ -39,13 +39,28 @@ export interface AiWireToolCallDelta {
   readonly argumentsDelta?: string;
 }
 
+/** Structured error payload emitted on a wire protocol frame (e.g. mid-stream SSE error). */
+export interface AiWireError {
+  readonly message: string;
+  readonly code?: string;
+}
+
+/** Tool execution result emitted on a wire protocol frame (e.g. server-executed ADK tool result). */
+export interface AiWireToolResult {
+  readonly id?: string;
+  readonly name: string;
+  readonly response: unknown;
+}
+
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
   readonly toolCallDeltas?: readonly AiWireToolCallDelta[];
+  readonly toolResults?: readonly AiWireToolResult[];
   readonly usage?: AiWireUsage;
   readonly finishReason?: AiFinishReason;
+  readonly error?: AiWireError;
 }
 
 /** Normalized text content part passed to `AiWireDriver.buildRequest()`. */
@@ -336,6 +351,19 @@ export class AiProviderTimeoutError extends Error {
     this.name = 'AiProviderTimeoutError';
     this.kind = kind;
     this.timeoutMs = timeoutMs;
+  }
+}
+
+/** Typed error thrown when a provider wire frame carries an explicit stream error payload. */
+export class AiProviderStreamError extends Error {
+  readonly driverId: string;
+  readonly code: string | undefined;
+
+  constructor(driverId: string, message: string, code?: string) {
+    super(message);
+    this.name = 'AiProviderStreamError';
+    this.driverId = driverId;
+    this.code = code;
   }
 }
 

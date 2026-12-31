@@ -1,11 +1,24 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { createEvent, StreamingMode, type Event } from '@google/adk';
+import {
+  BaseLlm,
+  createEvent,
+  InMemoryRunner,
+  LlmAgent,
+  StreamingMode,
+  type Event,
+  type LlmRequest,
+  type LlmResponse,
+} from '@google/adk';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { defineAiTool, type StandardSchemaV1 } from '@angular-helpers/ai';
-import { createAdkProxyProvider } from '@angular-helpers/ai/providers';
+import {
+  AiProviderHttpError,
+  createAdkProxyProvider,
+  type AiWireToolResult,
+} from '@angular-helpers/ai/providers';
 import {
   ADK_SSE_DONE_FRAME,
   buildAdkUserContent,
@@ -897,6 +910,595 @@ describe('@angular-helpers/ai/adk', () => {
       expect(session.contextUsage).toBe(14);
       expect(seenSessions).toHaveLength(1);
       expect(seenSessions[0]).toBe(provider.getSessionId());
+    });
+
+    it('rejects both streaming and non-streaming calls in createAdkProxyProvider on EventType.ERROR and thrown runner exceptions', async () => {
+      const errorEventRunner: AdkRunnerLike = {
+        runAsync: async function* () {
+          yield makeEvent({
+            partial: true,
+            content: { role: 'model', parts: [{ text: 'Before error ' }] },
+          });
+          yield makeEvent({
+            errorCode: 'MODEL_ERROR',
+            errorMessage: 'Upstream LLM rate limit exceeded',
+          });
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const webHandler = createAdkWebHandler({ runner: errorEventRunner });
+
+      // Direct non-streaming HTTP check returns HTTP 502 JSON error
+      const directRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: 'err-sess', prompt: 'Hi', stream: false }),
+        }),
+      );
+      expect(directRes.status).toBe(502);
+      expect(await directRes.json()).toEqual({ error: 'Upstream LLM rate limit exceeded' });
+
+      // Via createAdkProxyProvider: non-streaming rejects with AiProviderHttpError(502)
+      const provider = createAdkProxyProvider({
+        url: 'http://localhost/api/ai/adk',
+        maxRetries: 0,
+        fetch: (input, init) => webHandler(new Request(input, init)),
+      });
+      const session = await provider.createSession({});
+
+      await expect(session.prompt('Hi')).rejects.toMatchObject({
+        name: 'AiProviderHttpError',
+        status: 502,
+      });
+
+      // Via createAdkProxyProvider: streaming rejects with AiProviderStreamError
+      await expect(
+        (async () => {
+          for await (const _chunk of session.promptStreaming!('Hi')) {
+            // consume
+          }
+        })(),
+      ).rejects.toMatchObject({
+        name: 'AiProviderStreamError',
+        message: 'Upstream LLM rate limit exceeded',
+      });
+
+      // Thrown runner exception rejects both streaming and non-streaming calls
+      const throwingRunner: AdkRunnerLike = {
+        runAsync: async function* () {
+          yield makeEvent({
+            partial: true,
+            content: { role: 'model', parts: [{ text: 'Starting...' }] },
+          });
+          throw new Error('Runner crashed unexpectedly');
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+      const throwingHandler = createAdkWebHandler({ runner: throwingRunner });
+      const throwingProvider = createAdkProxyProvider({
+        url: 'http://localhost/api/ai/adk',
+        maxRetries: 0,
+        fetch: (input, init) => throwingHandler(new Request(input, init)),
+      });
+      const throwingSession = await throwingProvider.createSession({});
+
+      await expect(throwingSession.prompt('Boom')).rejects.toBeInstanceOf(AiProviderHttpError);
+      await expect(
+        (async () => {
+          for await (const _chunk of throwingSession.promptStreaming!('Boom')) {
+            // consume
+          }
+        })(),
+      ).rejects.toMatchObject({
+        name: 'AiProviderStreamError',
+        message: 'ADK agent execution failed.',
+      });
+    });
+
+    it('completes end-to-end HITL pause, approval/denial, resume, and toolResult delivery with real ADK InMemoryRunner', async () => {
+      class ScriptedHitlLlm extends BaseLlm {
+        static override readonly supportedModels = ['scripted-hitl'];
+        private llmCallCount = 0;
+
+        override async *generateContentAsync(
+          llmRequest: LlmRequest,
+        ): AsyncGenerator<LlmResponse, void> {
+          this.llmCallCount += 1;
+
+          // Look for a functionResponse for delete_account in the conversation contents
+          const contents = llmRequest.contents ?? [];
+          for (const content of [...contents].reverse()) {
+            const fnResp = content.parts?.find(
+              (p) => p.functionResponse?.name === 'delete_account',
+            )?.functionResponse;
+            if (fnResp) {
+              const resp = fnResp.response as Record<string, unknown> | undefined;
+              const summary = resp?.['deleted']
+                ? `Account ${String(resp['accountId'])} deleted.`
+                : `Action not executed: ${String(resp?.['error'] ?? 'rejected')}`;
+              yield {
+                content: {
+                  role: 'model',
+                  parts: [{ text: summary }],
+                },
+                turnComplete: true,
+              };
+              return;
+            }
+          }
+
+          // First turn for each prompt: request the sensitive tool
+          const callId = `orig-call-${this.llmCallCount}`;
+          yield {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    id: callId,
+                    name: 'delete_account',
+                    args: { accountId: 'acct-42' },
+                  },
+                },
+              ],
+            },
+            turnComplete: true,
+          };
+        }
+
+        override async connect(): Promise<never> {
+          throw new Error('Live connection not supported in scripted test LLM.');
+        }
+      }
+
+      const executeSpy = vi.fn((args: { accountId: string }) => ({
+        deleted: true,
+        accountId: args.accountId,
+      }));
+
+      const sensitiveTool = toAdkFunctionTool(
+        defineAiTool({
+          name: 'delete_account',
+          description: 'Deletes a customer account',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              accountId: { type: 'string' },
+            },
+            required: ['accountId'],
+          } as const,
+          needsApproval: true,
+          execute: executeSpy,
+        }),
+      );
+
+      const agent = new LlmAgent({
+        name: 'admin_agent',
+        model: new ScriptedHitlLlm({ model: 'scripted-hitl' }),
+        tools: [sensitiveTool],
+      });
+
+      const runner = new InMemoryRunner({ agent, appName: 'hitl-test-app' });
+      const webHandler = createAdkWebHandler({ runner });
+
+      const observedToolResults: AiWireToolResult[] = [];
+      const provider = createAdkProxyProvider({
+        url: 'http://localhost/api/ai/adk',
+        onToolResult: (result) => observedToolResults.push(result),
+        fetch: (input, init) => webHandler(new Request(input, init)),
+      });
+
+      const session = await provider.createSession({});
+
+      // Step 1: Send initial prompt — auto-bootstraps session and pauses for confirmation
+      const pauseTurn = await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-1',
+            role: 'user',
+            content: 'Please delete account acct-42',
+            createdAt: new Date(),
+          },
+        ],
+        tools: [],
+      });
+
+      expect(executeSpy).not.toHaveBeenCalled();
+      const confirmationCall = pauseTurn.toolCalls?.find(
+        (tc) => tc.name === 'adk_request_confirmation',
+      );
+      expect(confirmationCall).toBeDefined();
+      expect(confirmationCall!.id.length).toBeGreaterThan(0);
+
+      // Step 2: Send user approval back via toolResult — ADK resumes, executes tool, and returns final text
+      const resumeTurn = await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-1',
+            role: 'user',
+            content: 'Please delete account acct-42',
+            createdAt: new Date(),
+          },
+          {
+            id: 'a-1',
+            role: 'assistant',
+            content: '',
+            toolCalls: [confirmationCall!],
+            createdAt: new Date(),
+          },
+          {
+            id: 't-1',
+            role: 'tool',
+            content: '{"confirmed":true}',
+            toolResult: {
+              toolCallId: confirmationCall!.id,
+              name: 'adk_request_confirmation',
+              output: { confirmed: true },
+            },
+            createdAt: new Date(),
+          },
+        ],
+        tools: [],
+      });
+
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      expect(executeSpy).toHaveBeenCalledWith({ accountId: 'acct-42' }, expect.anything());
+      expect(resumeTurn.text).toBe('Account acct-42 deleted.');
+      expect(
+        observedToolResults.some(
+          (r) =>
+            r.name === 'delete_account' &&
+            (r.response as Record<string, unknown>)?.['deleted'] === true,
+        ),
+      ).toBe(true);
+
+      // Step 3: Verify denial path does not execute the sensitive tool
+      provider.resetSession();
+      const denyPauseTurn = await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-2',
+            role: 'user',
+            content: 'Delete account acct-42 again',
+            createdAt: new Date(),
+          },
+        ],
+        tools: [],
+      });
+      const denyConfCall = denyPauseTurn.toolCalls?.find(
+        (tc) => tc.name === 'adk_request_confirmation',
+      );
+      expect(denyConfCall).toBeDefined();
+
+      const deniedResumeTurn = await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-2',
+            role: 'user',
+            content: 'Delete account acct-42 again',
+            createdAt: new Date(),
+          },
+          {
+            id: 'a-2',
+            role: 'assistant',
+            content: '',
+            toolCalls: [denyConfCall!],
+            createdAt: new Date(),
+          },
+          {
+            id: 't-2',
+            role: 'tool',
+            content: '{"denied":true}',
+            toolResult: {
+              toolCallId: denyConfCall!.id,
+              name: 'adk_request_confirmation',
+              denied: true,
+              denialReason: 'Operator rejected',
+            },
+            createdAt: new Date(),
+          },
+        ],
+        tools: [],
+      });
+
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      expect(deniedResumeTurn.text).toContain('Action not executed');
+    });
+
+    it('supports session bootstrap options (default auto-create, custom callback, race recovery, and opt-out)', async () => {
+      const sessions = new Map<string, { id: string }>();
+      const getSession = vi.fn(async ({ sessionId }: { sessionId: string }) =>
+        sessions.get(sessionId),
+      );
+      const createSession = vi.fn(async ({ sessionId }: { sessionId?: string }) => {
+        const id = sessionId ?? 'generated';
+        const created = { id };
+        sessions.set(id, created);
+        return created;
+      });
+
+      const runner: AdkRunnerLike = {
+        appName: 'bootstrap-app',
+        sessionService: { getSession, createSession },
+        runAsync: async function* () {
+          yield makeEvent({ content: { role: 'model', parts: [{ text: 'ok' }] } });
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      // Default ensureSession creates missing session once and reuses it on turn 2
+      const handler = createAdkWebHandler({ runner });
+      await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: 'auto-1', prompt: 'Turn 1', stream: false }),
+        }),
+      );
+      await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: 'auto-1', prompt: 'Turn 2', stream: false }),
+        }),
+      );
+      expect(createSession).toHaveBeenCalledTimes(1);
+      expect(createSession).toHaveBeenCalledWith({
+        appName: 'bootstrap-app',
+        userId: 'anonymous',
+        sessionId: 'auto-1',
+      });
+
+      // ensureSession: false skips sessionService calls
+      createSession.mockClear();
+      getSession.mockClear();
+      const optOutHandler = createAdkWebHandler({ runner, ensureSession: false });
+      await optOutHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: 'auto-2', prompt: 'Skip', stream: false }),
+        }),
+      );
+      expect(getSession).not.toHaveBeenCalled();
+      expect(createSession).not.toHaveBeenCalled();
+
+      // Custom ensureSession callback receives full context
+      const customEnsure = vi.fn();
+      const customHandler = createAdkWebHandler({ runner, ensureSession: customEnsure });
+      await customHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            sessionId: 'auto-3',
+            prompt: 'Custom',
+            stateDelta: { role: 'editor' },
+            stream: false,
+          }),
+        }),
+      );
+      expect(customEnsure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          runner,
+          userId: 'anonymous',
+          sessionId: 'auto-3',
+          stateDelta: { role: 'editor' },
+        }),
+      );
+
+      // Concurrent race recovery when createSession throws after another request created it
+      let raceCalls = 0;
+      const racingRunner: AdkRunnerLike = {
+        appName: 'race-app',
+        sessionService: {
+          getSession: vi.fn(async () => {
+            raceCalls += 1;
+            return raceCalls === 1 ? undefined : { id: 'race-sess' };
+          }),
+          createSession: vi.fn(async () => {
+            throw new Error('Already exists');
+          }),
+        },
+        runAsync: async function* () {
+          yield makeEvent({ content: { role: 'model', parts: [{ text: 'recovered' }] } });
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+      const raceHandler = createAdkWebHandler({ runner: racingRunner });
+      const raceRes = await raceHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId: 'race-sess', prompt: 'Hi', stream: false }),
+        }),
+      );
+      expect(raceRes.status).toBe(200);
+      expect(await raceRes.json()).toEqual({ text: 'recovered' });
+    });
+
+    it('passes image and audio parts through createAdkProxyProvider into ADK inlineData and rejects invalid MIME or oversized media with HTTP 400', async () => {
+      const receivedMessages: Array<Parameters<AdkRunnerLike['runAsync']>[0]['newMessage']> = [];
+      const runner: AdkRunnerLike = {
+        runAsync: async function* (params) {
+          receivedMessages.push(params.newMessage);
+          yield makeEvent({ content: { role: 'model', parts: [{ text: 'Media received' }] } });
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const webHandler = createAdkWebHandler({
+        runner,
+        maxMediaPartBytes: 16,
+        maxTotalMediaBytes: 24,
+        maxPartsPerMessage: 4,
+      });
+
+      const provider = createAdkProxyProvider({
+        url: 'http://localhost/api/ai/adk',
+        fetch: (input, init) => webHandler(new Request(input, init)),
+      });
+
+      const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const wavBytes = new Uint8Array([
+        0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+      ]);
+
+      const session = await provider.createSession({});
+      const answer = await session.prompt([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Analyze both' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: wavBytes },
+          ],
+        },
+      ]);
+
+      expect(answer).toBe('Media received');
+      expect(receivedMessages[0]).toEqual({
+        role: 'user',
+        parts: [
+          { text: 'Analyze both' },
+          { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+          { inlineData: { mimeType: 'audio/wav', data: 'UklGRiQAAABXQVZF' } },
+        ],
+      });
+
+      // Disallowed MIME type (image/svg+xml) returns HTTP 400
+      const svgRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: '',
+                parts: [{ type: 'image', mimeType: 'image/svg+xml', data: 'PHN2Zz48L3N2Zz4=' }],
+              },
+            ],
+          }),
+        }),
+      );
+      expect(svgRes.status).toBe(400);
+
+      // Disallowed audio MIME type returns HTTP 400
+      const badAudioMimeRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: '',
+                parts: [
+                  { type: 'audio', mimeType: 'application/octet-stream', data: 'UklGRiQAAABXQVZF' },
+                ],
+              },
+            ],
+          }),
+        }),
+      );
+      expect(badAudioMimeRes.status).toBe(400);
+
+      // Invalid base64 returns HTTP 400
+      const badBase64Res = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: '',
+                parts: [{ type: 'image', mimeType: 'image/png', data: 'not-valid-base64!!!' }],
+              },
+            ],
+          }),
+        }),
+      );
+      expect(badBase64Res.status).toBe(400);
+
+      // Oversized single media part (> 16 bytes) returns HTTP 400
+      const oversizedData = Buffer.from(Uint8Array.from({ length: 20 }, (_, i) => i)).toString(
+        'base64',
+      );
+      const oversizedPartRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: '',
+                parts: [{ type: 'image', mimeType: 'image/png', data: oversizedData }],
+              },
+            ],
+          }),
+        }),
+      );
+      expect(oversizedPartRes.status).toBe(400);
+
+      // Combined media parts exceeding maxTotalMediaBytes (24 bytes) returns HTTP 400
+      const mediumData = Buffer.from(Uint8Array.from({ length: 15 }, (_, i) => i)).toString(
+        'base64',
+      );
+      const totalOversizedRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: '',
+                parts: [
+                  { type: 'image', mimeType: 'image/png', data: mediumData },
+                  { type: 'image', mimeType: 'image/png', data: mediumData },
+                ],
+              },
+            ],
+          }),
+        }),
+      );
+      expect(totalOversizedRes.status).toBe(400);
+
+      // Invalid toolResult payload returns HTTP 400
+      const badToolResultRes = await webHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'tool',
+                content: '',
+                toolResult: { toolCallId: '', name: 'adk_request_confirmation' },
+              },
+            ],
+          }),
+        }),
+      );
+      expect(badToolResultRes.status).toBe(400);
+    });
+
+    it('bundles createAdkProxyProvider for browsers without pulling @google/adk or Node built-ins', async () => {
+      const { build } = await import('esbuild');
+      const result = await build({
+        stdin: {
+          contents: `
+            import { createAdkProxyProvider } from './libs/ai/providers/src/drivers/adk-proxy.driver.ts';
+            export const provider = createAdkProxyProvider({ url: '/api/ai/adk' });
+          `,
+          resolveDir: process.cwd(),
+          loader: 'ts',
+        },
+        bundle: true,
+        platform: 'browser',
+        format: 'esm',
+        write: false,
+        external: ['@angular-helpers/ai'],
+      });
+
+      const bundledCode = result.outputFiles[0]?.text ?? '';
+      expect(bundledCode).toContain('adk-proxy');
+      expect(bundledCode).not.toContain('@google/adk');
+      expect(bundledCode).not.toContain('node:');
     });
   });
 

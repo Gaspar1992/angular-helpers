@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAdkProxyProvider } from '../index';
+import { AiProviderHttpError, createAdkProxyProvider, type AiWireToolResult } from '../index';
+import { AiProviderStreamError } from '../providers.types';
 import { makeStreamResponse } from '../providers.test-utils';
+import { adkProxyWireDriver } from './adk-proxy.driver';
 
 describe('adkProxyWireDriver', () => {
   it('manages sessionId, stateless mode, stateDelta, and usage frames via createAdkProxyProvider()', async () => {
@@ -92,5 +94,242 @@ describe('adkProxyWireDriver', () => {
     const customSession = await customProvider.createSession({});
     await customSession.prompt('Custom');
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
+  });
+
+  it('parses error and toolResult frames directly in adkProxyWireDriver.parseFrame()', () => {
+    const receivedToolResults: AiWireToolResult[] = [];
+    const config = {
+      url: '/api/ai/adk',
+      onToolResult: (result: AiWireToolResult) => {
+        receivedToolResults.push(result);
+      },
+    };
+
+    expect(
+      adkProxyWireDriver.parseFrame(
+        { error: { message: 'Quota exceeded', code: 'RATE_LIMIT' } },
+        config,
+      ),
+    ).toEqual({
+      error: { message: 'Quota exceeded', code: 'RATE_LIMIT' },
+    });
+
+    expect(adkProxyWireDriver.parseFrame({ error: 'Upstream failed' }, config)).toEqual({
+      error: { message: 'Upstream failed' },
+    });
+
+    expect(
+      adkProxyWireDriver.parseFrame(
+        { toolResult: { id: 'call-1', name: 'get_weather', response: { tempC: 21 } } },
+        config,
+      ),
+    ).toEqual({
+      toolResults: [{ id: 'call-1', name: 'get_weather', response: { tempC: 21 } }],
+    });
+
+    expect(
+      adkProxyWireDriver.parseFrame(
+        {
+          text: 'Done',
+          toolResults: [{ id: 'call-2', name: 'lookup', response: { ok: true } }],
+        },
+        config,
+      ),
+    ).toEqual({
+      text: 'Done',
+      toolResults: [{ id: 'call-2', name: 'lookup', response: { ok: true } }],
+    });
+
+    expect(receivedToolResults).toEqual([
+      { id: 'call-1', name: 'get_weather', response: { tempC: 21 } },
+      { id: 'call-2', name: 'lookup', response: { ok: true } },
+    ]);
+
+    expect(adkProxyWireDriver.parseFrame({}, config)).toBeNull();
+  });
+
+  it('rejects streaming and tool-turn streams with AiProviderStreamError on SSE error frames', async () => {
+    const mockFetch = vi.fn(async () =>
+      makeStreamResponse([
+        'data: {"text":"Partial "}\n\n',
+        'data: {"error":{"message":"Model crashed mid-stream","code":"INTERNAL"}}\n\n',
+        'data: [DONE]\n\n',
+      ]),
+    );
+
+    const provider = createAdkProxyProvider({
+      url: '/api/ai/adk',
+      maxRetries: 0,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({});
+    const chunks: string[] = [];
+    let caught: unknown;
+    try {
+      for await (const chunk of session.promptStreaming!('Trigger error')) {
+        chunks.push(chunk);
+      }
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(chunks).toEqual(['Partial ']);
+    expect(caught).toBeInstanceOf(AiProviderStreamError);
+    expect((caught as AiProviderStreamError).message).toBe('Model crashed mid-stream');
+    expect((caught as AiProviderStreamError).code).toBe('INTERNAL');
+    expect((caught as AiProviderStreamError).driverId).toBe('adk-proxy');
+    expect(session.finishReason).toBe('error');
+
+    // Also rejects promptToolTurnStreaming
+    let toolTurnError: unknown;
+    try {
+      for await (const _turn of session.promptToolTurnStreaming!({
+        messages: [{ id: 'm1', role: 'user', content: 'Hi', createdAt: new Date() }],
+        tools: [],
+      })) {
+        // consume
+      }
+    } catch (err) {
+      toolTurnError = err;
+    }
+    expect(toolTurnError).toBeInstanceOf(AiProviderStreamError);
+    expect((toolTurnError as AiProviderStreamError).message).toBe('Model crashed mid-stream');
+  });
+
+  it('rejects non-streaming calls with AiProviderHttpError on HTTP 502 error responses', async () => {
+    const mockFetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: 'Upstream ADK failure' }), {
+          status: 502,
+          statusText: 'Bad Gateway',
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const provider = createAdkProxyProvider({
+      url: '/api/ai/adk',
+      maxRetries: 0,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({});
+    let caught: unknown;
+    try {
+      await session.prompt('Run non-streaming');
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(AiProviderHttpError);
+    expect((caught as AiProviderHttpError).status).toBe(502);
+    expect((caught as AiProviderHttpError).body).toContain('Upstream ADK failure');
+  });
+
+  it('surfaces SSE and JSON toolResult frames to onToolResult consumers', async () => {
+    const observed: AiWireToolResult[] = [];
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+      if (body.stream) {
+        return makeStreamResponse([
+          'data: {"toolResult":{"id":"tc-1","name":"get_weather","response":{"tempC":24}}}\n\n',
+          'data: {"text":"It is 24C."}\n\n',
+          'data: [DONE]\n\n',
+        ]);
+      }
+      return new Response(
+        JSON.stringify({
+          text: 'It is 24C.',
+          toolResults: [{ id: 'tc-2', name: 'get_weather', response: { tempC: 25 } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const provider = createAdkProxyProvider({
+      url: '/api/ai/adk',
+      onToolResult: (result) => observed.push(result),
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({});
+    let streamed = '';
+    for await (const chunk of session.promptStreaming!('Weather?')) {
+      streamed += chunk;
+    }
+    expect(streamed).toBe('It is 24C.');
+
+    const nonStreamed = await session.prompt('Weather again?');
+    expect(nonStreamed).toBe('It is 24C.');
+
+    expect(observed).toEqual([
+      { id: 'tc-1', name: 'get_weather', response: { tempC: 24 } },
+      { id: 'tc-2', name: 'get_weather', response: { tempC: 25 } },
+    ]);
+  });
+
+  it('forwards normalized image and audio parts in prompt and tool-turn requests', async () => {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({ text: 'Analyzed media' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const provider = createAdkProxyProvider({
+      url: '/api/ai/adk',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+
+    const session = await provider.createSession({});
+    const reply = await session.prompt([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Describe image and audio' },
+          { type: 'image', value: pngBytes },
+          { type: 'audio', value: wavBytes },
+        ],
+      },
+    ]);
+
+    expect(reply).toBe('Analyzed media');
+    const firstMessages = capturedBodies[0]['messages'] as Array<Record<string, unknown>>;
+    expect(firstMessages[0]['content']).toBe('Describe image and audio');
+    expect(firstMessages[0]['parts']).toEqual([
+      { type: 'text', value: 'Describe image and audio' },
+      { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+      { type: 'audio', mimeType: 'audio/wav', data: 'UklGRiQAAABXQVZF' },
+    ]);
+
+    // Also preserves parts in promptToolTurn chatMessages
+    await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'chat-1',
+          role: 'user',
+          content: 'Inspect screenshot',
+          parts: [
+            { type: 'text', value: 'Inspect screenshot' },
+            { type: 'image', value: pngBytes },
+          ],
+          createdAt: new Date(),
+        },
+      ],
+      tools: [],
+    });
+
+    const toolTurnMessages = capturedBodies[1]['messages'] as Array<Record<string, unknown>>;
+    expect(toolTurnMessages[0]['parts']).toEqual([
+      { type: 'text', value: 'Inspect screenshot' },
+      { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+    ]);
   });
 });
