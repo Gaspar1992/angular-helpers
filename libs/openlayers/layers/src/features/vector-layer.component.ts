@@ -337,7 +337,8 @@ export class OlVectorLayerComponent {
         key = map.on('click', (event: MapBrowserEvent) => {
           const hit = this.resolveDeclarativeHit(map, event.pixel);
           if (!hit || !hit.provider.hasObserver('click')) return;
-          const payload = this.buildFeatureEvent(hit.feature, map, event);
+          const feature = this.convertDeclarativeHit(hit.olFeature, map);
+          const payload = this.buildFeatureEvent(feature, map, event);
           this.zoneHelper.runInsideAngular(() =>
             hit.provider.dispatchFeatureEvent('click', payload),
           );
@@ -362,7 +363,8 @@ export class OlVectorLayerComponent {
         key = map.on('dblclick', (event: MapBrowserEvent) => {
           const hit = this.resolveDeclarativeHit(map, event.pixel);
           if (!hit || !hit.provider.hasObserver('dblclick')) return;
-          const payload = this.buildFeatureEvent(hit.feature, map, event);
+          const feature = this.convertDeclarativeHit(hit.olFeature, map);
+          const payload = this.buildFeatureEvent(feature, map, event);
           this.zoneHelper.runInsideAngular(() =>
             hit.provider.dispatchFeatureEvent('dblclick', payload),
           );
@@ -384,38 +386,84 @@ export class OlVectorLayerComponent {
 
       let hoveredProvider: OlVectorFeatureProvider | null = null;
       let key: EventsKey | null = null;
+      let rafId: number | null = null;
+      let pendingEvent: MapBrowserEvent | null = null;
+      let disposed = false;
+
+      const cancelPendingFrame = () => {
+        if (rafId !== null) {
+          if (typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(rafId);
+          }
+          rafId = null;
+        }
+        pendingEvent = null;
+      };
+
+      const processHoverEvent = (event: MapBrowserEvent) => {
+        if (disposed) return;
+
+        const hit = this.resolveDeclarativeHit(map, event.pixel);
+        const nextProvider = hit?.provider ?? null;
+        if (nextProvider === hoveredProvider) return;
+
+        const prevProvider = hoveredProvider;
+        hoveredProvider = nextProvider;
+
+        if (prevProvider && prevProvider.hasObserver('pointerleave')) {
+          const prevFeature = prevProvider.feature();
+          if (prevFeature) {
+            const leavePayload = this.buildFeatureEvent(prevFeature, map, event);
+            this.zoneHelper.runInsideAngular(() =>
+              prevProvider.dispatchFeatureEvent('pointerleave', leavePayload),
+            );
+          }
+        }
+
+        if (!disposed && hit && nextProvider && nextProvider.hasObserver('pointerenter')) {
+          const enterFeature = this.convertDeclarativeHit(hit.olFeature, map);
+          const enterPayload = this.buildFeatureEvent(enterFeature, map, event);
+          this.zoneHelper.runInsideAngular(() =>
+            nextProvider.dispatchFeatureEvent('pointerenter', enterPayload),
+          );
+        }
+      };
 
       this.zoneHelper.runOutsideAngular(() => {
         key = map.on('pointermove', (event: MapBrowserEvent) => {
-          if (event.dragging) return;
+          if (event.dragging) {
+            cancelPendingFrame();
+            return;
+          }
 
-          const hit = this.resolveDeclarativeHit(map, event.pixel);
-          const nextProvider = hit?.provider ?? null;
-          if (nextProvider === hoveredProvider) return;
+          pendingEvent = event;
+          if (rafId !== null) return;
 
-          const prevProvider = hoveredProvider;
-          hoveredProvider = nextProvider;
-
-          if (prevProvider && prevProvider.hasObserver('pointerleave')) {
-            const prevFeature = prevProvider.feature();
-            if (prevFeature) {
-              const leavePayload = this.buildFeatureEvent(prevFeature, map, event);
-              this.zoneHelper.runInsideAngular(() =>
-                prevProvider.dispatchFeatureEvent('pointerleave', leavePayload),
-              );
+          if (typeof requestAnimationFrame !== 'function') {
+            const latestEvent = pendingEvent;
+            pendingEvent = null;
+            if (latestEvent) {
+              this.zoneHelper.runOutsideAngular(() => processHoverEvent(latestEvent));
             }
+            return;
           }
 
-          if (hit && nextProvider && nextProvider.hasObserver('pointerenter')) {
-            const enterPayload = this.buildFeatureEvent(hit.feature, map, event);
-            this.zoneHelper.runInsideAngular(() =>
-              nextProvider.dispatchFeatureEvent('pointerenter', enterPayload),
-            );
-          }
+          this.zoneHelper.runOutsideAngular(() => {
+            rafId = requestAnimationFrame(() => {
+              rafId = null;
+              const latestEvent = pendingEvent;
+              pendingEvent = null;
+              if (latestEvent) {
+                processHoverEvent(latestEvent);
+              }
+            });
+          });
         });
       });
 
       onCleanup(() => {
+        disposed = true;
+        cancelPendingFrame();
         hoveredProvider = null;
         if (key) {
           this.zoneHelper.runOutsideAngular(() => unByKey(key!));
@@ -526,7 +574,7 @@ export class OlVectorLayerComponent {
   private resolveDeclarativeHit(
     map: OLMap,
     pixel: number[],
-  ): { olFeature: OLFeature; provider: OlVectorFeatureProvider; feature: Feature } | null {
+  ): { olFeature: OLFeature; provider: OlVectorFeatureProvider } | null {
     if (typeof map.forEachFeatureAtPixel !== 'function') return null;
 
     const layer = this.layerService.getLayer(this.id());
@@ -534,13 +582,10 @@ export class OlVectorLayerComponent {
 
     const layerId = this.id();
     const byId = this.declarativeFeatureMap();
-    const coordProj = this.layerProjection();
-    const viewProj = this.getMapViewProjection(map);
 
     let matched: {
       olFeature: OLFeature;
       provider: OlVectorFeatureProvider;
-      feature: Feature;
     } | null = null;
 
     try {
@@ -556,11 +601,7 @@ export class OlVectorLayerComponent {
           const provider = byId.get(featureId);
           if (!provider) return undefined;
 
-          const feature = olFeatureToFeature(unwrapped, {
-            sourceProjection: coordProj,
-            targetProjection: viewProj,
-          });
-          matched = { olFeature: unwrapped, provider, feature };
+          matched = { olFeature: unwrapped, provider };
           return true;
         },
         {
@@ -573,6 +614,13 @@ export class OlVectorLayerComponent {
     }
 
     return matched;
+  }
+
+  private convertDeclarativeHit(olFeature: OLFeature, map: OLMap): Feature {
+    return olFeatureToFeature(olFeature, {
+      sourceProjection: this.layerProjection(),
+      targetProjection: this.getMapViewProjection(map),
+    });
   }
 
   private buildFeatureEvent(feature: Feature, map: OLMap, event: MapBrowserEvent): OlFeatureEvent {
