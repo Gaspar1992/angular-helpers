@@ -608,5 +608,59 @@ describe('PackageManagerSwitcherComponent', () => {
         fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
       ).toBe('pnpm add @angular-helpers/core');
     });
+
+    it('renders localized Spanish prerelease and unpublished badges inside lang="es" on /es', async () => {
+      @Component({ template: '' })
+      class DummyRouteComponent {}
+
+      TestBed.resetTestingModule();
+      window.sessionStorage.clear();
+      TestBed.configureTestingModule({
+        imports: [PackageManagerSwitcherComponent],
+        providers: [
+          provideRouter([
+            { path: '', component: DummyRouteComponent },
+            { path: 'es', component: DummyRouteComponent },
+          ]),
+          PackageManagerService,
+          {
+            provide: LiveAnnouncerService,
+            useValue: { announce: announceMock, clear: vi.fn() },
+          },
+        ],
+      });
+
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/es');
+
+      const nextFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      nextFixture.componentRef.setInput('pkg', '@angular-helpers/ai');
+      nextFixture.componentRef.setInput('releaseChannel', 'next');
+      nextFixture.detectChanges();
+
+      const nextContainer = nextFixture.nativeElement.firstElementChild as HTMLElement;
+      expect(nextContainer.getAttribute('lang')).toBe('es');
+      expect(
+        nextFixture.nativeElement
+          .querySelector('[data-testid="install-channel-badge"]')
+          ?.textContent?.trim(),
+      ).toBe('Prelanzamiento (@next)');
+
+      const unpublishedFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      unpublishedFixture.componentRef.setInput('pkg', '@angular-helpers/core');
+      unpublishedFixture.componentRef.setInput('releaseChannel', 'unpublished');
+      unpublishedFixture.detectChanges();
+
+      const unpublishedContainer = unpublishedFixture.nativeElement
+        .firstElementChild as HTMLElement;
+      expect(unpublishedContainer.getAttribute('lang')).toBe('es');
+      expect(
+        unpublishedFixture.nativeElement
+          .querySelector('[data-testid="install-channel-badge"]')
+          ?.textContent?.trim(),
+      ).toBe('Disponible en la próxima versión');
+
+      window.sessionStorage.clear();
+    });
   });
 });

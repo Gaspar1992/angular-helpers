@@ -13,12 +13,27 @@ import {
   IntersectionObserverService,
   injectIntersectionObserver,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoApiCodeExampleComponent } from '../../shared/demo-api-code-example.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+
+const SIGNAL_CODE = `import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
+
+readonly targetRef = viewChild<ElementRef>('target');
+readonly inView = injectIntersectionObserver(this.targetRef);
+
+// Simple signal boolean:
+// inView.isIntersecting()`;
+
+const SERVICE_CODE = `import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
+
+readonly svc = inject(IntersectionObserverService);
+
+this.svc.observeVisibility(element, { threshold: 0.5 })
+  .subscribe(isVisible => { ... });`;
 
 @Component({
   selector: 'app-intersection-observer-demo',
@@ -26,7 +41,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   providers: [IntersectionObserverService],
   imports: [
     DemoCardComponent,
-    CodeBlockComponent,
+    DemoApiCodeExampleComponent,
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
   ],
@@ -100,56 +115,22 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
           <div class="h-48"></div>
         </div>
 
-        <div class="svc-result">
-          @if (apiMode() === 'Signal Fn') {
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Composition Utility
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { injectIntersectionObserver } from '@angular-helpers/browser-web-apis';
-
-readonly targetRef = viewChild&lt;ElementRef&gt;('target');
-readonly inView = injectIntersectionObserver(this.targetRef);
-
-// Simple signal boolean:
-// inView.isIntersecting()"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          } @else {
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Service Subscription
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { IntersectionObserverService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(IntersectionObserverService);
-
-this.svc.observeVisibility(element, { threshold: 0.5 })
-  .subscribe(isVisible => { ... });"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          }
-        </div>
+        <app-demo-api-code-example
+          [mode]="apiMode()"
+          containerClass="svc-result"
+          signalTitle="Composition Utility"
+          [signalCode]="signalCode"
+          serviceTitle="Service Subscription"
+          [serviceCode]="serviceCode"
+        />
       </app-api-support-banner>
     </app-demo-card>
   `,
 })
 export class IntersectionObserverDemoComponent implements OnDestroy {
   protected readonly demo = BROWSER_API_SNIPPETS['intersection-observer'];
+  protected readonly signalCode = SIGNAL_CODE;
+  protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(IntersectionObserverService);
   private readonly subs: Subscription[] = [];
 
