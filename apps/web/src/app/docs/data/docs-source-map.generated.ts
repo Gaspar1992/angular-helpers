@@ -926,8 +926,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/security/rate-limiter': {
     sourcePath: 'libs/security/session/src/services/rate-limiter.service.ts',
-    startLine: 96,
-    endLine: 584,
+    startLine: 99,
+    endLine: 599,
   },
   '/docs/security/regex-security': {
     sourcePath: 'libs/security/regex/src/services/regex-security.service.ts',
