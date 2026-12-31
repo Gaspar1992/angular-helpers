@@ -213,6 +213,12 @@ function wrapSession(
     get finishReason() {
       return session.finishReason;
     },
+    get lastTurnReasoning() {
+      return session.lastTurnReasoning;
+    },
+    get lastTurnCitations() {
+      return session.lastTurnCitations;
+    },
     prompt: (input: AiPromptInput, options?: AiPromptOptions): Promise<string> =>
       executeGenerateChain(
         session,

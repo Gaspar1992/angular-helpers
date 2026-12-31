@@ -1,6 +1,7 @@
 import { type Signal, type WritableSignal, computed, signal } from '@angular/core';
 import type {
   AiChatMessage,
+  AiCitation,
   AiCumulativeUsage,
   AiPromptMessage,
   AiSession,
@@ -222,6 +223,42 @@ export function resolveInitialPrompts(
     return toPromptMessages(priorMessages);
   }
   return hasCleared ? [] : undefined;
+}
+
+function getChatCitationKey(citation: AiCitation): string {
+  if (typeof citation.id === 'string' && citation.id.length > 0) {
+    return `id:${citation.id}`;
+  }
+  return [
+    citation.url ?? '',
+    citation.title ?? '',
+    citation.startIndex ?? '',
+    citation.endIndex ?? '',
+    citation.snippet ?? '',
+  ].join('|');
+}
+
+/** Merges incoming citations into an existing list while deduplicating equivalent entries. */
+export function mergeUniqueCitations(
+  existing: readonly AiCitation[],
+  incoming: readonly AiCitation[],
+): readonly AiCitation[] {
+  if (incoming.length === 0) {
+    return existing;
+  }
+  const seen = new Set(existing.map(getChatCitationKey));
+  let next: AiCitation[] | null = null;
+  for (const citation of incoming) {
+    const key = getChatCitationKey(citation);
+    if (!seen.has(key)) {
+      seen.add(key);
+      if (!next) {
+        next = [...existing];
+      }
+      next.push(citation);
+    }
+  }
+  return next ?? existing;
 }
 
 export function createFallbackIdGenerator(prefix: string): () => string {

@@ -7,8 +7,10 @@ import type {
   AiChatRegenerateOptions,
   AiChatSendMessageOptions,
   AiChatStatus,
+  AiCitation,
   AiPromptInput,
   AiPromptMessage,
+  AiPromptOptions,
 } from '../models/ai.types';
 import {
   type StreamingMessageUpdater,
@@ -16,6 +18,7 @@ import {
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
   invokeLifecycleCallback,
+  mergeUniqueCitations,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
 import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
@@ -41,6 +44,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     options.initialMessages ? [...options.initialMessages] : [],
   );
   const status = signal<AiChatStatus>('ready');
+  const streamingReasoning = signal<string>('');
+  const streamingCitations = signal<readonly AiCitation[]>([]);
   const error = signal<unknown>(null);
   const {
     contextUsage,
@@ -56,6 +61,11 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   let turnEpoch = 0;
   let hasCleared = false;
 
+  function resetStreamingMetadata(): void {
+    streamingReasoning.set('');
+    streamingCitations.set([]);
+  }
+
   function abortActiveRequest(flushBufferedChunks: boolean): void {
     if (activeStreamUpdater) {
       if (flushBufferedChunks) {
@@ -65,6 +75,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       }
       activeStreamUpdater = null;
     }
+    resetStreamingMetadata();
     turnEpoch += 1;
     if (activeAbortController) {
       activeAbortController.abort();
@@ -172,6 +183,52 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
       const assistantId = generateId();
       let assistantMessage: AiChatMessage | null = null;
+      let turnReasoning = '';
+      let turnCitations: readonly AiCitation[] = [];
+
+      const promptOptions: AiPromptOptions = {
+        signal: abortController.signal,
+        onReasoningDelta: (delta) => {
+          if (isStale() || delta.length === 0) {
+            return;
+          }
+          if (status() === 'submitted') {
+            status.set('streaming');
+          }
+          turnReasoning += delta;
+          streamingReasoning.set(turnReasoning);
+        },
+        onCitation: (citation) => {
+          if (isStale()) {
+            return;
+          }
+          const nextCitations = mergeUniqueCitations(turnCitations, [citation]);
+          if (nextCitations !== turnCitations) {
+            turnCitations = nextCitations;
+            streamingCitations.set(turnCitations);
+          }
+        },
+      };
+
+      const resolveTurnMetadata = (): {
+        readonly reasoning?: string;
+        readonly citations?: readonly AiCitation[];
+      } => {
+        const finalReasoning =
+          turnReasoning.length > 0
+            ? turnReasoning
+            : typeof session.lastTurnReasoning === 'string' && session.lastTurnReasoning.length > 0
+              ? session.lastTurnReasoning
+              : undefined;
+        const finalCitations =
+          session.lastTurnCitations && session.lastTurnCitations.length > 0
+            ? mergeUniqueCitations(turnCitations, session.lastTurnCitations)
+            : turnCitations;
+        return {
+          ...(finalReasoning !== undefined ? { reasoning: finalReasoning } : {}),
+          ...(finalCitations.length > 0 ? { citations: finalCitations } : {}),
+        };
+      };
 
       if (typeof session.promptStreaming === 'function') {
         const updater = createStreamingMessageUpdater({
@@ -192,9 +249,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         streamUpdater = updater;
         activeStreamUpdater = updater;
 
-        for await (const chunk of session.promptStreaming(promptInput, {
-          signal: abortController.signal,
-        })) {
+        for await (const chunk of session.promptStreaming(promptInput, promptOptions)) {
           if (isStale()) {
             return updater.getMessage();
           }
@@ -205,27 +260,34 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
           return updater.getMessage();
         }
 
+        const turnMetadata = resolveTurnMetadata();
         assistantMessage = updater.flush();
         if (!assistantMessage) {
           assistantMessage = {
             id: assistantId,
             role: 'assistant',
             content: '',
+            ...turnMetadata,
             createdAt: new Date(),
           };
           messages.update((current) => [...current, assistantMessage as AiChatMessage]);
+        } else if (turnMetadata.reasoning !== undefined || turnMetadata.citations !== undefined) {
+          assistantMessage = updater.replaceMessage({
+            ...assistantMessage,
+            ...turnMetadata,
+          });
         }
       } else {
-        const responseText = await session.prompt(promptInput, {
-          signal: abortController.signal,
-        });
+        const responseText = await session.prompt(promptInput, promptOptions);
         if (isStale()) {
           return null;
         }
+        const turnMetadata = resolveTurnMetadata();
         assistantMessage = {
           id: assistantId,
           role: 'assistant',
           content: responseText,
+          ...turnMetadata,
           createdAt: new Date(),
         };
         messages.update((current) => [...current, assistantMessage as AiChatMessage]);
@@ -235,6 +297,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         return null;
       }
 
+      resetStreamingMetadata();
       syncContextMetrics(session);
       status.set('ready');
       await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
@@ -262,6 +325,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         activeStreamUpdater = null;
       }
       if (activeAbortController === abortController) {
+        resetStreamingMetadata();
         activeAbortController = null;
       }
     }
@@ -438,6 +502,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   return {
     messages: messages.asReadonly(),
     status: status.asReadonly(),
+    streamingReasoning: streamingReasoning.asReadonly(),
+    streamingCitations: streamingCitations.asReadonly(),
     error: error.asReadonly(),
     persistenceError: persistence.persistenceError,
     availability: controller.availability,

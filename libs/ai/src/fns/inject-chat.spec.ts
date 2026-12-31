@@ -1646,4 +1646,61 @@ describe('injectChat', () => {
       isAbort: false,
     });
   });
+
+  it('exposes live streamingReasoning and streamingCitations signals and attaches finalized metadata to assistant messages', async () => {
+    let releaseMidTurn!: () => void;
+    const midTurnGate = new Promise<void>((resolve) => {
+      releaseMidTurn = resolve;
+    });
+
+    const citationA = { id: 'c1', title: 'Angular Docs', url: 'https://angular.dev' };
+    const citationB = {
+      id: 'c2',
+      title: 'Signals Guide',
+      url: 'https://angular.dev/guide/signals',
+    };
+
+    const session = createMockAiSession({
+      promptStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+        options?.onReasoningDelta?.('Checking docs... ');
+        options?.onCitation?.(citationA);
+        yield 'Visible ';
+        await midTurnGate;
+        options?.onReasoningDelta?.('Done.');
+        options?.onCitation?.(citationA); // duplicate should be ignored
+        options?.onCitation?.(citationB);
+        yield 'answer.';
+      }),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    expect(chat.streamingReasoning()).toBe('');
+    expect(chat.streamingCitations()).toEqual([]);
+
+    const pending = chat.sendMessage('Explain signals');
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(chat.status()).toBe('streaming');
+    expect(chat.streamingReasoning()).toBe('Checking docs... ');
+    expect(chat.streamingCitations()).toEqual([citationA]);
+
+    releaseMidTurn();
+    const reply = await pending;
+
+    expect(reply?.content).toBe('Visible answer.');
+    expect(reply?.reasoning).toBe('Checking docs... Done.');
+    expect(reply?.citations).toEqual([citationA, citationB]);
+
+    // Live streaming signals reset after completion while finalized message preserves them
+    expect(chat.streamingReasoning()).toBe('');
+    expect(chat.streamingCitations()).toEqual([]);
+    const lastMsg = chat.messages()[chat.messages().length - 1];
+    expect(lastMsg?.reasoning).toBe('Checking docs... Done.');
+    expect(lastMsg?.citations).toEqual([citationA, citationB]);
+  });
 });

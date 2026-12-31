@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiPromptContentPart,
   AiPromptMessage,
@@ -30,7 +31,12 @@ import {
   resolveJsonSchemaConstraint,
   serializeFunctionTools,
 } from '../tool-utils';
-import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
+import {
+  buildWireChunk,
+  mapPlainPromptMessages,
+  normalizeCitationList,
+  normalizeGenericCitation,
+} from './driver-utils';
 
 function resolveOpenAiAudioFormat(mimeType: string): string {
   const normalized = mimeType.toLowerCase().split(';')[0].trim();
@@ -246,6 +252,34 @@ function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[]
   return deltas;
 }
 
+function parseOpenAiAnnotations(rawAnnotations: unknown): AiCitation[] {
+  if (!Array.isArray(rawAnnotations)) {
+    return [];
+  }
+  const citations: AiCitation[] = [];
+  for (const entry of rawAnnotations) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const rec = entry as Record<string, unknown>;
+    const nested =
+      typeof rec['url_citation'] === 'object' &&
+      rec['url_citation'] !== null &&
+      !Array.isArray(rec['url_citation'])
+        ? (rec['url_citation'] as Record<string, unknown>)
+        : rec;
+    const normalized = normalizeGenericCitation(nested);
+    if (normalized) {
+      citations.push(
+        typeof rec['type'] === 'string' && rec['type'].length > 0 && !normalized.metadata
+          ? { ...normalized, metadata: { type: rec['type'] } }
+          : normalized,
+      );
+    }
+  }
+  return citations;
+}
+
 function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
   if (typeof raw !== 'string' || raw.length === 0) {
     return undefined;
@@ -362,6 +396,24 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           ? message['content']
           : undefined;
 
+    const reasoning =
+      typeof delta?.['reasoning_content'] === 'string' && delta['reasoning_content'].length > 0
+        ? delta['reasoning_content']
+        : typeof delta?.['reasoning'] === 'string' && delta['reasoning'].length > 0
+          ? delta['reasoning']
+          : typeof message?.['reasoning_content'] === 'string' &&
+              message['reasoning_content'].length > 0
+            ? message['reasoning_content']
+            : typeof message?.['reasoning'] === 'string' && message['reasoning'].length > 0
+              ? message['reasoning']
+              : undefined;
+
+    const citations: AiCitation[] = [
+      ...parseOpenAiAnnotations(delta?.['annotations']),
+      ...parseOpenAiAnnotations(message?.['annotations']),
+      ...normalizeCitationList(frame['citations']),
+    ];
+
     const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
     const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
     const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
@@ -390,7 +442,15 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
+    return buildWireChunk(
+      text,
+      toolCalls,
+      usage,
+      finishReason,
+      toolCallDeltas,
+      reasoning,
+      citations,
+    );
   },
 });
 

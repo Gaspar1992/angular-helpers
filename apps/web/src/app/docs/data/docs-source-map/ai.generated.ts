@@ -36,13 +36,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 401,
-    endLine: 403,
+    startLine: 461,
+    endLine: 463,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 568,
-    endLine: 660,
+    startLine: 632,
+    endLine: 724,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
@@ -61,13 +61,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 321,
-    endLine: 1460,
+    startLine: 324,
+    endLine: 1629,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 35,
-    endLine: 462,
+    startLine: 38,
+    endLine: 528,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',

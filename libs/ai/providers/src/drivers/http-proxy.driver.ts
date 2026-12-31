@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiPromptContentPart,
   AiPromptMessage,
   AiProvider,
@@ -23,7 +24,12 @@ import type {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
+import {
+  buildWireChunk,
+  mapPlainPromptMessages,
+  normalizeCitationList,
+  normalizeGenericCitation,
+} from './driver-utils';
 
 async function serializeProxyParts(
   parts: readonly AiPromptContentPart[],
@@ -291,12 +297,31 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
       toolCalls = parseProxyToolCalls(frame['toolCalls']);
     }
 
+    let reasoning: string | undefined;
+    let citations: AiCitation[] = [];
+    if (typeof frame === 'object' && frame !== null) {
+      const rawThought = frame['thought'];
+      const rawReasoning = frame['reasoning'];
+      if (typeof rawThought === 'string' && rawThought.length > 0) {
+        reasoning = rawThought;
+      } else if (typeof rawReasoning === 'string' && rawReasoning.length > 0) {
+        reasoning = rawReasoning;
+      }
+      citations = normalizeCitationList(frame['citations']);
+      if (citations.length === 0 && 'citation' in frame) {
+        const single = normalizeGenericCitation(frame['citation']);
+        if (single) {
+          citations = [single];
+        }
+      }
+    }
+
     const usage =
       typeof frame === 'object' && frame !== null
         ? parseProxyUsage(frame['usage'], config.contextWindow)
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage);
+    return buildWireChunk(text, toolCalls, usage, undefined, [], reasoning, citations);
   },
 });
 

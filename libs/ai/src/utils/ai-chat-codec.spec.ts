@@ -189,4 +189,37 @@ describe('ai-chat-codec', () => {
       /"messages" must be an array/,
     );
   });
+
+  it('round-trips reasoning and citations through serializeChatMessages() and deserializeChatMessages()', () => {
+    const messages: readonly AiChatMessage[] = [
+      {
+        id: 'm-reasoned',
+        role: 'assistant',
+        content: 'Angular signals track dependencies automatically.',
+        reasoning: 'Checked Angular v20 reactivity docs before summarizing.',
+        citations: [
+          {
+            id: 'cit-1',
+            title: 'Angular Signals',
+            url: 'https://angular.dev/guide/signals',
+            snippet: 'A signal is a wrapper around a value.',
+            startIndex: 0,
+            endIndex: 15,
+            metadata: { source: 'web', rank: 1 },
+          },
+        ],
+        createdAt: new Date('2026-06-15T15:00:00.000Z'),
+      },
+    ];
+
+    const encoded = serializeChatMessages(messages);
+    expect(encoded.messages[0].reasoning).toBe(
+      'Checked Angular v20 reactivity docs before summarizing.',
+    );
+    expect(encoded.messages[0].citations).toEqual(messages[0].citations);
+
+    const decoded = deserializeChatMessages(JSON.stringify(encoded));
+    expect(decoded[0].reasoning).toBe('Checked Angular v20 reactivity docs before summarizing.');
+    expect(decoded[0].citations).toEqual(messages[0].citations);
+  });
 });

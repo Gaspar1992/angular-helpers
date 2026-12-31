@@ -93,4 +93,42 @@ describe('adkProxyWireDriver', () => {
     await customSession.prompt('Custom');
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
+
+  it('surfaces thought and citations SSE frames end-to-end via createAdkProxyProvider()', async () => {
+    const mockFetch = vi.fn(async () =>
+      makeStreamResponse([
+        'data: {"thought":"Analyzing user question..."}\n\n',
+        'data: {"text":"Here is the answer."}\n\n',
+        'data: {"citations":[{"id":"adk-1","title":"ADK Spec","url":"https://google.github.io/adk-docs/"}]}\n\n',
+        'data: [DONE]\n\n',
+      ]),
+    );
+
+    const provider = createAdkProxyProvider({
+      url: '/api/ai/adk',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({});
+    const reasoningDeltas: string[] = [];
+    const seenCitations: Array<{ id?: string; title?: string; url?: string }> = [];
+
+    let output = '';
+    for await (const chunk of session.promptStreaming('Explain ADK', {
+      onReasoningDelta: (delta) => reasoningDeltas.push(delta),
+      onCitation: (citation) => seenCitations.push(citation),
+    })) {
+      output += chunk;
+    }
+
+    expect(output).toBe('Here is the answer.');
+    expect(reasoningDeltas).toEqual(['Analyzing user question...']);
+    expect(seenCitations).toEqual([
+      { id: 'adk-1', title: 'ADK Spec', url: 'https://google.github.io/adk-docs/' },
+    ]);
+    expect(session.lastTurnReasoning).toBe('Analyzing user question...');
+    expect(session.lastTurnCitations).toEqual([
+      { id: 'adk-1', title: 'ADK Spec', url: 'https://google.github.io/adk-docs/' },
+    ]);
+  });
 });

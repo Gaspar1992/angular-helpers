@@ -668,4 +668,57 @@ describe('withAiInterceptors and wrapAiSessionWithInterceptors', () => {
     expect(result).toBe('AB');
     expect(order).toEqual(['guard:start', 'guard:pass']);
   });
+
+  it('forwards onReasoningDelta, onCitation, lastTurnReasoning, and lastTurnCitations through wrapped sessions', async () => {
+    const citation = { id: 'c-int', title: 'Ref', url: 'https://example.test/ref' };
+    let lastReasoning: string | undefined;
+    let lastCitations: readonly (typeof citation)[] | undefined;
+
+    const baseSession: AiSession = {
+      get lastTurnReasoning() {
+        return lastReasoning;
+      },
+      get lastTurnCitations() {
+        return lastCitations;
+      },
+      async prompt() {
+        return 'ok';
+      },
+      promptStreaming(_input, options) {
+        return (async function* () {
+          options?.onReasoningDelta?.('Thinking...');
+          options?.onCitation?.(citation);
+          lastReasoning = 'Thinking...';
+          lastCitations = [citation];
+          yield 'Done';
+        })();
+      },
+      async promptStructured<T>() {
+        return {} as T;
+      },
+      destroy: vi.fn(),
+    };
+
+    const passthrough: AiInterceptorFn = (req, next) => next(req);
+    const wrapped = wrapAiSessionWithInterceptors(baseSession, {
+      providerId: 'mock',
+      interceptors: [passthrough],
+    });
+
+    const deltas: string[] = [];
+    const citations: unknown[] = [];
+    let output = '';
+    for await (const chunk of wrapped.promptStreaming('hi', {
+      onReasoningDelta: (d) => deltas.push(d),
+      onCitation: (c) => citations.push(c),
+    })) {
+      output += chunk;
+    }
+
+    expect(output).toBe('Done');
+    expect(deltas).toEqual(['Thinking...']);
+    expect(citations).toEqual([citation]);
+    expect(wrapped.lastTurnReasoning).toBe('Thinking...');
+    expect(wrapped.lastTurnCitations).toEqual([citation]);
+  });
 });

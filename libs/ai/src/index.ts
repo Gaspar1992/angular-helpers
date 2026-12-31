@@ -29,6 +29,7 @@ export type {
   AiChatSendMessageOptions,
   AiChatStatus,
   AiChatThreadId,
+  AiCitation,
   AiCumulativeUsage,
   AiExpectedModality,
   AiFeature,

@@ -3,6 +3,7 @@ import type {
   AiChatCodecOptions,
   AiChatMessage,
   AiChatRole,
+  AiCitation,
   AiPromptAudioPart,
   AiPromptContentPart,
   AiPromptImagePart,
@@ -141,6 +142,55 @@ function deserializeToolResult(rawResult: unknown): AiToolResult | undefined {
   };
 }
 
+function serializeCitations(
+  citations: readonly AiCitation[] | undefined,
+): readonly AiCitation[] | undefined {
+  if (!citations || citations.length === 0) {
+    return undefined;
+  }
+
+  return citations.map((citation) => ({
+    ...(typeof citation.id === 'string' ? { id: citation.id } : {}),
+    ...(typeof citation.title === 'string' ? { title: citation.title } : {}),
+    ...(typeof citation.url === 'string' ? { url: citation.url } : {}),
+    ...(typeof citation.snippet === 'string' ? { snippet: citation.snippet } : {}),
+    ...(typeof citation.startIndex === 'number' ? { startIndex: citation.startIndex } : {}),
+    ...(typeof citation.endIndex === 'number' ? { endIndex: citation.endIndex } : {}),
+    ...(isPlainRecord(citation.metadata) ? { metadata: { ...citation.metadata } } : {}),
+  }));
+}
+
+function deserializeCitations(rawCitations: unknown): readonly AiCitation[] | undefined {
+  if (!Array.isArray(rawCitations) || rawCitations.length === 0) {
+    return undefined;
+  }
+
+  const citations: AiCitation[] = [];
+  for (const rawCitation of rawCitations) {
+    if (!isPlainRecord(rawCitation)) {
+      continue;
+    }
+    const citation: AiCitation = {
+      ...(typeof rawCitation['id'] === 'string' ? { id: rawCitation['id'] } : {}),
+      ...(typeof rawCitation['title'] === 'string' ? { title: rawCitation['title'] } : {}),
+      ...(typeof rawCitation['url'] === 'string' ? { url: rawCitation['url'] } : {}),
+      ...(typeof rawCitation['snippet'] === 'string' ? { snippet: rawCitation['snippet'] } : {}),
+      ...(typeof rawCitation['startIndex'] === 'number'
+        ? { startIndex: rawCitation['startIndex'] }
+        : {}),
+      ...(typeof rawCitation['endIndex'] === 'number' ? { endIndex: rawCitation['endIndex'] } : {}),
+      ...(isPlainRecord(rawCitation['metadata'])
+        ? { metadata: { ...rawCitation['metadata'] } }
+        : {}),
+    };
+    if (Object.keys(citation).length > 0) {
+      citations.push(citation);
+    }
+  }
+
+  return citations.length > 0 ? citations : undefined;
+}
+
 /**
  * Serializes `AiChatMessage` history into a versioned envelope with ISO-8601
  * timestamps and configurable handling for binary multimodal `parts`.
@@ -154,6 +204,7 @@ export function serializeChatMessages(
 
   const serializedMessages: AiSerializedChatMessage[] = messages.map((msg) => {
     const parts = serializeParts(msg.parts, policy, placeholderFn);
+    const citations = serializeCitations(msg.citations);
     return {
       id: msg.id,
       role: msg.role,
@@ -169,6 +220,10 @@ export function serializeChatMessages(
           }
         : {}),
       ...(msg.toolResult ? { toolResult: { ...msg.toolResult } } : {}),
+      ...(typeof msg.reasoning === 'string' && msg.reasoning.length > 0
+        ? { reasoning: msg.reasoning }
+        : {}),
+      ...(citations ? { citations } : {}),
       createdAt: serializeDate(msg.createdAt),
     };
   });
@@ -218,6 +273,11 @@ export function deserializeChatMessages(payload: unknown): readonly AiChatMessag
     const parts = deserializeParts(raw['parts']);
     const toolCalls = deserializeToolCalls(raw['toolCalls']);
     const toolResult = deserializeToolResult(raw['toolResult']);
+    const reasoning =
+      typeof raw['reasoning'] === 'string' && raw['reasoning'].length > 0
+        ? raw['reasoning']
+        : undefined;
+    const citations = deserializeCitations(raw['citations']);
 
     messages.push({
       id: raw['id'],
@@ -226,6 +286,8 @@ export function deserializeChatMessages(payload: unknown): readonly AiChatMessag
       ...(parts ? { parts } : {}),
       ...(toolCalls ? { toolCalls } : {}),
       ...(toolResult ? { toolResult } : {}),
+      ...(reasoning !== undefined ? { reasoning } : {}),
+      ...(citations ? { citations } : {}),
       createdAt: deserializeDate(raw['createdAt']),
     });
   }

@@ -237,9 +237,24 @@ export interface AiSessionOptions {
   readonly routingPolicy?: AiRoutingPolicy;
 }
 
+/** Grounded source citation emitted alongside an assistant response. */
+export interface AiCitation {
+  readonly id?: string;
+  readonly title?: string;
+  readonly url?: string;
+  readonly snippet?: string;
+  readonly startIndex?: number;
+  readonly endIndex?: number;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
 /** Options for an individual prompt call. */
 export interface AiPromptOptions {
   readonly signal?: AbortSignal;
+  /** Optional callback invoked with incremental reasoning/thinking text deltas as they stream. */
+  readonly onReasoningDelta?: (delta: string) => void;
+  /** Optional callback invoked when a grounded source citation is received for the turn. */
+  readonly onCitation?: (citation: AiCitation) => void;
 }
 
 /**
@@ -333,6 +348,10 @@ export interface AiSession {
   readonly totalTokens?: number;
   /** Normalized completion finish reason for the most recent turn, when reported by the provider. */
   readonly finishReason?: AiFinishReason;
+  /** Accumulated reasoning/thinking trace from the most recent completed turn, when reported by the provider. */
+  readonly lastTurnReasoning?: string;
+  /** Grounded source citations from the most recent completed turn, when reported by the provider. */
+  readonly lastTurnCitations?: readonly AiCitation[];
   prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string>;
   promptStreaming(input: AiPromptInput, options?: AiPromptOptions): AsyncIterable<string>;
   promptStructured<T>(
@@ -568,6 +587,8 @@ export interface AiChatMessage {
   readonly parts?: readonly AiPromptContentPart[];
   readonly toolCalls?: readonly AiToolCall[];
   readonly toolResult?: AiToolResult;
+  readonly reasoning?: string;
+  readonly citations?: readonly AiCitation[];
   readonly createdAt: Date;
 }
 
@@ -595,6 +616,8 @@ export interface AiSerializedChatMessage {
   readonly parts?: readonly AiPromptContentPart[];
   readonly toolCalls?: readonly AiToolCall[];
   readonly toolResult?: AiToolResult;
+  readonly reasoning?: string;
+  readonly citations?: readonly AiCitation[];
   readonly createdAt: string;
 }
 
@@ -693,6 +716,8 @@ export interface AiChatOptions extends LanguageModelOptions {
 export interface AiChatHandle {
   readonly messages: Signal<readonly AiChatMessage[]>;
   readonly status: Signal<AiChatStatus>;
+  readonly streamingReasoning: Signal<string>;
+  readonly streamingCitations: Signal<readonly AiCitation[]>;
   readonly error: Signal<unknown>;
   readonly persistenceError: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
@@ -846,6 +871,8 @@ export interface AiToolTurnInput {
 export interface AiAgentTurnResult {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
+  readonly reasoning?: string;
+  readonly citations?: readonly AiCitation[];
 }
 
 /** Lifecycle status of an `injectAiAgent()` execution loop. */
@@ -986,6 +1013,8 @@ export interface AiAgentHandle {
   readonly messages: Signal<readonly AiChatMessage[]>;
   readonly steps: Signal<readonly AiAgentStep[]>;
   readonly status: Signal<AiAgentStatus>;
+  readonly streamingReasoning: Signal<string>;
+  readonly streamingCitations: Signal<readonly AiCitation[]>;
   readonly activeToolCall: Signal<AiToolCall | null>;
   readonly activeToolCalls: Signal<readonly AiToolCall[]>;
   readonly pendingApprovals: Signal<readonly AiToolApprovalRequest[]>;
