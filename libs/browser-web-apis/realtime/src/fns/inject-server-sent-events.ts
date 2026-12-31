@@ -18,12 +18,8 @@ import type {
   SSEConnectionState,
   SSEMessage,
 } from '../services/server-sent-events.service';
-import {
-  createSSEReconnectScheduler,
-  getEventSourceClosedState,
-  normalizeSSEUrl,
-  parseSSEMessage,
-} from '../utils/sse-reconnect';
+import { createSSEConnection } from '../utils/sse-connection';
+import { normalizeSSEUrl } from '../utils/sse-reconnect';
 
 export type ServerSentEventsUrl =
   | string
@@ -90,14 +86,7 @@ export function injectServerSentEvents<T = unknown>(
 
     const isReactiveUrl = isSignal(url) || typeof url === 'function';
     const autoConnect = options?.autoConnect !== false;
-    const customEventTypes = Array.from(
-      new Set((options?.eventTypes ?? []).filter((type) => type !== 'message')),
-    );
-    const scheduler = createSSEReconnectScheduler(options?.autoReconnect, (attempts) => {
-      reconnectAttempts.set(attempts);
-    });
 
-    let source: EventSource | null = null;
     let destroyed = false;
     let explicitlyClosed = false;
     let lastObservedUrl: string | null = null;
@@ -106,103 +95,49 @@ export function injectServerSentEvents<T = unknown>(
     const resolveUrl = (): string | null =>
       normalizeSSEUrl(typeof url === 'function' ? url() : url);
 
-    const openHandler = () => {
-      scheduler.reset();
-      state.set('open');
-      error.set(null);
+    const fail = (err: Error): void => {
+      state.set('closed');
+      error.set(err);
     };
-
-    const messageHandler = (msgEvent: MessageEvent) => {
-      try {
-        message.set(parseSSEMessage<T>(msgEvent, options?.serializer));
-        error.set(null);
-      } catch (err) {
-        error.set(err instanceof Error ? err : new Error(String(err)));
-      }
-    };
-
-    const detachSource = (): void => {
-      if (!source) {
-        eventSource.set(null);
-        return;
-      }
-      const active = source;
-      source = null;
-      eventSource.set(null);
-      active.removeEventListener('open', openHandler);
-      active.removeEventListener('message', messageHandler);
-      active.removeEventListener('error', errorHandler);
-      for (const type of customEventTypes) {
-        active.removeEventListener(type, messageHandler as EventListener);
-      }
-      try {
-        active.close();
-      } catch {
-        // Ignore if already closed
-      }
-    };
-
-    const openConnection = (targetUrl: string): void => {
-      if (destroyed || explicitlyClosed) {
-        return;
-      }
-
-      detachSource();
-      error.set(null);
+    const setReconnecting = (msg: string) => () => {
       state.set('connecting');
-
-      try {
-        source = new EventSource(targetUrl, { withCredentials: options?.withCredentials ?? false });
-        eventSource.set(source);
-        source.addEventListener('open', openHandler);
-        source.addEventListener('message', messageHandler);
-        source.addEventListener('error', errorHandler);
-        for (const type of customEventTypes) {
-          source.addEventListener(type, messageHandler as EventListener);
-        }
-      } catch (err) {
-        source = null;
-        eventSource.set(null);
-        state.set('closed');
-        error.set(err instanceof Error ? err : new Error(String(err)));
-      }
+      error.set(new Error(msg));
     };
 
-    const errorHandler = () => {
-      if (source && source.readyState === getEventSourceClosedState()) {
-        detachSource();
-        const scheduled =
-          !destroyed &&
-          !explicitlyClosed &&
-          scheduler.schedule(() => {
-            if (destroyed || explicitlyClosed) {
-              return;
-            }
-            const currentUrl = untracked(() => resolveUrl());
-            if (!currentUrl) {
-              state.set('closed');
-              return;
-            }
-            openConnection(currentUrl);
-          });
-
-        if (scheduled) {
-          state.set('connecting');
-          error.set(new Error('SSE connection closed, reconnecting...'));
-        } else {
-          state.set('closed');
-          error.set(new Error('SSE connection closed unexpectedly'));
-        }
-      } else {
+    const connection = createSSEConnection<T>({
+      ...options,
+      isActive: () => !destroyed && !explicitlyClosed,
+      onAttemptChange: (attempts) => reconnectAttempts.set(attempts),
+      resolveUrl: () => {
+        const currentUrl = untracked(() => resolveUrl());
+        if (!currentUrl) state.set('closed');
+        return currentUrl;
+      },
+      onSourceCreated: (source) => {
+        error.set(null);
         state.set('connecting');
-        error.set(new Error('SSE connection error, reconnecting...'));
-      }
-    };
+        eventSource.set(source);
+      },
+      onSourceDetached: () => eventSource.set(null),
+      onOpen: () => {
+        state.set('open');
+        error.set(null);
+      },
+      onMessage: (msg) => {
+        message.set(msg);
+        error.set(null);
+      },
+      onParseError: (err) => error.set(err),
+      onTransientError: setReconnecting('SSE connection error, reconnecting...'),
+      onReconnectScheduled: setReconnecting('SSE connection closed, reconnecting...'),
+      onFatalError: fail,
+      onConstructError: fail,
+    });
 
     const close = (): void => {
       explicitlyClosed = true;
-      scheduler.cancel();
-      detachSource();
+      connection.cancelReconnect();
+      connection.detach();
       state.set('closed');
     };
 
@@ -217,18 +152,18 @@ export function injectServerSentEvents<T = unknown>(
       }
 
       explicitlyClosed = false;
-      scheduler.reset();
+      connection.resetReconnect();
       const targetUrl = untracked(() => resolveUrl());
       lastObservedUrl = targetUrl;
 
       if (!targetUrl) {
-        detachSource();
+        connection.detach();
         error.set(null);
         state.set('closed');
         return;
       }
 
-      openConnection(targetUrl);
+      connection.open(targetUrl);
     };
 
     if (supported()) {
@@ -236,7 +171,7 @@ export function injectServerSentEvents<T = unknown>(
       lastObservedUrl = initialUrl;
 
       if (autoConnect && initialUrl) {
-        openConnection(initialUrl);
+        connection.open(initialUrl);
       }
 
       if (isReactiveUrl) {
@@ -248,15 +183,15 @@ export function injectServerSentEvents<T = unknown>(
             }
             lastObservedUrl = nextUrl;
             untracked(() => {
-              scheduler.reset();
-              detachSource();
+              connection.resetReconnect();
+              connection.detach();
               if (!nextUrl) {
                 error.set(null);
                 state.set('closed');
                 return;
               }
               if (autoConnect && !explicitlyClosed) {
-                openConnection(nextUrl);
+                connection.open(nextUrl);
               } else {
                 state.set('closed');
               }
