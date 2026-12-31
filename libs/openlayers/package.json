@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/openlayers",
-  "version": "22.14.0-next.1",
+  "version": "22.14.0-next.2",
   "description": "Modern Angular wrapper for OpenLayers with modular architecture, standalone components, and hybrid template/programmatic API",
   "schematics": "./schematics/collection.json",
   "ng-update": {

@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 54 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 55 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (54 Entry Points)
+## Complete Secondary Entry Point Index (55 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -76,6 +76,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
 - `@angular-helpers/ai/adk` (source: `libs/ai/adk/src/index.ts`)
+- `@angular-helpers/ai/forms` (source: `libs/ai/forms/src/index.ts`)
 - `@angular-helpers/ai/providers` (source: `libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/tasks` (source: `libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (source: `libs/ai/testing/src/index.ts`)
@@ -83,7 +84,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## @angular-helpers/core (`core` · v22.11.0-next.2)
+## @angular-helpers/core (`core` · v22.11.0-next.3)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/core
 
@@ -152,7 +153,7 @@ export class SearchBoxComponent {
 
 ---
 
-## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0-next.1)
+## @angular-helpers/browser-web-apis (`browser-web-apis` · v22.13.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis
 
@@ -204,7 +205,7 @@ export class ResponsiveBoxComponent {
 
 ---
 
-## @angular-helpers/storage (`storage` · v22.10.0-next.1)
+## @angular-helpers/storage (`storage` · v22.10.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/storage
 
@@ -265,7 +266,7 @@ export class UserPreferencesComponent {
 
 ---
 
-## @angular-helpers/security (`security` · v22.14.0-next.1)
+## @angular-helpers/security (`security` · v22.14.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/security
 
@@ -312,7 +313,7 @@ export class SafeValidatorComponent {
 
 ---
 
-## @angular-helpers/worker-http (`worker-http` · v22.10.0-next.1)
+## @angular-helpers/worker-http (`worker-http` · v22.10.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/worker-http
 
@@ -363,7 +364,7 @@ export const appConfig: ApplicationConfig = {
 
 ---
 
-## @angular-helpers/openlayers (`openlayers` · v22.14.0-next.1)
+## @angular-helpers/openlayers (`openlayers` · v22.14.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/openlayers
 
@@ -400,7 +401,7 @@ export class InteractiveMapComponent {}
 
 ---
 
-## @angular-helpers/testing (`testing` · v22.6.0-next.1)
+## @angular-helpers/testing (`testing` · v22.6.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/testing
 
@@ -430,7 +431,7 @@ describe('MyComponent', () => {
 
 ---
 
-## @angular-helpers/yjs (`yjs` · v22.6.0-next.1)
+## @angular-helpers/yjs (`yjs` · v22.6.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/yjs
 
@@ -466,7 +467,7 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/ai (`ai` · v22.0.0-next.1)
+## @angular-helpers/ai (`ai` · v22.0.0-next.2)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/ai
 
@@ -475,6 +476,7 @@ export class CollaborativeEditorComponent {
 ### Secondary Entry Points
 
 - `@angular-helpers/ai/adk` (`libs/ai/adk/src/index.ts`)
+- `@angular-helpers/ai/forms` (`libs/ai/forms/src/index.ts`)
 - `@angular-helpers/ai/providers` (`libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/tasks` (`libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (`libs/ai/testing/src/index.ts`)
@@ -482,7 +484,7 @@ export class CollaborativeEditorComponent {
 
 ---
 
-## @angular-helpers/schematics (`schematics` · v1.0.3-next.2)
+## @angular-helpers/schematics (`schematics` · v1.0.3-next.3)
 
 **Documentation:** https://gaspar1992.github.io/angular-helpers/docs/schematics
 
