@@ -437,6 +437,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'injectScroll',
+            route: '/docs/browser-web-apis/inject-scroll',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectInfiniteScroll',
+            route: '/docs/browser-web-apis/inject-infinite-scroll',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'injectKeyStroke',
             route: '/docs/browser-web-apis/inject-key-stroke',
             hasFn: true,
