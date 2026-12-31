@@ -230,11 +230,12 @@ export class PackageManagerSwitcherComponent {
   });
   protected readonly channelBadgeLabel = computed<string | null>(() => {
     const channel = this.resolvedReleaseChannel();
+    const messages = this.locale.messages().packageManagerSwitcher;
     if (channel === 'unpublished') {
-      return 'Coming in next release';
+      return messages.unpublishedBadgeLabel;
     }
     if (channel === 'next') {
-      return 'Prerelease (@next)';
+      return messages.prereleaseBadgeLabel;
     }
     return null;
   });

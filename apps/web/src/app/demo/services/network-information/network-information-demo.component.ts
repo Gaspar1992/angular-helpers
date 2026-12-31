@@ -12,12 +12,28 @@ import {
   injectNetworkInformation,
   type NetworkInformation,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoApiCodeExampleComponent } from '../../shared/demo-api-code-example.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+
+const SIGNAL_CODE = `import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+
+readonly net = injectNetworkInformation();
+
+// Access signals directly:
+// net.online(), net.effectiveType(), net.downlink()`;
+
+const SERVICE_CODE = `import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+
+readonly svc = inject(NetworkInformationService);
+
+ngOnInit() {
+  const current = this.svc.getSnapshot();
+  this.svc.watch().subscribe(info => { ... });
+}`;
 
 @Component({
   selector: 'app-network-information-demo',
@@ -25,7 +41,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   providers: [NetworkInformationService],
   imports: [
     DemoCardComponent,
-    CodeBlockComponent,
+    DemoApiCodeExampleComponent,
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
   ],
@@ -105,59 +121,21 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
           }
         </div>
 
-        @if (apiMode() === 'Signal Fn') {
-          <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Signal Composition Example
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
-
-readonly net = injectNetworkInformation();
-
-// Access signals directly:
-// net.online(), net.effectiveType(), net.downlink()"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Manual RxJS Stream
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(NetworkInformationService);
-
-ngOnInit() {
-  const current = this.svc.getSnapshot();
-  this.svc.watch().subscribe(info => { ... });
-}"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          </div>
-        }
+        <app-demo-api-code-example
+          [mode]="apiMode()"
+          signalTitle="Signal Composition Example"
+          [signalCode]="signalCode"
+          serviceTitle="Manual RxJS Stream"
+          [serviceCode]="serviceCode"
+        />
       </app-api-support-banner>
     </app-demo-card>
   `,
 })
 export class NetworkInformationDemoComponent implements OnDestroy {
   protected readonly demo = BROWSER_API_SNIPPETS['network-information'];
+  protected readonly signalCode = SIGNAL_CODE;
+  protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(NetworkInformationService);
   private readonly subs: Subscription[] = [];
 

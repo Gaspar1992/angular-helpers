@@ -15,13 +15,15 @@ export interface OfflineSyncConfig {
   readonly HEADER_CONTENT_TYPE: string;
   readonly HEADER_QUEUED_ID: string;
   readonly CONTENT_TYPE_JSON: string;
+  readonly MESSAGE_QUEUED: string;
+  readonly MESSAGE_ENQUEUE_FAILED: string;
 }
 
 export const OFFLINE_SYNC_DEFAULTS: OfflineSyncConfig = Object.freeze({
   DB_NAME: 'ah_offline_sync',
   BYPASS_HEADER: 'X-Bypass-Offline-Sync',
   STORE_NAME: 'requests',
-  DB_VERSION: 1,
+  DB_VERSION: 2,
   MUTATION_METHODS: Object.freeze(['POST', 'PUT', 'PATCH', 'DELETE']),
   URL_STATUS: 'https://angular-helpers.local/offline-sync-status',
   URL_DRAIN: 'https://angular-helpers.local/offline-sync-drain',
@@ -34,4 +36,6 @@ export const OFFLINE_SYNC_DEFAULTS: OfflineSyncConfig = Object.freeze({
   HEADER_CONTENT_TYPE: 'content-type',
   HEADER_QUEUED_ID: 'x-offline-queued-id',
   CONTENT_TYPE_JSON: 'application/json',
+  MESSAGE_QUEUED: 'Request queued locally and will be processed when connectivity returns.',
+  MESSAGE_ENQUEUE_FAILED: 'No internet connection and the request could not be queued.',
 });

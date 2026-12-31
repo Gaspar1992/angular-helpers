@@ -205,7 +205,7 @@ export interface OverviewConfig {
                     [class]="
                       selectedEntryPointFilter() === filter.id
                         ? 'inline-flex items-center gap-2 rounded-full border border-primary bg-primary/15 px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                        : 'inline-flex items-center gap-2 rounded-full border border-border bg-base-200/70 px-3.5 py-1.5 text-xs font-medium text-text-secondary hover:border-primary/40 hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+                        : 'inline-flex items-center gap-2 rounded-full border border-border-control bg-base-200/70 px-3.5 py-1.5 text-xs font-medium text-text-secondary hover:border-primary/40 hover:text-base-content transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
                     "
                   >
                     <span>{{ filter.label }}</span>

@@ -282,6 +282,78 @@ function assertEslintWorkerGlobParity(rootDir, config) {
   );
 }
 
+function assertEslintLibraryOnPushParity(config) {
+  const expectedIgnores = ['**/*.spec.ts', '**/*.test.ts', '**/*.bench.ts'];
+
+  const preferOnPushBlock = config.find(
+    (entry) =>
+      Array.isArray(entry?.files) &&
+      entry.files.includes('libs/**/*.ts') &&
+      entry?.rules?.['@angular-eslint/prefer-on-push-component-change-detection'] === 'error',
+  );
+  assert.ok(
+    preferOnPushBlock,
+    'Expected eslint.config.js to enforce @angular-eslint/prefer-on-push-component-change-detection at error severity on libs/**/*.ts',
+  );
+  assert.ok(
+    preferOnPushBlock.files.includes('apps/web/src/app/**/*.ts'),
+    'Expected @angular-eslint/prefer-on-push-component-change-detection rule block to also cover apps/web/src/app/**/*.ts',
+  );
+  for (const ignorePattern of expectedIgnores) {
+    assert.ok(
+      Array.isArray(preferOnPushBlock.ignores) && preferOnPushBlock.ignores.includes(ignorePattern),
+      `Expected @angular-eslint/prefer-on-push-component-change-detection rule block to ignore ${ignorePattern}`,
+    );
+  }
+
+  const explicitOnPushBlock = config.find(
+    (entry) =>
+      Array.isArray(entry?.files) &&
+      entry.files.includes('libs/**/*.ts') &&
+      Array.isArray(entry?.rules?.['no-restricted-syntax']) &&
+      entry.rules['no-restricted-syntax'][0] === 'error',
+  );
+  assert.ok(
+    explicitOnPushBlock,
+    'Expected eslint.config.js to enforce explicit ChangeDetectionStrategy.OnPush via no-restricted-syntax on libs/**/*.ts',
+  );
+  assert.ok(
+    !explicitOnPushBlock.files.includes('apps/web/src/app/**/*.ts'),
+    'Expected explicit OnPush no-restricted-syntax rule block to stay scoped to libs/**/*.ts without apps/web/src/app/**/*.ts',
+  );
+  for (const ignorePattern of expectedIgnores) {
+    assert.ok(
+      Array.isArray(explicitOnPushBlock.ignores) &&
+        explicitOnPushBlock.ignores.includes(ignorePattern),
+      `Expected explicit OnPush no-restricted-syntax rule block to ignore ${ignorePattern}`,
+    );
+  }
+
+  const restrictedEntries = explicitOnPushBlock.rules['no-restricted-syntax'].slice(1);
+  const selectors = restrictedEntries
+    .map((item) => (typeof item === 'string' ? item : item?.selector))
+    .filter((selector) => typeof selector === 'string');
+
+  assert.ok(
+    selectors.some(
+      (selector) =>
+        selector.includes('Component') &&
+        selector.includes('changeDetection') &&
+        selector.includes(':not('),
+    ),
+    'Expected explicit OnPush no-restricted-syntax rules to reject @Component decorators omitting changeDetection',
+  );
+  assert.ok(
+    selectors.some(
+      (selector) =>
+        selector.includes('Component') &&
+        selector.includes('ChangeDetectionStrategy') &&
+        selector.includes('OnPush'),
+    ),
+    'Expected explicit OnPush no-restricted-syntax rules to reject @Component decorators not set to ChangeDetectionStrategy.OnPush',
+  );
+}
+
 function parseVitestCoverageThresholdGlobs(rootDir) {
   const vitestConfigPath = path.join(rootDir, 'vitest.config.ts');
   assert.ok(
@@ -631,6 +703,40 @@ describe('workspace package discovery and CI parity', () => {
         assert.match(error.message, /eslint\.config\.js/);
         return true;
       },
+    );
+  });
+
+  it('keeps eslint.config.js OnPush opt-out and explicit OnPush rules enforced on libs/**/*.ts', () => {
+    assert.doesNotThrow(() => {
+      assertEslintLibraryOnPushParity(eslintConfig);
+    });
+
+    assert.throws(
+      () =>
+        assertEslintLibraryOnPushParity([
+          {
+            files: ['apps/web/src/app/**/*.ts'],
+            ignores: ['**/*.spec.ts', '**/*.test.ts'],
+            rules: {
+              '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+            },
+          },
+        ]),
+      /prefer-on-push-component-change-detection.*libs\/\*\*\/\*\.ts/,
+    );
+
+    assert.throws(
+      () =>
+        assertEslintLibraryOnPushParity([
+          {
+            files: ['apps/web/src/app/**/*.ts', 'libs/**/*.ts'],
+            ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.bench.ts'],
+            rules: {
+              '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+            },
+          },
+        ]),
+      /explicit ChangeDetectionStrategy\.OnPush.*libs\/\*\*\/\*\.ts/,
     );
   });
 

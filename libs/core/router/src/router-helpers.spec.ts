@@ -1212,5 +1212,242 @@ describe('@angular-helpers/core/router', () => {
         expect(tagsComputedRuns).toBe(3);
       });
     });
+
+    it('syncs reactive source resets to real Router eagerly, preserves initial URL, and resists sibling emissions', async () => {
+      @Component({
+        selector: 'test-source-sync',
+        template: `<p>{{ tab() }}|{{ sort() }}</p>`,
+      })
+      class SourceSyncComponent {
+        readonly defaultTab = signal('overview');
+        readonly defaultPage = signal(1);
+        readonly tab = linkedQueryParam('tab', { source: this.defaultTab });
+        // Intentionally not read in the template to verify eager URL sync without prior reads
+        readonly unreadPage = linkedQueryParam('page', {
+          source: this.defaultPage,
+          parse: paramToNumber(),
+        });
+        readonly sort = linkedQueryParam('sort', { defaultValue: 'asc' });
+      }
+
+      TestBed.configureTestingModule({
+        providers: [provideRouter([{ path: 'docs', component: SourceSyncComponent }])],
+      });
+
+      const router = TestBed.inject(Router);
+      const navigateSpy = vi.spyOn(router, 'navigate');
+      const harness = await RouterTestingHarness.create();
+      const cmp = await harness.navigateByUrl('/docs?tab=api&page=3&sort=asc', SourceSyncComponent);
+
+      // Initial load: URL wins and zero Router.navigate calls occur after initial navigation
+      navigateSpy.mockClear();
+      harness.detectChanges();
+      await flushMicrotasks();
+      expect(cmp.tab()).toBe('api');
+      expect(navigateSpy).not.toHaveBeenCalled();
+
+      // Updating reactive sources eagerly syncs both read and unread signals to the URL
+      cmp.defaultTab.set('examples');
+      cmp.defaultPage.set(2);
+      harness.detectChanges();
+      await flushMicrotasks();
+
+      expect(navigateSpy).toHaveBeenCalledTimes(1);
+      await navigateSpy.mock.results[0]?.value;
+      expect(router.url).toBe('/docs?tab=examples&page=2&sort=asc');
+      expect(cmp.tab()).toBe('examples');
+      expect(cmp.unreadPage()).toBe(2);
+
+      // Sibling query parameter update does not revert source-reset signals
+      navigateSpy.mockClear();
+      cmp.sort.set('desc');
+      await flushMicrotasks();
+      expect(navigateSpy).toHaveBeenCalledTimes(1);
+      await navigateSpy.mock.results[0]?.value;
+      expect(router.url).toBe('/docs?tab=examples&page=2&sort=desc');
+      expect(cmp.tab()).toBe('examples');
+      expect(cmp.unreadPage()).toBe(2);
+    });
+
+    it('preserves source-reset state across unrelated sibling queryParams emissions before navigation settles', async () => {
+      const stub = createStubRoute({ queryParams: { tab: 'api', sort: 'asc' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+      const defaultTab = signal('overview');
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      const tab = TestBed.runInInjectionContext(() =>
+        linkedQueryParam('tab', { source: defaultTab }),
+      );
+
+      // Initial load keeps URL value with zero navigations
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(navigate).not.toHaveBeenCalled();
+
+      // Source reset updates both unread signal and Router even before URL emits
+      defaultTab.set('examples');
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith([], {
+        queryParams: { tab: 'examples' },
+        queryParamsHandling: 'merge',
+      });
+      expect(tab()).toBe('examples');
+
+      // Sibling query parameter emission with stale tab value must not revert source-reset signal
+      stub.emitQueryParams({ tab: 'api', sort: 'desc' });
+      expect(tab()).toBe('examples');
+    });
+
+    it('suppresses Router.navigate on no-op set() and update() writes respecting custom equal', async () => {
+      const stub = createStubRoute({ queryParams: { page: '3', mode: 'light' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      await TestBed.runInInjectionContext(async () => {
+        const page = linkedQueryParam('page', { parse: paramToNumber({ defaultValue: 1 }) });
+        const mode = linkedQueryParam('mode', {
+          defaultValue: 'light',
+          equal: (a, b) => a.toLowerCase() === b.toLowerCase(),
+        });
+
+        page.set(3);
+        page.update((v) => v);
+        mode.set('LIGHT');
+        mode.update((v) => v.toUpperCase());
+
+        await flushMicrotasks();
+        expect(navigate).not.toHaveBeenCalled();
+
+        // Actual changes still navigate
+        page.set(4);
+        mode.set('dark');
+        await flushMicrotasks();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith([], {
+          queryParams: { page: '4', mode: 'dark' },
+          queryParamsHandling: 'merge',
+        });
+      });
+    });
+
+    it('cancels pending microtask writes on DestroyRef destruction without canceling sibling live signals', async () => {
+      const stub = createStubRoute({ queryParams: { a: '1', b: '2' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+
+      // 1. All pending entries canceled -> zero Router.navigate calls
+      const soloInjector = createEnvironmentInjector([], parent);
+      const solo = linkedQueryParam('a', { injector: soloInjector });
+      solo.set('10');
+      soloInjector.destroy();
+
+      await flushMicrotasks();
+      expect(navigate).not.toHaveBeenCalled();
+
+      // Writes after destruction also schedule zero navigations
+      solo.set('20');
+      await flushMicrotasks();
+      expect(navigate).not.toHaveBeenCalled();
+
+      // 2. Destroying one injector cancels only its entry and config; sibling live signal still flushes
+      const doomedInjector = createEnvironmentInjector([], parent);
+      const liveInjector = createEnvironmentInjector([], parent);
+
+      const doomed = linkedQueryParam('a', {
+        injector: doomedInjector,
+        replaceUrl: true,
+      });
+      const live = linkedQueryParam('b', {
+        injector: liveInjector,
+      });
+
+      doomed.set('99');
+      live.set('42');
+      doomedInjector.destroy();
+
+      await flushMicrotasks();
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith([], {
+        queryParams: { b: '42' },
+        queryParamsHandling: 'merge',
+      });
+
+      liveInjector.destroy();
+    });
+
+    it('does not throw in bare Injector.create when source and Router are both provided', async () => {
+      const stub = createStubRoute({ queryParams: { tab: 'api' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+      const defaultTab = signal('overview');
+
+      const bareInjector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      const tab = linkedQueryParam('tab', {
+        source: defaultTab,
+        injector: bareInjector,
+      });
+
+      expect(tab()).toBe('api');
+      defaultTab.set('examples');
+      expect(tab()).toBe('examples');
+      await flushMicrotasks();
+    });
+
+    it('cancels a component signal pending write when the component is destroyed before microtask flush', async () => {
+      @Component({
+        selector: 'test-filter-page',
+        template: `<p>{{ filter() }}</p>`,
+      })
+      class FilterPageComponent {
+        readonly filter = linkedQueryParam('filter', { defaultValue: 'all' });
+      }
+
+      const stub = createStubRoute({ queryParams: { filter: 'active' } });
+      const navigate = vi.fn().mockResolvedValue(true);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: stub.route },
+          { provide: Router, useValue: { navigate } },
+        ],
+      });
+
+      const fixture = TestBed.createComponent(FilterPageComponent);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.filter()).toBe('active');
+
+      fixture.componentInstance.filter.set('archived');
+      fixture.destroy();
+      await flushMicrotasks();
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
 });
