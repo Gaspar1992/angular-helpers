@@ -1,8 +1,15 @@
 import { ReadableStream } from 'node:stream/web';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildWireChunk, mapPlainPromptMessages } from './drivers/driver-utils';
 import { executeWireFetch } from './http-utils';
-import { normalizeDriverToolCalls, parseToolArgs, resolveToolInputSchema } from './tool-utils';
+import {
+  normalizeDriverToolCalls,
+  parseFunctionToolCalls,
+  parseToolArgs,
+  resolveToolInputSchema,
+  serializeFunctionTools,
+} from './tool-utils';
 import {
   defineAiTool,
   injectAiAgent,
@@ -2735,5 +2742,113 @@ describe('@angular-helpers/ai/providers', () => {
       expect(anthropicLegacyReq.body['top_k']).toBe(15);
       expect(anthropicLegacyReq.body['temperature']).toBeUndefined();
     });
+  });
+
+  it('parseFunctionToolCalls parses OpenAI-style function tool calls and skips malformed entries', () => {
+    expect(parseFunctionToolCalls(undefined)).toEqual([]);
+    expect(parseFunctionToolCalls('not-an-array')).toEqual([]);
+    expect(
+      parseFunctionToolCalls([
+        null,
+        { id: 'skip-me', function: { arguments: '{}' } },
+        { id: 'call-1', function: { name: 'get_weather', arguments: '{"city":"Madrid"}' } },
+        { function: { name: 'ping', arguments: { ok: true } } },
+      ]),
+    ).toEqual([
+      { id: 'call-1', name: 'get_weather', args: { city: 'Madrid' } },
+      { id: '', name: 'ping', args: { ok: true } },
+    ]);
+  });
+
+  it('serializeFunctionTools builds OpenAI-style function tool definitions with resolved schemas', () => {
+    const tools = [
+      defineAiTool({
+        name: 'lookup',
+        description: 'Look up a record',
+        inputSchema: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        execute: () => ({}),
+      }),
+      defineAiTool({
+        name: 'noop',
+        description: 'No parameters',
+        execute: () => 'ok',
+      }),
+    ];
+
+    expect(serializeFunctionTools(tools)).toEqual([
+      {
+        type: 'function',
+        function: {
+          name: 'lookup',
+          description: 'Look up a record',
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string' } },
+            required: ['id'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'noop',
+          description: 'No parameters',
+          parameters: {
+            type: 'object',
+            properties: {},
+          },
+        },
+      },
+    ]);
+  });
+
+  it('mapPlainPromptMessages maps string and multimodal prompt messages to role/content objects', () => {
+    expect(
+      mapPlainPromptMessages([
+        { role: 'system', content: 'Be helpful.' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'First line' },
+            { type: 'image', value: new Uint8Array([1]), mimeType: 'image/png' },
+            { type: 'text', value: 'Second line' },
+          ],
+        },
+      ]),
+    ).toEqual([
+      { role: 'system', content: 'Be helpful.' },
+      { role: 'user', content: 'First line\nSecond line' },
+    ]);
+  });
+
+  it('buildWireChunk preserves empty-string text semantics and returns null for empty frames', () => {
+    expect(buildWireChunk(undefined, [], undefined)).toBeNull();
+    expect(buildWireChunk(undefined)).toBeNull();
+    expect(buildWireChunk('', [], undefined)).toEqual({ text: '' });
+    expect(buildWireChunk('hi', [], { contextUsage: 10 })).toEqual({
+      text: 'hi',
+      usage: { contextUsage: 10 },
+    });
+    expect(
+      buildWireChunk(undefined, [{ id: 'tc-1', name: 'search', args: { q: 'ng' } }], undefined),
+    ).toEqual({
+      toolCalls: [{ id: 'tc-1', name: 'search', args: { q: 'ng' } }],
+    });
+    expect(
+      geminiWireDriver.parseFrame(
+        { candidates: [{ content: { parts: [{ text: '' }] } }] },
+        { model: 'gemini-2.5-flash' },
+      ),
+    ).toBeNull();
+    expect(
+      openAiWireDriver.parseFrame(
+        { choices: [{ delta: { content: '' } }] },
+        { model: 'gpt-4o-mini' },
+      ),
+    ).toEqual({ text: '' });
   });
 });

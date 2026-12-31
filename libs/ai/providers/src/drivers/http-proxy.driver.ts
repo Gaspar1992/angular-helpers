@@ -21,6 +21,7 @@ import type {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
 async function serializeProxyParts(
   parts: readonly AiPromptContentPart[],
@@ -188,10 +189,7 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
     if (!messagesHaveMediaParts(ctx.messages, ctx.chatMessages)) {
       const serializedMessages = ctx.chatMessages
         ? ctx.chatMessages.map(serializeProxyChatMessageSync)
-        : ctx.messages.map((msg) => ({
-            role: msg.role,
-            content: promptInputToText(msg),
-          }));
+        : mapPlainPromptMessages(ctx.messages);
       return assembleProxyRequest(ctx, serializedMessages);
     }
 
@@ -245,15 +243,7 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
         ? parseProxyUsage(frame['usage'], config.contextWindow)
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage);
   },
 });
 

@@ -11,9 +11,81 @@ import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 
 const DEFAULT_ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_REGISTRY_URL = 'https://registry.npmjs.org';
-const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'angular-helpers-npm-parity-cache');
+export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'angular-helpers-npm-parity-cache');
 const DEFAULT_TIMEOUT_MS = 10_000;
-const DEFAULT_RETRIES = 2;
+const DEFAULT_RETRIES = 4;
+const DEFAULT_RETRY_BASE_DELAY_MS = 500;
+const DEFAULT_MAX_RETRY_DELAY_MS = 10_000;
+
+/**
+ * Resolves the tarball cache directory from CLI arguments (`--cache-dir`),
+ * the `NPM_PARITY_CACHE_DIR` environment variable, or `DEFAULT_CACHE_DIR`.
+ *
+ * @param {{ argv?: string[]; env?: Record<string, string | undefined> }} [options]
+ * @returns {string}
+ */
+export function resolveCacheDir({ argv = process.argv.slice(2), env = process.env } = {}) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg.startsWith('--cache-dir=')) {
+      const value = arg.slice('--cache-dir='.length).trim();
+      if (value.length > 0) {
+        return path.resolve(value);
+      }
+    } else if (arg === '--cache-dir') {
+      const next = argv[i + 1];
+      if (typeof next === 'string' && next.trim().length > 0 && !next.startsWith('--')) {
+        return path.resolve(next.trim());
+      }
+    }
+  }
+
+  const envDir = env.NPM_PARITY_CACHE_DIR?.trim();
+  if (envDir) {
+    return path.resolve(envDir);
+  }
+
+  return DEFAULT_CACHE_DIR;
+}
+
+/**
+ * Parses an HTTP `Retry-After` header value (delta-seconds or HTTP-date) into milliseconds.
+ *
+ * @param {string | null | undefined} headerValue
+ * @param {number} [now]
+ * @returns {number | null}
+ */
+export function parseRetryAfterMs(headerValue, now = Date.now()) {
+  if (typeof headerValue !== 'string') {
+    return null;
+  }
+  const trimmed = headerValue.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed) * 1000;
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (Number.isFinite(parsedDate)) {
+    return Math.max(0, parsedDate - now);
+  }
+  return null;
+}
+
+/**
+ * Formats a GitHub Actions `::warning::` workflow command for a skipped network check.
+ *
+ * @param {string | undefined} warning
+ * @returns {string}
+ */
+export function formatSkippedNetworkWarningAnnotation(warning) {
+  const escapedMessage = String(warning ?? 'Transient registry outage')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
+  return `::warning title=npm latest parity check skipped::Skipping npm latest parity check due to transient registry outage: ${escapedMessage}`;
+}
 
 const TS_LANGS = new Set(['', 'ts', 'typescript', 'js', 'javascript', 'tsx', 'jsx', 'mts', 'mjs']);
 const SHELL_LANGS = new Set(['', 'sh', 'bash', 'zsh', 'shell', 'console', 'text', 'txt']);
@@ -409,28 +481,45 @@ export function inspectExtractedPackage(packageDir) {
 }
 
 /**
- * Performs an HTTP fetch with timeout and retries, throwing `TransientRegistryError`
- * on network errors, timeouts, 429, or 5xx responses.
+ * Performs an HTTP fetch with timeout, exponential backoff, and `Retry-After` support,
+ * throwing `TransientRegistryError` on network errors, timeouts, 429, or 5xx responses.
  *
  * @param {string} url
- * @param {{ fetchImpl?: typeof fetch; timeoutMs?: number; retries?: number; headers?: Record<string, string> }} [options]
+ * @param {{
+ *   fetchImpl?: typeof fetch;
+ *   timeoutMs?: number;
+ *   retries?: number;
+ *   baseDelayMs?: number;
+ *   maxRetryDelayMs?: number;
+ *   headers?: Record<string, string>;
+ *   sleep?: (ms: number) => Promise<void>;
+ *   now?: () => number;
+ * }} [options]
  */
 export async function fetchWithRetry(url, options = {}) {
   const {
     fetchImpl = globalThis.fetch,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     retries = DEFAULT_RETRIES,
+    baseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
+    maxRetryDelayMs = DEFAULT_MAX_RETRY_DELAY_MS,
     headers = {},
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now = Date.now,
   } = options;
 
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    let retryAfterMs = null;
     try {
       const res = await fetchImpl(url, {
         headers,
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.status === 429 || res.status >= 500) {
+        const retryAfterHeader =
+          typeof res.headers?.get === 'function' ? res.headers.get('retry-after') : null;
+        retryAfterMs = parseRetryAfterMs(retryAfterHeader, now());
         lastError = new TransientRegistryError(
           `Registry responded with HTTP ${res.status} for ${url}`,
         );
@@ -445,7 +534,9 @@ export async function fetchWithRetry(url, options = {}) {
     }
 
     if (attempt < retries) {
-      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+      const backoffMs = baseDelayMs * 2 ** attempt;
+      const delayMs = Math.min(retryAfterMs !== null ? retryAfterMs : backoffMs, maxRetryDelayMs);
+      await sleep(delayMs);
     }
   }
 
@@ -627,6 +718,7 @@ export function validateMarkdownAgainstPackages({
  * @param {{
  *   rootDir?: string;
  *   strictNetwork?: boolean;
+ *   cacheDir?: string;
  *   publishedPackages?: Map<string, ReturnType<typeof inspectExtractedPackage>>;
  *   fetchPackages?: typeof fetchPublishedLatestPackages;
  * }} [options]
@@ -635,6 +727,7 @@ export async function verifyNpmParity(options = {}) {
   const {
     rootDir = DEFAULT_ROOT_DIR,
     strictNetwork = false,
+    cacheDir,
     publishedPackages: providedPackages,
     fetchPackages = fetchPublishedLatestPackages,
   } = options;
@@ -644,7 +737,10 @@ export async function verifyNpmParity(options = {}) {
 
   if (!publishedPackages) {
     try {
-      publishedPackages = await fetchPackages(workspace.all);
+      publishedPackages =
+        cacheDir !== undefined
+          ? await fetchPackages(workspace.all, { cacheDir })
+          : await fetchPackages(workspace.all);
     } catch (err) {
       if (err instanceof TransientRegistryError && !strictNetwork) {
         return {
@@ -726,11 +822,15 @@ export async function verifyNpmParity(options = {}) {
 
 async function main() {
   const strictNetwork = process.argv.includes('--strict-network');
+  const cacheDir = resolveCacheDir({ argv: process.argv.slice(2), env: process.env });
   console.log('📦 Verifying blog posts & package READMEs against npm latest...');
 
-  const result = await verifyNpmParity({ strictNetwork });
+  const result = await verifyNpmParity({ strictNetwork, cacheDir });
 
   if (result.status === 'skipped-network') {
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      console.log(formatSkippedNetworkWarningAnnotation(result.warning));
+    }
     console.warn(`⚠️  Skipping npm latest parity check due to transient registry outage:`);
     console.warn(`   ${result.warning}`);
     process.exit(0);

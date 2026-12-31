@@ -54,6 +54,8 @@ export interface LocaleMessages {
     readonly copyAriaLabel: string;
     readonly copiedAriaLabel: string;
     readonly copiedAnnouncement: (pm: string) => string;
+    readonly prereleaseBadgeLabel: string;
+    readonly unpublishedBadgeLabel: string;
   };
   readonly footer: {
     readonly navAriaLabel: string;
@@ -116,6 +118,8 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       copyAriaLabel: 'Copy install command',
       copiedAriaLabel: 'Copied install command',
       copiedAnnouncement: (pm) => `${pm} install command copied to clipboard`,
+      prereleaseBadgeLabel: 'Prerelease (@next)',
+      unpublishedBadgeLabel: 'Coming in next release',
     },
     footer: {
       navAriaLabel: 'Footer navigation',
@@ -176,6 +180,8 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       copyAriaLabel: 'Copiar comando de instalación',
       copiedAriaLabel: 'Comando de instalación copiado',
       copiedAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
+      prereleaseBadgeLabel: 'Prelanzamiento (@next)',
+      unpublishedBadgeLabel: 'Disponible en la próxima versión',
     },
     footer: {
       navAriaLabel: 'Navegación del pie de página',
