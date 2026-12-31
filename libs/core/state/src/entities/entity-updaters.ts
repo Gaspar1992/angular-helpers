@@ -16,6 +16,7 @@ import {
   type NamedEntityState,
   resolveSelectId,
   type SelectEntityId,
+  type SortComparer,
 } from './entity-models';
 
 type RawEntityState<Entity> = Record<string, EntityMap<Entity> | EntityId[]>;
@@ -39,19 +40,46 @@ function createMutationDraft<Entity>(
   };
 }
 
+function areIdsEqual(a: readonly EntityId[], b: readonly EntityId[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (!Object.is(a[i], b[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sortIds<Entity>(
+  ids: readonly EntityId[],
+  entityMap: EntityMap<Entity>,
+  sortComparer: SortComparer<Entity>,
+): EntityId[] {
+  return [...ids].sort((a, b) => sortComparer(entityMap[a], entityMap[b]));
+}
+
 function toEntityPatch<Entity>(
   draft: EntityMutationDraft<Entity>,
   entityMapKey: string,
   idsKey: string,
+  sortComparer?: SortComparer<Entity>,
 ): RawEntityState<Entity> {
   if (!draft.nextEntityMap) {
     return {};
   }
 
-  if (draft.nextIds) {
+  let nextIds = draft.nextIds;
+  if (sortComparer) {
+    const sortedIds = sortIds(nextIds ?? draft.sourceIds, draft.nextEntityMap, sortComparer);
+    nextIds = areIdsEqual(draft.sourceIds, sortedIds) ? null : sortedIds;
+  }
+
+  if (nextIds) {
     return {
       [entityMapKey]: draft.nextEntityMap,
-      [idsKey]: draft.nextIds,
+      [idsKey]: nextIds,
     };
   }
 
@@ -196,18 +224,30 @@ function replaceIdInList(ids: EntityId[], previousId: EntityId, nextId: EntityId
  */
 export function addEntity<Entity extends EntityWithId>(
   entity: Entity,
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function addEntity<Entity extends EntityWithId, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function addEntity<Entity>(
   entity: Entity,
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function addEntity<Entity, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function addEntity<Entity, Collection extends string>(
   entity: Entity,
@@ -217,6 +257,7 @@ export function addEntity<Entity, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
@@ -226,9 +267,15 @@ export function addEntity<Entity, Collection extends string>(
       return {};
     }
 
+    const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
+    const nextIds = [...ids, id];
+    if (sortComparer) {
+      nextIds.sort((a, b) => sortComparer(nextEntityMap[a], nextEntityMap[b]));
+    }
+
     return {
-      [entityMapKey]: { ...entityMap, [id]: entity },
-      [idsKey]: [...ids, id],
+      [entityMapKey]: nextEntityMap,
+      [idsKey]: nextIds,
     };
   };
 }
@@ -239,18 +286,30 @@ export function addEntity<Entity, Collection extends string>(
  */
 export function addEntities<Entity extends EntityWithId>(
   entities: readonly Entity[],
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function addEntities<Entity extends EntityWithId, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function addEntities<Entity>(
   entities: readonly Entity[],
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function addEntities<Entity, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function addEntities<Entity, Collection extends string>(
   entities: readonly Entity[],
@@ -260,6 +319,7 @@ export function addEntities<Entity, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     if (entities.length === 0) {
@@ -290,6 +350,11 @@ export function addEntities<Entity, Collection extends string>(
       return {};
     }
 
+    if (sortComparer) {
+      const finalEntityMap = nextEntityMap;
+      nextIds.sort((a, b) => sortComparer(finalEntityMap[a], finalEntityMap[b]));
+    }
+
     return {
       [entityMapKey]: nextEntityMap,
       [idsKey]: nextIds,
@@ -299,23 +364,36 @@ export function addEntities<Entity, Collection extends string>(
 
 /**
  * Inserts a new entity or replaces an existing entity with the same ID.
- * Preserves the `ids` array reference when replacing an existing entity and
- * returns a no-op patch when the existing reference is `Object.is`-equal.
+ * Preserves the `ids` array reference when replacing an existing entity (unless
+ * `sortComparer` changes its order) and returns a no-op patch when the existing
+ * reference is `Object.is`-equal.
  */
 export function setEntity<Entity extends EntityWithId>(
   entity: Entity,
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function setEntity<Entity extends EntityWithId, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function setEntity<Entity>(
   entity: Entity,
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function setEntity<Entity, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function setEntity<Entity, Collection extends string>(
   entity: Entity,
@@ -325,6 +403,7 @@ export function setEntity<Entity, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
@@ -334,14 +413,30 @@ export function setEntity<Entity, Collection extends string>(
       if (Object.is(entityMap[id], entity)) {
         return {};
       }
+      const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
+      if (sortComparer) {
+        const sortedIds = sortIds(ids, nextEntityMap, sortComparer);
+        if (!areIdsEqual(ids, sortedIds)) {
+          return {
+            [entityMapKey]: nextEntityMap,
+            [idsKey]: sortedIds,
+          };
+        }
+      }
       return {
-        [entityMapKey]: { ...entityMap, [id]: entity },
+        [entityMapKey]: nextEntityMap,
       };
     }
 
+    const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
+    const nextIds = [...ids, id];
+    if (sortComparer) {
+      nextIds.sort((a, b) => sortComparer(nextEntityMap[a], nextEntityMap[b]));
+    }
+
     return {
-      [entityMapKey]: { ...entityMap, [id]: entity },
-      [idsKey]: [...ids, id],
+      [entityMapKey]: nextEntityMap,
+      [idsKey]: nextIds,
     };
   };
 }
@@ -352,18 +447,30 @@ export function setEntity<Entity, Collection extends string>(
  */
 export function setAllEntities<Entity extends EntityWithId>(
   entities: readonly Entity[],
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function setAllEntities<Entity extends EntityWithId, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function setAllEntities<Entity>(
   entities: readonly Entity[],
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function setAllEntities<Entity, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function setAllEntities<Entity, Collection extends string>(
   entities: readonly Entity[],
@@ -373,6 +480,7 @@ export function setAllEntities<Entity, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
@@ -387,17 +495,26 @@ export function setAllEntities<Entity, Collection extends string>(
       nextEntityMap[id] = entity;
     }
 
-    if (ids.length === nextIds.length) {
+    if (sortComparer) {
+      nextIds.sort((a, b) => sortComparer(nextEntityMap[a], nextEntityMap[b]));
+    }
+
+    if (areIdsEqual(ids, nextIds)) {
       let identical = true;
       for (let i = 0; i < nextIds.length; i++) {
         const nextId = nextIds[i];
-        if (!Object.is(ids[i], nextId) || !Object.is(entityMap[nextId], nextEntityMap[nextId])) {
+        if (!Object.is(entityMap[nextId], nextEntityMap[nextId])) {
           identical = false;
           break;
         }
       }
       if (identical) {
         return {};
+      }
+      if (sortComparer) {
+        return {
+          [entityMapKey]: nextEntityMap,
+        };
       }
     }
 
@@ -411,15 +528,22 @@ export function setAllEntities<Entity, Collection extends string>(
 /**
  * Partially updates a single existing entity by ID using a partial object or updater function.
  * Returns a no-op patch when the ID is missing or no property value changes.
- * Preserves the `ids` array reference unless the entity's ID itself changes.
+ * Preserves the `ids` array reference unless the entity's ID or sorted order changes.
  */
 export function updateEntity<Entity extends object>(
   update: EntityUpdate<Entity>,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function updateEntity<Entity extends object, Collection extends string>(
   update: EntityUpdate<Entity>,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function updateEntity<Entity extends object, Collection extends string>(
   update: EntityUpdate<Entity>,
@@ -429,12 +553,13 @@ export function updateEntity<Entity extends object, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const customSelectId = config?.selectId;
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
     const draft = createMutationDraft(entityMap, ids);
     applyEntityUpdate(draft, update.id, update.changes, customSelectId);
-    return toEntityPatch(draft, entityMapKey, idsKey);
+    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
   };
 }
 
@@ -444,11 +569,18 @@ export function updateEntity<Entity extends object, Collection extends string>(
  */
 export function updateEntities<Entity extends object>(
   update: EntityBatchUpdate<Entity>,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function updateEntities<Entity extends object, Collection extends string>(
   update: EntityBatchUpdate<Entity>,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function updateEntities<Entity extends object, Collection extends string>(
   update: EntityBatchUpdate<Entity>,
@@ -458,6 +590,7 @@ export function updateEntities<Entity extends object, Collection extends string>
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const customSelectId = config?.selectId;
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
@@ -482,29 +615,42 @@ export function updateEntities<Entity extends object, Collection extends string>
       }
     }
 
-    return toEntityPatch(draft, entityMapKey, idsKey);
+    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
   };
 }
 
 /**
  * Inserts an entity if its ID does not exist, or shallow-merges it into the existing entity.
- * Preserves unspecified properties on existing records, preserves `ids` reference on updates,
- * and returns a no-op patch when an existing entity already matches all incoming fields.
+ * Preserves unspecified properties on existing records, preserves `ids` reference on updates
+ * when order does not change, and returns a no-op patch when an existing entity already matches
+ * all incoming fields.
  */
 export function upsertEntity<Entity extends EntityWithId>(
   entity: Entity,
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function upsertEntity<Entity extends EntityWithId, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function upsertEntity<Entity extends object>(
   entity: Entity,
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function upsertEntity<Entity extends object, Collection extends string>(
   entity: Entity,
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function upsertEntity<Entity extends object, Collection extends string>(
   entity: Entity,
@@ -514,12 +660,13 @@ export function upsertEntity<Entity extends object, Collection extends string>(
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
     const draft = createMutationDraft(entityMap, ids);
     applyEntityUpsert(draft, entity, selectId);
-    return toEntityPatch(draft, entityMapKey, idsKey);
+    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
   };
 }
 
@@ -529,18 +676,30 @@ export function upsertEntity<Entity extends object, Collection extends string>(
  */
 export function upsertEntities<Entity extends EntityWithId>(
   entities: readonly Entity[],
+  config?: {
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+    readonly selectId?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function upsertEntities<Entity extends EntityWithId, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: undefined },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function upsertEntities<Entity extends object>(
   entities: readonly Entity[],
-  config: EntityIdConfig<Entity> & { readonly collection?: undefined },
+  config: EntityIdConfig<Entity> & {
+    readonly collection?: undefined;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function upsertEntities<Entity extends object, Collection extends string>(
   entities: readonly Entity[],
-  config: NamedCollectionConfig<Collection> & EntityIdConfig<Entity>,
+  config: NamedCollectionConfig<Collection> &
+    EntityIdConfig<Entity> & { readonly sortComparer?: SortComparer<Entity> },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function upsertEntities<Entity extends object, Collection extends string>(
   entities: readonly Entity[],
@@ -550,6 +709,7 @@ export function upsertEntities<Entity extends object, Collection extends string>
   | PartialStateUpdater<NamedEntityState<Entity, Collection>> {
   const { entityMapKey, idsKey } = getEntityStateKeys(config);
   const selectId = resolveSelectId(config);
+  const sortComparer = config?.sortComparer;
 
   return (state: object) => {
     if (entities.length === 0) {
@@ -563,7 +723,7 @@ export function upsertEntities<Entity extends object, Collection extends string>
       applyEntityUpsert(draft, entity, selectId);
     }
 
-    return toEntityPatch(draft, entityMapKey, idsKey);
+    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
   };
 }
 
@@ -573,11 +733,18 @@ export function upsertEntities<Entity extends object, Collection extends string>
  */
 export function removeEntity<Entity = unknown>(
   id: EntityId,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function removeEntity<Entity = unknown, Collection extends string = string>(
   id: EntityId,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function removeEntity<Entity, Collection extends string>(
   id: EntityId,
@@ -610,19 +777,33 @@ export function removeEntity<Entity, Collection extends string>(
  */
 export function removeEntities<Entity = unknown>(
   ids: readonly EntityId[],
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function removeEntities<Entity = unknown, Collection extends string = string>(
   ids: readonly EntityId[],
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function removeEntities<Entity>(
   predicate: EntityPredicate<Entity>,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): PartialStateUpdater<EntityState<Entity>>;
 export function removeEntities<Entity, Collection extends string>(
   predicate: EntityPredicate<Entity>,
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function removeEntities<Entity, Collection extends string>(
   idsOrPredicate: readonly EntityId[] | EntityPredicate<Entity>,
@@ -672,10 +853,14 @@ export function removeEntities<Entity, Collection extends string>(
  */
 export function removeAllEntities<Entity = unknown>(config?: {
   readonly selectId?: SelectEntityId<Entity>;
+  readonly sortComparer?: SortComparer<Entity>;
   readonly collection?: undefined;
 }): PartialStateUpdater<EntityState<Entity>>;
 export function removeAllEntities<Entity = unknown, Collection extends string = string>(
-  config: NamedCollectionConfig<Collection> & { readonly selectId?: SelectEntityId<Entity> },
+  config: NamedCollectionConfig<Collection> & {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+  },
 ): PartialStateUpdater<NamedEntityState<Entity, Collection>>;
 export function removeAllEntities<Entity, Collection extends string>(
   config?: EntityConfig<Entity, Collection>,
