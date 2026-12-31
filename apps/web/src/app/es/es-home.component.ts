@@ -413,7 +413,6 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
             <a
               routerLink="/"
               hreflang="en"
-              lang="en"
               (click)="locale.clearSpanishOrigin()"
               class="btn btn-ghost min-h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
             >
