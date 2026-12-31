@@ -1,4 +1,22 @@
-import { promptInputToText, type AiPromptInput, type AiPromptMessage } from '@angular-helpers/ai';
+import type { AiPromptInput, AiPromptMessage } from '@angular-helpers/ai';
+
+/**
+ * Internal helper normalizing an `AiPromptMessage` to plain text, keeping
+ * `@angular-helpers/ai/providers` free of top-level runtime imports from
+ * `@angular-helpers/ai` (and `@angular/core`/`@angular/common`).
+ */
+export function promptInputToText(input: AiPromptMessage): string {
+  const { content } = input;
+  if (typeof content === 'string') {
+    return content;
+  }
+  return content
+    .filter(
+      (part): part is { readonly type: 'text'; readonly value: string } => part.type === 'text',
+    )
+    .map((part) => part.value)
+    .join('\n');
+}
 
 export interface AiSessionHistory {
   getMessages(nextInput?: AiPromptInput): readonly AiPromptMessage[];
