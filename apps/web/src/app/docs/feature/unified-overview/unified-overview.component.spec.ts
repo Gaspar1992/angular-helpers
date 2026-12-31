@@ -10,7 +10,7 @@ describe('UnifiedOverviewComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [UnifiedOverviewComponent],
-      providers: [provideRouter([])],
+      providers: [provideRouter([{ path: '**', children: [] }])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UnifiedOverviewComponent);
@@ -199,8 +199,11 @@ describe('UnifiedOverviewComponent', () => {
 
   it('renders npmPackage title, LinkedIn share button with docs-share UTM, and spotlight SEO metadata', async () => {
     const { Meta, Title } = await import('@angular/platform-browser');
+    const router = TestBed.inject(Router);
     const title = TestBed.inject(Title);
     const meta = TestBed.inject(Meta);
+
+    await router.navigateByUrl('/docs/schematics?v=21#group-core');
 
     const config: OverviewConfig = {
       packageName: 'schematics',
@@ -222,9 +225,11 @@ describe('UnifiedOverviewComponent', () => {
     const href = linkedInLink?.getAttribute('href') ?? '';
     const sharedTarget = new URL(decodeURIComponent(new URL(href).searchParams.get('url') ?? ''));
     expect(sharedTarget.pathname).toBe('/angular-helpers/docs/schematics');
+    expect(sharedTarget.searchParams.get('v')).toBe('21');
     expect(sharedTarget.searchParams.get('utm_source')).toBe('linkedin');
     expect(sharedTarget.searchParams.get('utm_medium')).toBe('social');
     expect(sharedTarget.searchParams.get('utm_campaign')).toBe('docs-share');
+    expect(sharedTarget.hash).toBe('#group-core');
 
     expect(title.getTitle()).toBe('@angular-helpers/schematics — Angular Helpers');
     expect(meta.getTag('property="og:title"')?.content).toBe(
