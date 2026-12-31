@@ -1417,6 +1417,11 @@ const result = await ws.request<{ ok: boolean }>('worker', 'compute', { n: 1 });
         description:
           'Returns an Observable emitting lifecycle status transitions for the named Web Worker.',
         returns: 'Observable<WorkerStatus>',
+        deprecated: {
+          message:
+            'Use `getStatusSignal` instead. Kept as an Observable for backward compatibility.',
+          replacement: 'getStatusSignal',
+        },
       },
       {
         name: 'getStatusSignal',

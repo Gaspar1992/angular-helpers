@@ -1028,6 +1028,19 @@ export class PatchStateDemoComponent {
           'Tree-shakable deep merge helper that recursively combines nested plain-object fields from persistedState with currentState defaults.',
         returns: 'T',
       },
+      {
+        name: 'withStorageSync (async overload)',
+        signature:
+          'withStorageSync<T extends object>(state: WritableStateSource<T>, options: AsyncStorageSyncOptions<T>): AsyncStorageSyncRef',
+        description:
+          'Legacy overload accepting AsyncStateStorageAdapter, StateStorageTransport, or lazy async storage factories.',
+        returns: 'AsyncStorageSyncRef',
+        deprecated: {
+          message:
+            'Calling `withStorageSync` with asynchronous adapters cannot reliably detect lazy async factories or plain Promise adapters during SSR. Use `withAsyncStorageSync` instead.',
+          replacement: 'withAsyncStorageSync',
+        },
+      },
     ],
     example: `import { Component } from '@angular/core';
 import {

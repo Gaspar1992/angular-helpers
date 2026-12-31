@@ -4,7 +4,7 @@ import { ExternalLinkIconComponent } from '../../../shared/components/external-l
 import { ShareActionsComponent } from '../../../shared/components/share-actions/share-actions.component';
 import { DocsHistoryService } from '../../services/docs-history.service';
 import type { AngularVersion } from '../../models/angular-version.model';
-import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
+import type { DeprecationInfo, RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
 
 @Component({
   selector: 'app-docs-page-header',
@@ -66,6 +66,16 @@ import type { RelatedApiLink, SsrSupport } from '../../models/doc-meta.model';
                 data-testid="experimental-badge"
               >
                 Experimental
+              </span>
+            }
+            @if (isDeprecated()) {
+              <span
+                class="badge badge-error metadata-badge font-mono select-none"
+                data-testid="deprecated-badge"
+                [attr.title]="deprecationTitle()"
+                aria-label="Deprecated API"
+              >
+                Deprecated
               </span>
             }
             @if (ssrBadge(); as ssr) {
@@ -276,6 +286,7 @@ export class DocsPageHeaderComponent {
   readonly requiresSecureContext = input(false);
   readonly since = input<AngularVersion | string>();
   readonly experimental = input(false);
+  readonly deprecated = input<DeprecationInfo | boolean | undefined>(undefined);
   readonly ssrSupport = input<SsrSupport>();
   readonly relatedLinks = input<readonly RelatedApiLink[]>([]);
   readonly versionQueryParams = input<Record<string, string> | null>(null);
@@ -327,12 +338,26 @@ export class DocsPageHeaderComponent {
     }
   });
 
+  protected readonly isDeprecated = computed(() => Boolean(this.deprecated()));
+
+  protected readonly deprecationTitle = computed<string | null>(() => {
+    const dep = this.deprecated();
+    if (!dep) {
+      return null;
+    }
+    if (typeof dep === 'object') {
+      return dep.message.replace(/`/g, '');
+    }
+    return 'This API is deprecated';
+  });
+
   protected readonly hasMetaBadges = computed(
     () =>
       Boolean(this.scopeLabel()) ||
       this.requiresSecureContext() ||
       Boolean(this.sinceLabel()) ||
       this.experimental() ||
+      this.isDeprecated() ||
       Boolean(this.ssrBadge()),
   );
 

@@ -226,8 +226,30 @@ describe('DocsPageHeaderComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="since-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="experimental-badge"]')).toBeNull();
+    expect(el.querySelector('[data-testid="deprecated-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="ssr-badge"]')).toBeNull();
     expect(el.querySelector('[data-testid="related-apis"]')).toBeNull();
+  });
+
+  it('should render an accessible Deprecated badge when deprecated metadata or boolean is provided', () => {
+    fixture.componentRef.setInput('deprecated', {
+      message: 'Use `provideSecurity(withWebCrypto())` instead.',
+      replacement: 'provideSecurity',
+      since: 'v22',
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const badge = el.querySelector('[data-testid="deprecated-badge"]') as HTMLElement | null;
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent?.trim()).toBe('Deprecated');
+    expect(badge?.classList.contains('badge-error')).toBe(true);
+    expect(badge?.getAttribute('aria-label')).toBe('Deprecated API');
+    expect(badge?.getAttribute('title')).toBe('Use provideSecurity(withWebCrypto()) instead.');
+
+    fixture.componentRef.setInput('deprecated', true);
+    fixture.detectChanges();
+    expect(badge?.getAttribute('title')).toBe('This API is deprecated');
   });
 
   it('should render related API pill links with versionQueryParams when relatedLinks are provided', () => {
