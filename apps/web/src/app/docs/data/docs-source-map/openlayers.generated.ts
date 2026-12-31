@@ -97,7 +97,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/tooltip': {
     sourcePath: 'libs/openlayers/overlays/src/features/tooltip.directive.ts',
     startLine: 43,
-    endLine: 404,
+    endLine: 424,
   },
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',
