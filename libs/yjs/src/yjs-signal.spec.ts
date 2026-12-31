@@ -1295,12 +1295,12 @@ describe('yjsSignal', () => {
         const unobserveASpy = vi.spyOn(mapA, 'unobserve');
 
         // Initial flush with same map should not unobserve
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(unobserveASpy).not.toHaveBeenCalled();
 
         // Switch to room B
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         expect(unobserveASpy).toHaveBeenCalledTimes(1);
         expect(titleSig()).toBe('Room B Title');
@@ -1350,7 +1350,7 @@ describe('yjsSignal', () => {
         const unobserveTextSpy = vi.spyOn(docA.getText('notes'), 'unobserveDeep');
 
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         expect(unobserveArrSpy).toHaveBeenCalledTimes(1);
         expect(unobserveTextSpy).toHaveBeenCalledTimes(1);
@@ -1399,7 +1399,7 @@ describe('yjsSignal', () => {
 
         // Switch to room B before debounce timer or microtask fires
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         expect(debouncedSig()).toEqual({ count: 100 });
         expect(microtaskSig()).toEqual({ count: 100 });
@@ -1433,12 +1433,12 @@ describe('yjsSignal', () => {
 
         // Bind to active room
         target.set(docA.getMap<string>('settings'));
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(titleSig()).toBe('Active Room');
 
         // Detach back to undefined
         target.set(undefined);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(titleSig()).toBe('Fallback');
 
         // Remote mutation on room A does not affect detached signal
@@ -1473,7 +1473,7 @@ describe('yjsSignal', () => {
         expect(titleSig()).toBe('A');
 
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(titleSig()).toBe('B');
       } finally {
         docA.destroy();
@@ -1493,7 +1493,7 @@ describe('yjsSignal', () => {
       const titleSig = TestBed.runInInjectionContext(() =>
         yjsSignal<string>(getter, { key: 'title', initialValue: 'SSR Default' }),
       );
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(isSignal(titleSig)).toBe(true);
       expect(getter).not.toHaveBeenCalled();

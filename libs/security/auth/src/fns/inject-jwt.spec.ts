@@ -95,7 +95,7 @@ describe('injectJwt', () => {
     expect(setIntervalSpy).toHaveBeenCalledTimes(1);
     expect(setIntervalCalledOutsideAngular).toBe(true);
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(setIntervalSpy).toHaveBeenCalledTimes(1);
 
     // Initial reads
@@ -143,7 +143,7 @@ describe('injectJwt', () => {
     const rootInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], rootInjector);
     const jwt = injectJwt(token, { injector: childInjector });
-    TestBed.flushEffects();
+    TestBed.tick();
 
     runInsideSpy.mockClear();
 
@@ -176,7 +176,7 @@ describe('injectJwt', () => {
     const rootInjector = TestBed.inject(EnvironmentInjector);
     const childInjector = createEnvironmentInjector([], rootInjector);
     const jwt = injectJwt(token, { injector: childInjector, runOutsideAngular: false });
-    TestBed.flushEffects();
+    TestBed.tick();
 
     runInsideSpy.mockClear();
 
@@ -216,7 +216,7 @@ describe('injectJwt', () => {
       injectJwt(token, { injector: childInjector });
     }
 
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(setIntervalSpy).not.toHaveBeenCalled();
 
     for (const injector of childInjectors) {
@@ -299,7 +299,7 @@ describe('injectJwt', () => {
 
     // valid with numeric exp -> positive
     token.set(validToken);
-    TestBed.flushEffects();
+    TestBed.tick();
     expect(jwt.expiresIn()).toBe(10_000);
     expect(jwt.isExpired()).toBe(false);
 
@@ -329,7 +329,7 @@ describe('injectJwt', () => {
 
     const jwtA = injectJwt(tokenA, { injector: injectorA, refreshIntervalMs: 0 });
     const jwtB = injectJwt(tokenB, { injector: injectorB, refreshIntervalMs: 0 });
-    TestBed.flushEffects();
+    TestBed.tick();
 
     expect(setIntervalSpy).not.toHaveBeenCalled();
     expect(jwtA.expiresIn()).toBe(10_000);

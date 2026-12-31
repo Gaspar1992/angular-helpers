@@ -314,7 +314,7 @@ describe('injectYjsIndexeddb', () => {
       expect(dbRef.isHydrating()).toBe(true);
 
       // Initial effect flush with unchanged inputs should not recreate provider
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(dbRef.provider).toBe(providerA);
 
       providerA.emit('synced', [{ synced: true }]);
@@ -330,7 +330,7 @@ describe('injectYjsIndexeddb', () => {
 
       dbName.set('db-room-b');
       activeDoc.set(docB);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(offSpy).toHaveBeenCalledWith('synced', expect.any(Function));
       expect(destroySpy).toHaveBeenCalledTimes(1);
@@ -358,7 +358,7 @@ describe('injectYjsIndexeddb', () => {
       // Pause when name becomes null
       const destroyBSpy = vi.spyOn(providerB, 'destroy');
       dbName.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(destroyBSpy).toHaveBeenCalledTimes(1);
       expect(dbRef.provider).toBeNull();
@@ -478,7 +478,7 @@ describe('injectYjsIndexeddb', () => {
 
       // Activate provider and test clearData() rejection normalization
       dbName.set('clear-err-db');
-      TestBed.flushEffects();
+      TestBed.tick();
       const provider = dbRef.provider!;
 
       vi.spyOn(provider, 'clearData').mockRejectedValueOnce('string-clear-failure');
@@ -545,7 +545,7 @@ describe('injectYjsIndexeddb', () => {
 
       // Switch database name so first request becomes stale
       dbName.set('upgrade-db-2');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(dbRef.error()).toBeNull();
 
       // Stale events from first request/db must be ignored
@@ -771,12 +771,12 @@ describe('injectYjsIndexeddb', () => {
 
       // Activate first database and queue a waiter
       dbName.set('switch-db-a');
-      TestBed.flushEffects();
+      TestBed.tick();
       const pendingBeforeSwitch = dbRef.whenSynced();
 
       // Switching inputs tears down the previous provider and rejects pending waiters
       dbName.set('switch-db-b');
-      TestBed.flushEffects();
+      TestBed.tick();
       await expect(pendingBeforeSwitch).rejects.toThrow(/torn down/i);
 
       // A waiter on the new provider resolves when it hydrates
@@ -786,11 +786,11 @@ describe('injectYjsIndexeddb', () => {
 
       // Switching to a third DB then pausing to null rejects pending waiters and subsequent calls
       dbName.set('switch-db-c');
-      TestBed.flushEffects();
+      TestBed.tick();
       const pendingBeforePause = dbRef.whenSynced();
 
       dbName.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
       await expect(pendingBeforePause).rejects.toThrow(/torn down/i);
       await expect(dbRef.whenSynced()).rejects.toThrow(/paused|no active provider/i);
     });
