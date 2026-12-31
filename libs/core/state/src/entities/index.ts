@@ -17,6 +17,7 @@ export {
   type NamedCollectionConfig,
   type NamedEntityState,
   type SelectEntityId,
+  type SortComparer,
 } from './entity-models';
 export {
   addEntities,

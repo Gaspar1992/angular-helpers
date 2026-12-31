@@ -19,6 +19,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
+import {
+  formatPackageWithChannel,
+  resolveReleaseChannel,
+  type ReleaseChannel,
+} from '../../../core/config/release-channel';
 import { LocaleService } from '../../../core/services/locale.service';
 import { DocsTocScrollSpyService } from '../../../docs/shared/toc/docs-toc-scroll-spy.service';
 import { DocsTocComponent } from '../../../docs/shared/toc/docs-toc.component';
@@ -350,7 +355,8 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                     </code>
                   </div>
                   <app-package-manager-switcher
-                    [pkg]="installPackageName()"
+                    [pkg]="pkg.npmPackage"
+                    [releaseChannel]="installReleaseChannel()"
                     [compact]="true"
                     [stacked]="true"
                     [embedded]="true"
@@ -412,7 +418,10 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                       </p>
                     </div>
 
-                    <app-package-manager-switcher [pkg]="installPackageName()" />
+                    <app-package-manager-switcher
+                      [pkg]="pkg.npmPackage"
+                      [releaseChannel]="installReleaseChannel()"
+                    />
 
                     <div class="flex flex-wrap items-center gap-3">
                       <a
@@ -592,7 +601,8 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                   </p>
                   <div class="mb-3.5">
                     <app-package-manager-switcher
-                      [pkg]="installPackageName()"
+                      [pkg]="pkg.npmPackage"
+                      [releaseChannel]="installReleaseChannel()"
                       [compact]="true"
                       [stacked]="true"
                       [embedded]="true"
@@ -821,10 +831,17 @@ export class BlogPostComponent {
 
   readonly relatedPackage = computed(() => resolveRelatedPackage(this.data()?.meta));
 
+  readonly installReleaseChannel = computed<ReleaseChannel>(() => {
+    const pkg = this.relatedPackage();
+    if (!pkg) return 'latest';
+    const explicitChannel = this.data()?.meta.channel === 'next' ? 'next' : undefined;
+    return resolveReleaseChannel(explicitChannel, pkg.npmPackage);
+  });
+
   readonly installPackageName = computed(() => {
     const pkg = this.relatedPackage();
     if (!pkg) return '';
-    return this.data()?.meta.channel === 'next' ? `${pkg.npmPackage}@next` : pkg.npmPackage;
+    return formatPackageWithChannel(pkg.npmPackage, this.installReleaseChannel());
   });
 
   readonly isHistoricalPost = computed(() => {

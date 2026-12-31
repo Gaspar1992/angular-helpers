@@ -83,7 +83,7 @@ export class ResizeObserverDemoComponent {
     htmlCode: `<section>
   <h2>Resize Observer</h2>
   <div #resizeBox style="resize: both; overflow: auto; border: 1px dashed; padding: 1rem;">
-    Resize this box: {{ size().width }} × {{ size().height }} px
+    Resize this box: {{ size.width() }} × {{ size.height() }} px
   </div>
 </section>`,
   },
@@ -109,7 +109,7 @@ export class IntersectionObserverDemoComponent {
 }`,
     htmlCode: `<section>
   <h2>Intersection Observer</h2>
-  <p>Intersecting: {{ intersection().isIntersecting ? 'VISIBLE' : 'HIDDEN' }}</p>
+  <p>Intersecting: {{ intersection.isIntersecting() ? 'VISIBLE' : 'HIDDEN' }}</p>
   <div #target style="margin-top: 4rem; padding: 1rem; border: 1px solid;">
     Observed target element
   </div>
@@ -144,14 +144,14 @@ export class CameraDemoComponent {
   readonly active = signal(false);
 
   async start(): Promise<void> {
-    const stream = await this.camera.start({ video: true });
+    const stream = await this.camera.startCamera({ video: true });
     const video = this.videoRef()?.nativeElement;
     if (video) video.srcObject = stream;
     this.active.set(true);
   }
 
   stop(): void {
-    this.camera.stop();
+    this.camera.stopCamera();
     this.active.set(false);
   }
 }`,
@@ -190,7 +190,7 @@ export class MediaDevicesDemoComponent {
   readonly devices = signal<MediaDeviceInfo[]>([]);
 
   async refresh(): Promise<void> {
-    this.devices.set(await this.mediaDevices.enumerateDevices());
+    this.devices.set(await this.mediaDevices.getDevices());
   }
 }`,
     htmlCode: `<section>
@@ -511,7 +511,7 @@ export class IdleDetectorDemoComponent {
 
   start(): void {
     this.idle.watch({ threshold: 60_000 }).subscribe((state) => {
-      this.userState.set(state.user);
+      this.userState.set(state.userState ?? 'active');
     });
   }
 }`,
@@ -581,9 +581,10 @@ export class FileSystemAccessDemoComponent {
   readonly content = signal('');
 
   async openFile(): Promise<void> {
-    const [handle] = await this.fs.showOpenFilePicker();
-    const file = await handle.getFile();
-    this.content.set(await file.text());
+    const [file] = await this.fs.openFile();
+    if (file) {
+      this.content.set(await this.fs.readFileAsText(file));
+    }
   }
 }`,
     htmlCode: `<section>
@@ -672,7 +673,7 @@ export class ServerSentEventsDemoComponent {
 
   connect(url: string): void {
     this.sse.connect(url).subscribe((event) => {
-      this.events.update((list) => [...list, event.data]);
+      this.events.update((list) => [...list, String(event.data)]);
     });
   }
 }`,
@@ -703,7 +704,7 @@ import { injectWebTransportResource } from '@angular-helpers/browser-web-apis';
 })
 export class WebTransportDemoComponent {
   readonly url = signal<string | undefined>(undefined);
-  readonly transport = injectWebTransportResource({ url: this.url });
+  readonly transport = injectWebTransportResource(this.url);
 
   connect(): void {
     this.url.set('https://echo.webtransport.day');
@@ -712,7 +713,7 @@ export class WebTransportDemoComponent {
     htmlCode: `<section>
   <h2>WebTransport</h2>
   <button type="button" (click)="connect()">Connect</button>
-  <p>Connected: {{ transport.connected() }}</p>
+  <p>Status: {{ transport.status() }}</p>
 </section>`,
   },
 
@@ -767,9 +768,9 @@ export class NotificationDemoComponent {
   private readonly notifications = inject(NotificationService);
 
   async notify(): Promise<void> {
-    const permission = await this.notifications.requestPermission();
+    const permission = await this.notifications.requestNotificationPermission();
     if (permission === 'granted') {
-      this.notifications.show('Angular Helpers', {
+      await this.notifications.showNotification('Angular Helpers', {
         body: 'Native browser notification triggered!',
       });
     }
