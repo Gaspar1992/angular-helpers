@@ -31,8 +31,9 @@ const DEFAULT_STORE_NAME = 'kv';
 const DEFAULT_CACHE_NAME = 'ah_cache';
 
 interface SyncChannelMessage {
-  key: string;
-  payload: unknown;
+  type?: 'change' | 'clear';
+  key?: string;
+  payload?: unknown;
   storageType?: StorageSignalOptions['storageType'];
   dbName?: string;
   storeName?: string;
@@ -124,17 +125,29 @@ export function createStorageWorkerHandler(
   const syncChannel = createSyncChannel(channelName);
 
   syncChannel.onmessage = (event: MessageEvent<SyncChannelMessage>) => {
-    const { key, payload, storageType, dbName, storeName, cacheName } = event.data;
+    const { type, key, payload, storageType, dbName, storeName, cacheName } = event.data;
+    const namespaceMeta = {
+      ...(storageType !== undefined ? { storageType } : {}),
+      ...(dbName !== undefined ? { dbName } : {}),
+      ...(storeName !== undefined ? { storeName } : {}),
+      ...(cacheName !== undefined ? { cacheName } : {}),
+    };
+
+    if (type === 'clear') {
+      scope.postMessage({
+        type: 'clear',
+        ...namespaceMeta,
+      });
+      return;
+    }
+
     const transferables = detectTransferables(payload);
     scope.postMessage(
       {
         type: 'change',
         key,
         payload,
-        ...(storageType !== undefined ? { storageType } : {}),
-        ...(dbName !== undefined ? { dbName } : {}),
-        ...(storeName !== undefined ? { storeName } : {}),
-        ...(cacheName !== undefined ? { cacheName } : {}),
+        ...namespaceMeta,
       },
       transferables,
     );
@@ -152,8 +165,19 @@ export function createStorageWorkerHandler(
     }
   };
 
+  const broadcastClear = (options?: StorageSignalOptions): void => {
+    try {
+      syncChannel.postMessage({
+        type: 'clear',
+        ...resolveSyncNamespace(options),
+      });
+    } catch (err: unknown) {
+      onWarn('[StorageWorker] Multi-tab BroadcastChannel failed to send message:', err);
+    }
+  };
+
   const handleMessage = async (event: MessageEvent<WorkerStorageRequest>): Promise<void> => {
-    const { type, requestId, key, payload, options } = event.data;
+    const { type, requestId, key, keys, payload, options } = event.data;
 
     try {
       if (options?.passphrase) {
@@ -184,16 +208,100 @@ export function createStorageWorkerHandler(
           scope.postMessage({ type: 'response', requestId, payload: result }, transferables);
           break;
         }
+        case 'readMany': {
+          const requestKeys =
+            keys ?? (Array.isArray(payload) ? (payload as readonly string[]) : []);
+          let result: Array<unknown>;
+          if (transport.readMany) {
+            result = await transport.readMany(requestKeys, resolvedOptions);
+          } else {
+            result = [];
+            for (const entryKey of requestKeys) {
+              result.push(await transport.read(entryKey, resolvedOptions));
+            }
+          }
+          const transferables = detectTransferables(result);
+          scope.postMessage({ type: 'response', requestId, payload: result }, transferables);
+          break;
+        }
         case 'write': {
           await transport.write(key!, payload, resolvedOptions);
           scope.postMessage({ type: 'response', requestId });
           broadcastChange(key!, payload, resolvedOptions);
           break;
         }
+        case 'writeMany': {
+          const entries = (Array.isArray(payload) ? payload : []) as ReadonlyArray<
+            readonly [string, unknown]
+          >;
+          if (transport.writeMany) {
+            await transport.writeMany(entries, resolvedOptions);
+          } else {
+            for (const [entryKey, entryValue] of entries) {
+              await transport.write(entryKey, entryValue, resolvedOptions);
+            }
+          }
+          scope.postMessage({ type: 'response', requestId });
+          for (const [entryKey, entryValue] of entries) {
+            broadcastChange(entryKey, entryValue, resolvedOptions);
+          }
+          break;
+        }
         case 'delete': {
           await transport.delete(key!, resolvedOptions);
           scope.postMessage({ type: 'response', requestId });
           broadcastChange(key!, undefined, resolvedOptions);
+          break;
+        }
+        case 'deleteMany': {
+          const requestKeys =
+            keys ?? (Array.isArray(payload) ? (payload as readonly string[]) : []);
+          if (transport.deleteMany) {
+            await transport.deleteMany(requestKeys, resolvedOptions);
+          } else {
+            for (const entryKey of requestKeys) {
+              await transport.delete(entryKey, resolvedOptions);
+            }
+          }
+          scope.postMessage({ type: 'response', requestId });
+          for (const entryKey of requestKeys) {
+            broadcastChange(entryKey, undefined, resolvedOptions);
+          }
+          break;
+        }
+        case 'clear': {
+          if (!transport.clear) {
+            throw new Error('[StorageWorker] Configured transport does not support clear().');
+          }
+          await transport.clear(resolvedOptions);
+          scope.postMessage({ type: 'response', requestId });
+          broadcastClear(resolvedOptions);
+          break;
+        }
+        case 'keys': {
+          if (!transport.keys) {
+            throw new Error('[StorageWorker] Configured transport does not support keys().');
+          }
+          const result = await transport.keys(resolvedOptions);
+          scope.postMessage({ type: 'response', requestId, payload: result });
+          break;
+        }
+        case 'values': {
+          if (!transport.values) {
+            throw new Error('[StorageWorker] Configured transport does not support values().');
+          }
+          const result = await transport.values(resolvedOptions);
+          const transferables = detectTransferables(result);
+          scope.postMessage({ type: 'response', requestId, payload: result }, transferables);
+          break;
+        }
+        case 'entries': {
+          if (!transport.entries) {
+            throw new Error('[StorageWorker] Configured transport does not support entries().');
+          }
+          const result = await transport.entries(resolvedOptions);
+          const transferables = detectTransferables(result);
+          scope.postMessage({ type: 'response', requestId, payload: result }, transferables);
           break;
         }
         default:
