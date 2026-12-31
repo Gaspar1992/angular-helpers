@@ -192,6 +192,178 @@ describe('SchematicsDemoComponent', () => {
     expect(host.textContent).toContain('src/app/stores/tasks.store.ts');
   });
 
+  it('clamps selectedFileIndex when --skip-tests removes .spec.ts and does not jump back when re-enabled', () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const getFileTabs = (): HTMLButtonElement[] =>
+      Array.from(host.querySelectorAll('[data-testid="schematics-preview-card"] button')).filter(
+        (btn): btn is HTMLButtonElement =>
+          btn.getAttribute('data-testid') !== 'schematics-copy-command' &&
+          !btn.closest('app-code-block'),
+      );
+
+    const scenarios: ReadonlyArray<{
+      tabTestId: string;
+      primaryFileSuffix: string;
+      specFileSuffix: string;
+      primaryCodeSnippet: string;
+      specCodeSnippet: string;
+    }> = [
+      {
+        tabTestId: 'schematics-tab-api-service',
+        primaryFileSuffix: '.service.ts',
+        specFileSuffix: '.service.spec.ts',
+        primaryCodeSnippet: "@Injectable({ providedIn: 'root' })",
+        specCodeSnippet: "describe('LocationTrackerService'",
+      },
+      {
+        tabTestId: 'schematics-tab-signal-store',
+        primaryFileSuffix: '.store.ts',
+        specFileSuffix: '.store.spec.ts',
+        primaryCodeSnippet: 'export class TasksStore',
+        specCodeSnippet: "describe('TasksStore'",
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      (host.querySelector(`[data-testid="${scenario.tabTestId}"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      let tabs = getFileTabs();
+      expect(tabs.length).toBe(2);
+      expect(tabs[0].textContent).toContain(scenario.primaryFileSuffix);
+      expect(tabs[1].textContent).toContain(scenario.specFileSuffix);
+      expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
+      expect(tabs[1].classList.contains('bg-primary/15')).toBe(false);
+
+      // Select the .spec.ts tab
+      tabs[1].click();
+      fixture.detectChanges();
+      expect(tabs[0].classList.contains('bg-primary/15')).toBe(false);
+      expect(tabs[1].classList.contains('bg-primary/15')).toBe(true);
+      expect(host.querySelector('app-code-block')?.textContent).toContain(scenario.specCodeSnippet);
+
+      // Enable --skip-tests: sole remaining tab must stay active
+      const checkboxes = Array.from(
+        host.querySelectorAll('[data-testid="schematics-options-card"] input[type="checkbox"]'),
+      ) as HTMLInputElement[];
+      const skipTestsCheckbox = checkboxes[1];
+      skipTestsCheckbox.checked = true;
+      skipTestsCheckbox.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      tabs = getFileTabs();
+      expect(tabs.length).toBe(1);
+      expect(tabs[0].textContent).toContain(scenario.primaryFileSuffix);
+      expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
+      expect(tabs[0].classList.contains('bg-base-200/70')).toBe(false);
+      expect(host.querySelector('app-code-block')?.textContent).toContain(
+        scenario.primaryCodeSnippet,
+      );
+
+      // Disable --skip-tests: selection must stay on the primary tab instead of jumping back to .spec.ts
+      skipTestsCheckbox.checked = false;
+      skipTestsCheckbox.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      tabs = getFileTabs();
+      expect(tabs.length).toBe(2);
+      expect(tabs[0].classList.contains('bg-primary/15')).toBe(true);
+      expect(tabs[1].classList.contains('bg-primary/15')).toBe(false);
+      expect(host.querySelector('app-code-block')?.textContent).toContain(
+        scenario.primaryCodeSnippet,
+      );
+    }
+  });
+
+  it('preserves .spec.ts tab selection when other options change and resets on schematic switch', () => {
+    const fixture = TestBed.createComponent(SchematicsDemoComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const getFileTabs = (): HTMLButtonElement[] =>
+      Array.from(host.querySelectorAll('[data-testid="schematics-preview-card"] button')).filter(
+        (btn): btn is HTMLButtonElement =>
+          btn.getAttribute('data-testid') !== 'schematics-copy-command' &&
+          !btn.closest('app-code-block'),
+      );
+
+    // Switch to api-service and select .spec.ts tab
+    (host.querySelector('[data-testid="schematics-tab-api-service"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    getFileTabs()[1].click();
+    fixture.detectChanges();
+    expect(getFileTabs()[1].classList.contains('bg-primary/15')).toBe(true);
+
+    // Modify name, preset, path, and --flat while .spec.ts is selected
+    const apiNameInput = host.querySelector('#api-name') as HTMLInputElement;
+    apiNameInput.value = 'geo-watcher';
+    apiNameInput.dispatchEvent(new Event('input'));
+
+    const apiPresetSelect = host.querySelector('#api-preset') as HTMLSelectElement;
+    apiPresetSelect.value = 'clipboard';
+    apiPresetSelect.dispatchEvent(new Event('change'));
+
+    const apiPathInput = host.querySelector('#api-path') as HTMLInputElement;
+    apiPathInput.value = 'src/app/browser';
+    apiPathInput.dispatchEvent(new Event('input'));
+
+    const apiFlatCheckbox = host.querySelectorAll(
+      '[data-testid="schematics-options-card"] input[type="checkbox"]',
+    )[0] as HTMLInputElement;
+    apiFlatCheckbox.checked = true;
+    apiFlatCheckbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const apiTabs = getFileTabs();
+    expect(apiTabs.length).toBe(2);
+    expect(apiTabs[0].classList.contains('bg-primary/15')).toBe(false);
+    expect(apiTabs[1].classList.contains('bg-primary/15')).toBe(true);
+    expect(apiTabs[1].textContent?.trim()).toBe('src/app/browser/geo-watcher.service.spec.ts');
+    expect(host.querySelector('app-code-block')?.textContent).toContain(
+      "describe('GeoWatcherService'",
+    );
+
+    // Switching schematic resets selected tab to index 0
+    (
+      host.querySelector('[data-testid="schematics-tab-signal-store"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    let storeTabs = getFileTabs();
+    expect(storeTabs.length).toBe(2);
+    expect(storeTabs[0].classList.contains('bg-primary/15')).toBe(true);
+    expect(storeTabs[1].classList.contains('bg-primary/15')).toBe(false);
+
+    // Select .store.spec.ts and change store options
+    storeTabs[1].click();
+    fixture.detectChanges();
+
+    const storeNameInput = host.querySelector('#store-name') as HTMLInputElement;
+    storeNameInput.value = 'orders';
+    storeNameInput.dispatchEvent(new Event('input'));
+
+    const storeEntityInput = host.querySelector('#store-entity') as HTMLInputElement;
+    storeEntityInput.value = 'OrderRecord';
+    storeEntityInput.dispatchEvent(new Event('input'));
+
+    const storeFlatCheckbox = host.querySelectorAll(
+      '[data-testid="schematics-options-card"] input[type="checkbox"]',
+    )[0] as HTMLInputElement;
+    storeFlatCheckbox.checked = true;
+    storeFlatCheckbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    storeTabs = getFileTabs();
+    expect(storeTabs[0].classList.contains('bg-primary/15')).toBe(false);
+    expect(storeTabs[1].classList.contains('bg-primary/15')).toBe(true);
+    expect(storeTabs[1].textContent?.trim()).toBe('src/app/stores/orders.store.spec.ts');
+    expect(host.querySelector('app-code-block')?.textContent).toContain("describe('OrdersStore'");
+  });
+
   it('copies the generated Angular CLI command to clipboard and resets copied state', async () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);
