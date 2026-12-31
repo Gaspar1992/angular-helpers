@@ -375,4 +375,94 @@ describe('createAiSignalFormValidator', () => {
     fixture.destroy();
     expect(sessionDestroySpy).toHaveBeenCalled();
   });
+
+  it('supports injector option, non-string values, null skip, debounce/probe cancellation, and availabilityTimeoutMs: 0', async () => {
+    const session = createMockAiSession({
+      promptStructured: vi.fn().mockResolvedValue({
+        valid: false,
+        reason: 'Number out of range.',
+      }),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const injector = TestBed.inject(Injector);
+    const signalValidator = createAiSignalFormValidator<number | null>({
+      injector,
+      criteria: 'Must be between 1 and 10.',
+      debounceMs: 40,
+    });
+
+    // Null value is skipped when skipEmpty defaults to true
+    expect(await signalValidator(signal(null))).toBeNull();
+
+    // Rapid call cancels pending debounce timer cleanly
+    const canceledDebounce = signalValidator(signal(99));
+    const finalValidation = signalValidator(signal(42));
+    const [firstRes, secondRes] = await Promise.all([canceledDebounce, finalValidation]);
+    expect(firstRes).toBeNull();
+    expect(secondRes).toEqual({
+      kind: 'aiSemantic',
+      message: 'Number out of range.',
+      reason: 'Number out of range.',
+      value: 42,
+    });
+
+    // availabilityTimeoutMs: 0 returns immediately when async probe is still pending
+    TestBed.resetTestingModule();
+    const slowProvider = createMockAiProvider({
+      availability: async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        return 'available';
+      },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowProvider))],
+    });
+
+    const zeroTimeoutValidator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Check',
+        debounceMs: 0,
+        availabilityTimeoutMs: 0,
+      }),
+    );
+    expect(await zeroTimeoutValidator(new FormControl('hello'))).toBeNull();
+
+    // Cancelling during an active probe wait clears probeTimer and resolves stale promise to null
+    const cancelDuringProbeValidator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Check',
+        debounceMs: 0,
+        availabilityTimeoutMs: 400,
+      }),
+    );
+    const waitingPromise = cancelDuringProbeValidator(new FormControl('first'));
+    await new Promise((r) => setTimeout(r, 15));
+    const supersedingPromise = cancelDuringProbeValidator(new FormControl(''));
+    expect(await waitingPromise).toBeNull();
+    expect(await supersedingPromise).toBeNull();
+
+    // onError returning undefined fails open to null
+    TestBed.resetTestingModule();
+    const failingSession = createMockAiSession({
+      promptStructured: vi.fn().mockRejectedValue(new Error('Network error')),
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: failingSession }))),
+      ],
+    });
+    const failOpenValidator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Check',
+        debounceMs: 0,
+        onError: () => undefined,
+      }),
+    );
+    expect(await failOpenValidator(new FormControl('hello'))).toBeNull();
+  });
 });

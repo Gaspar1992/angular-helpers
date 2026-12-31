@@ -12,6 +12,9 @@ import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/t
 import type { AiSignalFormField, AiSignalFormValidationError } from '../forms.types';
 import {
   applyAiSchemaErrorsToForm,
+  cloneFormValue,
+  collectSkippedDirtyFields,
+  isSignalFormField,
   patchFormTarget,
   readFormSnapshot,
   restoreFormSnapshot,
@@ -876,5 +879,222 @@ describe('injectAiFormAutofill', () => {
     expect(emailErrors()).toEqual([{ kind: 'required', message: 'Email is required.' }]);
     expect(zipErrors()).toEqual([{ kind: 'pattern', message: 'Must be 5 digits.' }]);
     expect(rootErrors()).toEqual([]);
+  });
+
+  it('supports wildcard arrayItemFactories for nested FormArrays, raw snapshot fallbacks, and defensive utilities', () => {
+    const createTagControl = (item?: unknown) =>
+      new FormControl(typeof item === 'string' ? item : '');
+    const createGroup = () =>
+      new FormGroup({
+        tags: new FormArray<FormControl<string | null>>([]),
+      });
+
+    const nestedForm = new FormGroup({
+      groups: new FormArray([
+        new FormGroup({
+          tags: new FormArray([new FormControl('initial')]),
+        }),
+      ]),
+    });
+
+    const snapshot = readFormSnapshot(nestedForm);
+
+    const res = patchFormTarget(
+      nestedForm,
+      {
+        unknownKey: 'ignored',
+        groups: [{ tags: ['alpha', undefined, 'beta'] }, { tags: ['gamma', 'delta'] }],
+      },
+      {
+        preserveDirty: true,
+        arrayItemFactories: {
+          groups: createGroup,
+          'groups.*.tags': createTagControl,
+        },
+      },
+    );
+
+    expect(nestedForm.controls.groups.length).toBe(2);
+    expect(nestedForm.controls.groups.at(0).controls.tags.getRawValue()).toEqual(['alpha', 'beta']);
+    expect(nestedForm.controls.groups.at(1).controls.tags.getRawValue()).toEqual([
+      'gamma',
+      'delta',
+    ]);
+    expect(res.appliedFields).toContain('groups.1.tags.1');
+
+    // Revert restores nested FormArray structure using cloned FormArray templates
+    restoreFormSnapshot(nestedForm, snapshot);
+    expect(nestedForm.controls.groups.length).toBe(1);
+    expect(nestedForm.controls.groups.at(0).controls.tags.getRawValue()).toEqual(['initial']);
+
+    // Raw (non-branded) snapshot restore fallbacks: factory, existing control clone, and empty FormControl
+    const rawFactoryForm = new FormGroup({
+      items: new FormArray<FormGroup>([]),
+    });
+    restoreFormSnapshot(
+      rawFactoryForm,
+      { items: [{ label: 'One' }, { label: 'Two' }] },
+      { items: () => new FormGroup({ label: new FormControl('') }) },
+    );
+    expect(rawFactoryForm.controls.items.length).toBe(2);
+    expect(rawFactoryForm.getRawValue()).toEqual({ items: [{ label: 'One' }, { label: 'Two' }] });
+
+    const cloneFallbackForm = new FormGroup({
+      tags: new FormArray([new FormControl('first')]),
+    });
+    restoreFormSnapshot(cloneFallbackForm, { tags: ['a', 'b', 'c'] });
+    expect(cloneFallbackForm.controls.tags.getRawValue()).toEqual(['a', 'b', 'c']);
+
+    const emptyFallbackForm = new FormGroup({
+      tags: new FormArray<FormControl<string | null>>([]),
+    });
+    restoreFormSnapshot(emptyFallbackForm, { tags: ['x', null] });
+    expect(emptyFallbackForm.controls.tags.getRawValue()).toEqual(['x', null]);
+
+    // Defensive guards & partial edge cases
+    expect(patchFormTarget(emptyFallbackForm, undefined, { preserveDirty: true })).toEqual({
+      appliedFields: [],
+      skippedFields: [],
+    });
+    expect(collectSkippedDirtyFields(emptyFallbackForm, undefined, true)).toEqual([]);
+    expect(collectSkippedDirtyFields(emptyFallbackForm, { tags: ['z'] }, false)).toEqual([]);
+
+    const filteredRes = patchFormTarget(
+      cloneFallbackForm,
+      { tags: ['u', 'v', 'w'] },
+      { preserveDirty: true, fields: ['tags.0'] },
+    );
+    expect(filteredRes.appliedFields).toEqual(['tags.0']);
+
+    // cloneFormValue recursive fallback when structuredClone throws (object containing a function)
+    const fn = () => 'ok';
+    const nonCloneable = { nested: [1, { keep: fn }], label: 'test' };
+    const cloned = cloneFormValue(nonCloneable);
+    expect(cloned).toEqual(nonCloneable);
+    expect(cloned).not.toBe(nonCloneable);
+    expect(cloned.nested).not.toBe(nonCloneable.nested);
+
+    // isSignalFormField catches throwing callables
+    const throwingCallable = () => {
+      throw new Error('boom');
+    };
+    expect(isSignalFormField(throwingCallable)).toBe(false);
+  });
+
+  it('shrinks Signal Form arrays while preserving dirty extra items, merges plain-object leaf fields, and handles setErrors-only schema clearing', () => {
+    const rootValue = signal<{
+      meta: Record<string, unknown>;
+      items: string[];
+    }>({
+      meta: { existing: true },
+      items: ['keep', 'dirty-extra', 'trim-me'],
+    });
+    const metaValue = Object.assign(() => rootValue().meta, {
+      set: (next: Record<string, unknown>) => {
+        rootValue.update((prev) => ({ ...prev, meta: next }));
+      },
+    });
+    const itemsValue = Object.assign(() => rootValue().items, {
+      set: (next: string[]) => {
+        rootValue.update((prev) => ({ ...prev, items: next }));
+      },
+    });
+
+    const makeItemField = (index: number, isDirty: boolean) =>
+      (() => ({
+        value: Object.assign(() => rootValue().items[index], {
+          set: (next: string) => {
+            rootValue.update((prev) => {
+              const copy = [...prev.items];
+              copy[index] = next;
+              return { ...prev, items: copy };
+            });
+          },
+        }),
+        dirty: signal(isDirty),
+      })) as unknown as AiSignalFormField<string>;
+
+    const itemsField = (() => ({
+      value: itemsValue,
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<string[]> & Record<string, unknown>;
+    Object.defineProperty(itemsField, '0', { value: makeItemField(0, false), enumerable: true });
+    Object.defineProperty(itemsField, '1', { value: makeItemField(1, true), enumerable: true });
+    Object.defineProperty(itemsField, '2', { value: makeItemField(2, false), enumerable: true });
+    Object.defineProperty(itemsField, 'length', { value: 3, enumerable: false });
+
+    const rootErrors = signal<readonly AiSignalFormValidationError[]>([]);
+    const metaErrors = signal<readonly AiSignalFormValidationError[]>([
+      { kind: 'custom', message: 'Existing error' },
+    ]);
+
+    const tree = (() => ({
+      value: rootValue,
+      dirty: signal(false),
+      errors: rootErrors,
+    })) as unknown as AiSignalFormField<{ meta: Record<string, unknown>; items: string[] }> &
+      Record<string, unknown>;
+    Object.defineProperty(tree, 'meta', {
+      value: () => ({
+        value: metaValue,
+        dirty: signal(false),
+        errors: metaErrors.asReadonly(),
+        setErrors: (next: readonly AiSignalFormValidationError[]) => metaErrors.set(next),
+      }),
+      enumerable: true,
+    });
+    Object.defineProperty(tree, 'items', { value: itemsField, enumerable: true });
+
+    // collectSkippedDirtyFields detects dirty extra Signal Form array item
+    expect(collectSkippedDirtyFields(tree, { items: ['updated'] }, true)).toEqual(['items.1']);
+
+    // Patching shrinks pristine extra item 2, keeps dirty extra item 1, and merges plain-object leaf `meta`
+    const patchRes = patchFormTarget(
+      tree,
+      {
+        meta: { added: 42 },
+        items: ['updated'],
+        ignoredUndefined: undefined,
+      },
+      { preserveDirty: true },
+    );
+
+    expect(patchRes.skippedFields).toEqual(['items.1']);
+    expect(patchRes.appliedFields).toContain('meta');
+    expect(patchRes.appliedFields).toContain('items.0');
+    expect(patchRes.appliedFields).toContain('items.2');
+    expect(rootValue()).toEqual({
+      meta: { existing: true, added: 42 },
+      items: ['updated', 'dirty-extra'],
+    });
+
+    // applyAiSchemaErrorsToForm: unresolved path falls back to root, and setErrors-only field clears via setErrors
+    const schemaError = new AiSchemaValidationError({}, [
+      { path: ['meta'], message: 'Meta schema issue' },
+      { path: ['missing', 'deep'], message: 'Unresolved path issue' },
+    ]);
+    const mapped = applyAiSchemaErrorsToForm(tree, schemaError);
+
+    expect(metaErrors()).toHaveLength(2);
+    expect(rootErrors()).toEqual([
+      {
+        kind: 'aiSchema',
+        message: 'Unresolved path issue',
+        issues: [{ path: ['missing', 'deep'], message: 'Unresolved path issue' }],
+      },
+    ]);
+
+    mapped.clear();
+    expect(metaErrors()).toEqual([{ kind: 'custom', message: 'Existing error' }]);
+    expect(rootErrors()).toEqual([]);
+
+    // Reactive form external error clearing before mapped.clear()
+    const reactiveForm = new FormGroup({ name: new FormControl('') });
+    const reactiveMapped = applyAiSchemaErrorsToForm(
+      reactiveForm,
+      new AiSchemaValidationError({}, [{ path: ['name'], message: 'Invalid name' }]),
+    );
+    reactiveForm.controls.name.setErrors(null);
+    expect(() => reactiveMapped.clear()).not.toThrow();
   });
 });
