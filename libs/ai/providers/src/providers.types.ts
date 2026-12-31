@@ -28,7 +28,7 @@ export interface AiWireUsage {
   readonly outputTokens?: number;
 }
 
-/** Incremental tool call fragment emitted by `AiWireDriver.parseFrame()` during streaming. */
+/** Incremental tool-call delta emitted by a streaming `AiWireDriver.parseFrame()` call. */
 export interface AiWireToolCallDelta {
   readonly index: number;
   readonly id?: string;
@@ -68,8 +68,8 @@ export interface AiWireDriver<TConfig> {
   readonly streamFormat: AiStreamFormat;
   /**
    * When `true`, `createAiProvider()` attaches `AiSession.promptToolTurn()` and
-   * `AiSession.promptToolTurnStreaming()` so `injectAiAgent()` uses native provider tool
-   * calling instead of prompt-serialized JSON fallback.
+   * `AiSession.promptToolTurnStreaming()` so `injectAiAgent()` uses native provider
+   * tool calling instead of prompt-serialized JSON fallback.
    */
   readonly supportsToolCalling?: boolean;
   buildRequest(ctx: AiWireRequestContext<TConfig>): AiWireRequest | Promise<AiWireRequest>;

@@ -29,6 +29,31 @@ import { createAiSessionHistory, type AiSessionHistory } from './session-history
 import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
 import { createToolCallAccumulator, normalizeDriverToolCalls } from './tool-utils';
 
+function createStreamWatchdog(
+  stream: boolean,
+  timeoutContext: RequestTimeoutContext,
+): ParseWireStreamOptions | undefined {
+  if (
+    !stream ||
+    (timeoutContext.budget.firstChunkMs === undefined &&
+      timeoutContext.budget.chunkMs === undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(timeoutContext.budget.firstChunkMs !== undefined
+      ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
+      : {}),
+    ...(timeoutContext.budget.chunkMs !== undefined
+      ? { chunkMs: timeoutContext.budget.chunkMs }
+      : {}),
+    onTimeout: (error) => {
+      timeoutContext.triggerTimeout(error);
+    },
+  };
+}
+
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
  */
@@ -62,26 +87,6 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       throw new Error(`AI session (${driver.id}) has been destroyed.`);
     }
   };
-
-  const createStreamWatchdog = (
-    stream: boolean,
-    timeoutContext: RequestTimeoutContext,
-  ): ParseWireStreamOptions | undefined =>
-    stream &&
-    (timeoutContext.budget.firstChunkMs !== undefined ||
-      timeoutContext.budget.chunkMs !== undefined)
-      ? {
-          ...(timeoutContext.budget.firstChunkMs !== undefined
-            ? { firstChunkMs: timeoutContext.budget.firstChunkMs }
-            : {}),
-          ...(timeoutContext.budget.chunkMs !== undefined
-            ? { chunkMs: timeoutContext.budget.chunkMs }
-            : {}),
-          onTimeout: (error) => {
-            timeoutContext.triggerTimeout(error);
-          },
-        }
-      : undefined;
 
   const createTurnUsageMerger = (): ((
     frame: string | Record<string, unknown>,
@@ -184,20 +189,22 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (!parsed) {
           continue;
         }
-        if (parsed.text && parsed.text.length > 0) {
-          accumulated += parsed.text;
-          yield parsed.text;
-        } else if (
+        let chunkText = parsed.text ?? '';
+        if (
+          chunkText.length === 0 &&
           responseConstraint &&
           parsed.toolCallDeltas &&
           parsed.toolCallDeltas.length > 0
         ) {
           for (const delta of parsed.toolCallDeltas) {
-            if (delta.argumentsDelta && delta.argumentsDelta.length > 0) {
-              accumulated += delta.argumentsDelta;
-              yield delta.argumentsDelta;
+            if (typeof delta.argumentsDelta === 'string' && delta.argumentsDelta.length > 0) {
+              chunkText += delta.argumentsDelta;
             }
           }
+        }
+        if (chunkText.length > 0) {
+          accumulated += chunkText;
+          yield chunkText;
         }
       }
 
@@ -319,6 +326,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const format = stream ? driver.streamFormat : 'json';
 
       let text = '';
+      let yieldedText = false;
       const toolCalls: AiToolCall[] = [];
       const deltaAccumulator = createToolCallAccumulator();
       const parseAndMergeFrame = createTurnUsageMerger();
@@ -351,6 +359,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (parsed.text && parsed.text.length > 0) {
           text += parsed.text;
           if (stream) {
+            yieldedText = true;
             yield { text };
           }
         }
@@ -374,7 +383,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         ...(toolCalls.length > 0 ? { toolCalls } : {}),
       };
 
-      if (!stream || toolCalls.length > 0) {
+      if (!stream || toolCalls.length > 0 || !yieldedText) {
         yield finalResult;
       }
     } finally {

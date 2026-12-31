@@ -38,14 +38,14 @@ function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[]
     return [];
   }
   const deltas: AiWireToolCallDelta[] = [];
-  for (let i = 0; i < rawToolCalls.length; i++) {
+  for (let i = 0; i < rawToolCalls.length; i += 1) {
     const tc = rawToolCalls[i] as Record<string, unknown> | undefined;
-    if (!tc) {
+    if (!tc || typeof tc !== 'object') {
       continue;
     }
+    const fn = tc['function'] as Record<string, unknown> | undefined;
     const index = typeof tc['index'] === 'number' ? tc['index'] : i;
     const id = typeof tc['id'] === 'string' && tc['id'].length > 0 ? tc['id'] : undefined;
-    const fn = tc['function'] as Record<string, unknown> | undefined;
     const name = typeof fn?.['name'] === 'string' && fn['name'].length > 0 ? fn['name'] : undefined;
     const argumentsDelta =
       typeof fn?.['arguments'] === 'string' && fn['arguments'].length > 0

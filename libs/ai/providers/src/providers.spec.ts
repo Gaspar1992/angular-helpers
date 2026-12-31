@@ -2604,6 +2604,90 @@ describe('@angular-helpers/ai/providers', () => {
       expect(structuredSnapshots[structuredSnapshots.length - 1]).toEqual({ ok: true });
     });
 
+    it('streams progressive text and assembles fragmented parallel OpenAI tool-call deltas with synthetic IDs', async () => {
+      const mockFetch = vi.fn(async () =>
+        makeStreamResponse([
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Let me ' } }] })}\n\n`,
+          `data: ${JSON.stringify({ choices: [{ delta: { content: 'check both.' } }] })}\n\n`,
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: 'call_a',
+                      function: { name: 'get_weather', arguments: '{"city":' },
+                    },
+                    { index: 1, function: { name: 'get_time', arguments: '{"tz":' } },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    { index: 0, function: { arguments: '"Madrid"}' } },
+                    { index: 1, function: { arguments: '"UTC"}' } },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+          'data: [DONE]\n\n',
+        ]),
+      );
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      const snapshots: Array<{ text?: string; toolCalls?: readonly unknown[] }> = [];
+      for await (const snap of session.promptToolTurnStreaming!({
+        messages: [{ id: 'u1', role: 'user', content: 'Weather and time?', createdAt: new Date() }],
+        tools: [],
+      })) {
+        snapshots.push(snap);
+      }
+
+      expect(snapshots).toHaveLength(3);
+      expect(snapshots[0]).toEqual({ text: 'Let me ' });
+      expect(snapshots[1]).toEqual({ text: 'Let me check both.' });
+      expect(snapshots[2].text).toBe('Let me check both.');
+      expect(snapshots[2].toolCalls).toEqual([
+        { id: 'call_a', name: 'get_weather', args: { city: 'Madrid' } },
+        { id: 'openai-compatible-call-1', name: 'get_time', args: { tz: 'UTC' } },
+      ]);
+    });
+
+    it('keeps non-streaming promptToolTurn working on Anthropic', async () => {
+      const anthropicProvider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: vi.fn(async () =>
+          makeJsonResponse({
+            content: [
+              { type: 'text', text: 'Using tool' },
+              { type: 'tool_use', id: 'toolu_sync_1', name: 'lookup', input: { q: 'signals' } },
+            ],
+          }),
+        ) as typeof fetch,
+      });
+      const anthropicSession = await anthropicProvider.createSession({});
+      const anthropicResult = await anthropicSession.promptToolTurn!({
+        messages: [{ id: 'u1', role: 'user', content: 'Search', createdAt: new Date() }],
+        tools: [],
+      });
+      expect(anthropicResult).toEqual({
+        text: 'Using tool',
+        toolCalls: [{ id: 'toolu_sync_1', name: 'lookup', args: { q: 'signals' } }],
+      });
+    });
+
     it('stops streaming tool turns cleanly on abort without emitting finalized toolCalls', async () => {
       const controller = new AbortController();
       const encoder = new TextEncoder();
@@ -2788,6 +2872,64 @@ describe('@angular-helpers/ai/providers', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('preserves backward compatibility for custom stateless AiWireDriver emitting only complete toolCalls', async () => {
+      const customDriver = defineAiProviderDriver<{
+        readonly baseUrl: string;
+        readonly fetch?: typeof fetch;
+      }>({
+        id: 'custom-tools',
+        streamFormat: 'ndjson',
+        supportsToolCalling: true,
+        buildRequest: ({ config, stream }) => ({
+          url: `${config.baseUrl}/turn`,
+          method: 'POST',
+          body: { stream },
+        }),
+        parseFrame: (frame) => {
+          if (typeof frame === 'string') {
+            return null;
+          }
+          return {
+            ...(typeof frame['text'] === 'string' ? { text: frame['text'] } : {}),
+            ...(Array.isArray(frame['calls'])
+              ? {
+                  toolCalls: frame['calls'] as Array<{
+                    id: string;
+                    name: string;
+                    args: Record<string, unknown>;
+                  }>,
+                }
+              : {}),
+          };
+        },
+      });
+
+      const provider = createAiProvider(customDriver, {
+        baseUrl: 'https://custom.example.test',
+        fetch: vi.fn(async () =>
+          makeStreamResponse([
+            `${JSON.stringify({ text: 'Thinking...' })}\n`,
+            `${JSON.stringify({ calls: [{ id: '', name: 'ping', args: { ok: true } }] })}\n`,
+          ]),
+        ) as typeof fetch,
+      });
+      const session = await provider.createSession({});
+      const snapshots: Array<{ text?: string; toolCalls?: readonly unknown[] }> = [];
+      for await (const snap of session.promptToolTurnStreaming!({
+        messages: [{ id: 'u1', role: 'user', content: 'Ping', createdAt: new Date() }],
+        tools: [],
+      })) {
+        snapshots.push(snap);
+      }
+      expect(snapshots).toEqual([
+        { text: 'Thinking...' },
+        {
+          text: 'Thinking...',
+          toolCalls: [{ id: 'custom-tools-call-1', name: 'ping', args: { ok: true } }],
+        },
+      ]);
     });
   });
 
