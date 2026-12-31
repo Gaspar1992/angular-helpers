@@ -55,8 +55,7 @@
         "{workspaceRoot}/scripts/lib/api-explorer-meta.ts",
         "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
         "{projectRoot}/src/app/docs/data/**/*.data.ts",
-        "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts",
-        "{projectRoot}/src/app/docs/data/shard-order.ts"
+        "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts"
       ],
       "outputs": [
         "{projectRoot}/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts",
@@ -76,7 +75,6 @@
         "{workspaceRoot}/scripts/lib/ts-package-helpers.ts",
         "{projectRoot}/src/app/docs/data/**/*.data.ts",
         "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts",
-        "{projectRoot}/src/app/docs/data/shard-order.ts",
         "{workspaceRoot}/libs/*/package.json",
         "{workspaceRoot}/libs/*/ng-package.json",
         "{workspaceRoot}/libs/*/*/ng-package.json",

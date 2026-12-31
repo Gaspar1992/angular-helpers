@@ -1,43 +1,39 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export interface PackageShardInfo {
-  readonly shardId: string;
+export interface PackageShardDescriptor {
+  readonly shardKey: string;
   readonly filePath: string;
   readonly varName: string;
 }
 
-export interface ShardRoutableDoc {
+export interface RoutableServiceDoc {
   readonly id: string;
   readonly importPath: string;
   readonly category?: string;
 }
 
-const EXPORTED_ARRAY_RE =
-  /export\s+const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::\s*ServiceDoc\[\])?\s*=\s*\[/;
+const EXPORTED_ARRAY_RE = /export\s+const\s+([A-Z0-9_]+)(?:\s*:\s*ServiceDoc\[\])?\s*=\s*\[/;
 
 /**
- * Extracts the exported `ServiceDoc[]` variable name from a shard file.
+ * Extracts the exported `ServiceDoc[]` array constant name from a shard or dataset file.
  */
-export function extractExportedArrayVarName(content: string, filePath: string): string {
+export function extractExportedArrayVarName(content: string): string | null {
   const match = EXPORTED_ARRAY_RE.exec(content);
-  if (!match) {
-    throw new Error(`Could not find exported ServiceDoc[] declaration in shard file ${filePath}.`);
-  }
-  return match[1];
+  return match?.[1] ?? null;
 }
 
 /**
- * Detects a shard directory matching `apps/web/src/app/docs/data/<package>/`
- * for a given package data barrel file (`.../<package>.data.ts`).
+ * Discovers shard files under `apps/web/src/app/docs/data/<pkgName>/*.data.ts`
+ * relative to the package's barrel `dataFilePath`.
  *
- * Returns an empty array when the package uses a single monolithic data file.
+ * Returns an empty array for single-file (non-sharded) packages.
  */
-export function discoverPackageShards(dataFilePath: string): PackageShardInfo[] {
-  const resolvedBarrel = path.resolve(dataFilePath);
-  const packageId = path.basename(resolvedBarrel, '.data.ts');
-  const shardDir = path.join(path.dirname(resolvedBarrel), packageId);
-
+export function discoverPackageShards(
+  dataFilePath: string,
+  pkgName: string,
+): PackageShardDescriptor[] {
+  const shardDir = path.join(path.dirname(dataFilePath), pkgName);
   if (!fs.existsSync(shardDir) || !fs.statSync(shardDir).isDirectory()) {
     return [];
   }
@@ -45,129 +41,99 @@ export function discoverPackageShards(dataFilePath: string): PackageShardInfo[] 
   const entries = fs
     .readdirSync(shardDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.data.ts'))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
 
-  return entries.map((entry) => {
-    const filePath = path.join(shardDir, entry.name);
-    const content = fs.readFileSync(filePath, 'utf8');
-    return {
-      shardId: entry.name.slice(0, -'.data.ts'.length),
+  const shards: PackageShardDescriptor[] = [];
+  for (const fileName of entries) {
+    const filePath = path.join(shardDir, fileName);
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const varName = extractExportedArrayVarName(content);
+    if (!varName) {
+      throw new Error(`Could not find exported ServiceDoc[] declaration in shard file ${filePath}`);
+    }
+    shards.push({
+      shardKey: fileName.slice(0, -'.data.ts'.length),
       filePath,
-      varName: extractExportedArrayVarName(content, filePath),
-    };
-  });
-}
+      varName,
+    });
+  }
 
-function resolveEntryPointSubpath(packageId: string, importPath: string): string | null {
-  const prefix = `@angular-helpers/${packageId}`;
-  if (importPath === prefix) {
-    return 'root';
-  }
-  if (importPath.startsWith(`${prefix}/`)) {
-    const subpath = importPath.slice(prefix.length + 1);
-    return subpath || 'root';
-  }
-  return null;
+  return shards;
 }
 
 /**
- * Resolves the target shard ID for a `ServiceDoc` entry.
+ * Resolves the target shard key for a newly discovered `ServiceDoc`.
  *
- * 1. Existing IDs always preserve their current shard membership.
- * 2. For entry-point-sharded packages (those with a `root` shard), newly
- *    discovered entries route by secondary entry-point subpath (or `root`).
- * 3. For category-sharded packages (those without a `root` shard, such as
- *    `browser-web-apis`), newly discovered entries route by `category`.
- * 4. Falls back to `root` when available, otherwise throws if no matching shard exists.
+ * Resolution order:
+ * 1. Matching secondary entry point subpath (`@angular-helpers/<pkg>/<subpath>`).
+ * 2. Matching `service.category` (used by category-sharded packages such as `browser-web-apis`).
+ * 3. Root entry point (`@angular-helpers/<pkg>`) routed to `root` when present.
+ * 4. Deterministic fallback (`root` -> `system` -> first available shard key).
  */
-export function resolveShardForEntry(
-  packageId: string,
-  entry: ShardRoutableDoc,
-  availableShardIds: readonly string[],
-  existingShardById?: ReadonlyMap<string, string>,
+export function resolveShardKeyForService(
+  pkgName: string,
+  service: RoutableServiceDoc,
+  availableShardKeys: readonly string[],
 ): string {
-  if (availableShardIds.length === 0) {
-    throw new Error(`No shards available for package "${packageId}".`);
+  if (availableShardKeys.length === 0) {
+    throw new Error(`No shards available for package "${pkgName}"`);
   }
 
-  const shardSet = new Set(availableShardIds);
+  const shardSet = new Set(availableShardKeys);
+  const rootImportPath = `@angular-helpers/${pkgName}`;
+  const secondaryPrefix = `${rootImportPath}/`;
 
-  const existingShard = existingShardById?.get(entry.id);
-  if (existingShard && shardSet.has(existingShard)) {
-    return existingShard;
+  if (service.importPath.startsWith(secondaryPrefix)) {
+    const subpathKey = service.importPath.slice(secondaryPrefix.length).replace(/\//g, '-');
+    if (shardSet.has(subpathKey)) {
+      return subpathKey;
+    }
   }
 
-  const isEntryPointSharded = shardSet.has('root');
-  const subpath = resolveEntryPointSubpath(packageId, entry.importPath);
-  const category = typeof entry.category === 'string' ? entry.category.trim() : '';
+  if (service.category && shardSet.has(service.category)) {
+    return service.category;
+  }
 
-  if (isEntryPointSharded) {
-    if (subpath && shardSet.has(subpath)) {
-      return subpath;
-    }
-    if (category && shardSet.has(category)) {
-      return category;
-    }
+  if (service.importPath === rootImportPath && shardSet.has('root')) {
     return 'root';
   }
 
-  if (category && shardSet.has(category)) {
-    return category;
-  }
-  if (subpath && shardSet.has(subpath)) {
-    return subpath;
+  if (shardSet.has('root')) {
+    return 'root';
   }
 
-  throw new Error(
-    `Could not route "${entry.id}" in @angular-helpers/${packageId} (importPath="${entry.importPath}", category="${category || 'none'}") to any shard (${availableShardIds.join(', ')}).`,
-  );
+  if (shardSet.has('system')) {
+    return 'system';
+  }
+
+  return availableShardKeys[0];
 }
 
 /**
- * Partitions merged `ServiceDoc` entries back into their target shards,
- * preserving each shard's existing element order and appending newly discovered
- * entries to their routed shard.
+ * Partitions merged services into per-shard arrays, preserving existing shard
+ * membership for known `ServiceDoc` IDs and routing newly discovered entries
+ * to their matching entry-point or category shard.
  */
-export function partitionServicesByShard<T extends ShardRoutableDoc>(
-  packageId: string,
-  shards: readonly PackageShardInfo[],
-  existingByShard: ReadonlyMap<string, readonly T[]>,
-  mergedServices: readonly T[],
+export function partitionServicesIntoShards<T extends RoutableServiceDoc>(
+  pkgName: string,
+  services: readonly T[],
+  shards: readonly PackageShardDescriptor[],
+  existingIdToShardKey: ReadonlyMap<string, string>,
 ): Map<string, T[]> {
-  const shardIds = shards.map((shard) => shard.shardId);
-  const existingShardById = new Map<string, string>();
+  const availableShardKeys = shards.map((shard) => shard.shardKey);
   const buckets = new Map<string, T[]>();
-
-  for (const shardId of shardIds) {
-    buckets.set(shardId, []);
-    for (const existing of existingByShard.get(shardId) ?? []) {
-      existingShardById.set(existing.id, shardId);
-    }
+  for (const key of availableShardKeys) {
+    buckets.set(key, []);
   }
 
-  const mergedById = new Map(mergedServices.map((service) => [service.id, service]));
-  const placedIds = new Set<string>();
-
-  // Preserve exact per-shard ordering for all existing entries first
-  for (const shardId of shardIds) {
-    const bucket = buckets.get(shardId)!;
-    for (const existing of existingByShard.get(shardId) ?? []) {
-      const updated = mergedById.get(existing.id);
-      if (updated) {
-        bucket.push(updated);
-        placedIds.add(existing.id);
-      }
-    }
-  }
-
-  // Route any newly discovered entries to their matching shard
-  for (const service of mergedServices) {
-    if (placedIds.has(service.id)) {
-      continue;
-    }
-    const targetShard = resolveShardForEntry(packageId, service, shardIds, existingShardById);
-    buckets.get(targetShard)!.push(service);
-    placedIds.add(service.id);
+  for (const service of services) {
+    const existingShardKey = existingIdToShardKey.get(service.id);
+    const targetShardKey =
+      existingShardKey && buckets.has(existingShardKey)
+        ? existingShardKey
+        : resolveShardKeyForService(pkgName, service, availableShardKeys);
+    buckets.get(targetShardKey)!.push(service);
   }
 
   return buckets;

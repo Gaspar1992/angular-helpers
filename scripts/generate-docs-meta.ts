@@ -6,11 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
-import {
-  discoverPackageShards,
-  partitionServicesByShard,
-  type PackageShardInfo,
-} from './lib/docs-meta-shards.ts';
+import { discoverPackageShards, partitionServicesIntoShards } from './lib/docs-meta-shards.ts';
 import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
@@ -299,33 +295,36 @@ function formatValue(val: any, depth = 0): string {
 }
 
 function replaceArrayInContent(content: string, varName: string, newArrayString: string): string {
-  const sf = ts.createSourceFile('data.ts', content, ts.ScriptTarget.Latest, true);
-  let arrayLit: ts.ArrayLiteralExpression | undefined;
+  const declaration = `export const ${varName}: ServiceDoc[] = [`;
+  let declIndex = content.indexOf(declaration);
+  let resolvedDecl = declaration;
 
-  for (const stmt of sf.statements) {
-    if (ts.isVariableStatement(stmt)) {
-      for (const decl of stmt.declarationList.declarations) {
-        if (
-          ts.isIdentifier(decl.name) &&
-          decl.name.text === varName &&
-          decl.initializer &&
-          ts.isArrayLiteralExpression(decl.initializer)
-        ) {
-          arrayLit = decl.initializer;
-        }
-      }
+  if (declIndex === -1) {
+    const declarationAlt = `export const ${varName} = [`;
+    declIndex = content.indexOf(declarationAlt);
+    if (declIndex === -1) {
+      throw new Error(`Could not find declaration for ${varName} in metadata file.`);
     }
+    resolvedDecl = declarationAlt;
   }
 
-  if (!arrayLit) {
-    throw new Error(`Could not find declaration for ${varName} in metadata file.`);
+  let bracketCount = 1;
+  let i = declIndex + resolvedDecl.length;
+  while (i < content.length && bracketCount > 0) {
+    if (content[i] === '[') bracketCount++;
+    else if (content[i] === ']') bracketCount--;
+    i++;
   }
 
-  const start = arrayLit.getStart(sf);
-  const end = arrayLit.getEnd();
-  const replacement = newArrayString ? `[\n${newArrayString}\n]` : '[]';
+  let endIndex = i;
+  if (content[endIndex] === ';') {
+    endIndex++;
+  }
 
-  return `${content.substring(0, start)}${replacement}${content.substring(end)}`;
+  const before = content.substring(0, declIndex);
+  const after = content.substring(endIndex);
+
+  return `${before}${resolvedDecl}\n${newArrayString}\n];${after}`;
 }
 
 function collectDocumentedSymbols(services: ServiceDoc[]): Set<string> {
@@ -381,21 +380,24 @@ async function run() {
       continue;
     }
 
-    // Load existing metadata to merge (supporting both sharded directories and single files)
+    // Load existing metadata to merge
     const dataFilePath = path.resolve(pkg.dataFile);
-    const shards: PackageShardInfo[] = discoverPackageShards(dataFilePath);
-    const existingByShard = new Map<string, ServiceDoc[]>();
+    const shards = discoverPackageShards(dataFilePath, pkg.name);
+    const existingIdToShardKey = new Map<string, string>();
+    const existingServicesByShard = new Map<string, ServiceDoc[]>();
     let existingServices: ServiceDoc[] = [];
 
     if (shards.length > 0) {
       for (const shard of shards) {
         try {
-          const shardMod = await import(pathToFileURL(shard.filePath).href);
-          const shardDocs = (shardMod[shard.varName] || []) as ServiceDoc[];
-          existingByShard.set(shard.shardId, shardDocs);
+          const shardModule = await import(pathToFileURL(shard.filePath).href);
+          const shardServices: ServiceDoc[] = shardModule[shard.varName] || [];
+          existingServicesByShard.set(shard.shardKey, shardServices);
+          for (const srv of shardServices) {
+            existingIdToShardKey.set(srv.id, shard.shardKey);
+          }
         } catch (err) {
-          console.warn(`⚠️ Could not parse shard ${shard.filePath}:`, err);
-          existingByShard.set(shard.shardId, []);
+          console.warn(`⚠️ Could not parse shard metadata for ${shard.filePath}:`, err);
         }
       }
     }
@@ -599,35 +601,29 @@ async function run() {
     }
 
     if (DRY_RUN) {
-      const shardInfo = shards.length > 0 ? ` across ${shards.length} shards` : '';
-      console.log(
-        `✅ [dry-run] Verified ${pkg.dataFile} (${mergedServices.length} entries${shardInfo})\n`,
-      );
+      console.log(`✅ [dry-run] Verified ${pkg.dataFile} (${mergedServices.length} entries)\n`);
       continue;
     }
 
-    // Write back to file(s) in clean, human-readable TypeScript syntax via writeFileIfChangedFormatted
+    // Write back to file(s) in clean, formatted TypeScript syntax, skipping unchanged files
     if (shards.length > 0) {
-      const partitioned = partitionServicesByShard(
+      const partitioned = partitionServicesIntoShards(
         pkg.name,
-        shards,
-        existingByShard,
         mergedServices,
+        shards,
+        existingIdToShardKey,
       );
       let updatedShards = 0;
-      let unchangedShards = 0;
 
       for (const shard of shards) {
-        const existingShardServices = existingByShard.get(shard.shardId) ?? [];
-        const nextShardServices = partitioned.get(shard.shardId) ?? [];
-
-        if (isDeepStrictEqual(existingShardServices, nextShardServices)) {
-          unchangedShards++;
+        const shardMerged = partitioned.get(shard.shardKey) ?? [];
+        const shardExisting = existingServicesByShard.get(shard.shardKey) ?? [];
+        if (isDeepStrictEqual(shardExisting, shardMerged)) {
           continue;
         }
 
-        const originalShardContent = fs.readFileSync(shard.filePath, 'utf-8');
-        const arrayItems = nextShardServices
+        const originalContent = fs.readFileSync(shard.filePath, 'utf-8');
+        const arrayItems = shardMerged
           .map((srv) => {
             const formatted = formatValue(srv, 1);
             return `  ${formatted}`;
@@ -635,17 +631,9 @@ async function run() {
           .join(',\n');
 
         try {
-          const updatedContent = replaceArrayInContent(
-            originalShardContent,
-            shard.varName,
-            arrayItems,
-          );
-          const didWrite = writeFileIfChangedFormatted(shard.filePath, updatedContent);
-          if (didWrite) {
-            updatedShards++;
-            console.log(`✅ Updated shard ${path.relative(process.cwd(), shard.filePath)}`);
-          } else {
-            unchangedShards++;
+          const updatedContent = replaceArrayInContent(originalContent, shard.varName, arrayItems);
+          if (writeFileIfChangedFormatted(shard.filePath, updatedContent)) {
+            updatedShards += 1;
           }
         } catch (err: any) {
           console.error(`❌ Error updating shard ${shard.filePath}:`, err.message);
@@ -653,7 +641,7 @@ async function run() {
       }
 
       console.log(
-        `✅ Processed ${pkg.dataFile} (${updatedShards} shard(s) updated, ${unchangedShards} unchanged)\n`,
+        `✅ Verified ${pkg.dataFile} (${shards.length} shards, ${updatedShards} updated)\n`,
       );
     } else if (fs.existsSync(dataFilePath)) {
       if (isDeepStrictEqual(existingServices, mergedServices)) {
@@ -671,9 +659,9 @@ async function run() {
 
       try {
         const updatedContent = replaceArrayInContent(originalContent, pkg.varName, arrayItems);
-        const didWrite = writeFileIfChangedFormatted(dataFilePath, updatedContent);
+        const written = writeFileIfChangedFormatted(dataFilePath, updatedContent);
         console.log(
-          didWrite ? `✅ Successfully updated ${pkg.dataFile}\n` : `✅ Unchanged ${pkg.dataFile}\n`,
+          written ? `✅ Successfully updated ${pkg.dataFile}\n` : `✅ Unchanged ${pkg.dataFile}\n`,
         );
       } catch (err: any) {
         console.error(`❌ Error updating ${pkg.dataFile}:`, err.message);
@@ -685,7 +673,13 @@ async function run() {
   console.log('🏁 Docs-as-Code Metadata Generation complete!');
 }
 
-run().catch((err) => {
-  console.error('💥 Fatal error running generator:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  run().catch((err) => {
+    console.error('💥 Fatal error running generator:', err);
+    process.exit(1);
+  });
+}

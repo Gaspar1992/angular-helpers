@@ -187,6 +187,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/linked-control-value</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/control-status-signal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -482,6 +487,16 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-scroll</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-infinite-scroll</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-key-stroke</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -648,6 +663,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/worker-http/worker-http-resource</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/worker-http/worker-http-mutation</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -1018,6 +1038,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/parse-partial-json</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/ai-forms</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

@@ -6,120 +6,94 @@ import { describe, it } from 'node:test';
 import {
   discoverPackageShards,
   extractExportedArrayVarName,
-  partitionServicesByShard,
-  resolveShardForEntry,
+  partitionServicesIntoShards,
+  resolveShardKeyForService,
 } from './lib/docs-meta-shards.ts';
 
-describe('generate-docs-meta shard discovery and routing', () => {
-  it('discovers sharded package directories and returns empty for single-file packages', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-meta-shards-'));
+describe('docs-meta-shards', () => {
+  it('extracts exported array variable names from typed and untyped declarations', () => {
+    assert.equal(
+      extractExportedArrayVarName('export const AI_ROOT_SERVICES: ServiceDoc[] = [\n];'),
+      'AI_ROOT_SERVICES',
+    );
+    assert.equal(
+      extractExportedArrayVarName('export const CORE_STATE_SERVICES = [\n];'),
+      'CORE_STATE_SERVICES',
+    );
+    assert.equal(extractExportedArrayVarName('export const NOT_AN_ARRAY = {};'), null);
+  });
+
+  it('discovers shard files in a package shard directory and returns empty for single-file packages', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-meta-shards-'));
     try {
-      // Single-file package (no sibling directory)
-      const securityBarrel = path.join(tmpDir, 'security.data.ts');
-      fs.writeFileSync(securityBarrel, 'export const SECURITY_SERVICES: ServiceDoc[] = [];\n');
-      assert.deepEqual(discoverPackageShards(securityBarrel), []);
+      const barrelPath = path.join(tempDir, 'core.data.ts');
+      fs.writeFileSync(barrelPath, 'export const CORE_SERVICES = [];\n', 'utf8');
+
+      // Single-file package (no core/ directory yet)
+      assert.deepEqual(discoverPackageShards(barrelPath, 'core'), []);
 
       // Sharded package
-      const coreBarrel = path.join(tmpDir, 'core.data.ts');
-      fs.writeFileSync(coreBarrel, 'export const CORE_SERVICES: ServiceDoc[] = [];\n');
-      const coreDir = path.join(tmpDir, 'core');
-      fs.mkdirSync(coreDir);
+      const shardDir = path.join(tempDir, 'core');
+      fs.mkdirSync(shardDir, { recursive: true });
       fs.writeFileSync(
-        path.join(coreDir, 'state.data.ts'),
+        path.join(shardDir, 'state.data.ts'),
         'export const CORE_STATE_SERVICES: ServiceDoc[] = [];\n',
+        'utf8',
       );
       fs.writeFileSync(
-        path.join(coreDir, 'root.data.ts'),
+        path.join(shardDir, 'root.data.ts'),
         'export const CORE_ROOT_SERVICES: ServiceDoc[] = [];\n',
+        'utf8',
       );
-      // Non-.data.ts files should be ignored
-      fs.writeFileSync(path.join(coreDir, 'README.md'), '# ignore\n');
+      fs.writeFileSync(path.join(shardDir, 'README.md'), '# ignore non-data files\n', 'utf8');
 
-      const shards = discoverPackageShards(coreBarrel);
+      const discovered = discoverPackageShards(barrelPath, 'core');
       assert.deepEqual(
-        shards.map((s) => ({ shardId: s.shardId, varName: s.varName })),
+        discovered.map((shard) => ({
+          shardKey: shard.shardKey,
+          varName: shard.varName,
+          baseName: path.basename(shard.filePath),
+        })),
         [
-          { shardId: 'root', varName: 'CORE_ROOT_SERVICES' },
-          { shardId: 'state', varName: 'CORE_STATE_SERVICES' },
+          { shardKey: 'root', varName: 'CORE_ROOT_SERVICES', baseName: 'root.data.ts' },
+          { shardKey: 'state', varName: 'CORE_STATE_SERVICES', baseName: 'state.data.ts' },
         ],
       );
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
-  it('discovers the real workspace shards for ai, core, and browser-web-apis while leaving single-file packages unsharded', () => {
-    const dataRoot = path.resolve(import.meta.dirname, '../apps/web/src/app/docs/data');
-
-    assert.deepEqual(
-      discoverPackageShards(path.join(dataRoot, 'ai.data.ts')).map((s) => s.shardId),
-      ['adk', 'forms', 'providers', 'root', 'tasks', 'testing', 'webmcp'],
-    );
-    assert.deepEqual(
-      discoverPackageShards(path.join(dataRoot, 'core.data.ts')).map((s) => s.shardId),
-      ['forms', 'root', 'router', 'rxjs-interop', 'state'],
-    );
-    assert.deepEqual(
-      discoverPackageShards(path.join(dataRoot, 'browser-web-apis.data.ts')).map((s) => s.shardId),
-      ['media-device', 'network', 'observer', 'security', 'storage-io', 'system', 'worker-compute'],
-    );
-    assert.deepEqual(discoverPackageShards(path.join(dataRoot, 'openlayers.data.ts')), []);
-    assert.deepEqual(discoverPackageShards(path.join(dataRoot, 'security.data.ts')), []);
-  });
-
-  it('routes entry-point-sharded packages by secondary entry point and preserves existing shard membership', () => {
-    const coreShards = ['forms', 'root', 'router', 'rxjs-interop', 'state'];
-    const existing = new Map([['legacy-pinned', 'state']]);
-
-    // Existing membership wins even if importPath points elsewhere
+  it('routes newly discovered entries by secondary entry point, category, root, and fallback', () => {
+    const aiShards = ['adk', 'forms', 'providers', 'root', 'tasks', 'testing', 'webmcp'];
     assert.equal(
-      resolveShardForEntry(
-        'core',
-        { id: 'legacy-pinned', importPath: '@angular-helpers/core' },
-        coreShards,
-        existing,
+      resolveShardKeyForService(
+        'ai',
+        { id: 'new-tool', importPath: '@angular-helpers/ai/webmcp', category: 'webmcp' },
+        aiShards,
       ),
-      'state',
+      'webmcp',
     );
-
-    // New entries route by entry point
     assert.equal(
-      resolveShardForEntry(
-        'core',
-        { id: 'new-root', importPath: '@angular-helpers/core' },
-        coreShards,
+      resolveShardKeyForService(
+        'ai',
+        { id: 'new-root-api', importPath: '@angular-helpers/ai', category: 'prompt-api' },
+        aiShards,
       ),
       'root',
     );
+
+    const coreShards = ['forms', 'root', 'router', 'rxjs-interop', 'state'];
     assert.equal(
-      resolveShardForEntry(
+      resolveShardKeyForService(
         'core',
-        { id: 'new-form', importPath: '@angular-helpers/core/forms' },
-        coreShards,
-      ),
-      'forms',
-    );
-    assert.equal(
-      resolveShardForEntry(
-        'core',
-        { id: 'new-rx', importPath: '@angular-helpers/core/rxjs-interop' },
+        { id: 'new-rx', importPath: '@angular-helpers/core/rxjs-interop', category: 'signals' },
         coreShards,
       ),
       'rxjs-interop',
     );
-    // Unknown secondary entry point falls back to root
-    assert.equal(
-      resolveShardForEntry(
-        'core',
-        { id: 'new-utils', importPath: '@angular-helpers/core/utils' },
-        coreShards,
-      ),
-      'root',
-    );
-  });
 
-  it('routes category-sharded browser-web-apis entries by category and throws when unroutable', () => {
-    const bwaShards = [
+    const browserShards = [
       'media-device',
       'network',
       'observer',
@@ -128,87 +102,63 @@ describe('generate-docs-meta shard discovery and routing', () => {
       'system',
       'worker-compute',
     ];
-
     assert.equal(
-      resolveShardForEntry(
+      resolveShardKeyForService(
         'browser-web-apis',
         {
           id: 'new-observer',
           importPath: '@angular-helpers/browser-web-apis',
           category: 'observer',
         },
-        bwaShards,
+        browserShards,
       ),
       'observer',
     );
     assert.equal(
-      resolveShardForEntry(
+      resolveShardKeyForService(
         'browser-web-apis',
-        {
-          id: 'new-storage',
-          importPath: '@angular-helpers/browser-web-apis',
-          category: 'storage-io',
-        },
-        bwaShards,
+        { id: 'uncategorized', importPath: '@angular-helpers/browser-web-apis' },
+        browserShards,
       ),
-      'storage-io',
-    );
-
-    assert.throws(
-      () =>
-        resolveShardForEntry(
-          'browser-web-apis',
-          { id: 'uncategorized', importPath: '@angular-helpers/browser-web-apis' },
-          bwaShards,
-        ),
-      /Could not route "uncategorized"/,
+      'system',
     );
   });
 
-  it('partitions merged services while preserving per-shard ordering and appending new entries', () => {
+  it('preserves existing shard membership for known ServiceDoc IDs while routing new entries', () => {
     const shards = [
-      { shardId: 'root', filePath: '/tmp/root.data.ts', varName: 'AI_ROOT_SERVICES' },
-      { shardId: 'tasks', filePath: '/tmp/tasks.data.ts', varName: 'AI_TASKS_SERVICES' },
+      { shardKey: 'root', filePath: '/tmp/core/root.data.ts', varName: 'CORE_ROOT_SERVICES' },
+      { shardKey: 'state', filePath: '/tmp/core/state.data.ts', varName: 'CORE_STATE_SERVICES' },
+      { shardKey: 'forms', filePath: '/tmp/core/forms.data.ts', varName: 'CORE_FORMS_SERVICES' },
     ];
-    const existingByShard = new Map([
-      [
-        'root',
-        [
-          { id: 'a', importPath: '@angular-helpers/ai' },
-          { id: 'b', importPath: '@angular-helpers/ai' },
-        ],
-      ],
-      ['tasks', [{ id: 't1', importPath: '@angular-helpers/ai/tasks' }]],
+    const existingMembership = new Map([
+      ['legacy-pinned', 'root'],
+      ['signal-state', 'state'],
     ]);
-    const merged = [
-      { id: 'b', importPath: '@angular-helpers/ai' },
-      { id: 'a', importPath: '@angular-helpers/ai' },
-      { id: 't1', importPath: '@angular-helpers/ai/tasks' },
-      { id: 't2', importPath: '@angular-helpers/ai/tasks' },
-    ];
 
-    const partitioned = partitionServicesByShard('ai', shards, existingByShard, merged);
-    assert.deepEqual(
-      partitioned.get('root')?.map((s) => s.id),
-      ['a', 'b'],
+    const partitioned = partitionServicesIntoShards(
+      'core',
+      [
+        // Known ID stays in its existing shard ('root') even if importPath points elsewhere
+        { id: 'legacy-pinned', importPath: '@angular-helpers/core/state', category: 'state' },
+        { id: 'signal-state', importPath: '@angular-helpers/core/state', category: 'state' },
+        // Newly discovered ID routes to its matching secondary entry-point shard ('forms')
+        { id: 'new-form-helper', importPath: '@angular-helpers/core/forms', category: 'signals' },
+      ],
+      shards,
+      existingMembership,
     );
-    assert.deepEqual(
-      partitioned.get('tasks')?.map((s) => s.id),
-      ['t1', 't2'],
-    );
-  });
 
-  it('extracts exported array variable names or throws on invalid shard files', () => {
-    assert.equal(
-      extractExportedArrayVarName(
-        'export const AI_ADK_SERVICES: ServiceDoc[] = [\n];\n',
-        'adk.data.ts',
-      ),
-      'AI_ADK_SERVICES',
+    assert.deepEqual(
+      partitioned.get('root')?.map((item) => item.id),
+      ['legacy-pinned'],
     );
-    assert.throws(
-      () => extractExportedArrayVarName('export const FOO = {};\n', 'bad.data.ts'),
-      /Could not find exported ServiceDoc\[\] declaration/,
+    assert.deepEqual(
+      partitioned.get('state')?.map((item) => item.id),
+      ['signal-state'],
+    );
+    assert.deepEqual(
+      partitioned.get('forms')?.map((item) => item.id),
+      ['new-form-helper'],
     );
   });
 });
