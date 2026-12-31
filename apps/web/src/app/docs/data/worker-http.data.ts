@@ -819,6 +819,75 @@ export class UserDirectoryComponent {
   });
 }`,
   },
+  {
+    id: 'worker-http-mutation',
+    name: 'workerHttpMutation',
+    description:
+      'Creates a declarative HTTP mutation primitive over `WorkerHttpClient` and `@angular-helpers/core` `mutationSignal` with reactive state, optimistic rollback hooks, `AbortSignal` cancellation, declarative cache invalidation, and offline-queued HTTP 202 detection.',
+    scope: 'provided',
+    importPath: '@angular-helpers/worker-http/backend',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers with Web Workers support + SSR fallback',
+    ssrSupport: 'ssr-safe',
+    related: ['backend', 'worker-http-resource'],
+    notes: [
+      'Imported from @angular-helpers/worker-http/backend and composes @angular-helpers/core mutationSignal with WorkerHttpClient.',
+      'Forwards worker routing, timeout, workerContext, and AbortSignal into outgoing requests without mutating caller-supplied HttpContext instances.',
+      'Automatically invokes WorkerHttpClient.invalidateCache() on success so subscribed workerHttpResource queries reload via cacheInvalidations$.',
+      'Detects synthetic HTTP 202 offline-queued responses (queued: true, queueId) from offlineSyncQueueInterceptor via isQueued without entering an error state.',
+    ],
+    methods: [
+      {
+        name: 'workerHttpMutation',
+        signature:
+          'workerHttpMutation<TInput, TResult = unknown, TError = HttpErrorResponse, TContext = unknown>(requestFactory: WorkerHttpMutationRequestFactory<TInput>, options?: WorkerHttpMutationOptions<TResult, TError, TInput, TContext>): WorkerHttpMutation<TInput, TResult, TError>',
+        description:
+          'Creates a reactive HTTP mutation handle with mutate, mutateAsync, reset, status, isPending, value, error, and isQueued signals.',
+        returns: 'WorkerHttpMutation<TInput, TResult, TError>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { workerHttpMutation, workerHttpResource } from '@angular-helpers/worker-http/backend';
+
+interface User {
+  id: number;
+  name: string;
+}
+
+@Component({
+  selector: 'app-user-creator',
+  template: \`
+    <button [disabled]="createUser.isPending()" (click)="addUser('Ada')">
+      Add User
+    </button>
+    @if (createUser.isQueued()) {
+      <p>Saved offline — will sync when reconnected.</p>
+    }
+  \`,
+})
+export class UserCreatorComponent {
+  readonly users = workerHttpResource<User[]>('/api/users', {
+    workerContext: { cacheTags: ['users'] },
+    defaultValue: [],
+  });
+
+  readonly createUser = workerHttpMutation<{ name: string }, User>(
+    (payload) => ({
+      method: 'POST',
+      url: '/api/users',
+      body: payload,
+      worker: 'http',
+    }),
+    {
+      invalidateCache: { tags: ['users'] },
+    },
+  );
+
+  async addUser(name: string): Promise<void> {
+    await this.createUser.mutateAsync({ name });
+  }
+}`,
+  },
 ];
 
 export const WORKER_HTTP_INTERFACES = [
