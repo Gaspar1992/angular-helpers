@@ -1,12 +1,13 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   afterNextRender,
   Component,
-  type OnDestroy,
   inject,
   signal,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { PageVisibilityService, injectPageVisibility } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
@@ -143,10 +144,11 @@ this.svc.watch().subscribe(state => {
     </app-demo-card>
   `,
 })
-export class PageVisibilityDemoComponent implements OnDestroy {
+export class PageVisibilityDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['page-visibility'];
   private readonly svc = inject(PageVisibilityService);
-  private readonly subs: Subscription[] = [];
+  private readonly destroyRef = inject(DestroyRef);
+  private watchSub: Subscription | null = null;
 
   readonly supported = signal<boolean | null>(null);
   readonly apiMode = signal<DemoApiMode>('Service');
@@ -168,17 +170,17 @@ export class PageVisibilityDemoComponent implements OnDestroy {
   startWatch(): void {
     if (!this.supported()) return;
     this.error.set(null);
-    this.subs.forEach((s) => s.unsubscribe());
-    this.subs.length = 0;
-    this.subs.push(
-      this.svc.watch().subscribe({
+    this.watchSub?.unsubscribe();
+    this.watchSub = this.svc
+      .watch()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
         next: (s) => {
           this.visibilityState.set(s);
           this.pageVisible.set(s === 'visible');
         },
         error: (err: unknown) => this.error.set(normalizeApiError(err, 'Page Visibility')),
-      }),
-    );
+      });
   }
 
   setMode(mode: DemoApiMode): void {
@@ -187,9 +189,5 @@ export class PageVisibilityDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }

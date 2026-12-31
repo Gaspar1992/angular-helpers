@@ -1,8 +1,8 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   afterNextRender,
   Component,
-  type OnDestroy,
   inject,
   signal,
   viewChild,
@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ResizeObserverService, injectResizeObserver } from '@angular-helpers/browser-web-apis';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
@@ -172,10 +172,10 @@ this.svc.observe(element).subscribe(entry => {
     </app-demo-card>
   `,
 })
-export class ResizeObserverDemoComponent implements OnDestroy {
+export class ResizeObserverDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['resize-observer'];
   private readonly svc = inject(ResizeObserverService);
-  private readonly subs: Subscription[] = [];
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly supported = signal<boolean | null>(null);
   readonly resizeBoxRef = viewChild<ElementRef>('resizeBox');
@@ -203,8 +203,10 @@ export class ResizeObserverDemoComponent implements OnDestroy {
     if (!el || !this.supported()) return;
     this.error.set(null);
     try {
-      this.subs.push(
-        this.svc.observe(el).subscribe({
+      this.svc
+        .observe(el)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
           next: (entry) => {
             if (entry[0]) {
               this.width.set(entry[0].contentRect.width);
@@ -215,8 +217,7 @@ export class ResizeObserverDemoComponent implements OnDestroy {
             this.observing.set(false);
             this.error.set(normalizeApiError(err, 'Resize Observer'));
           },
-        }),
-      );
+        });
       this.observing.set(true);
     } catch (err) {
       this.observing.set(false);
@@ -226,9 +227,5 @@ export class ResizeObserverDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }
