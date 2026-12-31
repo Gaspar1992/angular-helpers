@@ -543,7 +543,9 @@ describe('BlogComponent', () => {
       }
     });
 
-    expect(spanishCardCount).toBe(5);
+    const expectedSpanishCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(spanishCardCount).toBe(expectedSpanishCount);
+    expect(spanishCardCount).toBeGreaterThan(0);
     expect(englishCardCount).toBeGreaterThan(0);
   });
 
@@ -592,14 +594,24 @@ describe('BlogComponent', () => {
       }),
     );
 
-    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const expectedEsCount = esPosts.length;
+    const expectedEsTopics = BLOG_TOPICS.filter(
+      (topic) =>
+        topic.value !== 'all' &&
+        esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    const expectedZeroCountTopics = BLOG_TOPICS.filter(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
     expect(topicMap.get('all')).toBe(`All topics ${expectedEsCount}`);
-    // 1 "All topics" + 7 Spanish topics; 10 zero-count topics hidden
-    expect(topicButtons.length).toBe(8);
-    expect(topicMap.has('web-workers')).toBe(false);
-    expect(topicMap.has('worker-http')).toBe(false);
-    expect(topicMap.has('yjs')).toBe(false);
-    expect(topicMap.has('testing')).toBe(false);
+    expect(topicButtons.length).toBe(1 + expectedEsTopics.length);
+    expect(expectedZeroCountTopics.length).toBeGreaterThan(0);
+    for (const zeroTopic of expectedZeroCountTopics) {
+      expect(topicMap.has(zeroTopic.value)).toBe(false);
+    }
 
     // Every remaining Spanish topic returns matching articles when clicked
     for (const btn of topicButtons) {
@@ -624,14 +636,22 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const webWorkersBtn = el.querySelector<HTMLButtonElement>(
-      '[role="group"] button[data-topic="web-workers"]',
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const enOnlyTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
     );
-    expect(webWorkersBtn).not.toBeNull();
-    webWorkersBtn?.click();
+    expect(enOnlyTopic).toBeDefined();
+    const enOnlyTopicValue = enOnlyTopic!.value;
+    const enOnlyTopicBtn = el.querySelector<HTMLButtonElement>(
+      `[role="group"] button[data-topic="${enOnlyTopicValue}"]`,
+    );
+    expect(enOnlyTopicBtn).not.toBeNull();
+    enOnlyTopicBtn?.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(router.url).toContain('topic=web-workers');
+    expect(router.url).toContain(`topic=${enOnlyTopicValue}`);
 
     announceMock.mockClear();
     const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
@@ -642,11 +662,11 @@ describe('BlogComponent', () => {
     expect(fixture.componentInstance.selectedTopic()).toBe('all');
     expect(router.url).toContain('lang=es');
     expect(router.url).not.toContain('topic=');
-    expect(el.querySelectorAll('article').length).toBe(
-      BLOG_POSTS.filter((p) => p.lang === 'es').length,
-    );
+    expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(announceMock).toHaveBeenCalledWith(
-      expect.stringContaining('Filtered by Spanish (ES). Topic reset to All topics. Showing 5'),
+      expect.stringContaining(
+        `Filtered by Spanish (ES). Topic reset to All topics. Showing ${esPosts.length}`,
+      ),
     );
   });
 

@@ -49,6 +49,7 @@ import {
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
+  checkBilingualBlogCoverage,
   checkLibraryExportCoverage,
   type LibraryDocsRegistration,
 } from './lib/docs-consistency-coverage.ts';
@@ -899,11 +900,14 @@ function extractMarkdownLinkTargets(markdown: string): string[] {
   return targets;
 }
 
+const blogFrontmatterBySlug = new Map<string, ReturnType<typeof parseBlogFrontmatter>>();
+
 for (const fileName of blogFiles) {
   const relPath = `apps/web/public/content/blog/${fileName}`;
   const slug = fileName.replace(/\.md$/, '');
   const raw = fs.readFileSync(path.join(blogContentDir, fileName), 'utf8');
   const fm = parseBlogFrontmatter(raw);
+  blogFrontmatterBySlug.set(slug, fm);
   const postMeta = blogPostsBySlug.get(slug);
 
   assert(fm.hasFrontmatter, `Blog post "${fileName}" is missing YAML frontmatter`, relPath);
@@ -978,6 +982,34 @@ for (const fileName of blogFiles) {
 }
 
 console.log(`✅ Checked ${blogFiles.length} blog markdown files\n`);
+
+// 7b. Check bilingual stable-package blog coverage and reciprocal alternateSlug links
+console.log('🌍 Checking bilingual stable-package blog coverage and alternateSlug links...');
+const EXPERIMENTAL_BLOG_PACKAGES: ReadonlySet<string> = new Set(['ai']);
+const stableBlogPackages = PACKAGES.map((p) => p.name.toLowerCase()).filter(
+  (name) => !EXPERIMENTAL_BLOG_PACKAGES.has(name),
+);
+
+const bilingualCoverage = checkBilingualBlogCoverage({
+  posts: BLOG_POSTS.map((post) => ({
+    ...post,
+    package: post.package ?? blogFrontmatterBySlug.get(post.slug)?.package,
+  })),
+  stablePackages: stableBlogPackages,
+  resolvePackage: (post) =>
+    resolveRelatedPackage({
+      package: post.package ?? undefined,
+      tags: [...post.tags],
+    })?.name ?? null,
+});
+
+for (const issue of bilingualCoverage.issues) {
+  assert(false, issue.message, issue.file);
+}
+
+console.log(
+  `✅ Verified bilingual EN/ES coverage across ${bilingualCoverage.checkedStablePackages} stable packages and ${bilingualCoverage.checkedAlternateLinks} alternateSlug links\n`,
+);
 
 // 8. Check README.md <-> README.es.md parity (published packages & Angular version range)
 console.log('🌐 Checking README.md / README.es.md parity...');
