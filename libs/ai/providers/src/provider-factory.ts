@@ -27,13 +27,7 @@ import type {
 } from './providers.types';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
-import { normalizeDriverToolCalls, parseToolArgs } from './tool-utils';
-
-interface PendingToolCallDelta {
-  id: string;
-  name: string;
-  argsBuffer: string;
-}
+import { createToolCallAccumulator, normalizeDriverToolCalls } from './tool-utils';
 
 function createStreamWatchdog(
   stream: boolean,
@@ -287,7 +281,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     return toolCallSequence;
   };
 
-  async function* executeToolTurnStream(
+  async function* executeToolTurn(
     input: AiToolTurnInput,
     options: AiPromptOptions | undefined,
     stream: boolean,
@@ -337,8 +331,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
       let text = '';
       let yieldedText = false;
-      const completeToolCalls: AiToolCall[] = [];
-      const pendingDeltas = new Map<number, PendingToolCallDelta>();
+      const toolCalls: AiToolCall[] = [];
+      const deltaAccumulator = createToolCallAccumulator();
       const parseAndMergeFrame = createTurnUsageMerger();
 
       for await (const frame of parseWireStream(
@@ -359,27 +353,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           continue;
         }
         if (parsed.toolCalls && parsed.toolCalls.length > 0) {
-          completeToolCalls.push(
+          toolCalls.push(
             ...normalizeDriverToolCalls(parsed.toolCalls, driver.id, nextToolCallIndex),
           );
         }
         if (parsed.toolCallDeltas && parsed.toolCallDeltas.length > 0) {
-          for (const delta of parsed.toolCallDeltas) {
-            let slot = pendingDeltas.get(delta.index);
-            if (!slot) {
-              slot = { id: '', name: '', argsBuffer: '' };
-              pendingDeltas.set(delta.index, slot);
-            }
-            if (typeof delta.id === 'string' && delta.id.length > 0) {
-              slot.id = delta.id;
-            }
-            if (typeof delta.name === 'string' && delta.name.length > 0) {
-              slot.name += delta.name;
-            }
-            if (typeof delta.argumentsDelta === 'string' && delta.argumentsDelta.length > 0) {
-              slot.argsBuffer += delta.argumentsDelta;
-            }
-          }
+          deltaAccumulator.push(parsed.toolCallDeltas);
         }
         if (parsed.text && parsed.text.length > 0) {
           text += parsed.text;
@@ -398,32 +377,18 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         return;
       }
 
-      const assembledRawCalls: AiToolCall[] = [];
-      if (pendingDeltas.size > 0) {
-        const sortedEntries = [...pendingDeltas.entries()].sort(([a], [b]) => a - b);
-        for (const [, slot] of sortedEntries) {
-          if (slot.name.trim().length === 0) {
-            continue;
-          }
-          assembledRawCalls.push({
-            id: slot.id,
-            name: slot.name,
-            args: parseToolArgs(slot.argsBuffer),
-          });
-        }
+      const accumulatedToolCalls = deltaAccumulator.finalize(driver.id, nextToolCallIndex);
+      if (accumulatedToolCalls.length > 0) {
+        toolCalls.push(...accumulatedToolCalls);
       }
 
-      const assembledToolCalls =
-        assembledRawCalls.length > 0
-          ? normalizeDriverToolCalls(assembledRawCalls, driver.id, nextToolCallIndex)
-          : [];
-      const allToolCalls = [...completeToolCalls, ...assembledToolCalls];
+      const finalResult: AiAgentTurnResult = {
+        ...(text.length > 0 ? { text } : {}),
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      };
 
-      if (!stream || allToolCalls.length > 0 || !yieldedText) {
-        yield {
-          ...(text.length > 0 ? { text } : {}),
-          ...(allToolCalls.length > 0 ? { toolCalls: allToolCalls } : {}),
-        };
+      if (!stream || toolCalls.length > 0 || !yieldedText) {
+        yield finalResult;
       }
     } finally {
       timeoutContext.dispose();
@@ -435,7 +400,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     options?: AiPromptOptions,
   ): Promise<AiAgentTurnResult> => {
     let result: AiAgentTurnResult = {};
-    for await (const snapshot of executeToolTurnStream(input, options, false)) {
+    for await (const snapshot of executeToolTurn(input, options, false)) {
       result = snapshot;
     }
     return result;
@@ -444,7 +409,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   const promptToolTurnStreaming = (
     input: AiToolTurnInput,
     options?: AiPromptOptions,
-  ): AsyncIterable<AiAgentTurnResult> => executeToolTurnStream(input, options, true);
+  ): AsyncIterable<AiAgentTurnResult> => executeToolTurn(input, options, true);
 
   const session: AiSession = {
     get contextUsage() {
