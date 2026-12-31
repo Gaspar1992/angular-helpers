@@ -520,4 +520,330 @@ describe('workerHttpResource', () => {
       vi.useRealTimers();
     }
   });
+
+  it('coalesces paired visibilitychange (visible) and window focus 4ms apart into 1 request with 0 aborts', async () => {
+    vi.useFakeTimers();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      const resources = Array.from({ length: 20 }, (_, idx) =>
+        TestBed.runInInjectionContext(() =>
+          workerHttpResource<{ idx: number; v: number }>(`/api/panel/${idx}`, {
+            refetchOnWindowFocus: true,
+          }),
+        ),
+      );
+
+      TestBed.tick();
+      for (let idx = 0; idx < 20; idx++) {
+        httpTesting.expectOne(`/api/panel/${idx}`).flush({ idx, v: 1 });
+      }
+      await Promise.resolve();
+
+      // Switch away to hidden tab
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'hidden',
+        configurable: true,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('blur'));
+
+      // Return to tab: browser fires visibilitychange (visible) then window focus 4ms later
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'visible',
+        configurable: true,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      TestBed.tick();
+
+      vi.advanceTimersByTime(4);
+      window.dispatchEvent(new Event('focus'));
+      TestBed.tick();
+
+      let totalRequests = 0;
+      let totalCancelled = 0;
+      for (let idx = 0; idx < 20; idx++) {
+        const matches = httpTesting.match(`/api/panel/${idx}`);
+        totalRequests += matches.length;
+        for (const req of matches) {
+          if (req.cancelled) {
+            totalCancelled++;
+          } else {
+            expect(req.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+            req.flush({ idx, v: 2 });
+          }
+        }
+      }
+
+      expect(totalRequests).toBe(20);
+      expect(totalCancelled).toBe(0);
+
+      await Promise.resolve();
+      expect(resources[0].value()).toEqual({ idx: 0, v: 2 });
+      expect(resources[19].value()).toEqual({ idx: 19, v: 2 });
+    } finally {
+      if (visibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+      } else {
+        delete (document as unknown as Record<string, unknown>)['visibilityState'];
+      }
+      vi.useRealTimers();
+    }
+  });
+
+  it('coalesces reverse-ordered focus then visibilitychange and resets on blur, hidden, or settle', async () => {
+    vi.useFakeTimers();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ v: number }>('/api/coalesce', {
+          refetchOnWindowFocus: true,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/coalesce').flush({ v: 1 });
+      await Promise.resolve();
+
+      // Reverse order: window focus then visibilitychange (visible) 4ms later
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'visible',
+        configurable: true,
+      });
+      window.dispatchEvent(new Event('focus'));
+      TestBed.tick();
+      vi.advanceTimersByTime(4);
+      document.dispatchEvent(new Event('visibilitychange'));
+      TestBed.tick();
+
+      const firstFocusReq = httpTesting.expectOne('/api/coalesce');
+      expect(firstFocusReq.cancelled).toBe(false);
+      expect(firstFocusReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+      firstFocusReq.flush({ v: 2 });
+      await Promise.resolve();
+      expect(res.value()).toEqual({ v: 2 });
+
+      // After the triggered request settles, a standalone window focus still refetches
+      window.dispatchEvent(new Event('focus'));
+      TestBed.tick();
+      const settledFocusReq = httpTesting.expectOne('/api/coalesce');
+      expect(settledFocusReq.cancelled).toBe(false);
+      settledFocusReq.flush({ v: 3 });
+      await Promise.resolve();
+      expect(res.value()).toEqual({ v: 3 });
+
+      // Blur resets coalescing state so a subsequent focus refetches
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      TestBed.tick();
+      const afterBlurReq = httpTesting.expectOne('/api/coalesce');
+      expect(afterBlurReq.cancelled).toBe(false);
+      afterBlurReq.flush({ v: 4 });
+      await Promise.resolve();
+      expect(res.value()).toEqual({ v: 4 });
+    } finally {
+      if (visibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+      } else {
+        delete (document as unknown as Record<string, unknown>)['visibilityState'];
+      }
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not abort an in-flight request when an overlapping refetchInterval tick fires', async () => {
+    vi.useFakeTimers();
+    try {
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ v: number }>('/api/slow', {
+          refetchInterval: 1000,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/slow').flush({ v: 1 });
+      await Promise.resolve();
+
+      // First interval tick starts a slow request
+      vi.advanceTimersByTime(1000);
+      TestBed.tick();
+      const slowReq = httpTesting.expectOne('/api/slow');
+      expect(slowReq.cancelled).toBe(false);
+
+      // Next interval tick arrives while slowReq is still in-flight
+      vi.advanceTimersByTime(1000);
+      TestBed.tick();
+      expect(slowReq.cancelled).toBe(false);
+      httpTesting.expectNone('/api/slow');
+
+      slowReq.flush({ v: 2 });
+      await Promise.resolve();
+      expect(res.value()).toEqual({ v: 2 });
+
+      // Once settled, subsequent interval tick resumes normally
+      vi.advanceTimersByTime(1000);
+      TestBed.tick();
+      const nextReq = httpTesting.expectOne('/api/slow');
+      expect(nextReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+      nextReq.flush({ v: 3 });
+      await Promise.resolve();
+      expect(res.value()).toEqual({ v: 3 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips refetchInterval ticks while hidden by default and resumes when visible', async () => {
+    vi.useFakeTimers();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      const resources = Array.from({ length: 20 }, (_, idx) =>
+        TestBed.runInInjectionContext(() =>
+          workerHttpResource<{ idx: number; tick: number }>(`/api/poll/${idx}`, {
+            refetchInterval: 10_000,
+          }),
+        ),
+      );
+
+      TestBed.tick();
+      for (let idx = 0; idx < 20; idx++) {
+        httpTesting.expectOne(`/api/poll/${idx}`).flush({ idx, tick: 0 });
+      }
+      await Promise.resolve();
+
+      // Tab becomes hidden: 30 interval ticks (5 minutes) emit 0 requests
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'hidden',
+        configurable: true,
+      });
+      for (let tick = 0; tick < 30; tick++) {
+        vi.advanceTimersByTime(10_000);
+        TestBed.tick();
+      }
+      httpTesting.expectNone((r) => r.url.startsWith('/api/poll/'));
+
+      // Restoring visibility to 'visible' resumes polling on subsequent ticks
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'visible',
+        configurable: true,
+      });
+      vi.advanceTimersByTime(10_000);
+      TestBed.tick();
+      for (let idx = 0; idx < 20; idx++) {
+        const req = httpTesting.expectOne(`/api/poll/${idx}`);
+        expect(req.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+        req.flush({ idx, tick: 1 });
+      }
+      await Promise.resolve();
+      expect(resources[0].value()).toEqual({ idx: 0, tick: 1 });
+    } finally {
+      if (visibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+      } else {
+        delete (document as unknown as Record<string, unknown>)['visibilityState'];
+      }
+      vi.useRealTimers();
+    }
+  });
+
+  it('continues polling while hidden when refetchIntervalInBackground is true (per-resource and defaults)', async () => {
+    vi.useFakeTimers();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          ...withWorkerResourceDefaults({
+            refetchInterval: 10_000,
+            refetchIntervalInBackground: true,
+          }).providers,
+        ],
+      });
+      httpTesting = TestBed.inject(HttpTestingController);
+      appRef = TestBed.inject(ApplicationRef);
+
+      const bgRes = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ tick: number }>('/api/bg-default'),
+      );
+      TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ tick: number }>('/api/bg-opted-out', {
+          refetchIntervalInBackground: false,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/bg-default').flush({ tick: 0 });
+      httpTesting.expectOne('/api/bg-opted-out').flush({ tick: 0 });
+      await Promise.resolve();
+
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'hidden',
+        configurable: true,
+      });
+
+      let bgRequestCount = 0;
+      for (let tick = 1; tick <= 30; tick++) {
+        vi.advanceTimersByTime(10_000);
+        TestBed.tick();
+        const req = httpTesting.expectOne('/api/bg-default');
+        expect(req.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheBypass: true });
+        bgRequestCount++;
+        req.flush({ tick });
+        await Promise.resolve();
+      }
+
+      expect(bgRequestCount).toBe(30);
+      expect(bgRes.value()).toEqual({ tick: 30 });
+      httpTesting.expectNone('/api/bg-opted-out');
+    } finally {
+      if (visibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+      } else {
+        delete (document as unknown as Record<string, unknown>)['visibilityState'];
+      }
+      vi.useRealTimers();
+    }
+  });
+
+  it('removes blur listener as well as focus, visibilitychange, and online listeners on destroy', async () => {
+    const addWindowSpy = vi.spyOn(window, 'addEventListener');
+    const removeWindowSpy = vi.spyOn(window, 'removeEventListener');
+    const addDocSpy = vi.spyOn(document, 'addEventListener');
+    const removeDocSpy = vi.spyOn(document, 'removeEventListener');
+
+    try {
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector([], parentInjector);
+
+      workerHttpResource<{ ok: boolean }>('/api/listeners', {
+        injector: childInjector,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
+      });
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/listeners').flush({ ok: true });
+      await appRef.whenStable();
+
+      const addedWindowEvents = addWindowSpy.mock.calls.map(([event]) => event);
+      expect(addedWindowEvents).toContain('focus');
+      expect(addedWindowEvents).toContain('blur');
+      expect(addedWindowEvents).toContain('online');
+      expect(addDocSpy.mock.calls.map(([event]) => event)).toContain('visibilitychange');
+
+      childInjector.destroy();
+
+      const removedWindowEvents = removeWindowSpy.mock.calls.map(([event]) => event);
+      expect(removedWindowEvents).toContain('focus');
+      expect(removedWindowEvents).toContain('blur');
+      expect(removedWindowEvents).toContain('online');
+      expect(removeDocSpy.mock.calls.map(([event]) => event)).toContain('visibilitychange');
+    } finally {
+      addWindowSpy.mockRestore();
+      removeWindowSpy.mockRestore();
+      addDocSpy.mockRestore();
+      removeDocSpy.mockRestore();
+    }
+  });
 });

@@ -204,15 +204,17 @@ describe('withWorkerResourceDefaults', () => {
         refetchOnWindowFocus: true,
         refetchOnReconnect: false,
         refetchInterval: 30_000,
+        refetchIntervalInBackground: false,
       },
     });
   });
 
-  it('supports disabling refetchOnInvalidate and enabling refetchOnReconnect', () => {
+  it('supports disabling refetchOnInvalidate and enabling refetchOnReconnect and refetchIntervalInBackground', () => {
     const feature = withWorkerResourceDefaults({
       refetchOnInvalidate: false,
       refetchOnReconnect: true,
       refetchInterval: false,
+      refetchIntervalInBackground: true,
     });
 
     expect(feature.providers[0]).toEqual({
@@ -222,6 +224,7 @@ describe('withWorkerResourceDefaults', () => {
         refetchOnWindowFocus: false,
         refetchOnReconnect: true,
         refetchInterval: false,
+        refetchIntervalInBackground: true,
       },
     });
   });
