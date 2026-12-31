@@ -1667,4 +1667,212 @@ describe('SearchModalComponent', () => {
     expect(afterFilter[0].kindLabel).toBe('SERVICE');
     expect(afterFilter[0].isCode).toBe(false);
   });
+
+  it('shows 6 suggested searches and 10 vector-icon package cards immediately on open with empty history', () => {
+    query.set('');
+    settledQuery.set('');
+    results.set([]);
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Bare keyboard-emoji empty state and duplicate keycap hints are removed
+    expect(el.textContent).not.toContain('⌨️');
+    expect(el.textContent).not.toContain('Type to search functions');
+    expect(el.textContent).not.toContain('ENTER');
+
+    const suggestionChips = el.querySelectorAll('[data-testid="search-modal-suggestion-chip"]');
+    expect(suggestionChips.length).toBe(6);
+    expect(Array.from(suggestionChips).map((btn) => btn.textContent?.trim())).toEqual([
+      'injectBattery',
+      'injectClipboard',
+      'injectWorkerPool',
+      'injectStorageSignal',
+      'WebCryptoService',
+      'OlMapComponent',
+    ]);
+
+    const grid = el.querySelector('[data-testid="search-modal-packages-grid"]') as HTMLElement;
+    expect(grid).toBeTruthy();
+    expect(grid.className).toContain('sm:grid-cols-2');
+    expect(grid.className).not.toContain('sm:grid-cols-3');
+
+    const packageCards = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="search-modal-package-card"]'),
+    );
+    expect(packageCards.length).toBe(10);
+    for (const card of packageCards) {
+      expect(card.querySelector('app-package-icon svg')).toBeTruthy();
+      expect(card.querySelector('span[aria-hidden="true"]')).toBeNull();
+    }
+  });
+
+  it('renders recent history above discovery shortcuts when history items exist', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SearchModalComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen: signal(true),
+            query: signal(''),
+            searching: signal(false),
+            settledQuery: signal(''),
+            results: signal([]),
+            close: closeSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+            clear: vi.fn(),
+          },
+        },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            historyItems: signal([{ label: 'Storage', route: '/docs/storage' }]),
+            clearHistory: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const historyHeading = el.querySelector('#search-recent-history-heading') as HTMLElement;
+    const discoveryBlock = el.querySelector(
+      '[data-testid="search-modal-discovery"]',
+    ) as HTMLElement;
+    expect(historyHeading).toBeTruthy();
+    expect(discoveryBlock).toBeTruthy();
+    expect(
+      historyHeading.compareDocumentPosition(discoveryBlock) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(el.querySelectorAll('[data-testid="search-modal-suggestion-chip"]').length).toBe(6);
+    expect(el.querySelectorAll('[data-testid="search-modal-package-card"]').length).toBe(10);
+  });
+
+  it('localizes dialog lang, chrome, filters, discovery shortcuts, footer, and live announcements on /es', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SearchModalComponent],
+      providers: [
+        provideRouter([{ path: '**', component: SearchModalComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen,
+            query,
+            searching,
+            settledQuery,
+            results,
+            close: closeSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+            clear: vi.fn(),
+          },
+        },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            historyItems: signal([{ label: 'Storage', route: '/docs/storage' }]),
+            clearHistory: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    query.set('');
+    settledQuery.set('');
+    results.set([]);
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.getAttribute('lang')).toBe('es');
+
+    const input = el.querySelector('input[role="combobox"]') as HTMLInputElement;
+    expect(input.getAttribute('placeholder')).toBe(
+      'Buscar funciones, servicios, métodos, demos...',
+    );
+    expect(input.getAttribute('aria-label')).toBe('Buscar en documentación, blog y demos');
+
+    expect(el.querySelector('#search-recent-history-heading')?.textContent).toContain(
+      'Historial reciente',
+    );
+    expect(el.querySelector('#search-suggested-heading')?.textContent?.trim()).toBe(
+      'Búsquedas sugeridas',
+    );
+    expect(el.querySelector('#search-packages-heading')?.textContent?.trim()).toBe(
+      'Explorar paquetes',
+    );
+
+    const footer = el.querySelector('[data-testid="search-modal-footer"]') as HTMLElement;
+    expect(footer.textContent).toContain('↑↓ Navegar · ↵ Abrir');
+    expect(
+      el.querySelector('[data-testid="search-modal-api-explorer-link"]')?.textContent?.trim(),
+    ).toBe('Explorador de API');
+    expect(el.querySelector('[data-testid="search-modal-full-docs-link"]')?.textContent).toContain(
+      'Documentación completa',
+    );
+
+    // Search with results: Spanish filter chips, All Packages chip, and live announcement
+    query.set('storage');
+    settledQuery.set('storage');
+    results.set([
+      {
+        type: 'docs',
+        title: 'Storage',
+        description: 'Worker storage package',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+    ]);
+    fixture.detectChanges();
+
+    const categoryLabels = Array.from(
+      el.querySelectorAll('[data-testid="search-category-filters"] button'),
+    ).map((btn) => btn.textContent?.trim());
+    expect(categoryLabels).toEqual([
+      'Todo',
+      'Funciones',
+      'Servicios',
+      'Métodos',
+      'Guías y Blog',
+      'Demos',
+    ]);
+    expect(el.querySelector('[data-testid="search-pkg-all"]')?.textContent?.trim()).toBe(
+      'Todos los paquetes',
+    );
+    expect(announceSpy).toHaveBeenCalledWith('Se encontró 1 resultado para storage');
+
+    // Zero-results state in Spanish with vector package cards
+    announceSpy.mockClear();
+    results.set([]);
+    query.set('sin-coincidencias');
+    settledQuery.set('sin-coincidencias');
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Sin resultados para "sin-coincidencias"');
+    expect(announceSpy).toHaveBeenCalledWith('Sin resultados para "sin-coincidencias"');
+    expect(
+      el.querySelectorAll('[data-testid="search-modal-package-card"] app-package-icon svg').length,
+    ).toBe(10);
+  });
 });

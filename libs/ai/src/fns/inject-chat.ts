@@ -18,7 +18,7 @@ import {
   invokeLifecycleCallback,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const defaultGenerateId = createFallbackIdGenerator('ai-msg-');
@@ -71,6 +71,9 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   function stop(): void {
     abortActiveRequest(true);
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
   }
 
   const controller = createAiSessionController('injectChat', options, stop);
@@ -115,9 +118,11 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       const session = await controller.ensureSession(resolveInitialPrompts(messages(), hasCleared));
       syncContextMetrics(session);
     } catch (err) {
-      error.set(err);
-      status.set('error');
-      await invokeLifecycleCallback(options.onError, err);
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+        await invokeLifecycleCallback(options.onError, err);
+      }
       throw err;
     }
   }
@@ -220,7 +225,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       });
       return assistantMessage;
     } catch (err) {
-      if (isStale()) {
+      if (isStale() || isAbortError(err)) {
         if (activeAbortController === abortController && myEpoch === turnEpoch) {
           status.set('ready');
         }

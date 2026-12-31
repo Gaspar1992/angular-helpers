@@ -1,4 +1,6 @@
+import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -570,7 +572,7 @@ describe('BlogComponent', () => {
     expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
     expect(router.url).toContain('lang=es');
     expect(announceMock).toHaveBeenCalledWith(
-      expect.stringContaining(`Filtered by Spanish (ES). Showing ${expectedEsCount}`),
+      expect.stringContaining(`Filtrado por Español (ES). Mostrando ${expectedEsCount}`),
     );
 
     enBtn?.click();
@@ -619,7 +621,7 @@ describe('BlogComponent', () => {
 
     expect(el.querySelectorAll('article').length).toBe(0);
     const clearBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
-      (btn) => btn.textContent?.trim() === 'Clear filters',
+      (btn) => btn.textContent?.trim() === 'Limpiar filtros',
     );
     clearBtn?.click();
     fixture.detectChanges();
@@ -698,7 +700,7 @@ describe('BlogComponent', () => {
 
     const topicButtons = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+        '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic]',
       ),
     );
     const topicMap = new Map(
@@ -720,7 +722,7 @@ describe('BlogComponent', () => {
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
     );
-    expect(topicMap.get('all')).toBe(`All topics ${expectedEsCount}`);
+    expect(topicMap.get('all')).toBe(`Todos los temas ${expectedEsCount}`);
     expect(topicButtons.length).toBe(1 + expectedEsTopics.length);
     expect(expectedZeroCountTopics.length).toBeGreaterThan(0);
     for (const zeroTopic of expectedZeroCountTopics) {
@@ -779,7 +781,7 @@ describe('BlogComponent', () => {
     expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(announceMock).toHaveBeenCalledWith(
       expect.stringContaining(
-        `Filtered by Spanish (ES). Topic reset to All topics. Showing ${esPosts.length}`,
+        `Filtrado por Español (ES). Tema restablecido a Todos los temas. Mostrando ${esPosts.length}`,
       ),
     );
   });
@@ -880,22 +882,21 @@ describe('BlogComponent', () => {
     }
   });
 
-  function getUnavailableEsTopic(): string {
+  it('resets an unavailable Spanish topic on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
     const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
-    const unavailableTopic = BLOG_TOPICS.find(
+    const unavailableEsTopic = BLOG_TOPICS.find(
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
-    if (!unavailableTopic) {
-      throw new Error('Expected at least one English-only topic in BLOG_TOPICS');
-    }
-    return unavailableTopic.value;
-  }
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
 
-  it('resets unavailable Spanish topic on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
-    const unavailableTopic = getUnavailableEsTopic();
-    const queryParamMap = convertToParamMap({ lang: 'es', topic: unavailableTopic, q: 'angular' });
+    const queryParamMap = convertToParamMap({
+      lang: 'es',
+      topic: unavailableEsTopic,
+      q: 'angular',
+    });
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         snapshot: { queryParamMap },
@@ -912,7 +913,7 @@ describe('BlogComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const topicButtons = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+        '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic]',
       ),
     );
     const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
@@ -947,7 +948,15 @@ describe('BlogComponent', () => {
   });
 
   it('cross-validates queryParamMap navigation to an unavailable Spanish topic without causing a navigation loop', () => {
-    const unavailableTopic = getUnavailableEsTopic();
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableEsTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
+
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
@@ -966,13 +975,13 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableTopic }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableEsTopic }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     const topicButtons = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+        '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic]',
       ),
     );
     const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
@@ -1023,7 +1032,7 @@ describe('BlogComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     const topicButtons = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+        '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic]',
       ),
     );
     const signalsChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'signals');
@@ -1046,18 +1055,26 @@ describe('BlogComponent', () => {
   });
 
   it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
-    const unavailableTopic = getUnavailableEsTopic();
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableEsTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
+
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set(unavailableTopic);
+    fixture.componentInstance.selectedTopic.set(unavailableEsTopic);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     const topicButtons = Array.from(
       el.querySelectorAll<HTMLButtonElement>(
-        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+        '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic]',
       ),
     );
     const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
@@ -1066,5 +1083,144 @@ describe('BlogComponent', () => {
     expect(fixture.componentInstance.focusableTopic()).toBe('all');
     expect(allChip?.getAttribute('tabindex')).toBe('0');
     expect(tabbableChips.length).toBe(1);
+  });
+
+  it('localizes UI copy, ARIA labels, feed menu, empty state, and live announcements when ?lang=es is active', () => {
+    const queryParamMap = convertToParamMap({ lang: 'es' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+
+    expect(el.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Artículos e Ingeniería',
+    );
+    expect(el.querySelector('header p')?.textContent).toContain(
+      'Análisis en profundidad sobre arquitectura Angular',
+    );
+
+    // Feed menu ARIA and Spanish labels
+    const feedNav = el.querySelector('nav[aria-label="Feeds de sindicación del blog"]');
+    expect(feedNav).not.toBeNull();
+    const trigger = feedNav?.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]');
+    trigger?.click();
+    fixture.detectChanges();
+
+    const menu = feedNav?.querySelector<HTMLElement>('#blog-feeds-menu[role="menu"]');
+    expect(menu?.getAttribute('aria-label')).toBe('Feeds de sindicación del blog');
+    expect(menu?.querySelector('a[href="rss-es.xml"]')?.getAttribute('aria-label')).toBe(
+      'Feed RSS (ES), suscribirse al feed RSS en español',
+    );
+    expect(menu?.querySelector('a[href="feed-es.json"]')?.getAttribute('aria-label')).toBe(
+      'Feed JSON (ES), suscribirse al feed JSON en español',
+    );
+
+    // Discovery toolbar ARIA labels, placeholders, and segmented controls
+    expect(el.querySelector('section[aria-label="Filtrar artículos"]')).not.toBeNull();
+    const searchInput = el.querySelector<HTMLInputElement>('#blog-article-search');
+    expect(searchInput?.getAttribute('placeholder')).toBe(
+      'Filtrar artículos por título, etiqueta o paquete...',
+    );
+    const langGroup = el.querySelector<HTMLElement>('[data-testid="language-segmented-control"]');
+    expect(langGroup?.getAttribute('aria-label')).toBe('Filtrar artículos por idioma');
+    expect(
+      langGroup?.querySelector<HTMLButtonElement>('button[data-lang="all"]')?.textContent?.trim(),
+    ).toBe('Todos los idiomas');
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      `Mostrando ${expectedEsCount} artículos`,
+    );
+
+    // Card footer copy
+    const firstCard = el.querySelector('article');
+    expect(firstCard?.textContent).toMatch(/\d+\s+min de lectura/);
+    expect(firstCard?.textContent).toContain('Leer artículo');
+
+    // Topic announcement in Spanish
+    const coreBtn = el.querySelector<HTMLButtonElement>(
+      '[role="group"][aria-label="Filtrar artículos por tema"] button[data-topic="core"]',
+    );
+    coreBtn?.click();
+    fixture.detectChanges();
+    const expectedEsCoreCount = BLOG_POSTS.filter(
+      (p) => p.lang === 'es' && p.tags.some((t) => t.toLowerCase() === 'core'),
+    ).length;
+    expect(announceMock).toHaveBeenCalledWith(
+      `Filtrado por core. Mostrando ${expectedEsCoreCount} ${expectedEsCoreCount === 1 ? 'artículo' : 'artículos'}.`,
+    );
+
+    // Empty state in Spanish
+    if (searchInput) {
+      searchInput.value = 'xyznomatch123';
+      searchInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(el.querySelector('section[aria-label="No hay artículos que coincidan"]')).not.toBeNull();
+    expect(el.textContent).toContain('No hay artículos que coincidan');
+    expect(el.textContent).toContain('Limpiar filtros');
+  });
+
+  it('reactively switches <html lang> and og:locale between es_ES and en_US when toggling language or clearing filters', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigate(['/blog']);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const meta = TestBed.inject(Meta);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    // Default English metadata
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
+    expect(doc.title).toContain('Technical Insights & Engineering');
+
+    const el = fixture.nativeElement as HTMLElement;
+    const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
+    const enBtn = el.querySelector<HTMLButtonElement>('button[data-lang="en"]');
+
+    // Switch to ES -> immediately updates <html lang="es"> and og:locale="es_ES"
+    esBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(doc.title).toContain('Artículos Técnicos e Ingeniería');
+
+    // Switch to EN -> immediately restores <html lang="en"> and og:locale="en_US"
+    enBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
+
+    // Switch back to ES, trigger empty state, and clear filters -> restores English locale
+    esBtn?.click();
+    fixture.detectChanges();
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+
+    const input = el.querySelector<HTMLInputElement>('#blog-article-search')!;
+    input.value = 'xyznomatch123';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const clearBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => btn.textContent?.trim() === 'Limpiar filtros',
+    );
+    clearBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
   });
 });

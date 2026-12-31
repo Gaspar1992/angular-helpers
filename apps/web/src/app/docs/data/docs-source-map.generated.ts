@@ -27,17 +27,17 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,
-    endLine: 364,
+    endLine: 373,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
     startLine: 35,
-    endLine: 362,
+    endLine: 387,
   },
   '/docs/ai/ai-testing-controller': {
     sourcePath: 'libs/ai/testing/src/ai-testing-controller.ts',
-    startLine: 137,
-    endLine: 595,
+    startLine: 138,
+    endLine: 617,
   },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
@@ -46,13 +46,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 147,
-    endLine: 149,
+    startLine: 181,
+    endLine: 183,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 373,
-    endLine: 456,
+    startLine: 501,
+    endLine: 584,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
@@ -72,12 +72,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
     startLine: 245,
-    endLine: 1334,
+    endLine: 1339,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
     startLine: 34,
-    endLine: 413,
+    endLine: 418,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -97,7 +97,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-structured-object': {
     sourcePath: 'libs/ai/src/fns/inject-structured-object.ts',
     startLine: 29,
-    endLine: 195,
+    endLine: 200,
   },
   '/docs/ai/inject-summarizer': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-summarizer.ts',
@@ -121,8 +121,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/mock-ai-helpers': {
     sourcePath: 'libs/ai/testing/src/mock-ai.helpers.ts',
-    startLine: 193,
-    endLine: 247,
+    startLine: 215,
+    endLine: 269,
   },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',

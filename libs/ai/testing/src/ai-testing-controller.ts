@@ -28,6 +28,7 @@ interface TestingProviderState {
   contextWindow?: number;
   readonly supportsStructuredStreaming: boolean;
   readonly supportsToolCalling: boolean;
+  readonly supportsToolTurnStreaming: boolean;
   readonly deferSessionCreation: boolean;
   readonly queuedDownloadProgress: number[];
 }
@@ -150,6 +151,7 @@ export class AiTestingController {
     const defaultKind = config.providerKind ?? 'fallback';
     const defaultStructuredStreaming = config.supportsStructuredStreaming ?? true;
     const defaultToolCalling = config.supportsToolCalling ?? true;
+    const defaultToolTurnStreaming = config.supportsToolTurnStreaming ?? true;
     const defaultDefer = config.deferSessionCreation ?? false;
 
     if (config.providers && config.providers.length > 0) {
@@ -164,6 +166,7 @@ export class AiTestingController {
           supportsStructuredStreaming:
             entry.supportsStructuredStreaming ?? defaultStructuredStreaming,
           supportsToolCalling: entry.supportsToolCalling ?? defaultToolCalling,
+          supportsToolTurnStreaming: entry.supportsToolTurnStreaming ?? defaultToolTurnStreaming,
           deferSessionCreation: entry.deferSessionCreation ?? defaultDefer,
           queuedDownloadProgress: [],
         });
@@ -178,6 +181,7 @@ export class AiTestingController {
         contextWindow: config.contextWindow,
         supportsStructuredStreaming: defaultStructuredStreaming,
         supportsToolCalling: defaultToolCalling,
+        supportsToolTurnStreaming: defaultToolTurnStreaming,
         deferSessionCreation: defaultDefer,
         queuedDownloadProgress: [],
       });
@@ -555,6 +559,24 @@ export class AiTestingController {
         );
         return req.getPromise<AiAgentTurnResult>();
       };
+
+      if (state.supportsToolTurnStreaming) {
+        session.promptToolTurnStreaming = (
+          input: AiToolTurnInput,
+          options?: AiPromptOptions,
+        ): AsyncIterable<AiAgentTurnResult> => {
+          const lastMessage = input.messages[input.messages.length - 1];
+          const req = this.enqueueRequest(
+            'promptToolTurnStreaming',
+            lastMessage?.content ?? '',
+            state.id,
+            undefined,
+            options?.signal,
+            input,
+          );
+          return req.getAsyncIterable<AiAgentTurnResult>();
+        };
+      }
     }
 
     (record as { session: AiSession }).session = session;
