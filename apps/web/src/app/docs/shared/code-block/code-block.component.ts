@@ -20,6 +20,11 @@ import {
   createCodeHighlightKey,
   escapeCodeHtml,
 } from './code-highlighter.service';
+import {
+  formatCodeLines,
+  parseHighlightLines,
+  type HighlightLinesInput,
+} from './code-line-formatter';
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   ts: 'typescript',
@@ -92,9 +97,11 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           </button>
         </div>
       </header>
-      <pre
-        [appScrollableRegion]="(filename() || displayLanguage()) + ' code example'"
-      ><code class="hljs language-{{ normalizedLanguage() }}" [innerHTML]="highlightedCode()"></code></pre>
+      <pre [appScrollableRegion]="(filename() || displayLanguage()) + ' code example'"><code
+        class="hljs language-{{ normalizedLanguage() }}"
+        [class.has-line-formatting]="hasLineFormatting()"
+        [innerHTML]="highlightedCode()"
+      ></code></pre>
     </div>
   `,
   styles: [
@@ -181,7 +188,49 @@ const LANGUAGE_ALIASES: Record<string, string> = {
             white-space: pre;
             word-break: normal;
           }
+
+          &.has-line-formatting {
+            display: block;
+            padding-inline: 0;
+          }
         }
+      }
+
+      :host ::ng-deep .code-line {
+        display: flex;
+        align-items: baseline;
+        padding-inline: var(--spacing-6);
+        min-width: 100%;
+      }
+
+      :host ::ng-deep .code-line-number {
+        display: inline-block;
+        width: 2.5rem;
+        flex-shrink: 0;
+        text-align: right;
+        padding-inline-end: var(--spacing-4);
+        color: var(--ah-text-muted);
+        opacity: 0.65;
+        user-select: none;
+        -webkit-user-select: none;
+        font-variant-numeric: tabular-nums;
+      }
+
+      :host ::ng-deep .code-line-content {
+        flex: 1;
+        min-width: 0;
+        min-height: 1.7em;
+      }
+
+      :host ::ng-deep .code-line-highlighted {
+        background: color-mix(in oklab, var(--ah-primary) 12%, transparent);
+        box-shadow: inset 3px 0 0 var(--ah-primary);
+      }
+
+      :host ::ng-deep .code-line-highlighted .code-line-number {
+        color: var(--ah-primary);
+        opacity: 1;
+        font-weight: 600;
       }
     `,
   ],
@@ -193,7 +242,13 @@ export class CodeBlockComponent {
   readonly showStackBlitz = input<boolean>(false);
   readonly stackBlitzBadge = input<string | undefined>(undefined);
   readonly stackBlitzLabel = input<string | undefined>(undefined);
+  readonly showLineNumbers = input<boolean>(false);
+  readonly highlightLines = input<HighlightLinesInput>(undefined);
   readonly stackBlitzClick = output<void>();
+
+  protected readonly hasLineFormatting = computed(
+    () => this.showLineNumbers() || parseHighlightLines(this.highlightLines()).size > 0,
+  );
 
   protected readonly resolvedStackBlitzAriaLabel = computed(() => {
     const customLabel = this.stackBlitzLabel()?.trim();
@@ -268,16 +323,24 @@ export class CodeBlockComponent {
 
   protected readonly highlightedCode = computed(() => {
     const { raw, key, syncHtml } = this.highlightRequest();
+    const formatOptions = {
+      showLineNumbers: this.showLineNumbers(),
+      highlightLines: this.highlightLines(),
+    };
     if (syncHtml !== null) {
-      return this.sanitizer.bypassSecurityTrustHtml(syncHtml);
+      return this.sanitizer.bypassSecurityTrustHtml(formatCodeLines(syncHtml, formatOptions));
     }
 
     const asyncResult = this.asyncHighlight();
     if (asyncResult !== null && asyncResult.key === key) {
-      return this.sanitizer.bypassSecurityTrustHtml(asyncResult.html);
+      return this.sanitizer.bypassSecurityTrustHtml(
+        formatCodeLines(asyncResult.html, formatOptions),
+      );
     }
 
-    return this.sanitizer.bypassSecurityTrustHtml(escapeCodeHtml(raw));
+    return this.sanitizer.bypassSecurityTrustHtml(
+      formatCodeLines(escapeCodeHtml(raw), formatOptions),
+    );
   });
 
   protected async copy(): Promise<void> {

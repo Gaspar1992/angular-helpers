@@ -242,11 +242,12 @@ describe('ApiExplorerComponent', () => {
     expect(fixture.componentInstance.sortBy()).toBe('package');
   });
 
-  it('shows empty state when zero APIs match and scopes catalog to v21 when v21 is active', () => {
+  it('hides EXP toggle on v21 when expOnly is false and shows v22 recovery CTA on /docs/api?exp=1&v=21', () => {
     setup({ v: '21' }, AngularVersion.v21);
     const el = fixture.nativeElement as HTMLElement;
 
     expect(fixture.componentInstance.totalCount()).toBeLessThan(totalV22Apis);
+    expect(fixture.componentInstance.experimentalCount()).toBe(0);
     expect(el.querySelector('[data-testid="api-explorer-count"]')?.textContent).toContain(
       'Angular v21',
     );
@@ -255,14 +256,49 @@ describe('ApiExplorerComponent', () => {
         .allEntries()
         .every((e) => !e.experimental && e.since !== AngularVersion.v22),
     ).toBe(true);
+    expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeNull();
 
-    // Toggle EXP on v21 -> empty state
-    const expBtn = el.querySelector('[data-testid="api-toggle-exp"]') as HTMLButtonElement;
-    expBtn.click();
+    // Deep-link /docs/api?exp=1&v=21 keeps expOnly active and shows empty state with Switch to Angular v22 + Reset filters
+    TestBed.resetTestingModule();
+    setup({ exp: '1', v: '21' }, AngularVersion.v21);
+    const deepLinkEl = fixture.nativeElement as HTMLElement;
+    const versionService = TestBed.inject(DocsVersionService);
+
+    expect(fixture.componentInstance.expOnly()).toBe(true);
+    expect(fixture.componentInstance.filteredEntries().length).toBe(0);
+    const emptyState = deepLinkEl.querySelector('[data-testid="api-explorer-empty"]');
+    expect(emptyState).toBeTruthy();
+
+    const switchBtn = emptyState?.querySelector(
+      '[data-testid="api-switch-v22"]',
+    ) as HTMLButtonElement | null;
+    expect(switchBtn).toBeTruthy();
+    expect(switchBtn?.textContent?.trim()).toBe('Switch to Angular v22');
+    expect(emptyState?.textContent).toContain('Reset filters');
+
+    // Clicking Switch to Angular v22 switches version to v22, keeps expOnly active, and shows 13 experimental APIs
+    switchBtn?.click();
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.filteredEntries().length).toBe(0);
-    expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeTruthy();
+    expect(versionService.setVersion).toHaveBeenCalledWith(AngularVersion.v22);
+    expect(fixture.componentInstance.expOnly()).toBe(true);
+    expect(fixture.componentInstance.experimentalCount()).toBe(13);
+    expect(fixture.componentInstance.filteredEntries().length).toBe(13);
+    expect(fixture.componentInstance.filteredEntries().every((e) => e.experimental)).toBe(true);
+    expect(deepLinkEl.querySelector('[data-testid="api-explorer-empty"]')).toBeNull();
+  });
+
+  it('hides EXP toggle on v21 after resetting filters from /docs/api?exp=1&v=21', () => {
+    setup({ exp: '1', v: '21' }, AngularVersion.v21);
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeTruthy();
+    const resetBtn = el.querySelector('[data-testid="api-reset-filters"]') as HTMLButtonElement;
+    resetBtn.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.expOnly()).toBe(false);
+    expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeNull();
   });
 
   it('updates filteredEntries synchronously on each of 10 rapid keystrokes while debouncing Router.navigate and LiveAnnouncerService.announce to 1 settled call', () => {

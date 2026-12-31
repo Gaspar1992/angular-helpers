@@ -394,4 +394,202 @@ describe('createStorageWorkerHandler', () => {
 
     handler.dispose();
   });
+
+  it('handles readMany, writeMany, deleteMany, clear, keys, values, and entries with BroadcastChannel sync and transferables', async () => {
+    const channelInstances: Array<{
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockBroadcastChannel {
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null = null;
+      postMessage = vi.fn();
+      close = vi.fn();
+      constructor(public name: string) {
+        channelInstances.push(this);
+      }
+    }
+
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    const readBuf = new ArrayBuffer(4);
+    const valBuf = new ArrayBuffer(6);
+    const entryBuf = new ArrayBuffer(8);
+    const transport: StorageWorkerTransportLike = {
+      read: vi.fn(),
+      write: vi.fn(),
+      delete: vi.fn(),
+      readMany: vi.fn().mockResolvedValue([{ buf: readBuf }, undefined]),
+      writeMany: vi.fn().mockResolvedValue(undefined),
+      deleteMany: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn().mockResolvedValue(undefined),
+      keys: vi.fn().mockResolvedValue(['a', 'b']),
+      values: vi.fn().mockResolvedValue([{ buf: valBuf }]),
+      entries: vi.fn().mockResolvedValue([['a', { buf: entryBuf }]]),
+    };
+
+    const handler = createStorageWorkerHandler({ transport, scope });
+    const opts = { storageType: 'indexeddb' as const, dbName: 'tenant-1', storeName: 'items' };
+
+    await handler.handleMessage({
+      data: { type: 'readMany', requestId: 'r-rm', keys: ['a', 'missing'], options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(transport.readMany).toHaveBeenCalledWith(['a', 'missing'], opts);
+    expect(posted[0]?.message).toEqual({
+      type: 'response',
+      requestId: 'r-rm',
+      payload: [{ buf: readBuf }, undefined],
+    });
+    expect(posted[0]?.transfer).toContain(readBuf);
+
+    await handler.handleMessage({
+      data: {
+        type: 'writeMany',
+        requestId: 'r-wm',
+        payload: [
+          ['a', 1],
+          ['b', 2],
+        ],
+        options: opts,
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(transport.writeMany).toHaveBeenCalledWith(
+      [
+        ['a', 1],
+        ['b', 2],
+      ],
+      opts,
+    );
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'a',
+      payload: 1,
+      storageType: 'indexeddb',
+      dbName: 'tenant-1',
+      storeName: 'items',
+    });
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'b',
+      payload: 2,
+      storageType: 'indexeddb',
+      dbName: 'tenant-1',
+      storeName: 'items',
+    });
+
+    await handler.handleMessage({
+      data: { type: 'deleteMany', requestId: 'r-dm', keys: ['a', 'b'], options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(transport.deleteMany).toHaveBeenCalledWith(['a', 'b'], opts);
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
+      key: 'a',
+      payload: undefined,
+      storageType: 'indexeddb',
+      dbName: 'tenant-1',
+      storeName: 'items',
+    });
+
+    await handler.handleMessage({
+      data: { type: 'clear', requestId: 'r-clr', options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(transport.clear).toHaveBeenCalledWith(opts);
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      type: 'clear',
+      storageType: 'indexeddb',
+      dbName: 'tenant-1',
+      storeName: 'items',
+    });
+
+    // Incoming BroadcastChannel clear forwards namespace metadata to main thread
+    channelInstances[0]?.onmessage?.({
+      data: {
+        type: 'clear',
+        storageType: 'indexeddb',
+        dbName: 'tenant-1',
+        storeName: 'items',
+      },
+    } as MessageEvent<Record<string, unknown>>);
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'clear',
+      storageType: 'indexeddb',
+      dbName: 'tenant-1',
+      storeName: 'items',
+    });
+
+    await handler.handleMessage({
+      data: { type: 'keys', requestId: 'r-keys', options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'response',
+      requestId: 'r-keys',
+      payload: ['a', 'b'],
+    });
+
+    await handler.handleMessage({
+      data: { type: 'values', requestId: 'r-vals', options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(posted[posted.length - 1]?.transfer).toContain(valBuf);
+
+    await handler.handleMessage({
+      data: { type: 'entries', requestId: 'r-ents', options: opts },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(posted[posted.length - 1]?.transfer).toContain(entryBuf);
+
+    handler.dispose();
+  });
+
+  it('falls back to single-key loops for readMany/writeMany/deleteMany and errors descriptively on unsupported clear/keys/values/entries', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+
+    const store = new Map<string, unknown>();
+    const minimalTransport: StorageWorkerTransportLike = {
+      read: vi.fn(async (k: string) => store.get(k) as any),
+      write: vi.fn(async (k: string, v: unknown) => {
+        store.set(k, v);
+      }),
+      delete: vi.fn(async (k: string) => {
+        store.delete(k);
+      }),
+    };
+
+    const handler = createStorageWorkerHandler({ transport: minimalTransport, scope });
+
+    await handler.handleMessage({
+      data: {
+        type: 'writeMany',
+        requestId: 'r-fb-wm',
+        payload: [
+          ['k1', 'v1'],
+          ['k2', 'v2'],
+        ],
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(minimalTransport.write).toHaveBeenCalledTimes(2);
+
+    await handler.handleMessage({
+      data: { type: 'readMany', requestId: 'r-fb-rm', keys: ['k1', 'k2', 'k3'] },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'response',
+      requestId: 'r-fb-rm',
+      payload: ['v1', 'v2', undefined],
+    });
+
+    await handler.handleMessage({
+      data: { type: 'deleteMany', requestId: 'r-fb-dm', keys: ['k1', 'k2'] },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(minimalTransport.delete).toHaveBeenCalledTimes(2);
+
+    for (const action of ['clear', 'keys', 'values', 'entries'] as const) {
+      await handler.handleMessage({
+        data: { type: action, requestId: `r-err-${action}` },
+      } as MessageEvent<WorkerStorageRequest>);
+      expect(posted[posted.length - 1]?.message).toEqual({
+        type: 'error',
+        requestId: `r-err-${action}`,
+        error: `[StorageWorker] Configured transport does not support ${action}().`,
+      });
+    }
+
+    handler.dispose();
+  });
 });

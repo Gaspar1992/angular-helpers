@@ -4,7 +4,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CARDS } from './generate-social-code-cards.mjs';
 import {
-  NON_INDEXABLE_ROUTES,
   isStableBlogPost,
   parseBlogPosts,
   parseDemoRoutes,
@@ -813,126 +812,6 @@ function verifySyndicationFeeds(targetDir, labelPrefix) {
     postsBySlug,
     targetDir,
   });
-}
-
-export function extractSitemapRoutes(sitemapXml, baseUrl = BASE_URL) {
-  const routes = [];
-  const locPattern = /<loc>([^<]+)<\/loc>/gi;
-  for (const match of sitemapXml.matchAll(locPattern)) {
-    const loc = match[1].trim();
-    if (!loc.startsWith(baseUrl)) {
-      routes.push(loc);
-      continue;
-    }
-    const suffix = loc.slice(baseUrl.length);
-    const normalized = suffix === '' || suffix === '/' ? '/' : suffix.replace(/\/+$/, '');
-    routes.push(normalized);
-  }
-  return routes;
-}
-
-function routeToHtmlPath(distBrowserDir, routePath) {
-  if (routePath === '/') {
-    return path.join(distBrowserDir, 'index.html');
-  }
-  return path.join(distBrowserDir, ...routePath.replace(/^\//, '').split('/'), 'index.html');
-}
-
-export function verifySitemapParity({
-  sitemapXml,
-  expectedRoutes,
-  distBrowserDir,
-  label = 'sitemap.xml',
-  baseUrl = BASE_URL,
-}) {
-  const localErrors = [];
-  const actualRoutes = extractSitemapRoutes(sitemapXml, baseUrl);
-  const actualSet = new Set(actualRoutes);
-  const expectedSet = new Set(expectedRoutes);
-
-  for (const route of expectedRoutes) {
-    if (!actualSet.has(route)) {
-      localErrors.push(`[${label}] missing expected prerendered route "${route}"`);
-    }
-    if (distBrowserDir) {
-      const htmlPath = routeToHtmlPath(distBrowserDir, route);
-      if (!fs.existsSync(htmlPath)) {
-        localErrors.push(
-          `[${label}] expected route "${route}" has no prerendered HTML at ${htmlPath}`,
-        );
-      }
-    }
-  }
-
-  for (const route of actualRoutes) {
-    if (NON_INDEXABLE_ROUTES.has(route)) {
-      localErrors.push(`[${label}] contains non-indexable route "${route}"`);
-      continue;
-    }
-    if (!expectedSet.has(route)) {
-      localErrors.push(`[${label}] contains unexpected or stale route "${route}"`);
-    }
-  }
-
-  return localErrors;
-}
-
-export function extractLlmsDocsRoutes(llmsContent, baseUrl = BASE_URL) {
-  const normalizedBase = baseUrl.replace(/\/+$/, '');
-  const prefix = `${normalizedBase}/docs`;
-  const lowerContent = llmsContent.toLowerCase();
-  const lowerPrefix = prefix.toLowerCase();
-  const routes = new Set();
-
-  let searchFrom = 0;
-  while (searchFrom < lowerContent.length) {
-    const idx = lowerContent.indexOf(lowerPrefix, searchFrom);
-    if (idx === -1) break;
-
-    const routeStart = idx + normalizedBase.length;
-    const remainder = llmsContent.slice(routeStart);
-    const routeMatch = /^\/docs(?:\/[a-z0-9-]+)*/i.exec(remainder);
-    if (routeMatch) {
-      routes.add(routeMatch[0].replace(/\/+$/, ''));
-      searchFrom = routeStart + routeMatch[0].length;
-    } else {
-      searchFrom = idx + prefix.length;
-    }
-  }
-
-  return [...routes].sort();
-}
-
-export function verifyLlmsLinks({
-  llmsContent,
-  distBrowserDir,
-  label = 'llms.txt',
-  baseUrl = BASE_URL,
-}) {
-  const localErrors = [];
-  const docsRoutes = extractLlmsDocsRoutes(llmsContent, baseUrl);
-  const allowedStaticDocsSegments = new Set(['getting-started', 'api']);
-
-  for (const route of docsRoutes) {
-    const htmlPath = routeToHtmlPath(distBrowserDir, route);
-    if (!fs.existsSync(htmlPath)) {
-      localErrors.push(
-        `[${label}] links to "${route}" which has no prerendered page at ${htmlPath}`,
-      );
-    }
-
-    const parts = route.split('/').filter(Boolean);
-    if (parts[0] === 'docs' && parts.length >= 2) {
-      const segment = parts[1];
-      if (!VALID_PACKAGE_NAMES.has(segment) && !allowedStaticDocsSegments.has(segment)) {
-        localErrors.push(
-          `[${label}] links to unpublished or unknown docs route "${route}" (not in PUBLISHED_PACKAGES)`,
-        );
-      }
-    }
-  }
-
-  return localErrors;
 }
 
 function runVerification() {
