@@ -1101,8 +1101,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-awareness': {
     sourcePath: 'libs/yjs/awareness/src/index.ts',
-    startLine: 88,
-    endLine: 424,
+    startLine: 103,
+    endLine: 504,
   },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
@@ -1111,8 +1111,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-undo-manager': {
     sourcePath: 'libs/yjs/src/yjs-undo.ts',
-    startLine: 37,
-    endLine: 98,
+    startLine: 89,
+    endLine: 263,
   },
   '/docs/yjs/inject-yjs-websocket': {
     sourcePath: 'libs/yjs/websocket/src/index.ts',
@@ -1126,8 +1126,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/yjs-signal': {
     sourcePath: 'libs/yjs/src/yjs-signal.ts',
-    startLine: 792,
-    endLine: 1057,
+    startLine: 835,
+    endLine: 1169,
   },
   '/docs/yjs/yjs-text-directive': {
     sourcePath: 'libs/yjs/src/yjs-text.directive.ts',
