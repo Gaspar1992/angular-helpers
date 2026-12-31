@@ -61,15 +61,7 @@ export class SearchService {
   private ensureV21ExcludedRoutes(): Promise<ReadonlySet<string>> {
     if (!this.v21ExcludedRoutesPromise) {
       this.v21ExcludedRoutesPromise = import('../../docs/config/docs-nav.data').then((mod) => {
-        const excluded = new Set(
-          mod.DOCS_NAV_LIBRARIES.flatMap((lib) =>
-            lib.sections.flatMap((section) =>
-              section.items
-                .filter((item) => item.experimental || item.since === AngularVersion.v22)
-                .map((item) => item.route),
-            ),
-          ),
-        );
+        const excluded = mod.getExcludedNavRoutesForVersion(AngularVersion.v21);
         this.v21ExcludedRoutes.set(excluded);
         return excluded;
       });
