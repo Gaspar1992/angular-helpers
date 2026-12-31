@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { NgZone, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RateLimiterService, RateLimitExceededError } from './rate-limiter.service';
 import { SecureStorageService } from '@angular-helpers/security/crypto';
@@ -669,6 +670,187 @@ describe('RateLimiterService', () => {
         'rate-limit:destroy-key',
         expect.objectContaining({ tokens: 3 }),
       );
+    });
+  });
+
+  describe('SSR and NgZone Guards', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('skips scheduling refill timers on server platform while preserving on-demand token-bucket refills', async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [RateLimiterService, { provide: PLATFORM_ID, useValue: 'server' }],
+      });
+      const ssrService = TestBed.inject(RateLimiterService);
+
+      await ssrService.configure('ssr-tb', {
+        type: 'token-bucket',
+        capacity: 2,
+        refillPerSecond: 1,
+      });
+
+      const remaining = ssrService.remaining('ssr-tb');
+      const canExec = ssrService.canExecute('ssr-tb');
+
+      await ssrService.consume('ssr-tb', 2);
+      expect(remaining()).toBe(0);
+      expect(canExec()).toBe(false);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+
+      await expect(ssrService.consume('ssr-tb', 1)).rejects.toThrow(RateLimitExceededError);
+
+      // Advance time without any background refill timer running
+      vi.advanceTimersByTime(1050);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+
+      // On-demand consume refills 1 token and consumes it
+      await expect(ssrService.consume('ssr-tb', 1)).resolves.toBeUndefined();
+      expect(remaining()).toBe(0);
+
+      // Advance enough time to refill full capacity, then consume 1 leaving 1 remaining
+      vi.advanceTimersByTime(2100);
+      await expect(ssrService.consume('ssr-tb', 1)).resolves.toBeUndefined();
+      expect(remaining()).toBe(1);
+      expect(canExec()).toBe(true);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('skips scheduling refill timers on server platform while preserving on-demand sliding-window expiration', async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [RateLimiterService, { provide: PLATFORM_ID, useValue: 'server' }],
+      });
+      const ssrService = TestBed.inject(RateLimiterService);
+
+      await ssrService.configure('ssr-sw', {
+        type: 'sliding-window',
+        max: 2,
+        windowMs: 2000,
+      });
+
+      const remaining = ssrService.remaining('ssr-sw');
+      const canExec = ssrService.canExecute('ssr-sw');
+
+      await ssrService.consume('ssr-sw', 2);
+      expect(remaining()).toBe(0);
+      expect(canExec()).toBe(false);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+
+      await expect(ssrService.consume('ssr-sw', 1)).rejects.toThrow(RateLimitExceededError);
+
+      // Advance past window expiry without any background timer running
+      vi.advanceTimersByTime(2050);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+
+      // On-demand consume prunes expired timestamps and succeeds
+      await expect(ssrService.consume('ssr-sw', 1)).resolves.toBeUndefined();
+      expect(remaining()).toBe(1);
+      expect(canExec()).toBe(true);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('schedules browser refill timers via ngZone.runOutsideAngular and updates signals reactively', async () => {
+      const ngZone = TestBed.inject(NgZone);
+      const runOutsideSpy = vi.spyOn(ngZone, 'runOutsideAngular');
+      const runSpy = vi.spyOn(ngZone, 'run');
+
+      await service.configure('zone-tb', {
+        type: 'token-bucket',
+        capacity: 2,
+        refillPerSecond: 1,
+      });
+      await service.configure('zone-sw', {
+        type: 'sliding-window',
+        max: 2,
+        windowMs: 2000,
+      });
+
+      const tbRemaining = service.remaining('zone-tb');
+      const tbCanExec = service.canExecute('zone-tb');
+      const swRemaining = service.remaining('zone-sw');
+      const swCanExec = service.canExecute('zone-sw');
+
+      await service.consume('zone-tb', 2);
+      expect(tbRemaining()).toBe(0);
+      expect(tbCanExec()).toBe(false);
+      expect(runOutsideSpy).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1050);
+      expect(tbRemaining()).toBe(1);
+      expect(tbCanExec()).toBe(true);
+      expect(runOutsideSpy).toHaveBeenCalledTimes(2);
+
+      vi.advanceTimersByTime(1050);
+      expect(tbRemaining()).toBe(2);
+      expect(tbCanExec()).toBe(true);
+
+      runOutsideSpy.mockClear();
+
+      await service.consume('zone-sw', 2);
+      expect(swRemaining()).toBe(0);
+      expect(swCanExec()).toBe(false);
+      expect(runOutsideSpy).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(2050);
+      expect(swRemaining()).toBe(2);
+      expect(swCanExec()).toBe(true);
+      expect(runSpy).not.toHaveBeenCalled();
+    });
+
+    it('schedules browser refill timers and updates signals when NgZone is absent', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [RateLimiterService, { provide: NgZone, useValue: null }],
+      });
+      const zonelessService = TestBed.inject(RateLimiterService);
+
+      await zonelessService.configure('zoneless-tb', {
+        type: 'token-bucket',
+        capacity: 2,
+        refillPerSecond: 1,
+      });
+      await zonelessService.configure('zoneless-sw', {
+        type: 'sliding-window',
+        max: 2,
+        windowMs: 2000,
+      });
+
+      const tbRemaining = zonelessService.remaining('zoneless-tb');
+      const tbCanExec = zonelessService.canExecute('zoneless-tb');
+      const swRemaining = zonelessService.remaining('zoneless-sw');
+      const swCanExec = zonelessService.canExecute('zoneless-sw');
+
+      await zonelessService.consume('zoneless-tb', 2);
+      expect(tbRemaining()).toBe(0);
+      expect(tbCanExec()).toBe(false);
+
+      vi.advanceTimersByTime(1050);
+      expect(tbRemaining()).toBe(1);
+      expect(tbCanExec()).toBe(true);
+
+      vi.advanceTimersByTime(1050);
+      expect(tbRemaining()).toBe(2);
+      expect(tbCanExec()).toBe(true);
+
+      await zonelessService.consume('zoneless-sw', 2);
+      expect(swRemaining()).toBe(0);
+      expect(swCanExec()).toBe(false);
+
+      vi.advanceTimersByTime(2050);
+      expect(swRemaining()).toBe(2);
+      expect(swCanExec()).toBe(true);
     });
   });
 });
