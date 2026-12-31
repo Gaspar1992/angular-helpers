@@ -89,6 +89,7 @@ node scripts/verify-angular-lts.mjs --angular 22
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
+pnpm run verify:npm-parity
 
 # 6. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
 pnpm nx build web --configuration production
@@ -99,7 +100,7 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
-- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints and schematics override parity) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`).
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints and schematics override parity) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
 - To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/6 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint`, and `pnpm run lint:tokens`.

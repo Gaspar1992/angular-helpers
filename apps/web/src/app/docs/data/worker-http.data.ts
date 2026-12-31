@@ -309,14 +309,21 @@ export class WorkerSerializerDemoComponent {
       },
     ],
     example: `// app.config.ts
+import { inject, type ApplicationConfig } from '@angular/core';
 import {
   provideWorkerHttpClient,
   withWorkerConfigs,
   withWorkerRoutes,
   withWorkerFallback,
   withWorkerSerialization,
+  WorkerHttpClient,
 } from '@angular-helpers/worker-http/backend';
-import { createSerovalSerializer } from '@angular-helpers/worker-http/serializer';
+import { structuredCloneSerializer } from '@angular-helpers/worker-http/serializer';
+
+interface User {
+  id: string;
+  name: string;
+}
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -337,7 +344,7 @@ export const appConfig: ApplicationConfig = {
         { pattern: /\\/api\\//, worker: 'api', priority: 5 },
       ]),
       withWorkerFallback('main-thread'), // SSR-safe
-      withWorkerSerialization(createSerovalSerializer()), // optional
+      withWorkerSerialization(structuredCloneSerializer), // optional
     ),
   ],
 };
@@ -629,15 +636,11 @@ export class StreamsPolyfillDemoComponent {
 export default {
   plugins: [
     workerHttpPlugin({
-      // Option 1: Explicit interceptor paths
+      // Explicit interceptor paths (can be combined with autoDiscover)
       interceptors: ['./src/interceptors/auth.ts', './src/interceptors/logging.ts'],
 
-      // Option 2: Auto-discover from src directory
+      // Auto-discover additional interceptors from src directory and merge with explicit list
       autoDiscover: true,
-
-      // Option 3: Combine both approaches
-      interceptors: ['./src/interceptors/custom.ts'],
-      autoDiscover: true, // merges discovered with explicit
     }),
   ],
 };`,
