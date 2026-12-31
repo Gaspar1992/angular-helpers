@@ -244,8 +244,10 @@ describe('CodeWindowComponent', () => {
       expect(leftBtn).toBeTruthy();
       expect(rightBtn).toBeTruthy();
       expect(triggerBtn).toBeTruthy();
-      expect(leftBtn.disabled).toBe(true);
+      expect(leftBtn.disabled).toBe(false);
+      expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
       expect(rightBtn.disabled).toBe(false);
+      expect(rightBtn.getAttribute('aria-disabled')).toBeNull();
       expect(triggerBtn.textContent?.trim()).toBe('+4');
       expect(tabsEl.classList.contains('fade-left')).toBe(false);
       expect(tabsEl.classList.contains('fade-right')).toBe(true);
@@ -255,7 +257,9 @@ describe('CodeWindowComponent', () => {
       fixture.detectChanges();
 
       expect(leftBtn.disabled).toBe(false);
+      expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
       expect(rightBtn.disabled).toBe(false);
+      expect(rightBtn.getAttribute('aria-disabled')).toBeNull();
       expect(tabsEl.classList.contains('fade-left')).toBe(true);
       expect(tabsEl.classList.contains('fade-right')).toBe(true);
 
@@ -264,7 +268,9 @@ describe('CodeWindowComponent', () => {
       fixture.detectChanges();
 
       expect(leftBtn.disabled).toBe(false);
-      expect(rightBtn.disabled).toBe(true);
+      expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
+      expect(rightBtn.disabled).toBe(false);
+      expect(rightBtn.getAttribute('aria-disabled')).toBe('true');
       expect(tabsEl.classList.contains('fade-left')).toBe(true);
       expect(tabsEl.classList.contains('fade-right')).toBe(false);
 
@@ -273,7 +279,66 @@ describe('CodeWindowComponent', () => {
       fixture.detectChanges();
 
       expect(rightBtn.disabled).toBe(false);
+      expect(rightBtn.getAttribute('aria-disabled')).toBeNull();
       expect(tabsEl.classList.contains('fade-right')).toBe(true);
+    });
+
+    it('retains focus on tab scroll buttons at edges and ignores activation while aria-disabled', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      const el = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(el);
+      try {
+        fixture.componentRef.setInput('tabs', nineTabs);
+        fixture.detectChanges();
+
+        const tabsEl = el.querySelector('.code-tabs') as HTMLElement;
+        mockTabsGeometry(tabsEl, { scrollWidth: 700, clientWidth: 500, scrollLeft: 0 });
+        const scrollBySpy = tabsEl.scrollBy as unknown as ReturnType<typeof vi.fn>;
+        fixture.componentInstance.updateOverflowState();
+        fixture.detectChanges();
+
+        const leftBtn = el.querySelector<HTMLButtonElement>('[data-testid="tabs-scroll-left"]')!;
+        const rightBtn = el.querySelector<HTMLButtonElement>('[data-testid="tabs-scroll-right"]')!;
+
+        // At left boundary: left button is aria-disabled and ignores clicks
+        leftBtn.focus();
+        expect(document.activeElement).toBe(leftBtn);
+        expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
+        expect(leftBtn.hasAttribute('disabled')).toBe(false);
+
+        const disabledLeftEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+        leftBtn.dispatchEvent(disabledLeftEvent);
+        fixture.detectChanges();
+
+        expect(disabledLeftEvent.defaultPrevented).toBe(true);
+        expect(scrollBySpy).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(leftBtn);
+
+        // Focus right button and scroll to right edge: focus stays on rightBtn
+        rightBtn.focus();
+        expect(document.activeElement).toBe(rightBtn);
+
+        rightBtn.click();
+        fixture.detectChanges();
+
+        expect(tabsEl.scrollLeft).toBe(200);
+        expect(rightBtn.getAttribute('aria-disabled')).toBe('true');
+        expect(rightBtn.hasAttribute('disabled')).toBe(false);
+        expect(document.activeElement).toBe(rightBtn);
+
+        // Activating aria-disabled right button is guarded
+        scrollBySpy.mockClear();
+        const disabledRightEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+        rightBtn.dispatchEvent(disabledRightEvent);
+        fixture.detectChanges();
+
+        expect(disabledRightEvent.defaultPrevented).toBe(true);
+        expect(scrollBySpy).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(rightBtn);
+      } finally {
+        fixture.destroy();
+        el.remove();
+      }
     });
 
     it('opens overflow menu with all 9 tabs, marks active tab, and selects hidden tab cleanly', () => {

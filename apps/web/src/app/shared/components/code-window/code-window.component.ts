@@ -16,6 +16,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { HorizontalScrollButtonDirective } from '../../directives/horizontal-scroll-button.directive';
 import {
   HorizontalScrollStripDirective,
   type HorizontalScrollState,
@@ -41,6 +42,7 @@ export interface CodeTab {
     PopupDismissDirective,
     RovingFocusDirective,
     HorizontalScrollStripDirective,
+    HorizontalScrollButtonDirective,
   ],
   template: `
     <div class="code-window-container group">
@@ -97,8 +99,8 @@ export interface CodeTab {
               class="scroll-btn"
               data-testid="tabs-scroll-left"
               aria-label="Scroll tabs left"
-              [disabled]="!tabsScroll.canScrollLeft()"
-              (click)="tabsScroll.scrollByDirection('left')"
+              [appHorizontalScrollButton]="tabsScroll"
+              direction="left"
             >
               <svg
                 aria-hidden="true"
@@ -121,8 +123,8 @@ export interface CodeTab {
               class="scroll-btn"
               data-testid="tabs-scroll-right"
               aria-label="Scroll tabs right"
-              [disabled]="!tabsScroll.canScrollRight()"
-              (click)="tabsScroll.scrollByDirection('right')"
+              [appHorizontalScrollButton]="tabsScroll"
+              direction="right"
             >
               <svg
                 aria-hidden="true"
@@ -481,7 +483,7 @@ export interface CodeTab {
         border: 1px solid transparent;
         background: transparent;
 
-        &:hover:not(:disabled) {
+        &:hover:not(:disabled):not([aria-disabled='true']) {
           color: var(--ah-text-main);
           background-color: var(--ah-border-subtle);
           border-color: var(--ah-border);
@@ -492,7 +494,8 @@ export interface CodeTab {
         color: var(--ah-text-secondary);
         padding: 0;
 
-        &:disabled {
+        &:disabled,
+        &[aria-disabled='true'] {
           color: var(--ah-text-muted);
           opacity: 0.35;
           cursor: not-allowed;

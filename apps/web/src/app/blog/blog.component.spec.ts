@@ -646,52 +646,97 @@ describe('BlogComponent', () => {
     );
   });
 
-  it('renders mobile topic scroll arrow buttons and scrolls the strip when clicked', () => {
+  it('renders mobile topic scroll arrow buttons, keeps them mounted with aria-disabled at edges, and retains focus', () => {
     const fixture = TestBed.createComponent(BlogComponent);
-    fixture.detectChanges();
-
     const el = fixture.nativeElement as HTMLElement;
-    const strip = el.querySelector<HTMLElement>(
-      '[role="group"][aria-label="Filter articles by topic"]',
-    )!;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
 
-    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
-    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
-    Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+      const strip = el.querySelector<HTMLElement>(
+        '[role="group"][aria-label="Filter articles by topic"]',
+      )!;
 
-    const scrollBySpy = vi.fn(({ left }: { left?: number }) => {
-      strip.scrollLeft = Math.max(0, Math.min(842, strip.scrollLeft + (left ?? 0)));
-    });
-    strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
+      Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
+      Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
+      Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
 
-    strip.dispatchEvent(new Event('scroll'));
-    fixture.detectChanges();
+      const scrollBySpy = vi.fn(({ left }: { left?: number }) => {
+        strip.scrollLeft = Math.max(0, Math.min(842, strip.scrollLeft + (left ?? 0)));
+      });
+      strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
 
-    expect(el.querySelector('[data-scroll-arrow="left"]')).toBeNull();
-    const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]');
-    expect(rightArrow).not.toBeNull();
-    expect(rightArrow?.getAttribute('aria-label')).toBe('Scroll topics right');
-    expect(rightArrow?.className).toContain('min-w-11');
-    expect(rightArrow?.className).toContain('min-h-11');
-    expect(rightArrow?.className).toContain('sm:hidden');
+      strip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
 
-    rightArrow?.click();
-    fixture.detectChanges();
+      // At start edge: both arrows are mounted, left is aria-disabled, left fade is hidden
+      const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]')!;
+      const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]')!;
+      expect(leftArrow).not.toBeNull();
+      expect(leftArrow.getAttribute('aria-label')).toBe('Scroll topics left');
+      expect(leftArrow.getAttribute('aria-disabled')).toBe('true');
+      expect(leftArrow.disabled).toBe(false);
+      expect(leftArrow.className).toContain('min-w-11');
+      expect(leftArrow.className).toContain('min-h-11');
+      expect(el.querySelector('[data-scroll-fade="left"]')).toBeNull();
 
-    expect(scrollBySpy).toHaveBeenCalledWith(
-      expect.objectContaining({ left: expect.any(Number), behavior: 'smooth' }),
-    );
-    expect(strip.scrollLeft).toBeGreaterThan(0);
+      expect(rightArrow).not.toBeNull();
+      expect(rightArrow.getAttribute('aria-label')).toBe('Scroll topics right');
+      expect(rightArrow.getAttribute('aria-disabled')).toBeNull();
+      expect(rightArrow.disabled).toBe(false);
+      expect(rightArrow.className).toContain('min-w-11');
+      expect(rightArrow.className).toContain('min-h-11');
+      expect(rightArrow.className).toContain('sm:hidden');
+      expect(el.querySelector('[data-scroll-fade="right"]')).not.toBeNull();
 
-    const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]');
-    expect(leftArrow).not.toBeNull();
-    expect(leftArrow?.getAttribute('aria-label')).toBe('Scroll topics left');
-    expect(leftArrow?.className).toContain('min-w-11');
-    expect(leftArrow?.className).toContain('min-h-11');
+      // Clicking aria-disabled left arrow is guarded and keeps focus
+      leftArrow.focus();
+      expect(document.activeElement).toBe(leftArrow);
+      const disabledLeftEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      leftArrow.dispatchEvent(disabledLeftEvent);
+      fixture.detectChanges();
+      expect(disabledLeftEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(leftArrow);
 
-    const scrollBeforeLeft = strip.scrollLeft;
-    leftArrow?.click();
-    fixture.detectChanges();
-    expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
+      // Clicking right arrow scrolls and enables left arrow
+      rightArrow.focus();
+      rightArrow.click();
+      fixture.detectChanges();
+
+      expect(scrollBySpy).toHaveBeenCalledWith(
+        expect.objectContaining({ left: expect.any(Number), behavior: 'smooth' }),
+      );
+      expect(strip.scrollLeft).toBeGreaterThan(0);
+      expect(leftArrow.getAttribute('aria-disabled')).toBeNull();
+
+      // Scroll all the way to the right edge while focused on rightArrow -> stays mounted & focused
+      while (rightArrow.getAttribute('aria-disabled') !== 'true') {
+        rightArrow.click();
+        fixture.detectChanges();
+      }
+      expect(el.querySelector('[data-scroll-arrow="right"]')).toBe(rightArrow);
+      expect(rightArrow.getAttribute('aria-disabled')).toBe('true');
+      expect(rightArrow.disabled).toBe(false);
+      expect(el.querySelector('[data-scroll-fade="right"]')).toBeNull();
+      expect(document.activeElement).toBe(rightArrow);
+
+      // Clicking aria-disabled right arrow does not call scrollBy
+      scrollBySpy.mockClear();
+      const disabledRightEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      rightArrow.dispatchEvent(disabledRightEvent);
+      fixture.detectChanges();
+      expect(disabledRightEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+
+      // Scroll back left
+      const scrollBeforeLeft = strip.scrollLeft;
+      leftArrow.click();
+      fixture.detectChanges();
+      expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
   });
 });

@@ -104,8 +104,10 @@ describe('DemoTabStripComponent', () => {
     expect(rightBtn?.getAttribute('aria-label')).toBe('Scroll tabs right');
     expect(tablist!.contains(leftBtn!)).toBe(false);
     expect(tablist!.contains(rightBtn!)).toBe(false);
-    expect(leftBtn?.disabled).toBe(true);
+    expect(leftBtn?.disabled).toBe(false);
+    expect(leftBtn?.getAttribute('aria-disabled')).toBe('true');
     expect(rightBtn?.disabled).toBe(false);
+    expect(rightBtn?.getAttribute('aria-disabled')).toBeNull();
 
     // Mid-scroll: both enabled
     tablist!.scrollLeft = 140;
@@ -113,15 +115,19 @@ describe('DemoTabStripComponent', () => {
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
+    expect(leftBtn?.getAttribute('aria-disabled')).toBeNull();
     expect(rightBtn?.disabled).toBe(false);
+    expect(rightBtn?.getAttribute('aria-disabled')).toBeNull();
 
-    // End boundary within 1px tolerance (359.5 + 280 >= 640 - 1): left enabled, right disabled
+    // End boundary within 1px tolerance (359.5 + 280 >= 640 - 1): left enabled, right aria-disabled
     tablist!.scrollLeft = 359.5;
     tablist!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
-    expect(rightBtn?.disabled).toBe(true);
+    expect(leftBtn?.getAttribute('aria-disabled')).toBeNull();
+    expect(rightBtn?.disabled).toBe(false);
+    expect(rightBtn?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('scrolls the tablist smoothly without changing the active tab when clicking scroll buttons', () => {
@@ -155,8 +161,9 @@ describe('DemoTabStripComponent', () => {
     expect(fixture.componentInstance.activeTab()).toBe('alpha');
     expect(fixture.componentInstance.changes).toEqual([]);
     expect(leftBtn.disabled).toBe(false);
+    expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
 
-    // Click left button -> returns to scrollLeft === 0 and disables left button
+    // Click left button -> returns to scrollLeft === 0 and marks left button aria-disabled
     leftBtn.click();
     fixture.detectChanges();
 
@@ -164,7 +171,68 @@ describe('DemoTabStripComponent', () => {
     expect(tablist!.scrollLeft).toBe(0);
     expect(fixture.componentInstance.activeTab()).toBe('alpha');
     expect(fixture.componentInstance.changes).toEqual([]);
-    expect(leftBtn.disabled).toBe(true);
+    expect(leftBtn.disabled).toBe(false);
+    expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('retains focus on scroll buttons at boundaries and ignores activation while aria-disabled', () => {
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      fixture.detectChanges();
+
+      const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+      mockHorizontalScrollMetrics(tablist, { clientWidth: 280, scrollWidth: 420, scrollLeft: 0 });
+      const scrollBySpy = vi.fn((options?: ScrollToOptions) => {
+        const delta = options?.left ?? 0;
+        const maxScrollLeft = tablist.scrollWidth - tablist.clientWidth;
+        tablist.scrollLeft = Math.max(0, Math.min(maxScrollLeft, tablist.scrollLeft + delta));
+      });
+      tablist.scrollBy = scrollBySpy as unknown as typeof tablist.scrollBy;
+
+      tablist.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+
+      const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]')!;
+      const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]')!;
+
+      // At left boundary: leftBtn is aria-disabled and ignores clicks while keeping focus
+      leftBtn.focus();
+      expect(document.activeElement).toBe(leftBtn);
+      const disabledLeftEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      leftBtn.dispatchEvent(disabledLeftEvent);
+      fixture.detectChanges();
+
+      expect(disabledLeftEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(leftBtn);
+
+      // Focus rightBtn and scroll to right boundary: focus stays on rightBtn
+      rightBtn.focus();
+      expect(document.activeElement).toBe(rightBtn);
+
+      rightBtn.click();
+      fixture.detectChanges();
+
+      expect(tablist.scrollLeft).toBe(140);
+      expect(rightBtn.getAttribute('aria-disabled')).toBe('true');
+      expect(rightBtn.hasAttribute('disabled')).toBe(false);
+      expect(document.activeElement).toBe(rightBtn);
+
+      // Activating aria-disabled rightBtn is a no-op
+      scrollBySpy.mockClear();
+      const disabledRightEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      rightBtn.dispatchEvent(disabledRightEvent);
+      fixture.detectChanges();
+
+      expect(disabledRightEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(rightBtn);
+    } finally {
+      fixture.destroy();
+      host.remove();
+    }
   });
 
   it('falls back to updating scrollLeft directly when scrollBy is unavailable', () => {
