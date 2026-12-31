@@ -1303,7 +1303,7 @@ describe('BlogPostComponent', () => {
     }
   });
 
-  it('sets lang="en" on untranslated English chrome and preserves Spanish share controls and card title langs on Spanish articles', () => {
+  it('omits stale lang="en" on localized Spanish sections while preserving Spanish share controls and cross-language card title langs', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -1324,7 +1324,7 @@ describe('BlogPostComponent', () => {
     expect(el.querySelector('.prose-angular')?.getAttribute('lang')).toBeNull();
 
     const publishMeta = el.querySelector('article header time')?.parentElement;
-    expect(publishMeta?.getAttribute('lang')).toBe('en');
+    expect(publishMeta?.getAttribute('lang')).toBeNull();
 
     const headerShare = el.querySelector('article header app-share-actions');
     expect(headerShare).not.toBeNull();
@@ -1339,28 +1339,48 @@ describe('BlogPostComponent', () => {
     ).toBeNull();
     expect(
       el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
-    ).toBe('en');
+    ).toBeNull();
 
     const shareSection = el.querySelector('section app-share-actions')?.closest('section');
     expect(shareSection?.getAttribute('lang')).toBeNull();
     expect(shareSection?.querySelector('app-share-actions')?.getAttribute('lang')).toBe('es');
 
     const continueSection = el.querySelector('section[aria-labelledby="continue-reading-heading"]');
-    expect(continueSection?.getAttribute('lang')).toBe('en');
+    expect(continueSection?.getAttribute('lang')).toBeNull();
 
     const continueItems = fixture.componentInstance.continueReadingPosts();
     const continueHeadings = Array.from(continueSection?.querySelectorAll('h3') ?? []);
     expect(continueHeadings.length).toBe(continueItems.length);
     continueItems.forEach((item, index) => {
       expect(continueHeadings[index].getAttribute('lang')).toBe(
-        item.post.lang === 'es' ? 'es' : null,
+        item.post.lang === 'es' ? null : 'en',
       );
     });
 
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
-      expect(card.getAttribute('lang')).toBe('en');
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+
+    // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'general-spanish-article-es',
+        title: 'Guía general de arquitectura Angular',
+        publishedAt: '2026-06-01',
+        tags: ['angular', 'architecture'],
+        excerpt: 'Notas de arquitectura en español.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackInstallCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(fallbackInstallCards.length).toBeGreaterThan(0);
+    for (const card of fallbackInstallCards) {
+      expect(card.getAttribute('lang')).toBeNull();
     }
   });
 

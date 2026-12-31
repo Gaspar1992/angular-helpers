@@ -57,34 +57,183 @@ export interface BlogFeedLink {
   readonly hreflang?: string;
 }
 
-const BLOG_FEED_LINKS: readonly BlogFeedLink[] = [
-  {
-    href: 'rss.xml',
-    label: 'RSS Feed',
-    ariaLabel: 'Subscribe via RSS feed',
-    icon: 'rss',
+interface BlogCopy {
+  readonly headingPrefix: string;
+  readonly headingHighlight: string;
+  readonly subtitle: string;
+  readonly feedsNavAriaLabel: string;
+  readonly feedsButtonLabel: string;
+  readonly feedLinks: readonly BlogFeedLink[];
+  readonly filterSectionAriaLabel: string;
+  readonly searchLabel: string;
+  readonly searchPlaceholder: string;
+  readonly languageGroupAriaLabel: string;
+  readonly allLanguagesLabel: string;
+  readonly showingCount: (count: number) => string;
+  readonly topicGroupAriaLabel: string;
+  readonly allTopicsLabel: string;
+  readonly scrollTopicsLeftAriaLabel: string;
+  readonly scrollTopicsRightAriaLabel: string;
+  readonly featuredBadge: string;
+  readonly minReadSuffix: string;
+  readonly readArticle: string;
+  readonly emptySectionAriaLabel: string;
+  readonly emptyHeading: string;
+  readonly emptyBody: (total: number) => string;
+  readonly clearFilters: string;
+  readonly announceTopicFilter: (topicLabel: string, count: number) => string;
+  readonly announceLanguageFilter: (
+    lang: BlogLanguageFilter,
+    topicReset: boolean,
+    count: number,
+  ) => string;
+  readonly announceClearFilters: (total: number) => string;
+  readonly seoTitle: string;
+  readonly seoDescription: string;
+  readonly seoKeywords: string;
+  readonly seoLocale: 'en_US' | 'es_ES';
+}
+
+const BLOG_COPY: Readonly<Record<'en' | 'es', BlogCopy>> = {
+  en: {
+    headingPrefix: 'Insights &',
+    headingHighlight: 'Engineering',
+    subtitle:
+      'Deep dives into Angular architecture, high-fidelity library design, and the latest advancements in the web platform.',
+    feedsNavAriaLabel: 'Blog syndication feeds',
+    feedsButtonLabel: 'Feeds',
+    feedLinks: [
+      {
+        href: 'rss.xml',
+        label: 'RSS Feed',
+        ariaLabel: 'Subscribe via RSS feed',
+        icon: 'rss',
+      },
+      {
+        href: 'feed.json',
+        label: 'JSON Feed',
+        ariaLabel: 'Subscribe via JSON Feed',
+        icon: 'json',
+      },
+      {
+        href: 'rss-es.xml',
+        label: 'RSS (ES)',
+        ariaLabel: 'Subscribe via Spanish RSS feed',
+        icon: 'rss',
+        hreflang: 'es',
+      },
+      {
+        href: 'feed-es.json',
+        label: 'JSON (ES)',
+        ariaLabel: 'Subscribe via Spanish JSON Feed',
+        icon: 'json',
+        hreflang: 'es',
+      },
+    ],
+    filterSectionAriaLabel: 'Filter articles',
+    searchLabel: 'Filter articles by title, tag, or package',
+    searchPlaceholder: 'Filter articles by title, tag, or package...',
+    languageGroupAriaLabel: 'Filter articles by language',
+    allLanguagesLabel: 'All languages',
+    showingCount: (count) => `Showing ${count} ${count === 1 ? 'article' : 'articles'}`,
+    topicGroupAriaLabel: 'Filter articles by topic',
+    allTopicsLabel: 'All topics',
+    scrollTopicsLeftAriaLabel: 'Scroll topics left',
+    scrollTopicsRightAriaLabel: 'Scroll topics right',
+    featuredBadge: 'Latest release & featured',
+    minReadSuffix: 'min read',
+    readArticle: 'Read article',
+    emptySectionAriaLabel: 'No matching articles',
+    emptyHeading: 'No matching articles',
+    emptyBody: (total) =>
+      `No articles matched your current search or topic filter. Try another keyword or clear active filters to browse all ${total} articles.`,
+    clearFilters: 'Clear filters',
+    announceTopicFilter: (topicLabel, count) =>
+      `Filtered by ${topicLabel}. Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
+    announceLanguageFilter: (lang, topicReset, count) => {
+      const langLabel =
+        lang === 'all' ? 'All languages' : lang === 'es' ? 'Spanish (ES)' : 'English (EN)';
+      const resetNotice = topicReset ? ' Topic reset to All topics.' : '';
+      return `Filtered by ${langLabel}.${resetNotice} Showing ${count} ${count === 1 ? 'article' : 'articles'}.`;
+    },
+    announceClearFilters: (total) => `Filters cleared. Showing all ${total} articles.`,
+    seoTitle: 'Blog — Technical Insights & Engineering',
+    seoDescription:
+      'Deep dives into Angular architecture, high-fidelity library design, and the latest advancements in the web platform.',
+    seoKeywords: 'Angular, Blog, Architecture, Web Development, Performance',
+    seoLocale: 'en_US',
   },
-  {
-    href: 'feed.json',
-    label: 'JSON Feed',
-    ariaLabel: 'Subscribe via JSON Feed',
-    icon: 'json',
+  es: {
+    headingPrefix: 'Artículos e',
+    headingHighlight: 'Ingeniería',
+    subtitle:
+      'Análisis en profundidad sobre arquitectura Angular, diseño de librerías de alta fidelidad y los últimos avances de la plataforma web.',
+    feedsNavAriaLabel: 'Feeds de sindicación del blog',
+    feedsButtonLabel: 'Feeds',
+    feedLinks: [
+      {
+        href: 'rss.xml',
+        label: 'Feed RSS (EN)',
+        ariaLabel: 'Suscribirse al feed RSS en inglés',
+        icon: 'rss',
+        hreflang: 'en',
+      },
+      {
+        href: 'feed.json',
+        label: 'Feed JSON (EN)',
+        ariaLabel: 'Suscribirse al feed JSON en inglés',
+        icon: 'json',
+        hreflang: 'en',
+      },
+      {
+        href: 'rss-es.xml',
+        label: 'Feed RSS (ES)',
+        ariaLabel: 'Suscribirse al feed RSS en español',
+        icon: 'rss',
+        hreflang: 'es',
+      },
+      {
+        href: 'feed-es.json',
+        label: 'Feed JSON (ES)',
+        ariaLabel: 'Suscribirse al feed JSON en español',
+        icon: 'json',
+        hreflang: 'es',
+      },
+    ],
+    filterSectionAriaLabel: 'Filtrar artículos',
+    searchLabel: 'Filtrar artículos por título, etiqueta o paquete',
+    searchPlaceholder: 'Filtrar artículos por título, etiqueta o paquete...',
+    languageGroupAriaLabel: 'Filtrar artículos por idioma',
+    allLanguagesLabel: 'Todos los idiomas',
+    showingCount: (count) => `Mostrando ${count} ${count === 1 ? 'artículo' : 'artículos'}`,
+    topicGroupAriaLabel: 'Filtrar artículos por tema',
+    allTopicsLabel: 'Todos los temas',
+    scrollTopicsLeftAriaLabel: 'Desplazar temas a la izquierda',
+    scrollTopicsRightAriaLabel: 'Desplazar temas a la derecha',
+    featuredBadge: 'Último lanzamiento y destacado',
+    minReadSuffix: 'min de lectura',
+    readArticle: 'Leer artículo',
+    emptySectionAriaLabel: 'No hay artículos que coincidan',
+    emptyHeading: 'No hay artículos que coincidan',
+    emptyBody: (total) =>
+      `Ningún artículo coincide con tu búsqueda o filtro de tema actual. Prueba con otra palabra clave o limpia los filtros activos para explorar los ${total} artículos.`,
+    clearFilters: 'Limpiar filtros',
+    announceTopicFilter: (topicLabel, count) =>
+      `Filtrado por ${topicLabel}. Mostrando ${count} ${count === 1 ? 'artículo' : 'artículos'}.`,
+    announceLanguageFilter: (lang, topicReset, count) => {
+      const langLabel =
+        lang === 'all' ? 'Todos los idiomas' : lang === 'es' ? 'Español (ES)' : 'Inglés (EN)';
+      const resetNotice = topicReset ? ' Tema restablecido a Todos los temas.' : '';
+      return `Filtrado por ${langLabel}.${resetNotice} Mostrando ${count} ${count === 1 ? 'artículo' : 'artículos'}.`;
+    },
+    announceClearFilters: (total) => `Filtros limpiados. Mostrando los ${total} artículos.`,
+    seoTitle: 'Blog — Artículos Técnicos e Ingeniería',
+    seoDescription:
+      'Análisis en profundidad sobre arquitectura Angular, diseño de librerías de alta fidelidad y los últimos avances de la plataforma web.',
+    seoKeywords: 'Angular, Blog, Arquitectura, Desarrollo Web, Rendimiento, Signals',
+    seoLocale: 'es_ES',
   },
-  {
-    href: 'rss-es.xml',
-    label: 'RSS (ES)',
-    ariaLabel: 'Subscribe via Spanish RSS feed',
-    icon: 'rss',
-    hreflang: 'es',
-  },
-  {
-    href: 'feed-es.json',
-    label: 'JSON (ES)',
-    ariaLabel: 'Subscribe via Spanish JSON Feed',
-    icon: 'json',
-    hreflang: 'es',
-  },
-];
+};
 
 export function normalizeLanguage(raw: string | null): BlogLanguageFilter {
   if (!raw) return 'all';
@@ -92,11 +241,11 @@ export function normalizeLanguage(raw: string | null): BlogLanguageFilter {
   return normalized === 'en' || normalized === 'es' ? normalized : 'all';
 }
 
-function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
+function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLanguageOption[] {
   const spanishCount = BLOG_POSTS.filter((post) => post.lang === 'es').length;
   const englishCount = BLOG_POSTS.length - spanishCount;
   return [
-    { label: 'All languages', value: 'all', count: BLOG_POSTS.length },
+    { label: allLanguagesLabel, value: 'all', count: BLOG_POSTS.length },
     { label: 'EN', value: 'en', count: englishCount },
     { label: 'ES', value: 'es', count: spanishCount },
   ];
@@ -137,17 +286,16 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               <h1
                 class="text-4xl sm:text-5xl font-black text-base-content tracking-tight leading-tight m-0 mb-3"
               >
-                Insights &amp;
-                <span class="text-gradient-display">Engineering</span>
+                {{ copy().headingPrefix }}
+                <span class="text-gradient-display">{{ copy().headingHighlight }}</span>
               </h1>
               <p class="text-base sm:text-lg text-text-muted leading-relaxed m-0 max-w-2xl">
-                Deep dives into Angular architecture, high-fidelity library design, and the latest
-                advancements in the web platform.
+                {{ copy().subtitle }}
               </p>
             </div>
 
             <nav
-              aria-label="Blog syndication feeds"
+              [attr.aria-label]="copy().feedsNavAriaLabel"
               class="relative self-start sm:self-auto shrink-0"
               [appPopupDismiss]="feedsMenuOpen()"
               [restoreFocusTarget]="feedsTrigger"
@@ -179,7 +327,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   />
                   <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none" />
                 </svg>
-                <span>Feeds</span>
+                <span>{{ copy().feedsButtonLabel }}</span>
                 <svg
                   aria-hidden="true"
                   class="w-3.5 h-3.5 text-text-muted transition-transform duration-150 shrink-0"
@@ -197,12 +345,12 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 <div
                   id="blog-feeds-menu"
                   role="menu"
-                  aria-label="Blog syndication feeds"
+                  [attr.aria-label]="copy().feedsNavAriaLabel"
                   appRovingFocus="vertical"
                   itemSelector="[role='menuitem']"
                   class="absolute left-0 sm:left-auto sm:right-0 mt-2 w-56 rounded-xl bg-bg-elevated border border-border p-1.5 shadow-[var(--ah-shadow-elevated)] z-50"
                 >
-                  @for (feed of feedLinks; track feed.href) {
+                  @for (feed of feedLinks(); track feed.href) {
                     <a
                       #feedMenuItem
                       role="menuitem"
@@ -260,11 +408,14 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
         </header>
 
         <!-- Discovery Toolbar -->
-        <section aria-label="Filter articles" class="mb-6 sm:mb-8 space-y-3 sm:space-y-4">
+        <section
+          [attr.aria-label]="copy().filterSectionAriaLabel"
+          class="mb-6 sm:mb-8 space-y-3 sm:space-y-4"
+        >
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="relative w-full sm:max-w-md">
               <label for="blog-article-search" class="sr-only">
-                Filter articles by title, tag, or package
+                {{ copy().searchLabel }}
               </label>
               <svg
                 aria-hidden="true"
@@ -285,7 +436,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 type="search"
                 [value]="searchQuery()"
                 (input)="onSearchInput($event)"
-                placeholder="Filter articles by title, tag, or package..."
+                [attr.placeholder]="copy().searchPlaceholder"
                 class="w-full pl-10 pr-4 py-2 text-sm bg-base-200 border border-border-control rounded-full sm:rounded-xl text-base-content placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
               />
             </div>
@@ -293,15 +444,15 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
             <div class="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
               <div
                 role="group"
-                aria-label="Filter articles by language"
+                [attr.aria-label]="copy().languageGroupAriaLabel"
                 data-testid="language-segmented-control"
                 appRovingFocus="horizontal"
                 itemSelector="button"
                 [manageTabindex]="true"
-                (activeIndexChange)="selectLanguage(languages[$event].value)"
+                (activeIndexChange)="selectLanguage(languages()[$event].value)"
                 class="inline-flex items-center p-0.5 rounded-full bg-base-300/70 border border-border-control"
               >
-                @for (lang of languages; track lang.value) {
+                @for (lang of languages(); track lang.value) {
                   <button
                     type="button"
                     [attr.data-lang]="lang.value"
@@ -322,8 +473,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 role="status"
                 aria-live="polite"
               >
-                Showing {{ filteredPosts().length }}
-                {{ filteredPosts().length === 1 ? 'article' : 'articles' }}
+                {{ copy().showingCount(filteredPosts().length) }}
               </p>
             </div>
           </div>
@@ -334,7 +484,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               appHorizontalScroll
               #topicScroll="appHorizontalScroll"
               role="group"
-              aria-label="Filter articles by topic"
+              [attr.aria-label]="copy().topicGroupAriaLabel"
               appRovingFocus="horizontal"
               itemSelector="button"
               [manageTabindex]="true"
@@ -380,7 +530,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               <button
                 type="button"
                 data-scroll-arrow="left"
-                aria-label="Scroll topics left"
+                [attr.aria-label]="copy().scrollTopicsLeftAriaLabel"
                 (click)="topicScroll.scrollByDirection('left')"
                 class="absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
@@ -410,7 +560,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
               <button
                 type="button"
                 data-scroll-arrow="right"
-                aria-label="Scroll topics right"
+                [attr.aria-label]="copy().scrollTopicsRightAriaLabel"
                 (click)="topicScroll.scrollByDirection('right')"
                 class="absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
@@ -462,7 +612,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                               aria-hidden="true"
                               class="w-1.5 h-1.5 rounded-full bg-primary"
                             ></span>
-                            Latest release &amp; featured
+                            {{ copy().featuredBadge }}
                           </span>
                         }
                         @if (post.channel === 'experimental') {
@@ -533,14 +683,14 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                       </time>
                       @if (post.readingTimeMinutes) {
                         <span aria-hidden="true">·</span>
-                        <span>{{ post.readingTimeMinutes }} min read</span>
+                        <span>{{ post.readingTimeMinutes }} {{ copy().minReadSuffix }}</span>
                       }
                     </div>
                     <span
                       aria-hidden="true"
                       class="text-primary font-semibold group-hover:text-primary-active transition-colors flex items-center gap-1.5 shrink-0"
                     >
-                      <span>Read article</span>
+                      <span>{{ copy().readArticle }}</span>
                       <span class="transition-transform duration-200 group-hover:translate-x-1"
                         >→</span
                       >
@@ -552,16 +702,15 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
           </ul>
         } @else {
           <section
-            aria-label="No matching articles"
+            [attr.aria-label]="copy().emptySectionAriaLabel"
             class="p-10 rounded-2xl bg-base-200 border border-border-subtle text-center flex flex-col items-center gap-4"
           >
-            <h2 class="text-xl font-bold text-base-content m-0">No matching articles</h2>
+            <h2 class="text-xl font-bold text-base-content m-0">{{ copy().emptyHeading }}</h2>
             <p class="text-sm text-text-muted m-0 max-w-md">
-              No articles matched your current search or topic filter. Try another keyword or clear
-              active filters to browse all {{ posts.length }} articles.
+              {{ copy().emptyBody(posts.length) }}
             </p>
             <button type="button" (click)="clearFilters()" class="btn btn-primary btn-sm font-bold">
-              Clear filters
+              {{ copy().clearFilters }}
             </button>
           </section>
         }
@@ -600,8 +749,6 @@ export class BlogComponent {
   private readonly canonicalTopicValues = new Set(BLOG_TOPICS.map((topic) => topic.value));
 
   protected readonly posts = BLOG_POSTS;
-  protected readonly languages = buildBlogLanguageOptions();
-  protected readonly feedLinks = BLOG_FEED_LINKS;
   protected readonly maxVisibleTags = MAX_VISIBLE_TAGS;
   protected readonly segmentActiveClass = SEGMENT_ACTIVE_CLASS;
   protected readonly segmentInactiveClass = SEGMENT_INACTIVE_CLASS;
@@ -615,8 +762,15 @@ export class BlogComponent {
   readonly selectedLanguage = signal<BlogLanguageFilter>(
     normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
   );
+  protected readonly isSpanish = computed(() => this.selectedLanguage() === 'es');
+  protected readonly copy = computed<BlogCopy>(() => BLOG_COPY[this.isSpanish() ? 'es' : 'en']);
+  protected readonly languages = computed<readonly BlogLanguageOption[]>(() =>
+    buildBlogLanguageOptions(this.copy().allLanguagesLabel),
+  );
+  protected readonly feedLinks = computed<readonly BlogFeedLink[]>(() => this.copy().feedLinks);
   readonly topics = computed<readonly BlogTopicItem[]>(() => {
     const lang = this.selectedLanguage();
+    const allTopicsLabel = this.copy().allTopicsLabel;
     const languagePosts =
       lang === 'all' ? this.posts : this.posts.filter((post) => (post.lang ?? 'en') === lang);
 
@@ -625,7 +779,7 @@ export class BlogComponent {
         (topic) =>
           topic.value === 'all' || (this.canonicalTopicValues.has(topic.value) && topic.count > 0),
       )
-      .map((topic) => (topic.value === 'all' ? { ...topic, label: 'All topics' } : topic));
+      .map((topic) => (topic.value === 'all' ? { ...topic, label: allTopicsLabel } : topic));
   });
   readonly isUnfiltered = computed(
     () =>
@@ -658,12 +812,15 @@ export class BlogComponent {
   });
 
   constructor() {
-    this.seo.updateMetadata({
-      title: 'Blog — Technical Insights & Engineering',
-      description:
-        'Deep dives into Angular architecture, high-fidelity library design, and the latest advancements in the web platform.',
-      keywords: 'Angular, Blog, Architecture, Web Development, Performance',
-      url: '/blog',
+    effect(() => {
+      const copy = this.copy();
+      this.seo.updateMetadata({
+        title: copy.seoTitle,
+        description: copy.seoDescription,
+        keywords: copy.seoKeywords,
+        url: '/blog',
+        locale: copy.seoLocale,
+      });
     });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
@@ -727,7 +884,7 @@ export class BlogComponent {
       this.openFeedsMenuAndFocus(0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      this.openFeedsMenuAndFocus(this.feedLinks.length - 1);
+      this.openFeedsMenuAndFocus(this.feedLinks().length - 1);
     }
   }
 
@@ -749,10 +906,9 @@ export class BlogComponent {
     this.syncQueryParams();
     this.scrollTopicIntoView(topic);
     const count = this.filteredPosts().length;
-    const topicLabel = topic === 'all' ? 'All topics' : topic;
-    this.liveAnnouncer.announce(
-      `Filtered by ${topicLabel}. Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
-    );
+    const copy = this.copy();
+    const topicLabel = topic === 'all' ? copy.allTopicsLabel : topic;
+    this.liveAnnouncer.announce(copy.announceTopicFilter(topicLabel, count));
   }
 
   protected selectLanguage(lang: BlogLanguageFilter): void {
@@ -768,12 +924,7 @@ export class BlogComponent {
       this.scrollTopicIntoView('all');
     }
     const count = this.filteredPosts().length;
-    const langLabel =
-      lang === 'all' ? 'All languages' : lang === 'es' ? 'Spanish (ES)' : 'English (EN)';
-    const resetNotice = topicReset ? ' Topic reset to All topics.' : '';
-    this.liveAnnouncer.announce(
-      `Filtered by ${langLabel}.${resetNotice} Showing ${count} ${count === 1 ? 'article' : 'articles'}.`,
-    );
+    this.liveAnnouncer.announce(this.copy().announceLanguageFilter(lang, topicReset, count));
   }
 
   protected clearFilters(): void {
@@ -782,7 +933,7 @@ export class BlogComponent {
     this.selectedLanguage.set('all');
     this.syncQueryParams();
     this.scrollTopicIntoView('all');
-    this.liveAnnouncer.announce(`Filters cleared. Showing all ${this.posts.length} articles.`);
+    this.liveAnnouncer.announce(this.copy().announceClearFilters(this.posts.length));
   }
 
   protected onChipFocusIn(event: FocusEvent): void {
