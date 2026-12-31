@@ -1871,4 +1871,62 @@ describe('UnifiedServiceDetailComponent', () => {
         ?.textContent,
     ).toContain('getStatusSignal');
   });
+
+  it('renders next-channel-api-banner for AI services inheriting next from package defaults and omits banners for latest services', () => {
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'provide-ai',
+        name: 'provideAi',
+        description: 'Configures @angular-helpers/ai',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: undefined,
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const nextBanner = host.querySelector('[data-testid="next-channel-api-banner"]');
+    expect(nextBanner).not.toBeNull();
+    expect(nextBanner?.textContent).toContain('provideAi');
+    expect(nextBanner?.textContent).toContain('@next');
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
+    expect(host.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim()).toBe(
+      'Prerelease (@next)',
+    );
+    expect(host.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+
+    // Unpublished per-API override renders unreleased-api-banner instead
+    fixture.componentRef.setInput('config', {
+      service: {
+        ...mockServiceDoc,
+        id: 'ai-resource',
+        name: 'aiResource',
+        description: 'Declarative AI resource',
+        importPath: '@angular-helpers/ai',
+        releaseChannel: 'unpublished',
+        fnVersion: undefined,
+      },
+      section: 'ai',
+      backRoute: '/docs/ai',
+      backLabel: 'ai',
+    } satisfies ServiceDetailConfig);
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="next-channel-api-banner"]')).toBeNull();
+
+    // Latest package renders neither banner
+    fixture.componentRef.setInput('config', fullConfig);
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="unreleased-api-banner"]')).toBeNull();
+    expect(host.querySelector('[data-testid="next-channel-api-banner"]')).toBeNull();
+  });
 });
