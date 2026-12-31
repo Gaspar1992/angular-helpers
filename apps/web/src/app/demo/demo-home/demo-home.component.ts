@@ -47,16 +47,17 @@ import { RovingFocusDirective } from '../../shared/directives/roving-focus.direc
         <span class="text-xs font-semibold text-base-content/75">Install with</span>
         <div
           class="flex flex-wrap items-center gap-1"
-          role="tablist"
+          role="radiogroup"
           aria-label="Package manager"
-          appRovingFocus="horizontal"
+          appRovingFocus="both"
+          itemSelector="[role='radio']"
           (activeIndexChange)="selectManager(managers[$event])"
         >
           @for (pm of managers; track pm) {
             <button
               type="button"
-              role="tab"
-              [attr.aria-selected]="pmService.current() === pm"
+              role="radio"
+              [attr.aria-checked]="pmService.current() === pm"
               [attr.tabindex]="pmService.current() === pm ? 0 : -1"
               class="rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
               [class.bg-primary]="pmService.current() === pm"
