@@ -42,3 +42,10 @@ export {
   createMockWriterAdapter,
   provideAiTasksTesting,
 } from './mock-ai-tasks.helpers';
+export {
+  createDeterministicEmbeddingVector,
+  createMockEmbeddingProvider,
+  type MockEmbeddingCall,
+  type MockEmbeddingProvider,
+  type MockEmbeddingProviderOptions,
+} from './mock-embedding.helpers';

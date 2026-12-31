@@ -40,7 +40,8 @@ export type AiFeatureKind =
   | 'middleware'
   | 'webmcp'
   | 'task-prompt-fallback'
-  | 'interceptors';
+  | 'interceptors'
+  | 'embedding-provider';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -369,6 +370,58 @@ export interface AiProvider {
     options: AiSessionOptions,
     onDownloadProgress?: (percent: number) => void,
   ): Promise<AiSession>;
+}
+
+/** Numeric vector representation accepted by embedding and vector store APIs. */
+export type AiEmbeddingVector = Float32Array | readonly number[];
+
+/** Output container format for embedding vectors returned by an `AiEmbeddingProvider`. */
+export type AiEmbeddingOutputFormat = 'float32' | 'number-array';
+
+/** Token usage metadata reported by an embedding backend. */
+export interface AiEmbeddingUsage {
+  readonly inputTokens?: number;
+  readonly totalTokens?: number;
+}
+
+/** Per-call options passed to `AiEmbeddingProvider.embed()` and `embedBatch()`. */
+export interface AiEmbeddingOptions {
+  readonly signal?: AbortSignal;
+  readonly model?: string;
+  readonly dimensions?: number;
+  /** When `true`, L2-normalizes returned vectors to unit length. */
+  readonly normalize?: boolean;
+  /** Optional provider-specific task hint (e.g. Gemini `'RETRIEVAL_QUERY'` or `'RETRIEVAL_DOCUMENT'`). */
+  readonly taskType?: string;
+  /** Vector container format for returned embeddings. Defaults to `'float32'`. */
+  readonly outputFormat?: AiEmbeddingOutputFormat;
+}
+
+/** Single embedding result returned by `AiEmbeddingProvider.embed()`. */
+export interface AiEmbeddingResult {
+  readonly vector: Float32Array | number[];
+  readonly dimensions: number;
+  readonly model?: string;
+  readonly usage?: AiEmbeddingUsage;
+}
+
+/** Batch embedding result returned by `AiEmbeddingProvider.embedBatch()`. */
+export interface AiEmbeddingBatchResult {
+  readonly vectors: readonly (Float32Array | number[])[];
+  readonly results: readonly AiEmbeddingResult[];
+  readonly model?: string;
+  readonly usage?: AiEmbeddingUsage;
+}
+
+/** Provider contract implemented by embedding backends (OpenAI-compatible, Gemini, Ollama, HTTP proxy, or mocks). */
+export interface AiEmbeddingProvider {
+  readonly id?: string;
+  readonly model?: string;
+  embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult>;
+  embedBatch(
+    inputs: readonly string[],
+    options?: AiEmbeddingOptions,
+  ): Promise<AiEmbeddingBatchResult>;
 }
 
 /** Session operation intercepted by an `AiProviderMiddleware`. */

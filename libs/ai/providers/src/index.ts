@@ -55,3 +55,16 @@ export {
   type AdkProxyProviderConfig,
   type AdkProxyProviderHandle,
 } from './drivers/adk-proxy.driver';
+
+export {
+  createGeminiEmbeddingProvider,
+  createHttpProxyEmbeddingProvider,
+  createOllamaEmbeddingProvider,
+  createOpenAiEmbeddingProvider,
+  type AiBaseEmbeddingProviderConfig,
+  type GeminiEmbeddingProviderConfig,
+  type HttpProxyEmbeddingParsedResponse,
+  type HttpProxyEmbeddingProviderConfig,
+  type OllamaEmbeddingProviderConfig,
+  type OpenAiEmbeddingProviderConfig,
+} from './drivers/embedding-providers';
