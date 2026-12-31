@@ -260,41 +260,43 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
               <span>Docs</span>
             </a>
 
-            <button
-              #desktopInstallTrigger
-              type="button"
-              class="demo-action-install"
-              data-testid="demo-contextual-install"
-              aria-haspopup="dialog"
-              [attr.aria-controls]="
-                installPopoverSource() === 'desktop' ? 'demo-install-popover' : null
-              "
-              [attr.aria-expanded]="installPopoverSource() === 'desktop'"
-              (click)="toggleInstallPopover('desktop')"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+            @if (activePackage().isPackageDemo) {
+              <button
+                #desktopInstallTrigger
+                type="button"
+                class="demo-action-install"
+                data-testid="demo-contextual-install"
+                aria-haspopup="dialog"
+                [attr.aria-controls]="
+                  installPopoverSource() === 'desktop' ? 'demo-install-popover' : null
+                "
+                [attr.aria-expanded]="installPopoverSource() === 'desktop'"
+                (click)="toggleInstallPopover('desktop')"
               >
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" x2="20" y1="19" y2="19" />
-              </svg>
-              <span>Install</span>
-            </button>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" x2="20" y1="19" y2="19" />
+                </svg>
+                <span>Install</span>
+              </button>
 
-            @if (installPopoverSource() === 'desktop') {
-              <ng-container
-                [ngTemplateOutlet]="installPopover"
-                [ngTemplateOutletContext]="{ $implicit: 'desktop' }"
-              />
+              @if (installPopoverSource() === 'desktop') {
+                <ng-container
+                  [ngTemplateOutlet]="installPopover"
+                  [ngTemplateOutletContext]="{ $implicit: 'desktop' }"
+                />
+              }
             }
           </div>
         </div>
@@ -1221,6 +1223,7 @@ export class DemoLayoutComponent {
   }
 
   protected toggleInstallPopover(source: 'desktop' | 'mobile'): void {
+    if (!this.activePackage().isPackageDemo) return;
     this.dropdownOpen.set(null);
     this.mobileOverflowOpen.set(false);
     const opening = this.installPopoverSource() !== source;
@@ -1243,8 +1246,12 @@ export class DemoLayoutComponent {
       afterNextRender(
         () => {
           const trigger =
-            source === 'desktop' ? this.desktopInstallTrigger() : this.mobileInstallTrigger();
-          trigger?.nativeElement.focus();
+            source === 'desktop'
+              ? this.desktopInstallTrigger()?.nativeElement
+              : this.mobileInstallTrigger()?.nativeElement;
+          if (trigger?.isConnected) {
+            trigger.focus();
+          }
         },
         { injector: this.injector },
       );
