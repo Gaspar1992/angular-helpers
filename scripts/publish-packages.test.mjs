@@ -786,4 +786,121 @@ describe('main publish workflow', () => {
     assert.ok(ghCreateCall.args.includes(path.resolve('/workspace', tarballRel)));
     assert.ok(ghCreateCall.args.includes(path.resolve('/workspace', checksumsRel)));
   });
+
+  it('flushes published_packages and published_tarballs for earlier packages when a later package fails npm publish', async () => {
+    const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+    const testingTarballRel = 'dist/release-tarballs/testing/angular-helpers-testing-22.14.0.tgz';
+    const testingChecksumsRel = 'dist/release-tarballs/testing/SHA256SUMS';
+    const aiTarballRel = 'dist/release-tarballs/ai/angular-helpers-ai-22.14.0.tgz';
+    const aiChecksumsRel = 'dist/release-tarballs/ai/SHA256SUMS';
+
+    const harness = createPublishHarness({
+      packages: ['core', 'testing', 'ai'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+        testing: { name: '@angular-helpers/testing', version: '22.14.0' },
+        ai: { name: '@angular-helpers/ai', version: '22.14.0' },
+      },
+      existingDist: ['core', 'testing', 'ai'],
+      existingAssets: [
+        coreTarballRel,
+        coreChecksumsRel,
+        testingTarballRel,
+        testingChecksumsRel,
+        aiTarballRel,
+        aiChecksumsRel,
+      ],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          if (args[1].includes('angular-helpers-core-')) {
+            return { code: 0, stdout: 'published core', stderr: '' };
+          }
+          return { code: 1, stdout: '', stderr: 'npm error code E503 Service Unavailable' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 1, stdout: '', stderr: 'release not found' };
+        }
+        if (command === 'git' && args[0] === 'tag') {
+          return { code: 0, stdout: '@angular-helpers/core@22.13.0', stderr: '' };
+        }
+        if (command === 'git' && args[0] === 'log') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+          return { code: 0, stdout: 'created', stderr: '' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () => main({ ...harness.options, targetPkg: 'all', isDryRun: false }),
+      /Failed to publish @angular-helpers\/testing@22\.14\.0 \(exit 1\): npm error code E503 Service Unavailable/,
+    );
+
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: 'core' },
+      { name: 'published_tarballs', value: coreTarballRel },
+    ]);
+    assert.equal(
+      harness.calls.some((c) => c.args.some((arg) => arg.includes('@angular-helpers/ai'))),
+      false,
+      'Expected fail-fast publish loop to stop before processing dependent packages.',
+    );
+  });
+
+  it('flushes published_packages and published_tarballs when gh release create fails after npm publish succeeds', async () => {
+    const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+    const testingTarballRel = 'dist/release-tarballs/testing/angular-helpers-testing-22.14.0.tgz';
+    const testingChecksumsRel = 'dist/release-tarballs/testing/SHA256SUMS';
+
+    const harness = createPublishHarness({
+      packages: ['core', 'testing'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+        testing: { name: '@angular-helpers/testing', version: '22.14.0' },
+      },
+      existingDist: ['core', 'testing'],
+      existingAssets: [coreTarballRel, coreChecksumsRel, testingTarballRel, testingChecksumsRel],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        if (command === 'npm' && args[0] === 'publish') {
+          return { code: 0, stdout: 'published', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+          return { code: 1, stdout: '', stderr: 'release not found' };
+        }
+        if (command === 'git' && args[0] === 'tag') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'git' && args[0] === 'log') {
+          return { code: 0, stdout: '', stderr: '' };
+        }
+        if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+          if (args[2] === '@angular-helpers/core@22.14.0') {
+            return { code: 0, stdout: 'created', stderr: '' };
+          }
+          return { code: 1, stdout: '', stderr: 'HTTP 502 Bad Gateway' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () => main({ ...harness.options, targetPkg: 'all', isDryRun: false }),
+      /Failed to create GitHub Release @angular-helpers\/testing@22\.14\.0 \(exit 1\): HTTP 502 Bad Gateway/,
+    );
+
+    assert.deepEqual(harness.outputs, [
+      { name: 'published_packages', value: 'core,testing' },
+      { name: 'published_tarballs', value: `${coreTarballRel},${testingTarballRel}` },
+    ]);
+  });
 });
