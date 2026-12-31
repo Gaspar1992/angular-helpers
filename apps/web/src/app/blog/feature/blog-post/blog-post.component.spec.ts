@@ -13,6 +13,7 @@ import {
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { BlogPostComponent } from './blog-post.component';
 import type { BlogPostData } from '../../services/blog-post.resolver';
+import * as relatedPostsUtils from '../../utils/related-posts';
 
 const MOCK_SUGGESTIONS: SearchResult[] = [
   {
@@ -1303,7 +1304,7 @@ describe('BlogPostComponent', () => {
     }
   });
 
-  it('omits stale lang="en" on localized Spanish sections while preserving Spanish share controls and cross-language card title langs', () => {
+  it('inherits Spanish lang on localized containers and sets lang="en" only on untranslated English passages on Spanish articles', () => {
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -1337,9 +1338,10 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-    expect(
-      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
-    ).toBeNull();
+    const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(tryInstallSection?.getAttribute('lang')).toBeNull();
+    const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
+    expect(taglineParagraph?.getAttribute('lang')).toBe('en');
 
     const shareSection = el.querySelector('section app-share-actions')?.closest('section');
     expect(shareSection?.getAttribute('lang')).toBeNull();
@@ -1362,7 +1364,6 @@ describe('BlogPostComponent', () => {
     for (const card of installCards) {
       expect(card.getAttribute('lang')).toBeNull();
     }
-
     // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
     fixture.componentRef.setInput('post', {
       ...MOCK_POST,
@@ -1381,6 +1382,60 @@ describe('BlogPostComponent', () => {
     expect(fallbackInstallCards.length).toBeGreaterThan(0);
     for (const card of fallbackInstallCards) {
       expect(card.getAttribute('lang')).toBeNull();
+    }
+  });
+
+  it('sets lang="en" on English fallback continue-reading headings in Spanish articles and omits lang on same-language headings', () => {
+    const spy = vi.spyOn(relatedPostsUtils, 'getContinueReadingPosts').mockReturnValue([
+      {
+        label: 'Siguiente artículo',
+        post: {
+          slug: 'spanish-sibling-es',
+          title: 'Artículo en español',
+          publishedAt: '2026-12-20',
+          tags: ['core'],
+          excerpt: 'Resumen.',
+          lang: 'es',
+        },
+      },
+      {
+        label: 'Artículo relacionado',
+        post: {
+          slug: 'english-fallback-post',
+          title: 'English Fallback Article Title',
+          publishedAt: '2026-12-18',
+          tags: ['core'],
+          excerpt: 'English summary.',
+        },
+      },
+    ]);
+
+    try {
+      const fixture = TestBed.createComponent(BlogPostComponent);
+      fixture.componentRef.setInput('post', {
+        ...MOCK_POST,
+        meta: {
+          slug: 'core-forms-reactive-signal-bridges-es',
+          title: 'Reactive Forms con Angular Signals',
+          publishedAt: '2026-12-25',
+          tags: ['core', 'forms'],
+          excerpt: 'Resumen.',
+          lang: 'es',
+        },
+      });
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const headings = Array.from(
+        el.querySelectorAll<HTMLHeadingElement>(
+          'section[aria-labelledby="continue-reading-heading"] h3',
+        ),
+      );
+      expect(headings).toHaveLength(2);
+      expect(headings[0].getAttribute('lang')).toBeNull();
+      expect(headings[1].getAttribute('lang')).toBe('en');
+    } finally {
+      spy.mockRestore();
     }
   });
 
@@ -1407,8 +1462,10 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
+    const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
+    expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     expect(
-      el.querySelector('section[aria-labelledby="try-install-heading"]')?.getAttribute('lang'),
+      tryInstallSection?.querySelector('#try-install-heading + p')?.getAttribute('lang'),
     ).toBeNull();
     expect(
       el.querySelector('section[aria-label="Share this article"]')?.getAttribute('lang'),

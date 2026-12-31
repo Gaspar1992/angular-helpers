@@ -148,6 +148,80 @@ test.describe('Accessibility Audits — Core, Docs, Blog & Demo Routes (WCAG 2.2
     }
   });
 
+  test('Spanish hub /es should align lang attributes, localize release badges, and have no a11y violations', async ({
+    page,
+  }) => {
+    await page.goto('/es');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await expectSingleBannerAndMain(page, '/es');
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+
+    const englishHomeLink = page.locator('main a[hreflang="en"]', { hasText: 'Inicio en inglés' });
+    await expect(englishHomeLink).toBeVisible();
+    await expect(englishHomeLink).not.toHaveAttribute('lang', /.*/);
+
+    const switcherWrapper = page.locator('app-package-manager-switcher > div').first();
+    await expect(switcherWrapper).toHaveAttribute('lang', 'es');
+
+    const packageSelect = page
+      .locator('app-package-manager-switcher select[aria-label="Seleccionar paquete"]')
+      .first();
+    await packageSelect.selectOption('@angular-helpers/ai');
+
+    const channelBadge = page
+      .locator('app-package-manager-switcher [data-testid="install-channel-badge"]')
+      .first();
+    await expect(channelBadge).toHaveText('Prelanzamiento (@next)');
+
+    const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(scanResults.violations, 'Violations on /es').toEqual([]);
+  });
+
+  test('Spanish blog post should inherit lang="es", mark English tagline with lang="en", localize release badges, and have no a11y violations', async ({
+    page,
+  }) => {
+    const route = '/blog/ai-browser-native-prompt-api-and-webmcp-es';
+    await page.goto(route);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+    await expectSingleBannerAndMain(page, route);
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+
+    const publishMeta = page.locator('article header time').locator('..');
+    await expect(publishMeta).not.toHaveAttribute('lang', /.*/);
+
+    const tryInstallSection = page.locator('section[aria-labelledby="try-install-heading"]');
+    await expect(tryInstallSection).not.toHaveAttribute('lang', /.*/);
+    await expect(tryInstallSection.locator('#try-install-heading + p')).toHaveAttribute(
+      'lang',
+      'en',
+    );
+
+    const continueSection = page.locator('section[aria-labelledby="continue-reading-heading"]');
+    await expect(continueSection).not.toHaveAttribute('lang', /.*/);
+
+    const installCards = page.locator('[data-purpose="install-card"]');
+    const installCardCount = await installCards.count();
+    expect(installCardCount).toBeGreaterThan(0);
+    for (let i = 0; i < installCardCount; i++) {
+      await expect(installCards.nth(i)).not.toHaveAttribute('lang', /.*/);
+    }
+
+    const switcherWrapper = tryInstallSection.locator('app-package-manager-switcher > div').first();
+    await expect(switcherWrapper).toHaveAttribute('lang', 'es');
+    await expect(
+      tryInstallSection.locator(
+        'app-package-manager-switcher [data-testid="install-channel-badge"]',
+      ),
+    ).toHaveText('Prelanzamiento (@next)');
+
+    const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+    expect(scanResults.violations, `Violations on ${route}`).toEqual([]);
+  });
+
   for (const route of REPRESENTATIVE_DEMO_ROUTES) {
     test(`representative demo route ${route} should have no detectable a11y violations`, async ({
       page,

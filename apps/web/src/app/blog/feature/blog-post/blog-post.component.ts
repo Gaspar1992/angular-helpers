@@ -404,7 +404,10 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                       >
                         {{ pkg.title ?? pkg.npmPackage }}
                       </h2>
-                      <p class="text-sm text-text-muted m-0">
+                      <p
+                        [attr.lang]="isSpanishPost() ? 'en' : null"
+                        class="text-sm text-text-muted m-0"
+                      >
                         {{ pkg.tagline }}
                       </p>
                     </div>
@@ -541,11 +544,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                             {{ item.label }}
                           </span>
                           <h3
-                            [attr.lang]="
-                              (item.post.lang ?? 'en') !== (d.meta.lang ?? 'en')
-                                ? (item.post.lang ?? 'en')
-                                : null
-                            "
+                            [attr.lang]="continueReadingHeadingLang(item.post.lang)"
                             class="text-base font-bold text-base-content leading-snug m-0 group-hover:text-primary transition-colors"
                           >
                             {{ item.post.title }}
@@ -888,6 +887,12 @@ export class BlogPostComponent {
       }
       this.activeCodeCopyTimers.clear();
     });
+  }
+
+  protected continueReadingHeadingLang(postLang?: 'en' | 'es'): 'en' | 'es' | null {
+    const cardLang = postLang === 'es' ? 'es' : 'en';
+    const currentLang = this.isSpanishPost() ? 'es' : 'en';
+    return cardLang === currentLang ? null : cardLang;
   }
 
   protected onTocItemSelect(id: string): void {

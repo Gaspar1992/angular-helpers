@@ -66,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 241,
-    endLine: 1303,
+    startLine: 243,
+    endLine: 1311,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 28,
-    endLine: 255,
+    startLine: 30,
+    endLine: 270,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -1093,6 +1093,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/worker-http/transport/src/create-worker-transport.ts',
     startLine: 41,
     endLine: 683,
+  },
+  '/docs/worker-http/worker-http-mutation': {
+    sourcePath: 'libs/worker-http/backend/src/worker-http-mutation.ts',
+    startLine: 326,
+    endLine: 538,
   },
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',

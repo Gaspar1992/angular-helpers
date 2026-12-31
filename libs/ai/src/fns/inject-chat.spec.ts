@@ -1,4 +1,4 @@
-import { Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { Injectable, PLATFORM_ID, computed, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -869,5 +869,129 @@ describe('injectChat', () => {
     expect(chat.activeProviderId?.()).toBe('cloud-primary');
     const secondReply = await chat.sendMessage('After clear');
     expect(secondReply?.content).toBe('Primary chat reply');
+  });
+
+  it('coalesces rapid multi-chunk bursts into minimal signal writes while preserving exact final content', async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+    const cancelRafSpy = vi
+      .spyOn(globalThis, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+
+    try {
+      const totalChunks = 100;
+      const chunks = Array.from({ length: totalChunks }, (_, i) => `tok${i} `);
+      const session = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          for (const chunk of chunks) {
+            yield chunk;
+          }
+        }),
+      });
+      const fallback = createMockAiProvider({ session });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const chat = TestBed.runInInjectionContext(() => injectChat());
+      let derivedReads = 0;
+      const lastMessageContent = computed(() => {
+        derivedReads += 1;
+        const list = chat.messages();
+        return list[list.length - 1]?.content ?? '';
+      });
+
+      // Seed initial read
+      expect(lastMessageContent()).toBe('');
+      derivedReads = 0;
+
+      const reply = await chat.sendMessage('Burst test');
+      const expectedContent = chunks.join('');
+
+      expect(reply?.content).toBe(expectedContent);
+      expect(lastMessageContent()).toBe(expectedContent);
+      // 100 chunks in a single burst must coalesce into far fewer signal writes than 100
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      expect(cancelRafSpy).toHaveBeenCalledTimes(1);
+      expect(derivedReads).toBe(1);
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
+  });
+
+  it('flushes buffered chunks synchronously and cancels scheduled frames on stop() and stream error', async () => {
+    const cancelRafSpy = vi
+      .spyOn(globalThis, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(99);
+
+    try {
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+
+      const session = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'First ';
+          yield 'buffered ';
+          await gate;
+          yield 'unreachable';
+        }),
+      });
+      const fallback = createMockAiProvider({ session });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const chat = TestBed.runInInjectionContext(() => injectChat());
+      const pending = chat.sendMessage('Stop mid-burst');
+
+      // Wait for first two chunks to be processed (second chunk is buffered in rAF)
+      await new Promise((r) => setTimeout(r, 0));
+      expect(chat.status()).toBe('streaming');
+      expect(chat.messages()[1]?.content).toBe('First ');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      // stop() must flush the buffered chunk synchronously and cancel the pending rAF
+      chat.stop();
+      expect(cancelRafSpy).toHaveBeenCalledWith(99);
+      expect(chat.messages()[1]?.content).toBe('First buffered ');
+
+      releaseGate();
+      const stoppedResult = await pending;
+      expect(stoppedResult?.content).toBe('First buffered ');
+
+      // Error mid-stream must also flush buffered text synchronously
+      const failingSession = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Before ';
+          yield 'crash';
+          throw new Error('Stream interrupted');
+        }),
+      });
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(withFallbackProvider(() => createMockAiProvider({ session: failingSession }))),
+        ],
+      });
+
+      const failingChat = TestBed.runInInjectionContext(() => injectChat());
+      await expect(failingChat.sendMessage('Fail mid-burst')).rejects.toThrow('Stream interrupted');
+      expect(failingChat.messages()[1]?.content).toBe('Before crash');
+      expect(failingChat.status()).toBe('error');
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
   });
 });
