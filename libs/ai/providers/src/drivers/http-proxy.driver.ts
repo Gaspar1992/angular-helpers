@@ -10,9 +10,11 @@ import {
   encodeImagePart,
   hasMediaParts,
   messagesHaveMediaParts,
+  wirePartsToText,
 } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type {
+  AiWireContentPart,
   AiWireRequest,
   AiWireRequestContext,
   AiWireUsage,
@@ -20,7 +22,7 @@ import type {
 } from '../providers.types';
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
 async function serializeProxyParts(
@@ -88,18 +90,33 @@ async function serializeProxyPromptMessageAsync(
   };
 }
 
+function serializeProxyWireParts(parts: readonly AiWireContentPart[]): Record<string, unknown>[] {
+  return parts.map((part) => {
+    if (part.type === 'text') {
+      return { type: 'text', value: part.text };
+    }
+    return {
+      type: part.type,
+      mimeType: part.mimeType,
+      data: part.data,
+    };
+  });
+}
+
 function assembleProxyRequest(
   ctx: AiWireRequestContext<HttpProxyProviderConfig>,
   serializedMessages: Record<string, unknown>[],
 ): AiWireRequest {
-  const sampling = resolveAiSampling(ctx.options.samplingMode);
+  const sampling = ctx.sampling ?? resolveAiSampling(ctx.options.samplingMode);
   const body: Record<string, unknown> = {
     ...(ctx.config.model ? { model: ctx.config.model } : {}),
     messages: serializedMessages,
     stream: ctx.stream,
     ...(ctx.options.samplingMode !== undefined ? { samplingMode: ctx.options.samplingMode } : {}),
     ...(sampling !== undefined ? { sampling } : {}),
-    ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
+    ...(ctx.responseConstraint
+      ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
+      : {}),
     ...(ctx.tools && ctx.tools.length > 0
       ? {
           tools: ctx.tools.map((tool) => ({
@@ -176,6 +193,7 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
   id: 'http-proxy',
   streamFormat: 'sse',
   supportsToolCalling: true,
+  supportedModalities: ['text', 'image', 'audio'],
   buildRequest(ctx) {
     if (ctx.config.mapRequest) {
       return {
@@ -184,6 +202,41 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
         headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
         body: ctx.config.mapRequest(ctx),
       };
+    }
+
+    if (ctx.chatMessages && ctx.normalizedChatParts !== undefined) {
+      const serializedMessages = ctx.chatMessages.map((msg) => {
+        const base = serializeProxyChatMessageSync(msg);
+        const normalizedParts = ctx.normalizedChatParts?.[msg.id];
+        if (normalizedParts && normalizedParts.some((part) => part.type !== 'text')) {
+          return {
+            ...base,
+            parts: serializeProxyWireParts(normalizedParts),
+          };
+        }
+        return base;
+      });
+      return assembleProxyRequest(ctx, serializedMessages);
+    }
+
+    if (!ctx.chatMessages && ctx.normalizedMessages) {
+      const serializedMessages = ctx.normalizedMessages.map((msg) => {
+        if (typeof msg.content === 'string') {
+          return { role: msg.role, content: msg.content };
+        }
+        if (msg.content.some((part) => part.type !== 'text')) {
+          return {
+            role: msg.role,
+            content: wirePartsToText(msg.content),
+            parts: serializeProxyWireParts(msg.content),
+          };
+        }
+        return {
+          role: msg.role,
+          content: wirePartsToText(msg.content),
+        };
+      });
+      return assembleProxyRequest(ctx, serializedMessages);
     }
 
     if (!messagesHaveMediaParts(ctx.messages, ctx.chatMessages)) {
