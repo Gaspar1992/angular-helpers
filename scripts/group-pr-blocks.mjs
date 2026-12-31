@@ -17,10 +17,13 @@ export const SURFACE_LABELS = {
 
 const SURFACE_ORDER = ['demo', 'blog', 'docs-landing', 'web-shared'];
 
+export const LOCKFILE_FREEZE_FILES = new Set(['pnpm-workspace.yaml', 'pnpm-lock.yaml']);
+
 const SHARED_ROOT_CONFIG_FILES = new Set([
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
+  '.github/dependabot.yml',
   'nx.json',
   'eslint.config.js',
   'knip.json',
@@ -42,6 +45,15 @@ const SHARED_ROOT_CONFIG_FILES = new Set([
  */
 export function normalizeRepoPath(filePath) {
   return String(filePath).trim().replaceAll('\\', '/').replace(/^\.\//, '');
+}
+
+/**
+ * Check whether a normalized path is governed by the lockfile-freeze sequencing policy.
+ * @param {string} normalizedPath
+ * @returns {boolean}
+ */
+export function isLockfileFreezePath(normalizedPath) {
+  return LOCKFILE_FREEZE_FILES.has(normalizeRepoPath(normalizedPath));
 }
 
 /**
@@ -661,6 +673,22 @@ export function groupPrBlocks(rawManifest, options = {}) {
     }
   }
 
+  // Enforce lockfile-freeze sequencing: at most one active PR may edit
+  // pnpm-workspace.yaml and/or pnpm-lock.yaml per merge wave.
+  const lockfileWriters = allPrUnits
+    .filter((unit) => unit.tasks.some((task) => task.paths.some(isLockfileFreezePath)))
+    .map((unit) => unit.blockId);
+
+  if (lockfileWriters.length > 1) {
+    for (let i = 1; i < lockfileWriters.length; i += 1) {
+      const dependentUnit = unitById.get(lockfileWriters[i]);
+      const prerequisiteBlockId = lockfileWriters[i - 1];
+      if (dependentUnit && !dependentUnit.mergeAfter.includes(prerequisiteBlockId)) {
+        dependentUnit.mergeAfter.push(prerequisiteBlockId);
+      }
+    }
+  }
+
   // Compute topological mergeOrder wave numbers (1 = can merge immediately, 2 = after wave 1, etc.)
   const computedOrder = new Map();
   const resolveOrder = (blockId) => {
@@ -696,10 +724,12 @@ export function groupPrBlocks(rawManifest, options = {}) {
       isolatedPrCount: isolated.length,
       totalPrCount: blocks.length + isolated.length,
       overlappingFileCount: fileOverlaps.length,
+      lockfileWriterCount: lockfileWriters.length,
     },
     blocks,
     isolated,
     fileOverlaps,
+    lockfileWriters,
   };
 }
 
@@ -765,6 +795,14 @@ export function formatPlanAsMarkdown(plan) {
         `| \`${overlap.path}\` | ${overlap.taskIds.join(', ')} | ${overlap.blockIds.join(', ')} | \`${overlap.resolution}\` |`,
       );
     }
+    lines.push('');
+  }
+
+  if (plan.lockfileWriters && plan.lockfileWriters.length > 1) {
+    lines.push('## Lockfile-Freeze Sequencing', '');
+    lines.push(
+      `Only one active PR may edit \`pnpm-workspace.yaml\` or \`pnpm-lock.yaml\` at a time. Ordered sequence: ${plan.lockfileWriters.map((id) => `\`${id}\``).join(' -> ')}.`,
+    );
     lines.push('');
   }
 
