@@ -59,6 +59,18 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
 
+## PR Block Batching Protocol
+
+When multiple concurrent `apps/web` or `apps/web-e2e` UI polish/accessibility tasks are ready in the same wave, batch them into cohesive, surface-aligned PR blocks using `node scripts/group-pr-blocks.mjs <manifest.json>` before opening pull requests. See [`docs/pr-batching-protocol.md`](docs/pr-batching-protocol.md) for the full specification and copy-pasteable PR block checklist template.
+
+- **Surface map**:
+  - `demo`: `apps/web/src/app/demo/**` and matching `apps/web-e2e` demo specs.
+  - `blog`: `apps/web/src/app/blog/**`, `apps/web/public/content/blog/**`, and matching `apps/web-e2e` blog specs.
+  - `docs-landing`: `apps/web/src/app/docs/**`, `apps/web/src/app/home/**`, `apps/web/src/app/es/**`, and matching `apps/web-e2e` docs/home specs.
+- **Size caps**: Enforce a **500 LOC soft cap** and **600 LOC hard cap** per consolidated block. Keep directly overlapping files (such as `demo-layout.component.ts` or `blog-post.component.css`) in the same surface block up to 600 LOC, or split overflows into ordered blocks with explicit `mergeAfter` ordering.
+- **Mandatory isolation**: Always isolate into a separate PR any single task over 500 LOC, any task touching `libs/**`, any task touching shared root configuration (`package.json`, `nx.json`, `.github/workflows/**`), any non-web workspace task, or any cross-surface task.
+- **Block PR checklist**: Include the grouped task IDs, confirm exact task scope preservation without mixing `libs/**` or root config changes, and confirm all applicable local CI checks below ran once for the combined block.
+
 ## Local CI Verification
 
 Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
