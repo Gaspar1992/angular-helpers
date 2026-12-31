@@ -186,10 +186,24 @@ export function createStreamingMessageUpdater(
 export function toPromptMessages(
   chatMessages: readonly AiChatMessage[],
 ): readonly AiPromptMessage[] {
-  return chatMessages.map(({ role, content }) => ({
+  return chatMessages.map(({ role, content, parts }) => ({
     role: role === 'tool' ? 'user' : role,
-    content,
+    content: parts && parts.length > 0 ? [...parts] : content,
   }));
+}
+
+export async function invokeLifecycleCallback<T>(
+  callback: ((arg: T) => void | Promise<void>) | undefined,
+  arg: T,
+): Promise<void> {
+  if (!callback) {
+    return;
+  }
+  try {
+    await callback(arg);
+  } catch {
+    // Isolate user lifecycle callback errors so handle state remains consistent.
+  }
 }
 
 export function resolveInitialPrompts(

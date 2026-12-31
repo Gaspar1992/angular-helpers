@@ -1,17 +1,24 @@
 import { type EnvironmentProviders } from '@angular/core';
 import {
+  type AiAgentTurnResult,
   type AiAvailability,
+  type AiChatMessage,
   type AiPromptInput,
   type AiPromptOptions,
   type AiProvider,
   type AiSession,
   type AiSessionOptions,
+  type AiToolCall,
+  type AiToolTurnInput,
+  type AnyAiToolDescriptor,
   type DeepPartial,
+  promptInputToText,
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
   withToolRegistry,
 } from '@angular-helpers/ai';
+import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
 
 export interface SimulatedAiProviderOptions {
   /** Delay in milliseconds between streamed chunks (defaults to 32ms for smooth UI streaming). */
@@ -97,8 +104,94 @@ function estimateTokens(input: AiPromptInput): number {
   return Math.max(1, Math.ceil(serialized.length / 4));
 }
 
-function resolveChatReply(input: string): string {
-  const trimmed = input.trim();
+function stripTaskContextPrefix(text: string): string {
+  const marker = '\n\nInput:\n';
+  const idx = text.indexOf(marker);
+  return idx >= 0 ? text.slice(idx + marker.length).trim() : text.trim();
+}
+
+function buildTaskReply(rawText: string, systemPrompt: string): string | null {
+  const lowerPrompt = systemPrompt.toLowerCase();
+  const cleanInput = stripTaskContextPrefix(rawText);
+
+  if (lowerPrompt.includes('summarization engine')) {
+    const sentences = cleanInput
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const lead = sentences[0] ?? (cleanInput || 'Angular Helpers AI enables on-device inference.');
+    const second =
+      sentences[1] ??
+      'Progressive fallback keeps demos deterministic across Chrome, Firefox, and Safari.';
+    if (lowerPrompt.includes('headline')) {
+      return lead.length <= 96 ? lead : `${lead.slice(0, 93).trimEnd()}…`;
+    }
+    if (lowerPrompt.includes('tldr') || lowerPrompt.includes('teaser')) {
+      return `TL;DR: ${lead}`;
+    }
+    return [`• ${lead}`, `• ${second}`].join('\n');
+  }
+
+  if (lowerPrompt.includes('precise translator')) {
+    const match = /from\s+"([^"]+)"\s+to\s+"([^"]+)"/i.exec(systemPrompt);
+    const target = (match?.[2] ?? 'es').toLowerCase();
+    const snippet = cleanInput || 'Angular signals streamline reactive UI state.';
+    const dictionary: Record<string, string> = {
+      es: `Traducción (es): ${snippet
+        .replace(/\bAngular signals\b/gi, 'Las señales de Angular')
+        .replace(/\bHello\b/gi, 'Hola')
+        .replace(/\bwelcome\b/gi, 'bienvenido')}`,
+      fr: `Traduction (fr) : ${snippet
+        .replace(/\bAngular signals\b/gi, 'Les signaux Angular')
+        .replace(/\bHello\b/gi, 'Bonjour')
+        .replace(/\bwelcome\b/gi, 'bienvenue')}`,
+      de: `Übersetzung (de): ${snippet
+        .replace(/\bAngular signals\b/gi, 'Angular-Signale')
+        .replace(/\bHello\b/gi, 'Hallo')
+        .replace(/\bwelcome\b/gi, 'willkommen')}`,
+      ja: `翻訳 (ja): ${snippet}`,
+      en: `Translation (en): ${snippet}`,
+    };
+    return dictionary[target] ?? `[${target}] ${snippet}`;
+  }
+
+  if (lowerPrompt.includes('text rewriting assistant')) {
+    const source = cleanInput || 'We use Angular signals for AI streaming.';
+    if (lowerPrompt.includes('more-formal')) {
+      return `Formal revision: ${source.replace(/\bcan't\b/gi, 'cannot').replace(/\bdon't\b/gi, 'do not')} This implementation guarantees deterministic, SSR-safe execution.`;
+    }
+    if (lowerPrompt.includes('more-casual')) {
+      return `Casual take: ${source} It stays snappy, readable, and easy to ship.`;
+    }
+    if (lowerPrompt.includes('shorter')) {
+      const compact = source.length <= 80 ? source : `${source.slice(0, 77).trimEnd()}…`;
+      return `Concise: ${compact}`;
+    }
+    return `Polished rewrite: ${source} Engineered for clarity, accessibility, and reactive signal updates.`;
+  }
+
+  if (lowerPrompt.includes('writing assistant')) {
+    const topic = cleanInput || 'on-device AI with Angular signals';
+    if (lowerPrompt.includes('formal')) {
+      return `Regarding ${topic}: @angular-helpers/ai provides a signal-first architecture that prioritizes browser-native Built-in AI while ensuring deterministic fallback execution across all modern browsers.`;
+    }
+    if (lowerPrompt.includes('casual')) {
+      return `Here is a quick take on ${topic}: plug in @angular-helpers/ai, bind straight to Angular signals, and enjoy smooth local streaming with zero API-key setup.`;
+    }
+    return `Draft on ${topic}:\n• Signal-first ergonomics keep templates reactive without Zone.js overhead.\n• Built-in Prompt API detection pairs cleanly with offline fallback providers.`;
+  }
+
+  return null;
+}
+
+function resolveChatReply(input: AiPromptInput, systemPrompt?: string): string {
+  const trimmed = promptInputToText(input).trim();
+  if (systemPrompt) {
+    const taskReply = buildTaskReply(trimmed, systemPrompt);
+    if (taskReply !== null) {
+      return taskReply;
+    }
+  }
   for (const candidate of CANNED_CHAT_RESPONSES) {
     if (candidate.matcher.test(trimmed)) {
       return candidate.text;
@@ -275,9 +368,336 @@ function buildEntityResult(input: string): {
   };
 }
 
-function buildStructuredResult(input: string, schema: object): Record<string, unknown> {
+function detectLanguages(text: string): {
+  detections: readonly { detectedLanguage: string; confidence: number }[];
+} {
+  const sample = text.trim();
+  if (/[\u3040-\u30ff]/.test(sample)) {
+    return {
+      detections: [
+        { detectedLanguage: 'ja', confidence: 0.96 },
+        { detectedLanguage: 'en', confidence: 0.03 },
+      ],
+    };
+  }
+  if (/[\uac00-\ud7af]/.test(sample)) {
+    return {
+      detections: [
+        { detectedLanguage: 'ko', confidence: 0.96 },
+        { detectedLanguage: 'en', confidence: 0.03 },
+      ],
+    };
+  }
+  if (/[\u4e00-\u9fff]/.test(sample)) {
+    return {
+      detections: [
+        { detectedLanguage: 'zh', confidence: 0.95 },
+        { detectedLanguage: 'ja', confidence: 0.04 },
+      ],
+    };
+  }
+  if (
+    /[¿¡ñáéíóú]/i.test(sample) ||
+    /\b(?:hola|gracias|señales|reactivo|para|con|aplicación|resumen|idioma)\b/i.test(sample)
+  ) {
+    return {
+      detections: [
+        { detectedLanguage: 'es', confidence: 0.94 },
+        { detectedLanguage: 'pt', confidence: 0.04 },
+        { detectedLanguage: 'en', confidence: 0.02 },
+      ],
+    };
+  }
+  if (
+    /[çœ]/i.test(sample) ||
+    /\b(?:bonjour|merci|avec|pour|signaux|navigateur|français|données)\b/i.test(sample)
+  ) {
+    return {
+      detections: [
+        { detectedLanguage: 'fr', confidence: 0.93 },
+        { detectedLanguage: 'en', confidence: 0.05 },
+      ],
+    };
+  }
+  if (
+    /[äöüß]/i.test(sample) ||
+    /\b(?:hallo|danke|entwickler|anwendung|signale|sprache|deutsch|und)\b/i.test(sample)
+  ) {
+    return {
+      detections: [
+        { detectedLanguage: 'de', confidence: 0.93 },
+        { detectedLanguage: 'en', confidence: 0.05 },
+      ],
+    };
+  }
+  if (/\b(?:olá|obrigado|aplicação|português|sinais|navegador)\b/i.test(sample)) {
+    return {
+      detections: [
+        { detectedLanguage: 'pt', confidence: 0.92 },
+        { detectedLanguage: 'es', confidence: 0.06 },
+      ],
+    };
+  }
+  if (/\b(?:ciao|grazie|segnali|sviluppatori|italiano)\b/i.test(sample)) {
+    return {
+      detections: [
+        { detectedLanguage: 'it', confidence: 0.92 },
+        { detectedLanguage: 'es', confidence: 0.05 },
+      ],
+    };
+  }
+  return {
+    detections: [
+      { detectedLanguage: 'en', confidence: 0.95 },
+      { detectedLanguage: 'es', confidence: 0.03 },
+    ],
+  };
+}
+
+interface ParsedToolDescriptor {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: object;
+}
+
+function inferToolArgs(tool: ParsedToolDescriptor, userPrompt: string): Record<string, unknown> {
+  const lowerName = tool.name.toLowerCase();
+  if (lowerName.includes('release')) {
+    const versionMatch = /v\d+\.\d+\.\d+/i.exec(userPrompt);
+    return {
+      release: versionMatch ? versionMatch[0] : 'v2.4.0',
+      includeBlockers: true,
+    };
+  }
+  if (lowerName.includes('search') || lowerName.includes('doc')) {
+    return {
+      query: userPrompt.slice(0, 64) || 'injectAiAgent',
+      limit: 3,
+    };
+  }
+  if (lowerName.includes('weather')) {
+    const cityMatch = /\bin\s+([A-Z][a-zA-Z\s]{1,24})/.exec(userPrompt);
+    return {
+      city: cityMatch ? cityMatch[1].trim() : 'Madrid',
+    };
+  }
+
+  const schema = tool.inputSchema as
+    | { properties?: Record<string, { type?: string; enum?: readonly unknown[] }> }
+    | undefined;
+  const args: Record<string, unknown> = {};
+  if (schema?.properties && typeof schema.properties === 'object') {
+    for (const [key, prop] of Object.entries(schema.properties)) {
+      if (Array.isArray(prop?.enum) && prop.enum.length > 0) {
+        args[key] = prop.enum[0];
+      } else if (prop?.type === 'number' || prop?.type === 'integer') {
+        args[key] = 3;
+      } else if (prop?.type === 'boolean') {
+        args[key] = true;
+      } else {
+        args[key] = userPrompt.slice(0, 48) || key;
+      }
+    }
+  }
+  return args;
+}
+
+function pickToolForPrompt(
+  tools: readonly ParsedToolDescriptor[],
+  userPrompt: string,
+): ParsedToolDescriptor | null {
+  if (tools.length === 0) {
+    return null;
+  }
+  const lower = userPrompt.toLowerCase();
+  for (const tool of tools) {
+    const nameTokens = tool.name
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .split(/[\s_-]+/)
+      .filter((t) => t.length > 2);
+    if (nameTokens.some((token) => lower.includes(token))) {
+      return tool;
+    }
+  }
+  if (/doc|search|api|guide|example|signal/i.test(lower)) {
+    const docTool = tools.find((t) => /doc|search/i.test(t.name));
+    if (docTool) {
+      return docTool;
+    }
+  }
+  if (/release|blocker|status|ship|health/i.test(lower)) {
+    const releaseTool = tools.find((t) => /release|status/i.test(t.name));
+    if (releaseTool) {
+      return releaseTool;
+    }
+  }
+  return tools[0];
+}
+
+function formatFinalAgentAnswer(
+  toolResults: readonly { name: string; content: string; denied?: boolean; isError?: boolean }[],
+): string {
+  if (toolResults.length === 0) {
+    return 'Agent completed with no additional tool calls required.';
+  }
+
+  const denied = toolResults.filter((r) => r.denied);
+  if (denied.length > 0) {
+    return `Execution paused: tool "${denied[0].name}" was denied by human approval. No changes were applied.`;
+  }
+
+  const errored = toolResults.filter((r) => r.isError);
+  if (errored.length > 0) {
+    return `Tool "${errored[0].name}" returned an error: ${errored[0].content}`;
+  }
+
+  const first = toolResults[0];
+  try {
+    const parsed = JSON.parse(first.content) as Record<string, unknown>;
+    if (Array.isArray(parsed['blockers']) && typeof parsed['status'] === 'string') {
+      const release = typeof parsed['release'] === 'string' ? parsed['release'] : 'v2.4.0';
+      const blockers = parsed['blockers'].map((item) => `• ${String(item)}`).join('\n');
+      return `Release ${release} is currently ${parsed['status']} with ${parsed['blockers'].length} active blocker(s):\n${blockers}`;
+    }
+    if (Array.isArray(parsed['matches'])) {
+      const matches = parsed['matches'].map((item) => `• ${String(item)}`).join('\n');
+      return `Found ${parsed['matches'].length} documentation match(es) via ${first.name}:\n${matches}`;
+    }
+  } catch {
+    // Fall through to plain summary.
+  }
+
+  return `Completed ${first.name} and synthesized result: ${first.content}`;
+}
+
+function buildStructuredAgentTurn(promptText: string): Record<string, unknown> {
+  if (/TOOL_RESULT\(/i.test(promptText)) {
+    const resultMatches = Array.from(
+      promptText.matchAll(/TOOL_RESULT\(([^,)]+)[^)]*\):\s*(.+)/g),
+    ).map((m) => ({
+      name: m[1].trim(),
+      content: m[2].trim(),
+      denied: /"denied"\s*:\s*true/.test(m[2]),
+      isError: /"error"\s*:/.test(m[2]),
+    }));
+    return {
+      type: 'final',
+      text: formatFinalAgentAnswer(resultMatches),
+    };
+  }
+
+  let parsedTools: ParsedToolDescriptor[] = [];
+  const toolsMatch = /Available tools:\s*(\[[\s\S]*?\])\nConversation:/m.exec(promptText);
+  if (toolsMatch) {
+    try {
+      const raw = JSON.parse(toolsMatch[1]) as unknown;
+      if (Array.isArray(raw)) {
+        parsedTools = raw.filter(
+          (item): item is ParsedToolDescriptor =>
+            typeof item === 'object' &&
+            item !== null &&
+            typeof (item as { name?: unknown }).name === 'string',
+        );
+      }
+    } catch {
+      parsedTools = [];
+    }
+  }
+
+  const userLines = Array.from(promptText.matchAll(/^USER:\s*(.+)$/gm));
+  const lastUserPrompt = userLines[userLines.length - 1]?.[1]?.trim() ?? promptText;
+  const selectedTool = pickToolForPrompt(parsedTools, lastUserPrompt);
+
+  if (selectedTool) {
+    return {
+      type: 'tool_call',
+      toolCalls: [
+        {
+          id: 'sim-tool-call-1',
+          name: selectedTool.name,
+          args: inferToolArgs(selectedTool, lastUserPrompt),
+        },
+      ],
+    };
+  }
+
+  return {
+    type: 'final',
+    text: resolveChatReply(lastUserPrompt),
+  };
+}
+
+function buildNativeToolTurn(
+  messages: readonly AiChatMessage[],
+  tools: readonly AnyAiToolDescriptor[],
+  callCounter: () => number,
+): AiAgentTurnResult {
+  let lastUserIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') {
+      lastUserIndex = i;
+      break;
+    }
+  }
+
+  const trailingToolResults = messages
+    .slice(lastUserIndex + 1)
+    .filter((msg) => msg.role === 'tool' && msg.toolResult)
+    .map((msg) => ({
+      name: msg.toolResult!.name,
+      content: msg.content,
+      denied: msg.toolResult!.denied,
+      isError: msg.toolResult!.isError,
+    }));
+
+  if (trailingToolResults.length > 0) {
+    return {
+      text: formatFinalAgentAnswer(trailingToolResults),
+    };
+  }
+
+  const lastUserPrompt = lastUserIndex >= 0 ? messages[lastUserIndex].content : '';
+  const selectedTool = pickToolForPrompt(tools, lastUserPrompt);
+  if (selectedTool) {
+    const toolCall: AiToolCall = {
+      id: `sim-call-${callCounter()}`,
+      name: selectedTool.name,
+      args: inferToolArgs(selectedTool, lastUserPrompt),
+    };
+    return {
+      toolCalls: [toolCall],
+    };
+  }
+
+  return {
+    text: resolveChatReply(lastUserPrompt),
+  };
+}
+
+function buildStructuredResult(input: AiPromptInput, schema: object): Record<string, unknown> {
   const props = extractSchemaPropertyNames(schema);
-  const trimmed = input.trim();
+  const trimmed = promptInputToText(input).trim();
+
+  if (props.has('type') && props.has('toolCalls')) {
+    return buildStructuredAgentTurn(trimmed);
+  }
+
+  if (props.has('detections')) {
+    return detectLanguages(trimmed);
+  }
+
+  if (props.has('highlights')) {
+    return {
+      title:
+        trimmed.length > 0 && trimmed.length <= 72 ? trimmed : 'Angular Signals & Zoneless Summary',
+      highlights: [
+        'Fine-grained reactivity without Zone.js overhead',
+        'Progressive streaming into Angular signals',
+        'Automatic fallback when window.LanguageModel is unavailable',
+      ],
+    };
+  }
 
   if (props.has('sentiment') && props.has('confidence')) {
     const lower = trimmed.toLowerCase();
@@ -322,6 +742,123 @@ export function createSimulatedAiProvider(
   const initialContextUsage = providerOptions.initialContextUsage ?? DEFAULT_INITIAL_CONTEXT_USAGE;
   const contextWindow = providerOptions.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
 
+  const buildSession = (sessionOptions: AiSessionOptions, startUsage: number): AiSession => {
+    let destroyed = false;
+    let usage = startUsage;
+    let toolCallSeq = 0;
+    const overflowListeners = new Set<() => void>();
+
+    const recordTokens = (delta: number) => {
+      usage = Math.min(contextWindow, usage + delta);
+      if (usage >= contextWindow) {
+        for (const listener of overflowListeners) {
+          listener();
+        }
+      }
+    };
+
+    const ensureActive = (signal?: AbortSignal) => {
+      if (destroyed) {
+        throw new Error('Simulated AI session has been destroyed.');
+      }
+      if (signal?.aborted) {
+        throw createAbortError(signal);
+      }
+    };
+
+    return {
+      get contextUsage(): number {
+        return usage;
+      },
+      get contextWindow(): number {
+        return contextWindow;
+      },
+      async prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {
+        ensureActive(options?.signal);
+        const reply = resolveChatReply(input, sessionOptions.systemPrompt);
+        await waitWithAbort(tokenDelayMs, options?.signal);
+        ensureActive(options?.signal);
+        recordTokens(estimateTokens(input) + estimateTokens(reply));
+        return reply;
+      },
+      async *promptStreaming(
+        input: AiPromptInput,
+        options?: AiPromptOptions,
+      ): AsyncIterable<string> {
+        ensureActive(options?.signal);
+        const reply = resolveChatReply(input, sessionOptions.systemPrompt);
+        const chunks = splitIntoChunks(reply);
+        recordTokens(estimateTokens(input));
+
+        for (const chunk of chunks) {
+          await waitWithAbort(tokenDelayMs, options?.signal);
+          ensureActive(options?.signal);
+          recordTokens(estimateTokens(chunk));
+          yield chunk;
+        }
+      },
+      async promptStructured<T>(
+        input: AiPromptInput,
+        responseConstraint: object,
+        options?: AiPromptOptions,
+      ): Promise<T> {
+        ensureActive(options?.signal);
+        await waitWithAbort(structuredDelayMs, options?.signal);
+        ensureActive(options?.signal);
+        const result = buildStructuredResult(input, responseConstraint);
+        recordTokens(estimateTokens(input) + estimateTokens(JSON.stringify(result)));
+        return result as T;
+      },
+      async *promptStructuredStreaming<T>(
+        input: AiPromptInput,
+        responseConstraint: object,
+        options?: AiPromptOptions,
+      ): AsyncIterable<DeepPartial<T>> {
+        ensureActive(options?.signal);
+        const fullResult = buildStructuredResult(input, responseConstraint);
+        const entries = Object.entries(fullResult);
+        const partial: Record<string, unknown> = {};
+        recordTokens(estimateTokens(input));
+
+        for (const [key, value] of entries) {
+          await waitWithAbort(structuredDelayMs, options?.signal);
+          ensureActive(options?.signal);
+          partial[key] = value;
+          recordTokens(estimateTokens(JSON.stringify(value)));
+          yield { ...partial } as DeepPartial<T>;
+        }
+      },
+      async promptToolTurn(
+        input: AiToolTurnInput,
+        options?: AiPromptOptions,
+      ): Promise<AiAgentTurnResult> {
+        ensureActive(options?.signal);
+        await waitWithAbort(structuredDelayMs, options?.signal);
+        ensureActive(options?.signal);
+        const turn = buildNativeToolTurn(input.messages, input.tools, () => ++toolCallSeq);
+        recordTokens(estimateTokens(JSON.stringify(turn)));
+        return turn;
+      },
+      async clone(options?: AiPromptOptions): Promise<AiSession> {
+        ensureActive(options?.signal);
+        return buildSession(sessionOptions, usage);
+      },
+      async measureContextUsage(input: AiPromptInput): Promise<number> {
+        return estimateTokens(input);
+      },
+      onContextOverflow(listener: () => void): () => void {
+        overflowListeners.add(listener);
+        return () => {
+          overflowListeners.delete(listener);
+        };
+      },
+      destroy(): void {
+        destroyed = true;
+        overflowListeners.clear();
+      },
+    };
+  };
+
   return {
     kind: 'fallback',
     async availability(): Promise<AiAvailability> {
@@ -336,117 +873,22 @@ export function createSimulatedAiProvider(
       }
 
       onDownloadProgress?.(100);
-
-      let destroyed = false;
-      let usage = initialContextUsage;
-      const overflowListeners = new Set<() => void>();
-
-      const recordTokens = (delta: number) => {
-        usage = Math.min(contextWindow, usage + delta);
-        if (usage >= contextWindow) {
-          for (const listener of overflowListeners) {
-            listener();
-          }
-        }
-      };
-
-      const ensureActive = (signal?: AbortSignal) => {
-        if (destroyed) {
-          throw new Error('Simulated AI session has been destroyed.');
-        }
-        if (signal?.aborted) {
-          throw createAbortError(signal);
-        }
-      };
-
-      const session: AiSession = {
-        get contextUsage(): number {
-          return usage;
-        },
-        get contextWindow(): number {
-          return contextWindow;
-        },
-        async prompt(input: string, options?: AiPromptOptions): Promise<string> {
-          ensureActive(options?.signal);
-          const reply = resolveChatReply(input);
-          await waitWithAbort(tokenDelayMs, options?.signal);
-          ensureActive(options?.signal);
-          recordTokens(estimateTokens(input) + estimateTokens(reply));
-          return reply;
-        },
-        async *promptStreaming(input: string, options?: AiPromptOptions): AsyncIterable<string> {
-          ensureActive(options?.signal);
-          const reply = resolveChatReply(input);
-          const chunks = splitIntoChunks(reply);
-          recordTokens(estimateTokens(input));
-
-          for (const chunk of chunks) {
-            await waitWithAbort(tokenDelayMs, options?.signal);
-            ensureActive(options?.signal);
-            recordTokens(estimateTokens(chunk));
-            yield chunk;
-          }
-        },
-        async promptStructured<T>(
-          input: string,
-          responseConstraint: object,
-          options?: AiPromptOptions,
-        ): Promise<T> {
-          ensureActive(options?.signal);
-          await waitWithAbort(structuredDelayMs, options?.signal);
-          ensureActive(options?.signal);
-          const result = buildStructuredResult(input, responseConstraint);
-          recordTokens(estimateTokens(input) + estimateTokens(JSON.stringify(result)));
-          return result as T;
-        },
-        async *promptStructuredStreaming<T>(
-          input: string,
-          responseConstraint: object,
-          options?: AiPromptOptions,
-        ): AsyncIterable<DeepPartial<T>> {
-          ensureActive(options?.signal);
-          const fullResult = buildStructuredResult(input, responseConstraint);
-          const entries = Object.entries(fullResult);
-          const partial: Record<string, unknown> = {};
-          recordTokens(estimateTokens(input));
-
-          for (const [key, value] of entries) {
-            await waitWithAbort(structuredDelayMs, options?.signal);
-            ensureActive(options?.signal);
-            partial[key] = value;
-            recordTokens(estimateTokens(JSON.stringify(value)));
-            yield { ...partial } as DeepPartial<T>;
-          }
-        },
-        async measureContextUsage(input: AiPromptInput): Promise<number> {
-          return estimateTokens(input);
-        },
-        onContextOverflow(listener: () => void): () => void {
-          overflowListeners.add(listener);
-          return () => {
-            overflowListeners.delete(listener);
-          };
-        },
-        destroy(): void {
-          destroyed = true;
-          overflowListeners.clear();
-        },
-      };
-
-      return session;
+      return buildSession(sessionOptions, initialContextUsage);
     },
   };
 }
 
 /**
  * Configures `@angular-helpers/ai` for interactive demos with browser-native
- * Prompt API detection (`withBuiltInPrompt()`) and the deterministic simulated
- * fallback provider (`withFallbackProvider()`).
+ * Prompt API detection (`withBuiltInPrompt()`), task prompt fallback
+ * (`withTaskPromptFallback()`), and the deterministic simulated fallback
+ * provider (`withFallbackProvider()`).
  */
 export function provideAiDemo(options?: SimulatedAiProviderOptions): EnvironmentProviders {
   return provideAi(
     withBuiltInPrompt(),
     withFallbackProvider(() => createSimulatedAiProvider(options)),
     withToolRegistry(),
+    withTaskPromptFallback(),
   );
 }
