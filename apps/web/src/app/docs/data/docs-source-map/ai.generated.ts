@@ -21,13 +21,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
-    startLine: 35,
-    endLine: 387,
+    startLine: 40,
+    endLine: 413,
   },
   '/docs/ai/ai-testing-controller': {
     sourcePath: 'libs/ai/testing/src/ai-testing-controller.ts',
-    startLine: 138,
-    endLine: 617,
+    startLine: 150,
+    endLine: 703,
   },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
@@ -111,8 +111,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/mock-ai-helpers': {
     sourcePath: 'libs/ai/testing/src/mock-ai.helpers.ts',
-    startLine: 215,
-    endLine: 269,
+    startLine: 227,
+    endLine: 285,
   },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',

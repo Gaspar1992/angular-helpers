@@ -370,7 +370,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/mock-ai-helpers',
     description:
-      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
+      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, createMockChatPersistenceAdapter, createMockAdkRunner, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
     fnName: null,
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',
