@@ -46,18 +46,18 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 116,
-    endLine: 118,
+    startLine: 147,
+    endLine: 149,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 339,
-    endLine: 418,
+    startLine: 373,
+    endLine: 456,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
     startLine: 501,
-    endLine: 585,
+    endLine: 586,
   },
   '/docs/ai/define-ai-tool': {
     sourcePath: 'libs/ai/src/utils/define-ai-tool.ts',
@@ -86,8 +86,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    startLine: 393,
-    endLine: 406,
+    startLine: 397,
+    endLine: 411,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
@@ -136,8 +136,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/provide-ai': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 35,
-    endLine: 37,
+    startLine: 40,
+    endLine: 42,
   },
   '/docs/ai/provide-ai-testing': {
     sourcePath: 'libs/ai/testing/src/provide-ai-testing.ts',
@@ -156,23 +156,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-built-in-prompt': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 43,
-    endLine: 57,
+    startLine: 48,
+    endLine: 68,
   },
   '/docs/ai/with-fallback-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 63,
-    endLine: 73,
+    startLine: 74,
+    endLine: 91,
   },
   '/docs/ai/with-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 80,
-    endLine: 94,
+    startLine: 98,
+    endLine: 112,
   },
   '/docs/ai/with-routing-policy': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 101,
-    endLine: 111,
+    startLine: 135,
+    endLine: 145,
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',
@@ -181,8 +181,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-tool-registry': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 116,
-    endLine: 134,
+    startLine: 150,
+    endLine: 168,
   },
   '/docs/ai/with-web-mcp-bridge': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',

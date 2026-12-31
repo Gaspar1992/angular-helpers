@@ -501,6 +501,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'collectRegisteredAiProviders',
     'createAiProviderProbeManager',
     'createAiSessionWithFailover',
+    'createAiTelemetryMiddleware',
     'executeAiTool',
     'isReadyFirstRouting',
     'isStandardSchema',
@@ -509,6 +510,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'resolveJsonSchemaConstraint',
     'validateAiSchema',
     'validateJsonSchema',
+    'wrapAiProvider',
     'wrapValidatedToolExecutor',
   ]),
   // Low-level ADK SSE formatting, request validation, and schema conversion helpers
