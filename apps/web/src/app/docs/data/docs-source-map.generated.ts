@@ -41,13 +41,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 155,
-    endLine: 157,
+    startLine: 116,
+    endLine: 118,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 345,
-    endLine: 424,
+    startLine: 339,
+    endLine: 418,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
