@@ -6,12 +6,17 @@ import {
   EnvironmentInjector,
   PLATFORM_ID,
   createEnvironmentInjector,
+  isSignal,
   signal,
 } from '@angular/core';
 import { HttpContext, HttpContextToken, HttpParams, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { workerHttpResource } from './worker-http-resource';
+import {
+  keepPreviousData,
+  workerHttpResource,
+  type WorkerHttpResourceRef,
+} from './worker-http-resource';
 import { withWorkerResourceDefaults } from './worker-http-providers';
 import { WORKER_HTTP_CONTEXT, WORKER_HTTP_TIMEOUT, WORKER_TARGET } from './worker-http-tokens';
 
@@ -845,5 +850,320 @@ describe('workerHttpResource', () => {
       addDocSpy.mockRestore();
       removeDocSpy.mockRestore();
     }
+  });
+
+  describe('placeholderData and keepPreviousData', () => {
+    it('reports isPlaceholderData() as false when no placeholderData is configured', async () => {
+      const page = signal(1);
+      const res: WorkerHttpResourceRef<{ page: number } | undefined> =
+        TestBed.runInInjectionContext(() =>
+          workerHttpResource<{ page: number }>(() => `/api/items?page=${page()}`),
+        );
+
+      expect(res.isPlaceholderData()).toBe(false);
+      TestBed.tick();
+      expect(res.isPlaceholderData()).toBe(false);
+
+      httpTesting.expectOne('/api/items?page=1').flush({ page: 1 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ page: 1 });
+      expect(res.isPlaceholderData()).toBe(false);
+
+      page.set(2);
+      TestBed.tick();
+      expect(res.value()).toBeUndefined();
+      expect(res.isPlaceholderData()).toBe(false);
+
+      httpTesting.expectOne('/api/items?page=2').flush({ page: 2 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ page: 2 });
+      expect(res.isPlaceholderData()).toBe(false);
+    });
+
+    it('retains previous page data with placeholderData: keepPreviousData during reactive transitions', async () => {
+      const page = signal(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<Array<{ id: number }>>(() => `/api/items?page=${page()}`, {
+          placeholderData: keepPreviousData,
+        }),
+      );
+
+      TestBed.tick();
+      expect(res.isLoading()).toBe(true);
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toBeUndefined();
+
+      httpTesting.expectOne('/api/items?page=1').flush([{ id: 1 }, { id: 2 }]);
+      await appRef.whenStable();
+      expect(res.value()).toEqual([{ id: 1 }, { id: 2 }]);
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.hasValue()).toBe(true);
+
+      // Transition to page 2 — previous page stays visible with isPlaceholderData() === true
+      page.set(2);
+      TestBed.tick();
+      const page2Req = httpTesting.expectOne('/api/items?page=2');
+      expect(res.isLoading()).toBe(true);
+      expect(res.status()).toBe('loading');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.hasValue()).toBe(true);
+      expect(res.value()).toEqual([{ id: 1 }, { id: 2 }]);
+
+      // Page 2 resolves — swaps to fresh data and clears placeholder flag
+      page2Req.flush([{ id: 3 }, { id: 4 }]);
+      await appRef.whenStable();
+      expect(res.isLoading()).toBe(false);
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual([{ id: 3 }, { id: 4 }]);
+    });
+
+    it('retains previous data even when value() is not read before changing the reactive signal', async () => {
+      const page = signal(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ page: number }>(() => `/api/unread?page=${page()}`, {
+          placeholderData: keepPreviousData,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/unread?page=1').flush({ page: 1 });
+      await appRef.whenStable();
+
+      // Change page without ever reading res.value() after page 1 resolved
+      page.set(2);
+      TestBed.tick();
+      const page2Req = httpTesting.expectOne('/api/unread?page=2');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.value()).toEqual({ page: 1 });
+
+      page2Req.flush({ page: 2 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ page: 2 });
+    });
+
+    it('serves static placeholderData before initial load and transitions isPlaceholderData from true to false', async () => {
+      const preview = { id: 42, title: 'Preview', loaded: false };
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ id: number; title: string; loaded: boolean }>('/api/item/42', {
+          placeholderData: preview,
+        }),
+      );
+
+      TestBed.tick();
+      const req = httpTesting.expectOne('/api/item/42');
+      expect(res.isLoading()).toBe(true);
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.hasValue()).toBe(true);
+      expect(res.value()).toEqual(preview);
+
+      req.flush({ id: 42, title: 'Real Title', loaded: true });
+      await appRef.whenStable();
+      expect(res.isLoading()).toBe(false);
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ id: 42, title: 'Real Title', loaded: true });
+    });
+
+    it('supports callback placeholderData receiving undefined initially and previousData on subsequent loads', async () => {
+      const receivedPrev: Array<{ id: number } | undefined> = [];
+      const itemId = signal(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ id: number }>(() => `/api/detail/${itemId()}`, {
+          placeholderData: (prev) => {
+            receivedPrev.push(prev);
+            return prev ?? { id: 0 };
+          },
+        }),
+      );
+
+      TestBed.tick();
+      const req1 = httpTesting.expectOne('/api/detail/1');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.value()).toEqual({ id: 0 });
+      expect(receivedPrev[0]).toBeUndefined();
+
+      req1.flush({ id: 1 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ id: 1 });
+
+      itemId.set(2);
+      TestBed.tick();
+      const req2 = httpTesting.expectOne('/api/detail/2');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.value()).toEqual({ id: 1 });
+      expect(receivedPrev[receivedPrev.length - 1]).toEqual({ id: 1 });
+
+      req2.flush({ id: 2 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ id: 2 });
+    });
+
+    it('clears placeholder state and returns undefined or defaultValue when reactive factory returns undefined', async () => {
+      const itemId = signal<number | undefined>(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ id: number }>(
+          () => {
+            const id = itemId();
+            return id !== undefined ? `/api/items/${id}` : undefined;
+          },
+          {
+            defaultValue: { id: -1 },
+            placeholderData: keepPreviousData,
+          },
+        ),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/items/1').flush({ id: 1 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ id: 1 });
+
+      // Return undefined -> idle state, no placeholder data, defaultValue exposed
+      itemId.set(undefined);
+      TestBed.tick();
+      expect(res.status()).toBe('idle');
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ id: -1 });
+
+      // Subsequent load does not leak pre-idle data
+      itemId.set(2);
+      TestBed.tick();
+      const req2 = httpTesting.expectOne('/api/items/2');
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ id: -1 });
+
+      req2.flush({ id: 2 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ id: 2 });
+    });
+
+    it('clears placeholder state and exposes error state without stale placeholder data on HTTP failure', async () => {
+      const page = signal(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ page: number }>(() => `/api/items?page=${page()}`, {
+          placeholderData: keepPreviousData,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/items?page=1').flush({ page: 1 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ page: 1 });
+
+      page.set(2);
+      TestBed.tick();
+      const req2 = httpTesting.expectOne('/api/items?page=2');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.value()).toEqual({ page: 1 });
+
+      req2.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+      await appRef.whenStable();
+
+      expect(res.status()).toBe('error');
+      expect(res.error()).toBeDefined();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.hasValue()).toBe(false);
+    });
+
+    it('applies keepPreviousData by default via withWorkerResourceDefaults unless overridden with placeholderData: undefined', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          ...withWorkerResourceDefaults({ keepPreviousData: true }).providers,
+        ],
+      });
+      httpTesting = TestBed.inject(HttpTestingController);
+      appRef = TestBed.inject(ApplicationRef);
+
+      const page = signal(1);
+      const inherited = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ page: number }>(() => `/api/default-keep?page=${page()}`),
+      );
+      const optedOut = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ page: number }>(() => `/api/opt-out?page=${page()}`, {
+          placeholderData: undefined,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/default-keep?page=1').flush({ page: 1 });
+      httpTesting.expectOne('/api/opt-out?page=1').flush({ page: 1 });
+      await appRef.whenStable();
+
+      page.set(2);
+      TestBed.tick();
+      const inheritedReq2 = httpTesting.expectOne('/api/default-keep?page=2');
+      const optedOutReq2 = httpTesting.expectOne('/api/opt-out?page=2');
+
+      expect(inherited.isPlaceholderData()).toBe(true);
+      expect(inherited.value()).toEqual({ page: 1 });
+
+      expect(optedOut.isPlaceholderData()).toBe(false);
+      expect(optedOut.value()).toBeUndefined();
+
+      inheritedReq2.flush({ page: 2 });
+      optedOutReq2.flush({ page: 2 });
+      await appRef.whenStable();
+
+      expect(inherited.isPlaceholderData()).toBe(false);
+      expect(inherited.value()).toEqual({ page: 2 });
+      expect(optedOut.isPlaceholderData()).toBe(false);
+      expect(optedOut.value()).toEqual({ page: 2 });
+    });
+
+    it('preserves WritableSignal value, set, update, reload, asReadonly, and destroy compatibility', async () => {
+      const page = signal(1);
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ count: number }>(() => `/api/counter?page=${page()}`, {
+          placeholderData: keepPreviousData,
+        }),
+      );
+
+      expect(isSignal(res.value)).toBe(true);
+      expect(isSignal(res.isPlaceholderData)).toBe(true);
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/counter?page=1').flush({ count: 10 });
+      await appRef.whenStable();
+      expect(res.value()).toEqual({ count: 10 });
+
+      // Reload retains previous value with isPlaceholderData() === true
+      expect(res.reload()).toBe(true);
+      TestBed.tick();
+      const reloadReq = httpTesting.expectOne('/api/counter?page=1');
+      expect(res.status()).toBe('reloading');
+      expect(res.isPlaceholderData()).toBe(true);
+      expect(res.value()).toEqual({ count: 10 });
+      expect(res.asReadonly().value()).toEqual({ count: 10 });
+      expect(res.value.asReadonly()()).toEqual({ count: 10 });
+
+      reloadReq.flush({ count: 20 });
+      await appRef.whenStable();
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ count: 20 });
+
+      // Local set and update clear placeholder state and write through to resourceRef
+      res.set({ count: 25 });
+      expect(res.status()).toBe('local');
+      expect(res.isPlaceholderData()).toBe(false);
+      expect(res.value()).toEqual({ count: 25 });
+
+      res.update((prev) => ({ count: (prev?.count ?? 0) + 5 }));
+      expect(res.value()).toEqual({ count: 30 });
+
+      res.value.set({ count: 35 });
+      expect(res.value()).toEqual({ count: 35 });
+
+      res.value.update((prev) => ({ count: (prev?.count ?? 0) + 1 }));
+      expect(res.value()).toEqual({ count: 36 });
+
+      res.destroy();
+      expect(res.status()).toBe('idle');
+      expect(res.isPlaceholderData()).toBe(false);
+    });
   });
 });
