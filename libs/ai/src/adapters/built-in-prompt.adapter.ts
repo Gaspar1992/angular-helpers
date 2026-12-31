@@ -586,6 +586,7 @@ export function createBuiltInPromptProvider(
 ): AiProvider {
   return {
     kind: 'built-in',
+    id: 'built-in',
 
     async availability(options?: AiAvailabilityOptions): Promise<AiAvailability> {
       const resolved = resolveNativeLanguageModel(platformId);

@@ -2,6 +2,7 @@ import { type Injector, runInInjectionContext } from '@angular/core';
 import type {
   AiAgentTurnResult,
   AiCumulativeUsage,
+  AiFinishReason,
   AiInterceptorFn,
   AiInterceptorOperation,
   AiInterceptorRequest,
@@ -238,6 +239,18 @@ export function wrapAiSessionWithInterceptors(
     },
     get cumulativeUsage(): AiCumulativeUsage | undefined {
       return baseSession.cumulativeUsage;
+    },
+    get inputTokens(): number | undefined {
+      return baseSession.inputTokens;
+    },
+    get outputTokens(): number | undefined {
+      return baseSession.outputTokens;
+    },
+    get totalTokens(): number | undefined {
+      return baseSession.totalTokens;
+    },
+    get finishReason(): AiFinishReason | undefined {
+      return baseSession.finishReason;
     },
 
     prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {

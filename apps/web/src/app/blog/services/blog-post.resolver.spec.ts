@@ -1159,4 +1159,54 @@ Body content.
     expect(lastCall?.alternates).toBeUndefined();
     expect(document.head.querySelectorAll('link[rel="alternate"][hreflang]')).toHaveLength(0);
   });
+
+  it('parses linenums and highlight fence metadata and preserves line wrappers through sanitizeBlogHtml', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const md = `---
+title: Code Metadata Post
+---
+
+\`\`\`ts linenums {2-3}
+const a = 1;
+const b = 2;
+const c = 3;
+\`\`\`
+
+\`\`\`typescript highlight="1"
+const solo = true;
+\`\`\`
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const res = await firstValueFrom(fetchBlogPost('code-metadata-post', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const htmlStr = res.status === 'found' ? String(res.post.html ?? '') : '';
+
+    const container = document.createElement('div');
+    container.innerHTML = htmlStr;
+    const codeBlocks = container.querySelectorAll('pre > code');
+    expect(codeBlocks).toHaveLength(2);
+
+    const firstLines = codeBlocks[0].querySelectorAll('.code-line');
+    expect(codeBlocks[0].classList.contains('language-ts')).toBe(true);
+    expect(codeBlocks[0].classList.contains('has-line-formatting')).toBe(true);
+    expect(firstLines).toHaveLength(3);
+    expect(firstLines[0].classList.contains('code-line-highlighted')).toBe(false);
+    expect(firstLines[1].classList.contains('code-line-highlighted')).toBe(true);
+    expect(firstLines[2].classList.contains('code-line-highlighted')).toBe(true);
+    const firstGutter = firstLines[0].querySelector('.code-line-number');
+    expect(firstGutter?.textContent).toBe('1');
+    expect(firstGutter?.getAttribute('role')).toBe('presentation');
+    expect(firstGutter?.getAttribute('aria-hidden')).toBe('true');
+
+    const secondLines = codeBlocks[1].querySelectorAll('.code-line');
+    expect(codeBlocks[1].classList.contains('language-typescript')).toBe(true);
+    expect(secondLines).toHaveLength(1);
+    expect(secondLines[0].classList.contains('code-line-highlighted')).toBe(true);
+    expect(codeBlocks[1].querySelectorAll('.code-line-number')).toHaveLength(0);
+  });
 });

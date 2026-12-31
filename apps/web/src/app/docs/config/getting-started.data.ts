@@ -22,8 +22,6 @@ export interface PackageCompatibilityEntry {
   readonly docsLink: string;
   readonly angularRange: string;
   readonly externalPeers: readonly PeerDependencySpec[];
-  readonly ssrSafe: boolean;
-  readonly zonelessSafe: boolean;
 }
 
 export interface AngularVersionSupportRow {
@@ -96,8 +94,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/core',
     angularRange: getAngularRangeForPackage('core'),
     externalPeers: [],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'browser-web-apis',
@@ -106,8 +102,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/browser-web-apis',
     angularRange: getAngularRangeForPackage('browser-web-apis'),
     externalPeers: [],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'security',
@@ -116,8 +110,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/security',
     angularRange: getAngularRangeForPackage('security'),
     externalPeers: [],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'worker-http',
@@ -131,8 +123,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
       { name: 'web-streams-polyfill', range: '^4.0.0', optional: true },
       { name: 'esbuild', range: '>=0.20.0', optional: true },
     ],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'storage',
@@ -141,8 +131,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/storage',
     angularRange: getAngularRangeForPackage('storage'),
     externalPeers: [{ name: '@toon-format/toon', range: '^2.0.0', optional: true }],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'openlayers',
@@ -151,8 +139,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/openlayers',
     angularRange: getAngularRangeForPackage('openlayers'),
     externalPeers: [{ name: 'ol', range: '^10.0.0', optional: false }],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'yjs',
@@ -166,8 +152,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
       { name: 'y-protocols', range: '^1.0.5', optional: true },
       { name: 'y-websocket', range: '^2.0.0 || ^3.0.0', optional: true },
     ],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'ai',
@@ -179,8 +163,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
       { name: '@google/adk', range: '^2.7.0', optional: true },
       { name: 'express', range: '^4.21.0 || ^5.0.0', optional: true },
     ],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'testing',
@@ -189,8 +171,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/testing',
     angularRange: getAngularRangeForPackage('testing'),
     externalPeers: [{ name: 'vitest', range: '^3.0.0 || ^4.0.0', optional: true }],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
   {
     id: 'schematics',
@@ -199,8 +179,6 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     docsLink: '/docs/schematics',
     angularRange: getAngularRangeForPackage('schematics'),
     externalPeers: [{ name: 'typescript', range: '^5.8.0 || ^6.0.0', optional: false }],
-    ssrSafe: true,
-    zonelessSafe: true,
   },
 ];
 

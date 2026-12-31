@@ -57,6 +57,76 @@ import { WidgetErrorFallbackComponent } from '../../../shared/components/widget-
 export type MapToolMode = 'none' | 'select' | 'draw' | 'modify' | 'measure';
 export type DrawGeometryType = 'Polygon' | 'LineString' | 'Point' | 'Circle' | 'Ellipse' | 'Donut';
 
+type PrimaryMapToolMode = Exclude<MapToolMode, 'none'>;
+
+interface DrawShapeButtonConfig {
+  readonly type: DrawGeometryType;
+  readonly title: string;
+  readonly ariaLabel: string;
+  readonly strokeWidth: number;
+}
+
+interface PrimaryToolButtonConfig {
+  readonly mode: PrimaryMapToolMode;
+  readonly label: string;
+  readonly ariaLabel: string;
+  readonly getTitle: (ctrl: OpenLayersMapController) => string;
+  readonly isActive: (ctrl: OpenLayersMapController) => boolean;
+  readonly toggle: (ctrl: OpenLayersMapController) => void;
+  readonly iconPaths: readonly string[];
+}
+
+const DRAW_SHAPE_BUTTONS: readonly DrawShapeButtonConfig[] = [
+  { type: 'Polygon', title: 'Polygon', ariaLabel: 'Draw polygon', strokeWidth: 2.5 },
+  { type: 'LineString', title: 'Line', ariaLabel: 'Draw line', strokeWidth: 2.5 },
+  { type: 'Point', title: 'Point', ariaLabel: 'Draw point', strokeWidth: 3 },
+  { type: 'Circle', title: 'Circle', ariaLabel: 'Draw circle', strokeWidth: 2.5 },
+  { type: 'Ellipse', title: 'Ellipse', ariaLabel: 'Draw ellipse', strokeWidth: 2.5 },
+  { type: 'Donut', title: 'Donut', ariaLabel: 'Draw donut', strokeWidth: 2.5 },
+];
+
+const PRIMARY_TOOL_BUTTONS: readonly PrimaryToolButtonConfig[] = [
+  {
+    mode: 'select',
+    label: 'Select',
+    ariaLabel: 'Select tool',
+    getTitle: () => 'Select Features',
+    isActive: (ctrl) => ctrl.selectActive(),
+    toggle: (ctrl) => ctrl.toggleSelect(),
+    iconPaths: ['M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z'],
+  },
+  {
+    mode: 'draw',
+    label: 'Draw',
+    ariaLabel: 'Draw tool',
+    getTitle: (ctrl) => `Draw ${ctrl.drawType()}`,
+    isActive: (ctrl) => ctrl.drawActive(),
+    toggle: (ctrl) => ctrl.toggleDraw(),
+    iconPaths: ['M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z'],
+  },
+  {
+    mode: 'modify',
+    label: 'Modify',
+    ariaLabel: 'Modify tool',
+    getTitle: () => 'Modify Features',
+    isActive: (ctrl) => ctrl.modifyActive(),
+    toggle: (ctrl) => ctrl.toggleModify(),
+    iconPaths: [
+      'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
+      'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z',
+    ],
+  },
+  {
+    mode: 'measure',
+    label: 'Measure',
+    ariaLabel: 'Measure tool',
+    getTitle: () => 'Measure Distance/Area',
+    isActive: (ctrl) => ctrl.measureActive(),
+    toggle: (ctrl) => ctrl.toggleMeasure(),
+    iconPaths: ['M3 3v18h18', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
+  },
+];
+
 interface WebGLVariableUpdatable {
   updateVariables(vars: Record<string, string | number | boolean | number[]>): void;
 }
@@ -762,141 +832,52 @@ export class OpenLayersMapController {
                 aria-label="Drawing options"
               >
                 <div class="ol-demo-toolbar__group" role="group" aria-label="Drawing shapes">
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="ctrl().drawType() === 'Polygon'"
-                    [attr.aria-pressed]="ctrl().drawType() === 'Polygon'"
-                    (click)="ctrl().onDrawTypeClick('Polygon')"
-                    title="Polygon"
-                    aria-label="Draw polygon"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
+                  @for (shape of drawShapeButtons; track shape.type) {
+                    <button
+                      type="button"
+                      class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
+                      [class.ol-demo-toolbar__btn--active-secondary]="
+                        ctrl().drawType() === shape.type
+                      "
+                      [attr.aria-pressed]="ctrl().drawType() === shape.type"
+                      (click)="ctrl().onDrawTypeClick(shape.type)"
+                      [title]="shape.title"
+                      [attr.aria-label]="shape.ariaLabel"
                     >
-                      <path d="M12 2l10 6v10l-10 6-10-6V8z" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="
-                      ctrl().drawType() === 'LineString'
-                    "
-                    [attr.aria-pressed]="ctrl().drawType() === 'LineString'"
-                    (click)="ctrl().onDrawTypeClick('LineString')"
-                    title="Line"
-                    aria-label="Draw line"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                    >
-                      <path d="M5 19L19 5" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="ctrl().drawType() === 'Point'"
-                    [attr.aria-pressed]="ctrl().drawType() === 'Point'"
-                    (click)="ctrl().onDrawTypeClick('Point')"
-                    title="Point"
-                    aria-label="Draw point"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="3"
-                    >
-                      <circle cx="12" cy="12" r="4" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="ctrl().drawType() === 'Circle'"
-                    [attr.aria-pressed]="ctrl().drawType() === 'Circle'"
-                    (click)="ctrl().onDrawTypeClick('Circle')"
-                    title="Circle"
-                    aria-label="Draw circle"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="ctrl().drawType() === 'Ellipse'"
-                    [attr.aria-pressed]="ctrl().drawType() === 'Ellipse'"
-                    (click)="ctrl().onDrawTypeClick('Ellipse')"
-                    title="Ellipse"
-                    aria-label="Draw ellipse"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                    >
-                      <ellipse cx="12" cy="12" rx="9" ry="5" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="ol-demo-toolbar__btn ol-demo-toolbar__btn--icon"
-                    [class.ol-demo-toolbar__btn--active-secondary]="ctrl().drawType() === 'Donut'"
-                    [attr.aria-pressed]="ctrl().drawType() === 'Donut'"
-                    (click)="ctrl().onDrawTypeClick('Donut')"
-                    title="Donut"
-                    aria-label="Draw donut"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <circle cx="12" cy="12" r="4" />
-                    </svg>
-                  </button>
+                      <svg
+                        aria-hidden="true"
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        [attr.stroke-width]="shape.strokeWidth"
+                      >
+                        @switch (shape.type) {
+                          @case ('Polygon') {
+                            <path d="M12 2l10 6v10l-10 6-10-6V8z" />
+                          }
+                          @case ('LineString') {
+                            <path d="M5 19L19 5" />
+                          }
+                          @case ('Point') {
+                            <circle cx="12" cy="12" r="4" />
+                          }
+                          @case ('Circle') {
+                            <circle cx="12" cy="12" r="10" />
+                          }
+                          @case ('Ellipse') {
+                            <ellipse cx="12" cy="12" rx="9" ry="5" />
+                          }
+                          @case ('Donut') {
+                            <circle cx="12" cy="12" r="9" />
+                            <circle cx="12" cy="12" r="4" />
+                          }
+                        }
+                      </svg>
+                    </button>
+                  }
                 </div>
                 <div class="ol-demo-toolbar__divider" aria-hidden="true"></div>
                 <span class="ol-demo-toolbar__hint">{{ ctrl().activeToolHint() }}</span>
@@ -985,113 +966,35 @@ export class OpenLayersMapController {
               role="toolbar"
               aria-label="Map tools"
             >
-              <button
-                type="button"
-                class="ol-demo-toolbar__btn"
-                [class.ol-demo-toolbar__btn--active]="ctrl().selectActive()"
-                [attr.aria-pressed]="ctrl().selectActive()"
-                (click)="ctrl().toggleSelect()"
-                title="Select Features"
-                aria-label="Select tool"
-              >
-                <svg
-                  aria-hidden="true"
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+              @for (tool of primaryToolButtons; track tool.mode) {
+                <button
+                  type="button"
+                  class="ol-demo-toolbar__btn"
+                  [class.ol-demo-toolbar__btn--active]="tool.isActive(ctrl())"
+                  [attr.aria-pressed]="tool.isActive(ctrl())"
+                  (click)="tool.toggle(ctrl())"
+                  [title]="tool.getTitle(ctrl())"
+                  [attr.aria-label]="tool.ariaLabel"
                 >
-                  <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-                </svg>
-                <span class="ol-demo-toolbar__label">Select</span>
-              </button>
-
-              <button
-                type="button"
-                class="ol-demo-toolbar__btn"
-                [class.ol-demo-toolbar__btn--active]="ctrl().drawActive()"
-                [attr.aria-pressed]="ctrl().drawActive()"
-                (click)="ctrl().toggleDraw()"
-                title="Draw {{ ctrl().drawType() }}"
-                aria-label="Draw tool"
-              >
-                <svg
-                  aria-hidden="true"
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-                </svg>
-                <span class="ol-demo-toolbar__label">Draw</span>
-              </button>
-
-              <button
-                type="button"
-                class="ol-demo-toolbar__btn"
-                [class.ol-demo-toolbar__btn--active]="ctrl().modifyActive()"
-                [attr.aria-pressed]="ctrl().modifyActive()"
-                (click)="ctrl().toggleModify()"
-                title="Modify Features"
-                aria-label="Modify tool"
-              >
-                <svg
-                  aria-hidden="true"
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                </svg>
-                <span class="ol-demo-toolbar__label">Modify</span>
-              </button>
-
-              <button
-                type="button"
-                class="ol-demo-toolbar__btn"
-                [class.ol-demo-toolbar__btn--active]="ctrl().measureActive()"
-                [attr.aria-pressed]="ctrl().measureActive()"
-                (click)="ctrl().toggleMeasure()"
-                title="Measure Distance/Area"
-                aria-label="Measure tool"
-              >
-                <svg
-                  aria-hidden="true"
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M3 3v18h18" />
-                  <path d="M18 17V9" />
-                  <path d="M13 17V5" />
-                  <path d="M8 17v-3" />
-                </svg>
-                <span class="ol-demo-toolbar__label">Measure</span>
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    @for (path of tool.iconPaths; track path) {
+                      <path [attr.d]="path" />
+                    }
+                  </svg>
+                  <span class="ol-demo-toolbar__label">{{ tool.label }}</span>
+                </button>
+              }
 
               @if (
                 (ctrl().selectActive() || ctrl().modifyActive()) &&
@@ -1212,6 +1115,8 @@ export class OpenLayersMapController {
 export class OpenLayersMapWidgetComponent {
   protected readonly mapDemo = OPENLAYERS_SNIPPETS.interactiveMap;
   protected readonly webglFlatStyle = OPENLAYERS_WEBGL_FLAT_STYLE;
+  protected readonly drawShapeButtons = DRAW_SHAPE_BUTTONS;
+  protected readonly primaryToolButtons = PRIMARY_TOOL_BUTTONS;
 
   readonly controller = input<OpenLayersMapController | undefined>(undefined);
   readonly webglLayer = viewChild<WebGLVariableUpdatable>('webglLayer');

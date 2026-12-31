@@ -400,4 +400,48 @@ describe('InMemoryStorageTransport', () => {
     unsubSibling();
     unsubUntagged();
   });
+
+  it('should support readMany, writeMany, deleteMany, clear, keys, values, and entries with onChange notifications', async () => {
+    const transport = new InMemoryStorageTransport();
+    const cb1 = vi.fn();
+    const cb2 = vi.fn();
+    const unsub1 = transport.onChange('k1', cb1);
+    const unsub2 = transport.onChange('k2', cb2, { origin: 'writer-1' });
+
+    await transport.writeMany([
+      ['k1', { a: 1 }],
+      ['k2', { a: 2 }],
+    ]);
+    await Promise.resolve();
+
+    expect(cb1).toHaveBeenCalledWith({ a: 1 });
+    expect(cb2).toHaveBeenCalledWith({ a: 2 });
+
+    expect(await transport.readMany<{ a: number }>(['k1', 'missing', 'k2'])).toEqual([
+      { a: 1 },
+      undefined,
+      { a: 2 },
+    ]);
+    expect(await transport.keys()).toEqual(['k1', 'k2']);
+    expect(await transport.values<{ a: number }>()).toEqual([{ a: 1 }, { a: 2 }]);
+    expect(await transport.entries<{ a: number }>()).toEqual([
+      ['k1', { a: 1 }],
+      ['k2', { a: 2 }],
+    ]);
+
+    await transport.deleteMany(['k2']);
+    await Promise.resolve();
+    expect(await transport.keys()).toEqual(['k1']);
+    expect(cb2).toHaveBeenLastCalledWith(undefined);
+
+    await transport.clear({ origin: 'writer-1' });
+    await Promise.resolve();
+    expect(await transport.keys()).toEqual([]);
+    expect(cb1).toHaveBeenLastCalledWith(undefined);
+    // cb2 has origin 'writer-1' so clear with matching origin skips it
+    expect(cb2).toHaveBeenCalledTimes(2);
+
+    unsub1();
+    unsub2();
+  });
 });
