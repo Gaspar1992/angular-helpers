@@ -644,6 +644,44 @@ export interface WebStorageChatPersistenceOptions extends AiChatCodecOptions {
   readonly platformId?: object;
 }
 
+/** Options for `createIndexedDbChatPersistenceAdapter()`. */
+export interface IndexedDbChatPersistenceOptions extends AiChatCodecOptions {
+  /** IndexedDB database name. Defaults to `'@angular-helpers/ai'`. */
+  readonly dbName?: string;
+  /** Object store name inside the database. Defaults to `'chat-threads'`. */
+  readonly storeName?: string;
+  /** Database schema version. Defaults to `1`. */
+  readonly version?: number;
+  /** Angular `PLATFORM_ID` value used for SSR detection. */
+  readonly platformId?: object;
+  /** Optional `IDBFactory` override (defaults to `globalThis.indexedDB`). */
+  readonly indexedDB?: IDBFactory;
+}
+
+/** Options for `injectChatThreads()`. */
+export interface AiChatThreadsOptions {
+  /** Optional persistence adapter override. Defaults to the DI-provided `AI_CHAT_PERSISTENCE` adapter. */
+  readonly adapter?: AiChatPersistenceAdapter;
+  /** Non-fatal error hook invoked when listing or deleting persisted threads fails. */
+  readonly onError?: (error: unknown) => void;
+}
+
+/** Signal-first reactive handle returned by `injectChatThreads()`. */
+export interface AiChatThreadsHandle {
+  /** Reactive list of persisted thread IDs reported by the persistence adapter. */
+  readonly threads: Signal<readonly string[]>;
+  /** Whether a thread list refresh or delete operation is currently in flight. */
+  readonly isLoading: Signal<boolean>;
+  /** Most recent non-fatal persistence error encountered while listing or deleting threads. */
+  readonly error: Signal<unknown>;
+  /** Reloads the persisted thread IDs from the configured adapter. */
+  refresh(): Promise<readonly string[]>;
+  /** Deletes a persisted thread by ID and refreshes the reactive thread list. */
+  deleteThread(threadId: string): Promise<void>;
+  /** Clears the current `error` signal without modifying persisted threads. */
+  clearError(): void;
+}
+
 /** Lifecycle event emitted by `AiChatOptions.onFinish` when a chat turn completes. */
 export interface AiChatFinishEvent {
   readonly message: AiChatMessage;
@@ -979,6 +1017,10 @@ export interface AiAgentOptions extends LanguageModelOptions {
   readonly threadId?: AiChatThreadId;
   /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
   readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
+  /** Optional lifecycle hook invoked when an agent run completes normally with a final assistant message. */
+  readonly onFinish?: (event: AiChatFinishEvent) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when an agent operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectAiAgent()`. */
@@ -1002,8 +1044,11 @@ export interface AiAgentHandle {
   readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
+  regenerate(options?: AiChatRegenerateOptions): Promise<AiChatMessage | null>;
   respondToToolApproval(response: AiToolApprovalResponse): void;
-  setMessages(messages: readonly AiChatMessage[]): void;
+  setMessages(messages: AiChatMessagesUpdater): void;
+  editMessage(messageId: string, input: AiPromptInput): Promise<AiChatMessage | null>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;
