@@ -578,6 +578,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'workerHttpMutation',
+            route: '/docs/worker-http/worker-http-mutation',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {

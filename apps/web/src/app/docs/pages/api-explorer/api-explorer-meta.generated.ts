@@ -1083,6 +1083,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/worker-http/backend',
   },
   {
+    route: '/docs/worker-http/worker-http-mutation',
+    description:
+      'Creates a declarative HTTP mutation primitive over WorkerHttpClient and @angular-helpers/core mutationSignal with reactive state, optimistic rollback hooks, AbortSignal cancellation, declarative cache invalidation, and offline-queued HTTP 202 detection.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/worker-http/backend',
+  },
+  {
     route: '/docs/storage/inject-storage-signal',
     description:
       'An advanced reactive L1 Signal backed by asynchronous L2 storage transport. Now featuring direct data access and separate loading/error sub-signals.',
