@@ -14,6 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
 import { HorizontalScrollStripDirective } from '../shared/directives/horizontal-scroll-strip.directive';
 import { PopupDismissDirective } from '../shared/directives/popup-dismiss.directive';
@@ -106,6 +107,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ExternalLinkIconComponent,
     SiteFooterComponent,
     RovingFocusDirective,
     HorizontalScrollStripDirective,
@@ -248,20 +250,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                         }
                         <span>{{ feed.label }}</span>
                       </span>
-                      <svg
-                        aria-hidden="true"
-                        class="w-3 h-3 text-text-muted shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          d="M7 17 17 7M17 7H8M17 7v9"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
+                      <app-external-link-icon class="text-text-muted" />
                     </a>
                   }
                 </div>

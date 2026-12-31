@@ -14,6 +14,7 @@ import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
 import { getPackageReleaseChannel } from '../../../core/config/release-channel';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
+import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
 import {
   PackageManagerSwitcherComponent,
@@ -43,6 +44,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ExternalLinkIconComponent,
     PackageIconComponent,
     CodeBlockComponent,
     PackageManagerSwitcherComponent,
@@ -204,7 +206,7 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
                 "
                 class="inline-flex items-center min-h-7 px-2.5 py-1 rounded-lg text-[0.7rem] font-mono font-bold border border-primary/25 bg-primary/10 text-primary hover:bg-primary/20 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
-                npm <span aria-hidden="true" class="ml-0.5">↗</span>
+                npm <app-external-link-icon [size]="11" class="ml-0.5" />
               </a>
               <button
                 type="button"

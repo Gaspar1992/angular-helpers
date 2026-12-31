@@ -94,10 +94,10 @@ function extractJobSection(workflowYaml, jobName) {
   return sectionLines.join('\n');
 }
 
-function extractPublishSteps(publishJobYaml) {
-  const lines = publishJobYaml.split('\n');
+function extractJobSteps(jobYaml, jobName) {
+  const lines = jobYaml.split('\n');
   const stepsHeaderIndex = lines.findIndex((line) => /^\s+steps:\s*(?:#.*)?$/.test(line));
-  assert.notEqual(stepsHeaderIndex, -1, 'Expected "publish" job to define a "steps:" section.');
+  assert.notEqual(stepsHeaderIndex, -1, `Expected "${jobName}" job to define a "steps:" section.`);
 
   const stepsIndent = getIndent(lines[stepsHeaderIndex]);
   const stepBlocks = [];
@@ -127,6 +127,10 @@ function extractPublishSteps(publishJobYaml) {
   }
 
   return stepBlocks.map((stepLines) => parseStep(stepLines));
+}
+
+function extractPublishSteps(publishJobYaml) {
+  return extractJobSteps(publishJobYaml, 'publish');
 }
 
 function parseStep(stepLines) {
@@ -463,6 +467,28 @@ jobs:
       publishSteps[attestIdx].uses,
       /^actions\/attest-build-provenance@[0-9a-f]{40}$/,
       'Expected actions/attest-build-provenance to be pinned to a 40-character commit SHA.',
+    );
+  });
+
+  it('includes hidden files when uploading dist-packages artifact so dotfiles (.npmignore) pass SHA-256 verification', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    const buildJobYaml = extractJobSection(workflowYaml, 'build');
+    const buildSteps = extractJobSteps(buildJobYaml, 'build');
+
+    const uploadStep = buildSteps.find(
+      (step) =>
+        step.uses?.startsWith('actions/upload-artifact@') &&
+        step.withInputs.name === 'dist-packages',
+    );
+
+    assert.ok(
+      uploadStep,
+      'Expected "build" job in .github/workflows/release.yml to upload the "dist-packages" artifact.',
+    );
+    assert.equal(
+      uploadStep.withInputs['include-hidden-files'],
+      'true',
+      'Expected "Upload built packages" step in .github/workflows/release.yml to set "include-hidden-files: true" so hidden files (e.g. .npmignore) are preserved for dist-packages.sha256 verification.',
     );
   });
 });
