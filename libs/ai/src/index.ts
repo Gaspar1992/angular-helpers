@@ -89,12 +89,16 @@ export {
 } from './utils/ai-schema';
 export {
   aiAvailabilityRank,
+  buildAiProbeAvailabilityOptions,
   collectRegisteredAiProviders,
+  createAiProviderProbeManager,
   createAiSessionWithFailover,
   isReadyFirstRouting,
   orderAiProviderCandidates,
   resolveAiProviderFromCandidates,
+  type AiProviderProbeManager,
   type AiProviderRoutingOptions,
+  type CreateAiProviderProbeManagerConfig,
   type CreateAiSessionWithFailoverConfig,
   type CreatedAiProviderSession,
   type ResolvedAiProviderCandidate,

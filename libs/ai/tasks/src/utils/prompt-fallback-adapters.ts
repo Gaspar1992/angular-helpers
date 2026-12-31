@@ -1,4 +1,9 @@
-import type { AiAvailability, AiProvider, AiSession } from '@angular-helpers/ai';
+import {
+  type AiAvailability,
+  type AiProvider,
+  type AiSession,
+  buildAiProbeAvailabilityOptions,
+} from '@angular-helpers/ai';
 import type {
   AiLanguageDetectionResult,
   AiLanguageDetectorAdapter,
@@ -86,10 +91,11 @@ interface StructuredLanguageDetectionResponse {
 function probePromptAvailability(
   provider: AiProvider,
   options: AiTaskBaseOptions,
+  signal?: AbortSignal,
 ): Promise<AiAvailability> {
-  return options.model !== undefined
-    ? provider.availability({ model: options.model })
-    : provider.availability();
+  const baseOptions = options.model !== undefined ? { model: options.model } : undefined;
+  const availabilityOptions = buildAiProbeAvailabilityOptions(baseOptions, signal);
+  return availabilityOptions ? provider.availability(availabilityOptions) : provider.availability();
 }
 
 function createAbortError(abortSignal: AbortSignal): unknown {
@@ -257,7 +263,7 @@ function createContextAwarePromptAdapter<
 ): AiTaskAdapter<Options, Session> {
   return {
     kind: provider.kind,
-    availability: (options) => probePromptAvailability(provider, options),
+    availability: (options, signal) => probePromptAvailability(provider, options, signal),
     async createSession(
       options: Options,
       signal?: AbortSignal,
@@ -324,7 +330,7 @@ export function createPromptSummarizerAdapter(provider: AiProvider): AiSummarize
 export function createPromptTranslatorAdapter(provider: AiProvider): AiTranslatorAdapter {
   return {
     kind: provider.kind,
-    availability: (options) => probePromptAvailability(provider, options),
+    availability: (options, signal) => probePromptAvailability(provider, options, signal),
     async createSession(
       options: AiTranslatorOptions,
       signal?: AbortSignal,
@@ -359,7 +365,7 @@ export function createPromptLanguageDetectorAdapter(
 ): AiLanguageDetectorAdapter {
   return {
     kind: provider.kind,
-    availability: (options) => probePromptAvailability(provider, options),
+    availability: (options, signal) => probePromptAvailability(provider, options, signal),
     async createSession(
       options: AiLanguageDetectorOptions,
       signal?: AbortSignal,
