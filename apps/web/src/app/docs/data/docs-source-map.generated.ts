@@ -761,8 +761,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
-    startLine: 111,
-    endLine: 337,
+    startLine: 124,
+    endLine: 454,
   },
   '/docs/openlayers/attribution-control': {
     sourcePath: 'libs/openlayers/controls/src/features/attribution-control.component.ts',
