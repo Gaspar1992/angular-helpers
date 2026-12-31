@@ -68,6 +68,7 @@ export interface AiSessionController {
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
+  hasPendingSession(): boolean;
   abortPendingSession(): void;
   resetSession(): void;
 
@@ -540,6 +541,7 @@ export function createAiSessionControllerFromDeps(
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
     ensureSession,
+    hasPendingSession: () => pendingSession !== null || sessionAbortController !== null,
     abortPendingSession,
     resetSession,
     acquireIsolatedSession,
