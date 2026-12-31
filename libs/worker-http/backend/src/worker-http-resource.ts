@@ -233,6 +233,7 @@ export function workerHttpResource<TResult = unknown>(
     refetchOnWindowFocus: optRefetchOnWindowFocus,
     refetchOnReconnect: optRefetchOnReconnect,
     refetchInterval: optRefetchInterval,
+    refetchIntervalInBackground: optRefetchIntervalInBackground,
     ...resourceOptions
   } = options ?? {};
 
@@ -246,6 +247,8 @@ export function workerHttpResource<TResult = unknown>(
   const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
   const refetchOnReconnect = optRefetchOnReconnect ?? defaults?.refetchOnReconnect ?? false;
   const refetchInterval = optRefetchInterval ?? defaults?.refetchInterval ?? false;
+  const refetchIntervalInBackground =
+    optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
 
   const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
   const isServer = platformId !== null && isPlatformServer(platformId);
@@ -378,12 +381,16 @@ export function workerHttpResource<TResult = unknown>(
     return originalReload();
   };
 
-  const triggerCacheBypassReload = (): void => {
+  const triggerCacheBypassReload = (): boolean => {
     if (!isResourceActive()) {
-      return;
+      return false;
+    }
+    if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
+      return false;
     }
     pendingCacheBypass = true;
     reloadTick.update((n) => n + 1);
+    return true;
   };
 
   const cleanups: Array<() => void> = [];
@@ -422,18 +429,43 @@ export function workerHttpResource<TResult = unknown>(
     const doc = typeof document !== 'undefined' ? document : null;
 
     if (refetchOnWindowFocus) {
+      let focusRefetchPending = false;
+
+      const triggerFocusReload = (): void => {
+        if (focusRefetchPending) {
+          if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
+            return;
+          }
+          focusRefetchPending = false;
+        }
+        if (triggerCacheBypassReload()) {
+          focusRefetchPending = true;
+        }
+      };
+
       if (win && typeof win.addEventListener === 'function') {
         const onFocus = (): void => {
-          triggerCacheBypassReload();
+          triggerFocusReload();
+        };
+        const onBlur = (): void => {
+          focusRefetchPending = false;
         };
         win.addEventListener('focus', onFocus);
-        cleanups.push(() => win.removeEventListener('focus', onFocus));
+        win.addEventListener('blur', onBlur);
+        cleanups.push(() => {
+          win.removeEventListener('focus', onFocus);
+          win.removeEventListener('blur', onBlur);
+        });
       }
 
       if (doc && typeof doc.addEventListener === 'function') {
         const onVisibilityChange = (): void => {
+          if (doc.visibilityState === 'hidden') {
+            focusRefetchPending = false;
+            return;
+          }
           if (doc.visibilityState === 'visible') {
-            triggerCacheBypassReload();
+            triggerFocusReload();
           }
         };
         doc.addEventListener('visibilitychange', onVisibilityChange);
@@ -455,6 +487,9 @@ export function workerHttpResource<TResult = unknown>(
       refetchInterval > 0
     ) {
       const timerId = setInterval(() => {
+        if (!refetchIntervalInBackground && doc?.visibilityState === 'hidden') {
+          return;
+        }
         triggerCacheBypassReload();
       }, refetchInterval);
       cleanups.push(() => clearInterval(timerId));

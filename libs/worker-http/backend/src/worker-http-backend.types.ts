@@ -143,6 +143,13 @@ export interface WorkerHttpResourceRefetchOptions {
    * @default false
    */
   refetchInterval?: number | false;
+  /**
+   * Continue polling on `refetchInterval` while `document.visibilityState === 'hidden'`.
+   * When `false`, interval ticks are skipped while the tab is hidden and resume
+   * automatically once the tab becomes visible again.
+   * @default false
+   */
+  refetchIntervalInBackground?: boolean;
 }
 
 export type {

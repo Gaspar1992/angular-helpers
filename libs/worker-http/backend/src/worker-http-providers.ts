@@ -378,6 +378,7 @@ export function withWorkerResourceDefaults(
           refetchOnWindowFocus: defaults.refetchOnWindowFocus ?? false,
           refetchOnReconnect: defaults.refetchOnReconnect ?? false,
           refetchInterval: defaults.refetchInterval ?? false,
+          refetchIntervalInBackground: defaults.refetchIntervalInBackground ?? false,
         },
       },
     ],

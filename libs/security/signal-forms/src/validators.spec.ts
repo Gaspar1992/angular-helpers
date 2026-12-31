@@ -169,7 +169,9 @@ describe('Signal Forms Security Validators', () => {
 
         // Wait for async validation resource
         await vi.waitFor(() => {
-          expect(mockHibpService.isPasswordLeaked).toHaveBeenCalledWith('compromisedPassword123');
+          expect(mockHibpService.isPasswordLeaked).toHaveBeenCalledWith('compromisedPassword123', {
+            signal: expect.any(AbortSignal),
+          });
         });
 
         expect(testForm.password().valid()).toBe(false);
@@ -210,10 +212,51 @@ describe('Signal Forms Security Validators', () => {
         });
 
         await vi.waitFor(() => {
-          expect(mockHibpService.isPasswordLeaked).toHaveBeenCalledWith('securePassword123!');
+          expect(mockHibpService.isPasswordLeaked).toHaveBeenCalledWith('securePassword123!', {
+            signal: expect.any(AbortSignal),
+          });
         });
 
         expect(testForm.password().valid()).toBe(true);
+      });
+    });
+
+    it('aborts superseded HIBP requests when the field value changes rapidly', async () => {
+      const capturedSignals: AbortSignal[] = [];
+      mockHibpService.isPasswordLeaked.mockImplementation(
+        (password: string, options?: { signal?: AbortSignal }) => {
+          if (options?.signal) {
+            capturedSignals.push(options.signal);
+          }
+          if (password === 'firstPassword123') {
+            return new Promise(() => {
+              // Keep first request pending until aborted
+            });
+          }
+          return Promise.resolve({ leaked: true, count: 12 });
+        },
+      );
+
+      await TestBed.runInInjectionContext(async () => {
+        const model = signal({ password: 'firstPassword123' });
+        const testForm = form(model, (f) => {
+          hibpPassword(f.password, { debounceMs: 0 });
+        });
+
+        await vi.waitFor(() => {
+          expect(capturedSignals).toHaveLength(1);
+        });
+        expect(capturedSignals[0].aborted).toBe(false);
+
+        model.set({ password: 'secondPassword456' });
+
+        await vi.waitFor(() => {
+          expect(capturedSignals).toHaveLength(2);
+          expect(testForm.password().valid()).toBe(false);
+        });
+
+        expect(capturedSignals[0].aborted).toBe(true);
+        expect(capturedSignals[1].aborted).toBe(false);
       });
     });
 

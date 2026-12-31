@@ -524,4 +524,35 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(statusEl.className).toContain('text-error');
     expect(cancelBtn.disabled).toBe(true);
   });
+
+  it('forwards AbortSignal from HibpCardComponent to HibpService.isPasswordLeaked and aborts on destroy', async () => {
+    let observedSignal: AbortSignal | undefined;
+    const isPasswordLeaked = vi
+      .fn()
+      .mockImplementation((_password: string, options?: { signal?: AbortSignal }) => {
+        observedSignal = options?.signal;
+        return new Promise<HibpResult>((resolve) => {
+          options?.signal?.addEventListener(
+            'abort',
+            () => resolve({ leaked: false, count: 0, error: 'network' }),
+            { once: true },
+          );
+        });
+      });
+
+    const { fixture, hibpCard } = setup({ hibpResult: isPasswordLeaked });
+    hibpCard.hibpInput.set('CorrectHorseBatteryStaple#99');
+    fixture.detectChanges();
+
+    const pending = hibpCard.checkHibp();
+    expect(isPasswordLeaked).toHaveBeenCalledWith('CorrectHorseBatteryStaple#99', {
+      signal: expect.any(AbortSignal),
+    });
+    expect(observedSignal).toBeInstanceOf(AbortSignal);
+    expect(observedSignal?.aborted).toBe(false);
+
+    fixture.destroy();
+    expect(observedSignal?.aborted).toBe(true);
+    await pending;
+  });
 });

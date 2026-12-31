@@ -27,7 +27,7 @@ import {
 } from '@angular-helpers/worker-http/interceptors';
 import { __clearCustomRegistry } from '../../interceptors/src/configurable-pipeline';
 
-import { getRequestBodySize } from './worker-http-backend';
+import { getRequestBodySize, isRequestBodyBelowThreshold } from './worker-http-backend';
 import {
   provideWorkerHttpClient,
   withTelemetry,
@@ -171,6 +171,192 @@ describe('WorkerHttpBackend', () => {
       };
       expect(getRequestBodySize({ a: 1 }, mockSerializer)).toBe(24); // length of 'custom-serialized-string'
       expect(mockSerializer.serialize).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('isRequestBodyBelowThreshold', () => {
+    const encoder = new TextEncoder();
+
+    function expectExactBoundary(body: unknown, exactBytes: number): void {
+      if (exactBytes > 0) {
+        expect(isRequestBodyBelowThreshold(body, exactBytes - 1)).toBe(false);
+      }
+      expect(isRequestBodyBelowThreshold(body, exactBytes)).toBe(false);
+      expect(isRequestBodyBelowThreshold(body, exactBytes + 1)).toBe(true);
+    }
+
+    it('returns false when minPayloadSize is 0, negative, or NaN', () => {
+      expect(isRequestBodyBelowThreshold(null, 0)).toBe(false);
+      expect(isRequestBodyBelowThreshold('a', -5)).toBe(false);
+      expect(isRequestBodyBelowThreshold('a', Number.NaN)).toBe(false);
+    });
+
+    it('handles null, undefined, Blob, ArrayBuffer, and ArrayBufferView in O(1)', () => {
+      expect(isRequestBodyBelowThreshold(null, 1)).toBe(true);
+      expect(isRequestBodyBelowThreshold(undefined, 1)).toBe(true);
+
+      const blob = new Blob(['hello world']);
+      expectExactBoundary(blob, 11);
+
+      const buffer = new ArrayBuffer(16);
+      expectExactBoundary(buffer, 16);
+
+      const view = new Uint8Array(buffer, 4, 8);
+      expectExactBoundary(view, 8);
+    });
+
+    it('matches exact UTF-8 byte boundaries for ASCII, multi-byte UTF-8, emojis, and lone surrogates', () => {
+      const samples = [
+        '',
+        'hello',
+        'café', // 2-byte UTF-8
+        '日本語', // 3-byte UTF-8
+        '🌍🚀', // 4-byte surrogate pairs
+        'a\uD800b', // lone high surrogate -> U+FFFD (3 bytes)
+        'a\uDC00b', // lone low surrogate -> U+FFFD (3 bytes)
+        '\uD800', // trailing lone high surrogate -> U+FFFD (3 bytes)
+      ];
+
+      for (const sample of samples) {
+        const expected = encoder.encode(sample).byteLength;
+        expect(getRequestBodySize(sample)).toBe(expected);
+        expectExactBoundary(sample, expected);
+      }
+    });
+
+    it('matches exact JSON.stringify UTF-8 byte boundaries across escaped chars, toJSON(), undefined fields, and nested arrays', () => {
+      const shared = { tag: 'reused', count: 42 };
+      const customToJson = {
+        secret: 'ignored-because-toJSON',
+        toJSON(key: string) {
+          return { key, ok: true };
+        },
+      };
+      const skippingToJson = {
+        toJSON() {
+          return undefined;
+        },
+      };
+
+      const sparse: unknown[] = [];
+      sparse[0] = 1;
+      sparse[2] = 3;
+
+      const payloads: unknown[] = [
+        {},
+        [],
+        { ascii: 'hello', num: -123.45, negZero: -0, bools: [true, false, null] },
+        {
+          escaped: 'quote"backslash\\b\bt\tn\nf\fr\rctrl\u0000\u000b\u001f',
+          emoji: '🌍🎉',
+          cjk: '中文测试',
+          latin: 'naïve café',
+          loneHigh: 'x\uD800y',
+          loneLow: 'x\uDC00y',
+        },
+        {
+          kept: 1,
+          undef: undefined,
+          fn: () => 'ignored',
+          sym: Symbol('ignored'),
+          skippedObj: skippingToJson,
+          after: 'yes',
+        },
+        {
+          arr: [
+            1,
+            undefined,
+            () => {},
+            Symbol('s'),
+            Number.NaN,
+            Number.POSITIVE_INFINITY,
+            Number.NEGATIVE_INFINITY,
+            null,
+            { nested: [true, false] },
+          ],
+        },
+        {
+          date: new Date('2026-01-02T03:04:05.678Z'),
+          custom: customToJson,
+          boxed: [new Number(7), new String('hi'), new Boolean(false)],
+          dagA: shared,
+          dagB: shared,
+        },
+        sparse,
+        // Root object with toJSON returning primitive
+        {
+          toJSON() {
+            return 'root-string-🌍';
+          },
+        },
+      ];
+
+      for (const payload of payloads) {
+        const expected = encoder.encode(JSON.stringify(payload)).byteLength;
+        expectExactBoundary(payload, expected);
+      }
+
+      // Root object whose toJSON() returns undefined -> 0 bytes
+      expect(isRequestBodyBelowThreshold(skippingToJson, 1)).toBe(true);
+    });
+
+    it('matches exact byte boundaries for FormData and URLSearchParams', () => {
+      const formData = new FormData();
+      formData.append('k1', 'value1');
+      formData.append('🌍', '日本語');
+      formData.append('file', new Blob(['blob-data']));
+      const expectedFormDataSize =
+        encoder.encode('k1').byteLength +
+        encoder.encode('value1').byteLength +
+        encoder.encode('🌍').byteLength +
+        encoder.encode('日本語').byteLength +
+        encoder.encode('file').byteLength +
+        9;
+      expect(getRequestBodySize(formData)).toBe(expectedFormDataSize);
+      expectExactBoundary(formData, expectedFormDataSize);
+
+      const params = new URLSearchParams();
+      params.append('hello world', 'a+b=c&d!*.-_~');
+      params.append('emoji 🌍', 'café 日本語');
+      params.append('lone', '\uD800');
+      const expectedParamsSize = encoder.encode(params.toString()).byteLength;
+      expect(getRequestBodySize(params)).toBe(expectedParamsSize);
+      expectExactBoundary(params, expectedParamsSize);
+    });
+
+    it('returns false on circular references, BigInt, and throwing getters without throwing', () => {
+      const circular: Record<string, unknown> = { a: 1 };
+      circular['self'] = circular;
+      expect(isRequestBodyBelowThreshold(circular, 1024)).toBe(false);
+
+      const circularArray: unknown[] = [];
+      circularArray.push(circularArray);
+      expect(isRequestBodyBelowThreshold(circularArray, 1024)).toBe(false);
+
+      expect(isRequestBodyBelowThreshold({ id: BigInt(123) }, 1024)).toBe(false);
+      expect(isRequestBodyBelowThreshold(BigInt(123), 1024)).toBe(false);
+
+      const throwingGetter = {
+        get boom(): string {
+          throw new Error('getter failed');
+        },
+      };
+      expect(isRequestBodyBelowThreshold(throwingGetter, 1024)).toBe(false);
+
+      const throwingToJson = {
+        toJSON() {
+          throw new Error('toJSON failed');
+        },
+      };
+      expect(isRequestBodyBelowThreshold(throwingToJson, 1024)).toBe(false);
+    });
+
+    it('handles deeply nested objects iteratively without exceeding call stack depth', () => {
+      let nested: Record<string, unknown> = { leaf: 'x' };
+      for (let i = 0; i < 10_000; i++) {
+        nested = { n: nested };
+      }
+      expect(isRequestBodyBelowThreshold(nested, 1024)).toBe(false);
     });
   });
 
@@ -364,6 +550,104 @@ describe('WorkerHttpBackend', () => {
       expect(response).toEqual({ from: 'worker', url: '/api/specific' });
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(workerSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not invoke JSON.stringify or TextEncoder.encode on the main thread when evaluating minPayloadSize', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withMinPayloadSizeForWorker(1024),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const stringifySpy = vi.spyOn(JSON, 'stringify');
+      const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+
+      try {
+        // Large plain object exceeding 1024 bytes -> routes to worker without JSON.stringify/TextEncoder
+        const largeObj = {
+          items: Array.from({ length: 100 }, (_, i) => ({
+            id: i,
+            title: `item-${i}-payload-data`,
+          })),
+        };
+        const objRes = await firstValueFrom(
+          http.post<{ from: string }>('/api/large-obj', largeObj),
+        );
+        expect(objRes).toEqual({ from: 'worker', url: '/api/large-obj' });
+
+        // Large string exceeding 1024 bytes -> O(1) fast path without TextEncoder
+        const largeStr = 'x'.repeat(5000);
+        const strRes = await firstValueFrom(
+          http.post<{ from: string }>('/api/large-str', largeStr),
+        );
+        expect(strRes).toEqual({ from: 'worker', url: '/api/large-str' });
+
+        // Large FormData exceeding 1024 bytes -> early exit without TextEncoder
+        const largeForm = new FormData();
+        largeForm.append('payload', 'y'.repeat(2048));
+        const formRes = await firstValueFrom(
+          http.post<{ from: string }>('/api/large-form', largeForm),
+        );
+        expect(formRes).toEqual({ from: 'worker', url: '/api/large-form' });
+
+        // Large URLSearchParams exceeding 1024 bytes -> early exit without toString()/TextEncoder
+        const largeParams = new URLSearchParams();
+        largeParams.append('data', 'z'.repeat(2048));
+        const paramsRes = await firstValueFrom(
+          http.post<{ from: string }>('/api/large-params', largeParams),
+        );
+        expect(paramsRes).toEqual({ from: 'worker', url: '/api/large-params' });
+
+        expect(stringifySpy).not.toHaveBeenCalled();
+        expect(encodeSpy).not.toHaveBeenCalled();
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        stringifySpy.mockRestore();
+        encodeSpy.mockRestore();
+      }
+    });
+
+    it('routes circular references, BigInt, and throwing getters to worker without throwing on main thread', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withMinPayloadSizeForWorker(1024),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      const circular: Record<string, unknown> = { ok: true };
+      circular['self'] = circular;
+      const resCircular = await firstValueFrom(
+        http.post<{ from: string }>('/api/circular', circular),
+      );
+      expect(resCircular).toEqual({ from: 'worker', url: '/api/circular' });
+
+      const resBigInt = await firstValueFrom(
+        http.post<{ from: string }>('/api/bigint', { count: BigInt(99) }),
+      );
+      expect(resBigInt).toEqual({ from: 'worker', url: '/api/bigint' });
+
+      const throwing = {
+        get broken(): string {
+          throw new Error('getter error');
+        },
+      };
+      const resThrowing = await firstValueFrom(
+        http.post<{ from: string }>('/api/throwing', throwing),
+      );
+      expect(resThrowing).toEqual({ from: 'worker', url: '/api/throwing' });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('does not re-sort routes or recompile string patterns across multiple requests', async () => {
