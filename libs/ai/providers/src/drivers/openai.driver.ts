@@ -30,7 +30,7 @@ import {
   resolveJsonSchemaConstraint,
   serializeFunctionTools,
 } from '../tool-utils';
-import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
+import { buildWireChunk, buildWireUsage, mapPlainPromptMessages } from './driver-utils';
 
 function resolveOpenAiAudioFormat(mimeType: string): string {
   const normalized = mimeType.toLowerCase().split(';')[0].trim();
@@ -367,28 +367,18 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
     const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
-    const inputTokens =
-      typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined;
-    const outputTokens =
-      typeof usageRaw?.['completion_tokens'] === 'number'
-        ? usageRaw['completion_tokens']
-        : undefined;
-    const totalTokens =
-      typeof usageRaw?.['total_tokens'] === 'number'
-        ? usageRaw['total_tokens']
-        : inputTokens !== undefined || outputTokens !== undefined
-          ? (inputTokens ?? 0) + (outputTokens ?? 0)
-          : undefined;
-
-    const usage =
-      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
-        ? {
-            ...(inputTokens !== undefined ? { inputTokens } : {}),
-            ...(outputTokens !== undefined ? { outputTokens } : {}),
-            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
-            ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
-          }
-        : undefined;
+    const usage = buildWireUsage({
+      inputTokens:
+        typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined,
+      outputTokens:
+        typeof usageRaw?.['completion_tokens'] === 'number'
+          ? usageRaw['completion_tokens']
+          : undefined,
+      contextUsage:
+        typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined,
+      contextWindow: config.contextWindow,
+      deriveContextUsageFromTotal: true,
+    });
 
     return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },
