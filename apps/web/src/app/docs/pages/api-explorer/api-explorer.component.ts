@@ -564,10 +564,6 @@ export class ApiExplorerComponent {
 
   readonly totalCount = computed(() => this.allEntries().length);
 
-  readonly experimentalCount = computed(
-    () => this.allEntries().filter((entry) => entry.experimental).length,
-  );
-
   readonly activeVersionLabel = computed(() =>
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
   );

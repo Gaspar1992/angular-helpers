@@ -427,8 +427,6 @@ function serializeGettingStarted(data: GettingStartedMarkdownData, url?: string)
 export class DocsMarkdownService {
   private readonly page = signal<DocsMarkdownPage | null>(null);
 
-  readonly currentPage = this.page.asReadonly();
-
   register(page: DocsMarkdownPage): void {
     this.page.set(page);
   }

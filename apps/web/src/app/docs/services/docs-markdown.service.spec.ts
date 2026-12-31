@@ -26,7 +26,6 @@ describe('DocsMarkdownService', () => {
   });
 
   it('returns null when no page is registered', () => {
-    expect(service.currentPage()).toBeNull();
     expect(service.toMarkdown('https://example.com/docs')).toBeNull();
   });
 
@@ -226,10 +225,10 @@ describe('DocsMarkdownService', () => {
 
     // Clearing the stale first entry must not wipe out the active second entry
     service.clear(first);
-    expect(service.currentPage()).toBe(second);
+    expect(service.toMarkdown()).toContain('# security');
 
     service.clear(second);
-    expect(service.currentPage()).toBeNull();
+    expect(service.toMarkdown()).toBeNull();
   });
 
   it('escapes backslashes before pipes in Markdown table cells', () => {
