@@ -19,6 +19,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 71,
     endLine: 251,
   },
+  '/docs/ai/ai-forms': {
+    sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
+    startLine: 49,
+    endLine: 278,
+  },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,

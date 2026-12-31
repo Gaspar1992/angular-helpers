@@ -912,6 +912,10 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/ai/parse-partial-json',
             hasFn: true,
           },
+          {
+            label: 'Angular Forms',
+            route: '/docs/ai/ai-forms',
+          },
         ],
       },
       {
