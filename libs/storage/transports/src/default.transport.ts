@@ -260,6 +260,164 @@ export class DefaultStorageTransport implements StorageTransport {
     this.notifyLocalDelete(key, storage, options?.origin);
   }
 
+  private notifyLocalClear(storage: Storage, writerOrigin: string | undefined): void {
+    for (const callbacks of Array.from(this.storageListeners.values())) {
+      for (const entry of Array.from(callbacks)) {
+        if (
+          callbacks.has(entry) &&
+          (entry.expectedStorage === null || entry.expectedStorage === storage) &&
+          (writerOrigin === undefined || entry.origin !== writerOrigin)
+        ) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+    }
+  }
+
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.readMany<T>(keys, options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage) {
+      return keys.map(() => undefined);
+    }
+
+    return keys.map((key) => {
+      const raw = storage.getItem(key);
+      if (raw === null) {
+        return undefined;
+      }
+      try {
+        return JSON.parse(raw) as T;
+      } catch (err) {
+        this.logger.error(`[DefaultStorageTransport] Error reading key:`, key, err);
+        return undefined;
+      }
+    });
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.writeMany(entries, options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage || entries.length === 0) {
+      return;
+    }
+
+    const serializedEntries = entries.map(([key, data]) => [key, JSON.stringify(data)] as const);
+    for (const [key, serialized] of serializedEntries) {
+      storage.setItem(key, serialized);
+    }
+    await Promise.resolve();
+    for (const [key, serialized] of serializedEntries) {
+      this.notifyLocalWrite(key, storage, serialized, options?.origin);
+    }
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.deleteMany(keys, options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage || keys.length === 0) {
+      return;
+    }
+
+    for (const key of keys) {
+      storage.removeItem(key);
+    }
+    await Promise.resolve();
+    for (const key of keys) {
+      this.notifyLocalDelete(key, storage, options?.origin);
+    }
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.clear(options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage) {
+      return;
+    }
+
+    storage.clear();
+    await Promise.resolve();
+    this.notifyLocalClear(storage, options?.origin);
+  }
+
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.keys();
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage) {
+      return [];
+    }
+
+    const result: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== null) {
+        result.push(key);
+      }
+    }
+    return result;
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    const allEntries = await this.entries<T>(options);
+    return allEntries.map(([, value]) => value);
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    const storageType = this.assertSupported(options);
+    if (storageType === 'memory' || !this.platform.isBrowser) {
+      return this.inMemory.entries<T>(options);
+    }
+
+    const storage = this.getWebStorage(storageType);
+    if (!storage) {
+      return [];
+    }
+
+    const result: Array<[string, T]> = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key === null) continue;
+      const raw = storage.getItem(key);
+      if (raw === null) continue;
+      try {
+        result.push([key, JSON.parse(raw) as T]);
+      } catch (err) {
+        this.logger.error(`[DefaultStorageTransport] Error reading key:`, key, err);
+      }
+    }
+    return result;
+  }
+
   onChange<T>(
     key: string,
     callback: (value: T | undefined) => void,

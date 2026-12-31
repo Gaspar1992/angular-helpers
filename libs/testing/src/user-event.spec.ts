@@ -831,4 +831,350 @@ describe('createUserEvent and RenderResult.user', () => {
       }
     });
   });
+
+  describe('pointer() and tripleClick()', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('dispatches pointerdown, mousedown (button: 2), contextmenu, pointerup, and mouseup on [MouseRight]', async () => {
+      const target = document.createElement('div');
+      document.body.appendChild(target);
+
+      const targetEvents: Array<{ type: string; button: number; buttons: number }> = [];
+      for (const type of ['pointerdown', 'mousedown', 'contextmenu', 'pointerup', 'mouseup']) {
+        target.addEventListener(type, (event) => {
+          const mouseEvent = event as MouseEvent;
+          targetEvents.push({
+            type,
+            button: mouseEvent.button,
+            buttons: mouseEvent.buttons,
+          });
+        });
+      }
+
+      const bodyEvents: string[] = [];
+      const bodyListeners = ['pointerdown', 'mousedown', 'contextmenu', 'pointerup', 'mouseup'].map(
+        (type) => {
+          const handler = () => bodyEvents.push(type);
+          document.body.addEventListener(type, handler);
+          return { type, handler };
+        },
+      );
+
+      try {
+        const user = createUserEvent();
+
+        await user.pointer('[MouseRight]');
+        expect(bodyEvents).toEqual([
+          'pointerdown',
+          'mousedown',
+          'contextmenu',
+          'pointerup',
+          'mouseup',
+        ]);
+
+        await user.pointer({ keys: '[MouseRight]', target });
+        expect(targetEvents).toEqual([
+          { type: 'pointerdown', button: 2, buttons: 2 },
+          { type: 'mousedown', button: 2, buttons: 2 },
+          { type: 'contextmenu', button: 2, buttons: 2 },
+          { type: 'pointerup', button: 2, buttons: 0 },
+          { type: 'mouseup', button: 2, buttons: 0 },
+        ]);
+      } finally {
+        for (const { type, handler } of bodyListeners) {
+          document.body.removeEventListener(type, handler);
+        }
+        target.remove();
+      }
+    });
+
+    it('simulates press-move-release drag-and-drop with coordinates, hover transitions, and buttons bitmask', async () => {
+      const source = document.createElement('div');
+      const dest = document.createElement('div');
+      document.body.append(source, dest);
+
+      const log: Array<{
+        el: string;
+        type: string;
+        button: number;
+        buttons: number;
+        clientX: number;
+        clientY: number;
+      }> = [];
+
+      const trackedTypes = [
+        'pointerover',
+        'pointerenter',
+        'mouseover',
+        'mouseenter',
+        'pointermove',
+        'mousemove',
+        'pointerout',
+        'pointerleave',
+        'mouseout',
+        'mouseleave',
+        'pointerdown',
+        'mousedown',
+        'pointerup',
+        'mouseup',
+        'click',
+      ];
+
+      for (const [elName, el] of [
+        ['source', source],
+        ['dest', dest],
+      ] as const) {
+        for (const type of trackedTypes) {
+          el.addEventListener(type, (event) => {
+            const mouseEvent = event as MouseEvent;
+            log.push({
+              el: elName,
+              type,
+              button: mouseEvent.button,
+              buttons: mouseEvent.buttons,
+              clientX: mouseEvent.clientX,
+              clientY: mouseEvent.clientY,
+            });
+          });
+        }
+      }
+
+      try {
+        const user = createUserEvent();
+        await user.pointer([
+          { keys: '[MouseLeft>]', target: source },
+          { target: dest, coords: { x: 40, y: 20 } },
+          { keys: '[/MouseLeft]' },
+        ]);
+
+        const sourceDown = log.find((e) => e.el === 'source' && e.type === 'pointerdown');
+        expect(sourceDown).toMatchObject({ button: 0, buttons: 1 });
+
+        const sourceLeave = log.find((e) => e.el === 'source' && e.type === 'mouseleave');
+        expect(sourceLeave).toMatchObject({ buttons: 1, clientX: 40, clientY: 20 });
+
+        const destEnter = log.find((e) => e.el === 'dest' && e.type === 'mouseenter');
+        expect(destEnter).toMatchObject({ buttons: 1, clientX: 40, clientY: 20 });
+
+        const destPointerMove = log.find((e) => e.el === 'dest' && e.type === 'pointermove');
+        expect(destPointerMove).toMatchObject({ buttons: 1, clientX: 40, clientY: 20 });
+
+        const destMouseMove = log.find((e) => e.el === 'dest' && e.type === 'mousemove');
+        expect(destMouseMove).toMatchObject({ buttons: 1, clientX: 40, clientY: 20 });
+
+        const destUp = log.find((e) => e.el === 'dest' && e.type === 'pointerup');
+        expect(destUp).toMatchObject({ button: 0, buttons: 0, clientX: 40, clientY: 20 });
+
+        const destMouseUp = log.find((e) => e.el === 'dest' && e.type === 'mouseup');
+        expect(destMouseUp).toMatchObject({ button: 0, buttons: 0, clientX: 40, clientY: 20 });
+
+        // Dragging from source to dest should not fire a click event on release
+        expect(log.some((e) => e.type === 'click')).toBe(false);
+      } finally {
+        source.remove();
+        dest.remove();
+      }
+    });
+
+    it('supports [MouseMiddle], double clicks, chorded buttons, touch pointers, and held keyboard modifiers', async () => {
+      const target = document.createElement('button');
+      target.type = 'button';
+      document.body.appendChild(target);
+
+      const events: Array<{
+        type: string;
+        button: number;
+        buttons: number;
+        detail: number;
+        shiftKey: boolean;
+        ctrlKey: boolean;
+        pointerType?: string;
+        pointerId?: number;
+        isPrimary?: boolean;
+      }> = [];
+
+      for (const type of [
+        'pointerdown',
+        'pointermove',
+        'pointerup',
+        'mousedown',
+        'mouseup',
+        'click',
+        'dblclick',
+        'auxclick',
+      ]) {
+        target.addEventListener(type, (event) => {
+          const e = event as PointerEvent;
+          events.push({
+            type,
+            button: e.button,
+            buttons: e.buttons,
+            detail: e.detail,
+            shiftKey: e.shiftKey,
+            ctrlKey: e.ctrlKey,
+            pointerType: e.pointerType,
+            pointerId: e.pointerId,
+            isPrimary: e.isPrimary,
+          });
+        });
+      }
+
+      try {
+        const user = createUserEvent();
+
+        // Held keyboard modifiers carry into pointer events
+        await user.keyboard('{Shift>}{Control>}');
+        await user.pointer({ keys: '[MouseMiddle]', target });
+        const auxClick = events.find((e) => e.type === 'auxclick');
+        expect(auxClick).toMatchObject({
+          button: 1,
+          buttons: 0,
+          shiftKey: true,
+          ctrlKey: true,
+        });
+        await user.keyboard('{/Shift}{/Control}');
+
+        // Consecutive left clicks fire click (detail 1, 2) and dblclick
+        events.length = 0;
+        await user.pointer({ keys: '[MouseLeft][MouseLeft]', target });
+        expect(events.filter((e) => e.type === 'click').map((e) => e.detail)).toEqual([1, 2]);
+        expect(events.filter((e) => e.type === 'dblclick')).toHaveLength(1);
+
+        // Chorded mouse buttons combine buttons bitmask (left 1 | right 2 = 3)
+        events.length = 0;
+        await user.pointer([
+          { keys: '[MouseLeft>]', target },
+          { keys: '[MouseRight>]', target },
+          { keys: '[/MouseRight]', target },
+          { keys: '[/MouseLeft]', target },
+        ]);
+        const rightDown = events.find((e) => e.type === 'mousedown' && e.button === 2);
+        expect(rightDown?.buttons).toBe(3);
+
+        // Named touch pointers track unique pointerId and touch moves while down
+        events.length = 0;
+        await user.pointer([
+          { keys: '[TouchA>]', target, coords: { x: 10, y: 15 } },
+          { target, coords: { x: 30, y: 45 } },
+          { keys: '[TouchB>]', target, coords: { x: 60, y: 75 } },
+          { keys: '[/TouchB]' },
+          { keys: '[/TouchA]' },
+        ]);
+        const touchMoves = events.filter((e) => e.type === 'pointermove');
+        expect(touchMoves).toHaveLength(1);
+        expect(touchMoves[0].buttons).toBe(1);
+
+        // Unpressed release is a safe no-op
+        events.length = 0;
+        await user.pointer({ keys: '[/MouseLeft]', target });
+        expect(events).toEqual([]);
+      } finally {
+        target.remove();
+      }
+    });
+
+    it('falls back cleanly to MouseEvent when PointerEvent is unavailable and rejects invalid pointer keys', async () => {
+      const target = document.createElement('div');
+      document.body.appendChild(target);
+
+      const originalPointerEvent = globalThis.PointerEvent;
+      Object.defineProperty(globalThis, 'PointerEvent', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      const received: Event[] = [];
+      target.addEventListener('pointerdown', (e) => received.push(e));
+      target.addEventListener('pointerup', (e) => received.push(e));
+
+      try {
+        const user = createUserEvent();
+        await user.pointer({ keys: '[MouseLeft]', target });
+        expect(received).toHaveLength(2);
+        expect(received[0]).toBeInstanceOf(MouseEvent);
+
+        await expect(user.pointer('[UnknownKey]')).rejects.toThrow(/Unsupported pointer key/);
+        await expect(user.pointer('MouseLeft')).rejects.toThrow(/Invalid pointer key syntax/);
+        await expect(user.pointer('[MouseLeft')).rejects.toThrow(/Unterminated pointer key token/);
+      } finally {
+        Object.defineProperty(globalThis, 'PointerEvent', {
+          value: originalPointerEvent,
+          configurable: true,
+          writable: true,
+        });
+        target.remove();
+      }
+    });
+
+    it('supports tripleClick() with detail 1, 2, 3, single dblclick, zoneless updates, and skips disabled controls', async () => {
+      const { component, user, getByRole } = await render(UserEventFormComponent, {
+        providers: [provideZonelessChangeDetection()],
+      });
+
+      const button = getByRole('button', { name: 'Interactive Button' });
+      const disabledBtn = getByRole('button', { name: 'Disabled Button' });
+
+      const clickDetails: number[] = [];
+      let dblClickCount = 0;
+      button.addEventListener('click', (e) => clickDetails.push((e as MouseEvent).detail));
+      button.addEventListener('dblclick', () => {
+        dblClickCount += 1;
+      });
+
+      await user.tripleClick(button);
+      expect(clickDetails).toEqual([1, 2, 3]);
+      expect(dblClickCount).toBe(1);
+      expect(component.clicks()).toBe(3);
+      expect(component.dblClicks()).toBe(1);
+
+      // Disabled controls receive zero events
+      const disabledEvents: string[] = [];
+      for (const type of [
+        'pointerdown',
+        'mousedown',
+        'pointerup',
+        'mouseup',
+        'click',
+        'dblclick',
+      ]) {
+        disabledBtn.addEventListener(type, () => disabledEvents.push(type));
+      }
+      await user.tripleClick(disabledBtn);
+      expect(disabledEvents).toEqual([]);
+      expect(component.disabledClicks()).toBe(0);
+    });
+
+    it('honors advanceTimers and delay between multi-step pointer() actions and tripleClick() under fake timers', async () => {
+      vi.useFakeTimers();
+      const advanceTimers = vi.fn((ms: number) => {
+        vi.advanceTimersByTime(ms);
+      });
+
+      const { component, user, getByRole } = await render(UserEventFormComponent, {
+        providers: [provideZonelessChangeDetection()],
+        userEventOptions: { advanceTimers, delay: 20 },
+      });
+
+      const button = getByRole('button', { name: 'Interactive Button' });
+
+      await user.pointer([
+        { keys: '[MouseLeft>]', target: button },
+        { target: button, coords: { x: 12, y: 8 } },
+        { keys: '[/MouseLeft]' },
+      ]);
+      expect(advanceTimers).toHaveBeenCalledTimes(2);
+      expect(advanceTimers).toHaveBeenCalledWith(20);
+      expect(component.clicks()).toBe(1);
+
+      advanceTimers.mockClear();
+      await user.tripleClick(button);
+      expect(advanceTimers).toHaveBeenCalledTimes(2);
+      expect(advanceTimers).toHaveBeenCalledWith(20);
+      expect(component.clicks()).toBe(4);
+      expect(component.dblClicks()).toBe(1);
+    });
+  });
 });

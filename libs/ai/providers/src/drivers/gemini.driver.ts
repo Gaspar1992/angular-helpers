@@ -1,4 +1,4 @@
-import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { GeminiProviderConfig } from '../providers.types';
@@ -79,6 +79,30 @@ function serializeGeminiChatMessages(
   }
 
   return contents;
+}
+
+function mapGeminiFinishReason(raw: unknown, hasToolCalls: boolean): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'STOP':
+      return hasToolCalls ? 'tool-calls' : 'stop';
+    case 'MAX_TOKENS':
+      return 'length';
+    case 'SAFETY':
+    case 'RECITATION':
+    case 'BLOCKLIST':
+    case 'PROHIBITED_CONTENT':
+    case 'SPII':
+    case 'IMAGE_SAFETY':
+      return 'content-filter';
+    case 'MALFORMED_FUNCTION_CALL':
+    case 'UNEXPECTED_TOOL_CALL':
+      return 'error';
+    default:
+      return 'other';
+  }
 }
 
 /**
@@ -172,19 +196,38 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
       }
     }
 
+    const finishReason = mapGeminiFinishReason(
+      firstCandidate?.['finishReason'],
+      toolCalls.length > 0,
+    );
+
     const usageMeta = frame['usageMetadata'] as Record<string, unknown> | undefined;
+    const inputTokens =
+      typeof usageMeta?.['promptTokenCount'] === 'number'
+        ? usageMeta['promptTokenCount']
+        : undefined;
+    const outputTokens =
+      typeof usageMeta?.['candidatesTokenCount'] === 'number'
+        ? usageMeta['candidatesTokenCount']
+        : undefined;
     const totalTokens =
-      typeof usageMeta?.['totalTokenCount'] === 'number' ? usageMeta['totalTokenCount'] : undefined;
+      typeof usageMeta?.['totalTokenCount'] === 'number'
+        ? usageMeta['totalTokenCount']
+        : inputTokens !== undefined || outputTokens !== undefined
+          ? (inputTokens ?? 0) + (outputTokens ?? 0)
+          : undefined;
 
     const usage =
-      totalTokens !== undefined
+      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
         ? {
-            contextUsage: totalTokens,
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
+            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
             ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
           }
         : undefined;
 
-    return buildWireChunk(text.length > 0 ? text : undefined, toolCalls, usage);
+    return buildWireChunk(text.length > 0 ? text : undefined, toolCalls, usage, finishReason);
   },
 });
 

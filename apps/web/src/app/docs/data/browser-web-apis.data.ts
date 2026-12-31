@@ -5136,7 +5136,7 @@ export class PointerHudComponent {
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'observer',
     ssrSupport: 'ssr-safe',
-    related: ['inject-window-size', 'inject-mouse-position', 'core/pausable'],
+    related: ['inject-scroll', 'inject-infinite-scroll', 'inject-window-size', 'core/pausable'],
     notes: [
       'Shares one passive window scroll listener per Window and avoids change detection storms with rAF coalescing.',
       'Pass { controls: true } for a Pausable WindowScrollRef with pause(), resume(), and stop().',
@@ -5195,6 +5195,234 @@ import { injectWindowScroll } from '@angular-helpers/browser-web-apis';
 export class StickyHeaderComponent {
   readonly scroll = injectWindowScroll();
   readonly isScrolled = computed(() => this.scroll().y > 24);
+}`,
+  },
+  {
+    id: 'inject-scroll',
+    name: 'injectScroll',
+    apiName: 'injectScroll',
+    description: `Tracks reactive scroll coordinates (\`x\`, \`y\`), scrolling activity (\`isScrolling\`), edge arrival state (\`arrivedState\`), and movement \`directions\` for any \`HTMLElement\`, \`SVGElement\`, \`Window\`, \`Document\`, \`ElementRef\`, or deferred \`Signal\` target.`,
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-infinite-scroll', 'inject-window-scroll', 'inject-element-bounding'],
+    notes: [
+      'Attaches passive scroll listeners outside NgZone by default and coalesces rapid scroll bursts via requestAnimationFrame or optional throttle.',
+      'Supports deferred viewChild() signals, edge offset thresholds, idle stop detection, measure(), programmatic scrollTo(), and Pausable controls.',
+      'SSR-safe: returns safe default signal values and no-op controls on the server without touching browser globals.',
+    ],
+    methods: [
+      {
+        name: 'injectScroll',
+        signature: 'injectScroll(target: ScrollTargetInput, options?: ScrollOptions): ScrollRef',
+        description:
+          'Returns a ScrollRef with reactive x, y, isScrolling, arrivedState, directions, measure(), scrollTo(), and Pausable controls.',
+        returns: 'ScrollRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectScroll',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'ScrollRef',
+      description:
+        'Composable reactive scroll state for overflow containers, Window, and Document targets.',
+      fields: [
+        {
+          name: 'x',
+          type: 'Signal<number>',
+          description: 'Horizontal scroll offset in pixels.',
+        },
+        {
+          name: 'y',
+          type: 'Signal<number>',
+          description: 'Vertical scroll offset in pixels.',
+        },
+        {
+          name: 'isScrolling',
+          type: 'Signal<boolean>',
+          description: 'Whether the target is actively scrolling (clears after idle ms).',
+        },
+        {
+          name: 'arrivedState',
+          type: 'Signal<ScrollEdges>',
+          description: 'Whether scroll has reached top, bottom, left, or right edges.',
+        },
+        {
+          name: 'directions',
+          type: 'Signal<ScrollEdges>',
+          description: 'Direction of the most recent scroll movement.',
+        },
+        {
+          name: 'measure',
+          type: '() => void',
+          description: 'Synchronously re-measures scroll coordinates and arrivedState.',
+        },
+        {
+          name: 'scrollTo',
+          type: '(options: ScrollToPositionOptions) => void',
+          description: 'Programmatically scrolls the target using the configured behavior.',
+        },
+      ],
+      example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectScroll } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-scroll-panel-demo',
+  template: \`
+    <div #panel style="height: 240px; overflow: auto">
+      <p>Y: {{ scroll.y() }}px (at top: {{ scroll.arrivedState().top }})</p>
+    </div>
+    <button type="button" (click)="scroll.scrollTo({ y: 0, behavior: 'smooth' })">
+      Back to top
+    </button>
+  \`,
+})
+export class ScrollPanelDemoComponent {
+  readonly panel = viewChild<ElementRef<HTMLDivElement>>('panel');
+  readonly scroll = injectScroll(this.panel, { offset: { bottom: 32 } });
+}`,
+    },
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectScroll } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-scrollable-table',
+  template: \`
+    <section [class.has-shadow]="!scroll.arrivedState().top">
+      <div #viewport style="max-height: 320px; overflow-y: auto">
+        <p>Scrolling: {{ scroll.isScrolling() }} · Y: {{ scroll.y() }}px</p>
+      </div>
+      <button type="button" (click)="scroll.scrollTo({ y: 0 })">Top</button>
+    </section>
+  \`,
+})
+export class ScrollableTableComponent {
+  readonly viewport = viewChild<ElementRef<HTMLDivElement>>('viewport');
+  readonly scroll = injectScroll(this.viewport, { behavior: 'smooth', idle: 150 });
+}`,
+  },
+  {
+    id: 'inject-infinite-scroll',
+    name: 'injectInfiniteScroll',
+    apiName: 'injectInfiniteScroll',
+    description: `Layers guarded async pagination on top of \`injectScroll\`, invoking \`onLoadMore\` when a scrollable container approaches the configured \`direction\` edge within \`distance\` pixels.`,
+    scope: 'provided',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-scroll', 'inject-window-scroll', 'core/pausable'],
+    notes: [
+      'Prevents overlapping concurrent async loads with isLoading and an optional interval cooldown.',
+      'Re-checks automatically after a load completes when initial content still does not fill the container.',
+      'Exposes reset() for filter/query resets and Pausable controls (pause, resume, stop, isActive).',
+    ],
+    methods: [
+      {
+        name: 'injectInfiniteScroll',
+        signature:
+          'injectInfiniteScroll(target: ScrollTargetInput, onLoadMore: (state: ScrollRef) => void | Promise<void>, options?: InfiniteScrollOptions): InfiniteScrollRef',
+        description:
+          'Returns an InfiniteScrollRef with isLoading, reset(), underlying scroll state, and Pausable controls.',
+        returns: 'InfiniteScrollRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectInfiniteScroll',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'InfiniteScrollRef',
+      description:
+        'Guarded async infinite pagination helper built on injectScroll with distance, direction, interval, and canLoadMore controls.',
+      fields: [
+        {
+          name: 'isLoading',
+          type: 'Signal<boolean>',
+          description: 'Whether an onLoadMore call or cooldown interval is currently pending.',
+        },
+        {
+          name: 'reset',
+          type: '() => void',
+          description: 'Re-measures scroll state and re-evaluates whether more items should load.',
+        },
+        {
+          name: 'scroll',
+          type: 'ScrollRef',
+          description: 'Underlying ScrollRef tracking the container scroll state.',
+        },
+      ],
+      example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
+import { injectInfiniteScroll } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-infinite-feed-demo',
+  template: \`
+    <div #feed style="height: 320px; overflow-y: auto">
+      @for (item of items(); track item) {
+        <div>Item {{ item }}</div>
+      }
+      @if (infinite.isLoading()) {
+        <p>Loading more...</p>
+      }
+    </div>
+  \`,
+})
+export class InfiniteFeedDemoComponent {
+  readonly feed = viewChild<ElementRef<HTMLDivElement>>('feed');
+  readonly items = signal<number[]>([1, 2, 3, 4, 5]);
+  readonly infinite = injectInfiniteScroll(
+    this.feed,
+    async () => {
+      const nextStart = this.items().length + 1;
+      this.items.update((list) => [...list, nextStart, nextStart + 1, nextStart + 2]);
+    },
+    {
+      distance: 64,
+      canLoadMore: () => this.items().length < 50,
+    },
+  );
+}`,
+    },
+    example: `import { Component, ElementRef, signal, viewChild } from '@angular/core';
+import { injectInfiniteScroll } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-paginated-list',
+  template: \`
+    <button type="button" (click)="reload()">Reset</button>
+    <div #list style="height: 360px; overflow-y: auto">
+      @for (record of records(); track record) {
+        <div>Record #{{ record }}</div>
+      }
+      @if (infinite.isLoading()) {
+        <p>Loading...</p>
+      }
+    </div>
+  \`,
+})
+export class PaginatedListComponent {
+  readonly list = viewChild<ElementRef<HTMLDivElement>>('list');
+  readonly records = signal<number[]>([1, 2, 3]);
+  readonly infinite = injectInfiniteScroll(
+    this.list,
+    async () => {
+      const start = this.records().length + 1;
+      this.records.update((items) => [...items, start, start + 1, start + 2]);
+    },
+    {
+      distance: 80,
+      interval: 150,
+      canLoadMore: () => this.records().length < 30,
+    },
+  );
+
+  reload(): void {
+    this.records.set([]);
+    this.infinite.reset();
+  }
 }`,
   },
   {
