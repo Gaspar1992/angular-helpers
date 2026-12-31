@@ -1,4 +1,11 @@
-import { Component, computed, forwardRef, input, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  forwardRef,
+  input,
+  type Signal,
+} from '@angular/core';
 import {
   OL_FEATURE_ANCHOR,
   type Coordinate,
@@ -13,6 +20,7 @@ import {
 } from './vector-feature.token';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-marker',
   template: '<ng-content />',
   providers: [
