@@ -18,6 +18,7 @@ export {
   type ReduxDevtoolsMessage,
 } from './with-devtools';
 export {
+  callStateConfig,
   initialCallState,
   resetCallState,
   selectCallStateError,
@@ -28,8 +29,10 @@ export {
   setFulfilled,
   setPending,
   type CallState,
+  type CallStateConfig,
   type CallStateError,
   type CallStateSlice,
+  type NamedCallStateSlice,
 } from './call-state';
 export {
   withAsyncStorageSync,
@@ -77,4 +80,5 @@ export {
   type NamedCollectionConfig,
   type NamedEntityState,
   type SelectEntityId,
+  type SortComparer,
 } from './entities';
