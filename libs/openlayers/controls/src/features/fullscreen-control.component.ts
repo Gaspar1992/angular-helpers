@@ -1,11 +1,12 @@
 // OlFullscreenControlComponent
 
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { OlMapService } from '@angular-helpers/openlayers/core';
 import FullScreen from 'ol/control/FullScreen';
 import { registerOlControl } from './control-lifecycle.helper';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-fullscreen-control',
   template: '',
 })

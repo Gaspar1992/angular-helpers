@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   DestroyRef,
@@ -21,6 +22,7 @@ import type { ControlPosition } from '../models/control.types';
 import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-geolocation-control',
   template: `
     <div

@@ -39,6 +39,12 @@ describe('LocaleService', () => {
     expect(service.hasSpanishOrigin()).toBe(false);
     expect(service.messages().nav.docs).toBe('Docs');
     expect(service.messages().nav.searchPlaceholder).toBe('Search...');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prerelease (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Coming in next release',
+    );
     expect(service.messages().footer.languageLabel).toBe('Español');
     expect(service.messages().footer.languagePath).toBe('/es');
   });
@@ -56,6 +62,12 @@ describe('LocaleService', () => {
     expect(service.messages().nav.searchPlaceholder).toBe('Buscar...');
     expect(service.messages().nav.docs).toBe('Documentación');
     expect(service.messages().nav.demo).toBe('Demos');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prelanzamiento (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Disponible en la próxima versión',
+    );
     expect(service.messages().footer.languageLabel).toBe('English');
     expect(service.messages().footer.languagePath).toBe('/');
     expect(service.messages().footer.license).toBe('Licencia MIT');
@@ -94,6 +106,12 @@ describe('LocaleService', () => {
     expect(service.isSpanish()).toBe(true);
     expect(service.messages().nav.docs).toBe('Documentación');
     expect(service.messages().packageManagerSwitcher.copyLabel).toBe('Copiar');
+    expect(service.messages().packageManagerSwitcher.prereleaseBadgeLabel).toBe(
+      'Prelanzamiento (@next)',
+    );
+    expect(service.messages().packageManagerSwitcher.unpublishedBadgeLabel).toBe(
+      'Disponible en la próxima versión',
+    );
     expect(service.messages().footer.license).toBe('Licencia MIT');
 
     await router.navigateByUrl('/blog?lang=es');

@@ -633,5 +633,249 @@ describe('injectYjsIndexeddb', () => {
         expect(dbRef.error()).toBeNull();
       });
     });
+
+    it('should reject whenSynced() after synchronous open errors and constructor throws', async () => {
+      const securityError = new DOMException('IndexedDB is disabled', 'SecurityError');
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          throw securityError;
+        }),
+      });
+
+      await runInInjectionContext(injector, async () => {
+        const dbRef = injectYjsIndexeddb('sync-open-err-db', doc);
+        expect(dbRef.error()).toBe(securityError);
+        await expect(dbRef.whenSynced()).rejects.toBe(securityError);
+      });
+
+      // Constructor catch path when IndexeddbPersistence constructor throws synchronously
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+      const ctorError = new Error('Constructor open failed');
+      const throwingDoc = new Y.Doc();
+      vi.spyOn(throwingDoc, 'on').mockImplementationOnce(() => {
+        throw ctorError;
+      });
+
+      await runInInjectionContext(injector, async () => {
+        const dbRef = injectYjsIndexeddb('ctor-open-err-db', throwingDoc);
+        expect(dbRef.error()).toBe(ctorError);
+        await expect(dbRef.whenSynced()).rejects.toBe(ctorError);
+      });
+      throwingDoc.destroy();
+    });
+
+    it('should reject pending and subsequent whenSynced() calls on async req.onerror', async () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      await runInInjectionContext(injector, async () => {
+        const dbRef = injectYjsIndexeddb('async-err-db', doc);
+        const pendingFirst = dbRef.whenSynced();
+        const pendingSecond = dbRef.whenSynced();
+
+        const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+        fakeRequest.onerror?.({ target: { error: quotaError } } as unknown as Event);
+
+        await expect(pendingFirst).rejects.toBe(quotaError);
+        await expect(pendingSecond).rejects.toBe(quotaError);
+        await expect(dbRef.whenSynced()).rejects.toBe(quotaError);
+      });
+    });
+
+    it('should reject pending and subsequent whenSynced() calls on onupgradeneeded error', async () => {
+      const { fakeRequest, fakeDb } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      await runInInjectionContext(injector, async () => {
+        const dbRef = injectYjsIndexeddb('upgrade-err-waiter-db', doc);
+        const pending = dbRef.whenSynced();
+
+        const upgradeErr = new Error('Upgrade schema failed');
+        fakeDb.createObjectStore.mockImplementationOnce(() => {
+          throw upgradeErr;
+        });
+        fakeRequest.onupgradeneeded?.({
+          target: { result: fakeDb },
+        } as unknown as IDBVersionChangeEvent);
+
+        await expect(pending).rejects.toBe(upgradeErr);
+        await expect(dbRef.whenSynced()).rejects.toBe(upgradeErr);
+      });
+    });
+
+    it('should reject pending and subsequent whenSynced() calls on provider._db rejection', async () => {
+      const { IndexeddbPersistence } = await import('y-indexeddb');
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      let rejectDb!: (reason: Error) => void;
+      const controlledDbPromise = new Promise<IDBDatabase>((_resolve, reject) => {
+        rejectDb = reject;
+      });
+      let internalDbPromise: Promise<IDBDatabase> | undefined;
+      let getCount = 0;
+
+      Object.defineProperty(IndexeddbPersistence.prototype, '_db', {
+        configurable: true,
+        set(val: Promise<IDBDatabase>) {
+          internalDbPromise = val;
+        },
+        get() {
+          getCount += 1;
+          // First read is y-indexeddb's own internal unguarded this._db.then() inside constructor;
+          // subsequent reads are injectYjsIndexeddb's provider._db.then() attachment.
+          return getCount === 1 ? internalDbPromise : controlledDbPromise;
+        },
+      });
+
+      try {
+        await runInInjectionContext(injector, async () => {
+          const dbRef = injectYjsIndexeddb('db-reject-waiter-db', doc);
+          const pending = dbRef.whenSynced();
+
+          const dbOpenErr = new Error('Database open promise rejected');
+          rejectDb(dbOpenErr);
+
+          await expect(pending).rejects.toBe(dbOpenErr);
+          await expect(dbRef.whenSynced()).rejects.toBe(dbOpenErr);
+        });
+      } finally {
+        delete (IndexeddbPersistence.prototype as unknown as Record<string, unknown>)['_db'];
+      }
+    });
+
+    it('should reject pending whenSynced() on reactive input switch and pause, and reject while paused', async () => {
+      const requests: Array<ReturnType<typeof createFakeOpenRequest>> = [];
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const entry = createFakeOpenRequest();
+          requests.push(entry);
+          return entry.fakeRequest;
+        }),
+      });
+
+      const dbName = signal<string | null>(null);
+      const dbRef = TestBed.runInInjectionContext(() => injectYjsIndexeddb(dbName, doc));
+
+      // Calling whenSynced() while initially paused rejects immediately
+      await expect(dbRef.whenSynced()).rejects.toThrow(/paused|no active provider/i);
+
+      // Activate first database and queue a waiter
+      dbName.set('switch-db-a');
+      TestBed.flushEffects();
+      const pendingBeforeSwitch = dbRef.whenSynced();
+
+      // Switching inputs tears down the previous provider and rejects pending waiters
+      dbName.set('switch-db-b');
+      TestBed.flushEffects();
+      await expect(pendingBeforeSwitch).rejects.toThrow(/torn down/i);
+
+      // A waiter on the new provider resolves when it hydrates
+      const pendingAfterSwitch = dbRef.whenSynced();
+      dbRef.provider!.emit('synced', [{ synced: true }]);
+      await expect(pendingAfterSwitch).resolves.toBeUndefined();
+
+      // Switching to a third DB then pausing to null rejects pending waiters and subsequent calls
+      dbName.set('switch-db-c');
+      TestBed.flushEffects();
+      const pendingBeforePause = dbRef.whenSynced();
+
+      dbName.set(null);
+      TestBed.flushEffects();
+      await expect(pendingBeforePause).rejects.toThrow(/torn down/i);
+      await expect(dbRef.whenSynced()).rejects.toThrow(/paused|no active provider/i);
+    });
+
+    it('should reject pending and subsequent whenSynced() calls when injector is destroyed', async () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      let dbRef!: ReturnType<typeof injectYjsIndexeddb>;
+      runInInjectionContext(injector, () => {
+        dbRef = injectYjsIndexeddb('destroy-waiter-db', doc);
+      });
+
+      const pending = dbRef.whenSynced();
+      injector.destroy();
+
+      await expect(pending).rejects.toThrow(/destroyed/i);
+      await expect(dbRef.whenSynced()).rejects.toThrow(/destroyed/i);
+    });
+
+    it('should keep req.onblocked non-fatal so pending whenSynced() still resolves on subsequent sync', async () => {
+      const { fakeRequest } = createFakeOpenRequest();
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => fakeRequest),
+      });
+
+      await runInInjectionContext(injector, async () => {
+        const dbRef = injectYjsIndexeddb('blocked-nonfatal-db', doc);
+        const pending = dbRef.whenSynced();
+
+        fakeRequest.onblocked?.({} as IDBVersionChangeEvent);
+        expect(dbRef.error()?.message).toContain('blocked');
+
+        dbRef.provider!.emit('synced', [{ synced: true }]);
+        await expect(pending).resolves.toBeUndefined();
+      });
+    });
+
+    it('should produce zero unhandled rejections on open failures or teardown without whenSynced() callers', async () => {
+      const unhandledRejections: unknown[] = [];
+      const onUnhandled = (reason: unknown) => {
+        unhandledRejections.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+
+      try {
+        // 1. Synchronous open error without waiters
+        vi.stubGlobal('indexedDB', {
+          open: vi.fn(() => {
+            throw new DOMException('Disabled', 'SecurityError');
+          }),
+        });
+        runInInjectionContext(injector, () => {
+          injectYjsIndexeddb('no-waiter-sync-err', doc);
+        });
+
+        // 2. Async req.onerror and onupgradeneeded error without waiters
+        const { fakeRequest, fakeDb } = createFakeOpenRequest();
+        vi.stubGlobal('indexedDB', {
+          open: vi.fn(() => fakeRequest),
+        });
+        runInInjectionContext(injector, () => {
+          injectYjsIndexeddb('no-waiter-async-err', doc);
+        });
+        fakeDb.createObjectStore.mockImplementationOnce(() => {
+          throw new Error('Upgrade error');
+        });
+        fakeRequest.onupgradeneeded?.({
+          target: { result: fakeDb },
+        } as unknown as IDBVersionChangeEvent);
+        fakeRequest.onerror?.({
+          target: { error: new Error('Open error') },
+        } as unknown as Event);
+
+        // 3. Injector destroy without waiters
+        injector.destroy();
+
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(unhandledRejections).toHaveLength(0);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
   });
 });

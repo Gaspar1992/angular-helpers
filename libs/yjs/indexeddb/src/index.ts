@@ -28,7 +28,11 @@ export interface YjsIndexeddbRef {
   readonly providerSignal: Signal<IndexeddbPersistence | null>;
   /** The current active y-indexeddb IndexeddbPersistence instance, or null in SSR / unsupported / paused environments */
   readonly provider: IndexeddbPersistence | null;
-  /** Promise helper that resolves when the active database finishes hydration */
+  /**
+   * Promise helper that resolves when the active database finishes hydration,
+   * or rejects if opening fails, the active provider is torn down or paused,
+   * or the injection context is destroyed.
+   */
   whenSynced(): Promise<void>;
   /** Clear all persisted data for this document in IndexedDB */
   clearData(): Promise<void>;
@@ -107,15 +111,29 @@ export function injectYjsIndexeddb(
   let hasInitialized = false;
   let bindToken = 0;
   let openFailed = false;
+  let destroyed = false;
   let attachedDb: IDBDatabase | null = null;
   let detachDbListeners: (() => void) | null = null;
-  const syncWaiters: Array<() => void> = [];
+  const syncWaiters: Array<{ resolve: () => void; reject: (reason: Error) => void }> = [];
 
   const flushSyncWaiters = (): void => {
     while (syncWaiters.length > 0) {
-      const resolve = syncWaiters.shift();
-      resolve?.();
+      const waiter = syncWaiters.shift();
+      waiter?.resolve();
     }
+  };
+
+  const rejectSyncWaiters = (reason: Error): void => {
+    while (syncWaiters.length > 0) {
+      const waiter = syncWaiters.shift();
+      waiter?.reject(reason);
+    }
+  };
+
+  const markOpenFailed = (error: Error): void => {
+    openFailed = true;
+    errorSig.set(error);
+    rejectSyncWaiters(error);
   };
 
   const handleSynced = (event: { synced: boolean }): void => {
@@ -125,7 +143,7 @@ export function injectYjsIndexeddb(
     }
   };
 
-  const teardownProvider = (): void => {
+  const teardownProvider = (reason?: Error): void => {
     bindToken += 1;
     openFailed = false;
     if (detachDbListeners) {
@@ -140,6 +158,12 @@ export function injectYjsIndexeddb(
       providerSig.set(null);
       providerToDestroy.off('synced', handleSynced);
       void Promise.resolve(providerToDestroy.destroy()).catch(() => {});
+    }
+
+    if (syncWaiters.length > 0) {
+      rejectSyncWaiters(
+        reason ?? new Error('IndexedDB persistence provider was torn down before sync completed'),
+      );
     }
   };
 
@@ -238,8 +262,7 @@ export function injectYjsIndexeddb(
     try {
       provider = new IndexeddbPersistence(nextName, nextDoc);
     } catch (err) {
-      openFailed = true;
-      errorSig.set(normalizeIndexeddbError(err, 'Failed to open IndexedDB database'));
+      markOpenFailed(normalizeIndexeddbError(err, 'Failed to open IndexedDB database'));
       return;
     } finally {
       if (wrappedOpen && currentIdb && originalOpen) {
@@ -252,9 +275,8 @@ export function injectYjsIndexeddb(
     }
 
     if (syncOpenError) {
-      openFailed = true;
       void Promise.resolve(provider.destroy()).catch(() => {});
-      errorSig.set(syncOpenError);
+      markOpenFailed(syncOpenError);
       return;
     }
 
@@ -276,8 +298,7 @@ export function injectYjsIndexeddb(
             previousUpgrade.call(req, event);
           } catch (err) {
             if (token === bindToken) {
-              openFailed = true;
-              errorSig.set(normalizeIndexeddbError(err, 'IndexedDB upgrade failed'));
+              markOpenFailed(normalizeIndexeddbError(err, 'IndexedDB upgrade failed'));
             }
           }
         };
@@ -289,9 +310,8 @@ export function injectYjsIndexeddb(
         if (token !== bindToken) {
           return;
         }
-        openFailed = true;
         const targetError = (event as { target?: { error?: unknown } })?.target?.error;
-        errorSig.set(
+        markOpenFailed(
           normalizeIndexeddbError(targetError ?? event, 'IndexedDB open request failed'),
         );
       };
@@ -314,8 +334,7 @@ export function injectYjsIndexeddb(
         },
         (err: unknown) => {
           if (token === bindToken) {
-            openFailed = true;
-            errorSig.set(normalizeIndexeddbError(err, 'IndexedDB open failed'));
+            markOpenFailed(normalizeIndexeddbError(err, 'IndexedDB open failed'));
           }
         },
       );
@@ -340,7 +359,8 @@ export function injectYjsIndexeddb(
   }
 
   destroyRef.onDestroy(() => {
-    teardownProvider();
+    destroyed = true;
+    teardownProvider(new Error('IndexedDB persistence was destroyed before sync completed'));
   });
 
   return {
@@ -357,8 +377,17 @@ export function injectYjsIndexeddb(
       if (syncedSig()) {
         return Promise.resolve();
       }
-      return new Promise<void>((resolve) => {
-        syncWaiters.push(resolve);
+      if (destroyed) {
+        return Promise.reject(new Error('IndexedDB persistence has been destroyed'));
+      }
+      if (openFailed) {
+        return Promise.reject(errorSig() ?? new Error('IndexedDB open failed'));
+      }
+      if (!currentProvider) {
+        return Promise.reject(new Error('IndexedDB persistence is paused with no active provider'));
+      }
+      return new Promise<void>((resolve, reject) => {
+        syncWaiters.push({ resolve, reject });
       });
     },
     async clearData(): Promise<void> {

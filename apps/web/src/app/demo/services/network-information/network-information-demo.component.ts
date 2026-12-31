@@ -1,23 +1,40 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   afterNextRender,
   Component,
-  type OnDestroy,
   inject,
   signal,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
   injectNetworkInformation,
   type NetworkInformation,
 } from '@angular-helpers/browser-web-apis';
-import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
 import { ApiModeToggleComponent, type DemoApiMode } from '../../shared/api-mode-toggle.component';
 import { ApiSupportBannerComponent } from '../../shared/api-support-banner.component';
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
+import { DemoApiCodeExampleComponent } from '../../shared/demo-api-code-example.component';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+
+const SIGNAL_CODE = `import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
+
+readonly net = injectNetworkInformation();
+
+// Access signals directly:
+// net.online(), net.effectiveType(), net.downlink()`;
+
+const SERVICE_CODE = `import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
+
+readonly svc = inject(NetworkInformationService);
+
+ngOnInit() {
+  const current = this.svc.getSnapshot();
+  this.svc.watch().subscribe(info => { ... });
+}`;
 
 @Component({
   selector: 'app-network-information-demo',
@@ -25,7 +42,7 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
   providers: [NetworkInformationService],
   imports: [
     DemoCardComponent,
-    CodeBlockComponent,
+    DemoApiCodeExampleComponent,
     ApiSupportBannerComponent,
     ApiModeToggleComponent,
   ],
@@ -105,61 +122,24 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
           }
         </div>
 
-        @if (apiMode() === 'Signal Fn') {
-          <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Signal Composition Example
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { injectNetworkInformation } from '@angular-helpers/browser-web-apis';
-
-readonly net = injectNetworkInformation();
-
-// Access signals directly:
-// net.online(), net.effectiveType(), net.downlink()"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted mb-3">
-              Manual RxJS Stream
-            </p>
-            @defer (on viewport) {
-              <app-code-block
-                code="import { NetworkInformationService } from '@angular-helpers/browser-web-apis';
-
-readonly svc = inject(NetworkInformationService);
-
-ngOnInit() {
-  const current = this.svc.getSnapshot();
-  this.svc.watch().subscribe(info => { ... });
-}"
-              />
-            } @placeholder {
-              <div
-                class="rounded-2xl border border-base-content/10 bg-base-200/40 p-6 text-xs text-base-content/60 font-mono"
-              >
-                Loading code example…
-              </div>
-            }
-          </div>
-        }
+        <app-demo-api-code-example
+          [mode]="apiMode()"
+          signalTitle="Signal Composition Example"
+          [signalCode]="signalCode"
+          serviceTitle="Manual RxJS Stream"
+          [serviceCode]="serviceCode"
+        />
       </app-api-support-banner>
     </app-demo-card>
   `,
 })
-export class NetworkInformationDemoComponent implements OnDestroy {
+export class NetworkInformationDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['network-information'];
+  protected readonly signalCode = SIGNAL_CODE;
+  protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(NetworkInformationService);
-  private readonly subs: Subscription[] = [];
+  private readonly destroyRef = inject(DestroyRef);
+  private watchSub: Subscription | null = null;
 
   readonly supported = signal<boolean | null>(null);
   readonly apiMode = signal<DemoApiMode>('Service');
@@ -185,14 +165,14 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   startWatch(): void {
     if (!this.supported()) return;
     this.error.set(null);
-    this.subs.forEach((s) => s.unsubscribe());
-    this.subs.length = 0;
-    this.subs.push(
-      this.svc.watch().subscribe({
+    this.watchSub?.unsubscribe();
+    this.watchSub = this.svc
+      .watch()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
         next: (n) => this.networkInfo.set(n),
         error: (err: unknown) => this.error.set(normalizeApiError(err, 'Network Information')),
-      }),
-    );
+      });
   }
 
   setMode(mode: DemoApiMode): void {
@@ -201,9 +181,5 @@ export class NetworkInformationDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }
