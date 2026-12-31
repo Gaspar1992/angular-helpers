@@ -113,12 +113,14 @@ const coverageThresholds = {
 
 export default defineConfig({
   root: here('.'),
-  plugins: [
-    angular({
-      tsconfig: here('./apps/web/tsconfig.spec.json'),
-      workspaceRoot: here('.'),
-    }),
-  ],
+  plugins: isMergeReports
+    ? []
+    : [
+        angular({
+          tsconfig: here('./apps/web/tsconfig.spec.json'),
+          workspaceRoot: here('.'),
+        }),
+      ],
   optimizeDeps: {
     noDiscovery: true,
     include: [],
