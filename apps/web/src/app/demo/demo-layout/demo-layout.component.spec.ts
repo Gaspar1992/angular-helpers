@@ -638,6 +638,82 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
   });
 
+  it('closes mobile overflow menu and restores focus on share actions, but keeps it open when copy fails', async () => {
+    const originalClipboard = navigator.clipboard;
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    try {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/demo/browser-apis');
+
+      const fixture = TestBed.createComponent(DemoLayoutComponent);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      const overflowTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-testid="mobile-overflow-trigger"]',
+      );
+      expect(overflowTrigger).not.toBeNull();
+
+      // Clicking Share on LinkedIn closes overflow menu and restores focus to trigger
+      overflowTrigger?.click();
+      fixture.detectChanges();
+      const linkedInLink = host.querySelector<HTMLAnchorElement>(
+        '[data-testid="mobile-overflow-menu"] [data-testid="share-linkedin"]',
+      );
+      expect(linkedInLink).not.toBeNull();
+      linkedInLink?.addEventListener('click', (e) => e.preventDefault());
+      linkedInLink?.click();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+      expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(overflowTrigger);
+
+      // Clicking Copy link closes overflow menu after clipboard success and restores focus to trigger
+      overflowTrigger?.click();
+      fixture.detectChanges();
+      const copyBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="mobile-overflow-menu"] [data-testid="share-copy-link"]',
+      );
+      expect(copyBtn).not.toBeNull();
+      copyBtn?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).toBeNull();
+      expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(overflowTrigger);
+
+      // Clipboard failure keeps overflow menu open so the inline Copy failed state remains visible
+      writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
+      overflowTrigger?.click();
+      fixture.detectChanges();
+      const failingCopyBtn = host.querySelector<HTMLButtonElement>(
+        '[data-testid="mobile-overflow-menu"] [data-testid="share-copy-link"]',
+      );
+      failingCopyBtn?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(host.querySelector('[data-testid="mobile-overflow-menu"]')).not.toBeNull();
+      expect(overflowTrigger?.getAttribute('aria-expanded')).toBe('true');
+      expect(failingCopyBtn?.textContent?.trim()).toBe('Copy failed');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
+  });
+
   it('renders compact app-site-footer with all global navigation links on /demo and child demo routes', async () => {
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(DemoLayoutComponent);
