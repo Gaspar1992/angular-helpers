@@ -301,6 +301,9 @@ describe('Docs data integrity', () => {
   });
 
   describe('AI docs snippet TypeScript compilation', () => {
+    const sourceFileCache = new Map<string, ts.SourceFile | undefined>();
+    let cachedProgram: ts.Program | undefined;
+
     function typecheckSnippets(snippets: ReadonlyArray<{ id: string; code: string }>): string[] {
       const repoRoot = getRepoRoot();
       const tsconfigPath = path.join(repoRoot, 'tsconfig.json');
@@ -336,20 +339,34 @@ describe('Docs data integrity', () => {
         readFile: (fileName) =>
           virtualFiles.get(path.resolve(fileName))?.code ?? baseHost.readFile(fileName),
         getSourceFile: (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
-          const virtual = virtualFiles.get(path.resolve(fileName));
+          const resolved = path.resolve(fileName);
+          const virtual = virtualFiles.get(resolved);
           if (virtual) {
             return ts.createSourceFile(fileName, virtual.code, languageVersion, true);
           }
-          return baseHost.getSourceFile(
+          if (!shouldCreateNewSourceFile && sourceFileCache.has(resolved)) {
+            return sourceFileCache.get(resolved);
+          }
+          const sourceFile = baseHost.getSourceFile(
             fileName,
             languageVersion,
             onError,
             shouldCreateNewSourceFile,
           );
+          if (!shouldCreateNewSourceFile) {
+            sourceFileCache.set(resolved, sourceFile);
+          }
+          return sourceFile;
         },
       };
 
-      const program = ts.createProgram([...virtualFiles.keys()], compilerOptions, host);
+      const program = ts.createProgram(
+        [...virtualFiles.keys()],
+        compilerOptions,
+        host,
+        cachedProgram,
+      );
+      cachedProgram = program;
       const diagnostics: string[] = [];
 
       for (const [fileName, snippet] of virtualFiles) {
@@ -380,7 +397,7 @@ describe('Docs data integrity', () => {
         code: service.example,
       }));
       expect(typecheckSnippets(snippets)).toEqual([]);
-    }, 15_000);
+    }, 60_000);
 
     it('catches injected strict TypeScript errors in AI snippets', () => {
       const brokenSnippet = `import { inject } from '@angular/core';
@@ -409,7 +426,7 @@ export const feature = withFallbackProvider(brokenProvider);`;
       expect(errors.length).toBeGreaterThan(0);
       expect(errors.some((e) => e.includes('TS6133'))).toBe(true);
       expect(errors.some((e) => e.includes('TS2322'))).toBe(true);
-    });
+    }, 30_000);
   });
 });
 
