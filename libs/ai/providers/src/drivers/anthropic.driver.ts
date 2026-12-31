@@ -5,6 +5,7 @@ import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireContentPart, AnthropicProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk } from './driver-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 
@@ -274,15 +275,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage);
   },
 });
 

@@ -136,17 +136,23 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
     const olHtml = readDemoFile('../openlayers/openlayers-demo.component.html');
     const olWidgetSrc = readDemoFile('../openlayers/widgets/openlayers-map-widget.component.ts');
 
-    // Primary toolbar toggles
-    for (const signalExpr of [
-      'selectActive()',
-      'drawActive()',
-      'modifyActive()',
-      'measureActive()',
-    ]) {
-      expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().${signalExpr}"`);
+    // Primary toolbar toggles rendered from typed config array
+    expect(olWidgetSrc).toContain('[attr.aria-pressed]="tool.isActive(ctrl())"');
+    expect(olWidgetSrc).toContain('[attr.aria-label]="tool.ariaLabel"');
+    const primaryTools = [
+      { signalExpr: 'selectActive()', label: 'Select tool' },
+      { signalExpr: 'drawActive()', label: 'Draw tool' },
+      { signalExpr: 'modifyActive()', label: 'Modify tool' },
+      { signalExpr: 'measureActive()', label: 'Measure tool' },
+    ];
+    for (const tool of primaryTools) {
+      expect(olWidgetSrc).toContain(`ctrl.${tool.signalExpr}`);
+      expect(olWidgetSrc).toContain(`ariaLabel: '${tool.label}'`);
     }
 
-    // Draw sub-mode icon-only buttons
+    // Draw sub-mode icon-only buttons rendered from typed config array
+    expect(olWidgetSrc).toContain('[attr.aria-pressed]="ctrl().drawType() === shape.type"');
+    expect(olWidgetSrc).toContain('[attr.aria-label]="shape.ariaLabel"');
     const drawButtons = [
       { type: 'Polygon', label: 'Draw polygon' },
       { type: 'LineString', label: 'Draw line' },
@@ -156,8 +162,8 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
       { type: 'Donut', label: 'Draw donut' },
     ];
     for (const btn of drawButtons) {
-      expect(olWidgetSrc).toContain(`[attr.aria-pressed]="ctrl().drawType() === '${btn.type}'"`);
-      expect(olWidgetSrc).toContain(`aria-label="${btn.label}"`);
+      expect(olWidgetSrc).toContain(`type: '${btn.type}'`);
+      expect(olWidgetSrc).toContain(`ariaLabel: '${btn.label}'`);
     }
 
     // Measure sub-mode toggles
@@ -183,9 +189,11 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
     expect(olWidgetSrc).not.toContain('animate-pulse');
 
     // Every toolbar/draw/measure/clear/section decorative SVG is aria-hidden
-    const hiddenSvgCount = (`${olHtml}\n${olWidgetSrc}`.match(/<svg\s+aria-hidden="true"/g) ?? [])
-      .length;
-    expect(hiddenSvgCount).toBeGreaterThanOrEqual(22);
+    const svgTags = `${olHtml}\n${olWidgetSrc}`.match(/<svg\b[^>]*>/g) ?? [];
+    expect(svgTags.length).toBeGreaterThan(0);
+    for (const svgTag of svgTags) {
+      expect(svgTag).toMatch(/\baria-hidden="true"/);
+    }
   });
 
   it('avoids nested main, header, and footer landmarks inside LibraryServicesHarnessComponent', () => {

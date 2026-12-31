@@ -21,6 +21,7 @@ import {
 } from './media-encoder';
 import type {
   AiBaseHttpProviderConfig,
+  AiWireChunk,
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
@@ -57,6 +58,39 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     if (destroyed) {
       throw new Error(`AI session (${driver.id}) has been destroyed.`);
     }
+  };
+
+  const createTurnUsageMerger = (): ((
+    frame: string | Record<string, unknown>,
+  ) => AiWireChunk | null) => {
+    let turnInputTokens = 0;
+    let turnOutputTokens = 0;
+    return (frame) => {
+      const parsed = driver.parseFrame(frame, effectiveConfig);
+      if (!parsed) {
+        return null;
+      }
+      if (parsed.usage) {
+        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+        const hasInputTokens = typeof inputTokens === 'number';
+        const hasOutputTokens = typeof outputTokens === 'number';
+        if (hasInputTokens) {
+          turnInputTokens = inputTokens;
+        }
+        if (hasOutputTokens) {
+          turnOutputTokens = outputTokens;
+        }
+        if (typeof contextUsage === 'number') {
+          currentContextUsage = contextUsage;
+        } else if (hasInputTokens || hasOutputTokens) {
+          currentContextUsage = turnInputTokens + turnOutputTokens;
+        }
+        if (typeof contextWindow === 'number') {
+          currentContextWindow = contextWindow;
+        }
+      }
+      return parsed;
+    };
   };
 
   async function* executeStream(
@@ -118,8 +152,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const format = stream ? driver.streamFormat : 'json';
 
       let accumulated = '';
-      let turnInputTokens = 0;
-      let turnOutputTokens = 0;
+      const parseAndMergeFrame = createTurnUsageMerger();
       for await (const frame of parseWireStream(
         response,
         format,
@@ -133,28 +166,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (promptOptions?.signal?.aborted) {
           return;
         }
-        const parsed = driver.parseFrame(frame, effectiveConfig);
+        const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
-        }
-        if (parsed.usage) {
-          const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
-          const hasInputTokens = typeof inputTokens === 'number';
-          const hasOutputTokens = typeof outputTokens === 'number';
-          if (hasInputTokens) {
-            turnInputTokens = inputTokens;
-          }
-          if (hasOutputTokens) {
-            turnOutputTokens = outputTokens;
-          }
-          if (typeof contextUsage === 'number') {
-            currentContextUsage = contextUsage;
-          } else if (hasInputTokens || hasOutputTokens) {
-            currentContextUsage = turnInputTokens + turnOutputTokens;
-          }
-          if (typeof contextWindow === 'number') {
-            currentContextWindow = contextWindow;
-          }
         }
         if (parsed.text && parsed.text.length > 0) {
           accumulated += parsed.text;
@@ -277,35 +291,15 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     let text = '';
     const toolCalls: AiToolCall[] = [];
-    let turnInputTokens = 0;
-    let turnOutputTokens = 0;
+    const parseAndMergeFrame = createTurnUsageMerger();
 
     for await (const frame of parseWireStream(response, 'json', options?.signal)) {
       if (options?.signal?.aborted) {
         return {};
       }
-      const parsed = driver.parseFrame(frame, effectiveConfig);
+      const parsed = parseAndMergeFrame(frame);
       if (!parsed) {
         continue;
-      }
-      if (parsed.usage) {
-        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
-        const hasInputTokens = typeof inputTokens === 'number';
-        const hasOutputTokens = typeof outputTokens === 'number';
-        if (hasInputTokens) {
-          turnInputTokens = inputTokens;
-        }
-        if (hasOutputTokens) {
-          turnOutputTokens = outputTokens;
-        }
-        if (typeof contextUsage === 'number') {
-          currentContextUsage = contextUsage;
-        } else if (hasInputTokens || hasOutputTokens) {
-          currentContextUsage = turnInputTokens + turnOutputTokens;
-        }
-        if (typeof contextWindow === 'number') {
-          currentContextWindow = contextWindow;
-        }
       }
       if (parsed.text && parsed.text.length > 0) {
         text += parsed.text;
