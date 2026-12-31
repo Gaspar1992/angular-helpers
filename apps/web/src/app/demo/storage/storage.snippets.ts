@@ -28,11 +28,11 @@ export class AppComponent {
   readonly decrypted = signal('');
 
   async encryptAndSave(secret: string) {
-    await this.transport.setItem('secret_msg', secret, { encrypt: true });
+    await this.transport.write('secret_msg', secret, { encrypt: true });
   }
 
   async loadAndDecrypt() {
-    const val = await this.transport.getItem<string>('secret_msg', { encrypt: true });
+    const val = await this.transport.read<string>('secret_msg', { encrypt: true });
     this.decrypted.set(val ?? '');
   }
 }`,
@@ -62,7 +62,7 @@ export class AppComponent {
   readonly profile = signal({ name: 'Ada', role: 'Architect' });
 
   async save() {
-    await this.transport.setItem('user_profile', this.profile());
+    await this.transport.write('user_profile', this.profile());
   }
 }`,
     htmlCode: `<p>{{ profile().name }} — {{ profile().role }}</p>
@@ -89,7 +89,7 @@ export class AppComponent {
   private readonly transport = inject(WorkerStorageTransport);
 
   async saveCompact(data: unknown) {
-    await this.transport.setItem('compact_state', data, { format: 'toon' });
+    await this.transport.write('compact_state', data, { serializer: 'toon' });
   }
 }`,
     htmlCode: `<button (click)="saveCompact({ items: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] })">
@@ -121,7 +121,7 @@ export class AppComponent {
     const start = performance.now();
     await Promise.all(
       Array.from({ length: 50 }, (_, i) =>
-        this.transport.setItem(\`bench_\${i}\`, { i }, { storageType: 'indexeddb' }),
+        this.transport.write(\`bench_\${i}\`, { i }, { storageType: 'indexeddb' }),
       ),
     );
     this.elapsedMs.set(Math.round(performance.now() - start));
@@ -161,7 +161,7 @@ export class AppComponent {
   });
 
   addTask(title: string) {
-    this.tasks.upsert({ id: crypto.randomUUID(), title, completed: false });
+    this.tasks.setOne({ id: crypto.randomUUID(), title, completed: false });
   }
 }`,
     htmlCode: `<button (click)="addTask('Ship tabbed demo viewer')">Add Task</button>
