@@ -12,6 +12,7 @@ import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import {
   AiUnsupportedModalityError,
   type AiWireRequest,
+  type AiWireToolCallDelta,
   type AnthropicProviderConfig,
 } from '../providers.types';
 import { promptInputToText } from '../session-history';
@@ -297,14 +298,37 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
 
     let text: string | undefined;
     const toolCalls: AiToolCall[] = [];
+    const toolCallDeltas: AiWireToolCallDelta[] = [];
     const type = frame['type'];
 
-    if (type === 'content_block_delta') {
+    if (type === 'content_block_start') {
+      const contentBlock = frame['content_block'] as Record<string, unknown> | undefined;
+      if (
+        contentBlock?.['type'] === 'tool_use' &&
+        typeof contentBlock['name'] === 'string' &&
+        contentBlock['name'] !== STRUCTURED_OUTPUT_TOOL_NAME
+      ) {
+        const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
+        const id =
+          typeof contentBlock['id'] === 'string' && contentBlock['id'].length > 0
+            ? contentBlock['id']
+            : undefined;
+        toolCallDeltas.push({
+          index,
+          ...(id !== undefined ? { id } : {}),
+          name: contentBlock['name'],
+        });
+      }
+    } else if (type === 'content_block_delta') {
       const delta = frame['delta'] as Record<string, unknown> | undefined;
       if (typeof delta?.['text'] === 'string') {
         text = delta['text'];
       } else if (typeof delta?.['partial_json'] === 'string') {
-        text = delta['partial_json'];
+        const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
+        toolCallDeltas.push({
+          index,
+          argumentsDelta: delta['partial_json'],
+        });
       }
     } else if (Array.isArray(frame['content'])) {
       const textParts: string[] = [];
@@ -355,7 +379,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage, finishReason);
+    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },
 });
 

@@ -202,11 +202,11 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      // Wait for session initialization to populate context metrics before stopping the stream
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
       );
       await expect(progressbar).toBeVisible();
+      await clickStopIfEnabled(chatStopBtn);
       const progressMetrics = await measureBorderContrast(progressbar);
       expect(progressMetrics.borderWidth).toBe('1px');
       expect(progressMetrics.borderStyle).toBe('solid');
@@ -214,7 +214,6 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
         progressMetrics.contrast,
         `contrast on context progressbar track (${theme})`,
       ).toBeGreaterThanOrEqual(3);
-      await clickStopIfEnabled(chatStopBtn);
 
       // Trigger structured JSON extraction so Stop button becomes enabled
       await page.locator('[data-testid="ai-structured-extract-btn"]').click();

@@ -2312,6 +2312,49 @@ describe('injectAiAgent', () => {
     }
   });
 
+  it('exposes activeProviderId and aborts pending session creation when stop() is called during prepare()', async () => {
+    let seenSignal: AbortSignal | undefined;
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const destroySpy = vi.fn();
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async (options) => {
+        seenSignal = options.signal;
+        const session = makeMockSession({ destroy: destroySpy });
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(agent.activeProviderId?.()).toBe('fallback');
+
+    const preparePromise = agent.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(seenSignal?.aborted).toBe(false);
+    agent.stop();
+    expect(seenSignal?.aborted).toBe(true);
+
+    releaseSession();
+    await expect(preparePromise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(destroySpy).toHaveBeenCalledTimes(1);
+    expect(agent.status()).toBe('ready');
+    expect(agent.error()).toBeNull();
+  });
+
   it('keeps status and step.status at awaiting-approval while an auto-approved tool runs concurrently with an approval-gated tool', async () => {
     let releaseAuto!: () => void;
     const autoGate = new Promise<void>((resolve) => {
