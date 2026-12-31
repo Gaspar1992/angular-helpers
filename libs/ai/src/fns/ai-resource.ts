@@ -352,6 +352,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     hasValue: () => value() !== undefined,
     prepare,

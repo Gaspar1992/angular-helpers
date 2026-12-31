@@ -347,7 +347,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   type="button"
                   [attr.data-topic]="topic.value"
                   [attr.aria-pressed]="selectedTopic() === topic.value"
-                  [attr.tabindex]="selectedTopic() === topic.value ? 0 : -1"
+                  [attr.tabindex]="focusableTopic() === topic.value ? 0 : -1"
                   (click)="selectTopic(topic.value)"
                   class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   [class.bg-primary]="selectedTopic() === topic.value"
@@ -609,23 +609,21 @@ export class BlogComponent {
   protected readonly feedsMenuOpen = signal(false);
 
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
-  readonly selectedTopic = signal<BlogTopic>(
-    normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
-  );
   readonly selectedLanguage = signal<BlogLanguageFilter>(
     normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
   );
-  readonly topics = computed<readonly BlogTopicItem[]>(() => {
-    const lang = this.selectedLanguage();
-    const languagePosts =
-      lang === 'all' ? this.posts : this.posts.filter((post) => (post.lang ?? 'en') === lang);
-
-    return buildBlogTopics(languagePosts)
-      .filter(
-        (topic) =>
-          topic.value === 'all' || (this.canonicalTopicValues.has(topic.value) && topic.count > 0),
-      )
-      .map((topic) => (topic.value === 'all' ? { ...topic, label: 'All topics' } : topic));
+  readonly topics = computed<readonly BlogTopicItem[]>(() =>
+    this.getTopicsForLanguage(this.selectedLanguage()),
+  );
+  readonly selectedTopic = signal<BlogTopic>(
+    this.resolveTopicForLanguage(
+      normalizeTopic(this.route.snapshot.queryParamMap.get('topic')),
+      this.selectedLanguage(),
+    ),
+  );
+  readonly focusableTopic = computed<BlogTopic>(() => {
+    const selected = this.selectedTopic();
+    return this.topics().some((topic) => topic.value === selected) ? selected : 'all';
   });
   readonly isUnfiltered = computed(
     () =>
@@ -668,17 +666,25 @@ export class BlogComponent {
 
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const q = params.get('q') ?? '';
-      const topic = normalizeTopic(params.get('topic'));
       const lang = normalizeLanguage(params.get('lang'));
+      const rawTopic = params.get('topic');
+      const normalizedTopic = normalizeTopic(rawTopic);
+
       if (this.searchQuery() !== q) {
         this.searchQuery.set(q);
       }
+      if (this.selectedLanguage() !== lang) {
+        this.selectedLanguage.set(lang);
+      }
+
+      const topic = this.resolveTopicForLanguage(normalizedTopic, lang);
       if (this.selectedTopic() !== topic) {
         this.selectedTopic.set(topic);
         this.scrollTopicIntoView(topic);
       }
-      if (this.selectedLanguage() !== lang) {
-        this.selectedLanguage.set(lang);
+
+      if (normalizedTopic !== topic || (rawTopic !== null && topic === 'all')) {
+        this.syncQueryParams();
       }
     });
 
@@ -758,10 +764,10 @@ export class BlogComponent {
   protected selectLanguage(lang: BlogLanguageFilter): void {
     this.selectedLanguage.set(lang);
     const currentTopic = this.selectedTopic();
-    let topicReset = false;
-    if (currentTopic !== 'all' && !this.topics().some((topic) => topic.value === currentTopic)) {
-      this.selectedTopic.set('all');
-      topicReset = true;
+    const resolvedTopic = this.resolveTopicForLanguage(currentTopic, lang);
+    const topicReset = resolvedTopic !== currentTopic;
+    if (topicReset) {
+      this.selectedTopic.set(resolvedTopic);
     }
     this.syncQueryParams();
     if (topicReset) {
@@ -818,6 +824,27 @@ export class BlogComponent {
       (btn) => btn.getAttribute('data-topic') === topic,
     );
     this.topicScroll()?.scrollElementIntoView(chip, { smooth: true });
+  }
+
+  private getTopicsForLanguage(lang: BlogLanguageFilter): readonly BlogTopicItem[] {
+    const languagePosts =
+      lang === 'all' ? this.posts : this.posts.filter((post) => (post.lang ?? 'en') === lang);
+
+    return buildBlogTopics(languagePosts)
+      .filter(
+        (topic) =>
+          topic.value === 'all' || (this.canonicalTopicValues.has(topic.value) && topic.count > 0),
+      )
+      .map((topic) => (topic.value === 'all' ? { ...topic, label: 'All topics' } : topic));
+  }
+
+  private resolveTopicForLanguage(topic: BlogTopic, lang: BlogLanguageFilter): BlogTopic {
+    if (topic === 'all') {
+      return 'all';
+    }
+    const availableTopics =
+      lang === this.selectedLanguage() ? this.topics() : this.getTopicsForLanguage(lang);
+    return availableTopics.some((item) => item.value === topic) ? topic : 'all';
   }
 
   private syncQueryParams(): void {

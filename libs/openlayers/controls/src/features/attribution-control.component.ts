@@ -1,11 +1,12 @@
 // OlAttributionControlComponent
 
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { OlMapService } from '@angular-helpers/openlayers/core';
 import Attribution from 'ol/control/Attribution';
 import { registerOlControl } from './control-lifecycle.helper';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-attribution-control',
   template: '',
 })

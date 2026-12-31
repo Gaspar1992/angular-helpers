@@ -24,26 +24,55 @@ export class IndexedDBQueueStore implements OfflineQueueStore {
     private readonly storeName: string = OFFLINE_SYNC_DEFAULTS.STORE_NAME,
   ) {}
 
+  private isVersionError(err: unknown): boolean {
+    return (
+      typeof err === 'object' &&
+      err !== null &&
+      'name' in err &&
+      (err as { name?: unknown }).name === 'VersionError'
+    );
+  }
+
+  private openDatabase(version?: number): Promise<IDBDatabase> {
+    return new Promise<IDBDatabase>((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB is not supported in this environment'));
+        return;
+      }
+      const request =
+        version === undefined ? indexedDB.open(this.dbName) : indexedDB.open(this.dbName, version);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(this.storeName)) {
+          db.createObjectStore(this.storeName, { keyPath: 'id' });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   private getDB(): Promise<IDBDatabase> {
     if (!this.dbPromise) {
-      const pending = new Promise<IDBDatabase>((resolve, reject) => {
-        if (typeof indexedDB === 'undefined') {
-          reject(new Error('IndexedDB is not supported in this environment'));
-          return;
-        }
-        const request = indexedDB.open(this.dbName, OFFLINE_SYNC_DEFAULTS.DB_VERSION);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(this.storeName)) {
-            db.createObjectStore(this.storeName, { keyPath: 'id' });
+      const pending = (async (): Promise<IDBDatabase> => {
+        let db: IDBDatabase;
+        try {
+          db = await this.openDatabase(OFFLINE_SYNC_DEFAULTS.DB_VERSION);
+        } catch (err: unknown) {
+          if (!this.isVersionError(err)) {
+            throw err;
           }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => {
-          this.dbPromise = null;
-          reject(request.error);
-        };
-      }).catch((err: unknown) => {
+          db = await this.openDatabase();
+        }
+
+        if (db.objectStoreNames && !db.objectStoreNames.contains(this.storeName)) {
+          const nextVersion = (db.version || OFFLINE_SYNC_DEFAULTS.DB_VERSION) + 1;
+          db.close?.();
+          db = await this.openDatabase(nextVersion);
+        }
+
+        return db;
+      })().catch((err: unknown) => {
         this.dbPromise = null;
         throw err;
       });
