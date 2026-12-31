@@ -31,7 +31,6 @@ export type PackageInstallCommandVariant = 'card' | 'button';
         [class.border-success/40]="copied()"
         [class.bg-success/10]="copied()"
         [attr.title]="command()"
-        [attr.aria-label]="ariaLabel()"
         (click)="copy()"
       >
         <code

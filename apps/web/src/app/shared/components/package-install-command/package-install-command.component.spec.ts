@@ -112,6 +112,7 @@ describe('PackageInstallCommandComponent', () => {
     expect(button?.classList.contains('rounded-full')).toBe(false);
     expect(button?.classList.contains('min-h-11')).toBe(true);
     expect(button?.getAttribute('title')).toBe('pnpm add @angular-helpers/worker-http');
+    expect(button?.hasAttribute('aria-label')).toBe(false);
     expect(code?.textContent?.trim()).toBe('pnpm add @angular-helpers/worker-http');
     expect(code?.classList.contains('truncate')).toBe(false);
     expect(code?.classList.contains('whitespace-normal')).toBe(true);
