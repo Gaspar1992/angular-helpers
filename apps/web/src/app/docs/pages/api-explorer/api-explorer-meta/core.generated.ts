@@ -159,6 +159,39 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/pausable',
+    description:
+      'Shared lifecycle control contract (Pausable) and factory (createPausable) for pausable observers, listeners, and timers with idempotent pause()/resume()/stop() transitions, SSR guardrails, and automatic DestroyRef cleanup.',
+    fnName: 'createPausable',
+    apiName: 'createPausable',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core',
+    symbolKind: 'utility',
+  },
+  {
+    route: '/docs/core/derived-async',
+    description:
+      'Derives reactive signal state (value, status, isLoading, error) from a synchronous or Promise-returning computation with automatic AbortSignal cancellation and previousValue access.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/component-resource',
+    description:
+      'Reactively lazy-loads and mounts components into a ViewContainerRef by key with AbortSignal cancellation, bounded LRU type caching, typed inputBinding/outputBinding/twoWayBinding, and errorComponent + ERROR_BOUNDARY integration.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/signal-state',
     description:
       'Creates a lightweight, deeply reactive readonly state container (SignalState<T>) exposing nested DeepSignal properties for plain object trees. Updates are applied immutably and atomically via patchState.',
@@ -343,39 +376,6 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/core/rxjs-interop',
-    symbolKind: 'function',
-  },
-  {
-    route: '/docs/core/pausable',
-    description:
-      'Shared lifecycle control contract (Pausable) and factory (createPausable) for pausable observers, listeners, and timers with idempotent pause()/resume()/stop() transitions, SSR guardrails, and automatic DestroyRef cleanup.',
-    fnName: 'createPausable',
-    apiName: 'createPausable',
-    ssrSupport: 'ssr-safe',
-    deprecated: false,
-    importPath: '@angular-helpers/core',
-    symbolKind: 'utility',
-  },
-  {
-    route: '/docs/core/derived-async',
-    description:
-      'Derives reactive signal state (value, status, isLoading, error) from a synchronous or Promise-returning computation with automatic AbortSignal cancellation and previousValue access.',
-    fnName: null,
-    apiName: null,
-    ssrSupport: 'ssr-safe',
-    deprecated: false,
-    importPath: '@angular-helpers/core',
-    symbolKind: 'function',
-  },
-  {
-    route: '/docs/core/component-resource',
-    description:
-      'Reactively lazy-loads and mounts components into a ViewContainerRef by key with AbortSignal cancellation, bounded LRU type caching, typed inputBinding/outputBinding/twoWayBinding, and errorComponent + ERROR_BOUNDARY integration.',
-    fnName: null,
-    apiName: null,
-    ssrSupport: 'ssr-safe',
-    deprecated: false,
-    importPath: '@angular-helpers/core',
     symbolKind: 'function',
   },
   {

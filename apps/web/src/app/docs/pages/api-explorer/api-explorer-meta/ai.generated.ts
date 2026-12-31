@@ -170,6 +170,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/ai/parse-partial-json',
+    description:
+      'Linear-time incremental JSON parser utilities used by injectStructuredObject() and @angular-helpers/ai/providers to yield immutable partial snapshots during token streaming.',
+    fnName: null,
+    apiName: 'Streaming JSON Parser',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/ai',
+    symbolKind: 'utility',
+  },
+  {
     route: '/docs/ai/with-task-prompt-fallback',
     description:
       'Opts all @angular-helpers/ai/tasks primitives into prompt-based fallback via the configured AiProvider whenever native W3C Built-in AI globals and custom task adapters are unavailable.',
@@ -321,17 +332,6 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/ai/adk',
-    symbolKind: 'utility',
-  },
-  {
-    route: '/docs/ai/parse-partial-json',
-    description:
-      'Linear-time incremental JSON parser utilities used by injectStructuredObject() and @angular-helpers/ai/providers to yield immutable partial snapshots during token streaming.',
-    fnName: null,
-    apiName: 'Streaming JSON Parser',
-    ssrSupport: 'ssr-safe',
-    deprecated: false,
-    importPath: '@angular-helpers/ai',
     symbolKind: 'utility',
   },
   {

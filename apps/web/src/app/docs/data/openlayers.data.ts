@@ -370,8 +370,7 @@ export class MapComponent {
     name: 'OlMarkerComponent',
     symbolKind: 'component',
     apiName: '<ol-marker>',
-    description:
-      'Declarative Point feature component (`<ol-marker>`) projected inside `<ol-vector-layer>`. Supports reactive coordinates, icon shorthand or full `Style["icon"]`, text labels, custom styling, and arbitrary feature properties.',
+    description: `Declarative Point feature component (\`<ol-marker>\`) projected inside \`<ol-vector-layer>\`. Supports reactive coordinates, icon shorthand or full \`Style["icon"]\`, text labels, custom styling, and arbitrary feature properties.`,
     scope: 'component',
     importPath: '@angular-helpers/openlayers/layers',
     requiresSecureContext: false,
@@ -461,8 +460,7 @@ export class MarkerMapComponent {}`,
     name: 'OlPolylineComponent',
     symbolKind: 'component',
     apiName: '<ol-polyline>',
-    description:
-      'Declarative LineString feature component (`<ol-polyline>`) projected inside `<ol-vector-layer>` for rendering routes, paths, and tracks from reactive coordinate arrays.',
+    description: `Declarative LineString feature component (\`<ol-polyline>\`) projected inside \`<ol-vector-layer>\` for rendering routes, paths, and tracks from reactive coordinate arrays.`,
     scope: 'component',
     importPath: '@angular-helpers/openlayers/layers',
     requiresSecureContext: false,
@@ -545,8 +543,7 @@ export class RouteMapComponent {
     name: 'OlPolygonComponent',
     symbolKind: 'component',
     apiName: '<ol-polygon>',
-    description:
-      'Declarative Polygon feature component (`<ol-polygon>`) projected inside `<ol-vector-layer>` for rendering zones, boundaries, and multi-ring polygons with holes.',
+    description: `Declarative Polygon feature component (\`<ol-polygon>\`) projected inside \`<ol-vector-layer>\` for rendering zones, boundaries, and multi-ring polygons with holes.`,
     scope: 'component',
     importPath: '@angular-helpers/openlayers/layers',
     requiresSecureContext: false,
@@ -635,8 +632,7 @@ export class ZoneMapComponent {
     name: 'OlCircleComponent',
     symbolKind: 'component',
     apiName: '<ol-circle>',
-    description:
-      'Declarative Circle feature component (`<ol-circle>`) projected inside `<ol-vector-layer>` for rendering circular geofences, coverage areas, and radius indicators.',
+    description: `Declarative Circle feature component (\`<ol-circle>\`) projected inside \`<ol-vector-layer>\` for rendering circular geofences, coverage areas, and radius indicators.`,
     scope: 'component',
     importPath: '@angular-helpers/openlayers/layers',
     requiresSecureContext: false,
@@ -1920,7 +1916,8 @@ export class MapComponent {
     methods: [
       {
         name: 'createSelectInteraction',
-        signature: 'createSelectInteraction(id: string, config: SelectConfig, map: OLMap): void',
+        signature:
+          'createSelectInteraction(id: string, config: SelectConfig, map: OLMap, bridgeOverride?: OlAccessibleInteractionBridge): void',
         description: 'Creates and configures a Select interaction.',
         returns: 'void',
       },

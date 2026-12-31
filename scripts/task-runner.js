@@ -138,7 +138,7 @@ const tasks = {
     await runCommand('pnpm exec tsx scripts/generate-api-explorer-meta.ts');
     await runCommand('pnpm exec tsx scripts/generate-docs-source-map.ts');
     await runCommand(
-      'pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts apps/web/src/app/docs/data/docs-source-map.generated.ts apps/web/src/app/docs/data/docs-source-map/*.generated.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta/*.generated.ts',
+      'pnpm exec oxfmt apps/web/src/app/docs/data/*.data.ts apps/web/src/app/docs/data/*/*.data.ts apps/web/src/app/docs/data/docs-source-map.generated.ts apps/web/src/app/docs/data/docs-source-map/*.generated.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta.generated.ts apps/web/src/app/docs/pages/api-explorer/api-explorer-meta/*.generated.ts',
     );
   },
 
