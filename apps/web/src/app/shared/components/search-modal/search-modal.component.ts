@@ -768,6 +768,7 @@ export class SearchModalComponent {
   ]);
 
   private inputEl = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly modalContainerEl = viewChild<ElementRef<HTMLElement>>('modalContainer');
   private readonly categoryScroll = viewChild<HorizontalScrollStripDirective>('categoryScroll');
   private readonly packageScroll = viewChild<HorizontalScrollStripDirective>('packageScroll');
 
@@ -860,7 +861,14 @@ export class SearchModalComponent {
     // Auto-focus input when modal opens; DialogFocusTrapDirective restores focus on close
     effect((onCleanup) => {
       if (this.search.isOpen()) {
-        const timer = setTimeout(() => this.inputEl()?.nativeElement.focus(), 50);
+        const timer = setTimeout(() => {
+          const active = this.document.activeElement;
+          const modal = this.modalContainerEl()?.nativeElement;
+          if (active && modal?.contains(active)) {
+            return;
+          }
+          this.inputEl()?.nativeElement.focus();
+        }, 50);
         onCleanup(() => clearTimeout(timer));
       }
     });

@@ -1481,6 +1481,28 @@ describe('SearchModalComponent', () => {
     }
   });
 
+  it('does not steal focus on open when an element inside the modal already holds focus', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
+      const packageChip = el.querySelector<HTMLButtonElement>(
+        '[data-testid="search-pkg-storage"]',
+      )!;
+      packageChip.focus();
+      expect(document.activeElement).toBe(packageChip);
+
+      vi.advanceTimersByTime(60);
+      expect(document.activeElement).toBe(packageChip);
+    } finally {
+      vi.useRealTimers();
+      fixture.destroy();
+      el.remove();
+    }
+  });
+
   it('keeps renderedResults view-model references stable and skips highlight scans during activeIndex navigation', async () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/?v=21');

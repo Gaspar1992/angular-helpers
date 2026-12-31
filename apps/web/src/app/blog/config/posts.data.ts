@@ -126,19 +126,19 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   {
     slug: 'ai-browser-native-prompt-api-and-webmcp',
     title:
-      'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai',
+      'Browser-Native AI, Streaming Chat, Agents, Tasks, and WebMCP in Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     alternateSlug: 'ai-browser-native-prompt-api-and-webmcp-es',
     channel: 'experimental',
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
-      'Adopt on-device Chrome Prompt API with seamless Angular HttpClient cloud fallback, signal-first streaming chat, typed JSON extraction into Reactive Forms, Angular 22 WebMCP tool exposure, and deterministic mock testing with @angular-helpers/ai.',
+      'Adopt on-device Chrome Prompt API with built-in streaming providers, multi-provider routing, signal-first chat, agents, reactive aiResource, W3C tasks, Angular 22 WebMCP, and provideAiTesting with @angular-helpers/ai.',
   },
   {
     slug: 'ai-browser-native-prompt-api-and-webmcp-es',
     title:
-      'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai',
+      'IA nativa en el navegador, chat en streaming, agentes, tareas y WebMCP en Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     lang: 'es',
     alternateSlug: 'ai-browser-native-prompt-api-and-webmcp',
@@ -146,7 +146,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
     readingTimeMinutes: 4,
     tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless'],
     excerpt:
-      'Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.',
+      'Integra la Prompt API nativa de Chrome con proveedores en streaming integrados, enrutamiento multi-proveedor, chat con Signals, agentes, aiResource reactivo, tareas W3C, WebMCP en Angular 22 y provideAiTesting con @angular-helpers/ai.',
   },
   {
     slug: 'core-state-signal-state-and-storage-sync',
