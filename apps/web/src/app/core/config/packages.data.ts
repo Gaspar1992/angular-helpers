@@ -180,7 +180,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: 'NEW',
     tags: ['Prompt API', 'WebMCP', 'Signals'],
     promise: 'lightweight',
-    serviceCount: 35,
+    serviceCount: 36,
   },
   {
     icon: '⚡',

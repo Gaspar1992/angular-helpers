@@ -371,6 +371,20 @@ export async function testStructuredStreaming() {
         description: `Creates a runner-agnostic mock \`AiRewriterAdapter\` for \`AI_REWRITER_ADAPTER\` recording \`availabilityCalls\`, \`createSessionCalls\`, \`calls\`, and \`destroyCount\`.`,
         returns: 'MockRewriterAdapter',
       },
+      {
+        name: 'createMockEmbeddingProvider',
+        signature:
+          'createMockEmbeddingProvider(options?: MockEmbeddingProviderOptions): MockEmbeddingProvider',
+        description: `Creates a deterministic, test-runner-agnostic mock \`AiEmbeddingProvider\` recording \`calls\` with configurable \`vectors\`, \`embedFn\`, \`delayMs\`, and \`failWith\` for offline RAG unit tests.`,
+        returns: 'MockEmbeddingProvider',
+      },
+      {
+        name: 'createDeterministicEmbeddingVector',
+        signature:
+          'createDeterministicEmbeddingVector(text: string, dimensions?: number, outputFormat?: AiEmbeddingOutputFormat): Float32Array | number[]',
+        description: `Generates a deterministic, L2-normalized embedding vector from \`text\` via token-level FNV-1a feature hashing so texts sharing words yield higher cosine similarity.`,
+        returns: 'Float32Array | number[]',
+      },
     ],
     example: `import { provideAi, withProvider } from '@angular-helpers/ai';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
