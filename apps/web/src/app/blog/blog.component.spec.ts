@@ -880,8 +880,20 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('resets unavailable ?lang=es&topic=storage on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
-    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'storage', q: 'angular' });
+  it('resets unavailable ?lang=es&topic=<en-only> on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const enOnlyTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(enOnlyTopic).toBeDefined();
+
+    const queryParamMap = convertToParamMap({
+      lang: 'es',
+      topic: enOnlyTopic!.value,
+      q: 'angular',
+    });
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         snapshot: { queryParamMap },
@@ -911,12 +923,11 @@ describe('BlogComponent', () => {
     expect(allChip?.getAttribute('tabindex')).toBe('0');
     expect(tabbableChips.length).toBe(1);
 
-    const expectedCount = BLOG_POSTS.filter(
+    const expectedCount = esPosts.filter(
       (p) =>
-        p.lang === 'es' &&
-        (p.title.toLowerCase().includes('angular') ||
-          p.excerpt.toLowerCase().includes('angular') ||
-          p.tags.some((t) => t.toLowerCase().includes('angular'))),
+        p.title.toLowerCase().includes('angular') ||
+        p.excerpt.toLowerCase().includes('angular') ||
+        p.tags.some((t) => t.toLowerCase().includes('angular')),
     ).length;
     expect(expectedCount).toBeGreaterThan(0);
     expect(el.querySelectorAll('article').length).toBe(expectedCount);
@@ -932,7 +943,15 @@ describe('BlogComponent', () => {
     );
   });
 
-  it('cross-validates queryParamMap navigation to ?lang=es&topic=security without causing a navigation loop', () => {
+  it('cross-validates queryParamMap navigation to unavailable ?lang=es&topic=<en-only> without causing a navigation loop', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const enOnlyTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(enOnlyTopic).toBeDefined();
+
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
@@ -951,7 +970,7 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: 'security' }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: enOnlyTopic!.value }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -968,9 +987,7 @@ describe('BlogComponent', () => {
     expect(allChip?.getAttribute('aria-pressed')).toBe('true');
     expect(allChip?.getAttribute('tabindex')).toBe('0');
     expect(tabbableChips.length).toBe(1);
-    expect(el.querySelectorAll('article').length).toBe(
-      BLOG_POSTS.filter((p) => p.lang === 'es').length,
-    );
+    expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(navigateSpy).toHaveBeenCalledTimes(1);
     expect(navigateSpy).toHaveBeenCalledWith(
       [],
@@ -1031,11 +1048,19 @@ describe('BlogComponent', () => {
   });
 
   it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const enOnlyTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(enOnlyTopic).toBeDefined();
+
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set('storage');
+    fixture.componentInstance.selectedTopic.set(enOnlyTopic!.value);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
