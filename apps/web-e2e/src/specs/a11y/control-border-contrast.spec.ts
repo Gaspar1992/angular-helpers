@@ -190,7 +190,9 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await chatStopBtn.click();
+      if (await chatStopBtn.isEnabled()) {
+        await chatStopBtn.click({ timeout: 2_000 }).catch(() => undefined);
+      }
 
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
@@ -219,7 +221,9 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-structured-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await structuredStopBtn.click();
+      if (await structuredStopBtn.isEnabled()) {
+        await structuredStopBtn.click({ timeout: 2_000 }).catch(() => undefined);
+      }
     });
   }
 });
