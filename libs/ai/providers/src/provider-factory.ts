@@ -231,7 +231,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
       role: msg.role === 'tool' ? 'user' : msg.role,
-      content: msg.content,
+      content: msg.parts && msg.parts.length > 0 ? [...msg.parts] : msg.content,
     }));
 
     const ctx: AiWireRequestContext<TConfig> = {

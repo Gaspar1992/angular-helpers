@@ -13,6 +13,7 @@ import {
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  AiProviderUnsupportedModalityError,
   anthropicWireDriver,
   createAiProvider,
   createAdkProxyProvider,
@@ -2230,23 +2231,509 @@ describe('@angular-helpers/ai/providers', () => {
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
 
-  it('normalizes multimodal message content parts to plain text in session history', () => {
+  it('retains multimodal message content parts in session history snapshot and getMessages across turns', () => {
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const parts = [
+      { type: 'text' as const, value: 'Describe this image' },
+      { type: 'image' as const, value: imageBytes },
+      { type: 'text' as const, value: 'Be concise' },
+    ];
     const history = createAiSessionHistory();
-    history.commitTurn(
-      {
+    history.commitTurn({ role: 'user', content: parts }, 'A tiny PNG.');
+
+    const expectedCommitted = [
+      { role: 'user', content: parts },
+      { role: 'assistant', content: 'A tiny PNG.' },
+    ];
+    expect(history.snapshot()).toEqual(expectedCommitted);
+    expect(history.getMessages()).toEqual(expectedCommitted);
+    expect(history.getMessages('Follow-up')).toEqual([
+      ...expectedCommitted,
+      { role: 'user', content: 'Follow-up' },
+    ]);
+  });
+
+  describe('multimodal content parts and samplingMode across all five HTTP drivers', () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pngBase64 = Buffer.from(pngBytes).toString('base64');
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const wavBase64 = Buffer.from(wavBytes).toString('base64');
+
+    it('openAiWireDriver serializes text, image_url, input_audio, and samplingMode (temperature + top_p)', async () => {
+      const req = await openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4o-audio-preview' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Analyze both' },
+              { type: 'image', value: new Blob([pngBytes], { type: 'image/png' }) },
+              { type: 'audio', value: new Blob([wavBytes], { type: 'audio/wav' }) },
+            ],
+          },
+        ],
+        options: { samplingMode: 'predictable' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['temperature']).toBe(0.2);
+      expect(body['top_p']).toBe(0.3);
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Analyze both' },
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${pngBase64}` },
+            },
+            {
+              type: 'input_audio',
+              input_audio: { data: wavBase64, format: 'wav' },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('anthropicWireDriver serializes base64 images, clamps temperature to [0, 1], and throws AiProviderUnsupportedModalityError on audio before fetch', async () => {
+      const req = await anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'What is shown?' },
+              { type: 'image', value: pngBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'most-creative' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      // 'most-creative' resolves to temperature 1.5, clamped to 1 for Anthropic
+      expect(body['temperature']).toBe(1);
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'What is shown?' },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/png',
+                data: pngBase64,
+              },
+            },
+          ],
+        },
+      ]);
+
+      // Rejects audio before sending HTTP traffic
+      const mockFetch = vi.fn();
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+      await expect(
+        session.prompt({
+          role: 'user',
+          content: [{ type: 'audio', value: wavBytes }],
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(AiProviderUnsupportedModalityError);
+        expect((err as AiProviderUnsupportedModalityError).driverId).toBe('anthropic');
+        expect((err as AiProviderUnsupportedModalityError).modality).toBe('audio');
+        return true;
+      });
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('geminiWireDriver serializes text and inlineData for images/audio and merges sampling into generationConfig', async () => {
+      const req = await geminiWireDriver.buildRequest({
+        config: { model: 'gemini-2.5-flash' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Inspect media' },
+              { type: 'image', value: pngBytes },
+              { type: 'audio', value: wavBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'most-predictable' },
+        responseConstraint: { type: 'object', properties: { summary: { type: 'string' } } },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['generationConfig']).toEqual({
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'object', properties: { summary: { type: 'string' } } },
+        temperature: 0,
+        topP: 0.1,
+        topK: 1,
+      });
+      expect(body['contents']).toEqual([
+        {
+          role: 'user',
+          parts: [
+            { text: 'Inspect media' },
+            { inlineData: { mimeType: 'image/png', data: pngBase64 } },
+            { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
+          ],
+        },
+      ]);
+    });
+
+    it('ollamaWireDriver attaches base64 images, merges sampling into options with num_ctx, and throws AiProviderUnsupportedModalityError on audio before fetch', async () => {
+      const req = await ollamaWireDriver.buildRequest({
+        config: { model: 'llava', numCtx: 8192 },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Describe photo' },
+              { type: 'image', value: pngBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'creative' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['options']).toEqual({
+        num_ctx: 8192,
+        temperature: 1.2,
+        top_p: 0.95,
+        top_k: 80,
+      });
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: 'Describe photo',
+          images: [pngBase64],
+        },
+      ]);
+
+      // Rejects audio before sending HTTP traffic
+      const mockFetch = vi.fn();
+      const provider = createOllamaProvider({
+        model: 'llava',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+      await expect(
+        session.prompt({
+          role: 'user',
+          content: [{ type: 'audio', value: wavBytes }],
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(AiProviderUnsupportedModalityError);
+        expect((err as AiProviderUnsupportedModalityError).driverId).toBe('ollama');
+        expect((err as AiProviderUnsupportedModalityError).modality).toBe('audio');
+        return true;
+      });
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('httpProxyWireDriver includes encoded parts and samplingMode in default payload while preserving ctx for custom mapRequest', async () => {
+      const req = await httpProxyWireDriver.buildRequest({
+        config: { url: 'https://bff.example.test/ai', model: 'proxy-vision' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Check media' },
+              { type: 'image', value: pngBytes },
+              { type: 'audio', value: wavBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'balanced' },
+        stream: false,
+      });
+
+      expect(req.body).toEqual({
+        model: 'proxy-vision',
+        messages: [
+          {
+            role: 'user',
+            content: 'Check media',
+            parts: [
+              { type: 'text', value: 'Check media' },
+              { type: 'image', mimeType: 'image/png', data: pngBase64 },
+              { type: 'audio', mimeType: 'audio/wav', data: wavBase64 },
+            ],
+          },
+        ],
+        stream: false,
+        samplingMode: 'balanced',
+        sampling: { temperature: 0.7, topP: 0.8, topK: 20 },
+      });
+
+      // Custom mapRequest receives intact ctx.messages, ctx.chatMessages, and ctx.options
+      const imagePart = { type: 'image' as const, value: pngBytes };
+      let capturedCtx: unknown;
+      const customReq = await httpProxyWireDriver.buildRequest({
+        config: {
+          url: 'https://bff.example.test/custom',
+          mapRequest: (ctx) => {
+            capturedCtx = ctx;
+            return { custom: true };
+          },
+        },
+        messages: [{ role: 'user', content: [imagePart] }],
+        options: { samplingMode: 'greedy' },
+        stream: false,
+      });
+      expect(customReq.body).toEqual({ custom: true });
+      expect(
+        (capturedCtx as { messages: Array<{ content: unknown }> }).messages[0].content,
+      ).toEqual([imagePart]);
+      expect((capturedCtx as { options: { samplingMode: string } }).options.samplingMode).toBe(
+        'greedy',
+      );
+    });
+
+    it('preserves text-only wire payloads identically when samplingMode is omitted', () => {
+      const openAiReq = openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4.1-mini' },
+        messages: [{ role: 'user', content: [{ type: 'text', value: 'Hello' }] }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(openAiReq.body).toEqual({
+        model: 'gpt-4.1-mini',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const anthropicReq = anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(anthropicReq.body).toEqual({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const geminiReq = geminiWireDriver.buildRequest({
+        config: { model: 'gemini-2.5-flash' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(geminiReq.body).toEqual({
+        contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
+      });
+
+      const ollamaReq = ollamaWireDriver.buildRequest({
+        config: { model: 'llama3.2' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(ollamaReq.body).toEqual({
+        model: 'llama3.2',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const proxyReq = httpProxyWireDriver.buildRequest({
+        config: { url: 'https://bff.example.test/ai', model: 'm1' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(proxyReq.body).toEqual({
+        model: 'm1',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+    });
+
+    it('preserves multimodal parts across multi-turn sessions and promptToolTurn() on all five drivers', async () => {
+      // Multi-turn session retains image part in turn 2 request body
+      const seenOpenAiBodies: Array<Record<string, unknown>> = [];
+      const openAiFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenOpenAiBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({ choices: [{ message: { content: 'Looks good' } }] });
+      });
+      const openAiProvider = createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        fetch: openAiFetch as typeof fetch,
+      });
+      const openAiSession = await openAiProvider.createSession({ samplingMode: 'predictable' });
+      await openAiSession.prompt({
         role: 'user',
         content: [
-          { type: 'text', value: 'Describe this image' },
-          { type: 'image', value: new Uint8Array([1, 2, 3]), mimeType: 'image/png' },
-          { type: 'text', value: 'Be concise' },
+          { type: 'text', value: 'First look' },
+          { type: 'image', value: pngBytes },
         ],
-      },
-      'A tiny PNG.',
-    );
+      });
+      await openAiSession.prompt('What color was it?');
+      expect(seenOpenAiBodies).toHaveLength(2);
+      const turn2Messages = seenOpenAiBodies[1]['messages'] as Array<{
+        role: string;
+        content: unknown;
+      }>;
+      expect(turn2Messages[0].content).toEqual([
+        { type: 'text', text: 'First look' },
+        { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+      ]);
 
-    expect(history.snapshot()).toEqual([
-      { role: 'user', content: 'Describe this image\nBe concise' },
-      { role: 'assistant', content: 'A tiny PNG.' },
-    ]);
+      // promptToolTurn() forwards msg.parts across all five drivers
+      const toolTurnInput = {
+        messages: [
+          {
+            id: 'm-1',
+            role: 'user' as const,
+            content: 'Inspect attachment',
+            parts: [
+              { type: 'text' as const, value: 'Inspect attachment' },
+              { type: 'image' as const, value: pngBytes },
+            ],
+            createdAt: new Date(0),
+          },
+        ],
+        tools: [],
+      };
+
+      // OpenAI tool turn
+      const openAiToolBodies: Array<Record<string, unknown>> = [];
+      const openAiToolSession = await createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          openAiToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ choices: [{ message: { content: 'ok' } }] });
+        }) as typeof fetch,
+      }).createSession();
+      await openAiToolSession.promptToolTurn!(toolTurnInput);
+      expect((openAiToolBodies[0]['messages'] as Array<{ content: unknown }>)[0].content).toEqual([
+        { type: 'text', text: 'Inspect attachment' },
+        { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+      ]);
+
+      // Anthropic tool turn
+      const anthropicToolBodies: Array<Record<string, unknown>> = [];
+      const anthropicToolSession = await createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          anthropicToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ content: [{ type: 'text', text: 'ok' }] });
+        }) as typeof fetch,
+      }).createSession();
+      await anthropicToolSession.promptToolTurn!(toolTurnInput);
+      expect(
+        (anthropicToolBodies[0]['messages'] as Array<{ content: unknown }>)[0].content,
+      ).toEqual([
+        { type: 'text', text: 'Inspect attachment' },
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: 'image/png', data: pngBase64 },
+        },
+      ]);
+
+      // Gemini tool turn
+      const geminiToolBodies: Array<Record<string, unknown>> = [];
+      const geminiToolSession = await createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          geminiToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({
+            candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+          });
+        }) as typeof fetch,
+      }).createSession();
+      await geminiToolSession.promptToolTurn!(toolTurnInput);
+      expect((geminiToolBodies[0]['contents'] as Array<{ parts: unknown }>)[0].parts).toEqual([
+        { text: 'Inspect attachment' },
+        { inlineData: { mimeType: 'image/png', data: pngBase64 } },
+      ]);
+
+      // Ollama tool turn
+      const ollamaToolBodies: Array<Record<string, unknown>> = [];
+      const ollamaToolSession = await createOllamaProvider({
+        model: 'llava',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          ollamaToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ message: { content: 'ok' }, done: true });
+        }) as typeof fetch,
+      }).createSession();
+      await ollamaToolSession.promptToolTurn!(toolTurnInput);
+      expect(ollamaToolBodies[0]['messages']).toEqual([
+        { role: 'user', content: 'Inspect attachment', images: [pngBase64] },
+      ]);
+
+      // HTTP proxy tool turn
+      const proxyToolBodies: Array<Record<string, unknown>> = [];
+      const proxyToolSession = await createHttpProxyProvider({
+        url: 'https://bff.example.test/ai',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          proxyToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ text: 'ok' });
+        }) as typeof fetch,
+      }).createSession();
+      await proxyToolSession.promptToolTurn!(toolTurnInput);
+      expect((proxyToolBodies[0]['messages'] as Array<{ parts: unknown }>)[0].parts).toEqual([
+        { type: 'text', value: 'Inspect attachment' },
+        { type: 'image', mimeType: 'image/png', data: pngBase64 },
+      ]);
+
+      // OpenAI audio format mapping for mp3 and ogg
+      const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
+      const oggBytes = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00]);
+      const openAiAudioReq = await openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4o-audio-preview' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'audio', value: mp3Bytes },
+              { type: 'audio', value: oggBytes },
+            ],
+          },
+        ],
+        options: {},
+        stream: false,
+      });
+      expect(
+        (openAiAudioReq.body as { messages: Array<{ content: unknown }> }).messages[0].content,
+      ).toEqual([
+        {
+          type: 'input_audio',
+          input_audio: { data: Buffer.from(mp3Bytes).toString('base64'), format: 'mp3' },
+        },
+        {
+          type: 'input_audio',
+          input_audio: { data: Buffer.from(oggBytes).toString('base64'), format: 'ogg' },
+        },
+      ]);
+
+      // Anthropic legacy topP/topK without temperature
+      const anthropicLegacyReq = anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [{ role: 'user', content: 'Hi' }],
+        options: { samplingMode: { topP: 0.9, topK: 15 } },
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(anthropicLegacyReq.body['top_p']).toBe(0.9);
+      expect(anthropicLegacyReq.body['top_k']).toBe(15);
+      expect(anthropicLegacyReq.body['temperature']).toBeUndefined();
+    });
   });
 });

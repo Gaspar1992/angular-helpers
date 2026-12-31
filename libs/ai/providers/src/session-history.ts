@@ -26,14 +26,21 @@ export interface AiSessionHistory {
   clone(): AiSessionHistory;
 }
 
+function clonePromptMessage(msg: AiPromptMessage): AiPromptMessage {
+  return {
+    ...msg,
+    content: Array.isArray(msg.content) ? [...msg.content] : msg.content,
+  };
+}
+
 function normalizePromptInput(input: AiPromptInput): AiPromptMessage[] {
   if (typeof input === 'string') {
     return [{ role: 'user', content: input }];
   }
   if (Array.isArray(input)) {
-    return input.map((msg) => ({ ...msg }));
+    return input.map(clonePromptMessage);
   }
-  return [{ ...(input as AiPromptMessage) }];
+  return [clonePromptMessage(input as AiPromptMessage)];
 }
 
 /**
@@ -51,29 +58,29 @@ export function createAiSessionHistory(
   }
   if (initialPrompts && initialPrompts.length > 0) {
     for (const msg of initialPrompts) {
-      entries.push({ ...msg });
+      entries.push(clonePromptMessage(msg));
     }
   }
 
   return {
     getMessages(nextInput?: AiPromptInput): readonly AiPromptMessage[] {
       if (nextInput === undefined) {
-        return entries.map((msg) => ({ ...msg }));
+        return entries.map(clonePromptMessage);
       }
-      return [...entries.map((msg) => ({ ...msg })), ...normalizePromptInput(nextInput)];
+      return [...entries.map(clonePromptMessage), ...normalizePromptInput(nextInput)];
     },
     snapshot(): readonly AiPromptMessage[] {
-      return entries.map((msg) => ({ ...msg }));
+      return entries.map(clonePromptMessage);
     },
     commitTurn(userInput: AiPromptInput, assistantText: string): void {
       for (const msg of normalizePromptInput(userInput)) {
-        entries.push({ role: msg.role, content: promptInputToText(msg) });
+        entries.push(clonePromptMessage(msg));
       }
       entries.push({ role: 'assistant', content: assistantText });
     },
     append(input: AiPromptInput): void {
       for (const msg of normalizePromptInput(input)) {
-        entries.push(msg);
+        entries.push(clonePromptMessage(msg));
       }
     },
     clone(): AiSessionHistory {
