@@ -10,6 +10,7 @@ import {
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
 import type {
   AiFeature,
+  AiInterceptorFn,
   AiProvider,
   AiRegisteredProvider,
   AiRoutingPolicy,
@@ -28,6 +29,9 @@ export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>(
 
 /** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
 export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
+
+/** Multi-provider DI token for functional AI interceptors registered via `withAiInterceptors()`. */
+export const AI_INTERCEPTORS = new InjectionToken<readonly AiInterceptorFn[]>('AI_INTERCEPTORS');
 
 /**
  * Configures `@angular-helpers/ai` using functional `with*()` features.
@@ -130,5 +134,21 @@ export function withToolRegistry(initialTools: readonly AnyAiToolDescriptor[] = 
           ]
         : []),
     ],
+  };
+}
+
+/**
+ * Registers one or more functional AI interceptors in the multi-provider `AI_INTERCEPTORS`
+ * token inside `provideAi()`. Interceptors execute in registration order on request entry
+ * and in reverse order on response exit across all `@angular-helpers/ai` primitives.
+ */
+export function withAiInterceptors(...interceptors: AiInterceptorFn[]): AiFeature {
+  return {
+    kind: 'interceptors',
+    providers: interceptors.map((interceptor) => ({
+      provide: AI_INTERCEPTORS,
+      multi: true,
+      useValue: interceptor,
+    })),
   };
 }

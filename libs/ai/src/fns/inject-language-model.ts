@@ -1,6 +1,14 @@
-import { DestroyRef, PLATFORM_ID, assertInInjectionContext, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injector,
+  PLATFORM_ID,
+  assertInInjectionContext,
+  inject,
+  signal,
+} from '@angular/core';
 import type {
   AiAvailability,
+  AiInterceptorFn,
   AiPromptInput,
   AiProvider,
   AiProviderKind,
@@ -15,6 +23,7 @@ import type {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_INTERCEPTORS,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
@@ -36,6 +45,8 @@ interface HandleDependencies {
   readonly registeredProviders: readonly AiRegisteredProvider[] | null;
   readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
+  readonly interceptors?: readonly AiInterceptorFn[] | null;
+  readonly injector?: Injector | null;
   readonly initialProvider?: AiRegisteredProvider | null;
   readonly initialSession?: AiSession | null;
   readonly initialAvailability?: AiAvailability;
@@ -47,7 +58,8 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
   const isGenerating = signal(false);
   const text = signal('');
   const error = signal<unknown>(null);
-  const { contextUsage, contextWindow, syncContextMetrics } = createContextMetrics();
+  const { contextUsage, contextWindow, lastTurnUsage, cumulativeUsage, syncContextMetrics } =
+    createContextMetrics();
   const contextOverflow = signal(false);
 
   let activeAbortController: AbortController | null = null;
@@ -92,6 +104,8 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     registeredProviders: deps.registeredProviders,
     routingPolicy: deps.routingPolicy,
     toolRegistry: deps.toolRegistry,
+    interceptors: deps.interceptors,
+    injector: deps.injector,
     initialProvider: deps.initialProvider,
     initialSession: deps.initialSession,
     initialAvailability: deps.initialAvailability,
@@ -370,6 +384,8 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     contextUsage,
     contextWindow,
     contextOverflow: contextOverflow.asReadonly(),
+    lastTurnUsage,
+    cumulativeUsage,
     prepare,
     prompt,
     promptStreaming,
@@ -402,5 +418,7 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     registeredProviders: inject(AI_PROVIDERS, { optional: true }),
     routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
+    interceptors: inject(AI_INTERCEPTORS, { optional: true }),
+    injector: inject(Injector, { optional: true }),
   });
 }

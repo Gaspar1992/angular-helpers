@@ -172,13 +172,23 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
     }
 
     const usageMeta = frame['usageMetadata'] as Record<string, unknown> | undefined;
+    const inputTokens =
+      typeof usageMeta?.['promptTokenCount'] === 'number'
+        ? usageMeta['promptTokenCount']
+        : undefined;
+    const outputTokens =
+      typeof usageMeta?.['candidatesTokenCount'] === 'number'
+        ? usageMeta['candidatesTokenCount']
+        : undefined;
     const totalTokens =
       typeof usageMeta?.['totalTokenCount'] === 'number' ? usageMeta['totalTokenCount'] : undefined;
 
     const usage =
-      totalTokens !== undefined
+      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
         ? {
-            contextUsage: totalTokens,
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
+            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
             ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
           }
         : undefined;

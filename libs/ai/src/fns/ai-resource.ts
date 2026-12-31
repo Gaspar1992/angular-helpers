@@ -21,6 +21,7 @@ import type {
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
+import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController } from '../utils/ai-session-controller';
 
@@ -62,6 +63,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   const isLoading = computed(() => status() === 'loading' || status() === 'streaming');
   const error = signal<unknown>(null);
   const prepared = signal(false);
+  const { lastTurnUsage, cumulativeUsage, syncContextMetrics } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let lastTriggeredRequest: AiPromptInput | typeof NO_REQUEST = NO_REQUEST;
@@ -115,6 +117,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   function destroy(): void {
     effectRef?.destroy();
     effectRef = null;
+    syncContextMetrics(null);
     controller.destroy();
   }
 
@@ -125,6 +128,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     partialValue.set(undefined);
     error.set(null);
     status.set('idle');
+    syncContextMetrics(null);
     controller.resetSession();
   }
 
@@ -157,11 +161,13 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     const schema = options.schema;
     let cleanupEphemeralSession: (() => void) | null = null;
     let removeAbortListener: (() => void) | null = null;
+    let activeTurnSession: AiSession | null = null;
 
     try {
       let session: AiSession;
       if (sessionMode === 'stateless') {
         session = await controller.acquireIsolatedSession(abortController.signal);
+        activeTurnSession = session;
         const cleanup = trackEphemeralSession(session);
         cleanupEphemeralSession = cleanup;
         if (abortController.signal.aborted) {
@@ -177,6 +183,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
         };
       } else {
         session = await controller.ensureSession();
+        activeTurnSession = session;
       }
 
       if (!isCurrentRequest(abortController)) {
@@ -276,6 +283,9 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       status.set('error');
       throw err;
     } finally {
+      if (activeTurnSession && isCurrentRequest(abortController)) {
+        syncContextMetrics(activeTurnSession);
+      }
       removeAbortListener?.();
       cleanupEphemeralSession?.();
       if (activeAbortController === abortController) {
@@ -353,6 +363,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     availability: controller.availability,
     providerKind: controller.providerKind,
     downloadProgress: controller.downloadProgress,
+    lastTurnUsage,
+    cumulativeUsage,
     hasValue: () => value() !== undefined,
     prepare,
     reload,

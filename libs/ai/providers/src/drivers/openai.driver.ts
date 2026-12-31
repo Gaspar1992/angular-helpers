@@ -125,13 +125,21 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
     const toolCalls = parseOpenAiToolCalls(message?.['tool_calls']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
+    const inputTokens =
+      typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined;
+    const outputTokens =
+      typeof usageRaw?.['completion_tokens'] === 'number'
+        ? usageRaw['completion_tokens']
+        : undefined;
     const totalTokens =
       typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined;
 
     const usage =
-      totalTokens !== undefined
+      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
         ? {
-            contextUsage: totalTokens,
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
+            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
             ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
           }
         : undefined;

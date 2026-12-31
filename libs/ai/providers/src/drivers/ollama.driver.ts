@@ -103,14 +103,17 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
     const toolCalls = parseOllamaToolCalls(message?.['tool_calls']);
 
     const promptEvalCount =
-      typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : 0;
-    const evalCount = typeof frame['eval_count'] === 'number' ? frame['eval_count'] : 0;
-    const totalTokens = promptEvalCount + evalCount;
+      typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : undefined;
+    const evalCount = typeof frame['eval_count'] === 'number' ? frame['eval_count'] : undefined;
+    const totalTokens = (promptEvalCount ?? 0) + (evalCount ?? 0);
+    const hasTokenCounts = promptEvalCount !== undefined || evalCount !== undefined;
     const windowSize = config.numCtx ?? config.contextWindow;
 
     const usage =
-      totalTokens > 0 || windowSize !== undefined
+      hasTokenCounts || windowSize !== undefined
         ? {
+            ...(promptEvalCount !== undefined ? { inputTokens: promptEvalCount } : {}),
+            ...(evalCount !== undefined ? { outputTokens: evalCount } : {}),
             ...(totalTokens > 0 ? { contextUsage: totalTokens } : {}),
             ...(windowSize !== undefined ? { contextWindow: windowSize } : {}),
           }

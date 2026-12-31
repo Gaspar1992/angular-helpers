@@ -1,7 +1,8 @@
 import { isPlatformBrowser } from '@angular/common';
-import { DestroyRef, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
+import { DestroyRef, Injector, PLATFORM_ID, type Signal, inject, signal } from '@angular/core';
 import type {
   AiAvailability,
+  AiInterceptorFn,
   AiPromptMessage,
   AiProvider,
   AiProviderKind,
@@ -14,10 +15,12 @@ import type {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_INTERCEPTORS,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { wrapAiSessionWithInterceptors } from './ai-interceptors';
 import {
   type ResolvedAiProviderCandidate,
   collectRegisteredAiProviders,
@@ -39,6 +42,8 @@ export interface AiSessionControllerDeps {
   readonly registeredProviders: readonly AiRegisteredProvider[] | null;
   readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
+  readonly interceptors?: readonly AiInterceptorFn[] | null;
+  readonly injector?: Injector | null;
   readonly onDestroyCallback?: () => void;
   readonly onSessionCreated?: (session: AiSession) => void;
   readonly initialProvider?: AiRegisteredProvider | null;
@@ -111,6 +116,8 @@ export function createAiSessionControllerFromDeps(
     registeredProviders,
     routingPolicy,
     toolRegistry,
+    interceptors,
+    injector,
     onDestroyCallback,
     onSessionCreated,
   } = deps;
@@ -202,6 +209,25 @@ export function createAiSessionControllerFromDeps(
     return probe;
   }
 
+  function wrapSession(session: AiSession, entry: AiRegisteredProvider): AiSession {
+    if (!interceptors || interceptors.length === 0) {
+      return session;
+    }
+    const tools =
+      options.tools === 'registered'
+        ? toolRegistry?.tools()
+        : Array.isArray(options.tools)
+          ? options.tools
+          : undefined;
+    return wrapAiSessionWithInterceptors(session, {
+      providerId: entry.id,
+      ...(options.model !== undefined ? { model: options.model } : {}),
+      ...(tools !== undefined ? { tools } : {}),
+      interceptors,
+      injector,
+    });
+  }
+
   function createSessionWithFailover(
     primary: AiRegisteredProvider,
     sessionOptions: AiSessionOptions,
@@ -244,7 +270,10 @@ export function createAiSessionControllerFromDeps(
         providerKind.set(next.entry.provider.kind);
         activeProviderId.set(next.entry.id);
       },
-    });
+    }).then((created) => ({
+      entry: created.entry,
+      session: wrapSession(created.session, created.entry),
+    }));
   }
 
   function ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession> {
@@ -533,6 +562,8 @@ export function createAiSessionController(
     registeredProviders: inject(AI_PROVIDERS, { optional: true }),
     routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
+    interceptors: inject(AI_INTERCEPTORS, { optional: true }),
+    injector: inject(Injector, { optional: true }),
     onDestroyCallback,
   });
 }
