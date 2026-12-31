@@ -491,7 +491,9 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ai: new Set([
     'AiSchemaValidationError',
     'aiAvailabilityRank',
+    'buildAiProbeAvailabilityOptions',
     'collectRegisteredAiProviders',
+    'createAiProviderProbeManager',
     'createAiSessionWithFailover',
     'executeAiTool',
     'isReadyFirstRouting',

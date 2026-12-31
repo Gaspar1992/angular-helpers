@@ -48,7 +48,7 @@ export interface AiTaskSession {
 /** Generic adapter contract for a task-specific AI implementation. */
 export interface AiTaskAdapter<Options, Session extends AiTaskSession> {
   readonly kind?: Exclude<AiProviderKind, 'none'>;
-  availability(options: Options): Promise<AiAvailability>;
+  availability(options: Options, signal?: AbortSignal): Promise<AiAvailability>;
   createSession(
     options: Options,
     signal?: AbortSignal,

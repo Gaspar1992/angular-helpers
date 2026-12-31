@@ -1,6 +1,7 @@
 import { PLATFORM_ID, type EnvironmentProviders, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  type AiAvailability,
   type AiProvider,
   type AiSession,
   type AiSessionOptions,
@@ -14,6 +15,7 @@ import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import {
   createPromptLanguageDetectorAdapter,
   createPromptSummarizerAdapter,
+  createPromptTranslatorAdapter,
 } from './utils/prompt-fallback-adapters';
 import {
   AI_LANGUAGE_DETECTOR_ADAPTER,
@@ -1610,5 +1612,271 @@ describe('@angular-helpers/ai/tasks', () => {
       await expect(detectorSession.detect('late')).rejects.toThrow(/destroyed/);
       expect(baseClone).not.toHaveBeenCalled();
     });
+
+    it('bounds ready-first failover probes to O(N) across 10 providers instead of quadratic re-probing', async () => {
+      const count = 10;
+      const finalSession: AiSession = {
+        prompt: vi.fn().mockResolvedValue('Final summary'),
+        promptStreaming: vi.fn(),
+        promptStructured: vi.fn(),
+        destroy: vi.fn(),
+      };
+
+      const providers: AiProvider[] = Array.from({ length: count }, (_, i) => ({
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession:
+          i === count - 1
+            ? vi.fn().mockResolvedValue(finalSession)
+            : vi.fn().mockRejectedValue(new Error(`Provider p${i} failed`)),
+      }));
+
+      configureTestBed([
+        provideAi(
+          ...providers.map((p, i) => withProvider(`p${i}`, () => p)),
+          withRoutingPolicy('ready-first'),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      const result = await summarizer.summarize('Long document');
+
+      expect(result).toBe('Final summary');
+      expect(summarizer.activeProviderId?.()).toBe(`p${count - 1}`);
+      expect(summarizer.availability()).toBe('available');
+
+      const totalProbes = providers.reduce(
+        (sum, p) => sum + vi.mocked(p.availability).mock.calls.length,
+        0,
+      );
+      expect(totalProbes).toBe(count);
+      for (const p of providers) {
+        expect(p.availability).toHaveBeenCalledTimes(1);
+      }
+
+      summarizer.destroy();
+    });
+
+    it('deduplicates in-flight availability probes across concurrent cold-start prepare() calls', async () => {
+      let resolveProbe!: (status: AiAvailability) => void;
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn(
+          () =>
+            new Promise<AiAvailability>((resolve) => {
+              resolveProbe = resolve;
+            }),
+        ),
+        createSession: vi.fn().mockResolvedValue({
+          prompt: vi.fn().mockResolvedValue('ok'),
+          promptStreaming: vi.fn(),
+          promptStructured: vi.fn(),
+          destroy: vi.fn(),
+        } satisfies AiSession),
+      };
+
+      configureTestBed([
+        provideAi(
+          withProvider('primary', () => provider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      const pending = Promise.all([
+        summarizer.prepare(),
+        summarizer.prepare(),
+        summarizer.prepare(),
+      ]);
+
+      // Wait for passive probe to reach provider.availability
+      await flushMicrotasks();
+      expect(provider.availability).toHaveBeenCalledTimes(1);
+
+      resolveProbe('available');
+      await pending;
+
+      expect(provider.availability).toHaveBeenCalledTimes(1);
+      expect(provider.createSession).toHaveBeenCalledTimes(1);
+      summarizer.destroy();
+    });
+
+    it('excludes cached unavailable prefix candidates during ordered-ID failover without re-probing', async () => {
+      const count = 6;
+      const unavailablePrefix = 3;
+      const ids = Array.from({ length: count }, (_, i) => `p${i}`);
+      const finalSession: AiSession = {
+        prompt: vi.fn().mockResolvedValue('Translated'),
+        promptStreaming: vi.fn(),
+        promptStructured: vi.fn(),
+        destroy: vi.fn(),
+      };
+
+      const providers: AiProvider[] = ids.map((id, i) => ({
+        kind: 'fallback',
+        availability: vi
+          .fn()
+          .mockResolvedValue(i < unavailablePrefix ? 'unavailable' : 'available'),
+        createSession:
+          i === count - 1
+            ? vi.fn().mockResolvedValue(finalSession)
+            : vi.fn().mockRejectedValue(new Error(`${id} failed`)),
+      }));
+
+      configureTestBed([
+        provideAi(
+          ...providers.map((p, i) => withProvider(ids[i], () => p)),
+          withRoutingPolicy(ids),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const translator = TestBed.runInInjectionContext(() =>
+        injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' }),
+      );
+      const output = await translator.translate('Hello');
+
+      expect(output).toBe('Translated');
+      expect(translator.activeProviderId?.()).toBe(`p${count - 1}`);
+      for (const p of providers) {
+        expect(p.availability).toHaveBeenCalledTimes(1);
+      }
+      translator.destroy();
+    });
+
+    it('forwards non-enumerable AbortSignal to provider.availability in both controller and prompt fallback adapters', async () => {
+      const capturedControllerSignals: Array<AbortSignal | undefined> = [];
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn((opts) => {
+          capturedControllerSignals.push(opts?.signal);
+          return Promise.resolve('available');
+        }),
+        createSession: vi.fn(),
+      };
+
+      configureTestBed([
+        provideAi(
+          withProvider('cloud', () => provider),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const writer = TestBed.runInInjectionContext(() =>
+        injectWriter({ provider: 'cloud', model: 'gpt-4.1-mini' }),
+      );
+      await flushMicrotasks();
+
+      expect(provider.availability).toHaveBeenCalledTimes(1);
+      expect(provider.availability).toHaveBeenCalledWith({ model: 'gpt-4.1-mini' });
+      const passedOpts = vi.mocked(provider.availability).mock.calls[0]?.[0];
+      expect(Object.keys(passedOpts ?? {})).toEqual(['model']);
+      expect(capturedControllerSignals[0]).toBeInstanceOf(AbortSignal);
+      writer.destroy();
+
+      // Direct prompt fallback adapters also forward non-enumerable AbortSignal
+      const directAc = new AbortController();
+      const directProvider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn(),
+      };
+
+      const sumAdapter = createPromptSummarizerAdapter(directProvider);
+      await sumAdapter.availability({ model: 'claude-3-5-sonnet' }, directAc.signal);
+      const sumOpts = vi.mocked(directProvider.availability).mock.calls[0]?.[0];
+      expect(sumOpts).toEqual({ model: 'claude-3-5-sonnet' });
+      expect(Object.keys(sumOpts ?? {})).toEqual(['model']);
+      expect(sumOpts?.signal).toBe(directAc.signal);
+
+      const transAdapter = createPromptTranslatorAdapter(directProvider);
+      await transAdapter.availability(
+        { sourceLanguage: 'en', targetLanguage: 'fr' },
+        directAc.signal,
+      );
+      const transOpts = vi.mocked(directProvider.availability).mock.calls[1]?.[0];
+      expect(transOpts).toEqual({});
+      expect(Object.keys(transOpts ?? {})).toEqual([]);
+      expect(transOpts?.signal).toBe(directAc.signal);
+
+      const detAdapter = createPromptLanguageDetectorAdapter(directProvider);
+      await detAdapter.availability({}, directAc.signal);
+      expect(vi.mocked(directProvider.availability).mock.calls[2]?.[0]?.signal).toBe(
+        directAc.signal,
+      );
+    });
+
+    it.each(['destroy', 'reset', 'abort'] as const)(
+      'aborts all 5 in-flight provider probe signals immediately on %s() and clears cache on reset()',
+      async (action) => {
+        const providerCount = 5;
+        const capturedSignals: Array<AbortSignal | undefined> = [];
+        const resolvers: Array<(status: AiAvailability) => void> = [];
+
+        const providers: AiProvider[] = Array.from({ length: providerCount }, () => ({
+          kind: 'fallback',
+          availability: vi.fn((opts) => {
+            capturedSignals.push(opts?.signal);
+            return new Promise<AiAvailability>((resolve) => {
+              resolvers.push(resolve);
+            });
+          }),
+          createSession: vi.fn().mockResolvedValue({
+            prompt: vi.fn().mockResolvedValue('ok'),
+            promptStreaming: vi.fn(),
+            promptStructured: vi.fn(),
+            destroy: vi.fn(),
+          } satisfies AiSession),
+        }));
+
+        configureTestBed([
+          provideAi(
+            ...providers.map((p, i) => withProvider(`slow-${i}`, () => p)),
+            withRoutingPolicy('ready-first'),
+            withTaskPromptFallback(),
+          ),
+        ]);
+
+        const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+        await flushMicrotasks();
+
+        expect(capturedSignals).toHaveLength(providerCount);
+        for (const sig of capturedSignals) {
+          expect(sig).toBeInstanceOf(AbortSignal);
+          expect(sig?.aborted).toBe(false);
+        }
+
+        summarizer[action]();
+
+        for (const sig of capturedSignals) {
+          expect(sig?.aborted).toBe(true);
+        }
+
+        // Settling stale probes after cancellation must not update handle signals or cache
+        for (const resolve of resolvers) {
+          resolve('available');
+        }
+        await flushMicrotasks();
+        expect(summarizer.availability()).toBe('unavailable');
+        expect(summarizer.activeProviderId?.()).toBeNull();
+
+        if (action === 'reset') {
+          // After reset(), cache was cleared so a subsequent prepare() re-probes freshly
+          const preparePromise = summarizer.prepare();
+          await flushMicrotasks();
+          expect(capturedSignals).toHaveLength(providerCount * 2);
+          for (let i = providerCount; i < capturedSignals.length; i += 1) {
+            expect(capturedSignals[i]?.aborted).toBe(false);
+            resolvers[i]('available');
+          }
+          await preparePromise;
+          expect(summarizer.availability()).toBe('available');
+          expect(summarizer.activeProviderId?.()).toBe('slow-0');
+        }
+
+        summarizer.destroy();
+      },
+    );
   });
 });
