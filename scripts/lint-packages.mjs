@@ -13,6 +13,7 @@ import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
 import {
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
+  validatePackageReadmeLinks,
   validatePackageReadmeVersion,
   validatePublishableLibraryDocsParity,
   validateReadmeLocaleParity,
@@ -612,10 +613,16 @@ function validateMetadataAndReadme(pkg) {
   const manifestRes = validatePackageManifestMetadata(pkg);
   const readmeRes = validatePackageReadmeVersion(pkg);
   const exportsRes = validatePackageReadmeExports(pkg);
-  for (const err of [...manifestRes.errors, ...readmeRes.errors, ...exportsRes.errors]) {
+  const linksRes = validatePackageReadmeLinks(pkg);
+  for (const err of [
+    ...manifestRes.errors,
+    ...readmeRes.errors,
+    ...exportsRes.errors,
+    ...linksRes.errors,
+  ]) {
     console.error(`❌ ${err}`);
   }
-  return manifestRes.ok && readmeRes.ok && exportsRes.ok;
+  return manifestRes.ok && readmeRes.ok && exportsRes.ok && linksRes.ok;
 }
 
 function main() {

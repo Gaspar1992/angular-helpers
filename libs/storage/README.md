@@ -117,6 +117,9 @@ attachStorageWorker();
 👉 **[Storage Docs](https://gaspar1992.github.io/angular-helpers/docs/storage)**
 👉 **[Storage Live Demo](https://gaspar1992.github.io/angular-helpers/demo/storage)**
 
+- **[Blog & Guides (EN)](https://gaspar1992.github.io/angular-helpers/blog)** · **[Documentación y guías en español (ES)](https://gaspar1992.github.io/angular-helpers/es)**
+- **Feeds**: [RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml) · [RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml) · [JSON Feed](https://gaspar1992.github.io/angular-helpers/feed.json)
+
 ## License
 
 MIT
