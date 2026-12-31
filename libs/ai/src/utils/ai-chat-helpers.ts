@@ -192,6 +192,20 @@ export function toPromptMessages(
   }));
 }
 
+export async function invokeLifecycleCallback<T>(
+  callback: ((arg: T) => void | Promise<void>) | undefined,
+  arg: T,
+): Promise<void> {
+  if (!callback) {
+    return;
+  }
+  try {
+    await callback(arg);
+  } catch {
+    // Isolate user lifecycle callback errors so handle state remains consistent.
+  }
+}
+
 export function resolveInitialPrompts(
   priorMessages: readonly AiChatMessage[],
   hasCleared: boolean,

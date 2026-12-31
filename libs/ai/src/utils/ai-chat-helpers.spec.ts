@@ -5,6 +5,7 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  invokeLifecycleCallback,
   replaceMessageById,
   resolveInitialPrompts,
   toPromptMessages,
@@ -73,14 +74,44 @@ describe('ai-chat-helpers', () => {
           parts: [],
           createdAt: new Date(0),
         },
+        makeMessage('assistant', 'Nice photo', 'a-1'),
       ];
 
       const result = toPromptMessages(messages);
       expect(result).toEqual([
         { role: 'user', content: parts },
         { role: 'user', content: 'Empty parts fallback' },
+        { role: 'assistant', content: 'Nice photo' },
       ]);
-      expect(result[0].content).not.toBe(parts);
+      expect(result[0]?.content).not.toBe(parts);
+    });
+  });
+
+  describe('invokeLifecycleCallback', () => {
+    it('invokes sync and async callbacks and isolates thrown or rejected errors', async () => {
+      const syncFn = vi.fn();
+      await invokeLifecycleCallback(syncFn, 'hello');
+      expect(syncFn).toHaveBeenCalledWith('hello');
+
+      const asyncFn = vi.fn(async () => {
+        await Promise.resolve();
+      });
+      await invokeLifecycleCallback(asyncFn, 42);
+      expect(asyncFn).toHaveBeenCalledWith(42);
+
+      await expect(
+        invokeLifecycleCallback(() => {
+          throw new Error('sync boom');
+        }, 'x'),
+      ).resolves.toBeUndefined();
+
+      await expect(
+        invokeLifecycleCallback(async () => {
+          throw new Error('async boom');
+        }, 'y'),
+      ).resolves.toBeUndefined();
+
+      await expect(invokeLifecycleCallback(undefined, 'z')).resolves.toBeUndefined();
     });
   });
 
