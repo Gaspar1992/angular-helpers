@@ -88,6 +88,7 @@
     "@axe-core/playwright": "catalog:",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
+    "@google/adk": "catalog:",
     "@nx/eslint-plugin": "catalog:",
     "@oxc-project/runtime": "catalog:",
     "@playwright/test": "catalog:",

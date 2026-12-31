@@ -1676,6 +1676,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai/providers',
   },
   {
+    route: '/docs/ai/adk-ssr',
+    description:
+      'Server-only secondary entry point (@angular-helpers/ai/adk) that bridges Google ADK (@google/adk) Runner instances to Angular SSR via standard Web Fetch (createAdkWebHandler) and Express (createAdkExpressHandler) SSE handlers, plus toAdkFunctionTool for adapting AiToolDescriptor tools.',
+    fnName: null,
+    apiName: '@angular-helpers/ai/adk',
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/ai/adk',
+  },
+  {
     route: '/docs/ai/parse-partial-json',
     description:
       'Linear-time incremental JSON parser utilities used by injectStructuredObject() and @angular-helpers/ai/providers to yield immutable partial snapshots during token streaming.',

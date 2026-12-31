@@ -14,6 +14,11 @@ export interface DocsSourceEntry extends DocsSourceLocation {
 const GITHUB_BLOB_BASE = 'https://github.com/Gaspar1992/angular-helpers/blob/main';
 
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
+  '/docs/ai/adk-ssr': {
+    sourcePath: 'libs/ai/adk/src/adk-web-handler.ts',
+    startLine: 71,
+    endLine: 251,
+  },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,

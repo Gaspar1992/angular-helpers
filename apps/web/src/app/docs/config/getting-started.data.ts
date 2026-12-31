@@ -175,7 +175,10 @@ export const PACKAGE_COMPATIBILITY_MATRIX: readonly PackageCompatibilityEntry[] 
     npmPackage: '@angular-helpers/ai',
     docsLink: '/docs/ai',
     angularRange: getAngularRangeForPackage('ai'),
-    externalPeers: [],
+    externalPeers: [
+      { name: '@google/adk', range: '^2.7.0', optional: true },
+      { name: 'express', range: '^4.21.0 || ^5.0.0', optional: true },
+    ],
     ssrSafe: true,
     zonelessSafe: true,
   },

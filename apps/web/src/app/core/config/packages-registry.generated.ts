@@ -207,6 +207,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     hasNgPackage: true,
     entryPoints: [
       '@angular-helpers/ai',
+      '@angular-helpers/ai/adk',
       '@angular-helpers/ai/providers',
       '@angular-helpers/ai/tasks',
       '@angular-helpers/ai/testing',

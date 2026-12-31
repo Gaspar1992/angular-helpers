@@ -20,6 +20,8 @@
     "rewriter",
     "webmcp",
     "mcp",
+    "adk",
+    "google-adk",
     "signals",
     "ssr"
   ],
@@ -40,7 +42,8 @@
     "./providers": "./providers/src/index.ts",
     "./tasks": "./tasks/src/index.ts",
     "./testing": "./testing/src/index.ts",
-    "./webmcp": "./webmcp/src/index.ts"
+    "./webmcp": "./webmcp/src/index.ts",
+    "./adk": "./adk/src/index.ts"
   },
   "publishConfig": {
     "access": "public"
@@ -55,7 +58,17 @@
   },
   "peerDependencies": {
     "@angular/common": "^20.0.0 || ^21.0.0 || ^22.0.0",
-    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0"
+    "@angular/core": "^20.0.0 || ^21.0.0 || ^22.0.0",
+    "@google/adk": "^2.7.0",
+    "express": "^4.21.0 || ^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@google/adk": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    }
   },
   "dependencies": {
     "tslib": "catalog:"

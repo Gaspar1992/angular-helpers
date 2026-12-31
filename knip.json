@@ -22,6 +22,7 @@
       "ignoreDependencies": [
         "@analogjs/vitest-angular",
         "@angular-devkit/core",
+        "@google/adk",
         "@oxc-project/runtime",
         "@schematics/angular",
         "@toon-format/toon",

@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 53 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 54 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (53 Entry Points)
+## Complete Secondary Entry Point Index (54 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -75,6 +75,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
+- `@angular-helpers/ai/adk` (source: `libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/providers` (source: `libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/tasks` (source: `libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (source: `libs/ai/testing/src/index.ts`)
@@ -473,6 +474,7 @@ export class CollaborativeEditorComponent {
 
 ### Secondary Entry Points
 
+- `@angular-helpers/ai/adk` (`libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/providers` (`libs/ai/providers/src/index.ts`)
 - `@angular-helpers/ai/tasks` (`libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (`libs/ai/testing/src/index.ts`)
