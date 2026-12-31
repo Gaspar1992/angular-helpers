@@ -22,8 +22,41 @@ export interface CallStateSlice<E = string> {
 }
 
 /**
- * Creates an initial call-state slice (`{ callState: 'idle' }`) ready to spread
- * into `signalState(...)`.
+ * State slice carrying a named `${Collection}CallState` property so multiple
+ * independent async lifecycles can coexist in a single `SignalState`.
+ */
+export type NamedCallStateSlice<Collection extends string, E = string> = {
+  [K in `${Collection}CallState`]: CallState<E>;
+};
+
+/**
+ * Configuration specifying a named call-state collection prefix.
+ */
+export interface CallStateConfig<Collection extends string = string> {
+  readonly collection: Collection;
+}
+
+/**
+ * Defines a reusable, strongly typed call-state configuration targeting
+ * the `${Collection}CallState` property in a `SignalState`.
+ *
+ * @example
+ * ```ts
+ * const saveConfig = callStateConfig({ collection: 'save' });
+ * const state = signalState({
+ *   ...initialCallState(saveConfig),
+ * });
+ * ```
+ */
+export function callStateConfig<Collection extends string>(
+  config: CallStateConfig<Collection>,
+): CallStateConfig<Collection> {
+  return config;
+}
+
+/**
+ * Creates an initial call-state slice (`{ callState: 'idle' }`) or its named
+ * equivalent (`{ [collection]CallState: 'idle' }`) ready to spread into `signalState(...)`.
  *
  * @example
  * ```ts
@@ -33,8 +66,23 @@ export interface CallStateSlice<E = string> {
  * });
  * ```
  */
-export function initialCallState<E = string>(): CallStateSlice<E> {
-  return { callState: 'idle' };
+export function initialCallState<E = string>(): CallStateSlice<E>;
+export function initialCallState<E = string, Collection extends string = string>(
+  config: CallStateConfig<Collection>,
+): NamedCallStateSlice<Collection, E>;
+export function initialCallState<E = string, Collection extends string = string>(
+  config?: CallStateConfig<Collection>,
+): CallStateSlice<E> | NamedCallStateSlice<Collection, E> {
+  const key = getCallStateKey(config);
+  return { [key]: 'idle' } as CallStateSlice<E> | NamedCallStateSlice<Collection, E>;
+}
+
+/**
+ * @internal Resolves the call-state property key for default or named call-state slices.
+ */
+export function getCallStateKey(config?: { readonly collection?: string }): string {
+  const collection = config?.collection;
+  return collection ? `${collection}CallState` : 'callState';
 }
 
 /**
