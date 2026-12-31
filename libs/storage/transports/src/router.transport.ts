@@ -34,6 +34,7 @@ interface BroadcastMessage {
   dbName?: string;
   storeName?: string;
   cacheName?: string;
+  prefix?: string;
 }
 
 interface BroadcastSubscription {
@@ -64,7 +65,11 @@ export class StorageTransportRouter implements StorageTransport {
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
     const data = event.data as BroadcastMessage | null | undefined;
     if (data?.type === 'clear') {
-      for (const entries of Array.from(this.broadcastListeners.values())) {
+      const keyPrefix = data.prefix ? `${data.prefix}:` : undefined;
+      for (const [listenerKey, entries] of Array.from(this.broadcastListeners.entries())) {
+        if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+          continue;
+        }
         for (const entry of Array.from(entries)) {
           if (entries.has(entry) && this.matchesBroadcastMessage(entry.options, data)) {
             try {
@@ -245,7 +250,11 @@ export class StorageTransportRouter implements StorageTransport {
   private notifyLocalBroadcastClear(options: StorageSignalOptions | undefined): void {
     const writerOrigin = options?.origin;
     const message = this.buildClearBroadcastMessage(options);
-    for (const entries of Array.from(this.broadcastListeners.values())) {
+    const keyPrefix = message.prefix ? `${message.prefix}:` : undefined;
+    for (const [listenerKey, entries] of Array.from(this.broadcastListeners.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(entries)) {
         if (
           entries.has(entry) &&
@@ -380,12 +389,14 @@ export class StorageTransportRouter implements StorageTransport {
 
   private buildClearBroadcastMessage(options?: StorageSignalOptions): BroadcastMessage {
     const storageType = options?.storageType ?? 'local';
+    const prefixMeta = options?.prefix ? { prefix: options.prefix } : {};
     if (storageType === 'indexeddb') {
       return {
         type: 'clear',
         storageType,
         dbName: options?.dbName ?? DEFAULT_DB_NAME,
         storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+        ...prefixMeta,
       };
     }
     if (storageType === 'cacheapi') {
@@ -393,9 +404,10 @@ export class StorageTransportRouter implements StorageTransport {
         type: 'clear',
         storageType,
         cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+        ...prefixMeta,
       };
     }
-    return { type: 'clear', storageType };
+    return { type: 'clear', storageType, ...prefixMeta };
   }
 
   private matchesBroadcastMessage(

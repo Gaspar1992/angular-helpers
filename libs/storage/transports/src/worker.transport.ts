@@ -138,14 +138,7 @@ export class WorkerStorageTransport implements StorageTransport {
 
   private sanitizeWorkerOptions(options?: StorageSignalOptions): Omit<
     StorageSignalOptions,
-    | 'validator'
-    | 'mergeDefaults'
-    | 'prefix'
-    | 'removeOnNull'
-    | 'ttl'
-    | 'version'
-    | 'migrate'
-    | 'origin'
+    'validator' | 'mergeDefaults' | 'removeOnNull' | 'ttl' | 'version' | 'migrate' | 'origin'
   > & {
     serializer?: string;
   } {
@@ -155,7 +148,6 @@ export class WorkerStorageTransport implements StorageTransport {
     const {
       validator: _validator,
       mergeDefaults: _mergeDefaults,
-      prefix: _prefix,
       removeOnNull: _removeOnNull,
       ttl: _ttl,
       version: _version,
@@ -297,7 +289,13 @@ export class WorkerStorageTransport implements StorageTransport {
       undefined,
       options ? this.sanitizeWorkerOptions(options) : undefined,
     ).then(() => {
-      this.notifyClearListeners(this.buildChangeEventNamespace(options), options?.origin);
+      this.notifyClearListeners(
+        {
+          ...this.buildChangeEventNamespace(options),
+          ...(options?.prefix ? { prefix: options.prefix } : {}),
+        },
+        options?.origin,
+      );
     });
   }
 
@@ -327,7 +325,11 @@ export class WorkerStorageTransport implements StorageTransport {
   }
 
   private notifyClearListeners(event: Partial<WorkerStorageResponse>, writerOrigin?: string): void {
-    for (const callbacks of Array.from(this.changeCallbacks.values())) {
+    const keyPrefix = event.prefix ? `${event.prefix}:` : undefined;
+    for (const [listenerKey, callbacks] of Array.from(this.changeCallbacks.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(callbacks)) {
         if (
           callbacks.has(entry) &&
