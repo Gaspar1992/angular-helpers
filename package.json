@@ -31,7 +31,7 @@
     "verify:css": "node scripts/verify-css-bundle.mjs",
     "verify:snippets": "tsx scripts/verify-snippets.ts",
     "verify:npm-parity": "node scripts/verify-npm-parity.mjs",
-    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/package-metadata-checks.test.mjs scripts/publish-packages.test.mjs scripts/verify-docs-consistency.test.mjs scripts/verify-snippets.test.mjs scripts/release-workflow-isolation.test.mjs scripts/setup-action.test.mjs scripts/dependabot-config.test.mjs scripts/generate-llms-txt.test.mjs scripts/generate-api-explorer-meta.test.mjs scripts/lib/blog-frontmatter.test.mjs scripts/lib/ts-package-helpers.test.mjs scripts/generate-feeds.test.mjs scripts/verify-npm-parity.test.mjs scripts/verify-prerender-seo.test.mjs scripts/group-pr-blocks.test.mjs",
+    "test:scripts": "node --test scripts/workspace-packages-parity.test.mjs scripts/package-metadata-checks.test.mjs scripts/publish-packages.test.mjs scripts/verify-docs-consistency.test.mjs scripts/verify-snippets.test.mjs scripts/release-workflow-isolation.test.mjs scripts/setup-action.test.mjs scripts/dependabot-config.test.mjs scripts/generate-llms-txt.test.mjs scripts/generate-api-explorer-meta.test.mjs scripts/generate-docs-meta.test.mjs scripts/lib/blog-frontmatter.test.mjs scripts/lib/ts-package-helpers.test.mjs scripts/generate-feeds.test.mjs scripts/verify-npm-parity.test.mjs scripts/verify-prerender-seo.test.mjs scripts/group-pr-blocks.test.mjs",
     "generate:social-cards": "node scripts/generate-social-code-cards.mjs",
     "generate:feeds": "node scripts/generate-feeds.mjs",
     "release:check": "node scripts/publish-packages.mjs --dry-run",

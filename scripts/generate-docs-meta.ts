@@ -2,8 +2,12 @@
 /* oxlint-disable no-console */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
+import { discoverPackageShards, partitionServicesIntoShards } from './lib/docs-meta-shards.ts';
+import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface MethodDoc {
@@ -158,6 +162,9 @@ function parseClassMethods(node: ts.ClassDeclaration): MethodDoc[] {
           mod.kind === ts.SyntaxKind.PrivateKeyword || mod.kind === ts.SyntaxKind.ProtectedKeyword,
       );
       if (isPrivateOrProtected) continue;
+
+      const isInternal = ts.getJSDocTags(member).some((tag) => tag.tagName.text === 'internal');
+      if (isInternal) continue;
 
       const name = member.name.getText();
       if (
@@ -375,11 +382,29 @@ async function run() {
 
     // Load existing metadata to merge
     const dataFilePath = path.resolve(pkg.dataFile);
+    const shards = discoverPackageShards(dataFilePath, pkg.name);
+    const existingIdToShardKey = new Map<string, string>();
+    const existingServicesByShard = new Map<string, ServiceDoc[]>();
     let existingServices: ServiceDoc[] = [];
+
+    if (shards.length > 0) {
+      for (const shard of shards) {
+        try {
+          const shardModule = await import(pathToFileURL(shard.filePath).href);
+          const shardServices: ServiceDoc[] = shardModule[shard.varName] || [];
+          existingServicesByShard.set(shard.shardKey, shardServices);
+          for (const srv of shardServices) {
+            existingIdToShardKey.set(srv.id, shard.shardKey);
+          }
+        } catch (err) {
+          console.warn(`⚠️ Could not parse shard metadata for ${shard.filePath}:`, err);
+        }
+      }
+    }
 
     if (fs.existsSync(dataFilePath)) {
       try {
-        const module = await import(dataFilePath);
+        const module = await import(pathToFileURL(dataFilePath).href);
         existingServices = module[pkg.varName] || [];
       } catch (err) {
         console.warn(`⚠️ Could not parse existing metadata for ${pkg.name}:`, err);
@@ -580,8 +605,50 @@ async function run() {
       continue;
     }
 
-    // Write back to file in clean, human-readable TypeScript syntax
-    if (fs.existsSync(dataFilePath)) {
+    // Write back to file(s) in clean, formatted TypeScript syntax, skipping unchanged files
+    if (shards.length > 0) {
+      const partitioned = partitionServicesIntoShards(
+        pkg.name,
+        mergedServices,
+        shards,
+        existingIdToShardKey,
+      );
+      let updatedShards = 0;
+
+      for (const shard of shards) {
+        const shardMerged = partitioned.get(shard.shardKey) ?? [];
+        const shardExisting = existingServicesByShard.get(shard.shardKey) ?? [];
+        if (isDeepStrictEqual(shardExisting, shardMerged)) {
+          continue;
+        }
+
+        const originalContent = fs.readFileSync(shard.filePath, 'utf-8');
+        const arrayItems = shardMerged
+          .map((srv) => {
+            const formatted = formatValue(srv, 1);
+            return `  ${formatted}`;
+          })
+          .join(',\n');
+
+        try {
+          const updatedContent = replaceArrayInContent(originalContent, shard.varName, arrayItems);
+          if (writeFileIfChangedFormatted(shard.filePath, updatedContent)) {
+            updatedShards += 1;
+          }
+        } catch (err: any) {
+          console.error(`❌ Error updating shard ${shard.filePath}:`, err.message);
+        }
+      }
+
+      console.log(
+        `✅ Verified ${pkg.dataFile} (${shards.length} shards, ${updatedShards} updated)\n`,
+      );
+    } else if (fs.existsSync(dataFilePath)) {
+      if (isDeepStrictEqual(existingServices, mergedServices)) {
+        console.log(`✅ Unchanged ${pkg.dataFile}\n`);
+        continue;
+      }
+
       const originalContent = fs.readFileSync(dataFilePath, 'utf-8');
       const arrayItems = mergedServices
         .map((srv) => {
@@ -592,8 +659,10 @@ async function run() {
 
       try {
         const updatedContent = replaceArrayInContent(originalContent, pkg.varName, arrayItems);
-        fs.writeFileSync(dataFilePath, updatedContent, 'utf-8');
-        console.log(`✅ Successfully updated ${pkg.dataFile}\n`);
+        const written = writeFileIfChangedFormatted(dataFilePath, updatedContent);
+        console.log(
+          written ? `✅ Successfully updated ${pkg.dataFile}\n` : `✅ Unchanged ${pkg.dataFile}\n`,
+        );
       } catch (err: any) {
         console.error(`❌ Error updating ${pkg.dataFile}:`, err.message);
       }
@@ -604,7 +673,13 @@ async function run() {
   console.log('🏁 Docs-as-Code Metadata Generation complete!');
 }
 
-run().catch((err) => {
-  console.error('💥 Fatal error running generator:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  run().catch((err) => {
+    console.error('💥 Fatal error running generator:', err);
+    process.exit(1);
+  });
+}
