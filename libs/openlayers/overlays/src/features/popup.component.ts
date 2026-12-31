@@ -1,6 +1,7 @@
 // OlPopupComponent — declarative popup with content projection.
 
 import {
+  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -50,6 +51,7 @@ import type { OverlayPositioning } from '../models/overlay.types';
  * ```
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-popup',
   template: `
     @if (closeButton()) {

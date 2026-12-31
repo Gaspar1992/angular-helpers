@@ -482,7 +482,6 @@ describe('ApiExplorerComponent', () => {
       label: 'provideSecurityConfig',
       route: '/docs/security/provide-security-config',
       packageId: 'security',
-      packageLabel: 'Security',
       npmPackage: '@angular-helpers/security',
       importPath: '@angular-helpers/security',
       packageOrder: 2,

@@ -4,8 +4,134 @@ import { HttpBackend, HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { INDEXED_DB, NAVIGATOR, provideUniversalBrowserMocks, WINDOW } from '@angular-helpers/core';
 import { OfflineSyncService } from './offline-sync.service';
+import { OFFLINE_SYNC_SERVICE_DEFAULTS } from './offline-sync.constants';
 import { STORAGE_LOGGER } from '@angular-helpers/storage';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+function createStatefulFakeIndexedDB() {
+  const databases = new Map<
+    string,
+    { version: number; stores: Map<string, Map<string, unknown>> }
+  >();
+
+  const makeDB = (
+    name: string,
+    state: { version: number; stores: Map<string, Map<string, unknown>> },
+  ) => ({
+    name,
+    version: state.version,
+    objectStoreNames: {
+      contains: (storeName: string) => state.stores.has(storeName),
+    },
+    createObjectStore: (storeName: string) => {
+      if (!state.stores.has(storeName)) {
+        state.stores.set(storeName, new Map());
+      }
+      return {};
+    },
+    transaction: (storeName: string) => {
+      const storeMap = state.stores.get(storeName);
+      if (!storeMap) {
+        throw Object.assign(new Error(`Object store '${storeName}' not found`), {
+          name: 'NotFoundError',
+        });
+      }
+      return {
+        objectStore: () => ({
+          count: () => {
+            const req: {
+              result: number;
+              onsuccess: (() => void) | null;
+              onerror: (() => void) | null;
+            } = {
+              result: storeMap.size,
+              onsuccess: null,
+              onerror: null,
+            };
+            queueMicrotask(() => req.onsuccess?.());
+            return req;
+          },
+        }),
+      };
+    },
+    close: vi.fn(),
+  });
+
+  const indexedDB = {
+    open: vi.fn((name: string, requestedVersion?: number) => {
+      const openReq: {
+        result: unknown;
+        error: unknown;
+        transaction: { abort: () => void } | null;
+        onupgradeneeded: ((event: IDBVersionChangeEvent) => void) | null;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+      } = {
+        result: null,
+        error: null,
+        transaction: null,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+      };
+
+      queueMicrotask(() => {
+        const existing = databases.get(name);
+        const oldVersion = existing ? existing.version : 0;
+
+        if (requestedVersion !== undefined && existing && requestedVersion < existing.version) {
+          openReq.error = Object.assign(new Error('VersionError'), { name: 'VersionError' });
+          openReq.onerror?.();
+          return;
+        }
+
+        const targetVersion = requestedVersion ?? (existing ? existing.version : 1);
+        const needsUpgrade = !existing || targetVersion > oldVersion;
+
+        if (needsUpgrade) {
+          const pendingStores = new Map<string, Map<string, unknown>>();
+          if (existing) {
+            for (const [k, v] of existing.stores.entries()) {
+              pendingStores.set(k, new Map(v));
+            }
+          }
+          const pendingState = { version: targetVersion, stores: pendingStores };
+          const db = makeDB(name, pendingState);
+          let aborted = false;
+
+          openReq.result = db;
+          openReq.transaction = {
+            abort: () => {
+              aborted = true;
+            },
+          };
+
+          openReq.onupgradeneeded?.({
+            oldVersion,
+            newVersion: targetVersion,
+          } as IDBVersionChangeEvent);
+
+          if (aborted) {
+            openReq.error = Object.assign(new Error('AbortError'), { name: 'AbortError' });
+            openReq.onerror?.();
+            return;
+          }
+
+          databases.set(name, pendingState);
+          openReq.onsuccess?.();
+          return;
+        }
+
+        openReq.result = makeDB(name, existing);
+        openReq.onsuccess?.();
+      });
+
+      return openReq;
+    }),
+  };
+
+  return { indexedDB, databases };
+}
 
 describe('OfflineSyncService', () => {
   let service: OfflineSyncService;
@@ -15,12 +141,19 @@ describe('OfflineSyncService', () => {
   let mockIndexedDB: any;
   let dbStore: Map<string, any>;
 
-  function configureService(overrides: { indexedDB?: any; platformId?: string } = {}) {
+  function configureService(
+    overrides: { indexedDB?: any; platformId?: string; httpBackend?: any } = {},
+  ) {
     TestBed.resetTestingModule();
+    const httpBackendProvider =
+      'httpBackend' in overrides
+        ? [{ provide: HttpBackend, useValue: overrides.httpBackend }]
+        : [{ provide: HttpBackend, useValue: mockHttpBackend }];
+
     TestBed.configureTestingModule({
       providers: [
         OfflineSyncService,
-        { provide: HttpBackend, useValue: mockHttpBackend },
+        ...httpBackendProvider,
         { provide: WINDOW, useValue: mockWindow },
         { provide: NAVIGATOR, useValue: mockNavigator },
         {
@@ -121,6 +254,7 @@ describe('OfflineSyncService', () => {
     const consoleWarnSpy = vi
       .spyOn(TestBed.inject(STORAGE_LOGGER), 'warn')
       .mockImplementation(() => {});
+    mockHttpBackend.handle.mockClear();
     mockNavigator.onLine = false;
 
     service.triggerSync();
@@ -202,9 +336,119 @@ describe('OfflineSyncService', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  describe('OFFLINE_SYNC_SERVICE_DEFAULTS', () => {
+    it('should expose URL_STATUS and DB_VERSION 2 while preserving existing keys', () => {
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME).toBe('ah_offline_sync');
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_VERSION).toBe(2);
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.STORE_NAME).toBe('requests');
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.TX_READONLY).toBe('readonly');
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.URL_STATUS).toBe(
+        'https://angular-helpers.local/offline-sync-status',
+      );
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.URL_DRAIN).toBe(
+        'https://angular-helpers.local/offline-sync-drain',
+      );
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.HTTP_METHOD_GET).toBe('GET');
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_ONLINE).toBe('online');
+      expect(OFFLINE_SYNC_SERVICE_DEFAULTS.EVENT_OFFLINE).toBe('offline');
+    });
+  });
+
+  describe('checkPendingCount via HttpBackend and IndexedDB fallback', () => {
+    it('should query URL_STATUS via HttpBackend and update pendingSyncsCount without opening IndexedDB', async () => {
+      mockIndexedDB.open.mockClear();
+      mockHttpBackend.handle.mockReturnValue(
+        of(
+          new HttpResponse({
+            status: 200,
+            body: { online: true, pendingCount: 7 },
+          }),
+        ),
+      );
+
+      const count = await service.checkPendingCount();
+
+      expect(count).toBe(7);
+      expect(service.pendingSyncsCount()).toBe(7);
+      expect(mockHttpBackend.handle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'GET',
+          url: OFFLINE_SYNC_SERVICE_DEFAULTS.URL_STATUS,
+        }),
+      );
+      expect(mockIndexedDB.open).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to IndexedDB probe when URL_STATUS request fails', async () => {
+      dbStore.set('req-1', { id: 'req-1' });
+      dbStore.set('req-2', { id: 'req-2' });
+      mockHttpBackend.handle.mockReturnValue(throwError(() => new Error('Worker unavailable')));
+
+      const count = await service.checkPendingCount();
+
+      expect(count).toBe(2);
+      expect(service.pendingSyncsCount()).toBe(2);
+      expect(mockIndexedDB.open).toHaveBeenCalledWith(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME);
+    });
+
+    it('should fall back to IndexedDB probe when HttpBackend throws synchronously', async () => {
+      dbStore.set('req-1', { id: 'req-1' });
+      mockHttpBackend.handle.mockImplementation(() => {
+        throw new Error('Sync failure');
+      });
+
+      const count = await service.checkPendingCount();
+
+      expect(count).toBe(1);
+      expect(service.pendingSyncsCount()).toBe(1);
+    });
+
+    it('should never create a new IndexedDB database when HttpBackend is unavailable and ah_offline_sync does not exist', async () => {
+      const { indexedDB, databases } = createStatefulFakeIndexedDB();
+      const standaloneService = configureService({
+        httpBackend: null,
+        indexedDB,
+      });
+
+      const count = await standaloneService.checkPendingCount();
+
+      expect(count).toBe(0);
+      expect(standaloneService.pendingSyncsCount()).toBe(0);
+      expect(databases.has(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME)).toBe(false);
+    });
+
+    it('should read pending count from an existing IndexedDB database without HttpBackend', async () => {
+      const { indexedDB, databases } = createStatefulFakeIndexedDB();
+      databases.set(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME, {
+        version: 2,
+        stores: new Map([
+          [
+            OFFLINE_SYNC_SERVICE_DEFAULTS.STORE_NAME,
+            new Map([
+              ['1', { id: '1' }],
+              ['2', { id: '2' }],
+              ['3', { id: '3' }],
+            ]),
+          ],
+        ]),
+      });
+
+      const standaloneService = configureService({
+        httpBackend: null,
+        indexedDB,
+      });
+
+      const count = await standaloneService.checkPendingCount();
+
+      expect(count).toBe(3);
+      expect(standaloneService.pendingSyncsCount()).toBe(3);
+      expect(databases.get(OFFLINE_SYNC_SERVICE_DEFAULTS.DB_NAME)?.version).toBe(2);
+    });
+  });
+
   describe('checkPendingCount edge cases', () => {
     it('should resolve to 0 when indexedDB is undefined', async () => {
-      const noIdbService = configureService({ indexedDB: undefined });
+      const noIdbService = configureService({ httpBackend: null, indexedDB: undefined });
       const count = await noIdbService.checkPendingCount();
       expect(count).toBe(0);
       expect(noIdbService.pendingSyncsCount()).toBe(0);
@@ -222,6 +466,7 @@ describe('OfflineSyncService', () => {
         onerror: null,
       };
       const customService = configureService({
+        httpBackend: null,
         indexedDB: { open: vi.fn().mockReturnValue(openReq) },
       });
 
@@ -248,6 +493,7 @@ describe('OfflineSyncService', () => {
 
       const openReq: any = { result: mockDB, onsuccess: null, onerror: null };
       const customService = configureService({
+        httpBackend: null,
         indexedDB: { open: vi.fn().mockReturnValue(openReq) },
       });
 
@@ -263,6 +509,7 @@ describe('OfflineSyncService', () => {
     it('should resolve to 0 when indexedDB.open errors', async () => {
       const openReq: any = { onsuccess: null, onerror: null };
       const customService = configureService({
+        httpBackend: null,
         indexedDB: { open: vi.fn().mockReturnValue(openReq) },
       });
 
@@ -275,6 +522,7 @@ describe('OfflineSyncService', () => {
 
     it('should resolve to 0 and catch when indexedDB.open throws synchronously', async () => {
       const customService = configureService({
+        httpBackend: null,
         indexedDB: {
           open: vi.fn().mockImplementation(() => {
             throw new Error('Database locked');

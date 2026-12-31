@@ -23,7 +23,6 @@ export interface ApiCatalogEntry {
   readonly label: string;
   readonly route: string;
   readonly packageId: string;
-  readonly packageLabel: string;
   readonly npmPackage: string;
   readonly importPath: string;
   readonly packageOrder: number;
@@ -105,7 +104,6 @@ export function buildApiCatalogForVersion(version: AngularVersion): readonly Api
           label: item.label,
           route: item.route,
           packageId: lib.id,
-          packageLabel: lib.label,
           npmPackage,
           importPath,
           packageOrder,

@@ -230,7 +230,12 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectIsBrowser',
     'BrowserSupportUtil',
   ]),
-  'browser-web-apis/router': new Set(['permissionGuard', 'createPermissionGuard']),
+  'browser-web-apis/router': new Set([
+    'permissionGuard',
+    'createPermissionGuard',
+    'PERMISSION_GUARD_CONFIG',
+    'providePermissionGuardConfig',
+  ]),
   'browser-web-apis/clipboard': new Set([
     // Deprecated re-exports kept for v22 backwards compatibility (removed in v23)
     'FileSystemAccessService',
