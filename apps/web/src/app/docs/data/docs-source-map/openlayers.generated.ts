@@ -46,8 +46,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/map': {
     sourcePath: 'libs/openlayers/core/src/features/map.component.ts',
-    startLine: 39,
-    endLine: 530,
+    startLine: 47,
+    endLine: 770,
   },
   '/docs/openlayers/marker': {
     sourcePath: 'libs/openlayers/layers/src/features/marker.component.ts',
