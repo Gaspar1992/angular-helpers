@@ -396,7 +396,9 @@ export const adkWebHandler = createAdkWebHandler({
 });
 ```
 
-## Angular Forms Primitives (`@angular-helpers/ai/forms`)
+## Angular Forms Primitives (`@angular-helpers/ai/forms` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
 
 Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@angular/forms` is declared as an optional peer dependency so non-form consumers incur zero overhead):
 
