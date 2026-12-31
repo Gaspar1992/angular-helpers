@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { trimTrailingSlash } from '../http-utils';
 import {
   AiProviderHttpError,
   createGeminiEmbeddingProvider,
@@ -343,6 +344,21 @@ describe('embedding providers', () => {
       await Promise.resolve();
       controller.abort();
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    });
+  });
+
+  describe('trimTrailingSlash', () => {
+    it('strips trailing slashes in linear time without regex backtracking', () => {
+      expect(trimTrailingSlash('https://api.openai.com/v1/')).toBe('https://api.openai.com/v1');
+      expect(trimTrailingSlash('https://api.openai.com/v1///')).toBe('https://api.openai.com/v1');
+      expect(trimTrailingSlash('https://api.openai.com/v1')).toBe('https://api.openai.com/v1');
+      expect(trimTrailingSlash('///')).toBe('');
+      expect(trimTrailingSlash('')).toBe('');
+
+      const adversarial = `${'/'.repeat(50_000)}a`;
+      const start = performance.now();
+      expect(trimTrailingSlash(adversarial)).toBe(adversarial);
+      expect(performance.now() - start).toBeLessThan(100);
     });
   });
 });
