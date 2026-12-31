@@ -6,7 +6,7 @@ export const GENERATED_METADATA = {
   nextVersion: '22.14.0-next.1',
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 56,
+    injectFnCount: 58,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -74,6 +74,7 @@ export const GENERATED_METADATA = {
       'injectHid',
       'injectIdleBatterySaver',
       'injectIdleDetector',
+      'injectInfiniteScroll',
       'injectIntersectionObserver',
       'injectKeyModifier',
       'injectKeyStroke',
@@ -91,6 +92,7 @@ export const GENERATED_METADATA = {
       'injectReducedMotion',
       'injectResizeObserver',
       'injectScreenOrientation',
+      'injectScroll',
       'injectSerial',
       'injectServerSentEvents',
       'injectSpeechRecognition',

@@ -679,4 +679,84 @@ describe('LocalStorageTransport', () => {
     unsubWriter();
     unsubSibling();
   });
+
+  it('should support readMany, writeMany, deleteMany, clear, keys, values, and entries with BroadcastChannel clear sync', async () => {
+    const channelListeners = new Set<(event: MessageEvent) => void>();
+    const postMessage = vi.fn();
+    class MockBroadcastChannel {
+      postMessage = postMessage;
+      close = vi.fn();
+      addEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.add(fn);
+      }
+      removeEventListener(_type: string, fn: (event: MessageEvent) => void) {
+        channelListeners.delete(fn);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    vi.spyOn((transport as any).indexedDB, 'writeMany').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'readMany').mockResolvedValue(['v1', 'v2']);
+    vi.spyOn((transport as any).indexedDB, 'deleteMany').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'clear').mockResolvedValue(undefined);
+    vi.spyOn((transport as any).indexedDB, 'keys').mockResolvedValue(['k1', 'k2']);
+    vi.spyOn((transport as any).indexedDB, 'values').mockResolvedValue(['v1', 'v2']);
+    vi.spyOn((transport as any).indexedDB, 'entries').mockResolvedValue([
+      ['k1', 'v1'],
+      ['k2', 'v2'],
+    ]);
+
+    const opts = { storageType: 'indexeddb' as const, dbName: 'app-db', storeName: 'users' };
+    const otherOpts = { storageType: 'indexeddb' as const, dbName: 'other-db', storeName: 'users' };
+    const cb = vi.fn();
+    const otherCb = vi.fn();
+    const unsub = transport.onChange('k1', cb, opts);
+    const unsubOther = transport.onChange('k1', otherCb, otherOpts);
+
+    await transport.writeMany(
+      [
+        ['k1', 'v1'],
+        ['k2', 'v2'],
+      ],
+      opts,
+    );
+    expect(cb).toHaveBeenCalledWith('v1');
+    expect(otherCb).not.toHaveBeenCalled();
+
+    expect(await transport.readMany(['k1', 'k2'], opts)).toEqual(['v1', 'v2']);
+    expect(await transport.keys(opts)).toEqual(['k1', 'k2']);
+    expect(await transport.values(opts)).toEqual(['v1', 'v2']);
+    expect(await transport.entries(opts)).toEqual([
+      ['k1', 'v1'],
+      ['k2', 'v2'],
+    ]);
+
+    await transport.deleteMany(['k1', 'k2'], opts);
+    expect(cb).toHaveBeenLastCalledWith(undefined);
+
+    await transport.clear(opts);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'clear',
+      storageType: 'indexeddb',
+      dbName: 'app-db',
+      storeName: 'users',
+    });
+    expect(cb).toHaveBeenCalledTimes(3);
+    expect(otherCb).not.toHaveBeenCalled();
+
+    for (const listener of channelListeners) {
+      listener({
+        data: { type: 'clear', storageType: 'indexeddb', dbName: 'other-db', storeName: 'users' },
+      } as MessageEvent);
+    }
+    expect(otherCb).toHaveBeenCalledTimes(1);
+    expect(otherCb).toHaveBeenCalledWith(undefined);
+
+    unsub();
+    unsubOther();
+  });
 });

@@ -233,7 +233,7 @@ const INTERFACE_COLUMNS = [
                 </div>
               }
 
-              @if (s.releaseChannel === 'unpublished') {
+              @if (releaseChannel() === 'unpublished') {
                 <div
                   role="note"
                   data-testid="unreleased-api-banner"
@@ -243,7 +243,7 @@ const INTERFACE_COLUMNS = [
                   <code class="docs-inline-code">{{ s.name }}</code> is under active development in
                   the repository and is not yet available in published npm releases.
                 </div>
-              } @else if (s.releaseChannel === 'next') {
+              } @else if (releaseChannel() === 'next') {
                 <div
                   role="note"
                   data-testid="next-channel-api-banner"
@@ -640,6 +640,14 @@ const INTERFACE_COLUMNS = [
                                   [language]="vm.activeFile.language"
                                   [filename]="vm.activeFile.name"
                                   [code]="vm.activeFile.content"
+                                  [showLineNumbers]="
+                                    vm.activeFile.showLineNumbers ??
+                                    vm.guide.showLineNumbers ??
+                                    false
+                                  "
+                                  [highlightLines]="
+                                    vm.activeFile.highlightLines ?? vm.guide.highlightLines
+                                  "
                                   [showStackBlitz]="vm.canOpenInStackBlitz"
                                   [stackBlitzBadge]="vm.unpublishedBadge"
                                   [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
@@ -653,6 +661,8 @@ const INTERFACE_COLUMNS = [
                             language="ts"
                             [filename]="'pattern-' + (idx + 1) + '.ts'"
                             [code]="vm.guide.code || ''"
+                            [showLineNumbers]="vm.guide.showLineNumbers ?? false"
+                            [highlightLines]="vm.guide.highlightLines"
                             [showStackBlitz]="vm.canOpenInStackBlitz"
                             [stackBlitzBadge]="vm.unpublishedBadge"
                             [stackBlitzLabel]="'Open in StackBlitz: ' + vm.guide.title"
@@ -899,11 +909,11 @@ export class UnifiedServiceDetailComponent {
   });
 
   protected readonly npmPackage = computed(() => {
-    const channel = this.service()?.releaseChannel;
     const section = this.resolvedConfig()?.section;
     if (!section) return null;
     const basePkg = PACKAGES.find((p) => p.name === section)?.npmPackage ?? null;
     if (!basePkg) return null;
+    const channel = resolveReleaseChannel(this.service()?.releaseChannel, basePkg);
     return channel === 'next' ? `${basePkg}@next` : basePkg;
   });
 

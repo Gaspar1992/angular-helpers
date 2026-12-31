@@ -26,6 +26,10 @@ describe('WebStorageTransport', () => {
     mockWindow = new EventTarget();
 
     mockLocalStorage = {
+      get length() {
+        return Object.keys(localStore).length;
+      },
+      key: vi.fn((index: number) => Object.keys(localStore)[index] ?? null),
       getItem: vi.fn((key: string) => localStore[key] ?? null),
       setItem: vi.fn((key: string, val: string) => {
         localStore[key] = val;
@@ -39,6 +43,10 @@ describe('WebStorageTransport', () => {
     };
 
     mockSessionStorage = {
+      get length() {
+        return Object.keys(sessionStore).length;
+      },
+      key: vi.fn((index: number) => Object.keys(sessionStore)[index] ?? null),
       getItem: vi.fn((key: string) => sessionStore[key] ?? null),
       setItem: vi.fn((key: string, val: string) => {
         sessionStore[key] = val;
@@ -672,6 +680,50 @@ describe('WebStorageTransport', () => {
 
       unsubWriter();
       unsubSibling();
+    });
+  });
+
+  it('should support readMany, writeMany, deleteMany, clear, keys, values, and entries with area-scoped onChange notifications', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      const localCb = vi.fn();
+      const sessionCb = vi.fn();
+      const unsubLocal = transport.onChange('b1', localCb, { storageType: 'local' });
+      const unsubSession = transport.onChange('b1', sessionCb, { storageType: 'session' });
+
+      await transport.writeMany([
+        ['b1', { a: 1 }],
+        ['b2', { a: 2 }],
+      ]);
+      expect(localCb).toHaveBeenCalledWith({ a: 1 });
+      expect(sessionCb).not.toHaveBeenCalled();
+
+      expect(await transport.readMany<{ a: number }>(['b1', 'missing', 'b2'])).toEqual([
+        { a: 1 },
+        undefined,
+        { a: 2 },
+      ]);
+      expect(await transport.keys()).toEqual(expect.arrayContaining(['b1', 'b2']));
+      expect(await transport.values<{ a: number }>()).toEqual(
+        expect.arrayContaining([{ a: 1 }, { a: 2 }]),
+      );
+      expect(await transport.entries<{ a: number }>()).toEqual(
+        expect.arrayContaining([
+          ['b1', { a: 1 }],
+          ['b2', { a: 2 }],
+        ]),
+      );
+
+      await transport.deleteMany(['b2']);
+      expect(await transport.keys()).toEqual(['b1']);
+
+      await transport.clear();
+      expect(await transport.keys()).toEqual([]);
+      expect(localCb).toHaveBeenLastCalledWith(undefined);
+      expect(sessionCb).not.toHaveBeenCalled();
+
+      unsubLocal();
+      unsubSession();
     });
   });
 });

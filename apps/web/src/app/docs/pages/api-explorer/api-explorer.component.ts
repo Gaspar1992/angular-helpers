@@ -413,7 +413,17 @@ const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
               Try a broader search term, select additional packages, or reset your active filters.
             }
           </p>
-          <div class="pt-1">
+          <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
+            @if (isExperimentalOnlySelected() && versionService.version() === AngularVersion.v21) {
+              <button
+                type="button"
+                data-testid="api-switch-v22"
+                (click)="switchToV22()"
+                class="min-h-9 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-content border border-primary hover:brightness-110 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                Switch to Angular v22
+              </button>
+            }
             <button
               type="button"
               (click)="resetFilters()"
@@ -468,6 +478,10 @@ export class ApiExplorerComponent {
   );
 
   readonly totalCount = computed(() => this.allEntries().length);
+
+  readonly experimentalCount = computed(
+    () => this.allEntries().filter((entry) => entry.experimental).length,
+  );
 
   readonly activeVersionLabel = computed(() =>
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',
@@ -631,6 +645,11 @@ export class ApiExplorerComponent {
       : [...current, packageId];
     this.selectedPackages.set(next);
     this.syncFiltersToUrl();
+  }
+
+  protected switchToV22(): void {
+    this.hasUserInteracted.set(true);
+    this.versionService.setVersion(AngularVersion.v22);
   }
 
   protected resetFilters(): void {

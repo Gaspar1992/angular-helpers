@@ -1117,6 +1117,39 @@ describe('DocsLayoutComponent', () => {
     expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
   });
 
+  it('hides sidebar EXP toggle when active library has zero experimental items and resets sidebarExpOnly when switching to v21', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    // /docs/ai in v22 has zero experimental items -> EXP toggle is hidden
+    routerEvents$.next(new NavigationEnd(1, '/docs/ai', '/docs/ai'));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.activeLibraryHasExperimental()).toBe(false);
+    expect(el.querySelector('[data-testid="sidebar-toggle-exp"]')).toBeNull();
+    expect(el.querySelector('[data-testid="sidebar-toggle-fn"]')).toBeTruthy();
+
+    // /docs/browser-web-apis in v22 has 13 experimental items -> EXP toggle renders and filters to 13
+    routerEvents$.next(new NavigationEnd(2, '/docs/browser-web-apis', '/docs/browser-web-apis'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeLibraryHasExperimental()).toBe(true);
+    const expToggle = el.querySelector('[data-testid="sidebar-toggle-exp"]') as HTMLButtonElement;
+    expect(expToggle).toBeTruthy();
+
+    expToggle.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sidebarExpOnly()).toBe(true);
+    expect(fixture.componentInstance.filteredSidebarItemCount()).toBe(13);
+
+    // Switching version to v21 on /docs/browser-web-apis drops experimental items to 0 -> resets sidebarExpOnly and hides toggle
+    mockVersionService.version.set('v21');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeLibraryHasExperimental()).toBe(false);
+    expect(fixture.componentInstance.sidebarExpOnly()).toBe(false);
+    expect(el.querySelector('[data-testid="sidebar-toggle-exp"]')).toBeNull();
+    expect(el.querySelector('[data-testid="sidebar-empty-state"]')).toBeNull();
+  });
+
   it('should align mobile sidebar drawer with --ah-nav-height across sub-640px, banner-visible, and banner-dismissed states', () => {
     const mockMql = {
       matches: false,

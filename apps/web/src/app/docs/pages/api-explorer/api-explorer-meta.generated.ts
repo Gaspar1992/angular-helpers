@@ -933,6 +933,26 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/browser-web-apis',
   },
   {
+    route: '/docs/browser-web-apis/inject-scroll',
+    description:
+      'Tracks reactive scroll coordinates (x, y), scrolling activity (isScrolling), edge arrival state (arrivedState), and movement directions for any HTMLElement, SVGElement, Window, Document, ElementRef, or deferred Signal target.',
+    fnName: 'injectScroll',
+    apiName: 'injectScroll',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-infinite-scroll',
+    description:
+      'Layers guarded async pagination on top of injectScroll, invoking onLoadMore when a scrollable container approaches the configured direction edge within distance pixels.',
+    fnName: 'injectInfiniteScroll',
+    apiName: 'injectInfiniteScroll',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+  },
+  {
     route: '/docs/browser-web-apis/inject-document-title',
     description:
       'Syncs document.title reactively with a WritableSignal<string> and Pausable lifecycle controls, supporting static or reactive Signal<string> inputs and optional title restoration on destroy.',
@@ -1904,7 +1924,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-testing-controller',
     description:
-      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
+      'Deterministic TestBed controller for @angular-helpers/ai, modeled on Angular HttpTestingController. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, failover rejection, and context overflow events.',
     fnName: null,
     apiName: 'AI Testing Controller',
     ssrSupport: 'ssr-safe',
@@ -1924,12 +1944,22 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/mock-ai-helpers',
     description:
-      'Test-runner-agnostic factories (createMockAiProvider and createMockAiSession) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom AiProvider routing, non-TestBed helpers, and session lifecycle assertions.',
+      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
     fnName: null,
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/ai/testing',
+  },
+  {
+    route: '/docs/ai/ai-forms',
+    description:
+      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator for debounced semantic validation.',
+    fnName: null,
+    apiName: '@angular-helpers/ai/forms',
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/ai/forms',
   },
   {
     route: '/docs/testing/render',
