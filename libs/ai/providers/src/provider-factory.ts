@@ -1,20 +1,18 @@
-import {
-  createPartialJsonStreamParser,
-  parsePartialJson,
-  type AiAgentTurnResult,
-  type AiAvailability,
-  type AiAvailabilityOptions,
-  type AiChatMessage,
-  type AiFinishReason,
-  type AiPromptInput,
-  type AiPromptMessage,
-  type AiPromptOptions,
-  type AiProvider,
-  type AiSession,
-  type AiSessionOptions,
-  type AiToolCall,
-  type AiToolTurnInput,
-  type DeepPartial,
+import type {
+  AiAgentTurnResult,
+  AiAvailability,
+  AiAvailabilityOptions,
+  AiChatMessage,
+  AiFinishReason,
+  AiPromptInput,
+  AiPromptMessage,
+  AiPromptOptions,
+  AiProvider,
+  AiSession,
+  AiSessionOptions,
+  AiToolCall,
+  AiToolTurnInput,
+  DeepPartial,
 } from '@angular-helpers/ai';
 import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
 import type {
@@ -224,6 +222,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     try {
       return JSON.parse(raw) as T;
     } catch {
+      const { parsePartialJson } = await import('@angular-helpers/ai');
       const partial = parsePartialJson<T>(raw);
       if (partial !== undefined) {
         return partial;
@@ -237,6 +236,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     schema: object,
     options?: AiPromptOptions,
   ): AsyncIterable<DeepPartial<T>> {
+    const { createPartialJsonStreamParser } = await import('@angular-helpers/ai');
     const parser = createPartialJsonStreamParser<DeepPartial<T>>();
     let lastSnapshot: DeepPartial<T> | undefined;
 

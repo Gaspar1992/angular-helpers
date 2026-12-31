@@ -1,13 +1,8 @@
-import {
-  promptInputToText,
-  type AiChatMessage,
-  type AiFinishReason,
-  type AiProvider,
-  type AiToolCall,
-} from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { GeminiProviderConfig } from '../providers.types';
+import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
 
 interface GeminiContentEntry {

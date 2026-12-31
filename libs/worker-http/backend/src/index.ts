@@ -70,4 +70,15 @@ export type {
   WorkerHttpResourceRequestInput,
 } from './worker-http-resource';
 
+export { workerHttpMutation } from './worker-http-mutation';
+export type {
+  WorkerHttpMutation,
+  WorkerHttpMutationCacheInvalidation,
+  WorkerHttpMutationCacheInvalidationFilter,
+  WorkerHttpMutationOptions,
+  WorkerHttpMutationRequest,
+  WorkerHttpMutationRequestFactory,
+  WorkerHttpOfflineQueuedResponse,
+} from './worker-http-mutation';
+
 export { toSerializableRequest, toHttpResponse, matchWorkerRoute } from './worker-request-adapter';

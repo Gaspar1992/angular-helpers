@@ -47,6 +47,33 @@ export function resolveRecordValue<TRecord extends Record<string, unknown>, TRes
   return raw as TResult;
 }
 
+function readRawRecordInput<TRecord extends Record<string, unknown>>(
+  record: TRecord | null | undefined,
+  key: string | undefined,
+): unknown {
+  if (key === undefined) {
+    return record;
+  }
+  return record?.[key];
+}
+
+function isSameRawRecordInput(
+  previousRaw: unknown,
+  nextRaw: unknown,
+  key: string | undefined,
+): boolean {
+  if (Object.is(previousRaw, nextRaw)) {
+    return true;
+  }
+  if (key !== undefined) {
+    return (
+      (previousRaw === null || previousRaw === undefined) &&
+      (nextRaw === null || nextRaw === undefined)
+    );
+  }
+  return false;
+}
+
 /**
  * Creates a readonly signal backed by a reactive record property on `ActivatedRoute`
  * (`params`, `queryParams`, or `data`), initialized from `ActivatedRoute.snapshot`
@@ -63,8 +90,9 @@ export function createRouteRecordSignal<TRecord extends Record<string, unknown>,
     const hasDefaultValue = options !== undefined && 'defaultValue' in options;
     const route = inject(ActivatedRoute, { optional: true });
 
+    const initialRecord = route ? getSnapshotRecord(route) : undefined;
     const initialValue = resolveRecordValue<TRecord, TResult>(
-      route ? getSnapshotRecord(route) : undefined,
+      initialRecord,
       key,
       options,
       hasDefaultValue,
@@ -79,7 +107,13 @@ export function createRouteRecordSignal<TRecord extends Record<string, unknown>,
     const stream = getStream(route);
     if (stream) {
       const destroyRef = inject(DestroyRef, { optional: true });
+      let previousRaw: unknown = readRawRecordInput(initialRecord, key);
       const subscription = stream.subscribe((nextRecord) => {
+        const nextRaw: unknown = readRawRecordInput(nextRecord, key);
+        if (isSameRawRecordInput(previousRaw, nextRaw, key)) {
+          return;
+        }
+        previousRaw = nextRaw;
         state.set(resolveRecordValue<TRecord, TResult>(nextRecord, key, options, hasDefaultValue));
       });
       destroyRef?.onDestroy(() => {

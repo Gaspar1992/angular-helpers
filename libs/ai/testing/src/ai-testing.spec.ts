@@ -106,6 +106,9 @@ describe('@angular-helpers/ai/testing', () => {
 
       req.emitChunk('world!');
       await flushMicrotasks();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
       expect(chat.messages()[1]?.content).toBe('Hello world!');
 
       req.complete();

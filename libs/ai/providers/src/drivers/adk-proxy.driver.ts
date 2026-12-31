@@ -1,5 +1,6 @@
-import { promptInputToText, type AiProvider } from '@angular-helpers/ai';
+import type { AiProvider } from '@angular-helpers/ai';
 import type { HttpProxyProviderConfig } from '../providers.types';
+import { promptInputToText } from '../session-history';
 import { resolveToolInputSchema } from '../tool-utils';
 import { createHttpProxyProvider } from './http-proxy.driver';
 

@@ -215,5 +215,109 @@ describe('workspace schematic utilities', () => {
       expect(updated).toContain("import { provideStorage } from '@angular-helpers/storage';");
       expect(updated).toContain('provideStorage()');
     });
+
+    it('resolves aliased named config imports when editing standalone config files', async () => {
+      const tree = createBuilderWorkspace('@nx/angular:application', 'app-config', {
+        browser: 'src/main.ts',
+      });
+      tree.overwrite(
+        'src/main.ts',
+        `import { bootstrapApplication } from '@angular/platform-browser';\nimport { appConfig as customConfig } from './app/app.config';\nimport { App } from './app/app';\nbootstrapApplication(App, customConfig);\n`,
+      );
+      const logs: string[] = [];
+      const context = createMockContext(logs);
+
+      const rule = addRootProviderRule({
+        importPath: '@angular-helpers/storage',
+        importSymbols: ['provideStorage'],
+        providerExpression: 'provideStorage()',
+        alreadyConfiguredToken: 'provideStorage',
+      });
+
+      await runRule(rule, tree, context);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const updated = tree.readText('src/app/app.config.ts');
+      expect(updated).toContain("import { provideStorage } from '@angular-helpers/storage';");
+      expect(updated).toContain('provideStorage()');
+    });
+
+    it('resolves same-file standalone config variables in main.ts', async () => {
+      const tree = createBuilderWorkspace('@nx/angular:application', 'inline-main', {
+        browser: 'src/main.ts',
+      });
+      tree.overwrite(
+        'src/main.ts',
+        `import { ApplicationConfig } from '@angular/core';\nimport { bootstrapApplication } from '@angular/platform-browser';\nimport { App } from './app/app';\nconst localConfig: ApplicationConfig = {\n  providers: [],\n};\nbootstrapApplication(App, localConfig);\n`,
+      );
+      const logs: string[] = [];
+      const context = createMockContext(logs);
+
+      const rule = addRootProviderRule({
+        importPath: '@angular-helpers/storage',
+        importSymbols: ['provideStorage'],
+        providerExpression: 'provideStorage()',
+        alreadyConfiguredToken: 'provideStorage',
+      });
+
+      await runRule(rule, tree, context);
+
+      expect(logs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const updated = tree.readText('src/main.ts');
+      expect(updated).toContain("import { provideStorage } from '@angular-helpers/storage';");
+      expect(updated).toContain('providers: [provideStorage()]');
+    });
+
+    it('resolves function-based additionalImports paths on custom builders and fallback configs', async () => {
+      const customBuilderTree = createBuilderWorkspace('@nx/angular:application', 'custom-config', {
+        browser: 'src/main.ts',
+      });
+      const customLogs: string[] = [];
+      const customContext = createMockContext(customLogs);
+
+      const rule = addRootProviderRule({
+        importPath: '@angular-helpers/worker-http',
+        importSymbols: ['provideWorkerHttpClient'],
+        additionalImports: [
+          {
+            importPath: (targetFilePath) =>
+              targetFilePath.includes('/config/')
+                ? '../workers/api.worker'
+                : './workers/api.worker',
+            importSymbols: ['createApiWorker'],
+          },
+          {
+            importPath: '@angular/common/http',
+            importSymbols: ['withFetch'],
+          },
+        ],
+        providerExpression: 'provideWorkerHttpClient(createApiWorker(), withFetch())',
+        alreadyConfiguredToken: 'provideWorkerHttpClient',
+      });
+
+      await runRule(rule, customBuilderTree, customContext);
+
+      expect(customLogs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const updatedCustom = customBuilderTree.readText('src/app/config/custom.config.ts');
+      expect(updatedCustom).toContain("import { createApiWorker } from '../workers/api.worker';");
+      expect(updatedCustom).toContain("import { withFetch } from '@angular/common/http';");
+      expect(updatedCustom).toContain('provideWorkerHttpClient(createApiWorker(), withFetch())');
+
+      const fallbackTree = Tree.empty();
+      fallbackTree.create(
+        'src/app/app.config.ts',
+        `import { ApplicationConfig } from '@angular/core';\nexport const appConfig: ApplicationConfig = {\n  providers: [],\n};\n`,
+      );
+      const fallbackLogs: string[] = [];
+      const fallbackContext = createMockContext(fallbackLogs);
+
+      await runRule(rule, fallbackTree, fallbackContext);
+
+      expect(fallbackLogs.some((line) => line.startsWith('warn:'))).toBe(false);
+      const updatedFallback = fallbackTree.readText('src/app/app.config.ts');
+      expect(updatedFallback).toContain("import { createApiWorker } from './workers/api.worker';");
+      expect(updatedFallback).toContain("import { withFetch } from '@angular/common/http';");
+      expect(updatedFallback).toContain('provideWorkerHttpClient(createApiWorker(), withFetch())');
+    });
   });
 });

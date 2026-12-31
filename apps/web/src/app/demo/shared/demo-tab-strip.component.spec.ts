@@ -67,7 +67,8 @@ describe('DemoTabStripComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides scroll buttons when all tabs fit without horizontal overflow', () => {
+  it('hides scroll buttons when all tabs fit without horizontal overflow', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(DemoTabStripHostComponent);
     fixture.detectChanges();
 
@@ -77,13 +78,15 @@ describe('DemoTabStripComponent', () => {
 
     mockHorizontalScrollMetrics(tablist!, { clientWidth: 768, scrollWidth: 620, scrollLeft: 0 });
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
     expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
   });
 
-  it('renders external scroll buttons with accessible labels and disabled boundary states when overflowing', () => {
+  it('renders external scroll buttons with accessible labels and disabled boundary states when overflowing', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(DemoTabStripHostComponent);
     fixture.detectChanges();
 
@@ -94,6 +97,7 @@ describe('DemoTabStripComponent', () => {
     // Start boundary: left disabled, right enabled
     mockHorizontalScrollMetrics(tablist!, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
@@ -110,6 +114,7 @@ describe('DemoTabStripComponent', () => {
     // Mid-scroll: both enabled
     tablist!.scrollLeft = 140;
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
@@ -118,13 +123,15 @@ describe('DemoTabStripComponent', () => {
     // End boundary within 1px tolerance (359.5 + 280 >= 640 - 1): left enabled, right disabled
     tablist!.scrollLeft = 359.5;
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
     expect(rightBtn?.disabled).toBe(true);
   });
 
-  it('scrolls the tablist smoothly without changing the active tab when clicking scroll buttons', () => {
+  it('scrolls the tablist smoothly without changing the active tab when clicking scroll buttons', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(DemoTabStripHostComponent);
     fixture.detectChanges();
 
@@ -141,6 +148,7 @@ describe('DemoTabStripComponent', () => {
     tablist!.scrollBy = scrollBySpy as unknown as typeof tablist.scrollBy;
 
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]')!;
@@ -167,7 +175,8 @@ describe('DemoTabStripComponent', () => {
     expect(leftBtn.disabled).toBe(true);
   });
 
-  it('falls back to updating scrollLeft directly when scrollBy is unavailable', () => {
+  it('falls back to updating scrollLeft directly when scrollBy is unavailable', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(DemoTabStripHostComponent);
     fixture.detectChanges();
 
@@ -178,6 +187,7 @@ describe('DemoTabStripComponent', () => {
     Object.defineProperty(tablist, 'scrollBy', { configurable: true, value: undefined });
 
     tablist.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const rightBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-right"]')!;

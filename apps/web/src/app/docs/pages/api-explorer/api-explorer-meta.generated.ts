@@ -1083,6 +1083,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/worker-http/backend',
   },
   {
+    route: '/docs/worker-http/worker-http-mutation',
+    description:
+      'Creates a declarative HTTP mutation primitive over WorkerHttpClient and @angular-helpers/core mutationSignal with reactive state, optimistic rollback hooks, AbortSignal cancellation, declarative cache invalidation, and offline-queued HTTP 202 detection.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    importPath: '@angular-helpers/worker-http/backend',
+  },
+  {
     route: '/docs/storage/inject-storage-signal',
     description:
       'An advanced reactive L1 Signal backed by asynchronous L2 storage transport. Now featuring direct data access and separate loading/error sub-signals.',
@@ -1678,7 +1687,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/adk-ssr',
     description:
-      'Server-only secondary entry point (@angular-helpers/ai/adk) that bridges Google ADK (@google/adk) Runner instances to Angular SSR via standard Web Fetch (createAdkWebHandler) and Express (createAdkExpressHandler) SSE handlers, plus toAdkFunctionTool for adapting AiToolDescriptor tools.',
+      'Server-only secondary entry point (@angular-helpers/ai/adk) that bridges Google ADK (@google/adk) Runner instances to Angular SSR via Web Fetch (createAdkWebHandler) and Express (createAdkExpressHandler) SSE handlers, adapts AiToolDescriptor tools (toAdkFunctionTool), and adds multi-model BaseLlm support for Anthropic, OpenAI / OpenAI-compatible endpoints (LM Studio, vLLM, Groq, Together), and local Ollama via AdkWireDriverLlm and LLMRegistry helpers.',
     fnName: null,
     apiName: '@angular-helpers/ai/adk',
     ssrSupport: 'ssr-safe',

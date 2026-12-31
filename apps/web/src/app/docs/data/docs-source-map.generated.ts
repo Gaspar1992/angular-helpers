@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 198,
-    endLine: 200,
+    startLine: 193,
+    endLine: 195,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
@@ -66,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 241,
-    endLine: 1303,
+    startLine: 243,
+    endLine: 1311,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 28,
-    endLine: 255,
+    startLine: 30,
+    endLine: 270,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -491,8 +491,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/server-sent-events': {
     sourcePath: 'libs/browser-web-apis/realtime/src/services/server-sent-events.service.ts',
-    startLine: 40,
-    endLine: 228,
+    startLine: 35,
+    endLine: 157,
   },
   '/docs/browser-web-apis/speech-recognition': {
     sourcePath: 'libs/browser-web-apis/media/src/services/speech-recognition.service.ts',
@@ -687,7 +687,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',
     startLine: 343,
-    endLine: 468,
+    endLine: 463,
   },
   '/docs/core/mutation-signal': {
     sourcePath: 'libs/core/src/fns/mutation-signal.ts',
@@ -766,8 +766,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
-    startLine: 111,
-    endLine: 337,
+    startLine: 124,
+    endLine: 454,
   },
   '/docs/openlayers/attribution-control': {
     sourcePath: 'libs/openlayers/controls/src/features/attribution-control.component.ts',
@@ -867,7 +867,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',
     startLine: 74,
-    endLine: 640,
+    endLine: 688,
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
@@ -1094,6 +1094,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 41,
     endLine: 683,
   },
+  '/docs/worker-http/worker-http-mutation': {
+    sourcePath: 'libs/worker-http/backend/src/worker-http-mutation.ts',
+    startLine: 326,
+    endLine: 538,
+  },
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
     startLine: 213,
@@ -1101,8 +1106,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-awareness': {
     sourcePath: 'libs/yjs/awareness/src/index.ts',
-    startLine: 88,
-    endLine: 424,
+    startLine: 103,
+    endLine: 504,
   },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
@@ -1111,8 +1116,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-undo-manager': {
     sourcePath: 'libs/yjs/src/yjs-undo.ts',
-    startLine: 37,
-    endLine: 98,
+    startLine: 89,
+    endLine: 263,
   },
   '/docs/yjs/inject-yjs-websocket': {
     sourcePath: 'libs/yjs/websocket/src/index.ts',
@@ -1126,8 +1131,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/yjs-signal': {
     sourcePath: 'libs/yjs/src/yjs-signal.ts',
-    startLine: 792,
-    endLine: 1057,
+    startLine: 835,
+    endLine: 1169,
   },
   '/docs/yjs/yjs-text-directive': {
     sourcePath: 'libs/yjs/src/yjs-text.directive.ts',

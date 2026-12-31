@@ -564,6 +564,25 @@ function findImportLocalName(
   return null;
 }
 
+function findFirstCallExpression(
+  sourceFile: ts.SourceFile,
+  predicate: (call: ts.CallExpression) => boolean,
+): ts.CallExpression | null {
+  let result: ts.CallExpression | null = null;
+  const walk = (node: ts.Node): void => {
+    if (result) {
+      return;
+    }
+    if (ts.isCallExpression(node) && predicate(node)) {
+      result = node;
+      return;
+    }
+    node.forEachChild(walk);
+  };
+  sourceFile.forEachChild(walk);
+  return result;
+}
+
 function findBootstrapApplicationCall(sourceFile: ts.SourceFile): ts.CallExpression | null {
   const localName = findImportLocalName(
     sourceFile,
@@ -574,44 +593,20 @@ function findBootstrapApplicationCall(sourceFile: ts.SourceFile): ts.CallExpress
     return null;
   }
 
-  let result: ts.CallExpression | null = null;
-  const walk = (node: ts.Node): void => {
-    if (result) {
-      return;
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === localName
-    ) {
-      result = node;
-      return;
-    }
-    node.forEachChild(walk);
-  };
-  sourceFile.forEachChild(walk);
-  return result;
+  return findFirstCallExpression(
+    sourceFile,
+    (call) => ts.isIdentifier(call.expression) && call.expression.text === localName,
+  );
 }
 
 function findBootstrapModuleCall(sourceFile: ts.SourceFile): ts.CallExpression | null {
-  let result: ts.CallExpression | null = null;
-  const walk = (node: ts.Node): void => {
-    if (result) {
-      return;
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ((ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === 'bootstrapModule') ||
-        (ts.isIdentifier(node.expression) && node.expression.text === 'bootstrapModule'))
-    ) {
-      result = node;
-      return;
-    }
-    node.forEachChild(walk);
-  };
-  sourceFile.forEachChild(walk);
-  return result;
+  return findFirstCallExpression(
+    sourceFile,
+    (call) =>
+      (ts.isPropertyAccessExpression(call.expression) &&
+        call.expression.name.text === 'bootstrapModule') ||
+      (ts.isIdentifier(call.expression) && call.expression.text === 'bootstrapModule'),
+  );
 }
 
 function findObjectLiteralVariable(
@@ -636,15 +631,17 @@ function findObjectLiteralVariable(
   return null;
 }
 
-function hasObjectLiteralVariable(sourceFile: ts.SourceFile, variableName: string): boolean {
-  return findObjectLiteralVariable(sourceFile, variableName) !== null;
+interface StandaloneConfigMatch {
+  filePath: string;
+  content: string;
+  node: ts.ObjectLiteralExpression;
 }
 
-function findAppConfigFileFromIdentifier(
+function resolveStandaloneConfigFromIdentifier(
   identifier: ts.Identifier,
   tree: Tree,
   mainFilePath: string,
-): string | null {
+): StandaloneConfigMatch | null {
   const sourceFile = identifier.getSourceFile();
   for (const stmt of sourceFile.statements) {
     if (
@@ -675,13 +672,19 @@ function findAppConfigFileFromIdentifier(
         true,
       );
       const targetVarName = (specifier.propertyName ?? specifier.name).text;
-      if (hasObjectLiteralVariable(importedSource, targetVarName)) {
-        return importedPath;
+      const variableNode = findObjectLiteralVariable(importedSource, targetVarName);
+      if (variableNode) {
+        return { filePath: importedPath, content: importedContent, node: variableNode };
       }
     }
   }
 
-  return hasObjectLiteralVariable(sourceFile, identifier.text) ? mainFilePath : null;
+  const sameFileNode = findObjectLiteralVariable(sourceFile, identifier.text);
+  if (sameFileNode) {
+    return { filePath: mainFilePath, content: sourceFile.getFullText(), node: sameFileNode };
+  }
+
+  return null;
 }
 
 function isMergeAppConfigCall(node: ts.Node, sourceFile: ts.SourceFile): boolean {
@@ -720,7 +723,7 @@ function resolveProviderTargetPath(tree: Tree, mainFilePath: string): string | n
       return mainFilePath;
     }
     if (ts.isIdentifier(configArg)) {
-      return findAppConfigFileFromIdentifier(configArg, tree, mainFilePath);
+      return resolveStandaloneConfigFromIdentifier(configArg, tree, mainFilePath)?.filePath ?? null;
     }
     if (isMergeAppConfigCall(configArg, sourceFile)) {
       return mainFilePath;
@@ -767,6 +770,17 @@ function resolveProviderExpression(
   return typeof providerExpression === 'function'
     ? providerExpression(targetFilePath)
     : providerExpression;
+}
+
+function resolveAdditionalImports(
+  additionalImports: AdditionalImportRuleSpec[] | undefined,
+  targetFilePath: string,
+): AdditionalImportSpec[] {
+  return (additionalImports ?? []).map((spec) => ({
+    importPath:
+      typeof spec.importPath === 'function' ? spec.importPath(targetFilePath) : spec.importPath,
+    importSymbols: spec.importSymbols,
+  }));
 }
 
 function insertExpressionIntoObjectLiteralProviders(
@@ -851,7 +865,7 @@ function findStandaloneConfigNode(
   bootstrapCall: ts.CallExpression,
   tree: Tree,
   mainFilePath: string,
-): { filePath: string; content: string; node: ts.ObjectLiteralExpression } | null {
+): StandaloneConfigMatch | null {
   if (bootstrapCall.arguments.length <= 1) {
     return null;
   }
@@ -864,46 +878,7 @@ function findStandaloneConfigNode(
   }
 
   if (ts.isIdentifier(configArg)) {
-    for (const stmt of mainSourceFile.statements) {
-      if (
-        !ts.isImportDeclaration(stmt) ||
-        !stmt.importClause?.namedBindings ||
-        !ts.isNamedImports(stmt.importClause.namedBindings) ||
-        !ts.isStringLiteralLike(stmt.moduleSpecifier) ||
-        !stmt.moduleSpecifier.text.startsWith('.')
-      ) {
-        continue;
-      }
-      for (const specifier of stmt.importClause.namedBindings.elements) {
-        if (specifier.name.text !== configArg.text) {
-          continue;
-        }
-        const importedPath = path.posix.join(
-          path.posix.dirname(mainFilePath),
-          `${stmt.moduleSpecifier.text}.ts`,
-        );
-        const importedContent = tree.read(importedPath)?.toString('utf8');
-        if (!importedContent) {
-          continue;
-        }
-        const importedSource = ts.createSourceFile(
-          importedPath,
-          importedContent,
-          ts.ScriptTarget.Latest,
-          true,
-        );
-        const targetVarName = (specifier.propertyName ?? specifier.name).text;
-        const variableNode = findObjectLiteralVariable(importedSource, targetVarName);
-        if (variableNode) {
-          return { filePath: importedPath, content: importedContent, node: variableNode };
-        }
-      }
-    }
-
-    const sameFileNode = findObjectLiteralVariable(mainSourceFile, configArg.text);
-    if (sameFileNode) {
-      return { filePath: mainFilePath, content: mainSourceFile.getFullText(), node: sameFileNode };
-    }
+    return resolveStandaloneConfigFromIdentifier(configArg, tree, mainFilePath);
   }
 
   return null;
@@ -1051,13 +1026,7 @@ export function addRootProviderRule(options: AddRootProviderRuleOptions): Rule {
         );
         const resolvedImportSpecs: AdditionalImportSpec[] = [
           { importPath: options.importPath, importSymbols: options.importSymbols },
-          ...(options.additionalImports ?? []).map((spec) => ({
-            importPath:
-              typeof spec.importPath === 'function'
-                ? spec.importPath(targetFilePath)
-                : spec.importPath,
-            importSymbols: spec.importSymbols,
-          })),
+          ...resolveAdditionalImports(options.additionalImports, targetFilePath),
         ];
 
         if (angularGetMainFilePathMatches(project, mainFilePath)) {
@@ -1114,14 +1083,9 @@ export function addRootProviderRule(options: AddRootProviderRuleOptions): Rule {
       options.providerExpression,
       resolvedTargetPath,
     );
-    const resolvedAdditionalImports: AdditionalImportSpec[] = (options.additionalImports ?? []).map(
-      (spec) => ({
-        importPath:
-          typeof spec.importPath === 'function'
-            ? spec.importPath(resolvedTargetPath)
-            : spec.importPath,
-        importSymbols: spec.importSymbols,
-      }),
+    const resolvedAdditionalImports = resolveAdditionalImports(
+      options.additionalImports,
+      resolvedTargetPath,
     );
     addProviderToAppConfig(tree, context, {
       project: options.project,

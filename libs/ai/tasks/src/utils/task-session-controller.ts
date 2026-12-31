@@ -17,6 +17,7 @@ import {
   type AiProviderKind,
   type AiRegisteredProvider,
   collectRegisteredAiProviders,
+  createAiProviderProbeManager,
   createAiSessionWithFailover,
   isReadyFirstRouting,
   orderAiProviderCandidates,
@@ -134,10 +135,11 @@ export function createAiTaskController<
     registeredPromptProviders,
   );
   const isReadyFirst = isReadyFirstRouting(options, globalRoutingPolicy);
-
-  function probePromptProviderAvailability(provider: AiProvider): Promise<AiAvailability> {
-    return createPromptFallbackAdapter(provider).availability(options);
-  }
+  const probeManager = createAiProviderProbeManager({
+    availabilityOptions: options.model !== undefined ? { model: options.model } : undefined,
+    isDestroyed: () => destroyed,
+    getEpoch: () => sessionEpoch,
+  });
 
   function isCurrentRequest(controller: AbortController): boolean {
     return !destroyed && !controller.signal.aborted && activeAbortController === controller;
@@ -159,11 +161,15 @@ export function createAiTaskController<
       return pendingAdapter;
     }
 
+    const epoch = sessionEpoch;
+    const probeSignal = probeManager.getSignal();
+    const isStale = (): boolean => destroyed || epoch !== sessionEpoch;
+
     const probe = (async (): Promise<ResolvedAdapter<Options, Session> | null> => {
       if (options.provider === undefined) {
         // 1. Native W3C Built-in AI task API
-        const nativeStatus = await nativeAdapter.availability(options);
-        if (destroyed) {
+        const nativeStatus = await nativeAdapter.availability(options, probeSignal);
+        if (isStale() || probeSignal.aborted) {
           return null;
         }
         if (nativeStatus !== 'unavailable') {
@@ -181,8 +187,8 @@ export function createAiTaskController<
 
         // 2. Custom per-task DI adapter token (no prompt fallback required)
         if (customAdapter) {
-          const customStatus = await customAdapter.availability(options);
-          if (destroyed) {
+          const customStatus = await customAdapter.availability(options, probeSignal);
+          if (isStale() || probeSignal.aborted) {
             return null;
           }
           if (customStatus !== 'unavailable') {
@@ -211,13 +217,16 @@ export function createAiTaskController<
         if (candidates.length > 0) {
           const matched = await resolveAiProviderFromCandidates(
             candidates,
-            probePromptProviderAvailability,
+            probeManager.probeAvailability,
             {
               readyFirst: isReadyFirst,
-              isStale: () => destroyed,
+              signal: probeSignal,
+              probeCandidate: (candidate, sig) =>
+                probeManager.probeCandidate(candidate, epoch, sig ?? probeSignal),
+              isStale,
             },
           );
-          if (destroyed) {
+          if (isStale() || probeSignal.aborted) {
             return null;
           }
           if (matched) {
@@ -236,7 +245,7 @@ export function createAiTaskController<
         }
       }
 
-      if (destroyed) {
+      if (isStale() || probeSignal.aborted) {
         return null;
       }
 
@@ -278,6 +287,9 @@ export function createAiTaskController<
         if (destroyed) {
           throw new Error(`${callerName}: handle was destroyed during session creation.`);
         }
+        if (epoch !== sessionEpoch) {
+          throw new Error(`${callerName}: session was reset during session creation.`);
+        }
         if (controller.signal.aborted) {
           throw createAbortError(controller.signal);
         }
@@ -309,7 +321,11 @@ export function createAiTaskController<
                 controller.signal,
                 onProgress,
               ),
-            probeAvailability: probePromptProviderAvailability,
+            probeAvailability: probeManager.probeAvailability,
+            probeCandidate: (candidate, sig) =>
+              probeManager.probeCandidate(candidate, epoch, sig ?? probeManager.getSignal()),
+            getProbeSignal: () => probeManager.getSignal(),
+            isCandidateExcluded: (candidate) => probeManager.isCandidateExcluded(candidate),
             checkLifecycleError: () => {
               if (destroyed) {
                 return new Error(`${callerName}: handle was destroyed during session creation.`);
@@ -378,14 +394,18 @@ export function createAiTaskController<
     sessionAbortController?.abort();
     sessionAbortController = null;
     pendingSession = null;
+    probeManager.abortActiveProbes();
+    pendingAdapter = null;
     isGenerating.set(false);
   }
 
   function reset(): void {
     sessionEpoch += 1;
     abort();
+    probeManager.clearCache();
     activeSession?.destroy();
     activeSession = null;
+    activeAdapter = null;
     error.set(null);
     config.onReset?.();
   }
@@ -397,6 +417,7 @@ export function createAiTaskController<
     destroyed = true;
     sessionEpoch += 1;
     abort();
+    probeManager.clearCache();
     activeSession?.destroy();
     activeSession = null;
     activeAdapter = null;

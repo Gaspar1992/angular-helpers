@@ -11,3 +11,16 @@ pnpm add @angular-helpers/<%= name %>
 ## Usage
 
 Describe how to use the package here.
+
+---
+
+## Interactive Documentation & Demo
+
+- **[@angular-helpers/<%= name %> Docs](https://gaspar1992.github.io/angular-helpers/docs/<%= name %>)**
+- **[Live Demo](https://gaspar1992.github.io/angular-helpers/demo/<%= name %>)**
+- **[Blog & Guides (EN)](https://gaspar1992.github.io/angular-helpers/blog)** · **[Documentación y guías en español (ES)](https://gaspar1992.github.io/angular-helpers/es)**
+- **Feeds**: [RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml) · [RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml) · [JSON Feed](https://gaspar1992.github.io/angular-helpers/feed.json)
+
+## License
+
+MIT

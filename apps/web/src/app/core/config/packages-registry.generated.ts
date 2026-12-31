@@ -45,7 +45,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     version: '22.13.0-next.1',
     releaseChannel: 'latest',
     description:
-      'Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, WebAuthn, and more)',
+      'Type-safe Angular services and directives for Browser Web APIs (camera, permissions, geolocation, media, sensors, and more)',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis',
     docsRoute: '/docs/browser-web-apis',
     peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',
@@ -93,7 +93,8 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     npmPackage: '@angular-helpers/security',
     version: '22.14.0-next.1',
     releaseChannel: 'latest',
-    description: 'Angular security helpers for preventing ReDoS and other security vulnerabilities',
+    description:
+      'Angular security helpers for WebCrypto, WebAuthn (Passkeys), JWT, XSS sanitization, ReDoS prevention, session management, and Angular Forms & Signal Forms',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/security',
     docsRoute: '/docs/security',
     peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',

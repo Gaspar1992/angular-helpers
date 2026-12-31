@@ -528,6 +528,7 @@ describe('HomeComponent', () => {
     Object.defineProperty(tabsEl, 'clientWidth', { value: 521, configurable: true });
     Object.defineProperty(tabsEl, 'scrollLeft', { value: 0, configurable: true });
     tabsEl.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(16);
     fixture.detectChanges();
 
     const triggerBtn = fixture.nativeElement.querySelector(

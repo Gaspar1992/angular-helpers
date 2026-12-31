@@ -1,8 +1,12 @@
 import {
   createEnvironmentInjector,
   EnvironmentInjector,
+  isSignal,
+  PLATFORM_ID,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { getSnapshot, yjsSignal } from './yjs-signal';
@@ -1261,6 +1265,244 @@ describe('yjsSignal', () => {
       expect(textSig()).toBe('aXYdef');
       expect(sig()).toEqual({ list: [{ k: 'v1' }] });
       expect(toJsonSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reactive room switching, nullish transitions, and SSR', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      TestBed.resetTestingModule();
+    });
+
+    it('should switch Y.Map single-key binding across rooms and route subsequent writes only to room B', () => {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.getMap<string>('settings').set('title', 'Room A Title');
+      docB.getMap<string>('settings').set('title', 'Room B Title');
+
+      const activeDoc = signal<Y.Doc>(docA);
+
+      try {
+        const titleSig = TestBed.runInInjectionContext(() =>
+          yjsSignal<string>(() => activeDoc().getMap<string>('settings'), { key: 'title' }),
+        );
+
+        expect(isSignal(titleSig)).toBe(true);
+        expect(titleSig()).toBe('Room A Title');
+
+        const mapA = docA.getMap<string>('settings');
+        const mapB = docB.getMap<string>('settings');
+        const unobserveASpy = vi.spyOn(mapA, 'unobserve');
+
+        // Initial flush with same map should not unobserve
+        TestBed.flushEffects();
+        expect(unobserveASpy).not.toHaveBeenCalled();
+
+        // Switch to room B
+        activeDoc.set(docB);
+        TestBed.flushEffects();
+
+        expect(unobserveASpy).toHaveBeenCalledTimes(1);
+        expect(titleSig()).toBe('Room B Title');
+
+        // Subsequent .set() and .update() write ONLY to room B
+        titleSig.set('Updated B');
+        expect(mapB.get('title')).toBe('Updated B');
+        expect(mapA.get('title')).toBe('Room A Title');
+
+        titleSig.update((prev) => `${prev}!`);
+        expect(mapB.get('title')).toBe('Updated B!');
+        expect(mapA.get('title')).toBe('Room A Title');
+
+        // Remote changes on room A no longer affect titleSig
+        mapA.set('title', 'Stale Room A Change');
+        expect(titleSig()).toBe('Updated B!');
+
+        // Remote changes on room B update titleSig
+        mapB.set('title', 'Remote Room B Change');
+        expect(titleSig()).toBe('Remote Room B Change');
+      } finally {
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should switch deep-observed Y.Array and Y.Text bindings across rooms', () => {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.getArray<string>('items').push(['a1']);
+      docB.getArray<string>('items').push(['b1', 'b2']);
+      docA.getText('notes').insert(0, 'Note A');
+      docB.getText('notes').insert(0, 'Note B');
+
+      const activeDoc = signal<Y.Doc>(docA);
+
+      try {
+        const { itemsSig, notesSig } = TestBed.runInInjectionContext(() => ({
+          itemsSig: yjsSignal<string[]>(() => activeDoc().getArray<string>('items')),
+          notesSig: yjsSignal<string>(() => activeDoc().getText('notes')),
+        }));
+
+        expect(itemsSig()).toEqual(['a1']);
+        expect(notesSig()).toBe('Note A');
+
+        const unobserveArrSpy = vi.spyOn(docA.getArray('items'), 'unobserveDeep');
+        const unobserveTextSpy = vi.spyOn(docA.getText('notes'), 'unobserveDeep');
+
+        activeDoc.set(docB);
+        TestBed.flushEffects();
+
+        expect(unobserveArrSpy).toHaveBeenCalledTimes(1);
+        expect(unobserveTextSpy).toHaveBeenCalledTimes(1);
+        expect(itemsSig()).toEqual(['b1', 'b2']);
+        expect(notesSig()).toBe('Note B');
+
+        itemsSig.set(['b3']);
+        notesSig.set('Note B edited');
+        expect(docB.getArray<string>('items').toArray()).toEqual(['b3']);
+        expect(docA.getArray<string>('items').toArray()).toEqual(['a1']);
+        expect(docB.getText('notes').toString()).toBe('Note B edited');
+        expect(docA.getText('notes').toString()).toBe('Note A');
+      } finally {
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should cancel pending debounce timers and queued microtask patches on room switch', async () => {
+      vi.useFakeTimers();
+
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.getMap<number>('counters').set('count', 1);
+      docB.getMap<number>('counters').set('count', 100);
+
+      const activeDoc = signal<Y.Doc>(docA);
+
+      try {
+        const debouncedSig = TestBed.runInInjectionContext(() =>
+          yjsSignal<Record<string, number>>(() => activeDoc().getMap<number>('counters'), {
+            batching: 50,
+          }),
+        );
+        const microtaskSig = TestBed.runInInjectionContext(() =>
+          yjsSignal<Record<string, number>>(() => activeDoc().getMap<number>('counters'), {
+            batching: 'microtask',
+          }),
+        );
+
+        expect(debouncedSig()).toEqual({ count: 1 });
+        expect(microtaskSig()).toEqual({ count: 1 });
+
+        // Queue remote updates on room A
+        docA.getMap<number>('counters').set('count', 2);
+
+        // Switch to room B before debounce timer or microtask fires
+        activeDoc.set(docB);
+        TestBed.flushEffects();
+
+        expect(debouncedSig()).toEqual({ count: 100 });
+        expect(microtaskSig()).toEqual({ count: 100 });
+
+        // Advance timers and flush microtasks — stale room A patches must NOT overwrite room B
+        vi.advanceTimersByTime(100);
+        await Promise.resolve();
+
+        expect(debouncedSig()).toEqual({ count: 100 });
+        expect(microtaskSig()).toEqual({ count: 100 });
+      } finally {
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should handle nullish reactive inputs gracefully', () => {
+      const docA = new Y.Doc();
+      docA.getMap<string>('settings').set('title', 'Active Room');
+      const target = signal<Y.Map<string> | null | undefined>(null);
+
+      try {
+        const titleSig = TestBed.runInInjectionContext(() =>
+          yjsSignal<string>(target, { key: 'title', initialValue: 'Fallback' }),
+        );
+
+        expect(titleSig()).toBe('Fallback');
+        // Setting while null updates local signal without throwing
+        expect(() => titleSig.set('Offline Edit')).not.toThrow();
+        expect(titleSig()).toBe('Offline Edit');
+
+        // Bind to active room
+        target.set(docA.getMap<string>('settings'));
+        TestBed.flushEffects();
+        expect(titleSig()).toBe('Active Room');
+
+        // Detach back to undefined
+        target.set(undefined);
+        TestBed.flushEffects();
+        expect(titleSig()).toBe('Fallback');
+
+        // Remote mutation on room A does not affect detached signal
+        docA.getMap<string>('settings').set('title', 'Ignored');
+        expect(titleSig()).toBe('Fallback');
+      } finally {
+        docA.destroy();
+      }
+    });
+
+    it('should fail fast when reactive input is used outside an injection context without options.injector', () => {
+      const target = signal<Y.Map<string> | null>(doc.getMap<string>('settings'));
+
+      expect(() => yjsSignal<Record<string, string>>(target)).toThrow(
+        /injection context|options\.injector/i,
+      );
+    });
+
+    it('should accept explicit options.injector when reactive input is used outside an injection context', () => {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      docA.getMap<string>('settings').set('title', 'A');
+      docB.getMap<string>('settings').set('title', 'B');
+      const activeDoc = signal<Y.Doc>(docA);
+
+      try {
+        const titleSig = yjsSignal<string>(() => activeDoc().getMap<string>('settings'), {
+          key: 'title',
+          injector: TestBed.inject(EnvironmentInjector),
+        });
+
+        expect(titleSig()).toBe('A');
+
+        activeDoc.set(docB);
+        TestBed.flushEffects();
+        expect(titleSig()).toBe('B');
+      } finally {
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should return an inert WritableSignal on SSR without observing or invoking reactive getter', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const yMap = doc.getMap<string>('settings');
+      const observeSpy = vi.spyOn(yMap, 'observe');
+      const getter = vi.fn(() => yMap);
+
+      const titleSig = TestBed.runInInjectionContext(() =>
+        yjsSignal<string>(getter, { key: 'title', initialValue: 'SSR Default' }),
+      );
+      TestBed.flushEffects();
+
+      expect(isSignal(titleSig)).toBe(true);
+      expect(getter).not.toHaveBeenCalled();
+      expect(observeSpy).not.toHaveBeenCalled();
+      expect(titleSig()).toBe('SSR Default');
+
+      titleSig.set('SSR Updated');
+      expect(titleSig()).toBe('SSR Updated');
+      expect(yMap.has('title')).toBe(false);
     });
   });
 });

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AiAvailability, AiProvider, AiRegisteredProvider } from '../models/ai.types';
 import {
   aiAvailabilityRank,
+  buildAiProbeAvailabilityOptions,
   collectRegisteredAiProviders,
+  createAiProviderProbeManager,
   createAiSessionWithFailover,
   isReadyFirstRouting,
   orderAiProviderCandidates,
@@ -168,6 +170,127 @@ describe('ai-provider-routing', () => {
 
       expect(resolved).toBeNull();
       expect(secondProvider.availability).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('buildAiProbeAvailabilityOptions', () => {
+    it('returns baseOptions unchanged when signal is omitted and attaches signal non-enumerably when provided', () => {
+      expect(buildAiProbeAvailabilityOptions()).toBeUndefined();
+      const base = { model: 'gpt-4o-mini' };
+      expect(buildAiProbeAvailabilityOptions(base)).toBe(base);
+
+      const controller = new AbortController();
+      const withSignal = buildAiProbeAvailabilityOptions(base, controller.signal);
+      expect(withSignal).toEqual({ model: 'gpt-4o-mini' });
+      expect(Object.keys(withSignal ?? {})).toEqual(['model']);
+      expect(withSignal?.signal).toBe(controller.signal);
+
+      const signalOnly = buildAiProbeAvailabilityOptions(undefined, controller.signal);
+      expect(signalOnly).toEqual({});
+      expect(Object.keys(signalOnly ?? {})).toEqual([]);
+      expect(signalOnly?.signal).toBe(controller.signal);
+    });
+  });
+
+  describe('createAiProviderProbeManager', () => {
+    it('caches settled probe results, deduplicates in-flight probes, and tracks unavailable candidates', async () => {
+      let resolveProbe!: (status: AiAvailability) => void;
+      const availableProvider = makeProvider(
+        'fallback',
+        () =>
+          new Promise<AiAvailability>((resolve) => {
+            resolveProbe = resolve;
+          }),
+      );
+      const unavailableProvider = makeProvider('fallback', 'unavailable');
+
+      const manager = createAiProviderProbeManager({
+        availabilityOptions: { model: 'claude-3-5-sonnet' },
+        isDestroyed: () => false,
+        getEpoch: () => 0,
+      });
+
+      const candA: AiRegisteredProvider = { id: 'a', provider: availableProvider };
+      const candB: AiRegisteredProvider = { id: 'b', provider: unavailableProvider };
+      const signal = manager.getSignal();
+
+      // Concurrent probes for the same candidate share a single in-flight promise.
+      const p1 = manager.probeCandidate(candA, 0, signal);
+      const p2 = manager.probeCandidate(candA, 0, signal);
+      expect(p1).toBe(p2);
+      expect(availableProvider.availability).toHaveBeenCalledTimes(1);
+
+      resolveProbe('available');
+      expect(await p1).toBe('available');
+      expect(await manager.probeCandidate(candA, 0, signal)).toBe('available');
+      expect(availableProvider.availability).toHaveBeenCalledTimes(1);
+      expect(manager.isCandidateExcluded(candA)).toBe(false);
+
+      // Unavailable candidates are cached and reported as excluded.
+      expect(await manager.probeCandidate(candB, 0, signal)).toBe('unavailable');
+      expect(manager.isCandidateExcluded(candB)).toBe(true);
+
+      // Clearing cache allows fresh re-probing.
+      manager.clearCache();
+      expect(manager.isCandidateExcluded(candB)).toBe(false);
+      expect(await manager.probeCandidate(candB, 0, signal)).toBe('unavailable');
+      expect(unavailableProvider.availability).toHaveBeenCalledTimes(2);
+    });
+
+    it('gates cache writes by epoch, destroy state, and abort signal, and cleans up rejected probes', async () => {
+      let destroyed = false;
+      let epoch = 0;
+      let resolveStale!: (status: AiAvailability) => void;
+      let attempt = 0;
+
+      const provider = makeProvider('fallback', () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return new Promise<AiAvailability>((resolve) => {
+            resolveStale = resolve;
+          });
+        }
+        if (attempt === 2) {
+          return Promise.reject(new Error('transient probe failure'));
+        }
+        return Promise.resolve('available');
+      });
+
+      const manager = createAiProviderProbeManager({
+        isDestroyed: () => destroyed,
+        getEpoch: () => epoch,
+      });
+      const candidate: AiRegisteredProvider = { id: 'p', provider };
+
+      // 1. Epoch advances while probe is in flight -> result must not be cached.
+      const sig1 = manager.getSignal();
+      const stalePromise = manager.probeCandidate(candidate, epoch, sig1);
+      epoch += 1;
+      manager.abortActiveProbes();
+      expect(sig1.aborted).toBe(true);
+
+      // Fresh signal is allocated after abort.
+      const sig2 = manager.getSignal();
+      expect(sig2).not.toBe(sig1);
+      expect(sig2.aborted).toBe(false);
+
+      resolveStale('unavailable');
+      await stalePromise;
+      expect(manager.isCandidateExcluded(candidate)).toBe(false);
+
+      // 2. Rejected probe clears in-flight map so a retry succeeds.
+      await expect(manager.probeCandidate(candidate, epoch, sig2)).rejects.toThrow(
+        'transient probe failure',
+      );
+      expect(await manager.probeCandidate(candidate, epoch, sig2)).toBe('available');
+      expect(provider.availability).toHaveBeenCalledTimes(3);
+
+      // 3. Reset aborts active signal and clears cache; destroyed manager does not cache.
+      manager.reset();
+      expect(sig2.aborted).toBe(true);
+      destroyed = true;
+      await manager.probeCandidate(candidate, epoch);
+      expect(provider.availability).toHaveBeenCalledTimes(4);
     });
   });
 

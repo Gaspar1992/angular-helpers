@@ -24,8 +24,10 @@ import type {
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import {
+  type StreamingMessageUpdater,
   createContextMetrics,
   createFallbackIdGenerator,
+  createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
 import { createAiSessionController } from '../utils/ai-session-controller';
@@ -265,6 +267,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
+  let activeStreamUpdater: StreamingMessageUpdater | null = null;
   let activeRunId = 0;
   let hasCleared = false;
   const sessionSyncState: StructuredSessionSyncState = {
@@ -481,6 +484,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
   function stop(): void {
     cancelPendingApprovals();
+    if (activeStreamUpdater) {
+      activeStreamUpdater.flush();
+      activeStreamUpdater = null;
+    }
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
@@ -501,6 +508,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   const controller = createAiSessionController('injectAiAgent', options, stop);
 
   function destroy(): void {
+    stop();
     resetSessionSyncState();
     syncContextMetrics(null);
     controller.destroy();
@@ -564,89 +572,90 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     }
 
     const assistantId = generateId();
-    let accumulated = '';
-    let assistantMessage: AiChatMessage | null = null;
-
-    for await (const chunk of session.promptStreaming(input, {
-      signal: abortController.signal,
-    })) {
-      if (abortController.signal.aborted) {
-        return assistantMessage;
-      }
-      accumulated += chunk;
-      if (!assistantMessage) {
+    const streamUpdater = createStreamingMessageUpdater({
+      messages,
+      messageId: assistantId,
+      onFirstChunk: () => {
         status.set('streaming');
+      },
+      onFlush: () => {
+        syncContextMetrics(session);
+      },
+      canWrite: () => !abortController.signal.aborted && isCurrentRun(),
+    });
+    activeStreamUpdater = streamUpdater;
+
+    try {
+      for await (const chunk of session.promptStreaming(input, {
+        signal: abortController.signal,
+      })) {
+        if (abortController.signal.aborted) {
+          return streamUpdater.flush();
+        }
+        streamUpdater.appendChunk(chunk);
+      }
+
+      if (abortController.signal.aborted) {
+        return streamUpdater.flush();
+      }
+
+      let assistantMessage = streamUpdater.flush();
+      if (!assistantMessage) {
         assistantMessage = {
           id: assistantId,
           role: 'assistant',
-          content: accumulated,
+          content: '',
           createdAt: new Date(),
         };
         messages.update((current) => [...current, assistantMessage as AiChatMessage]);
-      } else {
-        const updated: AiChatMessage = {
-          ...assistantMessage,
-          content: accumulated,
-        };
-        assistantMessage = updated;
-        messages.update((current) =>
-          current.map((msg) => (msg.id === assistantId ? updated : msg)),
-        );
       }
+
+      if (sessionSyncState.session === session) {
+        sessionSyncState.syncedMessageCount = messages().length;
+      }
+      updateStep(stepIndex, (step) => ({
+        ...step,
+        status: 'completed',
+        assistantText: assistantMessage.content,
+        finishedAt: new Date(),
+      }));
       syncContextMetrics(session);
-    }
 
-    if (abortController.signal.aborted) {
+      const finishedStep = steps().find((step) => step.index === stepIndex);
+      if (finishedStep && options.onStepFinish) {
+        await options.onStepFinish({
+          stepIndex,
+          step: finishedStep,
+          messages: messages(),
+          steps: steps(),
+        });
+        if (abortController.signal.aborted) {
+          return null;
+        }
+      }
+      if (finishedStep && options.stopWhen) {
+        await options.stopWhen({
+          stepIndex,
+          step: finishedStep,
+          messages: messages(),
+          steps: steps(),
+        });
+        if (abortController.signal.aborted) {
+          return null;
+        }
+      }
+
+      status.set('ready');
       return assistantMessage;
-    }
-
-    if (!assistantMessage) {
-      assistantMessage = {
-        id: assistantId,
-        role: 'assistant',
-        content: '',
-        createdAt: new Date(),
-      };
-      messages.update((current) => [...current, assistantMessage as AiChatMessage]);
-    }
-
-    if (sessionSyncState.session === session) {
-      sessionSyncState.syncedMessageCount = messages().length;
-    }
-    updateStep(stepIndex, (step) => ({
-      ...step,
-      status: 'completed',
-      assistantText: accumulated,
-      finishedAt: new Date(),
-    }));
-    syncContextMetrics(session);
-
-    const finishedStep = steps().find((step) => step.index === stepIndex);
-    if (finishedStep && options.onStepFinish) {
-      await options.onStepFinish({
-        stepIndex,
-        step: finishedStep,
-        messages: messages(),
-        steps: steps(),
-      });
-      if (abortController.signal.aborted) {
-        return null;
+    } catch (streamErr) {
+      streamUpdater.flush();
+      throw streamErr;
+    } finally {
+      streamUpdater.cancel();
+      if (activeStreamUpdater === streamUpdater) {
+        activeStreamUpdater = null;
       }
     }
-    if (finishedStep && options.stopWhen) {
-      await options.stopWhen({
-        stepIndex,
-        step: finishedStep,
-        messages: messages(),
-        steps: steps(),
-      });
-      if (abortController.signal.aborted) {
-        return null;
-      }
-    }
-
-    status.set('ready');
-    return assistantMessage;
   }
 
   async function executeModelTurn(
@@ -676,7 +685,6 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           lastStreamedText = partial.text;
           onFinalTextUpdate(partial.text);
         }
-        syncContextMetrics(session);
       }
       const rawCalls = lastResult.toolCalls ?? [];
       const normalizedCalls = rawCalls.length > 0 ? normalizeToolCalls(rawCalls, generateId) : [];
@@ -742,7 +750,6 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           lastStreamedText = partial.text;
           onFinalTextUpdate(partial.text);
         }
-        syncContextMetrics(session);
       }
 
       return {
@@ -954,6 +961,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
     error.set(null);
     cancelPendingApprovals();
+    if (activeStreamUpdater) {
+      activeStreamUpdater.flush();
+      activeStreamUpdater = null;
+    }
     activeAbortController?.abort();
     const runId = ++activeRunId;
     const isCurrentRun = () => runId === activeRunId;
@@ -1049,39 +1060,41 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           }
         }
 
-        let streamedAssistantMessage: AiChatMessage | null = null;
-        const onFinalTextUpdate = (nextText: string): void => {
-          if (abortController.signal.aborted || !isCurrentRun()) {
-            return;
-          }
-          if (!streamedAssistantMessage) {
+        const streamUpdater = createStreamingMessageUpdater({
+          messages,
+          messageId: generateId,
+          onFirstChunk: () => {
             status.set('streaming');
-            streamedAssistantMessage = {
-              id: generateId(),
-              role: 'assistant',
-              content: nextText,
-              createdAt: new Date(),
-            };
-            messages.update((current) => [...current, streamedAssistantMessage as AiChatMessage]);
-          } else {
-            const updated: AiChatMessage = {
-              ...streamedAssistantMessage,
-              content: nextText,
-            };
-            streamedAssistantMessage = updated;
-            messages.update((current) =>
-              current.map((msg) => (msg.id === updated.id ? updated : msg)),
-            );
-          }
+          },
+          onFlush: () => {
+            syncContextMetrics(session);
+          },
+          canWrite: () => !abortController.signal.aborted && isCurrentRun(),
+        });
+        activeStreamUpdater = streamUpdater;
+        const onFinalTextUpdate = (nextText: string): void => {
+          streamUpdater.setContent(nextText);
         };
 
-        const executedTurn = await executeModelTurn(
-          session,
-          stepMessages,
-          currentTools,
-          abortController.signal,
-          onFinalTextUpdate,
-        );
+        let executedTurn: ExecutedModelTurn;
+        try {
+          executedTurn = await executeModelTurn(
+            session,
+            stepMessages,
+            currentTools,
+            abortController.signal,
+            onFinalTextUpdate,
+          );
+          streamUpdater.flush();
+        } catch (turnErr) {
+          streamUpdater.flush();
+          throw turnErr;
+        } finally {
+          streamUpdater.cancel();
+          if (activeStreamUpdater === streamUpdater) {
+            activeStreamUpdater = null;
+          }
+        }
         syncContextMetrics(session);
 
         if (abortController.signal.aborted) {
@@ -1097,21 +1110,18 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
         const turnResult = executedTurn.result;
         const toolCalls = turnResult.toolCalls ?? [];
+        const streamedAssistantMessage = streamUpdater.getMessage();
         if (toolCalls.length === 0) {
           const finalText = turnResult.text ?? '';
           let assistantMessage: AiChatMessage;
           if (streamedAssistantMessage) {
-            const existing: AiChatMessage = streamedAssistantMessage;
-            if (existing.content !== finalText) {
-              assistantMessage = {
-                ...existing,
+            if (streamedAssistantMessage.content !== finalText) {
+              assistantMessage = streamUpdater.replaceMessage({
+                ...streamedAssistantMessage,
                 content: finalText,
-              };
-              messages.update((current) =>
-                current.map((msg) => (msg.id === assistantMessage.id ? assistantMessage : msg)),
-              );
+              });
             } else {
-              assistantMessage = existing;
+              assistantMessage = streamedAssistantMessage;
             }
           } else {
             assistantMessage = {
@@ -1159,17 +1169,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         }
 
         if (streamedAssistantMessage) {
-          const existing: AiChatMessage = streamedAssistantMessage;
-          const updatedToolCallMessage: AiChatMessage = {
-            ...existing,
-            content: turnResult.text ?? existing.content,
+          streamUpdater.replaceMessage({
+            ...streamedAssistantMessage,
+            content: turnResult.text ?? streamedAssistantMessage.content,
             toolCalls,
-          };
-          messages.update((current) =>
-            current.map((msg) =>
-              msg.id === updatedToolCallMessage.id ? updatedToolCallMessage : msg,
-            ),
-          );
+          });
         } else {
           const assistantToolCallMessage: AiChatMessage = {
             id: generateId(),
@@ -1254,6 +1258,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
       return null;
     } catch (err) {
+      if (activeStreamUpdater) {
+        activeStreamUpdater.flush();
+        activeStreamUpdater = null;
+      }
       if (abortController.signal.aborted) {
         if (activeAbortController === abortController) {
           activeToolCalls.set([]);

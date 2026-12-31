@@ -50,6 +50,16 @@ interface PackageFilterChip {
   label: string;
 }
 
+interface RenderedSearchResult {
+  result: SearchResult;
+  titleSegments: HighlightSegment[];
+  snippetSegments: HighlightSegment[];
+  queryParams: Record<string, string> | null;
+  isCode: boolean;
+  kindBadgeClass: string;
+  kindLabel: string;
+}
+
 const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 
 @Component({
@@ -58,7 +68,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
   imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective, HorizontalScrollStripDirective],
   template: `
     @if (search.isOpen()) {
-      @let results = filteredResults();
+      @let results = renderedResults();
       @let hasQuery = search.query().trim().length > 0;
       <div
         lang="en"
@@ -401,10 +411,15 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                 aria-label="Search results"
                 class="space-y-1.5"
               >
-                @for (res of results; track res.id ?? res.url + ':' + res.title; let i = $index) {
+                @for (
+                  item of results;
+                  track item.result.id ?? item.result.url + ':' + item.result.title;
+                  let i = $index
+                ) {
+                  @let res = item.result;
                   <a
                     [routerLink]="res.url"
-                    [queryParams]="getResultQueryParams(res)"
+                    [queryParams]="item.queryParams"
                     [fragment]="res.fragment"
                     class="group flex items-start justify-between gap-3 p-3 rounded-xl border transition-colors no-underline"
                     (click)="close()"
@@ -421,12 +436,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       <div class="flex items-center gap-2 flex-wrap">
                         <span
                           class="text-sm font-semibold text-base-content group-hover:text-primary transition-colors truncate"
-                          [class.font-mono]="isCodeKind(res.kind)"
+                          [class.font-mono]="item.isCode"
                         >
-                          @for (
-                            seg of getHighlightSegments(res.title, search.query());
-                            track $index
-                          ) {
+                          @for (seg of item.titleSegments; track $index) {
                             @if (seg.highlighted) {
                               <mark
                                 class="bg-transparent text-primary font-semibold p-0"
@@ -439,9 +451,9 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                         </span>
                         <span
                           class="px-1.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase rounded border shrink-0"
-                          [class]="getKindBadgeClass(res)"
+                          [class]="item.kindBadgeClass"
                         >
-                          {{ getKindLabel(res) }}
+                          {{ item.kindLabel }}
                         </span>
                         @if (res.subtitle) {
                           <span class="text-xs text-base-content/65 truncate">{{
@@ -450,13 +462,7 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                         }
                       </div>
                       <p class="text-[13px] text-base-content/75 leading-snug m-0 line-clamp-2">
-                        @for (
-                          seg of getHighlightSegments(
-                            res.snippet ?? res.description,
-                            search.query()
-                          );
-                          track $index
-                        ) {
+                        @for (seg of item.snippetSegments; track $index) {
                           @if (seg.highlighted) {
                             <mark
                               class="bg-transparent text-primary font-medium p-0"
@@ -819,6 +825,20 @@ export class SearchModalComponent {
     });
   });
 
+  readonly renderedResults = computed<readonly RenderedSearchResult[]>(() => {
+    const results = this.filteredResults();
+    const query = this.search.query();
+    return results.map((result) => ({
+      result,
+      titleSegments: this.getHighlightSegments(result.title, query),
+      snippetSegments: this.getHighlightSegments(result.snippet ?? result.description, query),
+      queryParams: this.getResultQueryParams(result),
+      isCode: this.isCodeKind(result.kind),
+      kindBadgeClass: this.getKindBadgeClass(result),
+      kindLabel: this.getKindLabel(result),
+    }));
+  });
+
   activeIndex = linkedSignal({
     source: () =>
       [
@@ -978,16 +998,15 @@ export class SearchModalComponent {
   }
 
   selectActiveResult() {
-    const results = this.filteredResults();
+    const results = this.renderedResults();
     const index = this.activeIndex();
     if (results.length > 0 && index >= 0 && index < results.length) {
-      const selected = results[index];
-      const queryParams = this.getResultQueryParams(selected);
+      const { result, queryParams } = results[index];
       const extras: NavigationExtras = {
         ...(queryParams ? { queryParams } : {}),
-        ...(selected.fragment ? { fragment: selected.fragment } : {}),
+        ...(result.fragment ? { fragment: result.fragment } : {}),
       };
-      void this.router.navigate([selected.url], extras);
+      void this.router.navigate([result.url], extras);
       this.close();
     }
   }
@@ -1001,11 +1020,19 @@ export class SearchModalComponent {
     extraParams?: Record<string, string>,
   ): Record<string, string> | null {
     const versionParams = this.isDocsUrl(url) ? this.versionQueryParams() : null;
-    const merged: Record<string, string> = {
+    const hasVersionParams = versionParams !== null && Object.keys(versionParams).length > 0;
+    const hasExtraParams = extraParams !== undefined && Object.keys(extraParams).length > 0;
+
+    if (!hasVersionParams) {
+      return hasExtraParams && extraParams ? extraParams : null;
+    }
+    if (!hasExtraParams) {
+      return versionParams;
+    }
+    return {
       ...versionParams,
       ...extraParams,
     };
-    return Object.keys(merged).length > 0 ? merged : null;
   }
 
   private isDocsUrl(url: string): boolean {

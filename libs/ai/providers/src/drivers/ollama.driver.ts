@@ -1,14 +1,14 @@
-import {
-  promptInputToText,
-  type AiAvailability,
-  type AiChatMessage,
-  type AiFinishReason,
-  type AiProvider,
-  type AiToolCall,
+import type {
+  AiAvailability,
+  AiChatMessage,
+  AiFinishReason,
+  AiProvider,
+  AiToolCall,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { OllamaProviderConfig } from '../providers.types';
+import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
 
 function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown> {

@@ -74,6 +74,13 @@ export function extractCacheTags(context?: Record<string, unknown>): readonly st
  */
 export interface CompiledCacheInvalidationFilter {
   matches(entry: CacheEntryMatchMetadata): boolean;
+  /**
+   * Evaluates only the URL predicates (`url`, `urlPrefix`, `urlPattern`)
+   * without checking `tags`. Returns `true` for `{ all: true }` or tag-only
+   * filters (where no URL predicate is specified), and `false` for empty
+   * filters or empty `tags: []` filters.
+   */
+  matchesUrl(entry: Pick<CacheEntryMatchMetadata, 'url' | 'rawUrl'>): boolean;
 }
 
 /**
@@ -84,7 +91,7 @@ export function compileCacheInvalidationFilter(
   filter: CacheInvalidationFilter,
 ): CompiledCacheInvalidationFilter {
   if (filter.all === true) {
-    return { matches: () => true };
+    return { matches: () => true, matchesUrl: () => true };
   }
 
   const hasUrl = typeof filter.url === 'string' && filter.url.length > 0;
@@ -93,7 +100,7 @@ export function compileCacheInvalidationFilter(
   const hasTags = Array.isArray(filter.tags);
 
   if (!hasUrl && !hasPrefix && !hasPattern && !hasTags) {
-    return { matches: () => false };
+    return { matches: () => false, matchesUrl: () => false };
   }
 
   const canonicalFilterUrl = hasUrl ? buildCanonicalRequestUrl(filter.url!) : undefined;
@@ -101,41 +108,50 @@ export function compileCacheInvalidationFilter(
   const tagSet = hasTags ? new Set(filter.tags!) : undefined;
 
   if (tagSet && tagSet.size === 0) {
-    return { matches: () => false };
+    return { matches: () => false, matchesUrl: () => false };
   }
 
+  const matchesUrl = (entry: Pick<CacheEntryMatchMetadata, 'url' | 'rawUrl'>): boolean => {
+    if (hasUrl) {
+      const urlMatched =
+        entry.url === filter.url ||
+        entry.url === canonicalFilterUrl ||
+        (entry.rawUrl !== undefined &&
+          (entry.rawUrl === filter.url || entry.rawUrl === canonicalFilterUrl));
+      if (!urlMatched) {
+        return false;
+      }
+    }
+
+    if (hasPrefix) {
+      const prefix = filter.urlPrefix!;
+      const prefixMatched =
+        entry.url.startsWith(prefix) ||
+        (entry.rawUrl !== undefined && entry.rawUrl.startsWith(prefix));
+      if (!prefixMatched) {
+        return false;
+      }
+    }
+
+    if (regex) {
+      // Reset lastIndex defensively when global/sticky flags are provided.
+      regex.lastIndex = 0;
+      const patternMatched =
+        regex.test(entry.url) ||
+        (entry.rawUrl !== undefined && ((regex.lastIndex = 0), regex.test(entry.rawUrl)));
+      if (!patternMatched) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+
   return {
+    matchesUrl,
     matches(entry: CacheEntryMatchMetadata): boolean {
-      if (hasUrl) {
-        const urlMatched =
-          entry.url === filter.url ||
-          entry.url === canonicalFilterUrl ||
-          (entry.rawUrl !== undefined &&
-            (entry.rawUrl === filter.url || entry.rawUrl === canonicalFilterUrl));
-        if (!urlMatched) {
-          return false;
-        }
-      }
-
-      if (hasPrefix) {
-        const prefix = filter.urlPrefix!;
-        const prefixMatched =
-          entry.url.startsWith(prefix) ||
-          (entry.rawUrl !== undefined && entry.rawUrl.startsWith(prefix));
-        if (!prefixMatched) {
-          return false;
-        }
-      }
-
-      if (regex) {
-        // Reset lastIndex defensively when global/sticky flags are provided.
-        regex.lastIndex = 0;
-        const patternMatched =
-          regex.test(entry.url) ||
-          (entry.rawUrl !== undefined && ((regex.lastIndex = 0), regex.test(entry.rawUrl)));
-        if (!patternMatched) {
-          return false;
-        }
+      if (!matchesUrl(entry)) {
+        return false;
       }
 
       if (tagSet) {

@@ -118,6 +118,34 @@ describe('worker-cache-registry & filter matching', () => {
     expect(() => compileCacheInvalidationFilter({ urlPattern: '[unclosed' })).toThrow(SyntaxError);
   });
 
+  it('evaluates URL predicates via matchesUrl without requiring tags', () => {
+    const entry = {
+      url: 'https://api.example.com/v2/items/42',
+      rawUrl: '/v2/items/42',
+    };
+
+    expect(compileCacheInvalidationFilter({ all: true }).matchesUrl(entry)).toBe(true);
+    expect(compileCacheInvalidationFilter({}).matchesUrl(entry)).toBe(false);
+    expect(compileCacheInvalidationFilter({ tags: [] }).matchesUrl(entry)).toBe(false);
+    expect(compileCacheInvalidationFilter({ tags: ['items'] }).matchesUrl(entry)).toBe(true);
+
+    const combined = compileCacheInvalidationFilter({
+      urlPrefix: 'https://api.example.com/v2/items/',
+      tags: ['featured'],
+    });
+    expect(combined.matchesUrl(entry)).toBe(true);
+    expect(combined.matchesUrl({ url: 'https://api.example.com/v1/items/42' })).toBe(false);
+
+    const patternWithTags = compileCacheInvalidationFilter({
+      urlPattern: '/items/\\d+$',
+      urlPatternFlags: 'ig',
+      tags: ['featured'],
+    });
+    expect(patternWithTags.matchesUrl(entry)).toBe(true);
+    expect(patternWithTags.matchesUrl(entry)).toBe(true);
+    expect(patternWithTags.matchesUrl({ url: 'https://api.example.com/v2/users/42' })).toBe(false);
+  });
+
   it('isolates scoped registries via runWithCacheRegistry', async () => {
     const scoped = createWorkerCacheRegistry();
     const defaultHandler = vi.fn().mockReturnValue(1);
@@ -448,6 +476,299 @@ describe('offlineCacheInterceptor — Cache API eviction & in-flight races', () 
     // Verify cache key for /api/catalog is absent from ah-http-offline-cache
     const expectedKey = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent('/api/catalog')}`;
     expect(cacheStore.has(expectedKey)).toBe(false);
+  });
+
+  it('uses caches.delete(cacheName) once on full clear, resets cachePromise, clears entryMeta, and returns exact evicted count', async () => {
+    const cachesDelete = vi.fn(async () => {
+      cacheStore.clear();
+      return true;
+    });
+    const freshStore = new Map<string, Response>();
+    const freshCache = {
+      match: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        const stored = freshStore.get(keyUrl);
+        return stored ? stored.clone() : undefined;
+      }),
+      put: vi.fn(async (key: string, val: Response) => {
+        freshStore.set(key, val);
+      }),
+      delete: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        return freshStore.delete(keyUrl);
+      }),
+      keys: vi.fn(async () => Array.from(freshStore.keys()).map((url) => ({ url }) as Request)),
+    };
+    const cachesOpen = vi.fn().mockResolvedValueOnce(mockCache).mockResolvedValue(freshCache);
+    (globalThis as Record<string, unknown>)['caches'] = {
+      open: cachesOpen,
+      delete: cachesDelete,
+    };
+
+    const registry = createWorkerCacheRegistry();
+    const interceptor = runWithCacheRegistry(registry, () =>
+      offlineCacheInterceptor({ strategy: 'cache-first', cacheName: 'custom-offline-store' }),
+    );
+    const next = vi.fn(async (req: SerializableRequest) => makeRes({ url: req.url }, req.url));
+
+    await interceptor(makeReq({ url: '/api/a', context: { cacheTags: ['t1'] } }), next);
+    await interceptor(makeReq({ url: '/api/b', context: { cacheTags: ['t2'] } }), next);
+    await flushMicrotasks();
+    expect(cacheStore.size).toBe(2);
+
+    const evicted = await registry.invalidate({ all: true });
+    expect(evicted).toBe(2);
+    expect(cachesDelete).toHaveBeenCalledTimes(1);
+    expect(cachesDelete).toHaveBeenCalledWith('custom-offline-store');
+    expect(mockCache.delete).not.toHaveBeenCalled();
+    expect(cacheStore.size).toBe(0);
+
+    // Subsequent GET opens a fresh Cache handle because cachePromise was reset
+    await interceptor(makeReq({ url: '/api/c' }), next);
+    await flushMicrotasks();
+    expect(cachesOpen).toHaveBeenCalledTimes(2);
+    expect(freshCache.put).toHaveBeenCalledTimes(1);
+    expect(mockCache.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('coordinates concurrent GET and background write during clearCache so deleted Cache handles are never written to', async () => {
+    let resolveStoreDelete!: (val: boolean) => void;
+    const deletedStore = new Map<string, Response>();
+    const freshStore = new Map<string, Response>();
+
+    const deletedCache = {
+      match: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        const stored = deletedStore.get(keyUrl);
+        return stored ? stored.clone() : undefined;
+      }),
+      put: vi.fn(async (key: string, val: Response) => {
+        deletedStore.set(key, val);
+      }),
+      delete: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        return deletedStore.delete(keyUrl);
+      }),
+      keys: vi.fn(async () => Array.from(deletedStore.keys()).map((url) => ({ url }) as Request)),
+    };
+
+    const freshCache = {
+      match: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        const stored = freshStore.get(keyUrl);
+        return stored ? stored.clone() : undefined;
+      }),
+      put: vi.fn(async (key: string, val: Response) => {
+        freshStore.set(key, val);
+      }),
+      delete: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        return freshStore.delete(keyUrl);
+      }),
+      keys: vi.fn(async () => Array.from(freshStore.keys()).map((url) => ({ url }) as Request)),
+    };
+
+    const cachesOpen = vi.fn().mockResolvedValueOnce(deletedCache).mockResolvedValue(freshCache);
+    const cachesDelete = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveStoreDelete = (val) => {
+            deletedStore.clear();
+            resolve(val);
+          };
+        }),
+    );
+
+    (globalThis as Record<string, unknown>)['caches'] = {
+      open: cachesOpen,
+      delete: cachesDelete,
+    };
+
+    const registry = createWorkerCacheRegistry();
+    const interceptor = runWithCacheRegistry(registry, () =>
+      offlineCacheInterceptor({ strategy: 'cache-first' }),
+    );
+
+    // Seed initial entry in deletedCache
+    await interceptor(
+      makeReq({ url: '/api/profile' }),
+      vi.fn().mockResolvedValue(makeRes({ v: 'old' }, '/api/profile')),
+    );
+    await flushMicrotasks();
+    expect(deletedStore.size).toBe(1);
+    deletedCache.put.mockClear();
+
+    // Start clearCache() — pauses inside caches.delete()
+    const clearPromise = registry.invalidate({ all: true });
+    await flushMicrotasks();
+    expect(cachesDelete).toHaveBeenCalledTimes(1);
+
+    // Concurrent GET arrives while clearCache() is deleting the store
+    const nextFresh = vi.fn().mockResolvedValue(makeRes({ v: 'new' }, '/api/profile'));
+    const concurrentGetPromise = interceptor(makeReq({ url: '/api/profile' }), nextFresh);
+    await flushMicrotasks();
+
+    // Concurrent GET must not have opened a new cache or returned stale data yet
+    expect(cachesOpen).toHaveBeenCalledTimes(1);
+    expect(nextFresh).not.toHaveBeenCalled();
+
+    // Finish caches.delete()
+    resolveStoreDelete(true);
+    const evicted = await clearPromise;
+    expect(evicted).toBe(1);
+
+    const concurrentRes = await concurrentGetPromise;
+    await flushMicrotasks();
+
+    expect(concurrentRes.body).toEqual({ v: 'new' });
+    expect(deletedCache.put).not.toHaveBeenCalled();
+    expect(deletedStore.size).toBe(0);
+    expect(freshCache.put).toHaveBeenCalledTimes(1);
+    expect(freshStore.size).toBe(1);
+  });
+
+  it('pre-filters URLs before calling cache.match for combined urlPrefix and tags invalidation on cold entryMeta', async () => {
+    for (let i = 0; i < 30; i++) {
+      const url =
+        i < 5 ? `https://api.example.com/items/${i}` : `https://api.example.com/other/${i}`;
+      const key = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(url)}`;
+      const tags = i % 2 === 0 ? ['featured'] : ['regular'];
+      cacheStore.set(
+        key,
+        new Response(JSON.stringify({ i }), {
+          status: 200,
+          headers: {
+            [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]: OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
+            [OFFLINE_CACHE_DEFAULTS.HEADER_CACHE_TAGS]: JSON.stringify(tags),
+          },
+        }),
+      );
+    }
+
+    const coldRegistry = createWorkerCacheRegistry();
+    runWithCacheRegistry(coldRegistry, () => offlineCacheInterceptor({ strategy: 'cache-first' }));
+
+    const evicted = await coldRegistry.invalidate({
+      urlPrefix: 'https://api.example.com/items/',
+      tags: ['featured'],
+    });
+
+    // Only the 5 URLs matching urlPrefix should trigger cache.match
+    expect(mockCache.match).toHaveBeenCalledTimes(5);
+    // Of those 5 (indices 0, 1, 2, 3, 4), indices 0, 2, 4 have tag 'featured'
+    expect(evicted).toBe(3);
+    expect(cacheStore.size).toBe(27);
+  });
+
+  it('runs cold-start tag scans with bounded concurrency (<= 16) and hydrates entryMeta for non-deleted entries', async () => {
+    const totalEntries = 48;
+    for (let i = 0; i < totalEntries; i++) {
+      const url = `https://api.example.com/records/${i}`;
+      const key = `${OFFLINE_CACHE_DEFAULTS.VIRTUAL_BASE_URL}${encodeURIComponent(url)}`;
+      const tags = i % 4 === 0 ? ['target'] : ['keep'];
+      cacheStore.set(
+        key,
+        new Response(JSON.stringify({ i }), {
+          status: 200,
+          headers: {
+            [OFFLINE_CACHE_DEFAULTS.HEADER_CONTENT_TYPE]: OFFLINE_CACHE_DEFAULTS.CONTENT_TYPE_JSON,
+            [OFFLINE_CACHE_DEFAULTS.HEADER_CACHE_TAGS]: JSON.stringify(tags),
+          },
+        }),
+      );
+    }
+
+    let inFlight = 0;
+    let peakConcurrency = 0;
+
+    mockCache.match.mockImplementation(async (key: string | Request) => {
+      inFlight++;
+      peakConcurrency = Math.max(peakConcurrency, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight--;
+      const keyUrl = typeof key === 'string' ? key : key.url;
+      const stored = cacheStore.get(keyUrl);
+      return stored ? stored.clone() : undefined;
+    });
+
+    mockCache.delete.mockImplementation(async (key: string | Request) => {
+      inFlight++;
+      peakConcurrency = Math.max(peakConcurrency, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight--;
+      const keyUrl = typeof key === 'string' ? key : key.url;
+      return cacheStore.delete(keyUrl);
+    });
+
+    const coldRegistry = createWorkerCacheRegistry();
+    runWithCacheRegistry(coldRegistry, () => offlineCacheInterceptor({ strategy: 'cache-first' }));
+
+    const evicted = await coldRegistry.invalidate({ tags: ['target'] });
+    expect(evicted).toBe(12);
+    expect(cacheStore.size).toBe(36);
+    expect(peakConcurrency).toBeGreaterThan(1);
+    expect(peakConcurrency).toBeLessThanOrEqual(16);
+
+    // Non-deleted entries were hydrated into entryMeta, so a second tag invalidation
+    // in the same session should not call cache.match again.
+    mockCache.match.mockClear();
+    const secondEvicted = await coldRegistry.invalidate({ tags: ['keep'] });
+    expect(mockCache.match).not.toHaveBeenCalled();
+    expect(secondEvicted).toBe(36);
+    expect(cacheStore.size).toBe(0);
+  });
+
+  it('uses bounded concurrency in the fallback entryMeta branch when cache.keys is unavailable', async () => {
+    const fallbackStore = new Map<string, Response>();
+    let inFlight = 0;
+    let peakConcurrency = 0;
+
+    const noKeysCache = {
+      match: vi.fn(async (key: string | Request) => {
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        const stored = fallbackStore.get(keyUrl);
+        return stored ? stored.clone() : undefined;
+      }),
+      put: vi.fn(async (key: string, val: Response) => {
+        fallbackStore.set(key, val);
+      }),
+      delete: vi.fn(async (key: string | Request) => {
+        inFlight++;
+        peakConcurrency = Math.max(peakConcurrency, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        inFlight--;
+        const keyUrl = typeof key === 'string' ? key : key.url;
+        return fallbackStore.delete(keyUrl);
+      }),
+    };
+
+    (globalThis as Record<string, unknown>)['caches'] = {
+      open: vi.fn().mockResolvedValue(noKeysCache),
+    };
+
+    const registry = createWorkerCacheRegistry();
+    const interceptor = runWithCacheRegistry(registry, () =>
+      offlineCacheInterceptor({ strategy: 'network-first' }),
+    );
+    const next = vi.fn(async (req: SerializableRequest) => makeRes({ url: req.url }, req.url));
+
+    for (let i = 0; i < 32; i++) {
+      await interceptor(
+        makeReq({
+          url: `https://api.example.com/fallback/${i}`,
+          context: { cacheTags: ['batch'] },
+        }),
+        next,
+      );
+    }
+    await flushMicrotasks();
+    expect(fallbackStore.size).toBe(32);
+
+    const evicted = await registry.invalidate({ tags: ['batch'] });
+    expect(evicted).toBe(32);
+    expect(fallbackStore.size).toBe(0);
+    expect(peakConcurrency).toBeGreaterThan(1);
+    expect(peakConcurrency).toBeLessThanOrEqual(16);
   });
 });
 

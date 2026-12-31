@@ -440,6 +440,117 @@ describe('SearchService', () => {
     expect(suggestions.map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
   });
 
+  it('hides /docs/yjs and /docs/testing overview guides in v21 mode and restores them when switching to v22', async () => {
+    const { AngularVersion, DocsVersionService } =
+      await import('../../docs/services/docs-version.service');
+
+    const mockResults = [
+      {
+        type: 'docs' as const,
+        title: 'Yjs CRDT',
+        description: 'Collaborative editing',
+        url: '/docs/yjs',
+        icon: '🔄',
+      },
+      {
+        type: 'docs' as const,
+        title: 'Testing Utilities',
+        description: 'Testing helpers',
+        url: '/docs/testing',
+        icon: '🧪',
+      },
+      {
+        type: 'docs' as const,
+        title: 'Core',
+        description: 'Core helpers',
+        url: '/docs/core',
+        icon: '⚡',
+      },
+      {
+        type: 'docs' as const,
+        title: 'Storage',
+        description: 'Storage helpers',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+    ];
+    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+          warmUp: vi.fn(),
+        }) as any,
+    );
+
+    const versionService = TestBed.inject(DocsVersionService);
+    versionService.setVersion(AngularVersion.v21);
+
+    const service = TestBed.inject(SearchService);
+    service.query.set('docs');
+
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    await vi.waitFor(() => {
+      expect(service.results().map((r) => r.url)).toEqual(['/docs/core', '/docs/storage']);
+    });
+
+    const v21Suggestions = await service.searchSuggestions('docs');
+    expect(v21Suggestions.map((r) => r.url)).toEqual(['/docs/core', '/docs/storage']);
+
+    // Switching back to v22 immediately restores /docs/yjs and /docs/testing without re-querying
+    versionService.setVersion(AngularVersion.v22);
+    TestBed.tick();
+    expect(service.results().map((r) => r.url)).toEqual([
+      '/docs/yjs',
+      '/docs/testing',
+      '/docs/core',
+      '/docs/storage',
+    ]);
+
+    const v22Suggestions = await service.searchSuggestions('docs');
+    expect(v22Suggestions.map((r) => r.url)).toEqual([
+      '/docs/yjs',
+      '/docs/testing',
+      '/docs/core',
+      '/docs/storage',
+    ]);
+  });
+
+  it('excludes /docs/yjs and /docs/testing from real search index queries in v21 and includes them in v22', async () => {
+    const { AngularVersion, DocsVersionService } =
+      await import('../../docs/services/docs-version.service');
+
+    const realInjectWorkerPool = await vi
+      .importActual<typeof import('@angular-helpers/core')>('@angular-helpers/core')
+      .then((m) => m.injectWorkerPool);
+    vi.mocked(injectWorkerPool).mockImplementation(realInjectWorkerPool);
+
+    TestBed.configureTestingModule({
+      providers: [SearchService, { provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const versionService = TestBed.inject(DocsVersionService);
+    versionService.setVersion(AngularVersion.v21);
+    const service = TestBed.inject(SearchService);
+
+    const v21YjsSuggestions = await service.searchSuggestions('yjs', 10);
+    expect(v21YjsSuggestions.some((r) => r.url.startsWith('/docs/yjs'))).toBe(false);
+
+    const v21TestingSuggestions = await service.searchSuggestions('testing', 10);
+    expect(v21TestingSuggestions.some((r) => r.url.startsWith('/docs/testing'))).toBe(false);
+
+    versionService.setVersion(AngularVersion.v22);
+
+    const v22YjsSuggestions = await service.searchSuggestions('yjs', 10);
+    expect(v22YjsSuggestions.some((r) => r.url === '/docs/yjs')).toBe(true);
+
+    const v22TestingSuggestions = await service.searchSuggestions('testing', 10);
+    expect(v22TestingSuggestions.some((r) => r.url === '/docs/testing')).toBe(true);
+  });
+
   it('should set searching immediately before debounce and update settledQuery on completion', async () => {
     let resolveSearch: (value: any[]) => void = () => undefined;
     const searchPromise = new Promise<any[]>((resolve) => {

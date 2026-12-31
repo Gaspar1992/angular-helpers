@@ -91,7 +91,6 @@ export interface OverviewConfig {
             "
             [lead]="config().lead"
             [showShareActions]="true"
-            [shareUrl]="'/docs/' + config().packageName"
           />
 
           @if (isVersionUnavailable()) {

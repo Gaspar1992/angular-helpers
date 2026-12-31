@@ -1,4 +1,12 @@
-import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  DestroyRef,
+  effect,
+  inject,
+  PLATFORM_ID,
+  signal,
+  untracked,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import type { YjsBatchingMode } from '@angular-helpers/yjs';
 import type { Awareness } from 'y-protocols/awareness';
@@ -6,6 +14,8 @@ import type { Awareness } from 'y-protocols/awareness';
 const DEFAULT_THROTTLE_MS = 100;
 const MIN_THROTTLE_MS = 16;
 const MAX_THROTTLE_MS = 1000;
+
+export type YjsAwarenessReactiveInput<T> = T | Signal<T> | (() => T);
 
 export interface AwarenessUser<TState = Record<string, any>> {
   clientID: number;
@@ -81,20 +91,26 @@ function hasOwnKeys(state: Record<string, unknown> | null | undefined): boolean 
   return false;
 }
 
+function resolveInput<T>(input: YjsAwarenessReactiveInput<T>): T {
+  return typeof input === 'function' ? (input as () => T)() : input;
+}
+
 /**
  * Connects an Angular component or service to a Yjs Awareness protocol instance.
+ * Supports static Awareness instances or reactive Signals/getters for room switching.
  * SSR-safe: returns an inert ref when `awareness` is nullish or when running outside a browser.
  */
 export function injectYjsAwareness<TState extends Record<string, any> = Record<string, any>>(
-  awareness: Awareness | null | undefined,
+  awareness: YjsAwarenessReactiveInput<Awareness | null | undefined>,
   initialLocalState?: TState,
   options?: YjsAwarenessOptions,
 ): YjsAwarenessRef<TState> {
   const destroyRef = inject(DestroyRef);
   const platformId = inject(PLATFORM_ID, { optional: true });
   const isBrowser = platformId ? isPlatformBrowser(platformId) : typeof window !== 'undefined';
+  const isReactive = typeof awareness === 'function';
 
-  if (!awareness || !isBrowser) {
+  if (!isBrowser || (!isReactive && !awareness)) {
     const localStateSig = signal<TState | null>(initialLocalState ?? null);
     const usersSig = signal<AwarenessUser<TState>[]>([]);
     const remoteUsersSig = signal<AwarenessUser<TState>[]>([]);
@@ -117,16 +133,12 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   }
 
   const autoResync = options?.autoResyncOnVisibility !== false;
+  const clearOnDestroy = options?.clearOnDestroy !== false;
   const throttleMs = resolveThrottleMs(options?.throttleMs);
   const batching: YjsBatchingMode =
     options?.batching ??
     (typeof requestAnimationFrame !== 'undefined' ? 'animationFrame' : 'microtask');
 
-  if (initialLocalState !== undefined) {
-    awareness.setLocalState(initialLocalState);
-  }
-
-  const localId = awareness.clientID;
   const peers = new Map<number, AwarenessUser<TState>>();
 
   const buildRemoteUsers = (): AwarenessUser<TState>[] => {
@@ -139,20 +151,15 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     return remoteUsers;
   };
 
-  awareness.getStates().forEach((state, clientID) => {
-    if (hasOwnKeys(state)) {
-      peers.set(clientID, {
-        clientID,
-        state: state as TState,
-        isLocal: clientID === localId,
-      });
-    }
-  });
+  let currentAwareness: Awareness | null = null;
+  let localId = -1;
+  let hasInitialized = false;
+  let hasExplicitLocalState = initialLocalState !== undefined;
+  let latestLocalState: TState | null = initialLocalState ?? null;
 
-  let latestLocalState: TState | null = (awareness.getLocalState() as TState | null) ?? null;
   const localStateSig = signal<TState | null>(latestLocalState);
-  const usersSig = signal<AwarenessUser<TState>[]>(Array.from(peers.values()));
-  const remoteUsersSig = signal<AwarenessUser<TState>[]>(buildRemoteUsers());
+  const usersSig = signal<AwarenessUser<TState>[]>([]);
+  const remoteUsersSig = signal<AwarenessUser<TState>[]>([]);
 
   let destroyed = false;
 
@@ -189,10 +196,13 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   };
 
   const sendOutboundWithCooldown = (state: TState | null) => {
-    awareness.setLocalState(state);
+    if (destroyed || !currentAwareness) {
+      return;
+    }
+    currentAwareness.setLocalState(state);
     outboundTimerId = setTimeout(() => {
       outboundTimerId = null;
-      if (destroyed) {
+      if (destroyed || !currentAwareness) {
         return;
       }
       if (hasPendingOutbound) {
@@ -205,8 +215,11 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   };
 
   const scheduleOutbound = (state: TState) => {
+    if (!currentAwareness) {
+      return;
+    }
     if (throttleMs === 0) {
-      awareness.setLocalState(state);
+      currentAwareness.setLocalState(state);
       return;
     }
     if (outboundTimerId === null) {
@@ -218,14 +231,15 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   };
 
   const flushInbound = () => {
-    if (destroyed || pendingClientIds.size === 0) {
+    if (destroyed || !currentAwareness || pendingClientIds.size === 0) {
       return;
     }
 
+    const activeAwareness = currentAwareness;
     const clientIds = Array.from(pendingClientIds);
     pendingClientIds.clear();
 
-    const states = awareness.getStates();
+    const states = activeAwareness.getStates();
     let localChanged = false;
     let remoteChanged = false;
     let usersChanged = false;
@@ -268,7 +282,7 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     if (localChanged) {
       const nextLocal = hasPendingOutbound
         ? latestLocalState
-        : ((awareness.getLocalState() as TState | null) ?? null);
+        : ((activeAwareness.getLocalState() as TState | null) ?? null);
       if (!hasPendingOutbound) {
         latestLocalState = nextLocal;
       }
@@ -277,7 +291,7 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   };
 
   const scheduleInboundReconcile = () => {
-    if (destroyed) {
+    if (destroyed || !currentAwareness) {
       return;
     }
     if (batching === 'none') {
@@ -317,7 +331,7 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
   };
 
   const handleUpdate = (changes: AwarenessChange) => {
-    if (destroyed) {
+    if (destroyed || !currentAwareness) {
       return;
     }
     for (const clientID of changes.added) {
@@ -335,10 +349,82 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
     scheduleInboundReconcile();
   };
 
-  awareness.on('change', handleUpdate);
+  const detachAwareness = () => {
+    clearOutboundTimer();
+    pendingOutboundState = null;
+    hasPendingOutbound = false;
+    cancelInboundSchedule();
+    pendingClientIds.clear();
+
+    if (currentAwareness) {
+      const previousAwareness = currentAwareness;
+      currentAwareness = null;
+      localId = -1;
+      previousAwareness.off('change', handleUpdate);
+      if (clearOnDestroy) {
+        previousAwareness.setLocalState(null);
+      }
+    }
+  };
+
+  const reconcile = (nextAwareness: Awareness | null | undefined) => {
+    if (destroyed) {
+      return;
+    }
+    const normalized = nextAwareness ?? null;
+    if (hasInitialized && normalized === currentAwareness) {
+      return;
+    }
+
+    detachAwareness();
+    peers.clear();
+    hasInitialized = true;
+
+    if (!normalized) {
+      usersSig.set([]);
+      remoteUsersSig.set([]);
+      return;
+    }
+
+    currentAwareness = normalized;
+    localId = normalized.clientID;
+
+    if (hasExplicitLocalState) {
+      normalized.setLocalState(latestLocalState);
+    } else {
+      latestLocalState = (normalized.getLocalState() as TState | null) ?? null;
+      localStateSig.set(latestLocalState);
+    }
+
+    normalized.getStates().forEach((state, clientID) => {
+      if (hasOwnKeys(state)) {
+        peers.set(clientID, {
+          clientID,
+          state: state as TState,
+          isLocal: clientID === localId,
+        });
+      }
+    });
+
+    usersSig.set(Array.from(peers.values()));
+    remoteUsersSig.set(buildRemoteUsers());
+
+    normalized.on('change', handleUpdate);
+  };
+
+  reconcile(resolveInput(awareness));
+
+  if (isReactive) {
+    effect(() => {
+      const nextAwareness = resolveInput(awareness);
+      untracked(() => {
+        reconcile(nextAwareness);
+      });
+    });
+  }
 
   const handleVisibilityChange = () => {
-    if (destroyed) {
+    if (destroyed || !currentAwareness) {
       return;
     }
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -347,11 +433,11 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
         const nextState = pendingOutboundState;
         pendingOutboundState = null;
         hasPendingOutbound = false;
-        awareness.setLocalState(nextState);
+        currentAwareness.setLocalState(nextState);
       } else {
-        const current = awareness.getLocalState();
+        const current = currentAwareness.getLocalState();
         if (current) {
-          awareness.setLocalState(current);
+          currentAwareness.setLocalState(current);
         }
       }
     }
@@ -363,18 +449,10 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
 
   destroyRef.onDestroy(() => {
     destroyed = true;
-    clearOutboundTimer();
-    pendingOutboundState = null;
-    hasPendingOutbound = false;
-    cancelInboundSchedule();
-    pendingClientIds.clear();
     if (autoResync && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }
-    awareness.off('change', handleUpdate);
-    if (options?.clearOnDestroy !== false) {
-      awareness.setLocalState(null);
-    }
+    detachAwareness();
   });
 
   return {
@@ -385,13 +463,14 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
       if (destroyed) {
         return;
       }
+      hasExplicitLocalState = true;
       latestLocalState = state;
       localStateSig.set(state);
       if (state === null) {
         clearOutboundTimer();
         pendingOutboundState = null;
         hasPendingOutbound = false;
-        awareness.setLocalState(null);
+        currentAwareness?.setLocalState(null);
         return;
       }
       scheduleOutbound(state);
@@ -400,6 +479,7 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
       if (destroyed) {
         return;
       }
+      hasExplicitLocalState = true;
       const current = latestLocalState ?? ({} as TState);
       const updated = { ...current, ...patch };
       latestLocalState = updated;
@@ -415,7 +495,7 @@ export function injectYjsAwareness<TState extends Record<string, any> = Record<s
         const nextState = pendingOutboundState;
         pendingOutboundState = null;
         hasPendingOutbound = false;
-        awareness.setLocalState(nextState);
+        currentAwareness?.setLocalState(nextState);
       }
       cancelInboundSchedule();
       flushInbound();
