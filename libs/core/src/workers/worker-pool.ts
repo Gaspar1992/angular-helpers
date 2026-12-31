@@ -10,64 +10,74 @@ export function injectWorkerPool(
   },
 ): WorkerPool {
   const { isBrowser } = injectPlatform();
+  const { fallbackWorkerCode, ...poolOptions } = options ?? {};
+
+  const assertWorkerEnvironmentAndUrl = (): void => {
+    if (!isBrowser || typeof Worker === 'undefined') {
+      throw new Error('Web Workers are not available in this environment');
+    }
+
+    const urlString = workerUrl instanceof URL ? workerUrl.toString() : workerUrl;
+
+    // Reject insecure HTTP URLs (except loopback hosts) to prevent MITM on worker code
+    if (urlString.startsWith('http://')) {
+      let hostname = '';
+      try {
+        hostname = new URL(urlString).hostname;
+      } catch {
+        hostname = '';
+      }
+      const isLoopback =
+        hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+      if (!isLoopback) {
+        throw new Error(
+          `WorkerPool: worker URL must use HTTPS (received: ${urlString}). ` +
+            `Loading workers over HTTP exposes sensitive code to network interception.`,
+        );
+      }
+    }
+  };
+
+  const fallbackWorkerFactory =
+    poolOptions.fallbackWorkerFactory ??
+    (fallbackWorkerCode
+      ? () => {
+          assertWorkerEnvironmentAndUrl();
+          let blobUrl: string | null = null;
+          try {
+            const blob = new Blob([fallbackWorkerCode], {
+              type: 'application/javascript',
+            });
+            blobUrl = URL.createObjectURL(blob);
+            const w = new Worker(blobUrl, { type: 'module' });
+            const urlToRevoke = blobUrl;
+            queueMicrotask(() => {
+              if (typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(urlToRevoke);
+              }
+            });
+            return w;
+          } catch (blobError: unknown) {
+            if (blobUrl && typeof URL.revokeObjectURL === 'function') {
+              URL.revokeObjectURL(blobUrl);
+            }
+            const msg = blobError instanceof Error ? blobError.message : String(blobError);
+            throw new Error(
+              `Failed to create fallback Blob worker (possibly blocked by Content Security Policy). ` +
+                `Original error: ${msg}. ` +
+                `Configure a custom workerUrl or fallbackExecutor to bypass this policy.`,
+            );
+          }
+        }
+      : undefined);
 
   const pool = new WorkerPool({
-    ...options,
+    ...poolOptions,
     workerFactory: () => {
-      if (!isBrowser || typeof Worker === 'undefined') {
-        throw new Error('Web Workers are not available in this environment');
-      }
-
-      const urlString = workerUrl instanceof URL ? workerUrl.toString() : workerUrl;
-
-      // Reject insecure HTTP URLs (except loopback hosts) to prevent MITM on worker code
-      if (urlString.startsWith('http://')) {
-        let hostname = '';
-        try {
-          hostname = new URL(urlString).hostname;
-        } catch {
-          hostname = '';
-        }
-        const isLoopback =
-          hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-        if (!isLoopback) {
-          throw new Error(
-            `WorkerPool: worker URL must use HTTPS (received: ${urlString}). ` +
-              `Loading workers over HTTP exposes sensitive code to network interception.`,
-          );
-        }
-      }
-
-      if (options?.fallbackWorkerCode) {
-        return fetch(urlString)
-          .then((res) => {
-            if (res.ok) {
-              return new Worker(workerUrl, { type: 'module' });
-            }
-            throw new Error(`Failed to fetch worker: ${res.status}`);
-          })
-          .catch(() => {
-            try {
-              const blob = new Blob([options.fallbackWorkerCode!], {
-                type: 'application/javascript',
-              });
-              const blobUrl = URL.createObjectURL(blob);
-              const w = new Worker(blobUrl, { type: 'module' });
-              queueMicrotask(() => URL.revokeObjectURL(blobUrl));
-              return w;
-            } catch (blobError: unknown) {
-              const msg = blobError instanceof Error ? blobError.message : String(blobError);
-              throw new Error(
-                `Failed to create fallback Blob worker (possibly blocked by Content Security Policy). ` +
-                  `Original error: ${msg}. ` +
-                  `Configure a custom workerUrl or fallbackExecutor to bypass this policy.`,
-              );
-            }
-          });
-      }
-
+      assertWorkerEnvironmentAndUrl();
       return new Worker(workerUrl, { type: 'module' });
     },
+    ...(fallbackWorkerFactory ? { fallbackWorkerFactory } : {}),
   });
 
   try {
@@ -87,6 +97,7 @@ export interface WorkerTaskConfig<T> {
   type: string;
   data: unknown;
   timeout?: number;
+  transfer?: Transferable[];
   resolve: (value: T) => void;
   reject: (reason?: unknown) => void;
 }
@@ -94,6 +105,8 @@ export interface WorkerTaskConfig<T> {
 export interface WorkerPoolOptions {
   /** Function that creates and returns a Web Worker instance */
   workerFactory: () => Worker | Promise<Worker>;
+  /** Optional fallback worker factory used if the primary worker fails to load before its first message */
+  fallbackWorkerFactory?: () => Worker | Promise<Worker>;
   /** Default timeout in milliseconds for tasks. Default: 5000 */
   defaultTimeout?: number;
   /** Callback when a worker crashes */
@@ -115,6 +128,8 @@ export class WorkerPool {
   private pendingTasks = new Map<string, WorkerTaskConfig<unknown>>();
   private activeTimeoutIds = new Map<string, ReturnType<typeof setTimeout>>();
   private consecutiveCrashes = 0;
+  private usingFallbackWorker = false;
+  private primaryWorkerReady = false;
 
   constructor(private options: WorkerPoolOptions) {
     if (!options.lazy) {
@@ -133,13 +148,21 @@ export class WorkerPool {
     }
   }
 
-  private initWorker(): void {
+  private initWorker(): { worker: Worker | null; workerPromise: Promise<Worker | null> | null } {
     if (typeof Worker === 'undefined') {
-      return;
+      return { worker: null, workerPromise: null };
+    }
+
+    const factory = this.usingFallbackWorker
+      ? this.options.fallbackWorkerFactory
+      : this.options.workerFactory;
+
+    if (!factory) {
+      return { worker: null, workerPromise: null };
     }
 
     try {
-      const res = this.options.workerFactory();
+      const res = factory();
       if (res instanceof Promise) {
         const capturedPromise = res
           .then((w) => {
@@ -151,17 +174,33 @@ export class WorkerPool {
             return w;
           })
           .catch((err) => {
+            if (this.workerPromise !== capturedPromise) {
+              return null;
+            }
+            if (!this.usingFallbackWorker && this.options.fallbackWorkerFactory) {
+              this.usingFallbackWorker = true;
+              this.workerPromise = null;
+              return this.initWorker().workerPromise;
+            }
             this.handleInitError(err);
             return null;
           });
         this.workerPromise = capturedPromise;
+        return { worker: null, workerPromise: capturedPromise };
       } else {
         this.setupWorker(res);
         this.workerPromise = Promise.resolve(res);
+        return { worker: res, workerPromise: this.workerPromise };
       }
     } catch (err) {
+      if (!this.usingFallbackWorker && this.options.fallbackWorkerFactory) {
+        this.usingFallbackWorker = true;
+        this.workerPromise = null;
+        return this.initWorker();
+      }
       this.handleInitError(err);
       this.workerPromise = Promise.resolve(null);
+      return { worker: null, workerPromise: this.workerPromise };
     }
   }
 
@@ -169,6 +208,9 @@ export class WorkerPool {
     this.worker = worker;
     this.worker.onmessage = (event: MessageEvent) => {
       this.consecutiveCrashes = 0; // Reset crash counter on successful message
+      if (!this.usingFallbackWorker) {
+        this.primaryWorkerReady = true;
+      }
       const { id, data, error } = event.data;
       if (id && this.pendingTasks.has(id)) {
         if (error) {
@@ -180,17 +222,105 @@ export class WorkerPool {
     };
 
     this.worker.onerror = (error: ErrorEvent) => {
+      if (
+        !this.usingFallbackWorker &&
+        !this.primaryWorkerReady &&
+        this.options.fallbackWorkerFactory
+      ) {
+        this.activateFallbackWorker();
+        return;
+      }
       this.options.onCrash?.(error);
       this.failAllTasks(`Worker crashed: ${error.message || 'Unknown error'}`);
       this.restartWorker();
     };
   }
 
+  private activateFallbackWorker(): void {
+    const failedWorker = this.worker;
+    this.worker = null;
+    this.workerPromise = null;
+    this.initError = null;
+    this.usingFallbackWorker = true;
+
+    if (failedWorker) {
+      failedWorker.onmessage = null;
+      failedWorker.onerror = null;
+      failedWorker.terminate();
+    }
+
+    const tasksToReplay = Array.from(this.pendingTasks.values());
+    const { worker: fallbackWorker, workerPromise: fallbackPromise } = this.initWorker();
+
+    if (tasksToReplay.length === 0) {
+      return;
+    }
+
+    if (fallbackWorker) {
+      this.replayTasks(tasksToReplay);
+    } else if (fallbackPromise) {
+      void fallbackPromise.then((w) => {
+        if (w && this.worker === w) {
+          this.replayTasks(tasksToReplay);
+        }
+      });
+    }
+  }
+
+  private replayTasks(tasks: WorkerTaskConfig<unknown>[]): void {
+    for (const task of tasks) {
+      if (!this.pendingTasks.has(task.id) || !this.worker) {
+        continue;
+      }
+      this.postTaskToWorker(task);
+    }
+  }
+
+  private postTaskToWorker(task: WorkerTaskConfig<unknown>): void {
+    try {
+      // Determine transferable objects to optimize IPC communication (zero-copy transfer)
+      const transferList = task.transfer || detectTransferables(task.data);
+
+      this.worker!.postMessage(
+        {
+          id: task.id,
+          type: task.type,
+          data: task.data,
+        },
+        transferList,
+      );
+    } catch (postError) {
+      this.clearTaskTimeout(task.id);
+      this.pendingTasks.delete(task.id);
+      task.reject(postError);
+    }
+  }
+
   private handleInitError(err: unknown): void {
     this.worker = null;
     this.initError = err;
-    const message = err instanceof Error ? err.message : String(err);
-    this.failAllTasks(message);
+    if (this.pendingTasks.size === 0) {
+      return;
+    }
+
+    if (this.options.fallbackExecutor) {
+      const tasks = Array.from(this.pendingTasks.entries());
+      this.pendingTasks.clear();
+      for (const [taskId, task] of tasks) {
+        this.clearTaskTimeout(taskId);
+        Promise.resolve()
+          .then(() => this.options.fallbackExecutor!(task.type, task.data))
+          .then(task.resolve, task.reject);
+      }
+      return;
+    }
+
+    const error = err instanceof Error ? err : new Error(String(err));
+    for (const [taskId, task] of this.pendingTasks.entries()) {
+      this.clearTaskTimeout(taskId);
+      task.reject(error);
+    }
+    this.pendingTasks.clear();
   }
 
   private restartWorker(): void {
@@ -285,6 +415,7 @@ export class WorkerPool {
         type,
         data,
         timeout: activeTimeout,
+        transfer: explicitTransfer,
         resolve: resolve as (value: unknown) => void,
         reject,
       };
@@ -304,23 +435,7 @@ export class WorkerPool {
         this.activeTimeoutIds.set(taskId, timeoutId);
       }
 
-      try {
-        // Determine transferable objects to optimize IPC communication (zero-copy transfer)
-        const transferList = explicitTransfer || detectTransferables(data);
-
-        this.worker!.postMessage(
-          {
-            id: taskId,
-            type,
-            data,
-          },
-          transferList,
-        );
-      } catch (postError) {
-        this.clearTaskTimeout(taskId);
-        this.pendingTasks.delete(taskId);
-        reject(postError);
-      }
+      this.postTaskToWorker(task);
     });
   }
 
@@ -328,6 +443,8 @@ export class WorkerPool {
   terminate(): void {
     if (this.worker) {
       this.failAllTasks('Worker terminated manually');
+      this.worker.onmessage = null;
+      this.worker.onerror = null;
       this.worker.terminate();
       this.worker = null;
     }
