@@ -14,11 +14,17 @@ export type {
   AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
+  AiChatBinaryPartsPolicy,
+  AiChatCodecOptions,
   AiChatHandle,
   AiChatMessage,
   AiChatOptions,
+  AiChatPersistenceAdapter,
+  AiChatPersistenceErrorContext,
+  AiChatPersistenceOptions,
   AiChatRole,
   AiChatStatus,
+  AiChatThreadId,
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
@@ -48,6 +54,8 @@ export type {
   AiSamplingMode,
   AiSamplingPreset,
   AiSchema,
+  AiSerializedChatMessage,
+  AiSerializedChatMessages,
   AiSession,
   AiSessionOptions,
   AiStructuredObjectHandle,
@@ -66,6 +74,7 @@ export type {
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
+  WebStorageChatPersistenceOptions,
 } from './models/ai.types';
 
 export type {
@@ -113,17 +122,25 @@ export {
 } from './utils/parse-partial-json';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
+  AI_CHAT_PERSISTENCE_CODEC_VERSION,
+  deserializeChatMessages,
+  serializeChatMessages,
+} from './utils/ai-chat-codec';
+export { createWebStorageChatPersistenceAdapter } from './adapters/web-storage-chat-persistence.adapter';
+export {
   createBuiltInPromptProvider,
   normalizeAiAvailability,
   normalizeAiSamplingMode,
 } from './adapters/built-in-prompt.adapter';
 export {
   AI_BUILT_IN_PROVIDER,
+  AI_CHAT_PERSISTENCE,
   AI_FALLBACK_PROVIDER,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withProvider,
   withRoutingPolicy,

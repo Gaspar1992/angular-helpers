@@ -1,4 +1,4 @@
-import { Injectable, PLATFORM_ID, computed, inject } from '@angular/core';
+import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -7,6 +7,8 @@ import {
   type MockAiSession,
 } from '@angular-helpers/ai/testing';
 import type {
+  AiChatMessage,
+  AiChatPersistenceAdapter,
   AiChatStatus,
   AiProvider,
   AiSessionOptions,
@@ -15,6 +17,7 @@ import type {
 import {
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withProvider,
   withRoutingPolicy,
@@ -993,5 +996,233 @@ describe('injectChat', () => {
       rafSpy.mockRestore();
       cancelRafSpy.mockRestore();
     }
+  });
+
+  describe('thread hydration and persistence', () => {
+    it('setMessages() aborts active streaming, resets session/metrics/error, and re-seeds initialPrompts', async () => {
+      let releaseStream!: () => void;
+      const streamGate = new Promise<void>((resolve) => {
+        releaseStream = resolve;
+      });
+
+      const session1 = createMockAiSession({
+        contextUsage: 120,
+        contextWindow: 1000,
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Partial';
+          await streamGate;
+          yield ' ignored';
+        }),
+      });
+      const destroySpy = vi.spyOn(session1, 'destroy');
+      const session2 = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Follow-up reply';
+        }),
+      });
+
+      let createCount = 0;
+      const fallback = createMockAiProvider({
+        session: session1,
+        createSession: vi.fn().mockImplementation(async () => {
+          createCount += 1;
+          return createCount === 1 ? session1 : session2;
+        }),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const chat = TestBed.runInInjectionContext(() =>
+        injectChat({
+          initialPrompts: [{ role: 'user', content: 'Original config prompt' }],
+        }),
+      );
+
+      const pendingTurn = chat.sendMessage('First question');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(chat.status()).toBe('streaming');
+      expect(chat.contextUsage()).toBe(120);
+
+      const hydratedHistory: readonly AiChatMessage[] = [
+        {
+          id: 'h1',
+          role: 'user',
+          content: 'Hydrated question',
+          createdAt: new Date('2026-06-01T10:00:00.000Z'),
+        },
+        {
+          id: 'h2',
+          role: 'assistant',
+          content: 'Hydrated answer',
+          createdAt: new Date('2026-06-01T10:00:05.000Z'),
+        },
+      ];
+
+      chat.setMessages(hydratedHistory);
+      expect(chat.status()).toBe('ready');
+      expect(chat.error()).toBeNull();
+      expect(chat.contextUsage()).toBeNull();
+      expect(chat.contextWindow()).toBeNull();
+      expect(chat.messages()).toEqual(hydratedHistory);
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+
+      releaseStream();
+      await pendingTurn;
+
+      await chat.sendMessage('Next turn');
+      expect(fallback.createSessionCalls[1]).toEqual(
+        expect.objectContaining({
+          initialPrompts: [
+            { role: 'user', content: 'Hydrated question' },
+            { role: 'assistant', content: 'Hydrated answer' },
+          ],
+        }),
+      );
+
+      // Hydrating an empty thread preserves hasCleared so stale options.initialPrompts are not re-injected
+      chat.setMessages([]);
+      await chat.prepare();
+      expect(fallback.createSessionCalls[2]?.initialPrompts).toBeUndefined();
+    });
+
+    it('switches reactive threadId via withChatPersistence(), saves completed turns, and ignores stale async loads', async () => {
+      const savedByThread = new Map<string, readonly AiChatMessage[]>();
+      const resolvers = new Map<string, (msgs: readonly AiChatMessage[] | null) => void>();
+
+      const adapter: AiChatPersistenceAdapter = {
+        load: vi.fn((id: string) => {
+          return new Promise<readonly AiChatMessage[] | null>((resolve) => {
+            resolvers.set(id, resolve);
+          });
+        }),
+        save: vi.fn(async (id: string, msgs: readonly AiChatMessage[]) => {
+          savedByThread.set(id, msgs);
+        }),
+      };
+
+      const session = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Persisted reply';
+        }),
+      });
+      const fallback = createMockAiProvider({
+        availability: 'downloadable',
+        session,
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => fallback),
+            withChatPersistence(adapter),
+          ),
+        ],
+      });
+
+      const activeThread = signal<string | null>('thread-1');
+      const chat = TestBed.runInInjectionContext(() => injectChat({ threadId: activeThread }));
+
+      TestBed.tick();
+      expect(adapter.load).toHaveBeenCalledWith('thread-1');
+      // Chrome user-gesture guardrail: switching/loading threads must never auto-create sessions
+      expect(fallback.createSessionCalls).toHaveLength(0);
+
+      // Rapidly switch to thread-2 before thread-1 resolves
+      activeThread.set('thread-2');
+      TestBed.tick();
+      expect(adapter.load).toHaveBeenCalledWith('thread-2');
+
+      const thread2Messages: readonly AiChatMessage[] = [
+        {
+          id: 't2-1',
+          role: 'user',
+          content: 'Thread 2 history',
+          createdAt: new Date('2026-06-02T00:00:00.000Z'),
+        },
+      ];
+      const thread1Messages: readonly AiChatMessage[] = [
+        {
+          id: 't1-1',
+          role: 'user',
+          content: 'Stale thread 1 history',
+          createdAt: new Date('2026-06-01T00:00:00.000Z'),
+        },
+      ];
+
+      // Resolve thread-2 first, then stale thread-1 out-of-order
+      resolvers.get('thread-2')?.(thread2Messages);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.messages()).toEqual(thread2Messages);
+
+      resolvers.get('thread-1')?.(thread1Messages);
+      await Promise.resolve();
+      await Promise.resolve();
+      // Stale thread-1 response must be ignored
+      expect(chat.messages()).toEqual(thread2Messages);
+      expect(fallback.createSessionCalls).toHaveLength(0);
+
+      // Completing a turn saves under the active thread ID
+      await chat.sendMessage('Continue thread 2');
+      expect(savedByThread.get('thread-2')).toHaveLength(3);
+      expect(savedByThread.get('thread-2')?.[2].content).toBe('Persisted reply');
+      expect(savedByThread.has('thread-1')).toBe(false);
+    });
+
+    it('surfaces storage write errors non-fatally via persistenceError signal and onError hook', async () => {
+      const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
+      const onError = vi.fn();
+      const adapter: AiChatPersistenceAdapter = {
+        load: vi.fn().mockResolvedValue(null),
+        save: vi.fn().mockRejectedValue(quotaError),
+      };
+
+      const session = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield 'Still succeeds';
+        }),
+      });
+      const fallback = createMockAiProvider({ session });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const chat = TestBed.runInInjectionContext(() =>
+        injectChat({
+          threadId: 'quota-thread',
+          persistence: { adapter, onError },
+        }),
+      );
+
+      const reply = await chat.sendMessage('Hello');
+      expect(reply?.content).toBe('Still succeeds');
+      expect(chat.status()).toBe('ready');
+      expect(chat.error()).toBeNull();
+      expect(chat.persistenceError()).toBe(quotaError);
+      expect(onError).toHaveBeenCalledWith(quotaError, {
+        operation: 'save',
+        threadId: 'quota-thread',
+      });
+    });
+
+    it('is SSR-safe with withChatPersistence() when PLATFORM_ID is server', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withChatPersistence({ storage: 'localStorage' })),
+        ],
+      });
+
+      const threadId = signal('ssr-thread');
+      const chat = TestBed.runInInjectionContext(() => injectChat({ threadId }));
+      TestBed.tick();
+      await Promise.resolve();
+
+      expect(chat.messages()).toEqual([]);
+      expect(chat.persistenceError()).toBeNull();
+    });
   });
 });

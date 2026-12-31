@@ -8,12 +8,15 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
+import { createWebStorageChatPersistenceAdapter } from '../adapters/web-storage-chat-persistence.adapter';
 import type {
+  AiChatPersistenceAdapter,
   AiFeature,
   AiProvider,
   AiRegisteredProvider,
   AiRoutingPolicy,
   AnyAiToolDescriptor,
+  WebStorageChatPersistenceOptions,
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 
@@ -28,6 +31,11 @@ export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>(
 
 /** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
 export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
+
+/** DI token for the default chat/agent persistence adapter configured via `withChatPersistence()`. */
+export const AI_CHAT_PERSISTENCE = new InjectionToken<AiChatPersistenceAdapter>(
+  'AI_CHAT_PERSISTENCE',
+);
 
 /**
  * Configures `@angular-helpers/ai` using functional `with*()` features.
@@ -129,6 +137,52 @@ export function withToolRegistry(initialTools: readonly AnyAiToolDescriptor[] = 
             }),
           ]
         : []),
+    ],
+  };
+}
+
+function isChatPersistenceAdapter(value: unknown): value is AiChatPersistenceAdapter {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'load' in value &&
+    typeof (value as { load?: unknown }).load === 'function' &&
+    'save' in value &&
+    typeof (value as { save?: unknown }).save === 'function'
+  );
+}
+
+/**
+ * Configures the default `AiChatPersistenceAdapter` used by `injectChat()` and
+ * `injectAiAgent()` handles that specify a `threadId`.
+ *
+ * Accepts Web Storage options (defaulting to SSR-safe `localStorage`), a custom
+ * `AiChatPersistenceAdapter`, or a DI factory returning an adapter.
+ */
+export function withChatPersistence(
+  config?:
+    | WebStorageChatPersistenceOptions
+    | AiChatPersistenceAdapter
+    | (() => AiChatPersistenceAdapter),
+): AiFeature {
+  return {
+    kind: 'chat-persistence',
+    providers: [
+      {
+        provide: AI_CHAT_PERSISTENCE,
+        useFactory: (): AiChatPersistenceAdapter => {
+          if (typeof config === 'function') {
+            return config();
+          }
+          if (isChatPersistenceAdapter(config)) {
+            return config;
+          }
+          return createWebStorageChatPersistenceAdapter({
+            ...config,
+            platformId: config?.platformId ?? inject(PLATFORM_ID),
+          });
+        },
+      },
     ],
   };
 }

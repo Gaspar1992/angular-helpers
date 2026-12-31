@@ -14,6 +14,7 @@ import {
   createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
+import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
 import { createAiSessionController } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
@@ -61,20 +62,44 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   const controller = createAiSessionController('injectChat', options, stop);
 
+  function hydrateMessages(nextMessages: readonly AiChatMessage[]): void {
+    if (activeStreamUpdater) {
+      activeStreamUpdater.cancel();
+      activeStreamUpdater = null;
+    }
+    stop();
+    hasCleared = true;
+    messages.set([...nextMessages]);
+    error.set(null);
+    status.set('ready');
+    syncContextMetrics(null);
+    controller.resetSession();
+  }
+
+  const persistence = createAiChatPersistenceController({
+    threadId: options.threadId,
+    persistence: options.persistence,
+    onHydrate: hydrateMessages,
+    isDestroyed: () => controller.isDestroyed(),
+  });
+
+  function setMessages(nextMessages: readonly AiChatMessage[]): void {
+    persistence.invalidatePendingLoads();
+    persistence.clearError();
+    hydrateMessages(nextMessages);
+  }
+
   function destroy(): void {
+    persistence.destroy();
     stop();
     syncContextMetrics(null);
     controller.destroy();
   }
 
   function clear(): void {
-    stop();
-    hasCleared = true;
-    messages.set([]);
-    error.set(null);
-    status.set('ready');
-    syncContextMetrics(null);
-    controller.resetSession();
+    persistence.invalidatePendingLoads();
+    hydrateMessages([]);
+    void persistence.clearThread();
   }
 
   async function prepare(): Promise<void> {
@@ -91,7 +116,9 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   async function streamAssistantTurn(
     promptInput: AiPromptInput,
-    initialPrompts?: readonly AiPromptMessage[],
+    initialPrompts: readonly AiPromptMessage[] | undefined,
+    turnThreadId: string | null,
+    turnLoadToken: number,
   ): Promise<AiChatMessage | null> {
     error.set(null);
     if (activeStreamUpdater) {
@@ -153,6 +180,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
       syncContextMetrics(session);
       status.set('ready');
+      await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
       return assistantMessage;
     } catch (err) {
       const flushedMessage = streamUpdater?.flush() ?? null;
@@ -184,6 +212,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       throw destroyedError;
     }
 
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     const priorMessages = messages();
     const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
@@ -195,7 +225,12 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     };
     messages.update((current) => [...current, userMessage]);
 
-    return streamAssistantTurn(input, resolveInitialPrompts(priorMessages, hasCleared));
+    return streamAssistantTurn(
+      input,
+      resolveInitialPrompts(priorMessages, hasCleared),
+      turnThreadId,
+      turnLoadToken,
+    );
   }
 
   async function regenerate(): Promise<AiChatMessage | null> {
@@ -205,6 +240,9 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       status.set('error');
       throw destroyedError;
     }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
 
     if (activeStreamUpdater) {
       activeStreamUpdater.cancel();
@@ -246,13 +284,19 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         ? [{ role: 'user', content: lastUserMessage.parts }]
         : lastUserMessage.content;
 
-    return streamAssistantTurn(replayInput, resolveInitialPrompts(priorMessages, hasCleared));
+    return streamAssistantTurn(
+      replayInput,
+      resolveInitialPrompts(priorMessages, hasCleared),
+      turnThreadId,
+      turnLoadToken,
+    );
   }
 
   return {
     messages: messages.asReadonly(),
     status: status.asReadonly(),
     error: error.asReadonly(),
+    persistenceError: persistence.persistenceError,
     availability: controller.availability,
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
@@ -263,6 +307,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     prepare,
     sendMessage,
     regenerate,
+    setMessages,
     stop,
     clear,
     destroy,

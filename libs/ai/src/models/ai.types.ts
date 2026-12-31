@@ -36,6 +36,7 @@ export type AiFeatureKind =
   | 'provider'
   | 'routing-policy'
   | 'tool-registry'
+  | 'chat-persistence'
   | 'webmcp'
   | 'task-prompt-fallback';
 
@@ -362,10 +363,87 @@ export interface AiChatMessage {
   readonly createdAt: Date;
 }
 
+/** Policy controlling how binary multimodal `parts` are handled during message serialization. */
+export type AiChatBinaryPartsPolicy = 'strip' | 'placeholder' | 'preserve';
+
+/** Options for `serializeChatMessages()`. */
+export interface AiChatCodecOptions {
+  /**
+   * Policy for binary `'image'` and `'audio'` content parts:
+   * - `'strip'` (default): Drops binary parts so the output is strictly JSON-safe.
+   * - `'placeholder'`: Replaces binary parts with `{ type: 'text', value: ... }` placeholders.
+   * - `'preserve'`: Keeps binary parts intact for structured-clone storage such as IndexedDB.
+   */
+  readonly binaryParts?: AiChatBinaryPartsPolicy;
+  /** Custom placeholder text generator used when `binaryParts` is `'placeholder'`. */
+  readonly binaryPlaceholder?: (part: AiPromptImagePart | AiPromptAudioPart) => string;
+}
+
+/** JSON-serializable representation of a single `AiChatMessage`. */
+export interface AiSerializedChatMessage {
+  readonly id: string;
+  readonly role: AiChatRole;
+  readonly content: string;
+  readonly parts?: readonly AiPromptContentPart[];
+  readonly toolCalls?: readonly AiToolCall[];
+  readonly toolResult?: AiToolResult;
+  readonly createdAt: string;
+}
+
+/** Versioned envelope returned by `serializeChatMessages()` and accepted by `deserializeChatMessages()`. */
+export interface AiSerializedChatMessages {
+  readonly version: 1;
+  readonly messages: readonly AiSerializedChatMessage[];
+}
+
+/** Context passed to persistence error hooks when a storage operation fails. */
+export interface AiChatPersistenceErrorContext {
+  readonly operation: 'load' | 'save' | 'delete';
+  readonly threadId: string;
+}
+
+/** Pluggable async persistence adapter for storing and hydrating conversation threads. */
+export interface AiChatPersistenceAdapter {
+  load(
+    threadId: string,
+  ): Promise<readonly AiChatMessage[] | null> | readonly AiChatMessage[] | null;
+  save(threadId: string, messages: readonly AiChatMessage[]): Promise<void> | void;
+  delete?(threadId: string): Promise<void> | void;
+  listThreads?(): Promise<readonly string[]> | readonly string[];
+}
+
+/** Per-handle persistence configuration accepted by `injectChat()` and `injectAiAgent()`. */
+export interface AiChatPersistenceOptions {
+  /** Optional adapter override. Defaults to the DI-provided `AI_CHAT_PERSISTENCE` adapter. */
+  readonly adapter?: AiChatPersistenceAdapter;
+  /** Non-fatal error hook invoked when a storage load, save, or delete fails. */
+  readonly onError?: (error: unknown, context: AiChatPersistenceErrorContext) => void;
+}
+
+/** Static or reactive thread identifier used for conversation persistence and thread switching. */
+export type AiChatThreadId =
+  | string
+  | Signal<string | null | undefined>
+  | (() => string | null | undefined);
+
+/** Options for `createWebStorageChatPersistenceAdapter()` and `withChatPersistence()`. */
+export interface WebStorageChatPersistenceOptions extends AiChatCodecOptions {
+  /** Web Storage backend to use. Defaults to `'localStorage'`. */
+  readonly storage?: 'localStorage' | 'sessionStorage' | Storage;
+  /** Key prefix prepended to thread IDs. Defaults to `'@angular-helpers/ai:chat:'`. */
+  readonly keyPrefix?: string;
+  /** Angular `PLATFORM_ID` value used for SSR detection. Automatically injected by `withChatPersistence()`. */
+  readonly platformId?: object;
+}
+
 /** Options for `injectChat()`. */
 export interface AiChatOptions extends LanguageModelOptions {
   readonly initialMessages?: readonly AiChatMessage[];
   readonly generateId?: () => string;
+  /** Static or reactive thread identifier for automatic persistence and thread switching. */
+  readonly threadId?: AiChatThreadId;
+  /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
+  readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
 }
 
 /** Signal-first handle returned by `injectChat()`. */
@@ -373,6 +451,7 @@ export interface AiChatHandle {
   readonly messages: Signal<readonly AiChatMessage[]>;
   readonly status: Signal<AiChatStatus>;
   readonly error: Signal<unknown>;
+  readonly persistenceError: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
@@ -383,6 +462,7 @@ export interface AiChatHandle {
   prepare(): Promise<void>;
   sendMessage(input: AiPromptInput): Promise<AiChatMessage | null>;
   regenerate(): Promise<AiChatMessage | null>;
+  setMessages(messages: readonly AiChatMessage[]): void;
   stop(): void;
   clear(): void;
   destroy(): void;
@@ -625,6 +705,10 @@ export interface AiAgentOptions extends LanguageModelOptions {
   readonly stopWhen?: (context: AiAgentStopContext) => boolean | Promise<boolean>;
   /** Optional lifecycle hook invoked after each tool call completes. */
   readonly onToolCall?: (event: AiAgentToolCallEvent) => void | Promise<void>;
+  /** Static or reactive thread identifier for automatic persistence and thread switching. */
+  readonly threadId?: AiChatThreadId;
+  /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
+  readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
 }
 
 /** Signal-first handle returned by `injectAiAgent()`. */
@@ -636,6 +720,7 @@ export interface AiAgentHandle {
   readonly activeToolCalls: Signal<readonly AiToolCall[]>;
   readonly pendingApprovals: Signal<readonly AiToolApprovalRequest[]>;
   readonly error: Signal<unknown>;
+  readonly persistenceError: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly downloadProgress: Signal<number | null>;
@@ -645,6 +730,7 @@ export interface AiAgentHandle {
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
   respondToToolApproval(response: AiToolApprovalResponse): void;
+  setMessages(messages: readonly AiChatMessage[]): void;
   stop(): void;
   clear(): void;
   destroy(): void;
