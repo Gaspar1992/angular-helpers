@@ -4,5 +4,5 @@
     "compilationMode": "partial",
     "enableResourceInlining": true
   },
-  "exclude": ["**/*.spec.ts", "schematics/**/*"]
+  "exclude": ["**/*.spec.ts", "**/*.test-utils.ts", "schematics/**/*"]
 }
