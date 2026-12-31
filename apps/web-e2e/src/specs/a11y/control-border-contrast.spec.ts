@@ -202,7 +202,6 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
       );

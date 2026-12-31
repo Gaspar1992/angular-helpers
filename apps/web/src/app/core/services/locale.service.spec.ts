@@ -47,6 +47,21 @@ describe('LocaleService', () => {
     );
     expect(service.messages().footer.languageLabel).toBe('Español');
     expect(service.messages().footer.languagePath).toBe('/es');
+    expect(service.messages().searchModal.inputPlaceholder).toBe(
+      'Search functions, services, methods, demos...',
+    );
+    expect(service.messages().searchModal.allPackagesLabel).toBe('All Packages');
+    expect(service.messages().searchModal.suggestedSearches).toBe('Suggested searches');
+    expect(service.messages().searchModal.browsePackages).toBe('Browse packages');
+    expect(service.messages().searchModal.resultsAnnouncement(1, 'storage')).toBe(
+      'Found 1 result for storage',
+    );
+    expect(service.messages().searchModal.resultsAnnouncement(3, 'storage')).toBe(
+      'Found 3 results for storage',
+    );
+    expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
+      'No results for "xyz"',
+    );
   });
 
   it('switches to Spanish locale and dictionary on /es and records Spanish origin in sessionStorage', async () => {
@@ -71,6 +86,22 @@ describe('LocaleService', () => {
     expect(service.messages().footer.languageLabel).toBe('English');
     expect(service.messages().footer.languagePath).toBe('/');
     expect(service.messages().footer.license).toBe('Licencia MIT');
+    expect(service.messages().searchModal.inputPlaceholder).toBe(
+      'Buscar funciones, servicios, métodos, demos...',
+    );
+    expect(service.messages().searchModal.allPackagesLabel).toBe('Todos los paquetes');
+    expect(service.messages().searchModal.suggestedSearches).toBe('Búsquedas sugeridas');
+    expect(service.messages().searchModal.browsePackages).toBe('Explorar paquetes');
+    expect(service.messages().searchModal.recentHistory).toBe('Historial reciente');
+    expect(service.messages().searchModal.resultsAnnouncement(1, 'storage')).toBe(
+      'Se encontró 1 resultado para storage',
+    );
+    expect(service.messages().searchModal.resultsAnnouncement(3, 'storage')).toBe(
+      'Se encontraron 3 resultados para storage',
+    );
+    expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
+      'Sin resultados para "xyz"',
+    );
 
     // Navigating from /es to /docs switches locale back to en while preserving Spanish origin
     await router.navigateByUrl('/docs/security');
