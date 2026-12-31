@@ -72,7 +72,7 @@ test.describe('Worker Asset Serving Smoke Checks', () => {
     const audit = attachWorkerAuditListeners(page);
 
     await page.goto('/demo/worker-http-benchmark');
-    const firstRunButton = page.getByRole('button', { name: '▶ Run', exact: true }).first();
+    const firstRunButton = page.getByRole('button', { name: 'Run', exact: true }).first();
     await expect(firstRunButton).toBeVisible();
     await firstRunButton.click();
 

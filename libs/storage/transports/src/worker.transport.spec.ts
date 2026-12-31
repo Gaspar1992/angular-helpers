@@ -713,4 +713,109 @@ describe('WorkerStorageTransport', () => {
     unsub1();
     unsub2();
   });
+
+  it('should execute readMany, writeMany, deleteMany, clear, keys, values, and entries in a single postMessage each', async () => {
+    const readManyPromise = transport.readMany<number>(['a', 'b'], { serializer: 'toon' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(1);
+    expect(lastMessageSent.type).toBe('readMany');
+    expect(lastMessageSent.keys).toEqual(['a', 'b']);
+    expect(lastMessageSent.options.useToon).toBe(true);
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId, payload: [1, 2] },
+    } as MessageEvent);
+    expect(await readManyPromise).toEqual([1, 2]);
+
+    const cbA = vi.fn();
+    const cbB = vi.fn();
+    const cbOtherNs = vi.fn();
+    const unsubA = transport.onChange('a', cbA, { dbName: 'db1', storeName: 's1' });
+    const unsubB = transport.onChange('b', cbB, { dbName: 'db1', storeName: 's1' });
+    const unsubOther = transport.onChange('a', cbOtherNs, { dbName: 'db2', storeName: 's1' });
+
+    const writeManyPromise = transport.writeMany(
+      [
+        ['a', { v: 10 }],
+        ['b', { v: 20 }],
+      ],
+      { dbName: 'db1', storeName: 's1' },
+    );
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(2);
+    expect(lastMessageSent.type).toBe('writeMany');
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await writeManyPromise;
+    expect(cbA).toHaveBeenCalledWith({ v: 10 });
+    expect(cbB).toHaveBeenCalledWith({ v: 20 });
+    expect(cbOtherNs).not.toHaveBeenCalled();
+
+    const deleteManyPromise = transport.deleteMany(['a', 'b'], { dbName: 'db1', storeName: 's1' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(3);
+    expect(lastMessageSent.type).toBe('deleteMany');
+    expect(lastMessageSent.keys).toEqual(['a', 'b']);
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await deleteManyPromise;
+    expect(cbA).toHaveBeenLastCalledWith(undefined);
+    expect(cbB).toHaveBeenLastCalledWith(undefined);
+    expect(cbOtherNs).not.toHaveBeenCalled();
+
+    const clearPromise = transport.clear({ dbName: 'db1', storeName: 's1' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(4);
+    expect(lastMessageSent.type).toBe('clear');
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId },
+    } as MessageEvent);
+    await clearPromise;
+    expect(cbA).toHaveBeenCalledTimes(3);
+    expect(cbB).toHaveBeenCalledTimes(3);
+    expect(cbOtherNs).not.toHaveBeenCalled();
+
+    // Cross-tab clear event from worker only notifies matching namespace
+    mockWorker.onmessage({
+      data: { type: 'clear', storageType: 'indexeddb', dbName: 'db2', storeName: 's1' },
+    } as MessageEvent);
+    expect(cbOtherNs).toHaveBeenCalledTimes(1);
+    expect(cbOtherNs).toHaveBeenCalledWith(undefined);
+    expect(cbA).toHaveBeenCalledTimes(3);
+
+    const keysPromise = transport.keys({ dbName: 'db1', storeName: 's1' });
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(5);
+    expect(lastMessageSent.type).toBe('keys');
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId, payload: ['x', 'y'] },
+    } as MessageEvent);
+    expect(await keysPromise).toEqual(['x', 'y']);
+
+    const valuesPromise = transport.values<string>();
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(6);
+    expect(lastMessageSent.type).toBe('values');
+    mockWorker.onmessage({
+      data: { type: 'response', requestId: lastMessageSent.requestId, payload: ['v1', 'v2'] },
+    } as MessageEvent);
+    expect(await valuesPromise).toEqual(['v1', 'v2']);
+
+    const entriesPromise = transport.entries<number>();
+    expect(mockWorker.postMessage).toHaveBeenCalledTimes(7);
+    expect(lastMessageSent.type).toBe('entries');
+    mockWorker.onmessage({
+      data: {
+        type: 'response',
+        requestId: lastMessageSent.requestId,
+        payload: [
+          ['x', 1],
+          ['y', 2],
+        ],
+      },
+    } as MessageEvent);
+    expect(await entriesPromise).toEqual([
+      ['x', 1],
+      ['y', 2],
+    ]);
+
+    unsubA();
+    unsubB();
+    unsubOther();
+  });
 });

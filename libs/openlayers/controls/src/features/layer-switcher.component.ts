@@ -1,6 +1,7 @@
 // OlLayerSwitcherComponent - UI control for managing layer visibility
 
 import {
+  ChangeDetectionStrategy,
   Component,
   type ElementRef,
   input,
@@ -29,6 +30,7 @@ import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
  * ```
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-layer-switcher',
   host: {
     '(keydown.escape)': 'onEscape($event)',

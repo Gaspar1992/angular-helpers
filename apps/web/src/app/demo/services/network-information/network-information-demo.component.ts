@@ -1,12 +1,13 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   afterNextRender,
   Component,
-  type OnDestroy,
   inject,
   signal,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import {
   NetworkInformationService,
   injectNetworkInformation,
@@ -132,12 +133,13 @@ ngOnInit() {
     </app-demo-card>
   `,
 })
-export class NetworkInformationDemoComponent implements OnDestroy {
+export class NetworkInformationDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['network-information'];
   protected readonly signalCode = SIGNAL_CODE;
   protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(NetworkInformationService);
-  private readonly subs: Subscription[] = [];
+  private readonly destroyRef = inject(DestroyRef);
+  private watchSub: Subscription | null = null;
 
   readonly supported = signal<boolean | null>(null);
   readonly apiMode = signal<DemoApiMode>('Service');
@@ -163,14 +165,14 @@ export class NetworkInformationDemoComponent implements OnDestroy {
   startWatch(): void {
     if (!this.supported()) return;
     this.error.set(null);
-    this.subs.forEach((s) => s.unsubscribe());
-    this.subs.length = 0;
-    this.subs.push(
-      this.svc.watch().subscribe({
+    this.watchSub?.unsubscribe();
+    this.watchSub = this.svc
+      .watch()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
         next: (n) => this.networkInfo.set(n),
         error: (err: unknown) => this.error.set(normalizeApiError(err, 'Network Information')),
-      }),
-    );
+      });
   }
 
   setMode(mode: DemoApiMode): void {
@@ -179,9 +181,5 @@ export class NetworkInformationDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }

@@ -57,3 +57,20 @@ export {
   type WindowScrollOptions,
   type WindowScrollRef,
 } from './fns/inject-window-scroll';
+export {
+  injectScroll,
+  type ScrollTarget,
+  type ScrollResolvedTarget,
+  type ScrollTargetInput,
+  type ScrollEdges,
+  type ScrollOffset,
+  type ScrollToPositionOptions,
+  type ScrollOptions,
+  type ScrollRef,
+} from './fns/inject-scroll';
+export {
+  injectInfiniteScroll,
+  type InfiniteScrollDirection,
+  type InfiniteScrollOptions,
+  type InfiniteScrollRef,
+} from './fns/inject-infinite-scroll';

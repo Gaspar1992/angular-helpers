@@ -2238,6 +2238,222 @@ describe('@angular-helpers/ai/providers', () => {
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
 
+  describe('structured per-turn telemetry (inputTokens, outputTokens, totalTokens, finishReason)', () => {
+    it('extracts separate input/output tokens and normalized finishReason from OpenAI streaming and tool turns', async () => {
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+        if (body.stream) {
+          return makeStreamResponse([
+            'data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}\n\n',
+            'data: {"choices":[{"delta":{"content":" world"},"finish_reason":"length"}]}\n\n',
+            'data: {"choices":[],"usage":{"prompt_tokens":14,"completion_tokens":6,"total_tokens":20}}\n\n',
+            'data: [DONE]\n\n',
+          ]);
+        }
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: null,
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: { name: 'lookup', arguments: '{"q":"docs"}' },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+          usage: { prompt_tokens: 30, completion_tokens: 12, total_tokens: 42 },
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4o-mini',
+        contextWindow: 128000,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      let text = '';
+      for await (const chunk of session.promptStreaming('Hi')) {
+        text += chunk;
+      }
+      expect(text).toBe('Hello world');
+      expect(session.inputTokens).toBe(14);
+      expect(session.outputTokens).toBe(6);
+      expect(session.totalTokens).toBe(20);
+      expect(session.contextUsage).toBe(20);
+      expect(session.contextWindow).toBe(128000);
+      expect(session.finishReason).toBe('length');
+
+      const toolTurn = await session.promptToolTurn!({
+        messages: [{ id: '1', role: 'user', content: 'search', createdAt: new Date(0) }],
+        tools: [{ name: 'lookup', description: 'Lookup', execute: () => 'ok' }],
+      });
+      expect(toolTurn.toolCalls).toHaveLength(1);
+      expect(session.inputTokens).toBe(30);
+      expect(session.outputTokens).toBe(12);
+      expect(session.totalTokens).toBe(42);
+      expect(session.contextUsage).toBe(42);
+      expect(session.finishReason).toBe('tool-calls');
+    });
+
+    it('extracts separate input/output tokens and normalized finishReason from Anthropic streaming and tool turns', async () => {
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+        if (body.stream) {
+          return makeStreamResponse([
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":25}}}\n\n',
+            'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Claude reply"}}\n\n',
+            'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9}}\n\n',
+          ]);
+        }
+        return makeJsonResponse({
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'calc', input: { x: 2 } }],
+          stop_reason: 'tool_use',
+          usage: { input_tokens: 40, output_tokens: 15 },
+        });
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-6',
+        contextWindow: 200000,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      let text = '';
+      for await (const chunk of session.promptStreaming('Hi')) {
+        text += chunk;
+      }
+      expect(text).toBe('Claude reply');
+      expect(session.inputTokens).toBe(25);
+      expect(session.outputTokens).toBe(9);
+      expect(session.totalTokens).toBe(34);
+      expect(session.contextUsage).toBe(34);
+      expect(session.contextWindow).toBe(200000);
+      expect(session.finishReason).toBe('stop');
+
+      const toolTurn = await session.promptToolTurn!({
+        messages: [{ id: '1', role: 'user', content: 'calc', createdAt: new Date(0) }],
+        tools: [{ name: 'calc', description: 'Calc', execute: () => 4 }],
+      });
+      expect(toolTurn.toolCalls).toHaveLength(1);
+      expect(session.inputTokens).toBe(40);
+      expect(session.outputTokens).toBe(15);
+      expect(session.totalTokens).toBe(55);
+      expect(session.contextUsage).toBe(55);
+      expect(session.finishReason).toBe('tool-calls');
+    });
+
+    it('extracts separate input/output tokens and normalized finishReason from Gemini streaming and tool turns', async () => {
+      const mockFetch = vi.fn(async (url: RequestInfo | URL) => {
+        if (String(url).includes('streamGenerateContent')) {
+          return makeStreamResponse([
+            'data: {"candidates":[{"content":{"parts":[{"text":"Gemini"}]}}]}\n\n',
+            'data: {"candidates":[{"content":{"parts":[{"text":" ok"}]},"finishReason":"SAFETY"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":5,"totalTokenCount":16}}\n\n',
+          ]);
+        }
+        return makeJsonResponse({
+          candidates: [
+            {
+              content: {
+                parts: [{ functionCall: { name: 'weather', args: { city: 'Madrid' } } }],
+              },
+              finishReason: 'STOP',
+            },
+          ],
+          usageMetadata: { promptTokenCount: 22, candidatesTokenCount: 8, totalTokenCount: 30 },
+        });
+      });
+
+      const provider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        contextWindow: 1000000,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      let text = '';
+      for await (const chunk of session.promptStreaming('Hi')) {
+        text += chunk;
+      }
+      expect(text).toBe('Gemini ok');
+      expect(session.inputTokens).toBe(11);
+      expect(session.outputTokens).toBe(5);
+      expect(session.totalTokens).toBe(16);
+      expect(session.contextUsage).toBe(16);
+      expect(session.contextWindow).toBe(1000000);
+      expect(session.finishReason).toBe('content-filter');
+
+      const toolTurn = await session.promptToolTurn!({
+        messages: [{ id: '1', role: 'user', content: 'weather', createdAt: new Date(0) }],
+        tools: [{ name: 'weather', description: 'Weather', execute: () => 'sunny' }],
+      });
+      expect(toolTurn.toolCalls).toHaveLength(1);
+      expect(session.inputTokens).toBe(22);
+      expect(session.outputTokens).toBe(8);
+      expect(session.totalTokens).toBe(30);
+      expect(session.contextUsage).toBe(30);
+      expect(session.finishReason).toBe('tool-calls');
+    });
+
+    it('extracts separate input/output tokens and normalized finishReason from Ollama streaming and tool turns', async () => {
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+        if (body.stream) {
+          return makeStreamResponse([
+            '{"message":{"content":"Local "},"done":false}\n',
+            '{"message":{"content":"model"},"done":true,"done_reason":"stop","prompt_eval_count":17,"eval_count":8}\n',
+          ]);
+        }
+        return makeJsonResponse({
+          message: {
+            content: '',
+            tool_calls: [{ function: { name: 'ping', arguments: {} } }],
+          },
+          done: true,
+          done_reason: 'stop',
+          prompt_eval_count: 19,
+          eval_count: 6,
+        });
+      });
+
+      const provider = createOllamaProvider({
+        model: 'llama3.2',
+        numCtx: 8192,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      let text = '';
+      for await (const chunk of session.promptStreaming('Hi')) {
+        text += chunk;
+      }
+      expect(text).toBe('Local model');
+      expect(session.inputTokens).toBe(17);
+      expect(session.outputTokens).toBe(8);
+      expect(session.totalTokens).toBe(25);
+      expect(session.contextUsage).toBe(25);
+      expect(session.contextWindow).toBe(8192);
+      expect(session.finishReason).toBe('stop');
+
+      const toolTurn = await session.promptToolTurn!({
+        messages: [{ id: '1', role: 'user', content: 'ping', createdAt: new Date(0) }],
+        tools: [{ name: 'ping', description: 'Ping', execute: () => 'pong' }],
+      });
+      expect(toolTurn.toolCalls).toHaveLength(1);
+      expect(session.inputTokens).toBe(19);
+      expect(session.outputTokens).toBe(6);
+      expect(session.totalTokens).toBe(25);
+      expect(session.contextUsage).toBe(25);
+      expect(session.finishReason).toBe('tool-calls');
+    });
+  });
+
   it('retains multimodal message content parts in session history snapshot and getMessages across turns', () => {
     const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
     const parts = [

@@ -279,7 +279,7 @@ describe('DemoHomeComponent', () => {
     expect(copyBtn.textContent?.trim()).toBe('Copy');
   });
 
-  it('switches package manager across all 9 demo cards and wraps install commands without truncate', () => {
+  it('switches package manager via an accessible radiogroup across all 9 demo cards and wraps install commands without truncate', () => {
     const fixture = TestBed.createComponent(DemoHomeComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
@@ -287,8 +287,17 @@ describe('DemoHomeComponent', () => {
     const switcher = host.querySelector('[data-testid="demo-home-pm-switcher"]') as HTMLElement;
     expect(switcher).toBeTruthy();
 
-    const tabs = Array.from(switcher.querySelectorAll('button[role="tab"]')) as HTMLButtonElement[];
-    expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+    const radiogroup = switcher.querySelector(
+      '[role="radiogroup"][aria-label="Package manager"]',
+    ) as HTMLElement;
+    expect(radiogroup).toBeTruthy();
+    expect(switcher.querySelector('[role="tablist"]')).toBeNull();
+    expect(switcher.querySelector('[role="tab"]')).toBeNull();
+
+    const radios = Array.from(
+      radiogroup.querySelectorAll('button[role="radio"]'),
+    ) as HTMLButtonElement[];
+    expect(radios.map((r) => r.textContent?.trim())).toEqual([
       'ng add',
       'pnpm',
       'npm',
@@ -296,24 +305,103 @@ describe('DemoHomeComponent', () => {
       'bun',
     ]);
 
-    // Switch to npm
-    tabs[2].click();
-    fixture.detectChanges();
+    // Default selection is pnpm (index 1)
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1', '-1']);
 
     const strips = Array.from(
       host.querySelectorAll('[data-testid="demo-card-install-strip"] code'),
     ) as HTMLElement[];
     expect(strips.length).toBe(PUBLIC_DEMO_SECTIONS.length);
-    for (const code of strips) {
-      expect(code.textContent?.trim()).toMatch(/^npm install @angular-helpers\//);
-      expect(code.classList.contains('truncate')).toBe(false);
-      expect(code.classList.contains('whitespace-normal')).toBe(true);
-      expect(code.classList.contains('break-words')).toBe(true);
+
+    // Click through all five package managers and verify aria-checked, tabindex, and install commands
+    const expectedPrefixes = [
+      /^ng add @angular-helpers\//,
+      /^pnpm add @angular-helpers\//,
+      /^npm install @angular-helpers\//,
+      /^yarn add @angular-helpers\//,
+      /^bun add @angular-helpers\//,
+    ];
+
+    for (let i = 0; i < radios.length; i++) {
+      radios[i].click();
+      fixture.detectChanges();
+
+      expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(
+        radios.map((_, idx) => String(idx === i)),
+      );
+      expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(
+        radios.map((_, idx) => (idx === i ? '0' : '-1')),
+      );
+
+      for (const code of strips) {
+        expect(code.textContent?.trim()).toMatch(expectedPrefixes[i]);
+        expect(code.classList.contains('truncate')).toBe(false);
+        expect(code.classList.contains('whitespace-normal')).toBe(true);
+        expect(code.classList.contains('break-words')).toBe(true);
+      }
     }
 
-    // Switch to ng add
-    tabs[0].click();
+    // Verify exact command for ng add
+    radios[0].click();
     fixture.detectChanges();
+    expect(strips[0].textContent?.trim()).toBe('ng add @angular-helpers/browser-web-apis');
+
+    // Verify roving focus with ArrowRight, ArrowDown, End, ArrowLeft, ArrowUp, Home
+    const pmService = TestBed.inject(PackageManagerService);
+    radios[0].focus();
+    expect(document.activeElement).toBe(radios[0]);
+
+    radios[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[1]);
+    expect(pmService.current()).toBe('pnpm');
+    expect(radios[1].getAttribute('aria-checked')).toBe('true');
+    expect(radios[1].getAttribute('tabindex')).toBe('0');
+    expect(strips[0].textContent?.trim()).toBe('pnpm add @angular-helpers/browser-web-apis');
+
+    radios[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[2]);
+    expect(pmService.current()).toBe('npm');
+    expect(radios[2].getAttribute('aria-checked')).toBe('true');
+    expect(radios[2].getAttribute('tabindex')).toBe('0');
+    expect(strips[0].textContent?.trim()).toBe('npm install @angular-helpers/browser-web-apis');
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[4]);
+    expect(pmService.current()).toBe('bun');
+    expect(radios[4].getAttribute('aria-checked')).toBe('true');
+    expect(radios[4].getAttribute('tabindex')).toBe('0');
+    expect(strips[0].textContent?.trim()).toBe('bun add @angular-helpers/browser-web-apis');
+
+    radios[4].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[3]);
+    expect(pmService.current()).toBe('yarn');
+    expect(radios[3].getAttribute('aria-checked')).toBe('true');
+    expect(radios[3].getAttribute('tabindex')).toBe('0');
+    expect(strips[0].textContent?.trim()).toBe('yarn add @angular-helpers/browser-web-apis');
+
+    radios[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[2]);
+    expect(pmService.current()).toBe('npm');
+    expect(radios[2].getAttribute('aria-checked')).toBe('true');
+
+    radios[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(radios[0]);
+    expect(pmService.current()).toBe('ng add');
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+    expect(radios[0].getAttribute('tabindex')).toBe('0');
     expect(strips[0].textContent?.trim()).toBe('ng add @angular-helpers/browser-web-apis');
   });
 });

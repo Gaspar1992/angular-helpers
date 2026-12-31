@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiFinishReason,
   AiPromptContentPart,
   AiPromptMessage,
   AiProvider,
@@ -248,6 +249,26 @@ function assembleAnthropicRequest(
   };
 }
 
+function mapAnthropicFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'end_turn':
+    case 'stop_sequence':
+    case 'pause_turn':
+      return 'stop';
+    case 'max_tokens':
+      return 'length';
+    case 'tool_use':
+      return 'tool-calls';
+    case 'refusal':
+      return 'content-filter';
+    default:
+      return 'other';
+  }
+}
+
 /**
  * Protocol driver for Anthropic Messages native SSE API (`/v1/messages`).
  */
@@ -346,6 +367,10 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     const messageObj = frame['message'] as Record<string, unknown> | undefined;
+    const deltaObj = frame['delta'] as Record<string, unknown> | undefined;
+    const rawStopReason = frame['stop_reason'] ?? deltaObj?.['stop_reason'];
+    const finishReason = mapAnthropicFinishReason(rawStopReason);
+
     const usageRaw = (frame['usage'] ?? messageObj?.['usage']) as
       | Record<string, unknown>
       | undefined;
@@ -363,7 +388,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage);
+    return buildWireChunk(text, toolCalls, usage, finishReason);
   },
 });
 

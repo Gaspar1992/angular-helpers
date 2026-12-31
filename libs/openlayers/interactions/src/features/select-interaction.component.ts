@@ -1,4 +1,12 @@
-import { Component, DestroyRef, effect, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { outputFromObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { OlInteractionService } from '../services/interaction.service';
@@ -8,6 +16,7 @@ import type { AccessibleInteractionConfig, SelectHoverEvent } from '../models/in
  * Declarative component to configure an OpenLayers Select Interaction.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-select-interaction',
   template: '',
 })
