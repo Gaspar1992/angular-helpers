@@ -54,9 +54,9 @@ import {
     ScrollableRegionDirective,
   ],
   template: `
-    <div class="max-w-[900px] mx-auto py-6 sm:py-10 space-y-10 animate-in fade-in duration-500">
+    <div class="max-w-[900px] mx-auto py-2 sm:py-4 space-y-6 animate-in fade-in duration-500">
       <!-- Page Header -->
-      <header class="space-y-4" id="getting-started">
+      <header class="space-y-2.5" id="getting-started">
         <div class="flex flex-wrap items-center gap-3">
           <h1
             class="text-3xl sm:text-4xl font-black text-base-content tracking-tight leading-tight m-0"
@@ -77,21 +77,15 @@ import {
         </p>
 
         <!-- Version-aware contextual note -->
-        <div
-          class="rounded-xl border px-4 py-3 text-sm leading-relaxed"
-          [class.bg-primary/10]="isV22()"
-          [class.border-primary/25]="isV22()"
-          [class.text-base-content/85]="isV22()"
-          [class.bg-warning/10]="!isV22()"
-          [class.border-warning/30]="!isV22()"
-          [class.text-base-content/90]="!isV22()"
-          data-testid="version-context-note"
-        >
-          @if (isV22()) {
-            <strong class="font-bold text-primary">Viewing Angular v22 docs:</strong>
-            All {{ compatibilityMatrix.length }} packages and all {{ totalV22Apis }} new v22 signal,
-            AI/WebMCP, platform, storage, security, and testing APIs are enabled.
-          } @else {
+        @if (isV22()) {
+          <p class="text-xs text-text-muted m-0" data-testid="version-context-summary">
+            {{ compatibilityMatrix.length }} packages · {{ totalV22Apis }} new v22 APIs enabled
+          </p>
+        } @else {
+          <div
+            class="rounded-xl border px-4 py-3 text-sm leading-relaxed bg-warning/10 border-warning/30 text-base-content/90"
+            data-testid="version-context-note"
+          >
             <strong class="font-bold text-warning">Viewing Angular v21 LTS docs:</strong>
             {{ v21PackageCount }} of {{ compatibilityMatrix.length }} packages include Angular v21
             API docs. Upgrade to Angular v22 to unlock {{ totalV22Apis }} additional signal, WebMCP,
@@ -104,13 +98,13 @@ import {
               >v21 → v22 Migration</a
             >
             section below.
-          }
-        </div>
+          </div>
+        }
 
-        <!-- On-this-page Pill Navigation Bar -->
+        <!-- On-this-page Pill Navigation Bar (mobile/tablet only; desktop uses sidebar GUIDE nav) -->
         <nav
           aria-label="On this page"
-          class="flex flex-wrap items-center gap-2 pt-2"
+          class="flex lg:hidden flex-nowrap overflow-x-auto items-center gap-2 py-1"
           data-testid="getting-started-anchor-nav"
         >
           @for (item of guideItems; track item.id) {
@@ -120,7 +114,7 @@ import {
               queryParamsHandling="preserve"
               [attr.aria-current]="activeSection() === item.id ? 'location' : null"
               (click)="selectSection(item.id)"
-              class="inline-flex items-center min-h-8 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold border no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              class="inline-flex shrink-0 whitespace-nowrap items-center min-h-8 px-3.5 py-1.5 rounded-full text-xs font-mono font-semibold border no-underline transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               [class.bg-primary/15]="activeSection() === item.id"
               [class.border-primary/35]="activeSection() === item.id"
               [class.text-primary]="activeSection() === item.id"
@@ -142,25 +136,25 @@ import {
         aria-labelledby="installation-heading"
         class="scroll-mt-20 bg-base-200/70 border border-border-subtle rounded-2xl p-5 sm:p-6 space-y-5"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-3">
             <h2
               id="installation-heading"
               class="text-xl sm:text-2xl font-bold text-base-content tracking-tight m-0"
             >
               Installation
             </h2>
-            <p class="text-sm text-base-content/70 mt-1 mb-0">
-              Use Angular CLI schematics for automatic setup or install packages manually with
-              <code class="docs-inline-code">pnpm</code>, <code class="docs-inline-code">npm</code>,
-              or <code class="docs-inline-code">yarn</code>.
-            </p>
+            <span
+              class="shrink-0 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-mono font-bold"
+            >
+              Recommended
+            </span>
           </div>
-          <span
-            class="px-2.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-mono font-bold"
-          >
-            Recommended
-          </span>
+          <p class="text-sm text-base-content/70 m-0">
+            Use Angular CLI schematics for automatic setup or install packages manually with
+            <code class="docs-inline-code">pnpm</code>, <code class="docs-inline-code">npm</code>,
+            or <code class="docs-inline-code">yarn</code>.
+          </p>
         </div>
 
         <app-package-manager-switcher

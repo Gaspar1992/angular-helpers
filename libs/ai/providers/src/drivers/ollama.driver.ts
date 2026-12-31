@@ -5,43 +5,41 @@ import type {
   AiPromptContentPart,
   AiPromptMessage,
   AiProvider,
+  AiSessionOptions,
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
-import { encodeImageValue, hasMultimodalParts } from '../media-encoder';
+import { encodeImagePart, hasMediaParts, messagesHaveMediaParts } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import {
-  AiUnsupportedModalityError,
+  AiProviderUnsupportedModalityError,
   type AiWireRequest,
   type OllamaProviderConfig,
 } from '../providers.types';
+import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
-async function serializeOllamaMultimodalMessage(
-  role: string,
+async function serializeOllamaParts(
   parts: readonly AiPromptContentPart[],
-): Promise<Record<string, unknown>> {
+): Promise<{ content: string; images: string[] }> {
   const textParts: string[] = [];
   const images: string[] = [];
 
   for (const part of parts) {
+    if (part.type === 'audio') {
+      throw new AiProviderUnsupportedModalityError('ollama', 'audio');
+    }
     if (part.type === 'text') {
       textParts.push(part.value);
-    } else if (part.type === 'image') {
-      const encoded = await encodeImageValue(part.value);
-      images.push(encoded.data);
     } else {
-      throw new AiUnsupportedModalityError('ollama', 'audio');
+      const encoded = await encodeImagePart(part, 'ollama');
+      images.push(encoded.base64);
     }
   }
 
-  return {
-    role,
-    content: textParts.join('\n'),
-    ...(images.length > 0 ? { images } : {}),
-  };
+  return { content: textParts.join('\n'), images };
 }
 
 function serializeOllamaChatMessageSync(msg: AiChatMessage): Record<string, unknown> {
@@ -73,14 +71,13 @@ function serializeOllamaChatMessageSync(msg: AiChatMessage): Record<string, unkn
 async function serializeOllamaChatMessageAsync(
   msg: AiChatMessage,
 ): Promise<Record<string, unknown>> {
-  if (
-    msg.role === 'tool' ||
-    (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0)
-  ) {
-    return serializeOllamaChatMessageSync(msg);
-  }
-  if (hasMultimodalParts(msg.parts)) {
-    return serializeOllamaMultimodalMessage(msg.role, msg.parts);
+  if (msg.role !== 'tool' && hasMediaParts(msg.parts)) {
+    const { content, images } = await serializeOllamaParts(msg.parts!);
+    return {
+      ...serializeOllamaChatMessageSync(msg),
+      content,
+      ...(images.length > 0 ? { images } : {}),
+    };
   }
   return serializeOllamaChatMessageSync(msg);
 }
@@ -88,8 +85,13 @@ async function serializeOllamaChatMessageAsync(
 async function serializeOllamaPromptMessageAsync(
   msg: AiPromptMessage,
 ): Promise<Record<string, unknown>> {
-  if (hasMultimodalParts(msg.content)) {
-    return serializeOllamaMultimodalMessage(msg.role, msg.content);
+  if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+    const { content, images } = await serializeOllamaParts(msg.content);
+    return {
+      role: msg.role,
+      content,
+      ...(images.length > 0 ? { images } : {}),
+    };
   }
   return {
     role: msg.role,
@@ -97,19 +99,39 @@ async function serializeOllamaPromptMessageAsync(
   };
 }
 
-function buildOllamaRequestPayload(
+function assembleOllamaRequest(
   config: OllamaProviderConfig,
   serializedMessages: Record<string, unknown>[],
+  options: AiSessionOptions,
   tools: readonly AnyAiToolDescriptor[] | undefined,
   responseConstraint: object | undefined,
   stream: boolean,
 ): AiWireRequest {
   const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
+
+  const ollamaOptions: Record<string, unknown> = {};
+  if (config.numCtx !== undefined) {
+    ollamaOptions['num_ctx'] = config.numCtx;
+  }
+
+  const sampling = resolveAiSampling(options.samplingMode);
+  if (sampling) {
+    if (sampling.temperature !== undefined) {
+      ollamaOptions['temperature'] = sampling.temperature;
+    }
+    if (sampling.topP !== undefined) {
+      ollamaOptions['top_p'] = sampling.topP;
+    }
+    if (sampling.topK !== undefined) {
+      ollamaOptions['top_k'] = sampling.topK;
+    }
+  }
+
   const body: Record<string, unknown> = {
     model: config.model,
     messages: serializedMessages,
     stream,
-    ...(config.numCtx !== undefined ? { options: { num_ctx: config.numCtx } } : {}),
+    ...(Object.keys(ollamaOptions).length > 0 ? { options: ollamaOptions } : {}),
     ...(responseConstraint ? { format: responseConstraint } : {}),
   };
 
@@ -140,7 +162,6 @@ function mapOllamaFinishReason(
       return 'other';
   }
 }
-
 /**
  * Protocol driver for local Ollama native `/api/chat` NDJSON endpoints.
  */
@@ -148,31 +169,29 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   id: 'ollama',
   streamFormat: 'ndjson',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
-    const hasMedia = chatMessages
-      ? chatMessages.some((msg) => hasMultimodalParts(msg.parts))
-      : messages.some((msg) => hasMultimodalParts(msg.content));
-
-    if (!hasMedia) {
+  buildRequest({ config, messages, chatMessages, tools, options, responseConstraint, stream }) {
+    if (!messagesHaveMediaParts(messages, chatMessages)) {
       const serializedMessages = chatMessages
         ? chatMessages.map(serializeOllamaChatMessageSync)
         : mapPlainPromptMessages(messages);
-      return buildOllamaRequestPayload(
+      return assembleOllamaRequest(
         config,
         serializedMessages,
+        options,
         tools,
         responseConstraint,
         stream,
       );
     }
 
-    return (async (): Promise<AiWireRequest> => {
+    return (async () => {
       const serializedMessages = chatMessages
         ? await Promise.all(chatMessages.map(serializeOllamaChatMessageAsync))
         : await Promise.all(messages.map(serializeOllamaPromptMessageAsync));
-      return buildOllamaRequestPayload(
+      return assembleOllamaRequest(
         config,
         serializedMessages,
+        options,
         tools,
         responseConstraint,
         stream,

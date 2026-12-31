@@ -1,5 +1,5 @@
 import { ReadableStream } from 'node:stream/web';
-import { Component, Injectable, Injector, PLATFORM_ID, inject } from '@angular/core';
+import { Component, Injectable, Injector, PLATFORM_ID, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +13,7 @@ import type {
   AiAgentStatus,
   AiAgentToolCallEvent,
   AiChatMessage,
+  AiChatPersistenceAdapter,
   AiProvider,
   AiSession,
   AiToolCall,
@@ -21,6 +22,7 @@ import type {
 import {
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withProvider,
   withToolRegistry,
@@ -2486,6 +2488,265 @@ describe('injectAiAgent', () => {
       rafSpy.mockRestore();
       cancelRafSpy.mockRestore();
     }
+  });
+
+  describe('thread hydration and persistence', () => {
+    it('setMessages() cancels pending approvals, resets steps/sessionSyncState/session, and re-seeds initialPrompts', async () => {
+      const dangerousTool = defineAiTool({
+        name: 'deleteOrder',
+        description: 'Deletes an order',
+        needsApproval: true,
+        execute: vi.fn().mockReturnValue({ deleted: true }),
+      });
+
+      const session1 = makeMockSession({
+        contextUsage: 250,
+        contextWindow: 1000,
+        promptToolTurn: vi.fn().mockResolvedValue({
+          toolCalls: [{ id: 'tc-approval', name: 'deleteOrder', args: { id: '42' } }],
+        }),
+      });
+      const session2 = makeMockSession({
+        promptToolTurn: vi.fn().mockResolvedValue({
+          text: 'Resumed after hydration',
+        }),
+      });
+
+      let createCount = 0;
+      const createSessionSpy = vi.fn().mockImplementation(async () => {
+        createCount += 1;
+        return createCount === 1 ? session1 : session2;
+      });
+      const fallback: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: createSessionSpy,
+      };
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [dangerousTool],
+          initialPrompts: [{ role: 'user', content: 'Old config prompt' }],
+        }),
+      );
+
+      const pendingRun = agent.run('Delete order 42');
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+      expect(agent.steps()).toHaveLength(1);
+
+      const hydrated: readonly AiChatMessage[] = [
+        {
+          id: 'a1',
+          role: 'user',
+          content: 'Hydrated agent prompt',
+          createdAt: new Date('2026-06-10T08:00:00.000Z'),
+        },
+        {
+          id: 'a2',
+          role: 'assistant',
+          content: 'Hydrated agent answer',
+          createdAt: new Date('2026-06-10T08:00:02.000Z'),
+        },
+      ];
+
+      agent.setMessages(hydrated);
+      expect(agent.status()).toBe('ready');
+      expect(agent.pendingApprovals()).toEqual([]);
+      expect(agent.steps()).toEqual([]);
+      expect(agent.activeToolCalls()).toEqual([]);
+      expect(agent.contextUsage()).toBeNull();
+      expect(agent.messages()).toEqual(hydrated);
+      expect(session1.destroy).toHaveBeenCalledTimes(1);
+
+      await pendingRun;
+      expect(dangerousTool.execute).not.toHaveBeenCalled();
+
+      const nextReply = await agent.run('Continue hydrated thread');
+      expect(nextReply?.content).toBe('Resumed after hydration');
+      expect(createSessionSpy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          initialPrompts: [
+            { role: 'user', content: 'Hydrated agent prompt' },
+            { role: 'assistant', content: 'Hydrated agent answer' },
+          ],
+        }),
+        expect.any(Function),
+      );
+    });
+
+    it('switches reactive threadId, cancels pending approvals, ignores stale loads, and saves completed runs', async () => {
+      const savedByThread = new Map<string, readonly AiChatMessage[]>();
+      const resolvers = new Map<string, (msgs: readonly AiChatMessage[] | null) => void>();
+
+      const adapter: AiChatPersistenceAdapter = {
+        load: vi.fn((id: string) => {
+          return new Promise<readonly AiChatMessage[] | null>((resolve) => {
+            resolvers.set(id, resolve);
+          });
+        }),
+        save: vi.fn(async (id: string, msgs: readonly AiChatMessage[]) => {
+          savedByThread.set(id, msgs);
+        }),
+      };
+
+      const approvalTool = defineAiTool({
+        name: 'sendEmail',
+        description: 'Send email',
+        needsApproval: true,
+        execute: vi.fn().mockReturnValue({ sent: true }),
+      });
+
+      const session = makeMockSession({
+        promptToolTurn: vi
+          .fn()
+          .mockResolvedValueOnce({
+            toolCalls: [{ id: 'tc-email', name: 'sendEmail', args: {} }],
+          })
+          .mockResolvedValueOnce({
+            text: 'Agent turn saved',
+          }),
+      });
+      const fallback = makeMockProvider('fallback', 'downloadable', session);
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => fallback),
+            withChatPersistence(adapter),
+          ),
+        ],
+      });
+
+      const threadId = signal<string | null>('agent-1');
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [approvalTool],
+          threadId,
+        }),
+      );
+
+      TestBed.tick();
+      // Never auto-creates session for downloadable models on load
+      expect(fallback.createSession).not.toHaveBeenCalled();
+
+      resolvers.get('agent-1')?.([
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'Thread 1 msg',
+          createdAt: new Date('2026-06-11T00:00:00.000Z'),
+        },
+      ]);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(agent.messages()).toHaveLength(1);
+
+      // Start a run that pauses for approval
+      const pendingRun = agent.run('Send email now');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(agent.pendingApprovals()).toHaveLength(1);
+
+      // Switch to agent-2 then rapidly to agent-3
+      threadId.set('agent-2');
+      TestBed.tick();
+      expect(agent.pendingApprovals()).toEqual([]);
+      expect(agent.status()).toBe('ready');
+
+      threadId.set('agent-3');
+      TestBed.tick();
+
+      const thread3History: readonly AiChatMessage[] = [
+        {
+          id: 'm3',
+          role: 'user',
+          content: 'Thread 3 msg',
+          createdAt: new Date('2026-06-12T00:00:00.000Z'),
+        },
+      ];
+      resolvers.get('agent-3')?.(thread3History);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(agent.messages()).toEqual(thread3History);
+
+      // Out-of-order resolution of agent-2 must be ignored
+      resolvers.get('agent-2')?.([
+        {
+          id: 'm2',
+          role: 'user',
+          content: 'Stale thread 2',
+          createdAt: new Date('2026-06-11T12:00:00.000Z'),
+        },
+      ]);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(agent.messages()).toEqual(thread3History);
+
+      await pendingRun;
+
+      const reply = await agent.run('Finish thread 3');
+      expect(reply?.content).toBe('Agent turn saved');
+      expect(savedByThread.get('agent-3')).toHaveLength(3);
+      expect(savedByThread.get('agent-3')?.[2].content).toBe('Agent turn saved');
+    });
+
+    it('reports persistence write errors non-fatally and stays SSR-safe with withChatPersistence()', async () => {
+      const writeError = new Error('Storage full');
+      const onError = vi.fn();
+      const adapter: AiChatPersistenceAdapter = {
+        load: vi.fn().mockResolvedValue(null),
+        save: vi.fn().mockRejectedValue(writeError),
+      };
+
+      const session = makeMockSession({
+        promptToolTurn: vi.fn().mockResolvedValue({ text: 'Done despite quota' }),
+      });
+      const fallback = makeMockProvider('fallback', 'available', session);
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          threadId: 'agent-quota',
+          persistence: { adapter, onError },
+        }),
+      );
+
+      const reply = await agent.run('Run task');
+      expect(reply?.content).toBe('Done despite quota');
+      expect(agent.status()).toBe('ready');
+      expect(agent.error()).toBeNull();
+      expect(agent.persistenceError()).toBe(writeError);
+      expect(onError).toHaveBeenCalledWith(writeError, {
+        operation: 'save',
+        threadId: 'agent-quota',
+      });
+
+      // SSR check
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withChatPersistence({ storage: 'sessionStorage' })),
+        ],
+      });
+
+      const ssrThread = signal('ssr-agent');
+      const ssrAgent = TestBed.runInInjectionContext(() => injectAiAgent({ threadId: ssrThread }));
+      TestBed.tick();
+      await Promise.resolve();
+      expect(ssrAgent.messages()).toEqual([]);
+      expect(ssrAgent.persistenceError()).toBeNull();
+    });
   });
 
   it('exposes activeProviderId and aborts pending session creation when stop() is called during prepare()', async () => {

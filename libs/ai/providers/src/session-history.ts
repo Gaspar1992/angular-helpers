@@ -74,17 +74,13 @@ export function createAiSessionHistory(
     },
     commitTurn(userInput: AiPromptInput, assistantText: string): void {
       for (const msg of normalizePromptInput(userInput)) {
-        entries.push({
-          role: msg.role,
-          content: Array.isArray(msg.content) ? [...msg.content] : msg.content,
-          ...(msg.prefix !== undefined ? { prefix: msg.prefix } : {}),
-        });
+        entries.push(clonePromptMessage(msg));
       }
       entries.push({ role: 'assistant', content: assistantText });
     },
     append(input: AiPromptInput): void {
       for (const msg of normalizePromptInput(input)) {
-        entries.push(msg);
+        entries.push(clonePromptMessage(msg));
       }
     },
     clone(): AiSessionHistory {

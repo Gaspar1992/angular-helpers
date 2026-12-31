@@ -2,14 +2,22 @@ import type {
   AiChatMessage,
   AiFinishReason,
   AiPromptContentPart,
+  AiPromptMessage,
   AiProvider,
+  AiSessionOptions,
   AiToolCall,
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
-import { encodeAudioValue, encodeImageValue, hasMultimodalParts } from '../media-encoder';
+import {
+  encodeAudioPart,
+  encodeImagePart,
+  hasMediaParts,
+  messagesHaveMediaParts,
+} from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireRequest, GeminiProviderConfig } from '../providers.types';
+import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
 import { buildWireChunk } from './driver-utils';
@@ -27,27 +35,27 @@ async function serializeGeminiParts(
     if (part.type === 'text') {
       result.push({ text: part.value });
     } else if (part.type === 'image') {
-      const encoded = await encodeImageValue(part.value);
+      const encoded = await encodeImagePart(part, 'gemini');
       result.push({
         inlineData: {
           mimeType: encoded.mimeType,
-          data: encoded.data,
+          data: encoded.base64,
         },
       });
     } else {
-      const encoded = await encodeAudioValue(part.value);
+      const encoded = await encodeAudioPart(part, 'gemini');
       result.push({
         inlineData: {
           mimeType: encoded.mimeType,
-          data: encoded.data,
+          data: encoded.base64,
         },
       });
     }
   }
-  return result.length > 0 ? result : [{ text: '' }];
+  return result;
 }
 
-function appendGeminiToolResult(contents: GeminiContentEntry[], msg: AiChatMessage): void {
+function appendGeminiToolMessage(contents: GeminiContentEntry[], msg: AiChatMessage): void {
   const responsePayload: Record<string, unknown> = msg.toolResult?.isError
     ? { error: msg.toolResult.error ?? msg.content }
     : typeof msg.toolResult?.output === 'object' &&
@@ -76,14 +84,11 @@ function appendGeminiToolResult(contents: GeminiContentEntry[], msg: AiChatMessa
   }
 }
 
-function appendGeminiAssistantChatMessage(
-  contents: GeminiContentEntry[],
+function buildGeminiAssistantEntry(
   msg: AiChatMessage,
-): void {
-  const parts: Record<string, unknown>[] = [];
-  if (msg.content.length > 0) {
-    parts.push({ text: msg.content });
-  }
+  prefixParts: Record<string, unknown>[],
+): GeminiContentEntry {
+  const parts = [...prefixParts];
   if (msg.toolCalls && msg.toolCalls.length > 0) {
     for (const call of msg.toolCalls) {
       parts.push({
@@ -97,7 +102,7 @@ function appendGeminiAssistantChatMessage(
   if (parts.length === 0) {
     parts.push({ text: '' });
   }
-  contents.push({ role: 'model', parts });
+  return { role: 'model', parts };
 }
 
 function serializeGeminiChatMessagesSync(
@@ -113,12 +118,13 @@ function serializeGeminiChatMessagesSync(
     }
 
     if (msg.role === 'tool') {
-      appendGeminiToolResult(contents, msg);
+      appendGeminiToolMessage(contents, msg);
       continue;
     }
 
     if (msg.role === 'assistant') {
-      appendGeminiAssistantChatMessage(contents, msg);
+      const prefix = msg.content.length > 0 ? [{ text: msg.content }] : [];
+      contents.push(buildGeminiAssistantEntry(msg, prefix));
       continue;
     }
 
@@ -141,28 +147,59 @@ async function serializeGeminiChatMessagesAsync(
     }
 
     if (msg.role === 'tool') {
-      appendGeminiToolResult(contents, msg);
+      appendGeminiToolMessage(contents, msg);
       continue;
     }
 
     if (msg.role === 'assistant') {
-      appendGeminiAssistantChatMessage(contents, msg);
+      const prefix = hasMediaParts(msg.parts)
+        ? await serializeGeminiParts(msg.parts!)
+        : msg.content.length > 0
+          ? [{ text: msg.content }]
+          : [];
+      contents.push(buildGeminiAssistantEntry(msg, prefix));
       continue;
     }
 
-    const parts = hasMultimodalParts(msg.parts)
-      ? await serializeGeminiParts(msg.parts)
-      : [{ text: msg.content }];
-    contents.push({ role: 'user', parts });
+    contents.push({
+      role: 'user',
+      parts: hasMediaParts(msg.parts)
+        ? await serializeGeminiParts(msg.parts!)
+        : [{ text: msg.content }],
+    });
   }
 
   return contents;
 }
 
-function buildGeminiRequestPayload(
+async function serializeGeminiPromptMessagesAsync(
+  messages: readonly AiPromptMessage[],
+  systemParts: Array<{ text: string }>,
+): Promise<GeminiContentEntry[]> {
+  const contents: GeminiContentEntry[] = [];
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      systemParts.push({ text: promptInputToText(msg) });
+    } else if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+      contents.push({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: await serializeGeminiParts(msg.content),
+      });
+    } else {
+      contents.push({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: promptInputToText(msg) }],
+      });
+    }
+  }
+  return contents;
+}
+
+function assembleGeminiRequest(
   config: GeminiProviderConfig,
   contents: GeminiContentEntry[],
   systemParts: Array<{ text: string }>,
+  options: AiSessionOptions,
   tools: readonly AnyAiToolDescriptor[] | undefined,
   responseConstraint: object | undefined,
   stream: boolean,
@@ -189,11 +226,27 @@ function buildGeminiRequestPayload(
     ];
   }
 
+  const generationConfig: Record<string, unknown> = {};
   if (responseConstraint) {
-    body['generationConfig'] = {
-      responseMimeType: 'application/json',
-      responseSchema: responseConstraint,
-    };
+    generationConfig['responseMimeType'] = 'application/json';
+    generationConfig['responseSchema'] = responseConstraint;
+  }
+
+  const sampling = resolveAiSampling(options.samplingMode);
+  if (sampling) {
+    if (sampling.temperature !== undefined) {
+      generationConfig['temperature'] = sampling.temperature;
+    }
+    if (sampling.topP !== undefined) {
+      generationConfig['topP'] = sampling.topP;
+    }
+    if (sampling.topK !== undefined) {
+      generationConfig['topK'] = sampling.topK;
+    }
+  }
+
+  if (Object.keys(generationConfig).length > 0) {
+    body['generationConfig'] = generationConfig;
   }
 
   return {
@@ -235,15 +288,11 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
   id: 'gemini',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
-    const hasMedia = chatMessages
-      ? chatMessages.some((msg) => hasMultimodalParts(msg.parts))
-      : messages.some((msg) => hasMultimodalParts(msg.content));
+  buildRequest({ config, messages, chatMessages, tools, options, responseConstraint, stream }) {
+    const systemParts: Array<{ text: string }> = [];
 
-    if (!hasMedia) {
-      const systemParts: Array<{ text: string }> = [];
+    if (!messagesHaveMediaParts(messages, chatMessages)) {
       let contents: GeminiContentEntry[];
-
       if (chatMessages) {
         contents = serializeGeminiChatMessagesSync(chatMessages, systemParts);
       } else {
@@ -260,44 +309,26 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
           }
         }
       }
-
-      return buildGeminiRequestPayload(
+      return assembleGeminiRequest(
         config,
         contents,
         systemParts,
+        options,
         tools,
         responseConstraint,
         stream,
       );
     }
 
-    return (async (): Promise<AiWireRequest> => {
-      const systemParts: Array<{ text: string }> = [];
-      let contents: GeminiContentEntry[];
-
-      if (chatMessages) {
-        contents = await serializeGeminiChatMessagesAsync(chatMessages, systemParts);
-      } else {
-        contents = [];
-        for (const msg of messages) {
-          if (msg.role === 'system') {
-            systemParts.push({ text: promptInputToText(msg) });
-          } else {
-            const parts = hasMultimodalParts(msg.content)
-              ? await serializeGeminiParts(msg.content)
-              : [{ text: promptInputToText(msg) }];
-            contents.push({
-              role: msg.role === 'assistant' ? 'model' : 'user',
-              parts,
-            });
-          }
-        }
-      }
-
-      return buildGeminiRequestPayload(
+    return (async () => {
+      const contents = chatMessages
+        ? await serializeGeminiChatMessagesAsync(chatMessages, systemParts)
+        : await serializeGeminiPromptMessagesAsync(messages, systemParts);
+      return assembleGeminiRequest(
         config,
         contents,
         systemParts,
+        options,
         tools,
         responseConstraint,
         stream,

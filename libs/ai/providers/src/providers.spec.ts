@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWireChunk, mapPlainPromptMessages } from './drivers/driver-utils';
 import { executeWireFetch } from './http-utils';
-import { bytesToBase64 } from './media-encoder';
 import {
   createToolCallAccumulator,
   normalizeDriverToolCalls,
@@ -22,7 +21,7 @@ import {
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
-  AiUnsupportedModalityError,
+  AiProviderUnsupportedModalityError,
   anthropicWireDriver,
   createAiProvider,
   createAdkProxyProvider,
@@ -32,12 +31,16 @@ import {
   createHttpProxyProvider,
   createOllamaProvider,
   createOpenAiCompatibleProvider,
+  createOpenAiResponsesProvider,
+  createVercelAiProvider,
   defineAiProviderDriver,
   geminiWireDriver,
   httpProxyWireDriver,
   ollamaWireDriver,
+  openAiResponsesWireDriver,
   openAiWireDriver,
   parseWireStream,
+  vercelAiWireDriver,
   type AiBaseHttpProviderConfig,
 } from './index';
 
@@ -2429,8 +2432,8 @@ describe('@angular-helpers/ai/providers', () => {
     });
   });
 
-  it('retains multimodal message content parts across commitTurn and clone in session history', () => {
-    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  it('retains multimodal message content parts in session history snapshot and getMessages across turns', () => {
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
     const parts = [
       { type: 'text' as const, value: 'Describe this image' },
       { type: 'image' as const, value: imageBytes },
@@ -2439,364 +2442,1237 @@ describe('@angular-helpers/ai/providers', () => {
     const history = createAiSessionHistory();
     history.commitTurn({ role: 'user', content: parts }, 'A tiny PNG.');
 
-    expect(history.snapshot()).toEqual([
+    const expectedCommitted = [
       { role: 'user', content: parts },
       { role: 'assistant', content: 'A tiny PNG.' },
-    ]);
-
-    const cloned = history.clone();
-    cloned.commitTurn('Follow-up question', 'Follow-up answer');
-    expect(cloned.snapshot()).toEqual([
-      { role: 'user', content: parts },
-      { role: 'assistant', content: 'A tiny PNG.' },
-      { role: 'user', content: 'Follow-up question' },
-      { role: 'assistant', content: 'Follow-up answer' },
-    ]);
-    // Original history remains isolated from clone mutations.
-    expect(history.snapshot()).toHaveLength(2);
-  });
-
-  it('serializes OpenAI multimodal image_url and input_audio parts in prompt and promptToolTurn flows', async () => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa]);
-    const wavBytes = new Uint8Array([
-      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
-    ]);
-    const pngBase64 = bytesToBase64(pngBytes);
-    const wavBase64 = bytesToBase64(wavBytes);
-    const capturedBodies: Array<Record<string, unknown>> = [];
-
-    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return makeJsonResponse({
-        choices: [{ message: { content: 'Looks like a PNG and WAV.' } }],
-      });
-    });
-
-    const provider = createOpenAiCompatibleProvider({
-      model: 'gpt-4o',
-      apiKey: 'sk-test',
-      fetch: mockFetch as typeof fetch,
-    });
-    const session = await provider.createSession();
-
-    const imageBlob = new Blob([pngBytes], { type: 'image/png' });
-    const answer = await session.prompt({
-      role: 'user',
-      content: [
-        { type: 'text', value: 'Inspect both attachments' },
-        { type: 'image', value: imageBlob },
-        { type: 'audio', value: wavBytes },
-      ],
-    });
-    expect(answer).toBe('Looks like a PNG and WAV.');
-
-    // Turn 2 verifies committed multimodal parts are replayed in history.
-    await session.prompt('What color was the image?');
-    expect(capturedBodies[1]['messages']).toEqual([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Inspect both attachments' },
-          { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
-          { type: 'input_audio', input_audio: { data: wavBase64, format: 'wav' } },
-        ],
-      },
-      { role: 'assistant', content: 'Looks like a PNG and WAV.' },
-      { role: 'user', content: 'What color was the image?' },
-    ]);
-
-    // Tool-calling flow with chatMessages.parts
-    const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
-    const mp3Base64 = bytesToBase64(mp3Bytes);
-    await session.promptToolTurn!({
-      messages: [
-        {
-          id: 'u-1',
-          role: 'user',
-          content: 'Check image and audio',
-          parts: [
-            { type: 'text', value: 'Check image and audio' },
-            { type: 'image', value: pngBytes.buffer.slice(0) },
-            { type: 'audio', value: new Blob([mp3Bytes], { type: 'audio/mpeg' }) },
-          ],
-          createdAt: new Date(0),
-        },
-      ],
-      tools: [],
-    });
-
-    expect(capturedBodies[2]['messages']).toEqual([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Check image and audio' },
-          { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
-          { type: 'input_audio', input_audio: { data: mp3Base64, format: 'mp3' } },
-        ],
-      },
+    ];
+    expect(history.snapshot()).toEqual(expectedCommitted);
+    expect(history.getMessages()).toEqual(expectedCommitted);
+    expect(history.getMessages('Follow-up')).toEqual([
+      ...expectedCommitted,
+      { role: 'user', content: 'Follow-up' },
     ]);
   });
 
-  it('serializes Gemini inlineData parts for both image and audio alongside text', async () => {
-    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
-    const wavBytes = new Uint8Array([
-      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
-    ]);
-    const jpegBase64 = bytesToBase64(jpegBytes);
-    const wavBase64 = bytesToBase64(wavBytes);
-    const capturedBodies: Array<Record<string, unknown>> = [];
-
-    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return makeJsonResponse({
-        candidates: [{ content: { parts: [{ text: 'Gemini saw both.' }] } }],
-      });
-    });
-
-    const provider = createGeminiProvider({
-      model: 'gemini-2.5-flash',
-      apiKey: 'gm-test',
-      fetch: mockFetch as typeof fetch,
-    });
-    const session = await provider.createSession();
-
-    await session.prompt({
-      role: 'user',
-      content: [
-        { type: 'text', value: 'Analyze media' },
-        { type: 'image', value: jpegBytes },
-        { type: 'audio', value: new Blob([wavBytes], { type: 'audio/wav' }) },
-      ],
-    });
-
-    expect(capturedBodies[0]['contents']).toEqual([
-      {
-        role: 'user',
-        parts: [
-          { text: 'Analyze media' },
-          { inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } },
-          { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
-        ],
-      },
-    ]);
-
-    await session.promptToolTurn!({
-      messages: [
-        {
-          id: 'u-1',
-          role: 'user',
-          content: 'Tool turn media',
-          parts: [
-            { type: 'text', value: 'Tool turn media' },
-            { type: 'image', value: new Blob([jpegBytes], { type: 'image/jpeg' }) },
-          ],
-          createdAt: new Date(0),
-        },
-      ],
-      tools: [],
-    });
-
-    expect(capturedBodies[1]['contents']).toEqual([
-      {
-        role: 'user',
-        parts: [
-          { text: 'Tool turn media' },
-          { inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } },
-        ],
-      },
-    ]);
-  });
-
-  it('serializes Anthropic base64 image blocks and throws AiUnsupportedModalityError on audio', async () => {
+  describe('multimodal content parts and samplingMode across all five HTTP drivers', () => {
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pngBase64 = Buffer.from(pngBytes).toString('base64');
     const wavBytes = new Uint8Array([
       0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
     ]);
-    const pngBase64 = bytesToBase64(pngBytes);
-    const capturedBodies: Array<Record<string, unknown>> = [];
+    const wavBase64 = Buffer.from(wavBytes).toString('base64');
 
-    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return makeJsonResponse({
-        content: [{ type: 'text', text: 'Anthropic saw the image.' }],
-      });
-    });
-
-    const provider = createAnthropicProvider({
-      model: 'claude-sonnet-4-20250514',
-      apiKey: 'ak-test',
-      fetch: mockFetch as typeof fetch,
-    });
-    const session = await provider.createSession();
-
-    await session.prompt({
-      role: 'user',
-      content: [
-        { type: 'text', value: 'Describe this PNG' },
-        { type: 'image', value: pngBytes },
-      ],
-    });
-
-    expect(capturedBodies[0]['messages']).toEqual([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Describe this PNG' },
-          {
-            type: 'image',
-            source: { type: 'base64', media_type: 'image/png', data: pngBase64 },
-          },
-        ],
-      },
-    ]);
-
-    const callsBeforeAudio = mockFetch.mock.calls.length;
-    await expect(
-      session.prompt({
-        role: 'user',
-        content: [
-          { type: 'text', value: 'Transcribe audio' },
-          { type: 'audio', value: wavBytes },
-        ],
-      }),
-    ).rejects.toMatchObject({
-      name: 'AiUnsupportedModalityError',
-      driverId: 'anthropic',
-      modality: 'audio',
-    });
-    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
-
-    await expect(
-      session.promptToolTurn!({
+    it('openAiWireDriver serializes text, image_url, input_audio, and samplingMode (temperature + top_p)', async () => {
+      const req = await openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4o-audio-preview' },
         messages: [
           {
-            id: 'u-audio',
             role: 'user',
-            content: 'Audio in tool turn',
-            parts: [{ type: 'audio', value: wavBytes }],
+            content: [
+              { type: 'text', value: 'Analyze both' },
+              { type: 'image', value: new Blob([pngBytes], { type: 'image/png' }) },
+              { type: 'audio', value: new Blob([wavBytes], { type: 'audio/wav' }) },
+            ],
+          },
+        ],
+        options: { samplingMode: 'predictable' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['temperature']).toBe(0.2);
+      expect(body['top_p']).toBe(0.3);
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Analyze both' },
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${pngBase64}` },
+            },
+            {
+              type: 'input_audio',
+              input_audio: { data: wavBase64, format: 'wav' },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('anthropicWireDriver serializes base64 images, clamps temperature to [0, 1], and throws AiProviderUnsupportedModalityError on audio before fetch', async () => {
+      const req = await anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'What is shown?' },
+              { type: 'image', value: pngBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'most-creative' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      // 'most-creative' resolves to temperature 1.5, clamped to 1 for Anthropic
+      expect(body['temperature']).toBe(1);
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'What is shown?' },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/png',
+                data: pngBase64,
+              },
+            },
+          ],
+        },
+      ]);
+
+      // Rejects audio before sending HTTP traffic
+      const mockFetch = vi.fn();
+      const provider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+      await expect(
+        session.prompt({
+          role: 'user',
+          content: [{ type: 'audio', value: wavBytes }],
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(AiProviderUnsupportedModalityError);
+        expect((err as AiProviderUnsupportedModalityError).driverId).toBe('anthropic');
+        expect((err as AiProviderUnsupportedModalityError).modality).toBe('audio');
+        return true;
+      });
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('geminiWireDriver serializes text and inlineData for images/audio and merges sampling into generationConfig', async () => {
+      const req = await geminiWireDriver.buildRequest({
+        config: { model: 'gemini-2.5-flash' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Inspect media' },
+              { type: 'image', value: pngBytes },
+              { type: 'audio', value: wavBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'most-predictable' },
+        responseConstraint: { type: 'object', properties: { summary: { type: 'string' } } },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['generationConfig']).toEqual({
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'object', properties: { summary: { type: 'string' } } },
+        temperature: 0,
+        topP: 0.1,
+        topK: 1,
+      });
+      expect(body['contents']).toEqual([
+        {
+          role: 'user',
+          parts: [
+            { text: 'Inspect media' },
+            { inlineData: { mimeType: 'image/png', data: pngBase64 } },
+            { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
+          ],
+        },
+      ]);
+    });
+
+    it('ollamaWireDriver attaches base64 images, merges sampling into options with num_ctx, and throws AiProviderUnsupportedModalityError on audio before fetch', async () => {
+      const req = await ollamaWireDriver.buildRequest({
+        config: { model: 'llava', numCtx: 8192 },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Describe photo' },
+              { type: 'image', value: pngBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'creative' },
+        stream: false,
+      });
+
+      const body = req.body as Record<string, unknown>;
+      expect(body['options']).toEqual({
+        num_ctx: 8192,
+        temperature: 1.2,
+        top_p: 0.95,
+        top_k: 80,
+      });
+      expect(body['messages']).toEqual([
+        {
+          role: 'user',
+          content: 'Describe photo',
+          images: [pngBase64],
+        },
+      ]);
+
+      // Rejects audio before sending HTTP traffic
+      const mockFetch = vi.fn();
+      const provider = createOllamaProvider({
+        model: 'llava',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+      await expect(
+        session.prompt({
+          role: 'user',
+          content: [{ type: 'audio', value: wavBytes }],
+        }),
+      ).rejects.toSatisfy((err: unknown) => {
+        expect(err).toBeInstanceOf(AiProviderUnsupportedModalityError);
+        expect((err as AiProviderUnsupportedModalityError).driverId).toBe('ollama');
+        expect((err as AiProviderUnsupportedModalityError).modality).toBe('audio');
+        return true;
+      });
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('httpProxyWireDriver includes encoded parts and samplingMode in default payload while preserving ctx for custom mapRequest', async () => {
+      const req = await httpProxyWireDriver.buildRequest({
+        config: { url: 'https://bff.example.test/ai', model: 'proxy-vision' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', value: 'Check media' },
+              { type: 'image', value: pngBytes },
+              { type: 'audio', value: wavBytes },
+            ],
+          },
+        ],
+        options: { samplingMode: 'balanced' },
+        stream: false,
+      });
+
+      expect(req.body).toEqual({
+        model: 'proxy-vision',
+        messages: [
+          {
+            role: 'user',
+            content: 'Check media',
+            parts: [
+              { type: 'text', value: 'Check media' },
+              { type: 'image', mimeType: 'image/png', data: pngBase64 },
+              { type: 'audio', mimeType: 'audio/wav', data: wavBase64 },
+            ],
+          },
+        ],
+        stream: false,
+        samplingMode: 'balanced',
+        sampling: { temperature: 0.7, topP: 0.8, topK: 20 },
+      });
+
+      // Custom mapRequest receives intact ctx.messages, ctx.chatMessages, and ctx.options
+      const imagePart = { type: 'image' as const, value: pngBytes };
+      let capturedCtx: unknown;
+      const customReq = await httpProxyWireDriver.buildRequest({
+        config: {
+          url: 'https://bff.example.test/custom',
+          mapRequest: (ctx) => {
+            capturedCtx = ctx;
+            return { custom: true };
+          },
+        },
+        messages: [{ role: 'user', content: [imagePart] }],
+        options: { samplingMode: 'greedy' },
+        stream: false,
+      });
+      expect(customReq.body).toEqual({ custom: true });
+      expect(
+        (capturedCtx as { messages: Array<{ content: unknown }> }).messages[0].content,
+      ).toEqual([imagePart]);
+      expect((capturedCtx as { options: { samplingMode: string } }).options.samplingMode).toBe(
+        'greedy',
+      );
+    });
+
+    it('preserves text-only wire payloads identically when samplingMode is omitted', () => {
+      const openAiReq = openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4.1-mini' },
+        messages: [{ role: 'user', content: [{ type: 'text', value: 'Hello' }] }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(openAiReq.body).toEqual({
+        model: 'gpt-4.1-mini',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const anthropicReq = anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(anthropicReq.body).toEqual({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const geminiReq = geminiWireDriver.buildRequest({
+        config: { model: 'gemini-2.5-flash' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(geminiReq.body).toEqual({
+        contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
+      });
+
+      const ollamaReq = ollamaWireDriver.buildRequest({
+        config: { model: 'llama3.2' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(ollamaReq.body).toEqual({
+        model: 'llama3.2',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+
+      const proxyReq = httpProxyWireDriver.buildRequest({
+        config: { url: 'https://bff.example.test/ai', model: 'm1' },
+        messages: [{ role: 'user', content: 'Hello' }],
+        options: {},
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(proxyReq.body).toEqual({
+        model: 'm1',
+        messages: [{ role: 'user', content: 'Hello' }],
+        stream: false,
+      });
+    });
+
+    it('preserves multimodal parts across multi-turn sessions and promptToolTurn() on all five drivers', async () => {
+      // Multi-turn session retains image part in turn 2 request body
+      const seenOpenAiBodies: Array<Record<string, unknown>> = [];
+      const openAiFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenOpenAiBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({ choices: [{ message: { content: 'Looks good' } }] });
+      });
+      const openAiProvider = createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        fetch: openAiFetch as typeof fetch,
+      });
+      const openAiSession = await openAiProvider.createSession({ samplingMode: 'predictable' });
+      await openAiSession.prompt({
+        role: 'user',
+        content: [
+          { type: 'text', value: 'First look' },
+          { type: 'image', value: pngBytes },
+        ],
+      });
+      await openAiSession.prompt('What color was it?');
+      expect(seenOpenAiBodies).toHaveLength(2);
+      const turn2Messages = seenOpenAiBodies[1]['messages'] as Array<{
+        role: string;
+        content: unknown;
+      }>;
+      expect(turn2Messages[0].content).toEqual([
+        { type: 'text', text: 'First look' },
+        { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+      ]);
+
+      // promptToolTurn() forwards msg.parts across all five drivers
+      const toolTurnInput = {
+        messages: [
+          {
+            id: 'm-1',
+            role: 'user' as const,
+            content: 'Inspect attachment',
+            parts: [
+              { type: 'text' as const, value: 'Inspect attachment' },
+              { type: 'image' as const, value: pngBytes },
+            ],
             createdAt: new Date(0),
           },
         ],
         tools: [],
-      }),
-    ).rejects.toBeInstanceOf(AiUnsupportedModalityError);
-    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
+      };
+
+      // OpenAI tool turn
+      const openAiToolBodies: Array<Record<string, unknown>> = [];
+      const openAiToolSession = await createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          openAiToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ choices: [{ message: { content: 'ok' } }] });
+        }) as typeof fetch,
+      }).createSession();
+      await openAiToolSession.promptToolTurn!(toolTurnInput);
+      expect((openAiToolBodies[0]['messages'] as Array<{ content: unknown }>)[0].content).toEqual([
+        { type: 'text', text: 'Inspect attachment' },
+        { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+      ]);
+
+      // Anthropic tool turn
+      const anthropicToolBodies: Array<Record<string, unknown>> = [];
+      const anthropicToolSession = await createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          anthropicToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ content: [{ type: 'text', text: 'ok' }] });
+        }) as typeof fetch,
+      }).createSession();
+      await anthropicToolSession.promptToolTurn!(toolTurnInput);
+      expect(
+        (anthropicToolBodies[0]['messages'] as Array<{ content: unknown }>)[0].content,
+      ).toEqual([
+        { type: 'text', text: 'Inspect attachment' },
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: 'image/png', data: pngBase64 },
+        },
+      ]);
+
+      // Gemini tool turn
+      const geminiToolBodies: Array<Record<string, unknown>> = [];
+      const geminiToolSession = await createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          geminiToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({
+            candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+          });
+        }) as typeof fetch,
+      }).createSession();
+      await geminiToolSession.promptToolTurn!(toolTurnInput);
+      expect((geminiToolBodies[0]['contents'] as Array<{ parts: unknown }>)[0].parts).toEqual([
+        { text: 'Inspect attachment' },
+        { inlineData: { mimeType: 'image/png', data: pngBase64 } },
+      ]);
+
+      // Ollama tool turn
+      const ollamaToolBodies: Array<Record<string, unknown>> = [];
+      const ollamaToolSession = await createOllamaProvider({
+        model: 'llava',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          ollamaToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ message: { content: 'ok' }, done: true });
+        }) as typeof fetch,
+      }).createSession();
+      await ollamaToolSession.promptToolTurn!(toolTurnInput);
+      expect(ollamaToolBodies[0]['messages']).toEqual([
+        { role: 'user', content: 'Inspect attachment', images: [pngBase64] },
+      ]);
+
+      // HTTP proxy tool turn
+      const proxyToolBodies: Array<Record<string, unknown>> = [];
+      const proxyToolSession = await createHttpProxyProvider({
+        url: 'https://bff.example.test/ai',
+        fetch: vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+          proxyToolBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({ text: 'ok' });
+        }) as typeof fetch,
+      }).createSession();
+      await proxyToolSession.promptToolTurn!(toolTurnInput);
+      expect((proxyToolBodies[0]['messages'] as Array<{ parts: unknown }>)[0].parts).toEqual([
+        { type: 'text', value: 'Inspect attachment' },
+        { type: 'image', mimeType: 'image/png', data: pngBase64 },
+      ]);
+
+      // OpenAI audio format mapping for mp3 and ogg
+      const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
+      const oggBytes = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00]);
+      const openAiAudioReq = await openAiWireDriver.buildRequest({
+        config: { model: 'gpt-4o-audio-preview' },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'audio', value: mp3Bytes },
+              { type: 'audio', value: oggBytes },
+            ],
+          },
+        ],
+        options: {},
+        stream: false,
+      });
+      expect(
+        (openAiAudioReq.body as { messages: Array<{ content: unknown }> }).messages[0].content,
+      ).toEqual([
+        {
+          type: 'input_audio',
+          input_audio: { data: Buffer.from(mp3Bytes).toString('base64'), format: 'mp3' },
+        },
+        {
+          type: 'input_audio',
+          input_audio: { data: Buffer.from(oggBytes).toString('base64'), format: 'ogg' },
+        },
+      ]);
+
+      // Anthropic legacy topP/topK without temperature
+      const anthropicLegacyReq = anthropicWireDriver.buildRequest({
+        config: { model: 'claude-sonnet-4-20250514' },
+        messages: [{ role: 'user', content: 'Hi' }],
+        options: { samplingMode: { topP: 0.9, topK: 15 } },
+        stream: false,
+      }) as { body: Record<string, unknown> };
+      expect(anthropicLegacyReq.body['top_p']).toBe(0.9);
+      expect(anthropicLegacyReq.body['top_k']).toBe(15);
+      expect(anthropicLegacyReq.body['temperature']).toBeUndefined();
+    });
   });
 
-  it('serializes Ollama images base64 array and throws AiUnsupportedModalityError on audio', async () => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const wavBytes = new Uint8Array([
-      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
-    ]);
-    const pngBase64 = bytesToBase64(pngBytes);
-    const capturedBodies: Array<Record<string, unknown>> = [];
+  it('parses SSE event metadata with sse-events format and includeSseEvent option without breaking sse', async () => {
+    const sseChunks = [
+      'event: response.output_text.delta\n',
+      'data: {"delta":"Hello "}\n\n',
+      'event: response.output_text.',
+      'delta\ndata: {"delta":"world"}\n\n',
+      'data: {"type":"plain"}\n\n',
+      'data: [DONE]\n\n',
+    ];
 
+    const sseEventsFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse-events')) {
+      sseEventsFrames.push(frame);
+    }
+
+    expect(sseEventsFrames).toEqual([
+      { event: 'response.output_text.delta', data: { delta: 'Hello ' } },
+      { event: 'response.output_text.delta', data: { delta: 'world' } },
+      { data: { type: 'plain' } },
+    ]);
+
+    const optionFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse', undefined, {
+      includeSseEvent: true,
+    })) {
+      optionFrames.push(frame);
+    }
+    expect(optionFrames).toEqual(sseEventsFrames);
+
+    // Default 'sse' format preserves backward-compatible raw payload behavior.
+    const defaultSseFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(makeStreamResponse(sseChunks), 'sse')) {
+      defaultSseFrames.push(frame);
+    }
+    expect(defaultSseFrames).toEqual([{ delta: 'Hello ' }, { delta: 'world' }, { type: 'plain' }]);
+
+    // Also handles back-to-back event blocks without blank lines and trailing remainder.
+    const compactResponse = makeStreamResponse([
+      'event: first\ndata: {"n":1}\nevent: second\ndata: {"n":2}',
+    ]);
+    const compactFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(compactResponse, 'sse-events')) {
+      compactFrames.push(frame);
+    }
+    expect(compactFrames).toEqual([
+      { event: 'first', data: { n: 1 } },
+      { event: 'second', data: { n: 2 } },
+    ]);
+  });
+
+  it('parses line-prefixed Vercel v4 Data Stream frames with vercel-data format', async () => {
+    const response = makeStreamResponse(
+      [
+        '0:"Hello "\n',
+        '0:"https://example.com:8080"\n',
+        '9:{"toolCallId":"call_1","toolName":"getWeather","args":{"city":"Madrid"}}\n',
+        'd:{"finishReason":"stop","usage":{"promptTokens":12,"completionTokens":8}}',
+      ],
+      'text/plain; charset=utf-8',
+    );
+
+    const frames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(response, 'vercel-data')) {
+      frames.push(frame);
+    }
+
+    expect(frames).toEqual([
+      { prefix: '0', value: 'Hello ' },
+      { prefix: '0', value: 'https://example.com:8080' },
+      {
+        prefix: '9',
+        value: {
+          toolCallId: 'call_1',
+          toolName: 'getWeather',
+          args: { city: 'Madrid' },
+        },
+      },
+      {
+        prefix: 'd',
+        value: {
+          finishReason: 'stop',
+          usage: { promptTokens: 12, completionTokens: 8 },
+        },
+      },
+    ]);
+  });
+
+  it('supports Vercel AI SDK v5 UI Message Stream via header negotiation (text, tool calls, usage, auth)', async () => {
+    let seenHeaders: Record<string, string> = {};
+    let seenBody: Record<string, unknown> = {};
     const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return makeJsonResponse({
-        message: { role: 'assistant', content: 'Ollama saw the image.' },
+      seenHeaders = (init?.headers as Record<string, string>) ?? {};
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const events = [
+            'data: {"type":"start","messageId":"msg_1"}\n\n',
+            'data: {"type":"text-delta","id":"t1","delta":"Hola "}\n\n',
+            'data: {"type":"text-delta","id":"t1","delta":"mundo"}\n\n',
+            'data: {"type":"tool-input-start","toolCallId":"call_v5","toolName":"getWeather"}\n\n',
+            'data: {"type":"tool-input-available","toolCallId":"call_v5","toolName":"getWeather","input":{"city":"Madrid"}}\n\n',
+            'data: {"type":"finish","messageMetadata":{"usage":{"inputTokens":20,"outputTokens":14,"totalTokens":34}}}\n\n',
+            'data: [DONE]\n\n',
+          ];
+          for (const chunk of events) {
+            controller.enqueue(encoder.encode(chunk));
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'x-vercel-ai-ui-message-stream': 'v1',
+        },
       });
     });
 
-    const provider = createOllamaProvider({
-      model: 'llava',
+    const provider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat',
+      model: 'gpt-4.1-mini',
+      getAuthHeaders: async () => ({ Authorization: 'Bearer bff-token' }),
+      contextWindow: 128000,
+      body: { chatId: 'chat-42' },
       fetch: mockFetch as typeof fetch,
     });
+
     const session = await provider.createSession();
+    const streamed: string[] = [];
+    for await (const chunk of session.promptStreaming!('Saluda')) {
+      streamed.push(chunk);
+    }
 
-    await session.prompt({
-      role: 'user',
-      content: [
-        { type: 'text', value: 'What is in this photo?' },
-        { type: 'image', value: new Blob([pngBytes], { type: 'image/png' }) },
+    expect(streamed.join('')).toBe('Hola mundo');
+    expect(seenHeaders['Authorization']).toBe('Bearer bff-token');
+    expect(seenBody['chatId']).toBe('chat-42');
+    expect(seenBody['model']).toBe('gpt-4.1-mini');
+    expect(session.contextUsage).toBe(34);
+    expect(session.contextWindow).toBe(128000);
+
+    // Also verifies tool calls and usage extraction in promptToolTurn against SSE BFF response.
+    const turnResult = await session.promptToolTurn!({
+      messages: [{ id: 'u1', role: 'user', content: 'Weather in Madrid?', createdAt: new Date(0) }],
+      tools: [
+        defineAiTool({
+          name: 'getWeather',
+          description: 'Get weather by city',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+          execute: async () => ({ temp: 22 }),
+        }),
       ],
     });
 
-    expect(capturedBodies[0]['messages']).toEqual([
-      {
-        role: 'user',
-        content: 'What is in this photo?',
-        images: [pngBase64],
-      },
+    expect(turnResult.text).toBe('Hola mundo');
+    expect(turnResult.toolCalls).toEqual([
+      { id: 'call_v5', name: 'getWeather', args: { city: 'Madrid' } },
     ]);
+  });
 
-    const callsBeforeAudio = mockFetch.mock.calls.length;
-    await expect(
-      session.prompt({
-        role: 'user',
-        content: [{ type: 'audio', value: wavBytes }],
-      }),
-    ).rejects.toMatchObject({
-      name: 'AiUnsupportedModalityError',
-      driverId: 'ollama',
-      modality: 'audio',
-    });
-    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
-
-    await session.promptToolTurn!({
-      messages: [
-        {
-          id: 'u-img',
-          role: 'user',
-          content: 'Inspect',
-          parts: [
-            { type: 'text', value: 'Inspect' },
-            { type: 'image', value: pngBytes },
-          ],
-          createdAt: new Date(0),
+  it('supports Vercel AI SDK v4 Data Stream via response-header negotiation and explicit protocol', async () => {
+    const makeV4Response = (includeHeader: boolean): Response => {
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const lines = [
+            'f:{"messageId":"msg_v4"}\n',
+            '0:"Weather: "\n',
+            '0:"sunny"\n',
+            '9:{"toolCallId":"call_v4","toolName":"lookupForecast","args":{"city":"Seville"}}\n',
+            'd:{"finishReason":"tool-calls","usage":{"promptTokens":15,"completionTokens":9}}\n',
+          ];
+          for (const line of lines) {
+            controller.enqueue(encoder.encode(line));
+          }
+          controller.close();
         },
-      ],
+      });
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          ...(includeHeader ? { 'x-vercel-ai-data-stream': 'v1' } : {}),
+        },
+      });
+    };
+
+    // 1. Auto-negotiated via x-vercel-ai-data-stream header
+    const autoProvider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat-v4',
+      contextWindow: 64000,
+      fetch: vi.fn(async () => makeV4Response(true)) as typeof fetch,
+    });
+    const autoSession = await autoProvider.createSession();
+    const textChunks: string[] = [];
+    for await (const chunk of autoSession.promptStreaming!('Forecast?')) {
+      textChunks.push(chunk);
+    }
+    expect(textChunks.join('')).toBe('Weather: sunny');
+    expect(autoSession.contextUsage).toBe(24);
+    expect(autoSession.contextWindow).toBe(64000);
+
+    // 2. Explicit protocol: 'data-stream' without needing response headers
+    const explicitProvider = createVercelAiProvider({
+      url: 'https://bff.example.test/api/chat-v4',
+      protocol: 'data-stream',
+      fetch: vi.fn(async () => makeV4Response(false)) as typeof fetch,
+    });
+    const explicitSession = await explicitProvider.createSession();
+    const toolTurn = await explicitSession.promptToolTurn!({
+      messages: [{ id: 'u1', role: 'user', content: 'Check Seville', createdAt: new Date(0) }],
       tools: [],
     });
 
-    expect(capturedBodies[1]['messages']).toEqual([
+    expect(toolTurn.text).toBe('Weather: sunny');
+    expect(toolTurn.toolCalls).toEqual([
+      { id: 'call_v4', name: 'lookupForecast', args: { city: 'Seville' } },
+    ]);
+    expect(explicitSession.contextUsage).toBe(24);
+    expect(vercelAiWireDriver.id).toBe('vercel-ai');
+  });
+
+  it('supports OpenAI Responses API (/v1/responses) streaming SSE, structured output, previousResponseId, and usage', async () => {
+    let seenUrl = '';
+    let seenAuth = '';
+    let seenBody: Record<string, unknown> = {};
+    const mockFetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      seenUrl = String(url);
+      const headers = (init?.headers as Record<string, string>) ?? {};
+      seenAuth = headers['Authorization'];
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return makeStreamResponse([
+        'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_2"}}\n\n',
+        'event: response.output_text.delta\ndata: {"delta":"{\\"status\\":"}\n\n',
+        'event: response.output_text.delta\ndata: {"delta":"\\"ok\\"}"}\n\n',
+        'event: response.output_item.done\ndata: {"item":{"type":"function_call","call_id":"call_resp_1","name":"notify","arguments":"{\\"channel\\":\\"ops\\"}"}}\n\n',
+        'event: response.completed\ndata: {"response":{"id":"resp_2","usage":{"input_tokens":30,"output_tokens":12,"total_tokens":42}}}\n\n',
+      ]);
+    });
+
+    let prevId: string | undefined = 'resp_1';
+    const provider = createOpenAiResponsesProvider({
+      baseUrl: 'https://api.openai.com/v1/',
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-resp-test',
+      instructions: 'Follow policy.',
+      previousResponseId: () => prevId,
+      store: true,
+      maxOutputTokens: 512,
+      structuredOutputName: 'status_payload',
+      structuredOutputStrict: true,
+      contextWindow: 128000,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'Be concise.' });
+    const snapshots: Array<{ status?: string }> = [];
+    for await (const snap of session.promptStructuredStreaming!<{ status: string }>('Ping', {
+      type: 'object',
+      properties: { status: { type: 'string' } },
+      required: ['status'],
+      additionalProperties: false,
+    })) {
+      snapshots.push(snap);
+    }
+
+    expect(seenUrl).toBe('https://api.openai.com/v1/responses');
+    expect(seenAuth).toBe('Bearer sk-resp-test');
+    expect(seenBody['model']).toBe('gpt-4.1-mini');
+    expect(seenBody['instructions']).toBe('Follow policy.\n\nBe concise.');
+    expect(seenBody['previous_response_id']).toBe('resp_1');
+    expect(seenBody['store']).toBe(true);
+    expect(seenBody['max_output_tokens']).toBe(512);
+    expect(seenBody['stream']).toBe(true);
+    expect(seenBody['input']).toEqual([{ role: 'user', content: 'Ping' }]);
+    expect(seenBody['text']).toEqual({
+      format: {
+        type: 'json_schema',
+        name: 'status_payload',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: { status: { type: 'string' } },
+          required: ['status'],
+          additionalProperties: false,
+        },
+      },
+    });
+    expect(snapshots[snapshots.length - 1]).toEqual({ status: 'ok' });
+    expect(session.contextUsage).toBe(42);
+    expect(session.contextWindow).toBe(128000);
+
+    // Verify parseFrame extracts function_call from response.output_item.done SSE envelope.
+    const toolFrame = openAiResponsesWireDriver.parseFrame(
       {
-        role: 'user',
-        content: 'Inspect',
-        images: [pngBase64],
+        event: 'response.output_item.done',
+        data: {
+          item: {
+            type: 'function_call',
+            call_id: 'call_resp_1',
+            name: 'notify',
+            arguments: '{"channel":"ops"}',
+          },
+        },
+      },
+      { model: 'gpt-4.1-mini' },
+    );
+    expect(toolFrame).toEqual({
+      toolCalls: [{ id: 'call_resp_1', name: 'notify', args: { channel: 'ops' } }],
+    });
+
+    prevId = undefined;
+  });
+
+  it('supports OpenAI Responses API non-streaming JSON output arrays and multi-turn tool calling', async () => {
+    const capturedBodies: Record<string, unknown>[] = [];
+    let callCount = 0;
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callCount += 1;
+      if (callCount === 1) {
+        return makeJsonResponse({
+          id: 'resp_tool_1',
+          object: 'response',
+          output: [
+            {
+              type: 'function_call',
+              call_id: 'call_weather_1',
+              name: 'getWeather',
+              arguments: '{"city":"Madrid"}',
+            },
+          ],
+          usage: { input_tokens: 18, output_tokens: 11, total_tokens: 29 },
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_tool_2',
+        object: 'response',
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Madrid is 22C and sunny.' }],
+          },
+        ],
+        usage: { input_tokens: 40, output_tokens: 10, total_tokens: 50 },
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-resp-tools',
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session = await provider.createSession({ systemPrompt: 'You are a weather assistant.' });
+    const weatherTool = defineAiTool({
+      name: 'getWeather',
+      description: 'Fetch weather by city',
+      inputSchema: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      execute: async () => ({ tempC: 22 }),
+    });
+
+    const turn1 = await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'What is the weather in Madrid?',
+          createdAt: new Date(0),
+        },
+      ],
+      tools: [weatherTool],
+    });
+
+    expect(turn1.toolCalls).toEqual([
+      { id: 'call_weather_1', name: 'getWeather', args: { city: 'Madrid' } },
+    ]);
+    expect(session.contextUsage).toBe(29);
+    expect(capturedBodies[0]['instructions']).toBe('You are a weather assistant.');
+    expect(capturedBodies[0]['tools']).toEqual([
+      {
+        type: 'function',
+        name: 'getWeather',
+        description: 'Fetch weather by city',
+        parameters: {
+          type: 'object',
+          properties: { city: { type: 'string' } },
+          required: ['city'],
+        },
+      },
+    ]);
+
+    const turn2 = await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'What is the weather in Madrid?',
+          createdAt: new Date(0),
+        },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: '',
+          toolCalls: turn1.toolCalls,
+          createdAt: new Date(1),
+        },
+        {
+          id: 'm3',
+          role: 'tool',
+          content: '{"tempC":22}',
+          toolResult: { toolCallId: 'call_weather_1', name: 'getWeather', output: { tempC: 22 } },
+          createdAt: new Date(2),
+        },
+      ],
+      tools: [weatherTool],
+    });
+
+    expect(turn2.text).toBe('Madrid is 22C and sunny.');
+    expect(session.contextUsage).toBe(50);
+    expect(capturedBodies[1]['input']).toEqual([
+      { role: 'user', content: 'What is the weather in Madrid?' },
+      {
+        type: 'function_call',
+        call_id: 'call_weather_1',
+        name: 'getWeather',
+        arguments: '{"city":"Madrid"}',
+      },
+      {
+        type: 'function_call_output',
+        call_id: 'call_weather_1',
+        output: '{"tempC":22}',
       },
     ]);
   });
 
-  it('includes encoded multimodal parts in httpProxyWireDriver default request serialization', async () => {
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const wavBytes = new Uint8Array([
-      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+  it('covers stream parser fallback paths for bodyless responses, malformed vercel-data lines, and trailing sse-events', async () => {
+    // 1. Bodyless Response fallback for sse-events (blank lines, back-to-back events, [DONE], trailing flush)
+    const bodylessSse = {
+      body: null,
+      text: async () =>
+        [
+          'event: response.output_text.delta',
+          'data: {"delta":"A"}',
+          '',
+          'event: first',
+          'data: {"n":1}',
+          'event: second',
+          'data: [DONE]',
+          'event: third',
+          'data: {"n":3}',
+        ].join('\n'),
+    } as unknown as Response;
+
+    const bodylessSseFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(bodylessSse, 'sse-events')) {
+      bodylessSseFrames.push(frame);
+    }
+    expect(bodylessSseFrames).toEqual([
+      { event: 'response.output_text.delta', data: { delta: 'A' } },
+      { event: 'first', data: { n: 1 } },
+      { event: 'third', data: { n: 3 } },
     ]);
-    const pngBase64 = bytesToBase64(pngBytes);
-    const wavBase64 = bytesToBase64(wavBytes);
 
-    const proxyReq = await httpProxyWireDriver.buildRequest({
-      config: { url: 'https://bff.example.test/ai', model: 'proxy-mm' },
-      messages: [
+    // 2. Bodyless Response fallback for vercel-data (valid lines, raw non-JSON value, line without colon)
+    const bodylessVercel = {
+      body: null,
+      text: async () => '\n0:"hi"\n2:not-valid-json\nplain-line\n',
+    } as unknown as Response;
+
+    const bodylessVercelFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(bodylessVercel, 'vercel-data')) {
+      bodylessVercelFrames.push(frame);
+    }
+    expect(bodylessVercelFrames).toEqual([
+      { prefix: '0', value: 'hi' },
+      { prefix: '2', value: 'not-valid-json' },
+      'plain-line',
+    ]);
+
+    // 3. Streaming sse-events with trailing remainder starting with 'event:'
+    const trailingEventResponse = makeStreamResponse([
+      'event: alpha\ndata: {"ok":true}\nevent: dangling',
+    ]);
+    const trailingFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(trailingEventResponse, 'sse-events')) {
+      trailingFrames.push(frame);
+    }
+    expect(trailingFrames).toEqual([{ event: 'alpha', data: { ok: true } }]);
+  });
+
+  it('covers vercelAiWireDriver format negotiation, request mapping, and frame parsing edge cases', () => {
+    const baseConfig = { url: 'https://bff.example.test/chat', contextWindow: 32000 };
+
+    // resolveStreamFormat branches
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response(''),
+        { ...baseConfig, protocol: 'ui-message-stream' },
+        true,
+      ),
+    ).toBe('sse');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'x-vercel-ai-ui-message-stream': '0' } }),
+        baseConfig,
+        false,
+      ),
+    ).toBe('json');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'content-type': 'text/event-stream' } }),
+        baseConfig,
+        false,
+      ),
+    ).toBe('sse');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'content-type': 'application/json' } }),
+        baseConfig,
+        true,
+      ),
+    ).toBe('json');
+    expect(vercelAiWireDriver.resolveStreamFormat!(new Response(''), baseConfig, true)).toBe('sse');
+    expect(vercelAiWireDriver.resolveStreamFormat!(new Response(''), baseConfig, false)).toBe(
+      'json',
+    );
+
+    // buildRequest with apiKey, chatMessages (toolCalls + toolResult), responseConstraint, and custom mapRequest
+    const defaultReq = vercelAiWireDriver.buildRequest({
+      config: { ...baseConfig, apiKey: 'sk-vercel' },
+      messages: [],
+      chatMessages: [
         {
-          role: 'user',
-          content: [
-            { type: 'text', value: 'Proxy multimodal' },
-            { type: 'image', value: pngBytes },
-            { type: 'audio', value: wavBytes },
-          ],
+          id: 'a1',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'tc1', name: 'search', args: { q: 'ng' } }],
+          createdAt: new Date(0),
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: '{"hits":1}',
+          toolResult: { toolCallId: 'tc1', name: 'search', output: { hits: 1 } },
+          createdAt: new Date(1),
         },
       ],
-      options: {},
+      responseConstraint: { type: 'object' },
       stream: false,
     });
+    expect(defaultReq.headers).toEqual({ Authorization: 'Bearer sk-vercel' });
+    expect(defaultReq.body).toMatchObject({
+      stream: false,
+      responseConstraint: { type: 'object' },
+    });
 
-    expect(proxyReq.body).toEqual({
-      model: 'proxy-mm',
-      messages: [
+    const mappedReq = vercelAiWireDriver.buildRequest({
+      config: { ...baseConfig, mapRequest: (ctx) => ({ custom: ctx.stream }) },
+      messages: [],
+      stream: true,
+    });
+    expect(mappedReq.body).toEqual({ custom: true });
+
+    // parseFrame edge cases: string, data-stream, ui-message-stream, and non-streaming JSON
+    expect(vercelAiWireDriver.parseFrame('raw-string', baseConfig)).toBeNull();
+    expect(vercelAiWireDriver.parseFrame({ prefix: '0', value: '' }, baseConfig)).toBeNull();
+    expect(vercelAiWireDriver.parseFrame({ prefix: '9', value: null }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { prefix: '9', value: { name: 'noId', arguments: '{"a":1}' } },
+        baseConfig,
+      ),
+    ).toEqual({ toolCalls: [{ id: '', name: 'noId', args: { a: 1 } }] });
+    expect(
+      vercelAiWireDriver.parseFrame({ prefix: 'e', value: { usage: {} } }, baseConfig),
+    ).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { prefix: 'e', value: { usage: { input_tokens: 4, output_tokens: 6, total_tokens: 10 } } },
+        baseConfig,
+      ),
+    ).toEqual({
+      usage: { inputTokens: 4, outputTokens: 6, contextUsage: 10, contextWindow: 32000 },
+    });
+
+    expect(
+      vercelAiWireDriver.parseFrame({ type: 'text-delta', textDelta: 'hi' }, baseConfig),
+    ).toEqual({ text: 'hi' });
+    expect(vercelAiWireDriver.parseFrame({ type: 'text-delta', delta: '' }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { type: 'tool-call', id: 'id_2', name: 'lookup', args: { k: 'v' } },
+        baseConfig,
+      ),
+    ).toEqual({ toolCalls: [{ id: 'id_2', name: 'lookup', args: { k: 'v' } }] });
+    expect(vercelAiWireDriver.parseFrame({ type: 'tool-call', id: 'id_3' }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { type: 'finish-step', totalUsage: { prompt_tokens: 3, completion_tokens: 5 } },
+        baseConfig,
+      ),
+    ).toEqual({ usage: { inputTokens: 3, outputTokens: 5, contextWindow: 32000 } });
+    expect(vercelAiWireDriver.parseFrame({ type: 'finish' }, baseConfig)).toBeNull();
+
+    // Non-streaming JSON fallback
+    expect(
+      vercelAiWireDriver.parseFrame(
         {
-          role: 'user',
-          content: 'Proxy multimodal',
-          parts: [
-            { type: 'text', value: 'Proxy multimodal' },
-            { type: 'image', mimeType: 'image/png', data: pngBase64 },
-            { type: 'audio', mimeType: 'audio/wav', data: wavBase64 },
-          ],
+          text: 'done',
+          toolCalls: [{ toolCallId: 'c1', toolName: 'ping', input: {} }, { invalid: true }],
+          usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
         },
+        baseConfig,
+      ),
+    ).toEqual({
+      text: 'done',
+      toolCalls: [{ id: 'c1', name: 'ping', args: {} }],
+      usage: { inputTokens: 2, outputTokens: 3, contextUsage: 5, contextWindow: 32000 },
+    });
+    expect(vercelAiWireDriver.parseFrame({}, baseConfig)).toBeNull();
+  });
+
+  it('covers openAiResponsesWireDriver serialization and frame parsing edge cases', () => {
+    const config = {
+      model: 'gpt-4.1-mini',
+      previousResponseId: 'resp_static',
+      contextWindow: 64000,
+    };
+
+    // buildRequest with system + assistant(text + toolCalls) + assistant(text only) in chatMessages
+    const chatReq = openAiResponsesWireDriver.buildRequest({
+      config,
+      messages: [],
+      chatMessages: [
+        { id: 's1', role: 'system', content: 'System rule', createdAt: new Date(0) },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Calling tool',
+          toolCalls: [{ id: 'c1', name: 'ping', args: { x: 1 } }],
+          createdAt: new Date(1),
+        },
+        { id: 'a2', role: 'assistant', content: 'All set', createdAt: new Date(2) },
       ],
       stream: false,
     });
+    expect(chatReq.body).toMatchObject({
+      instructions: 'System rule',
+      previous_response_id: 'resp_static',
+      input: [
+        { role: 'assistant', content: 'Calling tool' },
+        { type: 'function_call', call_id: 'c1', name: 'ping', arguments: '{"x":1}' },
+        { role: 'assistant', content: 'All set' },
+      ],
+    });
+
+    // buildRequest with assistant message in non-chatMessages path
+    const msgReq = openAiResponsesWireDriver.buildRequest({
+      config: { model: 'gpt-4.1-mini' },
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+      stream: true,
+    });
+    expect(msgReq.headers).toBeUndefined();
+    expect(msgReq.body).toMatchObject({
+      input: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+    });
+
+    // parseFrame edge cases
+    expect(openAiResponsesWireDriver.parseFrame('raw', config)).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.output_text.delta', delta: '' },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.output_item.done',
+          data: {
+            item: { type: 'function_call', id: 'fc_fallback', name: 'run', arguments: '{}' },
+          },
+        },
+        config,
+      ),
+    ).toEqual({ toolCalls: [{ id: 'fc_fallback', name: 'run', args: {} }] });
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'response.output_item.done', data: { item: { type: 'function_call' } } },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'response.output_item.done', data: { item: { type: 'message' } } },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.incomplete', usage: { input_tokens: 7, output_tokens: 3 } },
+        config,
+      ),
+    ).toEqual({ usage: { inputTokens: 7, outputTokens: 3, contextWindow: 64000 } });
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.completed', response: { usage: {} } },
+        config,
+      ),
+    ).toBeNull();
+
+    // Non-streaming JSON with output_text shorthand and malformed entries skipped
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          output: [null, { type: 'message', content: [null, { type: 'text', text: '' }] }],
+          output_text: 'Shorthand output',
+        },
+        config,
+      ),
+    ).toEqual({ text: 'Shorthand output' });
+    expect(openAiResponsesWireDriver.parseFrame({}, config)).toBeNull();
   });
 
   describe('unified streaming tool turns, delta accumulator, abort, and timeouts', () => {

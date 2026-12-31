@@ -168,7 +168,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         promptOptions?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
       const parseAndMergeFrame = createTurnUsageMerger();
@@ -323,7 +325,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         options?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let text = '';
       let yieldedText = false;

@@ -236,7 +236,9 @@ export class AdkWireDriverLlm<
       return;
     }
 
-    const format = stream ? this.driver.streamFormat : 'json';
+    const format =
+      this.driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+      (stream ? this.driver.streamFormat : 'json');
     let accumulatedText = '';
     let callSeq = 0;
     const collectedToolCalls: AiToolCall[] = [];

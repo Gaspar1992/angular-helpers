@@ -29,6 +29,14 @@ export const AI_SERVICES: ServiceDoc[] = [
           'Combines one or more `AiFeature` descriptors into Angular `EnvironmentProviders` for `bootstrapApplication()` or route-level providers.',
         returns: 'EnvironmentProviders',
       },
+      {
+        name: 'withChatPersistence',
+        signature:
+          'withChatPersistence(config?: WebStorageChatPersistenceOptions | AiChatPersistenceAdapter | (() => AiChatPersistenceAdapter)): AiFeature',
+        description:
+          'Configures the default `AI_CHAT_PERSISTENCE` adapter used by `injectChat()` and `injectAiAgent()` handles that specify a `threadId` (defaults to SSR-safe `localStorage`).',
+        returns: 'AiFeature',
+      },
     ],
     example: `import type { ApplicationConfig } from '@angular/core';
 import {
@@ -920,8 +928,31 @@ describe('SummarizerComponent', () => {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, and `contextWindow` signals (plus `contextUtilization` in `@angular-helpers/ai@next`) along with `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `persistenceError`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals along with `prepare()`, `sendMessage()`, `regenerate()`, `setMessages()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
+      },
+      {
+        name: 'serializeChatMessages',
+        signature:
+          'serializeChatMessages(messages: readonly AiChatMessage[], options?: AiChatCodecOptions): AiSerializedChatMessages',
+        description:
+          'Serializes `AiChatMessage` history into a versioned envelope with ISO-8601 timestamps and configurable binary `parts` policies (`"strip" | "placeholder" | "preserve"`).',
+        returns: 'AiSerializedChatMessages',
+      },
+      {
+        name: 'deserializeChatMessages',
+        signature: 'deserializeChatMessages(payload: unknown): readonly AiChatMessage[]',
+        description:
+          'Deserializes a versioned `AiSerializedChatMessages` envelope or JSON string back into `AiChatMessage[]` with valid `Date` instances.',
+        returns: 'readonly AiChatMessage[]',
+      },
+      {
+        name: 'createWebStorageChatPersistenceAdapter',
+        signature:
+          'createWebStorageChatPersistenceAdapter(options?: WebStorageChatPersistenceOptions): AiChatPersistenceAdapter',
+        description:
+          'Creates an SSR-safe `AiChatPersistenceAdapter` backed by `localStorage`, `sessionStorage`, or a custom `Storage` implementation.',
+        returns: 'AiChatPersistenceAdapter',
       },
     ],
     example: `import { Component } from '@angular/core';
@@ -1455,7 +1486,7 @@ export class TicketTriageComponent {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
         description:
-          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `pendingApprovals`, `error`, `persistenceError`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `respondToToolApproval()`, `setMessages()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiAgentHandle',
       },
     ],
@@ -2721,12 +2752,44 @@ export class WebMcpStatusComponent {
         returns: 'AiProviderTimeoutError',
       },
       {
-        name: 'AiUnsupportedModalityError',
+        name: 'AiProviderUnsupportedModalityError',
         signature:
-          'new AiUnsupportedModalityError(driverId: string, modality: AiModalityType, message?: string)',
+          'new AiProviderUnsupportedModalityError(driverId: string, modality: AiModalityType, message?: string)',
         description:
-          'Typed error thrown before network transmission when a provider wire driver receives a multimodal input part (such as audio) that the target API does not support.',
-        returns: 'AiUnsupportedModalityError',
+          'Typed error thrown before sending HTTP traffic when a wire driver or runtime environment (e.g. SSR) does not support a requested input modality such as `audio` or browser-only DOM media handles.',
+        returns: 'AiProviderUnsupportedModalityError',
+      },
+      {
+        name: 'encodeImagePart',
+        signature:
+          'encodeImagePart(part: AiPromptImagePart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Encodes an `AiPromptImagePart` (`Blob`, `BufferSource`, or browser `ImageBitmapSource`) into a `{ mimeType, base64 }` payload with SSR-safe guards.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'encodeAudioPart',
+        signature:
+          'encodeAudioPart(part: AiPromptAudioPart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Encodes an `AiPromptAudioPart` (`Blob`, `AudioBuffer`, or `BufferSource`) into a `{ mimeType, base64 }` payload, using a dependency-free 16-bit PCM WAV encoder for `AudioBuffer`.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'encodeMediaPart',
+        signature:
+          'encodeMediaPart(part: AiPromptImagePart | AiPromptAudioPart, driverId?: string): Promise<AiEncodedMedia>',
+        description:
+          'Dispatches multimodal image or audio content parts to `encodeImagePart()` or `encodeAudioPart()`.',
+        returns: 'Promise<AiEncodedMedia>',
+      },
+      {
+        name: 'resolveAiSampling',
+        signature:
+          'resolveAiSampling(samplingMode: AiSamplingMode | undefined): AiResolvedSampling | undefined',
+        description:
+          'Maps all seven W3C `AiSamplingPreset` values, `default`, `greedy`, and `AiLegacySamplingConfig` into normalized `{ temperature, topP, topK }` parameters aligned with `BuiltInPromptAdapter`.',
+        returns: 'AiResolvedSampling | undefined',
       },
       {
         name: 'createAiSessionHistory',
@@ -2793,6 +2856,14 @@ export const myProvider = createAiProvider(myDriver, {
         returns: 'AiProvider',
       },
       {
+        name: 'createOpenAiResponsesProvider',
+        signature:
+          'createOpenAiResponsesProvider(config: OpenAiResponsesProviderConfig): AiProvider',
+        description:
+          'OpenAI Responses API (`/v1/responses`) adapter with `instructions`, `input`, `tools`, `text.format` structured output, `previousResponseId`, `store`, and event-typed SSE streaming.',
+        returns: 'AiProvider',
+      },
+      {
         name: 'createGeminiProvider',
         signature: 'createGeminiProvider(config: GeminiProviderConfig): AiProvider',
         description:
@@ -2817,7 +2888,14 @@ export const myProvider = createAiProvider(myDriver, {
         name: 'createHttpProxyProvider',
         signature: 'createHttpProxyProvider(config: HttpProxyProviderConfig): AiProvider',
         description:
-          'Generic backend-for-frontend (BFF) proxy adapter supporting `sse`, `ndjson`, `json`, and `text` streams plus custom `mapRequest` / `extractText`.',
+          'Generic backend-for-frontend (BFF) proxy adapter supporting `sse`, `sse-events`, `ndjson`, `json`, `text`, and `vercel-data` streams plus custom `mapRequest` / `extractText`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createVercelAiProvider',
+        signature: 'createVercelAiProvider(config: VercelAiProviderConfig): AiProvider',
+        description:
+          'Vercel AI SDK BFF adapter supporting v5 UI Message Stream (SSE) and v4 Data Stream (line-prefixed) with explicit protocol selection or response-header negotiation.',
         returns: 'AiProvider',
       },
       {
@@ -2832,6 +2910,12 @@ export const myProvider = createAiProvider(myDriver, {
         signature: 'openAiWireDriver: AiWireDriver<OpenAiCompatibleProviderConfig>',
         description: 'OpenAI-compatible `/v1/chat/completions` SSE wire driver.',
         returns: 'AiWireDriver<OpenAiCompatibleProviderConfig>',
+      },
+      {
+        name: 'openAiResponsesWireDriver',
+        signature: 'openAiResponsesWireDriver: AiWireDriver<OpenAiResponsesProviderConfig>',
+        description: 'OpenAI Responses API (`/v1/responses`) event-typed SSE wire driver.',
+        returns: 'AiWireDriver<OpenAiResponsesProviderConfig>',
       },
       {
         name: 'geminiWireDriver',
@@ -2856,6 +2940,13 @@ export const myProvider = createAiProvider(myDriver, {
         signature: 'httpProxyWireDriver: AiWireDriver<HttpProxyProviderConfig>',
         description: 'Generic HTTP proxy wire driver supporting custom request/response mapping.',
         returns: 'AiWireDriver<HttpProxyProviderConfig>',
+      },
+      {
+        name: 'vercelAiWireDriver',
+        signature: 'vercelAiWireDriver: AiWireDriver<VercelAiProviderConfig>',
+        description:
+          'Vercel AI SDK BFF wire driver supporting v5 UI Message Stream and v4 Data Stream protocols.',
+        returns: 'AiWireDriver<VercelAiProviderConfig>',
       },
     ],
     example: `import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
