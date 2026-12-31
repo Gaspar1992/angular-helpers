@@ -1,20 +1,69 @@
-import { DOCUMENT, DestroyRef, PLATFORM_ID, inject, signal, type Signal } from '@angular/core';
+import {
+  computed,
+  DOCUMENT,
+  DestroyRef,
+  ElementRef,
+  inject,
+  isSignal,
+  PLATFORM_ID,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
+import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+
+export interface FullscreenOptions extends InjectorOptions {
+  /**
+   * Automatically exit fullscreen when the injection context is destroyed
+   * while this instance is in fullscreen. Defaults to `false`.
+   */
+  autoExit?: boolean;
+}
 
 export interface FullscreenRef {
   readonly isFullscreen: Signal<boolean>;
   readonly isSupported: Signal<boolean>;
-  enter: (element?: Element) => Promise<void>;
+  readonly fullscreenElement: Signal<Element | null>;
+  enter: (element?: ElementInput) => Promise<void>;
   exit: () => Promise<void>;
-  toggle: (element?: Element) => Promise<void>;
+  toggle: (element?: ElementInput) => Promise<void>;
+}
+
+function resolveElement(input: ElementInput | null | undefined): Element | null {
+  const raw = isSignal(input) ? input() : input;
+  if (!raw) {
+    return null;
+  }
+  return raw instanceof ElementRef ? (raw.nativeElement ?? null) : raw;
+}
+
+function isElementInput(value: unknown): value is ElementInput {
+  if (value === null || value === undefined) {
+    return false;
+  }
+  if (isSignal(value) || value instanceof ElementRef) {
+    return true;
+  }
+  return typeof Element !== 'undefined' && value instanceof Element;
 }
 
 /**
  * Signal-first injection primitive for the Fullscreen API.
- * Automatically tracks `fullscreenchange` events and cleans up listeners on destroy.
+ * Optionally binds to a reactive `ElementInput` target to scope `isFullscreen`,
+ * exposes the active `fullscreenElement`, supports `autoExit` on destroy,
+ * and automatically cleans up listeners on destroy.
  */
-export function injectFullscreen(options?: InjectorOptions): FullscreenRef {
+export function injectFullscreen(options?: FullscreenOptions): FullscreenRef;
+export function injectFullscreen(target: ElementInput, options?: FullscreenOptions): FullscreenRef;
+export function injectFullscreen(
+  targetOrOptions?: ElementInput | FullscreenOptions,
+  maybeOptions?: FullscreenOptions,
+): FullscreenRef {
+  const hasTarget = isElementInput(targetOrOptions);
+  const boundTarget = hasTarget ? targetOrOptions : undefined;
+  const options = hasTarget ? maybeOptions : (targetOrOptions as FullscreenOptions | undefined);
+
   return assertInjector(injectFullscreen, options?.injector, () => {
     const platformId = inject(PLATFORM_ID);
     const document = inject(DOCUMENT);
@@ -28,29 +77,36 @@ export function injectFullscreen(options?: InjectorOptions): FullscreenRef {
     };
 
     const supported = isBrowser && !!(doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled);
-    const readFullscreen = (): boolean =>
-      isBrowser && !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+    const readFullscreenElement = (): Element | null =>
+      isBrowser ? (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null) : null;
 
     const isSupported = signal(supported);
-    const isFullscreen = signal(readFullscreen());
+    const fullscreenElement = signal<Element | null>(readFullscreenElement());
+    const isFullscreen = computed(() => {
+      const active = fullscreenElement();
+      if (active === null) {
+        return false;
+      }
+      if (boundTarget !== undefined) {
+        return active === resolveElement(boundTarget);
+      }
+      return true;
+    });
 
-    if (isBrowser) {
-      const onFullscreenChange = () => {
-        isFullscreen.set(readFullscreen());
-      };
-      document.addEventListener('fullscreenchange', onFullscreenChange);
-      document.addEventListener('webkitfullscreenchange', onFullscreenChange);
-      destroyRef.onDestroy(() => {
-        document.removeEventListener('fullscreenchange', onFullscreenChange);
-        document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
-      });
-    }
-
-    const enter = async (element?: Element): Promise<void> => {
+    const enter = async (element?: ElementInput): Promise<void> => {
       if (!supported) {
         throw new Error('Fullscreen API not supported in this browser');
       }
-      const target = (element ?? document.documentElement) as Element & {
+      const targetEl =
+        element !== undefined
+          ? resolveElement(element)
+          : boundTarget !== undefined
+            ? resolveElement(boundTarget)
+            : document.documentElement;
+      if (!targetEl) {
+        return;
+      }
+      const target = targetEl as Element & {
         webkitRequestFullscreen?: () => Promise<void>;
       };
       if (target.requestFullscreen) {
@@ -58,11 +114,15 @@ export function injectFullscreen(options?: InjectorOptions): FullscreenRef {
       } else if (target.webkitRequestFullscreen) {
         await target.webkitRequestFullscreen();
       }
-      isFullscreen.set(readFullscreen());
+      fullscreenElement.set(readFullscreenElement());
     };
 
     const exit = async (): Promise<void> => {
-      if (!isBrowser || !readFullscreen()) {
+      if (!isBrowser) {
+        return;
+      }
+      fullscreenElement.set(readFullscreenElement());
+      if (!isFullscreen()) {
         return;
       }
       if (doc.exitFullscreen) {
@@ -70,20 +130,39 @@ export function injectFullscreen(options?: InjectorOptions): FullscreenRef {
       } else if (doc.webkitExitFullscreen) {
         await doc.webkitExitFullscreen();
       }
-      isFullscreen.set(readFullscreen());
+      fullscreenElement.set(readFullscreenElement());
     };
 
-    const toggle = async (element?: Element): Promise<void> => {
-      if (readFullscreen()) {
+    const toggle = async (element?: ElementInput): Promise<void> => {
+      if (isBrowser) {
+        fullscreenElement.set(readFullscreenElement());
+      }
+      if (isFullscreen()) {
         await exit();
       } else {
         await enter(element);
       }
     };
 
+    if (isBrowser) {
+      const onFullscreenChange = () => {
+        fullscreenElement.set(readFullscreenElement());
+      };
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+      destroyRef.onDestroy(() => {
+        document.removeEventListener('fullscreenchange', onFullscreenChange);
+        document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+        if (options?.autoExit) {
+          void exit().catch(() => {});
+        }
+      });
+    }
+
     return {
-      isFullscreen: isFullscreen.asReadonly(),
+      isFullscreen,
       isSupported: isSupported.asReadonly(),
+      fullscreenElement: fullscreenElement.asReadonly(),
       enter,
       exit,
       toggle,
