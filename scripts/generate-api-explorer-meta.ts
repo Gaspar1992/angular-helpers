@@ -9,7 +9,6 @@
  * Run with: pnpm exec tsx scripts/generate-api-explorer-meta.ts
  */
 
-import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,6 +23,7 @@ import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/testing.data';
 import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc, SsrSupport } from '../apps/web/src/app/docs/models/doc-meta.model';
+import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
 
 export interface ApiExplorerDocMeta {
   readonly route: string;
@@ -96,16 +96,6 @@ function renderApiExplorerMetaModule(entries: readonly ApiExplorerDocMeta[]): st
     `export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = ${JSON.stringify(entries, null, 2)};`,
     '',
   ].join('\n');
-}
-
-function formatWithOxfmt(filePath: string): void {
-  const rootDir = path.resolve(import.meta.dirname, '..');
-  const localOxfmt = path.join(rootDir, 'node_modules', '.bin', 'oxfmt');
-  if (fs.existsSync(localOxfmt)) {
-    execFileSync(localOxfmt, [filePath], { cwd: rootDir, stdio: 'inherit' });
-  } else {
-    execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: rootDir, stdio: 'inherit' });
-  }
 }
 
 function main(): void {

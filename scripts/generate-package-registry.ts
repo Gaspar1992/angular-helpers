@@ -9,11 +9,11 @@
  * Run with: pnpm exec tsx scripts/generate-package-registry.ts
  */
 
-import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
+import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
 
 export type ReleaseChannel = 'latest' | 'next' | 'unpublished';
 
@@ -105,16 +105,6 @@ function renderPackageRegistryModule(entries: readonly PackageRegistryEntry[]): 
     `export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = ${JSON.stringify(entries, null, 2)};`,
     '',
   ].join('\n');
-}
-
-function formatWithOxfmt(filePath: string): void {
-  const rootDir = path.resolve(import.meta.dirname, '..');
-  const localOxfmt = path.join(rootDir, 'node_modules', '.bin', 'oxfmt');
-  if (fs.existsSync(localOxfmt)) {
-    execFileSync(localOxfmt, [filePath], { cwd: rootDir, stdio: 'inherit' });
-  } else {
-    execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: rootDir, stdio: 'inherit' });
-  }
 }
 
 function main(): void {
