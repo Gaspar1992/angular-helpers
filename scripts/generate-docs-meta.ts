@@ -2,8 +2,16 @@
 /* oxlint-disable no-console */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
+import {
+  discoverPackageShards,
+  partitionServicesByShard,
+  type PackageShardInfo,
+} from './lib/docs-meta-shards.ts';
+import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
 
 interface MethodDoc {
@@ -159,6 +167,9 @@ function parseClassMethods(node: ts.ClassDeclaration): MethodDoc[] {
       );
       if (isPrivateOrProtected) continue;
 
+      const isInternal = ts.getJSDocTags(member).some((tag) => tag.tagName.text === 'internal');
+      if (isInternal) continue;
+
       const name = member.name.getText();
       if (
         name.startsWith('_') ||
@@ -288,36 +299,33 @@ function formatValue(val: any, depth = 0): string {
 }
 
 function replaceArrayInContent(content: string, varName: string, newArrayString: string): string {
-  const declaration = `export const ${varName}: ServiceDoc[] = [`;
-  let declIndex = content.indexOf(declaration);
-  let resolvedDecl = declaration;
+  const sf = ts.createSourceFile('data.ts', content, ts.ScriptTarget.Latest, true);
+  let arrayLit: ts.ArrayLiteralExpression | undefined;
 
-  if (declIndex === -1) {
-    const declarationAlt = `export const ${varName} = [`;
-    declIndex = content.indexOf(declarationAlt);
-    if (declIndex === -1) {
-      throw new Error(`Could not find declaration for ${varName} in metadata file.`);
+  for (const stmt of sf.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (
+          ts.isIdentifier(decl.name) &&
+          decl.name.text === varName &&
+          decl.initializer &&
+          ts.isArrayLiteralExpression(decl.initializer)
+        ) {
+          arrayLit = decl.initializer;
+        }
+      }
     }
-    resolvedDecl = declarationAlt;
   }
 
-  let bracketCount = 1;
-  let i = declIndex + resolvedDecl.length;
-  while (i < content.length && bracketCount > 0) {
-    if (content[i] === '[') bracketCount++;
-    else if (content[i] === ']') bracketCount--;
-    i++;
+  if (!arrayLit) {
+    throw new Error(`Could not find declaration for ${varName} in metadata file.`);
   }
 
-  let endIndex = i;
-  if (content[endIndex] === ';') {
-    endIndex++;
-  }
+  const start = arrayLit.getStart(sf);
+  const end = arrayLit.getEnd();
+  const replacement = newArrayString ? `[\n${newArrayString}\n]` : '[]';
 
-  const before = content.substring(0, declIndex);
-  const after = content.substring(endIndex);
-
-  return `${before}${resolvedDecl}\n${newArrayString}\n];${after}`;
+  return `${content.substring(0, start)}${replacement}${content.substring(end)}`;
 }
 
 function collectDocumentedSymbols(services: ServiceDoc[]): Set<string> {
@@ -373,13 +381,28 @@ async function run() {
       continue;
     }
 
-    // Load existing metadata to merge
+    // Load existing metadata to merge (supporting both sharded directories and single files)
     const dataFilePath = path.resolve(pkg.dataFile);
+    const shards: PackageShardInfo[] = discoverPackageShards(dataFilePath);
+    const existingByShard = new Map<string, ServiceDoc[]>();
     let existingServices: ServiceDoc[] = [];
+
+    if (shards.length > 0) {
+      for (const shard of shards) {
+        try {
+          const shardMod = await import(pathToFileURL(shard.filePath).href);
+          const shardDocs = (shardMod[shard.varName] || []) as ServiceDoc[];
+          existingByShard.set(shard.shardId, shardDocs);
+        } catch (err) {
+          console.warn(`⚠️ Could not parse shard ${shard.filePath}:`, err);
+          existingByShard.set(shard.shardId, []);
+        }
+      }
+    }
 
     if (fs.existsSync(dataFilePath)) {
       try {
-        const module = await import(dataFilePath);
+        const module = await import(pathToFileURL(dataFilePath).href);
         existingServices = module[pkg.varName] || [];
       } catch (err) {
         console.warn(`⚠️ Could not parse existing metadata for ${pkg.name}:`, err);
@@ -576,12 +599,68 @@ async function run() {
     }
 
     if (DRY_RUN) {
-      console.log(`✅ [dry-run] Verified ${pkg.dataFile} (${mergedServices.length} entries)\n`);
+      const shardInfo = shards.length > 0 ? ` across ${shards.length} shards` : '';
+      console.log(
+        `✅ [dry-run] Verified ${pkg.dataFile} (${mergedServices.length} entries${shardInfo})\n`,
+      );
       continue;
     }
 
-    // Write back to file in clean, human-readable TypeScript syntax
-    if (fs.existsSync(dataFilePath)) {
+    // Write back to file(s) in clean, human-readable TypeScript syntax via writeFileIfChangedFormatted
+    if (shards.length > 0) {
+      const partitioned = partitionServicesByShard(
+        pkg.name,
+        shards,
+        existingByShard,
+        mergedServices,
+      );
+      let updatedShards = 0;
+      let unchangedShards = 0;
+
+      for (const shard of shards) {
+        const existingShardServices = existingByShard.get(shard.shardId) ?? [];
+        const nextShardServices = partitioned.get(shard.shardId) ?? [];
+
+        if (isDeepStrictEqual(existingShardServices, nextShardServices)) {
+          unchangedShards++;
+          continue;
+        }
+
+        const originalShardContent = fs.readFileSync(shard.filePath, 'utf-8');
+        const arrayItems = nextShardServices
+          .map((srv) => {
+            const formatted = formatValue(srv, 1);
+            return `  ${formatted}`;
+          })
+          .join(',\n');
+
+        try {
+          const updatedContent = replaceArrayInContent(
+            originalShardContent,
+            shard.varName,
+            arrayItems,
+          );
+          const didWrite = writeFileIfChangedFormatted(shard.filePath, updatedContent);
+          if (didWrite) {
+            updatedShards++;
+            console.log(`✅ Updated shard ${path.relative(process.cwd(), shard.filePath)}`);
+          } else {
+            unchangedShards++;
+          }
+        } catch (err: any) {
+          console.error(`❌ Error updating shard ${shard.filePath}:`, err.message);
+        }
+      }
+
+      console.log(
+        `✅ Processed ${pkg.dataFile} (${updatedShards} shard(s) updated, ${unchangedShards} unchanged)\n`,
+      );
+    } else if (fs.existsSync(dataFilePath)) {
+      if (isDeepStrictEqual(existingServices, mergedServices)) {
+        console.log(`✅ Unchanged ${pkg.dataFile}\n`);
+        continue;
+      }
+
       const originalContent = fs.readFileSync(dataFilePath, 'utf-8');
       const arrayItems = mergedServices
         .map((srv) => {
@@ -592,8 +671,10 @@ async function run() {
 
       try {
         const updatedContent = replaceArrayInContent(originalContent, pkg.varName, arrayItems);
-        fs.writeFileSync(dataFilePath, updatedContent, 'utf-8');
-        console.log(`✅ Successfully updated ${pkg.dataFile}\n`);
+        const didWrite = writeFileIfChangedFormatted(dataFilePath, updatedContent);
+        console.log(
+          didWrite ? `✅ Successfully updated ${pkg.dataFile}\n` : `✅ Unchanged ${pkg.dataFile}\n`,
+        );
       } catch (err: any) {
         console.error(`❌ Error updating ${pkg.dataFile}:`, err.message);
       }
