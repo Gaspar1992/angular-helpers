@@ -19,20 +19,25 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 71,
     endLine: 251,
   },
+  '/docs/ai/ai-forms': {
+    sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
+    startLine: 49,
+    endLine: 278,
+  },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,
-    endLine: 363,
+    endLine: 364,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
-    startLine: 34,
-    endLine: 359,
+    startLine: 35,
+    endLine: 362,
   },
   '/docs/ai/ai-testing-controller': {
     sourcePath: 'libs/ai/testing/src/ai-testing-controller.ts',
-    startLine: 106,
-    endLine: 446,
+    startLine: 137,
+    endLine: 595,
   },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
@@ -41,18 +46,18 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 222,
-    endLine: 224,
+    startLine: 256,
+    endLine: 258,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 339,
-    endLine: 418,
+    startLine: 373,
+    endLine: 456,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
     startLine: 501,
-    endLine: 585,
+    endLine: 586,
   },
   '/docs/ai/define-ai-tool': {
     sourcePath: 'libs/ai/src/utils/define-ai-tool.ts',
@@ -66,8 +71,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 243,
-    endLine: 1311,
+    startLine: 245,
+    endLine: 1334,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
@@ -81,8 +86,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    startLine: 393,
-    endLine: 406,
+    startLine: 397,
+    endLine: 411,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
@@ -131,13 +136,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/provide-ai': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 35,
-    endLine: 37,
+    startLine: 40,
+    endLine: 42,
   },
   '/docs/ai/provide-ai-testing': {
     sourcePath: 'libs/ai/testing/src/provide-ai-testing.ts',
-    startLine: 13,
-    endLine: 28,
+    startLine: 26,
+    endLine: 64,
   },
   '/docs/ai/provide-ai-tools': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
@@ -151,23 +156,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-built-in-prompt': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 43,
-    endLine: 57,
+    startLine: 48,
+    endLine: 68,
   },
   '/docs/ai/with-fallback-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 63,
-    endLine: 73,
+    startLine: 74,
+    endLine: 91,
   },
   '/docs/ai/with-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 80,
-    endLine: 94,
+    startLine: 98,
+    endLine: 112,
   },
   '/docs/ai/with-routing-policy': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 101,
-    endLine: 111,
+    startLine: 135,
+    endLine: 145,
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',
@@ -176,8 +181,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-tool-registry': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 116,
-    endLine: 134,
+    startLine: 150,
+    endLine: 168,
   },
   '/docs/ai/with-web-mcp-bridge': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
@@ -334,6 +339,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 57,
     endLine: 192,
   },
+  '/docs/browser-web-apis/inject-infinite-scroll': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',
+    startLine: 130,
+    endLine: 317,
+  },
   '/docs/browser-web-apis/inject-key-modifier': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-modifier.ts',
     startLine: 88,
@@ -368,6 +378,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/common/src/fns/inject-permission-state.ts',
     startLine: 36,
     endLine: 137,
+  },
+  '/docs/browser-web-apis/inject-scroll': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
+    startLine: 339,
+    endLine: 757,
   },
   '/docs/browser-web-apis/inject-window-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-window-scroll.ts',
@@ -686,8 +701,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',
-    startLine: 343,
-    endLine: 463,
+    startLine: 391,
+    endLine: 556,
   },
   '/docs/core/mutation-signal': {
     sourcePath: 'libs/core/src/fns/mutation-signal.ts',
@@ -756,13 +771,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 500,
-    endLine: 505,
+    startLine: 505,
+    endLine: 510,
   },
   '/docs/core/with-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 454,
-    endLine: 472,
+    startLine: 459,
+    endLine: 477,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
@@ -772,27 +787,27 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/attribution-control': {
     sourcePath: 'libs/openlayers/controls/src/features/attribution-control.component.ts',
     startLine: 8,
-    endLine: 28,
+    endLine: 29,
   },
   '/docs/openlayers/basemap-switcher': {
     sourcePath: 'libs/openlayers/controls/src/features/basemap-switcher.component.ts',
-    startLine: 24,
-    endLine: 297,
+    startLine: 32,
+    endLine: 306,
   },
   '/docs/openlayers/circle': {
     sourcePath: 'libs/openlayers/layers/src/features/circle.component.ts',
-    startLine: 14,
-    endLine: 49,
+    startLine: 21,
+    endLine: 57,
   },
   '/docs/openlayers/cluster': {
     sourcePath: 'libs/openlayers/layers/src/features/cluster.component.ts',
     startLine: 4,
-    endLine: 15,
+    endLine: 16,
   },
   '/docs/openlayers/fullscreen-control': {
     sourcePath: 'libs/openlayers/controls/src/features/fullscreen-control.component.ts',
     startLine: 8,
-    endLine: 32,
+    endLine: 33,
   },
   '/docs/openlayers/geometry': {
     sourcePath: 'libs/openlayers/core/src/services/geometry.service.ts',
@@ -801,53 +816,53 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/heatmap-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/heatmap-layer.component.ts',
-    startLine: 14,
-    endLine: 95,
+    startLine: 15,
+    endLine: 97,
   },
   '/docs/openlayers/layer-switcher': {
     sourcePath: 'libs/openlayers/controls/src/features/layer-switcher.component.ts',
-    startLine: 31,
-    endLine: 351,
+    startLine: 32,
+    endLine: 353,
   },
   '/docs/openlayers/map': {
     sourcePath: 'libs/openlayers/core/src/features/map.component.ts',
-    startLine: 38,
-    endLine: 528,
+    startLine: 39,
+    endLine: 530,
   },
   '/docs/openlayers/marker': {
     sourcePath: 'libs/openlayers/layers/src/features/marker.component.ts',
-    startLine: 15,
-    endLine: 83,
+    startLine: 22,
+    endLine: 91,
   },
   '/docs/openlayers/polygon': {
     sourcePath: 'libs/openlayers/layers/src/features/polygon.component.ts',
-    startLine: 27,
-    endLine: 79,
+    startLine: 35,
+    endLine: 88,
   },
   '/docs/openlayers/polyline': {
     sourcePath: 'libs/openlayers/layers/src/features/polyline.component.ts',
-    startLine: 16,
-    endLine: 62,
+    startLine: 24,
+    endLine: 71,
   },
   '/docs/openlayers/popup': {
     sourcePath: 'libs/openlayers/overlays/src/features/popup.component.ts',
-    startLine: 52,
-    endLine: 359,
+    startLine: 53,
+    endLine: 361,
   },
   '/docs/openlayers/scale-line-control': {
     sourcePath: 'libs/openlayers/controls/src/features/scale-line-control.component.ts',
     startLine: 8,
-    endLine: 30,
+    endLine: 31,
   },
   '/docs/openlayers/select-interaction': {
     sourcePath: 'libs/openlayers/interactions/src/features/select-interaction.component.ts',
-    startLine: 10,
-    endLine: 61,
+    startLine: 18,
+    endLine: 70,
   },
   '/docs/openlayers/tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/tile-layer.component.ts',
-    startLine: 15,
-    endLine: 100,
+    startLine: 16,
+    endLine: 102,
   },
   '/docs/openlayers/time-service': {
     sourcePath: 'libs/openlayers/core/src/services/time.service.ts',
@@ -856,8 +871,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/timeline-control': {
     sourcePath: 'libs/openlayers/controls/src/features/timeline.component.ts',
-    startLine: 35,
-    endLine: 494,
+    startLine: 44,
+    endLine: 504,
   },
   '/docs/openlayers/tooltip': {
     sourcePath: 'libs/openlayers/overlays/src/features/tooltip.directive.ts',
@@ -866,23 +881,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',
-    startLine: 74,
-    endLine: 688,
+    startLine: 75,
+    endLine: 690,
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
-    startLine: 31,
-    endLine: 182,
+    startLine: 83,
+    endLine: 353,
   },
   '/docs/openlayers/webgl-vector-layer': {
     sourcePath: 'libs/openlayers/webgl/src/webgl-vector-layer.component.ts',
-    startLine: 40,
-    endLine: 172,
+    startLine: 54,
+    endLine: 427,
   },
   '/docs/openlayers/zoom-control': {
     sourcePath: 'libs/openlayers/controls/src/features/zoom-control.component.ts',
     startLine: 8,
-    endLine: 24,
+    endLine: 25,
   },
   '/docs/schematics/api-service': {
     sourcePath: 'libs/schematics/src/api-service/index.ts',
@@ -982,12 +997,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/local-transport': {
     sourcePath: 'libs/storage/transports/src/local.transport.ts',
     startLine: 58,
-    endLine: 441,
+    endLine: 601,
   },
   '/docs/storage/offline-sync': {
     sourcePath: 'libs/storage/offline-sync/src/offline-sync.service.ts',
     startLine: 9,
-    endLine: 145,
+    endLine: 225,
   },
   '/docs/storage/storage-resource': {
     sourcePath: 'libs/storage/src/fns/storage-resource.ts',
@@ -997,12 +1012,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/storage-transport': {
     sourcePath: 'libs/storage/worker/src/services/storage-transport.ts',
     startLine: 3,
-    endLine: 29,
+    endLine: 70,
   },
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
     startLine: 21,
-    endLine: 360,
+    endLine: 479,
   },
   '/docs/testing/environment-mocks': {
     sourcePath: 'libs/testing/src/environment-mocks.ts',

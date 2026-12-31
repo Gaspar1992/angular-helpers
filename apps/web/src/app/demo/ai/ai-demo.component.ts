@@ -1,11 +1,26 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
+import { DemoTabStripComponent, type DemoTabItem } from '../shared/demo-tab-strip.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { AiStreamingChatWidgetComponent } from './widgets/ai-streaming-chat-widget.component';
 import { AiStructuredJsonWidgetComponent } from './widgets/ai-structured-json-widget.component';
 import { AiDiagnosticsWidgetComponent } from './widgets/ai-diagnostics-widget.component';
+import { AiAgentWidgetComponent } from './widgets/ai-agent-widget.component';
+import { AiTasksSuiteWidgetComponent } from './widgets/ai-tasks-suite-widget.component';
+import { AiResourcesRoutingWidgetComponent } from './widgets/ai-resources-routing-widget.component';
 import { AiPlaygroundStateService } from './ai-playground-state.service';
+
+export type AiDemoTab = 'chat' | 'agent' | 'tasks' | 'resources';
+
+const AI_DEMO_TABS: readonly DemoTabItem<AiDemoTab>[] = [
+  { id: 'chat', icon: '💬', label: 'Chat & Structured' },
+  { id: 'agent', icon: '🤖', label: 'Agent & Tools' },
+  { id: 'tasks', icon: '🧰', label: 'Tasks Suite' },
+  { id: 'resources', icon: '🔀', label: 'Resources & Routing' },
+];
+
+const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resources'];
 
 @Component({
   selector: 'app-ai-demo',
@@ -13,79 +28,180 @@ import { AiPlaygroundStateService } from './ai-playground-state.service';
   providers: [AiPlaygroundStateService],
   imports: [
     DemoHeroComponent,
+    DemoTabStripComponent,
     WidgetErrorFallbackComponent,
     AiStreamingChatWidgetComponent,
     AiStructuredJsonWidgetComponent,
     AiDiagnosticsWidgetComponent,
+    AiAgentWidgetComponent,
+    AiTasksSuiteWidgetComponent,
+    AiResourcesRoutingWidgetComponent,
   ],
   template: `
-    <div class="demo-page">
+    <div class="demo-page space-y-6">
       <app-demo-hero
         icon="✦"
         eyebrow="@angular-helpers/ai"
         title="On-Device AI & Streaming Signals"
-        subtitle="Signal-first streaming chat, progressive structured JSON, and W3C Prompt API detection with graceful fallback."
+        subtitle="Reactive Angular signals for local WebGPU inference, structured outputs, tool-calling agents, built-in tasks, and provider routing."
         [tags]="[
           { label: 'injectChat', tone: 'primary' },
-          { label: 'injectStructuredObject', tone: 'secondary' },
-          { label: 'injectLanguageModel', tone: 'success' },
-          { label: 'Fallback Provider', tone: 'accent' },
+          { label: 'injectAiAgent', tone: 'secondary' },
+          { label: '@angular-helpers/ai/tasks', tone: 'success' },
+          { label: 'aiResource & Routing', tone: 'accent' },
         ]"
       />
 
-      <!-- Main Playground Layout: full-width Streaming Chat above balanced 2-column row -->
-      <div class="space-y-6">
-        <div class="min-w-0">
-          @boundary {
-            <app-ai-streaming-chat-widget />
-          } @error (let err) {
-            <app-widget-error-fallback
-              [error]="err"
-              widgetName="Streaming Chat"
-              [compact]="true"
-              (retry)="$reset()"
-            />
-          }
-        </div>
+      <app-demo-tab-strip
+        [tabs]="tabs"
+        [activeTab]="activeTab()"
+        ariaLabel="AI playground capability suites"
+        tabIdPrefix="ai-tab-"
+        panelIdPrefix="ai-panel-"
+        (tabChange)="setTab($event)"
+        data-testid="ai-demo-tab-strip"
+      />
 
-        <div
-          class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch"
-          data-testid="ai-demo-secondary-grid"
-        >
-          <div class="min-w-0 h-full">
+      @switch (activeTab()) {
+        @case ('chat') {
+          <section
+            id="ai-panel-chat"
+            role="tabpanel"
+            aria-labelledby="ai-tab-chat"
+            class="space-y-6"
+            data-testid="ai-tab-panel-chat"
+          >
+            <div class="min-w-0">
+              @boundary {
+                <app-ai-streaming-chat-widget />
+              } @error (let err) {
+                <app-widget-error-fallback
+                  [error]="err"
+                  widgetName="Streaming Chat"
+                  [compact]="true"
+                  (retry)="$reset()"
+                />
+              }
+            </div>
+
+            <div
+              class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch"
+              data-testid="ai-demo-secondary-grid"
+            >
+              <div class="min-w-0 h-full">
+                @boundary {
+                  <app-ai-structured-json-widget />
+                } @error (let err) {
+                  <app-widget-error-fallback
+                    [error]="err"
+                    widgetName="Structured JSON Output"
+                    [compact]="true"
+                    (retry)="$reset()"
+                  />
+                }
+              </div>
+
+              <aside class="min-w-0 h-full" aria-label="Prompt API Diagnostics">
+                @boundary {
+                  <app-ai-diagnostics-widget />
+                } @error (let err) {
+                  <app-widget-error-fallback
+                    [error]="err"
+                    widgetName="Prompt API Diagnostics"
+                    [compact]="true"
+                    (retry)="$reset()"
+                  />
+                }
+              </aside>
+            </div>
+          </section>
+        }
+
+        @case ('agent') {
+          <section
+            id="ai-panel-agent"
+            role="tabpanel"
+            aria-labelledby="ai-tab-agent"
+            class="min-w-0"
+            data-testid="ai-tab-panel-agent"
+          >
             @boundary {
-              <app-ai-structured-json-widget />
+              <app-ai-agent-widget />
             } @error (let err) {
               <app-widget-error-fallback
                 [error]="err"
-                widgetName="Structured JSON Output"
+                widgetName="Agent & Tool Loop"
                 [compact]="true"
                 (retry)="$reset()"
               />
             }
-          </div>
+          </section>
+        }
 
-          <aside class="min-w-0 h-full" aria-label="Prompt API Diagnostics">
+        @case ('tasks') {
+          <section
+            id="ai-panel-tasks"
+            role="tabpanel"
+            aria-labelledby="ai-tab-tasks"
+            class="min-w-0"
+            data-testid="ai-tab-panel-tasks"
+          >
             @boundary {
-              <app-ai-diagnostics-widget />
+              <app-ai-tasks-suite-widget />
             } @error (let err) {
               <app-widget-error-fallback
                 [error]="err"
-                widgetName="Prompt API Diagnostics"
+                widgetName="Built-in AI Tasks Suite"
                 [compact]="true"
                 (retry)="$reset()"
               />
             }
-          </aside>
-        </div>
-      </div>
+          </section>
+        }
+
+        @case ('resources') {
+          <section
+            id="ai-panel-resources"
+            role="tabpanel"
+            aria-labelledby="ai-tab-resources"
+            class="min-w-0"
+            data-testid="ai-tab-panel-resources"
+          >
+            @boundary {
+              <app-ai-resources-routing-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Reactive aiResource & Provider Routing"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          </section>
+        }
+      }
     </div>
   `,
 })
 export class AiDemoComponent {
   private readonly deepLink = inject(DemoDeepLinkService);
 
+  protected readonly tabs = AI_DEMO_TABS;
+  protected readonly activeTab = signal<AiDemoTab>('chat');
+
   constructor() {
-    this.deepLink.connect({ section: 'ai' });
+    this.deepLink.connect({
+      section: 'ai',
+      validTabs: VALID_AI_TABS,
+      onTabSelect: (tab) => {
+        if (VALID_AI_TABS.includes(tab as AiDemoTab)) {
+          this.activeTab.set(tab as AiDemoTab);
+        }
+      },
+    });
+  }
+
+  protected setTab(tab: AiDemoTab): void {
+    this.activeTab.set(tab);
   }
 }

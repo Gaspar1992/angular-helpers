@@ -1,0 +1,339 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { aiResource, type AiRoutingPolicy } from '@angular-helpers/ai';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { AI_SNIPPETS } from '../ai.snippets';
+
+type PolicyOptionId = 'built-in-first' | 'ready-first' | 'fallback-first';
+
+interface RoutingPolicyOption {
+  readonly id: PolicyOptionId;
+  readonly label: string;
+  readonly description: string;
+}
+
+const ROUTING_POLICIES: readonly RoutingPolicyOption[] = [
+  {
+    id: 'built-in-first',
+    label: 'built-in-first',
+    description: 'Prefer native Chrome Built-in Prompt API before failing over to fallback.',
+  },
+  {
+    id: 'ready-first',
+    label: 'ready-first',
+    description: 'Route immediately to any available provider without waiting for downloads.',
+  },
+  {
+    id: 'fallback-first',
+    label: 'fallback-first',
+    description: 'Prefer the configured cloud/proxy/simulated fallback provider first.',
+  },
+];
+
+const TOPIC_PRESETS = [
+  'Angular signal inputs',
+  'Zoneless vs Zone.js',
+  'provideAi fallback routing',
+] as const;
+
+const PROVIDER_DRIVERS = [
+  {
+    name: 'createOpenAiCompatibleProvider',
+    transport: 'OpenAI / Azure / OpenRouter SSE',
+  },
+  {
+    name: 'createGeminiProvider',
+    transport: 'Google Gemini streamGenerateContent',
+  },
+  {
+    name: 'createAnthropicProvider',
+    transport: 'Anthropic Messages API SSE',
+  },
+  {
+    name: 'createOllamaProvider',
+    transport: 'Local Ollama NDJSON stream',
+  },
+  {
+    name: 'createHttpProxyProvider',
+    transport: 'Custom BFF / server proxy endpoint',
+  },
+] as const;
+
+@Component({
+  selector: 'app-ai-resources-routing-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DemoCardComponent],
+  host: { class: 'block' },
+  template: `
+    <div
+      class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch"
+      data-testid="ai-resources-workspace"
+    >
+      <!-- Left Primary Card: Reactive aiResource -->
+      <div class="lg:col-span-7 min-w-0 flex flex-col">
+        <app-demo-card class="h-full" [demo]="demo">
+          <ng-container demo-badges>
+            <span class="badge badge-sm badge-accent font-mono">AIRESOURCE</span>
+          </ng-container>
+
+          <div class="flex-1 flex flex-col gap-4" data-testid="ai-resources-routing-widget">
+            <!-- Status Bar -->
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-base-content/10 bg-base-200/50 px-3.5 py-2 text-xs"
+            >
+              <div class="flex items-center gap-2">
+                <span
+                  class="w-2 h-2 rounded-full"
+                  [class.bg-success]="activeResource().status() === 'resolved'"
+                  [class.bg-warning]="activeResource().isLoading()"
+                  [class.bg-base-content/40]="activeResource().status() === 'idle'"
+                  [class.bg-error]="activeResource().status() === 'error'"
+                  aria-hidden="true"
+                ></span>
+                <span
+                  class="font-mono font-semibold text-base-content"
+                  data-testid="ai-resource-status"
+                >
+                  status: {{ activeResource().status() }}
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span
+                  class="badge badge-xs badge-outline font-mono"
+                  data-testid="ai-resource-policy-badge"
+                >
+                  policy: {{ selectedPolicy() }}
+                </span>
+                <span
+                  class="badge badge-xs badge-primary font-mono"
+                  data-testid="ai-resource-provider"
+                >
+                  {{ activeResource().providerKind() }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Reactive Parameter Input -->
+            <div class="space-y-2">
+              <label
+                for="ai-resource-topic-input"
+                class="block text-xs font-semibold text-base-content/75"
+              >
+                Reactive signal parameter (updates cancel &amp; rerun aiResource automatically)
+              </label>
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <input
+                  id="ai-resource-topic-input"
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-[200px] bg-base-100 text-sm"
+                  placeholder="Enter a topic to reactively stream..."
+                  [value]="topic()"
+                  (input)="onTopicInput($event)"
+                  data-testid="ai-resource-topic-input"
+                />
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm font-semibold"
+                  (click)="reload()"
+                  data-testid="ai-resource-reload-btn"
+                >
+                  Reload
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm font-semibold"
+                  [disabled]="!activeResource().isLoading()"
+                  (click)="stop()"
+                  data-testid="ai-resource-stop-btn"
+                >
+                  Stop
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-error btn-sm font-semibold"
+                  (click)="clear()"
+                  data-testid="ai-resource-clear-btn"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <span class="text-xs font-semibold text-base-content/65">Presets:</span>
+                @for (preset of topicPresets; track preset) {
+                  <button
+                    type="button"
+                    class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-0.5 text-xs text-base-content hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                    (click)="selectTopic(preset)"
+                  >
+                    {{ preset }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Live Resource Output -->
+            <div
+              class="flex-1 min-h-[160px] rounded-xl border border-base-content/10 bg-base-100/70 p-4"
+              data-testid="ai-resource-output"
+            >
+              @if (displayText(); as text) {
+                <pre
+                  class="m-0 whitespace-pre-wrap font-sans text-sm text-base-content leading-relaxed"
+                  >{{ text }}</pre>
+              } @else {
+                <p class="m-0 text-xs text-base-content/60">
+                  Enter a topic or click Reload to run aiResource() with the selected routing
+                  policy.
+                </p>
+              }
+            </div>
+          </div>
+        </app-demo-card>
+      </div>
+
+      <!-- Right Companion Card: Routing Policy & @angular-helpers/ai/providers -->
+      <aside class="lg:col-span-5 min-w-0 flex flex-col" aria-label="Provider Routing Policy">
+        <div
+          class="demo-viewer-card flex-1 flex flex-col justify-between gap-5 rounded-3xl border border-base-content/10 bg-base-200/50 p-5 sm:p-6"
+          data-testid="ai-routing-policy-panel"
+        >
+          <div class="space-y-4">
+            <div
+              class="flex items-center justify-between gap-2 pb-3 border-b border-base-content/10"
+            >
+              <h3 class="text-base font-bold text-base-content m-0">Routing Policy</h3>
+              <span class="badge badge-xs badge-outline font-mono"
+                >@angular-helpers/ai/providers</span
+              >
+            </div>
+
+            <div class="space-y-2" role="radiogroup" aria-label="Select AI routing policy">
+              @for (policy of policies; track policy.id) {
+                <label
+                  class="flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors"
+                  [class.border-primary]="selectedPolicy() === policy.id"
+                  [class.bg-primary/10]="selectedPolicy() === policy.id"
+                  [class.border-base-content/10]="selectedPolicy() !== policy.id"
+                  [class.bg-base-100/70]="selectedPolicy() !== policy.id"
+                >
+                  <input
+                    type="radio"
+                    name="ai-routing-policy"
+                    class="radio radio-primary radio-xs mt-0.5"
+                    [value]="policy.id"
+                    [checked]="selectedPolicy() === policy.id"
+                    [attr.data-testid]="'ai-routing-policy-' + policy.id"
+                    (change)="selectPolicy(policy.id)"
+                  />
+                  <div class="space-y-0.5">
+                    <span class="block font-mono text-xs font-semibold text-base-content">
+                      {{ policy.label }}
+                    </span>
+                    <span class="block text-xs text-base-content/70 leading-relaxed">
+                      {{ policy.description }}
+                    </span>
+                  </div>
+                </label>
+              }
+            </div>
+          </div>
+
+          <div class="space-y-2.5 pt-4 border-t border-base-content/10">
+            <div class="text-xs font-semibold text-base-content/75">
+              Zero-dependency provider drivers (offline-safe in this demo)
+            </div>
+            <ul class="list-none p-0 m-0 space-y-1.5">
+              @for (driver of providerDrivers; track driver.name) {
+                <li
+                  class="flex items-center justify-between gap-2 rounded-lg border border-base-content/10 bg-base-100/70 px-2.5 py-1.5 text-xs"
+                >
+                  <code class="font-mono text-primary truncate">{{ driver.name }}</code>
+                  <span class="text-base-content/65 shrink-0">{{ driver.transport }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      </aside>
+    </div>
+  `,
+})
+export class AiResourcesRoutingWidgetComponent {
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  protected readonly demo = AI_SNIPPETS.resourcesRouting;
+  protected readonly policies = ROUTING_POLICIES;
+  protected readonly topicPresets = TOPIC_PRESETS;
+  protected readonly providerDrivers = PROVIDER_DRIVERS;
+
+  protected readonly topic = signal<string>(TOPIC_PRESETS[0]);
+  protected readonly selectedPolicy = signal<PolicyOptionId>('built-in-first');
+
+  private readonly builtInFirstResource = aiResource({
+    request: () => this.buildRequestForPolicy('built-in-first'),
+    routingPolicy: 'built-in-first',
+  });
+
+  private readonly readyFirstResource = aiResource({
+    request: () => this.buildRequestForPolicy('ready-first'),
+    routingPolicy: 'ready-first',
+  });
+
+  private readonly fallbackFirstResource = aiResource({
+    request: () => this.buildRequestForPolicy('fallback-first'),
+    routingPolicy: 'fallback-first',
+  });
+
+  protected readonly activeResource = computed(() => {
+    switch (this.selectedPolicy()) {
+      case 'ready-first':
+        return this.readyFirstResource;
+      case 'fallback-first':
+        return this.fallbackFirstResource;
+      default:
+        return this.builtInFirstResource;
+    }
+  });
+
+  protected readonly displayText = computed(() => {
+    const res = this.activeResource();
+    return res.value() ?? res.partialValue() ?? '';
+  });
+
+  private buildRequestForPolicy(policy: AiRoutingPolicy): string | undefined {
+    if (this.selectedPolicy() !== policy) {
+      return undefined;
+    }
+    const value = this.topic().trim();
+    return value ? `Explain ${value} in 2 bullets` : undefined;
+  }
+
+  protected onTopicInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    if (target) {
+      this.topic.set(target.value);
+    }
+  }
+
+  protected selectTopic(value: string): void {
+    this.topic.set(value);
+  }
+
+  protected selectPolicy(policy: PolicyOptionId): void {
+    this.selectedPolicy.set(policy);
+    this.liveAnnouncer.announce(`Routing policy switched to ${policy}.`);
+  }
+
+  protected async reload(): Promise<void> {
+    await this.activeResource().reload();
+  }
+
+  protected stop(): void {
+    this.activeResource().stop();
+  }
+
+  protected clear(): void {
+    this.topic.set('');
+    this.activeResource().clear();
+  }
+}

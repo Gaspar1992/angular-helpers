@@ -72,6 +72,21 @@ export class LocalStorageTransport implements StorageTransport {
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
     const data = event.data as BroadcastMessage | null | undefined;
+    if (data?.type === 'clear') {
+      for (const entries of Array.from(this.broadcastListeners.values())) {
+        for (const entry of Array.from(entries)) {
+          if (entries.has(entry) && this.matchesBroadcastMessage(entry.options, data)) {
+            try {
+              entry.callback(undefined);
+            } catch {
+              // Ignore listener errors so remaining subscribers still receive updates
+            }
+          }
+        }
+      }
+      return;
+    }
+
     const key = data?.key;
     if (typeof key !== 'string') {
       return;
@@ -237,6 +252,26 @@ export class LocalStorageTransport implements StorageTransport {
     }
   }
 
+  private notifyLocalBroadcastClear(mergedOptions: StorageSignalOptions): void {
+    const writerOrigin = mergedOptions.origin;
+    const message = this.buildClearBroadcastMessage(mergedOptions);
+    for (const entries of Array.from(this.broadcastListeners.values())) {
+      for (const entry of Array.from(entries)) {
+        if (
+          entries.has(entry) &&
+          this.matchesBroadcastMessage(entry.options, message) &&
+          (writerOrigin === undefined || entry.options?.origin !== writerOrigin)
+        ) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+    }
+  }
+
   private subscribeBroadcast<T>(
     key: string,
     callback: (value: T) => void,
@@ -334,6 +369,26 @@ export class LocalStorageTransport implements StorageTransport {
     return { type, key, storageType };
   }
 
+  private buildClearBroadcastMessage(mergedOptions: StorageSignalOptions): BroadcastMessage {
+    const storageType = mergedOptions.storageType ?? this.storageType;
+    if (storageType === 'indexeddb') {
+      return {
+        type: 'clear',
+        storageType,
+        dbName: mergedOptions.dbName ?? this.dbName,
+        storeName: mergedOptions.storeName ?? this.storeName,
+      };
+    }
+    if (storageType === 'cacheapi') {
+      return {
+        type: 'clear',
+        storageType,
+        cacheName: mergedOptions.cacheName ?? this.cacheName,
+      };
+    }
+    return { type: 'clear', storageType };
+  }
+
   private matchesBroadcastMessage(
     options: StorageSignalOptions | undefined,
     data: BroadcastMessage,
@@ -397,6 +452,111 @@ export class LocalStorageTransport implements StorageTransport {
       this.notifyLocalBroadcastListeners(key, mergedOptions, undefined, false);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, mergedOptions));
     }
+  }
+
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    const mergedOptions = this.mergeOptions(options);
+    this.assertPassphraseIfEncrypted(mergedOptions);
+
+    const transport = this.workerTransport ?? this.resolveTransport(mergedOptions.storageType);
+    if (transport.readMany) {
+      return transport.readMany<T>(keys, mergedOptions);
+    }
+    const results: Array<T | undefined> = [];
+    for (const key of keys) {
+      results.push(await transport.read<T>(key, mergedOptions));
+    }
+    return results;
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    const mergedOptions = this.mergeOptions(options);
+    this.assertPassphraseIfEncrypted(mergedOptions);
+
+    if (this.workerTransport) {
+      await this.workerTransport.writeMany<T>(entries, mergedOptions);
+      return;
+    }
+    const transport = this.resolveTransport(mergedOptions.storageType);
+    if (transport.writeMany) {
+      await transport.writeMany<T>(entries, mergedOptions);
+    } else {
+      for (const [key, data] of entries) {
+        await transport.write<T>(key, data, mergedOptions);
+      }
+    }
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      for (const [key, data] of entries) {
+        this.notifyLocalBroadcastListeners(key, mergedOptions, data, true);
+        this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
+      }
+    }
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    const mergedOptions = this.mergeOptions(options);
+
+    if (this.workerTransport) {
+      await this.workerTransport.deleteMany(keys, mergedOptions);
+      return;
+    }
+    const transport = this.resolveTransport(mergedOptions.storageType);
+    if (transport.deleteMany) {
+      await transport.deleteMany(keys, mergedOptions);
+    } else {
+      for (const key of keys) {
+        await transport.delete(key, mergedOptions);
+      }
+    }
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      for (const key of keys) {
+        this.notifyLocalBroadcastListeners(key, mergedOptions, undefined, false);
+        this.broadcastChannel?.postMessage(
+          this.buildBroadcastMessage('delete', key, mergedOptions),
+        );
+      }
+    }
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    const mergedOptions = this.mergeOptions(options);
+
+    if (this.workerTransport) {
+      await this.workerTransport.clear(mergedOptions);
+      return;
+    }
+    const transport = this.resolveTransport(mergedOptions.storageType);
+    await transport.clear!(mergedOptions);
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+      this.notifyLocalBroadcastClear(mergedOptions);
+      this.broadcastChannel?.postMessage(this.buildClearBroadcastMessage(mergedOptions));
+    }
+  }
+
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    const mergedOptions = this.mergeOptions(options);
+    const transport = this.workerTransport ?? this.resolveTransport(mergedOptions.storageType);
+    return transport.keys!(mergedOptions);
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    const mergedOptions = this.mergeOptions(options);
+    this.assertPassphraseIfEncrypted(mergedOptions);
+    const transport = this.workerTransport ?? this.resolveTransport(mergedOptions.storageType);
+    return transport.values!<T>(mergedOptions);
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    const mergedOptions = this.mergeOptions(options);
+    this.assertPassphraseIfEncrypted(mergedOptions);
+    const transport = this.workerTransport ?? this.resolveTransport(mergedOptions.storageType);
+    return transport.entries!<T>(mergedOptions);
   }
 
   onChange<T>(

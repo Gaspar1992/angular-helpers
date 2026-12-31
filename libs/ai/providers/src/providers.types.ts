@@ -1,6 +1,7 @@
 import type {
   AiAvailability,
   AiChatMessage,
+  AiFinishReason,
   AiModalityType,
   AiPromptMessage,
   AiPromptOptions,
@@ -33,6 +34,7 @@ export interface AiWireChunk {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
   readonly usage?: AiWireUsage;
+  readonly finishReason?: AiFinishReason;
 }
 
 /** Context passed to `AiWireDriver.buildRequest()`. */

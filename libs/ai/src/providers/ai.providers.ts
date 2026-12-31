@@ -11,11 +11,13 @@ import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter
 import type {
   AiFeature,
   AiProvider,
+  AiProviderMiddleware,
   AiRegisteredProvider,
   AiRoutingPolicy,
   AnyAiToolDescriptor,
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { applyDiAiMiddleware } from '../utils/ai-middleware';
 
 /** DI token for the built-in browser Prompt API provider. */
 export const AI_BUILT_IN_PROVIDER = new InjectionToken<AiProvider>('AI_BUILT_IN_PROVIDER');
@@ -28,6 +30,9 @@ export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>(
 
 /** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
 export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
+
+/** Multi-provider DI token for `AiProviderMiddleware` hooks registered via `withMiddleware()`. */
+export const AI_MIDDLEWARE = new InjectionToken<readonly AiProviderMiddleware[]>('AI_MIDDLEWARE');
 
 /**
  * Configures `@angular-helpers/ai` using functional `with*()` features.
@@ -46,11 +51,17 @@ export function withBuiltInPrompt(): AiFeature {
     providers: [
       {
         provide: AI_BUILT_IN_PROVIDER,
-        useFactory: () =>
-          createBuiltInPromptProvider(
+        useFactory: () => {
+          const provider = createBuiltInPromptProvider(
             inject(PLATFORM_ID),
             inject(AiToolRegistry, { optional: true }) ?? undefined,
-          ),
+          );
+          return applyDiAiMiddleware(
+            provider,
+            inject(AI_MIDDLEWARE, { optional: true }),
+            'built-in',
+          );
+        },
       },
     ],
   };
@@ -66,7 +77,14 @@ export function withFallbackProvider(factory: () => AiProvider): AiFeature {
     providers: [
       {
         provide: AI_FALLBACK_PROVIDER,
-        useFactory: factory,
+        useFactory: () => {
+          const provider = factory();
+          return applyDiAiMiddleware(
+            provider,
+            inject(AI_MIDDLEWARE, { optional: true }),
+            provider.id ?? 'fallback',
+          );
+        },
       },
     ],
   };
@@ -86,10 +104,26 @@ export function withProvider(id: string, factory: () => AiProvider): AiFeature {
         multi: true,
         useFactory: (): AiRegisteredProvider => ({
           id,
-          provider: factory(),
+          provider: applyDiAiMiddleware(factory(), inject(AI_MIDDLEWARE, { optional: true }), id),
         }),
       },
     ],
+  };
+}
+
+/**
+ * Registers one or more `AiProviderMiddleware` hooks in the multi-provider `AI_MIDDLEWARE`
+ * registry. Registered middleware applies in registration order to built-in, fallback,
+ * and named providers across all AI primitives.
+ */
+export function withMiddleware(...middlewares: AiProviderMiddleware[]): AiFeature {
+  return {
+    kind: 'middleware',
+    providers: middlewares.map((middleware) => ({
+      provide: AI_MIDDLEWARE,
+      multi: true,
+      useValue: middleware,
+    })),
   };
 }
 

@@ -96,7 +96,12 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
           [disabled]="isAnyRunning()"
           (click)="runAll()"
         >
-          ▶ Run all scenarios
+          <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
+            <path
+              d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+            ></path>
+          </svg>
+          <span>Run all scenarios</span>
         </button>
         <button
           type="button"
@@ -105,7 +110,10 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
           [disabled]="!isAnyRunning()"
           (click)="cancelRun()"
         >
-          ⏹ Cancel
+          <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
+            <rect x="3" y="3" width="10" height="10" rx="1.5"></rect>
+          </svg>
+          <span>Cancel</span>
         </button>
         <button
           type="button"
@@ -180,7 +188,12 @@ type RunTarget = { type: 'all' } | { type: 'scenario'; scenario: BenchmarkScenar
                   ></span>
                   Running ({{ modeLabel(state.runningMode) }})
                 } @else {
-                  ▶ Run
+                  <svg aria-hidden="true" class="w-3 h-3 fill-current shrink-0" viewBox="0 0 16 16">
+                    <path
+                      d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                    ></path>
+                  </svg>
+                  <span>Run</span>
                 }
               </button>
             </header>

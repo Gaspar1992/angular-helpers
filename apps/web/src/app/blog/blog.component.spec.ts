@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { BLOG_TOPICS, BlogComponent } from './blog.component';
@@ -191,14 +191,14 @@ describe('BlogComponent', () => {
     const jsonEsLink = menu?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
 
     expect(rssLink).not.toBeNull();
-    expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
+    expect(rssLink?.getAttribute('aria-label')).toBe('RSS Feed, subscribe');
     expect(rssLink?.getAttribute('target')).toBe('_blank');
     expect(rssLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(rssLink?.className).toContain('min-h-11');
     expect(rssLink?.className).toContain('focus-visible:outline-2');
 
     expect(jsonLink).not.toBeNull();
-    expect(jsonLink?.getAttribute('aria-label')).toBe('Subscribe via JSON Feed');
+    expect(jsonLink?.getAttribute('aria-label')).toBe('JSON Feed, subscribe');
     expect(jsonLink?.getAttribute('target')).toBe('_blank');
     expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonLink?.className).toContain('min-h-11');
@@ -206,7 +206,7 @@ describe('BlogComponent', () => {
 
     expect(rssEsLink).not.toBeNull();
     expect(rssEsLink?.getAttribute('hreflang')).toBe('es');
-    expect(rssEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish RSS feed');
+    expect(rssEsLink?.getAttribute('aria-label')).toBe('RSS (ES), subscribe via Spanish RSS feed');
     expect(rssEsLink?.getAttribute('target')).toBe('_blank');
     expect(rssEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(rssEsLink?.className).toContain('min-h-11');
@@ -214,11 +214,125 @@ describe('BlogComponent', () => {
 
     expect(jsonEsLink).not.toBeNull();
     expect(jsonEsLink?.getAttribute('hreflang')).toBe('es');
-    expect(jsonEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish JSON Feed');
+    expect(jsonEsLink?.getAttribute('aria-label')).toBe(
+      'JSON (ES), subscribe via Spanish JSON Feed',
+    );
     expect(jsonEsLink?.getAttribute('target')).toBe('_blank');
     expect(jsonEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonEsLink?.className).toContain('min-h-11');
     expect(jsonEsLink?.className).toContain('focus-visible:outline-2');
+
+    // Every feed menu item's accessible name must contain its visible label text (WCAG 2.5.3)
+    const menuItems = Array.from(
+      menu?.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]') ?? [],
+    );
+    expect(menuItems.length).toBe(4);
+    for (const item of menuItems) {
+      const visibleText = item.textContent?.trim() ?? '';
+      const ariaLabel = item.getAttribute('aria-label') ?? '';
+      expect(visibleText.length).toBeGreaterThan(0);
+      expect(ariaLabel.toLowerCase()).toContain(visibleText.toLowerCase());
+    }
+  });
+
+  it('moves keyboard focus into the Feeds menu after render and supports vertical roving navigation', async () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]')!;
+
+    // Activating the trigger (Enter/Space/click) opens the menu and focuses the first item after render
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const menu = el.querySelector<HTMLElement>('#blog-feeds-menu[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    const items = Array.from(menu.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]'));
+    expect(items.length).toBe(4);
+    expect(document.activeElement).toBe(items[0]);
+    expect(items[0].getAttribute('tabindex')).toBe('0');
+    expect(items[1].getAttribute('tabindex')).toBe('-1');
+    expect(items[2].getAttribute('tabindex')).toBe('-1');
+    expect(items[3].getAttribute('tabindex')).toBe('-1');
+
+    // ArrowDown moves focus and roving tabindex to the next item
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+    expect(items[0].getAttribute('tabindex')).toBe('-1');
+    expect(items[1].getAttribute('tabindex')).toBe('0');
+
+    // End jumps to the last item
+    items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(items[3]);
+    expect(items[3].getAttribute('tabindex')).toBe('0');
+    expect(items[1].getAttribute('tabindex')).toBe('-1');
+
+    // Home jumps back to the first item
+    items[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+    expect(items[0].getAttribute('tabindex')).toBe('0');
+    expect(items[3].getAttribute('tabindex')).toBe('-1');
+
+    // ArrowUp wraps to the last item
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(document.activeElement).toBe(items[3]);
+    expect(items[3].getAttribute('tabindex')).toBe('0');
+
+    // Escape dismisses the menu and restores focus to the trigger
+    items[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Opening via ArrowUp from the trigger focuses the last item after render
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const reopenedItems = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('#blog-feeds-menu [role="menuitem"]'),
+    );
+    expect(reopenedItems.length).toBe(4);
+    expect(document.activeElement).toBe(reopenedItems[3]);
+    expect(reopenedItems[3].getAttribute('tabindex')).toBe('0');
+    expect(reopenedItems[0].getAttribute('tabindex')).toBe('-1');
+
+    // Escape restores focus to trigger again
+    reopenedItems[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+
+    // Opening via ArrowDown from the trigger focuses the first item after render
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const arrowDownItems = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('#blog-feeds-menu [role="menuitem"]'),
+    );
+    expect(document.activeElement).toBe(arrowDownItems[0]);
+    expect(arrowDownItems[0].getAttribute('tabindex')).toBe('0');
+  });
+
+  it('does not move focus when the Feeds menu closes before the next render completes', async () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]')!;
+    trigger.focus();
+
+    // Open and immediately toggle closed before change detection renders the menu
+    trigger.click();
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('dismisses the Feeds popover on Escape, outside click, and route navigation', async () => {
@@ -543,7 +657,9 @@ describe('BlogComponent', () => {
       }
     });
 
-    expect(spanishCardCount).toBe(5);
+    const expectedSpanishCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(spanishCardCount).toBe(expectedSpanishCount);
+    expect(spanishCardCount).toBeGreaterThan(0);
     expect(englishCardCount).toBeGreaterThan(0);
   });
 
@@ -592,14 +708,24 @@ describe('BlogComponent', () => {
       }),
     );
 
-    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const expectedEsCount = esPosts.length;
+    const expectedEsTopics = BLOG_TOPICS.filter(
+      (topic) =>
+        topic.value !== 'all' &&
+        esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    const expectedZeroCountTopics = BLOG_TOPICS.filter(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
     expect(topicMap.get('all')).toBe(`All topics ${expectedEsCount}`);
-    // 1 "All topics" + 7 Spanish topics; 10 zero-count topics hidden
-    expect(topicButtons.length).toBe(8);
-    expect(topicMap.has('web-workers')).toBe(false);
-    expect(topicMap.has('worker-http')).toBe(false);
-    expect(topicMap.has('yjs')).toBe(false);
-    expect(topicMap.has('testing')).toBe(false);
+    expect(topicButtons.length).toBe(1 + expectedEsTopics.length);
+    expect(expectedZeroCountTopics.length).toBeGreaterThan(0);
+    for (const zeroTopic of expectedZeroCountTopics) {
+      expect(topicMap.has(zeroTopic.value)).toBe(false);
+    }
 
     // Every remaining Spanish topic returns matching articles when clicked
     for (const btn of topicButtons) {
@@ -624,14 +750,22 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const webWorkersBtn = el.querySelector<HTMLButtonElement>(
-      '[role="group"] button[data-topic="web-workers"]',
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const enOnlyTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
     );
-    expect(webWorkersBtn).not.toBeNull();
-    webWorkersBtn?.click();
+    expect(enOnlyTopic).toBeDefined();
+    const enOnlyTopicValue = enOnlyTopic!.value;
+    const enOnlyTopicBtn = el.querySelector<HTMLButtonElement>(
+      `[role="group"] button[data-topic="${enOnlyTopicValue}"]`,
+    );
+    expect(enOnlyTopicBtn).not.toBeNull();
+    enOnlyTopicBtn?.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(router.url).toContain('topic=web-workers');
+    expect(router.url).toContain(`topic=${enOnlyTopicValue}`);
 
     announceMock.mockClear();
     const esBtn = el.querySelector<HTMLButtonElement>('button[data-lang="es"]');
@@ -642,62 +776,279 @@ describe('BlogComponent', () => {
     expect(fixture.componentInstance.selectedTopic()).toBe('all');
     expect(router.url).toContain('lang=es');
     expect(router.url).not.toContain('topic=');
-    expect(el.querySelectorAll('article').length).toBe(
-      BLOG_POSTS.filter((p) => p.lang === 'es').length,
-    );
+    expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(announceMock).toHaveBeenCalledWith(
-      expect.stringContaining('Filtered by Spanish (ES). Topic reset to All topics. Showing 5'),
+      expect.stringContaining(
+        `Filtered by Spanish (ES). Topic reset to All topics. Showing ${esPosts.length}`,
+      ),
     );
   });
 
-  it('renders mobile topic scroll arrow buttons and scrolls the strip when clicked', async () => {
+  it('renders mobile topic scroll arrow buttons, keeps them mounted with aria-disabled at edges, and retains focus', async () => {
     const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const fixture = TestBed.createComponent(BlogComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
+
+      const strip = el.querySelector<HTMLElement>(
+        '[role="group"][aria-label="Filter articles by topic"]',
+      )!;
+
+      Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
+      Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
+      Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
+
+      const scrollBySpy = vi.fn(({ left }: { left?: number }) => {
+        strip.scrollLeft = Math.max(0, Math.min(842, strip.scrollLeft + (left ?? 0)));
+      });
+      strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
+
+      strip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
+      fixture.detectChanges();
+
+      // At start edge: both arrows are mounted, left is aria-disabled, left fade is hidden
+      const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]')!;
+      const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]')!;
+      expect(leftArrow).not.toBeNull();
+      expect(leftArrow.getAttribute('aria-label')).toBe('Scroll topics left');
+      expect(leftArrow.getAttribute('aria-disabled')).toBe('true');
+      expect(leftArrow.disabled).toBe(false);
+      expect(leftArrow.className).toContain('min-w-11');
+      expect(leftArrow.className).toContain('min-h-11');
+      expect(el.querySelector('[data-scroll-fade="left"]')).toBeNull();
+
+      expect(rightArrow).not.toBeNull();
+      expect(rightArrow.getAttribute('aria-label')).toBe('Scroll topics right');
+      expect(rightArrow.getAttribute('aria-disabled')).toBeNull();
+      expect(rightArrow.disabled).toBe(false);
+      expect(rightArrow.className).toContain('min-w-11');
+      expect(rightArrow.className).toContain('min-h-11');
+      expect(rightArrow.className).toContain('sm:hidden');
+      expect(el.querySelector('[data-scroll-fade="right"]')).not.toBeNull();
+
+      // Clicking aria-disabled left arrow is guarded and keeps focus
+      leftArrow.focus();
+      expect(document.activeElement).toBe(leftArrow);
+      const disabledLeftEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      leftArrow.dispatchEvent(disabledLeftEvent);
+      fixture.detectChanges();
+      expect(disabledLeftEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(leftArrow);
+
+      // Clicking right arrow scrolls and enables left arrow
+      rightArrow.focus();
+      rightArrow.click();
+      fixture.detectChanges();
+
+      expect(scrollBySpy).toHaveBeenCalledWith(
+        expect.objectContaining({ left: expect.any(Number), behavior: 'smooth' }),
+      );
+      expect(strip.scrollLeft).toBeGreaterThan(0);
+      expect(leftArrow.getAttribute('aria-disabled')).toBeNull();
+
+      // Scroll all the way to the right edge while focused on rightArrow -> stays mounted & focused
+      while (rightArrow.getAttribute('aria-disabled') !== 'true') {
+        rightArrow.click();
+        fixture.detectChanges();
+      }
+      expect(el.querySelector('[data-scroll-arrow="right"]')).toBe(rightArrow);
+      expect(rightArrow.getAttribute('aria-disabled')).toBe('true');
+      expect(rightArrow.disabled).toBe(false);
+      expect(el.querySelector('[data-scroll-fade="right"]')).toBeNull();
+      expect(document.activeElement).toBe(rightArrow);
+
+      // Clicking aria-disabled right arrow does not call scrollBy
+      scrollBySpy.mockClear();
+      const disabledRightEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      rightArrow.dispatchEvent(disabledRightEvent);
+      fixture.detectChanges();
+      expect(disabledRightEvent.defaultPrevented).toBe(true);
+      expect(scrollBySpy).not.toHaveBeenCalled();
+
+      // Scroll back left
+      const scrollBeforeLeft = strip.scrollLeft;
+      leftArrow.click();
+      fixture.detectChanges();
+      expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
+  });
+
+  it('resets unavailable ?lang=es&topic=storage on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'storage', q: 'angular' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const strip = el.querySelector<HTMLElement>(
-      '[role="group"][aria-label="Filter articles by topic"]',
-    )!;
-
-    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 1200 });
-    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 358 });
-    Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
-
-    const scrollBySpy = vi.fn(({ left }: { left?: number }) => {
-      strip.scrollLeft = Math.max(0, Math.min(842, strip.scrollLeft + (left ?? 0)));
-    });
-    strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
-
-    strip.dispatchEvent(new Event('scroll'));
-    await flushFrame();
-    fixture.detectChanges();
-
-    expect(el.querySelector('[data-scroll-arrow="left"]')).toBeNull();
-    const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]');
-    expect(rightArrow).not.toBeNull();
-    expect(rightArrow?.getAttribute('aria-label')).toBe('Scroll topics right');
-    expect(rightArrow?.className).toContain('min-w-11');
-    expect(rightArrow?.className).toContain('min-h-11');
-    expect(rightArrow?.className).toContain('sm:hidden');
-
-    rightArrow?.click();
-    fixture.detectChanges();
-
-    expect(scrollBySpy).toHaveBeenCalledWith(
-      expect.objectContaining({ left: expect.any(Number), behavior: 'smooth' }),
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
     );
-    expect(strip.scrollLeft).toBeGreaterThan(0);
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
 
-    const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]');
-    expect(leftArrow).not.toBeNull();
-    expect(leftArrow?.getAttribute('aria-label')).toBe('Scroll topics left');
-    expect(leftArrow?.className).toContain('min-w-11');
-    expect(leftArrow?.className).toContain('min-h-11');
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+    expect(fixture.componentInstance.searchQuery()).toBe('angular');
+    expect(allChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
 
-    const scrollBeforeLeft = strip.scrollLeft;
-    leftArrow?.click();
+    const expectedCount = BLOG_POSTS.filter(
+      (p) =>
+        p.lang === 'es' &&
+        (p.title.toLowerCase().includes('angular') ||
+          p.excerpt.toLowerCase().includes('angular') ||
+          p.tags.some((t) => t.toLowerCase().includes('angular'))),
+    ).length;
+    expect(expectedCount).toBeGreaterThan(0);
+    expect(el.querySelectorAll('article').length).toBe(expectedCount);
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { q: 'angular', topic: null, lang: 'es' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+  });
+
+  it('cross-validates queryParamMap navigation to ?lang=es&topic=security without causing a navigation loop', () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap: queryParamMap$.value },
+        queryParamMap: queryParamMap$.asObservable(),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
-    expect(strip.scrollLeft).toBeLessThan(scrollBeforeLeft);
+
+    expect(fixture.componentInstance.selectedTopic()).toBe('signals');
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // Navigate to an unavailable Spanish topic
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: 'security' }));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+    expect(allChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
+    expect(el.querySelectorAll('article').length).toBe(
+      BLOG_POSTS.filter((p) => p.lang === 'es').length,
+    );
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { q: null, topic: null, lang: 'es' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Emit the normalized URL params (topic dropped) and confirm no further navigation occurs
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ lang: 'es' }));
+    fixture.detectChanges();
+
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.selectedTopic()).toBe('all');
+  });
+
+  it('preserves compatible ?lang=es&topic=signals deep links without rewriting the URL', () => {
+    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'signals' });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const signalsChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'signals');
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    const expectedCount = BLOG_POSTS.filter(
+      (p) => p.lang === 'es' && p.tags.some((t) => t.toLowerCase() === 'signals'),
+    ).length;
+
+    expect(expectedCount).toBeGreaterThan(0);
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect(fixture.componentInstance.selectedTopic()).toBe('signals');
+    expect(el.querySelectorAll('article').length).toBe(expectedCount);
+    expect(signalsChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(signalsChip?.getAttribute('tabindex')).toBe('0');
+    expect(allChip?.getAttribute('tabindex')).toBe('-1');
+    expect(tabbableChips.length).toBe(1);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.selectedLanguage.set('es');
+    fixture.componentInstance.selectedTopic.set('storage');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const topicButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>(
+        '[role="group"][aria-label="Filter articles by topic"] button[data-topic]',
+      ),
+    );
+    const allChip = topicButtons.find((btn) => btn.getAttribute('data-topic') === 'all');
+    const tabbableChips = topicButtons.filter((btn) => btn.getAttribute('tabindex') === '0');
+
+    expect(fixture.componentInstance.focusableTopic()).toBe('all');
+    expect(allChip?.getAttribute('tabindex')).toBe('0');
+    expect(tabbableChips.length).toBe(1);
   });
 });
