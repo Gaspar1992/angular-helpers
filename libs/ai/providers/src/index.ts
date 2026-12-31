@@ -11,6 +11,7 @@ export {
   type AiWireDriver,
   type AiWireRequest,
   type AiWireRequestContext,
+  type AiWireToolCallDelta,
   type AiWireUsage,
   type AnthropicProviderConfig,
   type GeminiProviderConfig,

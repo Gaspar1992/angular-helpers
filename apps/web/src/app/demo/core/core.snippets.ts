@@ -131,8 +131,18 @@ export class AppComponent {
     releaseChannel: 'unpublished',
     docsRoute: '/docs/core/component-resource',
     sourcePath: 'libs/core/src/fns/component-resource.ts',
-    tsCode: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';
+    tsCode: `import { Component, input, signal, viewChild, ViewContainerRef } from '@angular/core';
 import { componentResource } from '@angular-helpers/core';
+
+@Component({ selector: 'app-metrics', template: '<p>Metrics: {{ title() }}</p>' })
+class MetricsComponent {
+  readonly title = input('');
+}
+
+@Component({ selector: 'app-alerts', template: '<p>Alerts: {{ title() }}</p>' })
+class AlertsComponent {
+  readonly title = input('');
+}
 
 @Component({
   selector: 'app-demo',
@@ -148,8 +158,8 @@ export class AppComponent {
     key: this.activeKey,
     cacheSize: 2,
     registry: {
-      metrics: () => import('./metrics.component').then((m) => m.MetricsComponent),
-      alerts: () => import('./alerts.component').then((m) => m.AlertsComponent),
+      metrics: () => Promise.resolve(MetricsComponent),
+      alerts: () => Promise.resolve(AlertsComponent),
     },
     bindings: {
       metrics: { inputs: { title: () => this.title() } },
