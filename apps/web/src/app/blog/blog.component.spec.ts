@@ -880,8 +880,21 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('resets unavailable ?lang=es&topic=storage on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
-    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'storage', q: 'angular' });
+  it('resets unavailable ?lang=es&topic=<en-only> on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableEsTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(unavailableEsTopic).toBeDefined();
+    const unavailableTopicValue = unavailableEsTopic!.value;
+
+    const queryParamMap = convertToParamMap({
+      lang: 'es',
+      topic: unavailableTopicValue,
+      q: 'angular',
+    });
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         snapshot: { queryParamMap },
@@ -932,7 +945,16 @@ describe('BlogComponent', () => {
     );
   });
 
-  it('cross-validates queryParamMap navigation to ?lang=es&topic=security without causing a navigation loop', () => {
+  it('cross-validates queryParamMap navigation to an unavailable Spanish topic without causing a navigation loop', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableEsTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(unavailableEsTopic).toBeDefined();
+    const unavailableTopicValue = unavailableEsTopic!.value;
+
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
@@ -951,7 +973,7 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: 'security' }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableTopicValue }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -968,9 +990,7 @@ describe('BlogComponent', () => {
     expect(allChip?.getAttribute('aria-pressed')).toBe('true');
     expect(allChip?.getAttribute('tabindex')).toBe('0');
     expect(tabbableChips.length).toBe(1);
-    expect(el.querySelectorAll('article').length).toBe(
-      BLOG_POSTS.filter((p) => p.lang === 'es').length,
-    );
+    expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(navigateSpy).toHaveBeenCalledTimes(1);
     expect(navigateSpy).toHaveBeenCalledWith(
       [],
@@ -1031,11 +1051,19 @@ describe('BlogComponent', () => {
   });
 
   it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableEsTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    expect(unavailableEsTopic).toBeDefined();
+
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set('storage');
+    fixture.componentInstance.selectedTopic.set(unavailableEsTopic!.value);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
