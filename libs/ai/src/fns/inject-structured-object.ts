@@ -9,7 +9,7 @@ import type {
   InferAiSchema,
 } from '../models/ai.types';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
 /**
  * Signal-first structured JSON output primitive backed by either the browser's
@@ -44,6 +44,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
+    controller.abortPendingSession();
     const currentStatus = status();
     if (currentStatus === 'submitted' || currentStatus === 'streaming') {
       status.set('ready');
@@ -69,8 +70,10 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     try {
       await controller.ensureSession();
     } catch (err) {
-      error.set(err);
-      status.set('error');
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+      }
       throw err;
     }
   }
@@ -136,7 +139,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       status.set('ready');
       return validated;
     } catch (err) {
-      if (abortController.signal.aborted) {
+      if (abortController.signal.aborted || isAbortError(err)) {
         if (activeAbortController === abortController) {
           status.set('ready');
         }

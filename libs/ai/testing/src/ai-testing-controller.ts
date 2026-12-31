@@ -111,6 +111,7 @@ export class AiTestingController {
   private contextWindow?: number;
   private readonly supportsStructuredStreaming: boolean;
   private readonly supportsToolCalling: boolean;
+  private readonly supportsToolTurnStreaming: boolean;
   private readonly deferSessionCreation: boolean;
 
   private readonly unmatchedRequests: AiTestRequest[] = [];
@@ -127,6 +128,7 @@ export class AiTestingController {
     this.contextWindow = config.contextWindow;
     this.supportsStructuredStreaming = config.supportsStructuredStreaming ?? true;
     this.supportsToolCalling = config.supportsToolCalling ?? true;
+    this.supportsToolTurnStreaming = config.supportsToolTurnStreaming ?? true;
     this.deferSessionCreation = config.deferSessionCreation ?? false;
   }
 
@@ -408,6 +410,23 @@ export class AiTestingController {
         );
         return req.getPromise<AiAgentTurnResult>();
       };
+
+      if (this.supportsToolTurnStreaming) {
+        session.promptToolTurnStreaming = (
+          input: AiToolTurnInput,
+          options?: AiPromptOptions,
+        ): AsyncIterable<AiAgentTurnResult> => {
+          const lastMessage = input.messages[input.messages.length - 1];
+          const req = this.enqueueRequest(
+            'promptToolTurnStreaming',
+            lastMessage?.content ?? '',
+            undefined,
+            options?.signal,
+            input,
+          );
+          return req.getAsyncIterable<AiAgentTurnResult>();
+        };
+      }
     }
 
     (record as { session: AiSession }).session = session;

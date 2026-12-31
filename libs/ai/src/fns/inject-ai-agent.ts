@@ -30,7 +30,7 @@ import {
   createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { executeAiTool } from '../utils/ai-tool-execution';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
@@ -492,6 +492,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       activeAbortController.abort();
       activeAbortController = null;
     }
+    controller.abortPendingSession();
     activeToolCalls.set([]);
     markActiveStep('aborted');
     const currentStatus = status();
@@ -538,8 +539,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       ensureSessionSyncState(session, initialMessagesSnapshot.length);
       syncContextMetrics(session);
     } catch (err) {
-      error.set(err);
-      status.set('error');
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+      }
       throw err;
     }
   }
@@ -1262,7 +1265,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         activeStreamUpdater.flush();
         activeStreamUpdater = null;
       }
-      if (abortController.signal.aborted) {
+      if (abortController.signal.aborted || isAbortError(err)) {
         if (activeAbortController === abortController) {
           activeToolCalls.set([]);
           markActiveStep('aborted');
@@ -1297,6 +1300,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     contextUsage,
     contextWindow,

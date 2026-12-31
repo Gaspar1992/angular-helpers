@@ -504,7 +504,7 @@ describe('@angular-helpers/ai/testing', () => {
       controller.verify();
     });
 
-    it('intercepts promptToolTurn() from injectAiAgent and resolves multi-step loops via flushToolTurn()', async () => {
+    it('intercepts promptToolTurnStreaming() from injectAiAgent and resolves multi-step loops via emitToolTurn() and flushToolTurn()', async () => {
       TestBed.configureTestingModule({
         providers: [provideAiTesting()],
       });
@@ -531,7 +531,7 @@ describe('@angular-helpers/ai/testing', () => {
       const pending = agent.run('What is 2 + 3?');
       await flushMicrotasks(12);
 
-      const turn1 = controller.expectOne({ method: 'promptToolTurn' });
+      const turn1 = controller.expectOne({ method: 'promptToolTurnStreaming' });
       expect(turn1.toolTurnInput?.tools.map((t) => t.name)).toEqual(['add']);
       expect(turn1.toolTurnInput?.messages).toHaveLength(1);
       expect(turn1.promptText).toBe('What is 2 + 3?');
@@ -542,7 +542,7 @@ describe('@angular-helpers/ai/testing', () => {
       });
       await flushMicrotasks(20);
 
-      const turn2 = controller.expectOne({ method: 'promptToolTurn' });
+      const turn2 = controller.expectOne({ method: 'promptToolTurnStreaming' });
       expect(turn2.toolTurnInput?.messages.map((m) => m.role)).toEqual([
         'user',
         'assistant',
@@ -550,10 +550,45 @@ describe('@angular-helpers/ai/testing', () => {
       ]);
       expect(turn2.toolTurnInput?.messages[2].toolResult?.output).toBe(5);
 
+      turn2.emitToolTurn({ text: '2 + 3 ' });
+      await flushMicrotasks(6);
+      expect(agent.status()).toBe('streaming');
+
       turn2.flushToolTurn({ text: '2 + 3 is 5.' });
       const finalMsg = await pending;
       expect(finalMsg?.content).toBe('2 + 3 is 5.');
       expect(agent.steps()).toHaveLength(2);
+      controller.verify();
+    });
+
+    it('falls back to promptToolTurn() when supportsToolTurnStreaming is false and guards emitToolTurn()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ supportsToolTurnStreaming: false })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const pingTool = defineAiTool({
+        name: 'ping',
+        description: 'Ping',
+        execute: () => 'pong',
+      });
+
+      const agent = TestBed.runInInjectionContext(() =>
+        injectAiAgent({
+          tools: [pingTool],
+        }),
+      );
+      await flushMicrotasks();
+
+      const pending = agent.run('Ping please');
+      await flushMicrotasks(12);
+
+      const req = controller.expectOne({ method: 'promptToolTurn' });
+      expect(() => req.emitToolTurn({ text: 'nope' })).toThrow(/promptToolTurnStreaming/);
+      req.flushToolTurn({ text: 'Pong!' });
+
+      const finalMsg = await pending;
+      expect(finalMsg?.content).toBe('Pong!');
       controller.verify();
     });
 
@@ -764,6 +799,51 @@ describe('@angular-helpers/ai/testing', () => {
       expect(await overrideSession.promptToolTurn?.(turnInput)).toEqual({
         toolCalls: [{ id: 'c1', name: 'echo', args: { value: 1 } }],
       });
+    });
+
+    it('supports toolTurnStream (static and callback) and promptToolTurnStreaming override on createMockAiSession()', async () => {
+      const defaultSession = createMockAiSession();
+      expect(defaultSession.promptToolTurnStreaming).toBeUndefined();
+
+      const turnInput = {
+        messages: [{ id: 'm1', role: 'user' as const, content: 'Hi', createdAt: new Date() }],
+        tools: [],
+      };
+
+      const staticSession = createMockAiSession({
+        toolTurnStream: [{ text: 'Hello ' }, { text: 'Hello world' }],
+      });
+      const staticOut = [];
+      for await (const part of staticSession.promptToolTurnStreaming!(turnInput)) {
+        staticOut.push(part);
+      }
+      expect(staticOut).toEqual([{ text: 'Hello ' }, { text: 'Hello world' }]);
+      expect(staticSession.calls[0]).toMatchObject({
+        method: 'promptToolTurnStreaming',
+        toolTurnInput: turnInput,
+      });
+
+      const dynamicSession = createMockAiSession({
+        toolTurnStream: async function* (input) {
+          yield { text: `Messages: ${input.messages.length}` };
+        },
+      });
+      const dynamicOut = [];
+      for await (const part of dynamicSession.promptToolTurnStreaming!(turnInput)) {
+        dynamicOut.push(part);
+      }
+      expect(dynamicOut).toEqual([{ text: 'Messages: 1' }]);
+
+      const overrideSession = createMockAiSession({
+        promptToolTurnStreaming: async function* () {
+          yield { toolCalls: [{ id: 'c2', name: 'ping', args: {} }] };
+        },
+      });
+      const overrideOut = [];
+      for await (const part of overrideSession.promptToolTurnStreaming!(turnInput)) {
+        overrideOut.push(part);
+      }
+      expect(overrideOut).toEqual([{ toolCalls: [{ id: 'c2', name: 'ping', args: {} }] }]);
     });
   });
 });

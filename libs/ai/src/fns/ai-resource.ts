@@ -22,7 +22,7 @@ import type {
   InferAiSchema,
 } from '../models/ai.types';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
 const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
 
@@ -101,6 +101,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
+    controller.abortPendingSession();
     const currentStatus = status();
     if (currentStatus === 'loading' || currentStatus === 'streaming') {
       status.set(value() !== undefined ? 'resolved' : 'idle');
@@ -134,7 +135,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       await controller.ensureSession();
       prepared.set(true);
     } catch (err) {
-      if (!controller.isDestroyed()) {
+      if (!controller.isDestroyed() && !isAbortError(err)) {
         error.set(err);
         status.set('error');
       }
@@ -269,7 +270,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       status.set('resolved');
       return textResult;
     } catch (err) {
-      if (!isCurrentRequest(abortController)) {
+      if (!isCurrentRequest(abortController) || isAbortError(err)) {
+        if (activeAbortController === abortController) {
+          status.set(value() !== undefined ? 'resolved' : 'idle');
+        }
         return undefined;
       }
       error.set(err);
@@ -309,7 +313,10 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     if (req === undefined) {
       untracked(() => {
         lastTriggeredRequest = NO_REQUEST;
-        stop();
+        if (activeAbortController) {
+          activeAbortController.abort();
+          activeAbortController = null;
+        }
         value.set(undefined);
         partialValue.set(undefined);
         error.set(null);
@@ -352,6 +359,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     hasValue: () => value() !== undefined,
     prepare,

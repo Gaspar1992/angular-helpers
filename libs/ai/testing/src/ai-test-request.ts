@@ -68,7 +68,9 @@ export class AiTestRequest {
     this.signal = options.signal;
     this.onSettled = options.onSettled;
     this.isStreaming =
-      options.method === 'promptStreaming' || options.method === 'promptStructuredStreaming';
+      options.method === 'promptStreaming' ||
+      options.method === 'promptStructuredStreaming' ||
+      options.method === 'promptToolTurnStreaming';
 
     if (!this.isStreaming) {
       this.pendingPromise = new Promise<unknown>((resolve, reject) => {
@@ -128,9 +130,9 @@ export class AiTestRequest {
       );
     }
 
-    if (this.method === 'promptToolTurn') {
+    if (this.method === 'promptToolTurn' || this.method === 'promptToolTurnStreaming') {
       throw new Error(
-        `AiTestRequest.flush() cannot be used with "promptToolTurn". Use flushToolTurn() instead.`,
+        `AiTestRequest.flush() cannot be used with "${this.method}". Use flushToolTurn() instead.`,
       );
     }
 
@@ -208,10 +210,33 @@ export class AiTestRequest {
   }
 
   /**
-   * Resolves a `promptToolTurn()` request with `result`.
+   * Emits a progressive turn snapshot for a `promptToolTurnStreaming()` request
+   * without closing the stream. Call `complete()` or `flushToolTurn()` when finished.
+   */
+  emitToolTurn(partial: AiAgentTurnResult): void {
+    this.assertOpen('emitToolTurn');
+
+    if (this.method !== 'promptToolTurnStreaming') {
+      throw new Error(
+        `AiTestRequest.emitToolTurn() is only supported for "promptToolTurnStreaming" requests (received "${this.method}").`,
+      );
+    }
+
+    this.pushStreamItem(partial);
+  }
+
+  /**
+   * Resolves a `promptToolTurn()` request with `result`, or emits `result` and completes
+   * a `promptToolTurnStreaming()` request.
    */
   flushToolTurn(result: AiAgentTurnResult): void {
     this.assertOpen('flushToolTurn');
+
+    if (this.method === 'promptToolTurnStreaming') {
+      this.pushStreamItem(result);
+      this.finishStream();
+      return;
+    }
 
     if (this.method !== 'promptToolTurn') {
       throw new Error(

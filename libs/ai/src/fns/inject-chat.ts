@@ -14,7 +14,7 @@ import {
   createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
-import { createAiSessionController } from '../utils/ai-session-controller';
+import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
 
 const defaultGenerateId = createFallbackIdGenerator('ai-msg-');
@@ -53,6 +53,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       activeAbortController.abort();
       activeAbortController = null;
     }
+    controller.abortPendingSession();
     const currentStatus = status();
     if (currentStatus === 'submitted' || currentStatus === 'streaming') {
       status.set('ready');
@@ -83,8 +84,10 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       const session = await controller.ensureSession(resolveInitialPrompts(messages(), hasCleared));
       syncContextMetrics(session);
     } catch (err) {
-      error.set(err);
-      status.set('error');
+      if (!isAbortError(err)) {
+        error.set(err);
+        status.set('error');
+      }
       throw err;
     }
   }
@@ -156,7 +159,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       return assistantMessage;
     } catch (err) {
       const flushedMessage = streamUpdater?.flush() ?? null;
-      if (abortController.signal.aborted) {
+      if (abortController.signal.aborted || isAbortError(err)) {
         if (activeAbortController === abortController) {
           status.set('ready');
         }

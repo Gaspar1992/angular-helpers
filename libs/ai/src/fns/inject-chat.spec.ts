@@ -994,4 +994,44 @@ describe('injectChat', () => {
       cancelRafSpy.mockRestore();
     }
   });
+
+  it('aborts pending session creation when stop() is called during prepare() or sendMessage() without entering error state', async () => {
+    let seenSignal: AbortSignal | undefined;
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSession = resolve;
+    });
+
+    const createdSessions: MockAiSession[] = [];
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async (options) => {
+        seenSignal = options.signal;
+        const session = createMockAiSession();
+        createdSessions.push(session);
+        await sessionGate;
+        return session;
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    const preparePromise = chat.prepare();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(seenSignal?.aborted).toBe(false);
+    chat.stop();
+    expect(seenSignal?.aborted).toBe(true);
+
+    releaseSession();
+    await expect(preparePromise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(createdSessions[0].destroyCount).toBe(1);
+    expect(chat.status()).toBe('ready');
+    expect(chat.error()).toBeNull();
+  });
 });
