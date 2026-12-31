@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 export type DemoHeroTone = 'primary' | 'secondary' | 'accent' | 'info' | 'success';
 
@@ -22,12 +22,9 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
     <header class="demo-hero relative text-left py-1">
       <div class="relative z-10 flex flex-col gap-2.5">
         <div class="min-w-0">
-          <!-- Eyebrow Pill (hidden below lg when mobile contextual bar already shows the package name) -->
+          <!-- Eyebrow Pill -->
           <div
-            class="items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold tracking-wide border border-primary/25 mb-1.5"
-            [class.hidden]="hideEyebrowOnMobile()"
-            [class.lg:inline-flex]="hideEyebrowOnMobile()"
-            [class.inline-flex]="!hideEyebrowOnMobile()"
+            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold tracking-wide border border-primary/25 mb-1.5"
             data-testid="demo-hero-eyebrow"
           >
             @if (icon()) {
@@ -53,7 +50,7 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
           <!-- Concise Subtitle -->
           @if (subtitle()) {
             <p
-              class="text-xs sm:text-sm text-base-content/70 leading-snug font-medium mt-1 m-0 max-w-3xl line-clamp-2"
+              class="text-xs sm:text-sm text-base-content/70 leading-snug font-medium mt-1 m-0 max-w-3xl"
             >
               {{ subtitle() }}
             </p>
@@ -120,10 +117,6 @@ export class DemoHeroComponent {
   readonly title = input.required<string>();
   readonly subtitle = input<string>('');
   readonly tags = input<readonly DemoHeroTag[]>([]);
-
-  protected readonly hideEyebrowOnMobile = computed(() =>
-    this.eyebrow().startsWith('@angular-helpers/'),
-  );
 
   protected dotClass(tone: DemoHeroTone = 'primary'): string {
     return TONE_DOT_CLASS[tone];
