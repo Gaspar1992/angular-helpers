@@ -219,7 +219,7 @@ export class AppComponent {
     icon: '🧰',
     description:
       'Summarize, translate, detect BCP-47 languages, draft, and rewrite text using @angular-helpers/ai/tasks with automatic prompt fallback.',
-    packageName: TASKS_PKG,
+    packageName: PKG,
     docsRoute: '/docs/ai/inject-language-detector',
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
     providers: AI_TASKS_DEMO_PROVIDERS,
