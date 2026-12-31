@@ -1,4 +1,4 @@
-import { configDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, coverageConfigDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import angular from '@analogjs/vite-plugin-angular';
 
@@ -151,6 +151,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       clean: !isMergeReports,
+      exclude: [...coverageConfigDefaults.exclude, '**/*.test-utils.ts'],
       reporter: isSharded ? [] : ['text', 'json', 'html', 'json-summary', 'lcov'],
       thresholds: isSharded ? undefined : coverageThresholds,
     },
