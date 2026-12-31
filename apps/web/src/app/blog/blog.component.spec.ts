@@ -882,18 +882,19 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('resets unavailable ?lang=es&topic=<en-only> on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+  it('resets an unavailable Spanish topic on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
     const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
-    const enOnlyTopic = BLOG_TOPICS.find(
+    const unavailableEsTopic = BLOG_TOPICS.find(
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
-    expect(enOnlyTopic).toBeDefined();
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
 
     const queryParamMap = convertToParamMap({
       lang: 'es',
-      topic: enOnlyTopic!.value,
+      topic: unavailableEsTopic,
       q: 'angular',
     });
     TestBed.overrideProvider(ActivatedRoute, {
@@ -948,12 +949,13 @@ describe('BlogComponent', () => {
 
   it('cross-validates queryParamMap navigation to an unavailable Spanish topic without causing a navigation loop', () => {
     const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
-    const enOnlyTopic = BLOG_TOPICS.find(
+    const unavailableEsTopic = BLOG_TOPICS.find(
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
-    expect(enOnlyTopic).toBeDefined();
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
 
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
@@ -973,7 +975,7 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: enOnlyTopic!.value }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableEsTopic }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -1054,18 +1056,19 @@ describe('BlogComponent', () => {
 
   it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
     const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
-    const enOnlyTopic = BLOG_TOPICS.find(
+    const unavailableEsTopic = BLOG_TOPICS.find(
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
-    expect(enOnlyTopic).toBeDefined();
+    )?.value;
+    expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
 
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set(enOnlyTopic!.value);
+    fixture.componentInstance.selectedTopic.set(unavailableEsTopic);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;

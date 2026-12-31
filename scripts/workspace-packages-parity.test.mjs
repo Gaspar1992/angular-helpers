@@ -146,6 +146,142 @@ function assertEslintScopeParity(rootDir, config) {
   );
 }
 
+function getWebWorkerRestrictedImportsBlock(config) {
+  const block = config.find((entry) => {
+    if (!Array.isArray(entry?.files)) {
+      return false;
+    }
+    const rule = entry?.rules?.['no-restricted-imports'];
+    if (!Array.isArray(rule) || rule[0] !== 'error') {
+      return false;
+    }
+    const [, options] = rule;
+    return (
+      Array.isArray(options?.paths) && options.paths.some((item) => item?.name === '@angular/core')
+    );
+  });
+  assert.ok(
+    block,
+    'Expected Web Worker no-restricted-imports rule block (blocking @angular/core) in eslint.config.js',
+  );
+  return block;
+}
+
+const SKIPPED_WORKER_SCAN_DIRS = new Set(['node_modules', 'dist', 'coverage', 'schematics']);
+
+function isWorkerExportKey(exportKey) {
+  return (
+    exportKey === './worker' ||
+    exportKey === './workers' ||
+    exportKey.endsWith('/worker') ||
+    exportKey.endsWith('/workers')
+  );
+}
+
+function collectExportedWorkerSrcDirs(pkgSlug, exportsField) {
+  if (!exportsField || typeof exportsField !== 'object') {
+    return [];
+  }
+
+  const dirs = new Set();
+  const collectTarget = (target) => {
+    if (typeof target === 'string') {
+      const normalized = path.posix.join('libs', pkgSlug, target);
+      const dir = path.posix.dirname(normalized);
+      dirs.add(dir);
+      return;
+    }
+    if (target && typeof target === 'object') {
+      for (const nested of Object.values(target)) {
+        collectTarget(nested);
+      }
+    }
+  };
+
+  for (const [exportKey, target] of Object.entries(exportsField)) {
+    if (isWorkerExportKey(exportKey)) {
+      collectTarget(target);
+    }
+  }
+
+  return [...dirs].sort();
+}
+
+function collectFilesystemWorkerSrcDirs(libDir, pkgSlug) {
+  const dirs = new Set();
+
+  const walk = (absDir, relSegments, insideSrc) => {
+    if (!fs.existsSync(absDir)) {
+      return;
+    }
+
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      if (entry.name.startsWith('.') || SKIPPED_WORKER_SCAN_DIRS.has(entry.name)) {
+        continue;
+      }
+
+      const nextAbs = path.join(absDir, entry.name);
+      const nextRel = [...relSegments, entry.name];
+      const nextInsideSrc = insideSrc || entry.name === 'src';
+
+      if (entry.name === 'worker' || entry.name === 'workers') {
+        if (insideSrc) {
+          dirs.add(path.posix.join('libs', pkgSlug, ...nextRel));
+        } else if (fs.existsSync(path.join(nextAbs, 'src'))) {
+          dirs.add(path.posix.join('libs', pkgSlug, ...nextRel, 'src'));
+        }
+      }
+
+      walk(nextAbs, nextRel, nextInsideSrc);
+    }
+  };
+
+  walk(libDir, [], false);
+  return [...dirs].sort();
+}
+
+function assertEslintWorkerGlobParity(rootDir, config) {
+  const discovered = discoverWorkspacePackages(rootDir);
+  const workerBlock = getWebWorkerRestrictedImportsBlock(config);
+  const workerGlobs = workerBlock.files.filter((glob) => typeof glob === 'string');
+  const uncoveredDirs = [];
+
+  for (const pkg of discovered.apfPackages) {
+    const pkgJson = JSON.parse(fs.readFileSync(pkg.manifestPath, 'utf8'));
+    const workerDirs = new Map();
+
+    for (const dir of collectExportedWorkerSrcDirs(pkg.slug, pkgJson.exports)) {
+      workerDirs.set(dir, `from libs/${pkg.slug}/package.json exports`);
+    }
+    for (const dir of collectFilesystemWorkerSrcDirs(pkg.libDir, pkg.slug)) {
+      if (!workerDirs.has(dir)) {
+        workerDirs.set(dir, `from libs/${pkg.slug} source tree`);
+      }
+    }
+
+    for (const [workerDir, origin] of [...workerDirs.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      const probeFiles = [`${workerDir}/index.ts`, `${workerDir}/nested/helper.ts`];
+      const isCovered = probeFiles.every((probeFile) =>
+        workerGlobs.some((glob) => path.posix.matchesGlob(probeFile, glob)),
+      );
+      if (!isCovered) {
+        uncoveredDirs.push(`${workerDir} (${origin})`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    uncoveredDirs,
+    [],
+    `eslint.config.js Web Worker no-restricted-imports files globs do not cover worker source directory(ies): ${uncoveredDirs.join(', ')}. Add matching globs to eslint.config.js.`,
+  );
+}
+
 function assertEslintLibraryOnPushParity(config) {
   const expectedIgnores = ['**/*.spec.ts', '**/*.test.ts', '**/*.bench.ts'];
 
@@ -463,6 +599,107 @@ describe('workspace package discovery and CI parity', () => {
       () => assertEslintScopeParity(workspaceDir, eslintConfig),
       (error) => {
         assert.match(error.message, /scope:unconfigured-lib/);
+        assert.match(error.message, /eslint\.config\.js/);
+        return true;
+      },
+    );
+  });
+
+  it('keeps eslint.config.js Web Worker no-restricted-imports globs in parity with worker entry points and source directories', () => {
+    assert.doesNotThrow(() => {
+      assertEslintWorkerGlobParity(REPO_ROOT, eslintConfig);
+    });
+
+    const workerBlock = getWebWorkerRestrictedImportsBlock(eslintConfig);
+    const workerGlobs = workerBlock.files;
+
+    for (const workerFile of [
+      'libs/storage/worker/src/index.ts',
+      'libs/storage/worker/src/services/storage-transport.ts',
+      'libs/security/regex/src/workers/regex.worker.inline.ts',
+      'libs/core/src/workers/worker-pool.ts',
+      'libs/storage/src/worker/storage.worker.ts',
+    ]) {
+      assert.ok(
+        workerGlobs.some((glob) => path.posix.matchesGlob(workerFile, glob)),
+        `Expected eslint.config.js Web Worker globs to cover ${workerFile}`,
+      );
+    }
+
+    for (const mainThreadFile of [
+      'libs/worker-http/backend/src/index.ts',
+      'libs/worker-http/realtime/src/index.ts',
+    ]) {
+      assert.ok(
+        !workerGlobs.some((glob) => path.posix.matchesGlob(mainThreadFile, glob)),
+        `Expected eslint.config.js Web Worker globs NOT to cover main-thread entry point ${mainThreadFile}`,
+      );
+    }
+  });
+
+  it('reports missing Web Worker globs clearly when eslint.config.js omits a worker subpath or secondary workers directory', () => {
+    const workspaceDir = createTempWorkspace();
+    writeManifest(workspaceDir, 'storage', {
+      name: '@angular-helpers/storage',
+      exports: {
+        '.': './src/public-api.ts',
+        './worker': './worker/src/index.ts',
+      },
+    });
+    fs.mkdirSync(path.join(workspaceDir, 'libs', 'storage', 'worker', 'src'), {
+      recursive: true,
+    });
+    writeManifest(workspaceDir, 'security', {
+      name: '@angular-helpers/security',
+      exports: {
+        '.': './src/index.ts',
+        './regex': './regex/src/index.ts',
+      },
+    });
+    fs.mkdirSync(path.join(workspaceDir, 'libs', 'security', 'regex', 'src', 'workers'), {
+      recursive: true,
+    });
+
+    const narrowWorkerConfig = eslintConfig.map((entry) => {
+      const rule = entry?.rules?.['no-restricted-imports'];
+      if (
+        Array.isArray(entry?.files) &&
+        Array.isArray(rule) &&
+        rule[1]?.paths?.some((item) => item?.name === '@angular/core')
+      ) {
+        return {
+          ...entry,
+          files: ['libs/*/src/worker/**/*.ts', 'libs/*/src/workers/**/*.ts', '**/*.worker.ts'],
+        };
+      }
+      return entry;
+    });
+
+    assert.throws(
+      () => assertEslintWorkerGlobParity(workspaceDir, narrowWorkerConfig),
+      (error) => {
+        assert.match(error.message, /libs\/storage\/worker\/src/);
+        assert.match(error.message, /libs\/security\/regex\/src\/workers/);
+        assert.match(error.message, /eslint\.config\.js/);
+        return true;
+      },
+    );
+
+    writeManifest(workspaceDir, 'nested-feature', {
+      name: '@angular-helpers/nested-feature',
+      exports: {
+        '.': './src/index.ts',
+        './feature/worker': './feature/worker/src/index.ts',
+      },
+    });
+    fs.mkdirSync(path.join(workspaceDir, 'libs', 'nested-feature', 'feature', 'worker', 'src'), {
+      recursive: true,
+    });
+
+    assert.throws(
+      () => assertEslintWorkerGlobParity(workspaceDir, eslintConfig),
+      (error) => {
+        assert.match(error.message, /libs\/nested-feature\/feature\/worker\/src/);
         assert.match(error.message, /eslint\.config\.js/);
         return true;
       },
