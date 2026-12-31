@@ -45,6 +45,13 @@ export function getPackageReleaseChannel(packageOrId: string | null | undefined)
 }
 
 /**
+ * Returns `true` when the workspace package ID or npm package targets the `next` release channel.
+ */
+export function isNextChannel(packageOrId: string | null | undefined): boolean {
+  return getPackageReleaseChannel(packageOrId) === 'next';
+}
+
+/**
  * Resolves the effective release channel by preferring an explicit per-API or
  * per-demo override and falling back to the package's default channel.
  */

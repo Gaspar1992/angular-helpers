@@ -20,9 +20,9 @@ import {
 } from './http-utils';
 import type {
   AiBaseHttpProviderConfig,
+  AiWireChunk,
   AiWireDriver,
   AiWireRequestContext,
-  AiWireUsage,
 } from './providers.types';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
@@ -89,24 +89,37 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     }
   };
 
-  const applyUsage = (usage: AiWireUsage, turnTokens: { input: number; output: number }): void => {
-    const { contextUsage, contextWindow, inputTokens, outputTokens } = usage;
-    const hasInputTokens = typeof inputTokens === 'number';
-    const hasOutputTokens = typeof outputTokens === 'number';
-    if (hasInputTokens) {
-      turnTokens.input = inputTokens;
-    }
-    if (hasOutputTokens) {
-      turnTokens.output = outputTokens;
-    }
-    if (typeof contextUsage === 'number') {
-      currentContextUsage = contextUsage;
-    } else if (hasInputTokens || hasOutputTokens) {
-      currentContextUsage = turnTokens.input + turnTokens.output;
-    }
-    if (typeof contextWindow === 'number') {
-      currentContextWindow = contextWindow;
-    }
+  const createTurnUsageMerger = (): ((
+    frame: string | Record<string, unknown>,
+  ) => AiWireChunk | null) => {
+    let turnInputTokens = 0;
+    let turnOutputTokens = 0;
+    return (frame) => {
+      const parsed = driver.parseFrame(frame, effectiveConfig);
+      if (!parsed) {
+        return null;
+      }
+      if (parsed.usage) {
+        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+        const hasInputTokens = typeof inputTokens === 'number';
+        const hasOutputTokens = typeof outputTokens === 'number';
+        if (hasInputTokens) {
+          turnInputTokens = inputTokens;
+        }
+        if (hasOutputTokens) {
+          turnOutputTokens = outputTokens;
+        }
+        if (typeof contextUsage === 'number') {
+          currentContextUsage = contextUsage;
+        } else if (hasInputTokens || hasOutputTokens) {
+          currentContextUsage = turnInputTokens + turnOutputTokens;
+        }
+        if (typeof contextWindow === 'number') {
+          currentContextWindow = contextWindow;
+        }
+      }
+      return parsed;
+    };
   };
 
   async function* executeStream(
@@ -142,7 +155,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const format = stream ? driver.streamFormat : 'json';
 
       let accumulated = '';
-      const turnTokens = { input: 0, output: 0 };
+      const parseAndMergeFrame = createTurnUsageMerger();
       for await (const frame of parseWireStream(
         response,
         format,
@@ -156,12 +169,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (promptOptions?.signal?.aborted) {
           return;
         }
-        const parsed = driver.parseFrame(frame, effectiveConfig);
+        const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
-        }
-        if (parsed.usage) {
-          applyUsage(parsed.usage, turnTokens);
         }
         let chunkText = parsed.text ?? '';
         if (
@@ -303,7 +313,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       let yieldedText = false;
       const completeToolCalls: AiToolCall[] = [];
       const pendingDeltas = new Map<number, PendingToolCallDelta>();
-      const turnTokens = { input: 0, output: 0 };
+      const parseAndMergeFrame = createTurnUsageMerger();
 
       for await (const frame of parseWireStream(
         response,
@@ -318,12 +328,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (options?.signal?.aborted) {
           return;
         }
-        const parsed = driver.parseFrame(frame, effectiveConfig);
+        const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
-        }
-        if (parsed.usage) {
-          applyUsage(parsed.usage, turnTokens);
         }
         if (parsed.toolCalls && parsed.toolCalls.length > 0) {
           completeToolCalls.push(

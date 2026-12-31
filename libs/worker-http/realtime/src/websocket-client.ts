@@ -10,6 +10,7 @@ import {
   type WebSocketStatusSnapshot,
 } from '@angular-helpers/core/utils';
 import { filter, Observable, Subject } from 'rxjs';
+import { startMessagePort } from './start-message-port';
 
 export type { WebSocketClientConfig, WebSocketMessage, WebSocketRequestOptions, WebSocketState };
 
@@ -57,6 +58,7 @@ export class WorkerWebSocketClient {
     };
 
     this.worker.addEventListener('message', this.listener as EventListener);
+    startMessagePort(this.worker);
 
     if (destroyRef) {
       destroyRef.onDestroy(() => this.close());

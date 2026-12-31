@@ -189,6 +189,24 @@ export function attachRealtimeWorker(
       };
 
       sse.onerror = () => {
+        const closedState =
+          typeof EventSource !== 'undefined' && typeof EventSource.CLOSED === 'number'
+            ? EventSource.CLOSED
+            : 2;
+
+        if (sse.readyState === closedState) {
+          if (sseConnections.get(connectionId) === sse) {
+            sseConnections.delete(connectionId);
+          }
+          postToMain({
+            type: 'sse-status',
+            connectionId,
+            state: 'closed',
+            error: 'EventSource connection closed due to error',
+          });
+          return;
+        }
+
         postToMain({
           type: 'sse-status',
           connectionId,
