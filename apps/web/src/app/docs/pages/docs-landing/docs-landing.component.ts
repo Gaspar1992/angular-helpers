@@ -5,14 +5,12 @@ import {
   computed,
   effect,
   inject,
-  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../../../core/services/seo.service';
-import { AnalyticsService } from '../../../core/services/analytics.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
-import { getPackageReleaseChannel } from '../../../core/config/release-channel';
+import { isNextChannel } from '../../../core/config/release-channel';
+import { injectPackageInstallCopy } from '../../../shared/utils/package-install-copy';
 import { PACKAGES, type PackageInfo } from '../../../core/config/packages.data';
 import { ExternalLinkIconComponent } from '../../../shared/components/external-link-icon/external-link-icon.component';
 import { PackageIconComponent } from '../../../shared/components/package-icon/package-icon.component';
@@ -277,9 +275,10 @@ const INTEGRATION_CODE = `bootstrapApplication(AppComponent, {
 })
 export class DocsLandingComponent {
   private readonly seo = inject(SeoService);
-  private readonly analytics = inject(AnalyticsService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly installCopy = injectPackageInstallCopy({
+    resetMs: 2000,
+    analyticsSource: 'docs-landing',
+  });
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly docsVersion = inject(DocsVersionService);
   private readonly destroyRef = inject(DestroyRef);
@@ -314,8 +313,8 @@ export class DocsLandingComponent {
     ),
   );
   protected readonly integrationCode = INTEGRATION_CODE;
-  protected readonly copiedPkg = signal<string | null>(null);
-  private copyResetTimer?: ReturnType<typeof setTimeout>;
+  protected readonly copiedPkg = this.installCopy.copiedKey;
+  protected readonly isNextChannel = isNextChannel;
 
   constructor() {
     this.seo.updateMetadata({
@@ -344,17 +343,10 @@ export class DocsLandingComponent {
     });
 
     this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
       if (this.registeredPage) {
         this.docsMarkdown.clear(this.registeredPage);
       }
     });
-  }
-
-  protected isNextChannel(npmPackage: string): boolean {
-    return getPackageReleaseChannel(npmPackage) === 'next';
   }
 
   protected npmUrl(npmPackage: string): string {
@@ -362,24 +354,10 @@ export class DocsLandingComponent {
   }
 
   protected async copyInstallCommand(pkg: PackageInfo): Promise<void> {
-    const command = this.pmService.getInstallCommand(pkg.npmPackage);
-    const success = await this.clipboard.writeText(command);
-    if (success) {
-      this.copiedPkg.set(pkg.npmPackage);
-      this.analytics.trackEvent('copy_install_command', {
-        package: pkg.npmPackage,
-        package_manager: this.pmService.current(),
-        source: 'docs-landing',
-      });
-      this.liveAnnouncer.announce(
-        `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
-      );
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copiedPkg.set(null);
-      }, 2000);
-    }
+    await this.installCopy.copy({
+      key: pkg.npmPackage,
+      npmPackage: pkg.npmPackage,
+      successAnnouncement: `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
+    });
   }
 }

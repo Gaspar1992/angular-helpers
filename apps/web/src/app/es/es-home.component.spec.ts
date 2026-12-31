@@ -257,12 +257,40 @@ describe('EsHomeComponent', () => {
     ).find((el) => el.textContent?.includes('Inicio en inglés'));
 
     expect(englishHomeLink).toBeTruthy();
+    expect(englishHomeLink?.getAttribute('hreflang')).toBe('en');
+    expect(englishHomeLink?.getAttribute('lang')).toBeNull();
     englishHomeLink!.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(locale.hasSpanishOrigin()).toBe(false);
     expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('renders localized Spanish prerelease badge inside lang="es" when selecting an @next package on /es', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/es');
+
+    const fixture = TestBed.createComponent(EsHomeComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const switcherRoot = host.querySelector<HTMLElement>('app-package-manager-switcher > div');
+    expect(switcherRoot?.getAttribute('lang')).toBe('es');
+
+    const select = host.querySelector<HTMLSelectElement>(
+      'app-package-manager-switcher select[aria-label="Seleccionar paquete"]',
+    );
+    expect(select).not.toBeNull();
+
+    select!.value = '@angular-helpers/ai';
+    select!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const badge = host.querySelector<HTMLElement>(
+      'app-package-manager-switcher [data-testid="install-channel-badge"]',
+    );
+    expect(badge?.textContent?.trim()).toBe('Prelanzamiento (@next)');
   });
 
   it('renders monochrome inline SVG play icons on hero and package card demo links without raw play or stop glyphs', () => {

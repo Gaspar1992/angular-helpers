@@ -216,7 +216,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 (keydown.escape)="onSidebarFilterEscape($event)"
                 placeholder="Filter APIs..."
                 [attr.aria-label]="'Filter ' + lib.label + ' APIs'"
-                class="w-full min-h-8 pl-8 pr-7 py-1 rounded-lg bg-base-200/80 border border-border-subtle text-xs text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
+                class="w-full min-h-8 pl-8 pr-7 py-1 rounded-lg bg-base-200/80 border border-border-control text-xs text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
               />
               @if (sidebarQuery().length > 0) {
                 <button
@@ -248,7 +248,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   [class.border-info]="sidebarFnOnly()"
                   [class.bg-base-200/70]="!sidebarFnOnly()"
                   [class.text-base-content/70]="!sidebarFnOnly()"
-                  [class.border-border-subtle]="!sidebarFnOnly()"
+                  [class.border-border-control]="!sidebarFnOnly()"
                   [class.hover:text-base-content]="!sidebarFnOnly()"
                 >
                   FN
@@ -265,7 +265,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   [class.border-warning]="sidebarExpOnly()"
                   [class.bg-base-200/70]="!sidebarExpOnly()"
                   [class.text-base-content/70]="!sidebarExpOnly()"
-                  [class.border-border-subtle]="!sidebarExpOnly()"
+                  [class.border-border-control]="!sidebarExpOnly()"
                   [class.hover:text-base-content]="!sidebarExpOnly()"
                 >
                   EXP
@@ -521,7 +521,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
             <button
               #sidebarToggleBtn
               type="button"
-              class="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-full border border-border-subtle bg-base-200/70 text-xs font-semibold text-base-content/85 hover:text-base-content hover:bg-base-content/10 hover:border-border transition-colors cursor-pointer lg:hidden shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              class="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-full border border-border-control bg-base-200/70 text-xs font-semibold text-base-content/85 hover:text-base-content hover:bg-base-content/10 hover:border-primary transition-colors cursor-pointer lg:hidden shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               (click)="toggleSidebar()"
               [attr.aria-expanded]="sidebarOpen()"
             >
@@ -609,7 +609,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
               @if (hasValidDocResolution()) {
                 <button
                   type="button"
-                  class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-subtle hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-control hover:border-primary transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   [class.text-success]="copiedMd()"
                   [class.border-success/40]="copiedMd()"
                   [class.bg-success/10]="copiedMd()"
