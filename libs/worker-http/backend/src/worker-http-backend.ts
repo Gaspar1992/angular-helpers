@@ -83,13 +83,351 @@ function now(): number {
     : Date.now();
 }
 
-let sharedTextEncoder: TextEncoder | undefined;
-
-function utf8ByteLength(value: string): number {
-  if (typeof TextEncoder === 'undefined') {
-    return value.length;
+function utf8ByteLength(value: string, limit = Infinity): number {
+  if (limit <= 0) {
+    return 0;
   }
-  return (sharedTextEncoder ??= new TextEncoder()).encode(value).byteLength;
+  const len = value.length;
+  // Every UTF-16 code unit produces at least 1 UTF-8 byte (surrogate pairs: 2 units -> 4 bytes).
+  if (len >= limit) {
+    return limit;
+  }
+
+  let bytes = 0;
+  for (let i = 0; i < len; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 < len) {
+        const next = value.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+        } else {
+          // Unpaired high surrogate encodes as U+FFFD (3 UTF-8 bytes)
+          bytes += 3;
+        }
+      } else {
+        bytes += 3;
+      }
+    } else {
+      // BMP 0x800..0xd7ff, 0xe000..0xffff, and unpaired low surrogates (U+FFFD)
+      bytes += 3;
+    }
+
+    if (bytes >= limit) {
+      return bytes;
+    }
+  }
+  return bytes;
+}
+
+function jsonStringUtf8ByteLength(value: string, limit = Infinity): number {
+  if (limit <= 0) {
+    return 0;
+  }
+  const len = value.length;
+  // Opening and closing quotes add 2 bytes; every UTF-16 code unit adds at least 1 byte.
+  if (len + 2 >= limit) {
+    return limit;
+  }
+
+  let bytes = 2;
+  for (let i = 0; i < len; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) {
+      if (
+        code === 0x22 ||
+        code === 0x5c ||
+        code === 0x08 ||
+        code === 0x09 ||
+        code === 0x0a ||
+        code === 0x0c ||
+        code === 0x0d
+      ) {
+        bytes += 2;
+      } else if (code < 0x20) {
+        bytes += 6;
+      } else {
+        bytes += 1;
+      }
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 < len) {
+        const next = value.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 4;
+          i++;
+        } else {
+          // ES2019 well-formed JSON.stringify escapes lone surrogates as \udXXX (6 bytes)
+          bytes += 6;
+        }
+      } else {
+        bytes += 6;
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      bytes += 6;
+    } else {
+      bytes += 3;
+    }
+
+    if (bytes >= limit) {
+      return bytes;
+    }
+  }
+  return bytes;
+}
+
+function formUrlEncodedByteLength(value: string, limit = Infinity): number {
+  if (limit <= 0) {
+    return 0;
+  }
+  const len = value.length;
+  // Every UTF-16 code unit produces at least 1 byte in application/x-www-form-urlencoded.
+  if (len >= limit) {
+    return limit;
+  }
+
+  let bytes = 0;
+  for (let i = 0; i < len; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) {
+      if (
+        (code >= 0x30 && code <= 0x39) ||
+        (code >= 0x41 && code <= 0x5a) ||
+        (code >= 0x61 && code <= 0x7a) ||
+        code === 0x20 ||
+        code === 0x2a ||
+        code === 0x2d ||
+        code === 0x2e ||
+        code === 0x5f
+      ) {
+        bytes += 1;
+      } else {
+        bytes += 3;
+      }
+    } else if (code < 0x800) {
+      bytes += 6;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 < len) {
+        const next = value.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          bytes += 12;
+          i++;
+        } else {
+          bytes += 9;
+        }
+      } else {
+        bytes += 9;
+      }
+    } else {
+      bytes += 9;
+    }
+
+    if (bytes >= limit) {
+      return bytes;
+    }
+  }
+  return bytes;
+}
+
+type JsonTraversalFrame =
+  | {
+      readonly kind: 'array';
+      readonly value: readonly unknown[];
+      index: number;
+    }
+  | {
+      readonly kind: 'object';
+      readonly value: Record<string, unknown>;
+      readonly keys: readonly string[];
+      index: number;
+      hasProp: boolean;
+    };
+
+function resolveJsonValue(value: unknown, key: string): unknown {
+  if (value !== null && (typeof value === 'object' || typeof value === 'bigint')) {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === 'function') {
+      value = toJSON.call(value, key);
+    }
+  }
+  if (value instanceof Number) {
+    return Number(value);
+  }
+  if (value instanceof String) {
+    return String(value);
+  }
+  if (value instanceof Boolean) {
+    return value.valueOf();
+  }
+  return value;
+}
+
+function measureJsonPrimitive(value: unknown, limit: number): number | null {
+  if (value === null) {
+    return 4;
+  }
+  const type = typeof value;
+  if (type === 'string') {
+    return jsonStringUtf8ByteLength(value as string, limit);
+  }
+  if (type === 'number') {
+    return Number.isFinite(value as number) ? String(value).length : 4;
+  }
+  if (type === 'boolean') {
+    return value ? 4 : 5;
+  }
+  if (type === 'bigint') {
+    throw new TypeError('Do not know how to serialize a BigInt');
+  }
+  return null;
+}
+
+function isJsonBelowThreshold(root: unknown, minPayloadSize: number): boolean {
+  let total = 0;
+  const resolvedRoot = resolveJsonValue(root, '');
+  if (
+    resolvedRoot === undefined ||
+    typeof resolvedRoot === 'function' ||
+    typeof resolvedRoot === 'symbol'
+  ) {
+    return true;
+  }
+
+  const rootPrimitiveBytes = measureJsonPrimitive(resolvedRoot, minPayloadSize);
+  if (rootPrimitiveBytes !== null) {
+    return rootPrimitiveBytes < minPayloadSize;
+  }
+
+  const ancestors = new Set<object>();
+  const stack: JsonTraversalFrame[] = [];
+
+  const pushContainer = (container: object): boolean => {
+    if (ancestors.has(container)) {
+      return false;
+    }
+    ancestors.add(container);
+    total += 1; // '[' or '{'
+    if (total >= minPayloadSize) {
+      return false;
+    }
+    if (Array.isArray(container)) {
+      stack.push({ kind: 'array', value: container, index: 0 });
+    } else {
+      stack.push({
+        kind: 'object',
+        value: container as Record<string, unknown>,
+        keys: Object.keys(container),
+        index: 0,
+        hasProp: false,
+      });
+    }
+    return true;
+  };
+
+  if (!pushContainer(resolvedRoot as object)) {
+    return false;
+  }
+
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.kind === 'array') {
+      if (frame.index >= frame.value.length) {
+        stack.pop();
+        ancestors.delete(frame.value);
+        total += 1; // ']'
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        continue;
+      }
+
+      const idx = frame.index++;
+      if (idx > 0) {
+        total += 1; // ','
+        if (total >= minPayloadSize) {
+          return false;
+        }
+      }
+
+      const elem = resolveJsonValue(frame.value[idx], String(idx));
+      if (elem === undefined || typeof elem === 'function' || typeof elem === 'symbol') {
+        total += 4; // 'null'
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        continue;
+      }
+
+      const primitiveBytes = measureJsonPrimitive(elem, minPayloadSize - total);
+      if (primitiveBytes !== null) {
+        total += primitiveBytes;
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        continue;
+      }
+
+      if (!pushContainer(elem as object)) {
+        return false;
+      }
+    } else {
+      if (frame.index >= frame.keys.length) {
+        stack.pop();
+        ancestors.delete(frame.value);
+        total += 1; // '}'
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        continue;
+      }
+
+      const key = frame.keys[frame.index++];
+      const prop = resolveJsonValue(frame.value[key], key);
+      if (prop === undefined || typeof prop === 'function' || typeof prop === 'symbol') {
+        continue;
+      }
+
+      if (frame.hasProp) {
+        total += 1; // ','
+        if (total >= minPayloadSize) {
+          return false;
+        }
+      } else {
+        frame.hasProp = true;
+      }
+
+      total += jsonStringUtf8ByteLength(key, minPayloadSize - total);
+      if (total >= minPayloadSize) {
+        return false;
+      }
+
+      total += 1; // ':'
+      if (total >= minPayloadSize) {
+        return false;
+      }
+
+      const primitiveBytes = measureJsonPrimitive(prop, minPayloadSize - total);
+      if (primitiveBytes !== null) {
+        total += primitiveBytes;
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        continue;
+      }
+
+      if (!pushContainer(prop as object)) {
+        return false;
+      }
+    }
+  }
+
+  return total < minPayloadSize;
 }
 
 function isBinaryOrFormBody(body: unknown): boolean {
@@ -197,7 +535,7 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
         return getRequestBodySize(serialized, null);
       }
       const json = JSON.stringify(body);
-      return utf8ByteLength(json);
+      return json === undefined ? 0 : utf8ByteLength(json);
     }
   } catch {
     // If anything fails (e.g., circular references in JSON.stringify),
@@ -206,6 +544,106 @@ export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer 
   }
 
   return 0;
+}
+
+/**
+ * Bounded threshold predicate that determines whether a request body's serialized
+ * UTF-8 byte length is strictly below `minPayloadSize` without performing full
+ * `JSON.stringify` or `TextEncoder.encode` allocations on the main thread.
+ *
+ * Returns `false` as soon as the accumulated byte count reaches `minPayloadSize`
+ * or if any traversal error/cycle occurs, ensuring the request routes to the worker.
+ */
+export function isRequestBodyBelowThreshold(
+  body: unknown,
+  minPayloadSize: number,
+  serializer?: WorkerSerializer | null,
+): boolean {
+  if (!(minPayloadSize > 0)) {
+    return false;
+  }
+  if (body === null || body === undefined) {
+    return true;
+  }
+
+  try {
+    if (typeof body === 'string') {
+      return utf8ByteLength(body, minPayloadSize) < minPayloadSize;
+    }
+    if (body instanceof Blob) {
+      return body.size < minPayloadSize;
+    }
+    if (body instanceof ArrayBuffer) {
+      return body.byteLength < minPayloadSize;
+    }
+    if (ArrayBuffer.isView(body)) {
+      return body.byteLength < minPayloadSize;
+    }
+    if (body instanceof URLSearchParams) {
+      let total = 0;
+      let hasEntry = false;
+      for (const [key, value] of body.entries()) {
+        if (hasEntry) {
+          total += 1; // '&'
+          if (total >= minPayloadSize) {
+            return false;
+          }
+        } else {
+          hasEntry = true;
+        }
+        total += formUrlEncodedByteLength(key, minPayloadSize - total);
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        total += 1; // '='
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        total += formUrlEncodedByteLength(value, minPayloadSize - total);
+        if (total >= minPayloadSize) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (body instanceof FormData) {
+      let total = 0;
+      for (const [key, value] of body.entries()) {
+        total += utf8ByteLength(key, minPayloadSize - total);
+        if (total >= minPayloadSize) {
+          return false;
+        }
+        if (value instanceof Blob) {
+          total += value.size;
+        } else if (typeof value === 'string') {
+          total += utf8ByteLength(value, minPayloadSize - total);
+        }
+        if (total >= minPayloadSize) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (typeof body === 'object') {
+      if (serializer) {
+        const serialized = serializer.serialize(body).data;
+        if (typeof serialized === 'string') {
+          return utf8ByteLength(serialized, minPayloadSize) < minPayloadSize;
+        }
+        return isRequestBodyBelowThreshold(serialized, minPayloadSize, null);
+      }
+      return isJsonBelowThreshold(body, minPayloadSize);
+    }
+    if (typeof body === 'bigint') {
+      return isJsonBelowThreshold(body, minPayloadSize);
+    }
+  } catch {
+    // Any traversal error (circular reference, BigInt, throwing getter, etc.)
+    // returns false so the request routes to the worker.
+    return false;
+  }
+
+  return true;
 }
 
 interface FallbackChainEntry {
@@ -336,7 +774,6 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       if (!hasExplicitTarget) {
         const isGetOrHead = req.method === 'GET' || req.method === 'HEAD';
         if (!isGetOrHead) {
-          let bodySize: number;
           if (
             this.serializer !== null &&
             req.body !== null &&
@@ -346,12 +783,17 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
           ) {
             preSerializedBody = this.serializer.serialize(req.body).data;
             hasPreSerializedBody = true;
-            bodySize = getRequestBodySize(preSerializedBody, null);
+            bypassWorker = isRequestBodyBelowThreshold(
+              preSerializedBody,
+              this.minPayloadSize,
+              null,
+            );
           } else {
-            bodySize = getRequestBodySize(req.body, this.serializer);
-          }
-          if (bodySize < this.minPayloadSize) {
-            bypassWorker = true;
+            bypassWorker = isRequestBodyBelowThreshold(
+              req.body,
+              this.minPayloadSize,
+              this.serializer,
+            );
           }
         }
       }
