@@ -51,11 +51,9 @@ function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[]
       typeof fn?.['arguments'] === 'string' && fn['arguments'].length > 0
         ? fn['arguments']
         : undefined;
-
     if (id === undefined && name === undefined && argumentsDelta === undefined) {
       continue;
     }
-
     deltas.push({
       index,
       ...(id !== undefined ? { id } : {}),
