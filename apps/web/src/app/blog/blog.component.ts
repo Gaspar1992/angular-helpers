@@ -16,6 +16,7 @@ import { filter } from 'rxjs';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { SiteFooterComponent } from '../shared/components/site-footer/site-footer.component';
+import { HorizontalScrollButtonDirective } from '../shared/directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../shared/directives/horizontal-scroll-strip.directive';
 import { PopupDismissDirective } from '../shared/directives/popup-dismiss.directive';
 import { RovingFocusDirective } from '../shared/directives/roving-focus.directive';
@@ -111,6 +112,7 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
     SiteFooterComponent,
     RovingFocusDirective,
     HorizontalScrollStripDirective,
+    HorizontalScrollButtonDirective,
     PopupDismissDirective,
   ],
   template: `
@@ -377,16 +379,28 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                 data-scroll-fade="left"
                 class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-base-100 via-base-100/85 to-transparent sm:hidden"
               ></div>
+            }
+
+            @if (topicScroll.canScrollRight()) {
+              <div
+                aria-hidden="true"
+                data-scroll-fade="right"
+                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
+              ></div>
+            }
+
+            @if (topicScroll.hasOverflow()) {
               <button
                 type="button"
                 data-scroll-arrow="left"
                 aria-label="Scroll topics left"
-                (click)="topicScroll.scrollByDirection('left')"
-                class="absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                [appHorizontalScrollButton]="topicScroll"
+                direction="left"
+                class="group absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"
-                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content hover:border-primary hover:text-primary transition-colors"
+                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content group-not-aria-disabled:group-hover:border-primary group-not-aria-disabled:group-hover:text-primary group-aria-disabled:bg-base-200/40 transition-colors"
                 >
                   <svg
                     class="w-3.5 h-3.5"
@@ -399,24 +413,18 @@ function buildBlogLanguageOptions(): readonly BlogLanguageOption[] {
                   </svg>
                 </span>
               </button>
-            }
 
-            @if (topicScroll.canScrollRight()) {
-              <div
-                aria-hidden="true"
-                data-scroll-fade="right"
-                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
-              ></div>
               <button
                 type="button"
                 data-scroll-arrow="right"
                 aria-label="Scroll topics right"
-                (click)="topicScroll.scrollByDirection('right')"
-                class="absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                [appHorizontalScrollButton]="topicScroll"
+                direction="right"
+                class="group absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"
-                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content hover:border-primary hover:text-primary transition-colors"
+                  class="w-7 h-7 rounded-full bg-base-200 border border-border-control shadow-sm inline-flex items-center justify-center text-base-content group-not-aria-disabled:group-hover:border-primary group-not-aria-disabled:group-hover:text-primary group-aria-disabled:bg-base-200/40 transition-colors"
                 >
                   <svg
                     class="w-3.5 h-3.5"

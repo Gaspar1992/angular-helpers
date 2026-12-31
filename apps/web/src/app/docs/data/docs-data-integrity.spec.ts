@@ -313,7 +313,6 @@ describe('Docs data integrity', () => {
       if (cachedCompilerOptions && cachedBaseHost) {
         return { compilerOptions: cachedCompilerOptions, baseHost: cachedBaseHost };
       }
-
       const repoRoot = getRepoRoot();
       const tsconfigPath = path.join(repoRoot, 'tsconfig.json');
       const configFile = ts.readConfigFile(tsconfigPath, (filePath) =>
