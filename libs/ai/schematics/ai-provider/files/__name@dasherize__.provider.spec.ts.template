@@ -1,4 +1,23 @@
-import { create<%= classify(name) %>AiProvider } from './<%= dasherize(name) %>.provider';
+<% if (preset === 'custom') { %>import {
+  create<%= classify(name) %>AiProvider,
+  <%= camelize(name) %>WireDriver,
+} from './<%= dasherize(name) %>.provider';
+
+function createSseResponse(frames: readonly string[]): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const frame of frames) {
+        controller.enqueue(encoder.encode(frame));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+}
 
 describe('create<%= classify(name) %>AiProvider', () => {
   it('exposes fallback kind and available status', async () => {
@@ -7,12 +26,117 @@ describe('create<%= classify(name) %>AiProvider', () => {
     expect(await provider.availability()).toBe('available');
   });
 
-  it('creates and destroys a session', async () => {
-    const provider = create<%= classify(name) %>AiProvider({ endpoint: '/api/ai/test' });
+  it('builds requests and parses SSE frames with <%= camelize(name) %>WireDriver', async () => {
+    const request = await <%= camelize(name) %>WireDriver.buildRequest({
+      config: { url: '/api/ai/test', model: 'demo-model' },
+      messages: [{ role: 'user', content: 'Hello' }],
+      options: {},
+      stream: true,
+    });
+
+    expect(request.url).toBe('/api/ai/test');
+    expect(request.method).toBe('POST');
+    expect(<%= camelize(name) %>WireDriver.parseFrame({ text: 'chunk' }, {})).toEqual({
+      text: 'chunk',
+    });
+  });
+
+  it('streams incremental SSE chunks through createAiProvider()', async () => {
+    const mockFetch: typeof fetch = async () =>
+      createSseResponse([
+        'data: {"text":"Hello "}\n\n',
+        'data: {"text":"world"}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+
+    const provider = create<%= classify(name) %>AiProvider({
+      url: '/api/ai/test',
+      fetch: mockFetch,
+    });
     const session = await provider.createSession({ systemPrompt: 'You are helpful.' });
-    expect(typeof session.prompt).toBe('function');
-    expect(typeof session.promptStreaming).toBe('function');
-    expect(typeof session.promptStructured).toBe('function');
+    const chunks: string[] = [];
+    for await (const chunk of session.promptStreaming('Hi')) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks).toEqual(['Hello ', 'world']);
     expect(() => session.destroy()).not.toThrow();
   });
 });
+<% } else { %>import { create<%= classify(name) %>AiProvider } from './<%= dasherize(name) %>.provider';
+
+function createStreamResponse(chunks: readonly string[], contentType: string): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': contentType },
+  });
+}
+
+describe('create<%= classify(name) %>AiProvider', () => {
+  it('exposes fallback kind and available status', async () => {
+    const provider = create<%= classify(name) %>AiProvider();
+    expect(provider.kind).toBe('fallback');
+    expect(await provider.availability()).toBe('available');
+  });
+
+  it('streams responses using the <%= preset %> wire driver', async () => {
+<% if (preset === 'http-proxy') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        ['data: {"text":"Hello "}\n\n', 'data: {"text":"world"}\n\n', 'data: [DONE]\n\n'],
+        'text/event-stream',
+      );
+<% } else if (preset === 'openai') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"world"}}]}\n\n',
+          'data: [DONE]\n\n',
+        ],
+        'text/event-stream',
+      );
+<% } else if (preset === 'gemini') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"text":"world"}]}}]}\n\n',
+        ],
+        'text/event-stream',
+      );
+<% } else if (preset === 'anthropic') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}\n\n',
+          'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"world"}}\n\n',
+        ],
+        'text/event-stream',
+      );
+<% } else { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          '{"message":{"role":"assistant","content":"Hello "},"done":false}\n',
+          '{"message":{"role":"assistant","content":"world"},"done":true}\n',
+        ],
+        'application/x-ndjson',
+      );
+<% } %>
+    const provider = create<%= classify(name) %>AiProvider({ fetch: mockFetch });
+    const session = await provider.createSession({ systemPrompt: 'You are helpful.' });
+    const chunks: string[] = [];
+    for await (const chunk of session.promptStreaming('Hi')) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks).toEqual(['Hello ', 'world']);
+    expect(() => session.destroy()).not.toThrow();
+  });
+});
+<% } %>
