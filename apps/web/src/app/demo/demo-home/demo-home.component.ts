@@ -1,14 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { PUBLIC_DEMO_SECTIONS, type DemoSection } from '../config/demo.config';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
@@ -17,8 +8,8 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../core/services/package-manager.service';
-import { getPackageReleaseChannel } from '../../core/config/release-channel';
-import { AnalyticsService } from '../../core/services/analytics.service';
+import { isNextChannel } from '../../core/config/release-channel';
+import { injectPackageInstallCopy } from '../../shared/utils/package-install-copy';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
 @Component({
@@ -194,78 +185,26 @@ export class DemoHomeComponent {
   protected readonly sections = PUBLIC_DEMO_SECTIONS;
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
   protected readonly pmService = inject(PackageManagerService);
-  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 1800 });
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly analytics = inject(AnalyticsService);
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly lastCopiedPath = signal<string | null>(null);
-  protected readonly copyFailedPath = signal<string | null>(null);
-  protected readonly copiedPath = computed(() =>
-    this.clipboard.copied() && this.copyFailedPath() === null ? this.lastCopiedPath() : null,
-  );
-  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private isDestroyed = false;
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.isDestroyed = true;
-      this.clearFailureResetTimer();
-    });
-  }
-
-  protected isNextChannel(npmPackage: string): boolean {
-    return getPackageReleaseChannel(npmPackage) === 'next';
-  }
+  private readonly installCopy = injectPackageInstallCopy({
+    resetMs: 1800,
+    analyticsSource: 'demo-home',
+    legacy: true,
+  });
+  protected readonly copiedPath = this.installCopy.copiedKey;
+  protected readonly copyFailedPath = this.installCopy.failedKey;
+  protected readonly isNextChannel = isNextChannel;
 
   protected selectManager(pm: PackageManager): void {
     this.pmService.setPackageManager(pm);
   }
 
   protected copyInstallCommand(section: DemoSection): void {
-    if (!this.clipboard.isSupported()) {
-      return;
-    }
-    const command = this.pmService.getInstallCommand(section.npmPackage);
-    void this.clipboard.writeText(command).then((ok) => {
-      if (this.isDestroyed) {
-        return;
-      }
-      if (ok) {
-        this.clearFailureResetTimer();
-        this.copyFailedPath.set(null);
-        this.lastCopiedPath.set(section.path);
-        this.analytics.trackEvent('copy_install_command', {
-          package: section.npmPackage,
-          package_manager: this.pmService.current(),
-          source: 'demo-home',
-        });
-        this.liveAnnouncer.announce(
-          `${this.pmService.current()} install command for ${section.title} copied to clipboard`,
-        );
-        return;
-      }
-
-      this.lastCopiedPath.set(null);
-      this.showCopyFailure(section.path);
-      this.liveAnnouncer.announce(
-        `Failed to copy ${this.pmService.current()} install command for ${section.title} to clipboard`,
-      );
+    void this.installCopy.copy({
+      key: section.path,
+      npmPackage: section.npmPackage,
+      successAnnouncement: (pm) => `${pm} install command for ${section.title} copied to clipboard`,
+      failureAnnouncement: (pm) =>
+        `Failed to copy ${pm} install command for ${section.title} to clipboard`,
     });
-  }
-
-  private showCopyFailure(path: string): void {
-    this.clearFailureResetTimer();
-    this.copyFailedPath.set(path);
-    this.failureResetTimer = setTimeout(() => {
-      this.copyFailedPath.set(null);
-      this.failureResetTimer = null;
-    }, 1800);
-  }
-
-  private clearFailureResetTimer(): void {
-    if (this.failureResetTimer !== null) {
-      clearTimeout(this.failureResetTimer);
-      this.failureResetTimer = null;
-    }
   }
 }

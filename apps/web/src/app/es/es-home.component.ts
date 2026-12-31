@@ -1,17 +1,9 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
-import { AnalyticsService } from '../core/services/analytics.service';
 import { LocaleService } from '../core/services/locale.service';
 import { PackageManagerService } from '../core/services/package-manager.service';
-import { getPackageReleaseChannel } from '../core/config/release-channel';
+import { isNextChannel } from '../core/config/release-channel';
+import { injectPackageInstallCopy } from '../shared/utils/package-install-copy';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
@@ -429,10 +421,11 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 })
 export class EsHomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly analytics = inject(AnalyticsService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly installCopy = injectPackageInstallCopy({
+    resetMs: 1800,
+    analyticsSource: 'es-package-card',
+    resetOnPackageManagerChange: true,
+  });
   protected readonly locale = inject(LocaleService);
   protected readonly pmService = inject(PackageManagerService);
 
@@ -444,9 +437,8 @@ export class EsHomeComponent {
     npmPackage: pkg.npmPackage,
   }));
   protected readonly selectedPackage = signal(ES_PACKAGES[0].npmPackage);
-  protected readonly copiedPackage = signal<string | null>(null);
-
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  protected readonly copiedPackage = this.installCopy.copiedKey;
+  protected readonly isNextChannel = isNextChannel;
 
   constructor() {
     this.seo.updateMetadata({
@@ -466,52 +458,13 @@ export class EsHomeComponent {
         { hreflang: 'x-default', url: '/' },
       ],
     });
+  }
 
-    effect(() => {
-      this.pmService.current();
-      this.resetCopiedState();
+  protected copyPackageCommand(npmPackage: string): Promise<boolean> {
+    return this.installCopy.copy({
+      key: npmPackage,
+      npmPackage,
+      successAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
     });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
-    });
-  }
-
-  protected isNextChannel(npmPackage: string): boolean {
-    return getPackageReleaseChannel(npmPackage) === 'next';
-  }
-
-  protected async copyPackageCommand(npmPackage: string): Promise<boolean> {
-    const command = this.pmService.getInstallCommand(npmPackage);
-    const ok = await this.clipboard.writeText(command);
-    if (ok) {
-      this.copiedPackage.set(npmPackage);
-      this.analytics.trackEvent('copy_install_command', {
-        package: npmPackage,
-        package_manager: this.pmService.current(),
-        source: 'es-package-card',
-      });
-      this.liveAnnouncer.announce(
-        `Comando de instalación de ${this.pmService.current()} copiado al portapapeles`,
-      );
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copiedPackage.set(null);
-        this.copyResetTimer = null;
-      }, 1800);
-    }
-    return ok;
-  }
-
-  private resetCopiedState(): void {
-    if (this.copyResetTimer !== null) {
-      clearTimeout(this.copyResetTimer);
-      this.copyResetTimer = null;
-    }
-    this.copiedPackage.set(null);
   }
 }
