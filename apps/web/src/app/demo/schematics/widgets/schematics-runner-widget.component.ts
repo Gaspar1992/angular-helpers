@@ -318,9 +318,20 @@ export class SchematicsRunnerWidgetComponent {
     'custom',
   ];
 
-  protected readonly selectedFileIndex = linkedSignal<SchematicKind, number>({
-    source: this.activeSchematic,
-    computation: () => 0,
+  protected readonly selectedFileIndex = linkedSignal<
+    { schematic: SchematicKind; fileCount: number },
+    number
+  >({
+    source: () => ({
+      schematic: this.activeSchematic(),
+      fileCount: this.generatedFiles().length,
+    }),
+    computation: (next, previous) => {
+      if (!previous || previous.source.schematic !== next.schematic || next.fileCount === 0) {
+        return 0;
+      }
+      return Math.min(Math.max(0, previous.value), next.fileCount - 1);
+    },
   });
   protected readonly copyFailed = signal(false);
   protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
@@ -519,8 +530,7 @@ describe('${className}', () => {
 
   protected readonly activeFile = computed(() => {
     const files = this.generatedFiles();
-    const index = Math.min(this.selectedFileIndex(), files.length - 1);
-    return files[Math.max(0, index)] ?? null;
+    return files[this.selectedFileIndex()] ?? null;
   });
 
   protected copyCliCommand(): void {
