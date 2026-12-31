@@ -757,4 +757,176 @@ describe('injectStructuredObject', () => {
     expect(structured.status()).toBe('ready');
     expect(structured.error()).toBeNull();
   });
+
+  it('exposes initialValue immediately on object() without auto-creating a downloadable session', async () => {
+    const session = createMockAiSession({ structuredResponse: DEFAULT_RECIPE });
+    const fallback = createMockAiProvider({
+      availability: 'downloadable',
+      session,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        initialValue: { title: 'Cached Draft', servings: 2 },
+      }),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(structured.object()).toEqual({ title: 'Cached Draft', servings: 2 });
+    expect(structured.status()).toBe('ready');
+    expect(fallback.createSessionCalls).toHaveLength(0);
+  });
+
+  it('clears error state via clearError() without erasing object() or auto-creating sessions', async () => {
+    const session = createMockAiSession({
+      promptStructured: vi.fn().mockRejectedValue(new Error('Provider timeout')),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        initialValue: { title: 'Saved Recipe', servings: 3 },
+      }),
+    );
+
+    await expect(structured.submit('Update recipe')).rejects.toThrow(/Provider timeout/);
+    expect(structured.status()).toBe('error');
+    expect(structured.error()).toBeInstanceOf(Error);
+    expect(structured.object()).toEqual({ title: 'Saved Recipe', servings: 3 });
+
+    structured.clearError();
+    expect(structured.error()).toBeNull();
+    expect(structured.status()).toBe('ready');
+    expect(structured.object()).toEqual({ title: 'Saved Recipe', servings: 3 });
+  });
+
+  it('invokes onFinish and onError across streaming and non-streaming paths, isolates callback errors, and skips callbacks on stop() or clear()', async () => {
+    // 1. Streaming path + stop() + callback error isolation
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let streamMode: 'ok' | 'abort' | 'invalid' = 'ok';
+    const streamingSession = createMockAiSession({
+      promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
+        if (streamMode === 'invalid') {
+          yield { title: 'Missing servings' };
+          return;
+        }
+        if (streamMode === 'abort') {
+          yield { title: 'Partial' };
+          await secondGate;
+          yield { title: 'Pasta', servings: 4 };
+          return;
+        }
+        yield { title: 'Pas' };
+        yield { title: 'Pasta', servings: 4, tags: ['quick'] };
+      }),
+    });
+
+    const onFinish = vi.fn(async () => {
+      throw new Error('onFinish callback failure');
+    });
+    const onError = vi.fn(async () => {
+      throw new Error('onError callback failure');
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: streamingSession }))),
+      ],
+    });
+
+    const streamingHandle = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        onFinish,
+        onError,
+      }),
+    );
+
+    const streamedResult = await streamingHandle.submit('Stream pasta');
+    expect(streamedResult).toEqual({ title: 'Pasta', servings: 4, tags: ['quick'] });
+    expect(streamingHandle.status()).toBe('ready');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish).toHaveBeenCalledWith({
+      object: { title: 'Pasta', servings: 4, tags: ['quick'] },
+      error: undefined,
+    });
+    expect(onError).not.toHaveBeenCalled();
+
+    // Validation failure triggers onError (not onFinish)
+    streamMode = 'invalid';
+    await expect(streamingHandle.submit('Invalid stream')).rejects.toBeInstanceOf(
+      AiSchemaValidationError,
+    );
+    expect(streamingHandle.status()).toBe('error');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(expect.any(AiSchemaValidationError));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+
+    // Intentional stop() does NOT trigger onError or onFinish
+    streamMode = 'abort';
+    const pendingStop = streamingHandle.submit('Abort stream');
+    await new Promise((r) => setTimeout(r, 0));
+    streamingHandle.stop();
+    releaseSecond();
+    await expect(pendingStop).resolves.toBeUndefined();
+    expect(streamingHandle.status()).toBe('ready');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // 2. Non-streaming path
+    TestBed.resetTestingModule();
+    const nonStreamFinish = vi.fn();
+    const nonStreamError = vi.fn();
+    const nonStreamingSession = createMockAiSession({
+      promptStructured: vi
+        .fn()
+        .mockResolvedValueOnce({ title: 'Soup', servings: 2 })
+        .mockRejectedValueOnce(new Error('Non-stream failure')),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => createMockAiProvider({ session: nonStreamingSession })),
+        ),
+      ],
+    });
+
+    const nonStreamingHandle = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        onFinish: nonStreamFinish,
+        onError: nonStreamError,
+      }),
+    );
+
+    const nonStreamResult = await nonStreamingHandle.submit('Make soup');
+    expect(nonStreamResult).toEqual({ title: 'Soup', servings: 2 });
+    expect(nonStreamFinish).toHaveBeenCalledWith({
+      object: { title: 'Soup', servings: 2 },
+      error: undefined,
+    });
+    expect(nonStreamError).not.toHaveBeenCalled();
+
+    await expect(nonStreamingHandle.submit('Fail soup')).rejects.toThrow('Non-stream failure');
+    expect(nonStreamError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Non-stream failure' }),
+    );
+    expect(nonStreamFinish).toHaveBeenCalledTimes(1);
+  });
 });

@@ -53,7 +53,7 @@ export class SearchBoxComponent {
 | `injectPlatform()`                       | **SSR / Platform** | SSR-safe access to `isBrowser`, `window`, and `document`.                                                                              |
 | `injectWorkerPool(url, opts?)`           | **Workers**        | Typed Web Worker pool with timeout, queueing, and main-thread fallback.                                                                |
 | `injectErrorBoundaryReporter()`          | **Resilience**     | Structured error reporting helper for Angular `@boundary` blocks.                                                                      |
-| `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.                         |
+| `@angular-helpers/core/forms`            | **Forms**          | Reactive `controlValueSignal`, `linkedControlValue`, `controlStatusSignal`, `controlStateSignal`, and `controlEventsSignal` bridges.   |
 | `@angular-helpers/core/router`           | **Router**         | Reactive `injectParams`, `injectQueryParams`, `injectRouteData`, `injectFragment`, and `injectNavigationEnd` signals.                  |
 | `@angular-helpers/core/rxjs-interop`     | **RxJS Interop**   | Optional tree-shakable `rxMethod` and `rxMutationSignal` for `HttpClient` and RxJS pipes.                                              |
 | `@angular-helpers/core/state`            | **State**          | Lightweight `signalState`, `patchState`, `getState`, `watchState`, call-state & entity helpers, `withStorageSync`, and `withDevtools`. |
