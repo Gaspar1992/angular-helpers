@@ -190,7 +190,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     }
   });
 
-  it('renders slim desktop subnav without duplicate logo and with contextual Docs and Install actions', () => {
+  it('renders slim desktop subnav without duplicate logo, keeps Docs visible, and omits Install on non-package routes', () => {
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
@@ -216,24 +216,31 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(docsLink).toBeTruthy();
     expect(docsLink.getAttribute('href')).toBe('/docs');
 
-    const installBtn = demoHeader.querySelector(
-      '[data-testid="demo-contextual-install"]',
-    ) as HTMLButtonElement;
-    expect(installBtn).toBeTruthy();
-    expect(installBtn.getAttribute('aria-expanded')).toBe('false');
-    expect(installBtn.getAttribute('aria-controls')).toBeNull();
+    expect(demoHeader.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(demoHeader.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
   });
 
-  it('updates contextual Docs link and Install popover package across demo routes and handles dismissal', async () => {
+  it('updates contextual Docs link and Install popover package across all package demo routes and handles dismissal', async () => {
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(DemoLayoutComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
 
-    // On /demo home, mobile contextual bar is omitted
+    // On /demo home, mobile contextual bar and desktop Install action are omitted
     await router.navigateByUrl('/demo');
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="mobile-contextual-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+
+    // Guard prevents opening install popover on non-package routes
+    (
+      fixture.componentInstance as unknown as {
+        toggleInstallPopover: (source: 'desktop' | 'mobile') => void;
+      }
+    ).toggleInstallPopover('desktop');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
 
     const routeExpectations = [
       {
@@ -267,6 +274,11 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
         pkg: '@angular-helpers/yjs',
       },
       {
+        route: '/demo/ai',
+        docsHref: '/docs/ai',
+        pkg: '@angular-helpers/ai',
+      },
+      {
         route: '/demo/core',
         docsHref: '/docs/core',
         pkg: '@angular-helpers/core',
@@ -286,15 +298,19 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     const desktopDocs = host.querySelector(
       '[data-testid="demo-contextual-docs"]',
     ) as HTMLAnchorElement;
-    const desktopInstall = host.querySelector(
-      '[data-testid="demo-contextual-install"]',
-    ) as HTMLButtonElement;
 
     for (const item of routeExpectations) {
       await router.navigateByUrl(item.route);
       fixture.detectChanges();
 
       expect(desktopDocs.getAttribute('href')).toBe(item.docsHref);
+
+      const desktopInstall = host.querySelector(
+        '[data-testid="demo-contextual-install"]',
+      ) as HTMLButtonElement;
+      expect(desktopInstall).toBeTruthy();
+      expect(desktopInstall.getAttribute('aria-expanded')).toBe('false');
+      expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
 
       const mobileBar = host.querySelector('[data-testid="mobile-contextual-bar"]') as HTMLElement;
       expect(mobileBar).toBeTruthy();
@@ -321,6 +337,10 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(desktopInstall.getAttribute('aria-controls')).toBeNull();
       expect(document.activeElement).toBe(desktopInstall);
     }
+
+    const desktopInstall = host.querySelector(
+      '[data-testid="demo-contextual-install"]',
+    ) as HTMLButtonElement;
 
     // Outside click closes popover; inside click keeps it open
     desktopInstall.click();
@@ -358,6 +378,16 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(host.querySelector('[data-testid="mobile-install-popover"]')).toBeNull();
     expect(mobileInstall.getAttribute('aria-controls')).toBeNull();
     expect(document.activeElement).toBe(mobileInstall);
+
+    // Navigating to /demo while desktop popover is open closes cleanly and unmounts desktop Install
+    desktopInstall.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeTruthy();
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="demo-install-popover"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(desktopDocs.getAttribute('href')).toBe('/docs');
   });
 
   it('opens mobile All Demos sheet with all 10 routes and closes via Close, backdrop, Escape, and navigation', async () => {
@@ -534,7 +564,7 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(mobileNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeTruthy();
     expect(mobileNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeTruthy();
 
-    // Non-package child route renders only the left switcher pill
+    // Non-package child route renders only the left switcher pill and hides desktop Install
     await router.navigateByUrl('/demo/custom-child');
     fixture.detectChanges();
     const nonPackageNav = main.querySelector(
@@ -546,11 +576,19 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
     expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-docs"]')).toBeNull();
     expect(nonPackageNav.querySelector('[data-testid="mobile-contextual-install"]')).toBeNull();
     expect(nonPackageNav.querySelector('[data-testid="mobile-overflow-trigger"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-docs"]')?.getAttribute('href')).toBe(
+      '/docs',
+    );
 
-    // Navigating back to /demo with a query string omits mobile demo navigation again
+    // Navigating back to /demo with a query string omits mobile demo navigation and desktop Install again
     await router.navigateByUrl('/demo?from=test');
     fixture.detectChanges();
     expect(host.querySelector('nav[aria-label="Mobile demo navigation"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-install"]')).toBeNull();
+    expect(host.querySelector('[data-testid="demo-contextual-docs"]')?.getAttribute('href')).toBe(
+      '/docs',
+    );
   });
 
   it('tags desktop and mobile overflow LinkedIn share links with utm_campaign=demo-share and handles overflow menu interactions', async () => {
