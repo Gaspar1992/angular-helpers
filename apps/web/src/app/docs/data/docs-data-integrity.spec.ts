@@ -292,7 +292,28 @@ describe('Docs data integrity', () => {
     const multiFileGuides = AI_SERVICES.flatMap((service) => service.guides ?? []).filter(
       (guide) => (guide.files?.length ?? 0) >= 2,
     );
-    expect(multiFileGuides.length).toBeGreaterThanOrEqual(5);
+    expect(multiFileGuides.length).toBeGreaterThanOrEqual(10);
+
+    const requiredGuideIds = [
+      'with-fallback-provider',
+      'builtin-ai-providers',
+      'with-provider',
+      'with-routing-policy',
+      'inject-ai-agent',
+      'ai-resource',
+      'with-task-prompt-fallback',
+    ];
+    for (const id of requiredGuideIds) {
+      const entry = AI_SERVICES.find((service) => service.id === id);
+      expect(entry, `Missing AI service doc "${id}"`).toBeDefined();
+      const entryMultiFileGuides = (entry?.guides ?? []).filter(
+        (guide) => (guide.files?.length ?? 0) >= 2,
+      );
+      expect(
+        entryMultiFileGuides.length,
+        `Expected ai/${id} to include at least one multi-file guide with >= 2 files`,
+      ).toBeGreaterThanOrEqual(1);
+    }
 
     const v21GuideContents = V21_AI_SERVICES.flatMap((service) => service.guides ?? []).flatMap(
       (guide) => guide.files?.map((f) => f.content) ?? [],
@@ -344,13 +365,24 @@ describe('Docs data integrity', () => {
 
       const virtualDir = path.join(repoRoot, 'apps/web/src/app/docs/data/__virtual_ai_snippets__');
       const virtualFiles = new Map<string, { id: string; code: string }>();
+      const virtualDirs = new Set<string>([path.resolve(virtualDir)]);
       for (const snippet of snippets) {
-        const fileName = path.join(virtualDir, `${snippet.id}.ts`);
-        virtualFiles.set(path.resolve(fileName), snippet);
+        const fileName = snippet.id.endsWith('.ts')
+          ? path.join(virtualDir, snippet.id)
+          : path.join(virtualDir, `${snippet.id}.ts`);
+        const resolvedFile = path.resolve(fileName);
+        virtualFiles.set(resolvedFile, snippet);
+        let dir = path.dirname(resolvedFile);
+        while (dir.startsWith(path.resolve(virtualDir)) && !virtualDirs.has(dir)) {
+          virtualDirs.add(dir);
+          dir = path.dirname(dir);
+        }
       }
 
       const host: ts.CompilerHost = {
         ...baseHost,
+        directoryExists: (dirName) =>
+          virtualDirs.has(path.resolve(dirName)) || (baseHost.directoryExists?.(dirName) ?? false),
         fileExists: (fileName) =>
           virtualFiles.has(path.resolve(fileName)) || baseHost.fileExists(fileName),
         readFile: (fileName) =>
@@ -412,6 +444,21 @@ describe('Docs data integrity', () => {
         code: service.example,
       }));
       expect(typecheckSnippets(snippets)).toEqual([]);
+    }, 30_000);
+
+    it('compiles every TypeScript guide file in AI_SERVICES under strict: true', () => {
+      const guideFiles = AI_SERVICES.flatMap((service) =>
+        (service.guides ?? []).flatMap((guide, guideIndex) =>
+          (guide.files ?? [])
+            .filter((file) => file.name.endsWith('.ts'))
+            .map((file) => ({
+              id: `${service.id}/guide-${guideIndex}/${file.name}`,
+              code: file.content,
+            })),
+        ),
+      );
+      expect(guideFiles.length).toBeGreaterThanOrEqual(20);
+      expect(typecheckSnippets(guideFiles)).toEqual([]);
     }, 30_000);
 
     it('catches injected strict TypeScript errors in AI snippets', () => {

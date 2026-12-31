@@ -175,87 +175,120 @@ export const appConfig = {
     ],
     guides: [
       {
-        title: 'Hybrid Built-In & Cloud HttpClient Fallback Provider',
+        title: 'Streaming BFF Proxy Fallback with createHttpProxyProvider',
         description:
-          'Configure `provideAi()` to prefer Chrome on-device inference via `withBuiltInPrompt()` and fall back seamlessly to an Angular `HttpClient` endpoint on Firefox, Safari, or unsupported hardware—while remaining SSR-safe and zoneless.',
+          'Prefer Chrome on-device inference via `withBuiltInPrompt()` and fall back seamlessly to a streaming Server-Sent Events (SSE) backend-for-frontend (BFF) proxy using `createHttpProxyProvider()`—keeping cloud API keys strictly on the server while remaining SSR-safe and zoneless.',
         files: [
-          {
-            name: 'cloud-ai.provider.ts',
-            language: 'ts',
-            content: `import { HttpClient } from '@angular/common/http';
-import { inject } from '@angular/core';
-import {
-  type AiPromptInput,
-  type AiProvider,
-  promptInputToText,
-} from '@angular-helpers/ai';
-import { firstValueFrom } from 'rxjs';
-
-interface CloudPromptResponse {
-  readonly text: string;
-}
-
-export function createCloudAiProvider(): AiProvider {
-  const http = inject(HttpClient);
-
-  return {
-    kind: 'fallback',
-    availability: async () => 'available',
-    createSession: async (sessionOptions) => ({
-      prompt: async (input: AiPromptInput) => {
-        const res = await firstValueFrom(
-          http.post<CloudPromptResponse>('/api/ai/prompt', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-          }),
-        );
-        return res.text;
-      },
-      async *promptStreaming(input: AiPromptInput) {
-        const res = await firstValueFrom(
-          http.post<CloudPromptResponse>('/api/ai/prompt', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-          }),
-        );
-        yield res.text;
-      },
-      promptStructured: async <T>(input: AiPromptInput, schema: object) =>
-        firstValueFrom(
-          http.post<T>('/api/ai/structured', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-            schema,
-          }),
-        ),
-      destroy: () => undefined,
-    }),
-  };
-}`,
-          },
           {
             name: 'app.config.ts',
             language: 'ts',
-            content: `import { provideHttpClient, withFetch } from '@angular/common/http';
-import type { ApplicationConfig } from '@angular/core';
-import {
-  provideAi,
-  withBuiltInPrompt,
-  withFallbackProvider,
-  withToolRegistry,
-} from '@angular-helpers/ai';
-import { createCloudAiProvider } from './cloud-ai.provider';
+            content: `import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideHttpClient(withFetch()),
     provideAi(
       withBuiltInPrompt(),
-      withFallbackProvider(createCloudAiProvider),
-      withToolRegistry(),
+      withFallbackProvider(() =>
+        createHttpProxyProvider({
+          url: '/api/ai/chat',
+          streamFormat: 'sse',
+          credentials: 'include',
+        }),
+      ),
     ),
   ],
 };`,
+          },
+          {
+            name: 'ai-proxy.handler.ts',
+            language: 'ts',
+            content: `interface ProxyChatBody {
+  readonly messages?: ReadonlyArray<{ readonly role: string; readonly content: string }>;
+  readonly model?: string;
+}
+
+interface ProxyEnv {
+  readonly OPENAI_API_KEY: string;
+}
+
+/**
+ * Web-standard streaming BFF route handler (Angular SSR, Express, or Edge).
+ * Cloud API keys stay on the server and are never bundled into Angular clients.
+ */
+export async function handleAiProxy(request: Request, env: ProxyEnv): Promise<Response> {
+  const payload = (await request.json()) as ProxyChatBody;
+
+  const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: \`Bearer \${env.OPENAI_API_KEY}\`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: payload.model ?? 'gpt-4.1-mini',
+      messages: payload.messages ?? [],
+      stream: true,
+    }),
+    signal: request.signal,
+  });
+
+  if (!upstream.ok || !upstream.body) {
+    return new Response(JSON.stringify({ error: 'Upstream AI request failed' }), {
+      status: upstream.status || 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let buffer = '';
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\\n');
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data: ')) continue;
+            const data = trimmed.slice(6);
+            if (data === '[DONE]') {
+              controller.enqueue(encoder.encode('data: [DONE]\\n\\n'));
+              continue;
+            }
+            const parsed = JSON.parse(data) as {
+              readonly choices?: ReadonlyArray<{
+                readonly delta?: { readonly content?: string };
+              }>;
+            };
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              controller.enqueue(encoder.encode(\`data: \${JSON.stringify({ delta })}\\n\\n\`));
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+    },
+  });
+}`,
           },
           {
             name: 'hybrid-assistant.component.ts',
@@ -272,6 +305,10 @@ export class HybridAssistantComponent {
   readonly model = injectLanguageModel({
     systemPrompt: 'Provide concise, accurate Angular engineering answers.',
   });
+
+  onPromptInput(event: Event): void {
+    this.promptText.set((event.target as HTMLTextAreaElement).value);
+  }
 
   async run(): Promise<void> {
     const input = this.promptText().trim();
@@ -294,12 +331,15 @@ export class HybridAssistantComponent {
     id="hybrid-prompt"
     rows="3"
     [value]="promptText()"
-    (input)="promptText.set($any($event.target).value)"
+    (input)="onPromptInput($event)"
   ></textarea>
 
   <div>
+    @if (model.availability() === 'downloadable') {
+      <button type="button" (click)="model.prepare()">Download on-device model</button>
+    }
     <button type="button" (click)="run()" [disabled]="model.isGenerating()">
-      {{ model.isGenerating() ? 'Generating…' : 'Run prompt' }}
+      {{ model.isGenerating() ? 'Streaming…' : 'Run prompt' }}
     </button>
     @if (model.isGenerating()) {
       <button type="button" (click)="model.abort()">Abort</button>
@@ -381,6 +421,119 @@ export function createOpenAiHandle() {
       'The `factory` callback runs inside Angular DI context, so `inject()` calls (such as `inject(HttpClient)`) work cleanly.',
       'Override the global routing policy on any `injectLanguageModel()`, `injectChat()`, `injectStructuredObject()`, or `aiResource()` call with `{ provider: "openai" }`.',
     ],
+    guides: [
+      {
+        title: 'Multi-Provider Failover & Per-Handle Provider Overrides',
+        description:
+          'Register Chrome built-in Prompt API alongside local Ollama and a proxied cloud BFF provider with `withProvider()`. Use automatic failover by default and pin specific handles to `{ provider: "cloud" }` when complex reasoning is required.',
+        files: [
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+} from '@angular-helpers/ai';
+import { createHttpProxyProvider, createOllamaProvider } from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('ollama', () =>
+        createOllamaProvider({ model: 'llama3.2', probeAvailability: true }),
+      ),
+      withProvider('cloud', () =>
+        createHttpProxyProvider({
+          url: '/api/ai/chat',
+          streamFormat: 'sse',
+          credentials: 'include',
+        }),
+      ),
+      withRoutingPolicy(['ollama', 'cloud']),
+    ),
+  ],
+};`,
+          },
+          {
+            name: 'provider-failover.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-provider-failover',
+  templateUrl: './provider-failover.component.html',
+})
+export class ProviderFailoverComponent {
+  readonly promptText = signal('Draft release notes for an Angular 22 upgrade.');
+
+  /** Follows the global failover chain (built-in -> ollama -> cloud). */
+  readonly autoModel = injectLanguageModel({
+    systemPrompt: 'Write concise, accurate release notes.',
+  });
+
+  /** Pins this handle directly to the proxied cloud provider. */
+  readonly cloudModel = injectLanguageModel({
+    provider: 'cloud',
+    systemPrompt: 'Write thorough architectural release notes.',
+  });
+
+  onPromptInput(event: Event): void {
+    this.promptText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  async runAuto(): Promise<void> {
+    const input = this.promptText().trim();
+    if (!input) return;
+    await this.autoModel.promptStreaming(input);
+  }
+
+  async runCloud(): Promise<void> {
+    const input = this.promptText().trim();
+    if (!input) return;
+    await this.cloudModel.promptStreaming(input);
+  }
+}`,
+          },
+          {
+            name: 'provider-failover.component.html',
+            language: 'html',
+            content: `<section aria-label="Multi-Provider Failover">
+  <label for="failover-prompt">Prompt</label>
+  <textarea
+    id="failover-prompt"
+    rows="3"
+    [value]="promptText()"
+    (input)="onPromptInput($event)"
+  ></textarea>
+
+  <div>
+    <button type="button" (click)="runAuto()" [disabled]="autoModel.isGenerating()">
+      Run with failover ({{ autoModel.providerKind() }})
+    </button>
+    <button type="button" (click)="runCloud()" [disabled]="cloudModel.isGenerating()">
+      Pin to cloud ({{ cloudModel.availability() }})
+    </button>
+  </div>
+
+  @if (autoModel.text()) {
+    <h3>Auto-routed output</h3>
+    <pre aria-live="polite">{{ autoModel.text() }}</pre>
+  }
+
+  @if (cloudModel.text()) {
+    <h3>Pinned cloud output</h3>
+    <pre aria-live="polite">{{ cloudModel.text() }}</pre>
+  }
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'with-routing-policy',
@@ -448,6 +601,126 @@ export function createReadyFirstHandle() {
       'Provides the `AI_ROUTING_POLICY` (`InjectionToken<AiRoutingPolicy>`) token read by AI handles during provider resolution.',
       'Policy strategies: `"built-in-first"` prefers Chrome Prompt API before fallbacks; `"ready-first"` prefers any `"available"` provider before `"downloading"`/`"downloadable"`; `"fallback-first"` prefers cloud/fallback providers first; an explicit `readonly string[]` tries named provider IDs in order.',
       'Individual handles can override the default policy via `{ routingPolicy }` or target a single registered provider via `{ provider: id }`.',
+    ],
+    guides: [
+      {
+        title: 'Ready-First Failover with Explicit Policy & Provider Overrides',
+        description:
+          'Configure `withRoutingPolicy("ready-first")` so users get immediate responses from Chrome Prompt API, local Ollama, or a proxied cloud model without blocking on cold downloads, while individual handles can override the order or pin a single provider.',
+        files: [
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+} from '@angular-helpers/ai';
+import {
+  createOllamaProvider,
+  createOpenAiCompatibleProvider,
+} from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('ollama', () =>
+        createOllamaProvider({ model: 'llama3.2', probeAvailability: true }),
+      ),
+      withProvider('cloud', () =>
+        createOpenAiCompatibleProvider({
+          baseUrl: '/api/openai/v1',
+          model: 'gpt-4.1-mini',
+          credentials: 'include',
+        }),
+      ),
+      withRoutingPolicy('ready-first'),
+    ),
+  ],
+};`,
+          },
+          {
+            name: 'routing-workbench.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import { injectLanguageModel } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-routing-workbench',
+  templateUrl: './routing-workbench.component.html',
+})
+export class RoutingWorkbenchComponent {
+  readonly promptText = signal('Summarize the trade-offs of on-device vs. cloud LLMs.');
+
+  /** Uses the global 'ready-first' policy across built-in, Ollama, and proxied cloud. */
+  readonly readyFirst = injectLanguageModel();
+
+  /** Overrides policy to prefer local Ollama first, failing over to proxied cloud. */
+  readonly localFirst = injectLanguageModel({
+    routingPolicy: ['ollama', 'cloud'],
+  });
+
+  /** Pins directly to the proxied cloud provider with failover disabled. */
+  readonly pinnedCloud = injectLanguageModel({
+    provider: 'cloud',
+  });
+
+  onPromptInput(event: Event): void {
+    this.promptText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  async runAll(): Promise<void> {
+    const input = this.promptText().trim();
+    if (!input) return;
+    await Promise.all([
+      this.readyFirst.promptStreaming(input),
+      this.localFirst.promptStreaming(input),
+      this.pinnedCloud.promptStreaming(input),
+    ]);
+  }
+}`,
+          },
+          {
+            name: 'routing-workbench.component.html',
+            language: 'html',
+            content: `<section aria-label="AI Routing Policy Workbench">
+  <label for="routing-prompt">Prompt</label>
+  <textarea
+    id="routing-prompt"
+    rows="3"
+    [value]="promptText()"
+    (input)="onPromptInput($event)"
+  ></textarea>
+
+  <button
+    type="button"
+    (click)="runAll()"
+    [disabled]="readyFirst.isGenerating() || localFirst.isGenerating() || pinnedCloud.isGenerating()"
+  >
+    Compare routing strategies
+  </button>
+
+  <article>
+    <h3>Ready-first ({{ readyFirst.providerKind() }} · {{ readyFirst.availability() }})</h3>
+    <pre aria-live="polite">{{ readyFirst.text() }}</pre>
+  </article>
+
+  <article>
+    <h3>Local-first [ollama, cloud] ({{ localFirst.providerKind() }})</h3>
+    <pre aria-live="polite">{{ localFirst.text() }}</pre>
+  </article>
+
+  <article>
+    <h3>Pinned cloud ({{ pinnedCloud.providerKind() }})</h3>
+    <pre aria-live="polite">{{ pinnedCloud.text() }}</pre>
+  </article>
+</section>`,
+          },
+        ],
+      },
     ],
   },
   {
@@ -991,6 +1264,168 @@ export class DocSummaryComponent {
       'Preserves Chrome user-gesture rules: when `availability()` is `"downloadable"`, waits for an explicit `prepare()` or `reload()` call instead of auto-downloading inside a signal reaction.',
       'Throws and stores `AiSchemaValidationError` when structured payloads fail JSON Schema or Standard Schema v1 validation.',
     ],
+    guides: [
+      {
+        title: 'Standard Schema v1 Validation, Error Recovery & Stateless Isolation',
+        description:
+          'Validate `aiResource()` outputs with a Standard Schema v1 validator (`StandardSchemaV1`, compatible with Zod, Valibot, or ArkType), recover cleanly from `AiSchemaValidationError`, and keep reactive reloads isolated with `sessionMode: "stateless"`.',
+        files: [
+          {
+            name: 'ticket-schema.ts',
+            language: 'ts',
+            content: `import type { StandardSchemaV1 } from '@angular-helpers/ai';
+
+export interface TicketTriage {
+  readonly priority: 'low' | 'medium' | 'high';
+  readonly summary: string;
+  readonly tags: readonly string[];
+}
+
+const PRIORITIES = new Set<TicketTriage['priority']>(['low', 'medium', 'high']);
+
+/**
+ * Standard Schema v1 validator (same \`~standard\` contract implemented by Zod,
+ * Valibot, and ArkType) with zero external runtime dependencies.
+ */
+export const ticketTriageSchema: StandardSchemaV1<unknown, TicketTriage> = {
+  '~standard': {
+    version: 1,
+    vendor: 'angular-helpers-example',
+    validate(value: unknown) {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return { issues: [{ message: 'Expected a JSON object' }] };
+      }
+
+      const record = value as Record<string, unknown>;
+      const issues: Array<{ readonly message: string; readonly path: readonly string[] }> = [];
+
+      if (
+        typeof record['priority'] !== 'string' ||
+        !PRIORITIES.has(record['priority'] as TicketTriage['priority'])
+      ) {
+        issues.push({
+          path: ['priority'],
+          message: 'Priority must be "low", "medium", or "high"',
+        });
+      }
+
+      if (typeof record['summary'] !== 'string' || record['summary'].trim().length === 0) {
+        issues.push({ path: ['summary'], message: 'Summary must be a non-empty string' });
+      }
+
+      if (
+        !Array.isArray(record['tags']) ||
+        !record['tags'].every((tag) => typeof tag === 'string')
+      ) {
+        issues.push({ path: ['tags'], message: 'Tags must be an array of strings' });
+      }
+
+      if (issues.length > 0) {
+        return { issues };
+      }
+
+      return {
+        value: {
+          priority: record['priority'] as TicketTriage['priority'],
+          summary: (record['summary'] as string).trim(),
+          tags: record['tags'] as readonly string[],
+        },
+      };
+    },
+  },
+};`,
+          },
+          {
+            name: 'ticket-triage.component.ts',
+            language: 'ts',
+            content: `import { Component, computed, signal } from '@angular/core';
+import { AiSchemaValidationError, aiResource } from '@angular-helpers/ai';
+import { ticketTriageSchema } from './ticket-schema';
+
+@Component({
+  selector: 'app-ticket-triage',
+  templateUrl: './ticket-triage.component.html',
+})
+export class TicketTriageComponent {
+  readonly ticketText = signal(
+    'Checkout returns HTTP 500 when applying a promo code on mobile Safari.',
+  );
+
+  /**
+   * Each ticket edit aborts any in-flight run and executes in a fresh stateless
+   * session so previous tickets never leak into the next triage result.
+   */
+  readonly triage = aiResource({
+    request: () => {
+      const trimmed = this.ticketText().trim();
+      return trimmed ? \`Triage this support ticket:\\n\${trimmed}\` : undefined;
+    },
+    schema: ticketTriageSchema,
+    sessionMode: 'stateless',
+    systemPrompt:
+      'Classify support tickets into JSON with priority ("low" | "medium" | "high"), summary, and tags.',
+  });
+
+  readonly validationIssues = computed(() => {
+    const err = this.triage.error();
+    return err instanceof AiSchemaValidationError ? err.issues : [];
+  });
+
+  onTicketInput(event: Event): void {
+    this.ticketText.set((event.target as HTMLTextAreaElement).value);
+  }
+}`,
+          },
+          {
+            name: 'ticket-triage.component.html',
+            language: 'html',
+            content: `<section aria-label="AI Ticket Triage">
+  <label for="ticket-input">Support ticket</label>
+  <textarea
+    id="ticket-input"
+    rows="3"
+    [value]="ticketText()"
+    (input)="onTicketInput($event)"
+  ></textarea>
+
+  <div>
+    @if (triage.availability() === 'downloadable') {
+      <button type="button" (click)="triage.prepare()">Download model</button>
+    }
+    <button type="button" (click)="triage.reload()" [disabled]="triage.isLoading()">
+      Re-run triage
+    </button>
+    @if (triage.isLoading()) {
+      <button type="button" (click)="triage.stop()">Cancel</button>
+    }
+  </div>
+
+  @if (validationIssues().length > 0) {
+    <div role="alert">
+      <p>Model output failed schema validation:</p>
+      <ul>
+        @for (issue of validationIssues(); track issue.message) {
+          <li>{{ issue.message }}</li>
+        }
+      </ul>
+      <button type="button" (click)="triage.reload()">Retry validation</button>
+    </div>
+  } @else if (triage.value(); as result) {
+    <article aria-live="polite">
+      <h3>Priority: {{ result.priority }}</h3>
+      <p>{{ result.summary }}</p>
+      <ul>
+        @for (tag of result.tags; track tag) {
+          <li>{{ tag }}</li>
+        }
+      </ul>
+    </article>
+  }
+</section>`,
+          },
+        ],
+      },
+    ],
   },
   {
     id: 'inject-ai-agent',
@@ -1050,6 +1485,155 @@ export class AiAgentComponent {
       'Uses `session.promptToolTurn()` when implemented by the active provider and falls back automatically to a `session.promptStructured()` tool-loop adapter otherwise.',
       'Captures per-tool execution errors as structured tool results so the model can recover on the next turn, and enforces `maxSteps` (default `5`) deterministically.',
       'Set `toolConcurrency` (default `1`; accepts positive integers or `Infinity`) to run independent tool calls in a turn concurrently while keeping `messages()`, `steps()`, and `onToolCall` hooks in deterministic `toolCalls` order. Bind to `activeToolCalls()` to display all in-flight tools (`activeToolCall()` remains derived as `activeToolCalls()[0] ?? null`).',
+    ],
+    guides: [
+      {
+        title: 'Human-in-the-Loop Tool Approval & Concurrent Execution',
+        description:
+          'Define safe read-only tools alongside sensitive mutations gated with `needsApproval`, render `agent.pendingApprovals()` so operators can approve or reject each call, and run independent tool calls concurrently with `toolConcurrency`.',
+        files: [
+          {
+            name: 'support-tools.ts',
+            language: 'ts',
+            content: `import { defineAiTool } from '@angular-helpers/ai';
+
+export const lookupOrderTool = defineAiTool({
+  name: 'lookup_order',
+  description: 'Fetch order status and total amount by order ID.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      orderId: { type: 'string' },
+    },
+    required: ['orderId'],
+  } as const,
+  needsApproval: false,
+  execute: async ({ orderId }) => ({
+    orderId,
+    status: 'delivered',
+    amountUsd: 129,
+  }),
+});
+
+export const issueRefundTool = defineAiTool({
+  name: 'issue_refund',
+  description: 'Issue a customer refund for an existing order.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      orderId: { type: 'string' },
+      amountUsd: { type: 'number' },
+      reason: { type: 'string' },
+    },
+    required: ['orderId', 'amountUsd', 'reason'],
+  } as const,
+  needsApproval: ({ amountUsd }) => amountUsd > 50,
+  execute: async ({ orderId, amountUsd, reason }) => ({
+    refunded: true,
+    orderId,
+    amountUsd,
+    reason,
+  }),
+});`,
+          },
+          {
+            name: 'approval-agent.component.ts',
+            language: 'ts',
+            content: `import { JsonPipe } from '@angular/common';
+import { Component, signal } from '@angular/core';
+import { injectAiAgent } from '@angular-helpers/ai';
+import { issueRefundTool, lookupOrderTool } from './support-tools';
+
+@Component({
+  selector: 'app-approval-agent',
+  imports: [JsonPipe],
+  templateUrl: './approval-agent.component.html',
+})
+export class ApprovalAgentComponent {
+  readonly promptText = signal('Check order ORD-402 and refund $129 for a damaged item.');
+
+  readonly agent = injectAiAgent({
+    systemPrompt: 'Help support operators inspect orders and issue approved refunds.',
+    tools: [lookupOrderTool, issueRefundTool],
+    toolConcurrency: 2,
+    maxSteps: 5,
+  });
+
+  onPromptInput(event: Event): void {
+    this.promptText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  async run(): Promise<void> {
+    const input = this.promptText().trim();
+    if (!input) return;
+    await this.agent.run(input);
+  }
+
+  approve(toolCallId: string): void {
+    this.agent.respondToToolApproval({ toolCallId, approved: true });
+  }
+
+  reject(toolCallId: string): void {
+    this.agent.respondToToolApproval({
+      toolCallId,
+      approved: false,
+      reason: 'Operator rejected refund request.',
+    });
+  }
+}`,
+          },
+          {
+            name: 'approval-agent.component.html',
+            language: 'html',
+            content: `<section aria-label="Support Approval Agent">
+  <p>Status: <strong>{{ agent.status() }}</strong></p>
+
+  <label for="agent-prompt">Operator request</label>
+  <textarea
+    id="agent-prompt"
+    rows="2"
+    [value]="promptText()"
+    (input)="onPromptInput($event)"
+  ></textarea>
+
+  <div>
+    <button type="button" (click)="run()" [disabled]="agent.status() !== 'ready'">
+      Run agent
+    </button>
+    @if (agent.status() !== 'ready') {
+      <button type="button" (click)="agent.stop()">Stop</button>
+    }
+  </div>
+
+  @if (agent.activeToolCalls().length > 0) {
+    <p aria-live="polite">
+      Running {{ agent.activeToolCalls().length }} tool(s)…
+    </p>
+  }
+
+  @if (agent.pendingApprovals().length > 0) {
+    <div role="region" aria-label="Pending Tool Approvals">
+      <h3>Approval required</h3>
+      @for (pending of agent.pendingApprovals(); track pending.toolCallId) {
+        <div>
+          <p>
+            Tool: <strong>{{ pending.toolCall.name }}</strong>
+          </p>
+          <pre>{{ pending.toolCall.args | json }}</pre>
+          <button type="button" (click)="approve(pending.toolCallId)">Approve</button>
+          <button type="button" (click)="reject(pending.toolCallId)">Reject</button>
+        </div>
+      }
+    </div>
+  }
+
+  @for (msg of agent.messages(); track msg.id) {
+    <p><strong>{{ msg.role }}:</strong> {{ msg.content }}</p>
+  }
+</section>`,
+          },
+        ],
+      },
     ],
   },
   {
@@ -1327,6 +1911,149 @@ export const appConfig: ApplicationConfig = {
     notes: [
       'Prompt fallback is opt-in by default so applications never incur silent cloud token costs.',
       'Custom per-task DI tokens (`AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, `AI_REWRITER_ADAPTER`) take precedence over prompt fallback.',
+    ],
+    guides: [
+      {
+        title: 'Opt-In W3C AI Task Pipeline with Explicit Prepare Triggers',
+        description:
+          'Chain `injectLanguageDetector()`, `injectTranslator()`, and `injectSummarizer()` with `withTaskPromptFallback()` so native W3C browser APIs run when available and degrade cleanly to your configured `AiProvider` otherwise, while honoring Chrome user-gesture `prepare()` rules.',
+        files: [
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withFallbackProvider } from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
+import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withFallbackProvider(() =>
+        createHttpProxyProvider({
+          url: '/api/ai/chat',
+          streamFormat: 'sse',
+          credentials: 'include',
+        }),
+      ),
+      withTaskPromptFallback(),
+    ),
+  ],
+};`,
+          },
+          {
+            name: 'task-pipeline.component.ts',
+            language: 'ts',
+            content: `import { Component, computed, signal } from '@angular/core';
+import {
+  injectLanguageDetector,
+  injectSummarizer,
+  injectTranslator,
+} from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-task-pipeline',
+  templateUrl: './task-pipeline.component.html',
+})
+export class TaskPipelineComponent {
+  readonly sourceText = signal(
+    'Angular 22 mejora el rendimiento sin Zone.js y ofrece señales reactivas de primera clase para aplicaciones web modernas.',
+  );
+
+  readonly detector = injectLanguageDetector({ expectedInputLanguages: ['es', 'en'] });
+  readonly translator = injectTranslator({ sourceLanguage: 'es', targetLanguage: 'en' });
+  readonly summarizer = injectSummarizer({
+    type: 'key-points',
+    format: 'markdown',
+    length: 'short',
+  });
+
+  readonly needsDownload = computed(
+    () =>
+      this.detector.availability() === 'downloadable' ||
+      this.translator.availability() === 'downloadable' ||
+      this.summarizer.availability() === 'downloadable',
+  );
+
+  readonly isRunning = computed(
+    () =>
+      this.detector.isGenerating() ||
+      this.translator.isGenerating() ||
+      this.summarizer.isGenerating(),
+  );
+
+  onSourceInput(event: Event): void {
+    this.sourceText.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  /** Must be triggered from a user click so Chrome permits on-device model downloads. */
+  async prepareModels(): Promise<void> {
+    if (this.detector.availability() === 'downloadable') {
+      await this.detector.prepare();
+    }
+    if (this.translator.availability() === 'downloadable') {
+      await this.translator.prepare();
+    }
+    if (this.summarizer.availability() === 'downloadable') {
+      await this.summarizer.prepare();
+    }
+  }
+
+  async runPipeline(): Promise<void> {
+    const text = this.sourceText().trim();
+    if (!text) return;
+
+    await this.detector.detect(text);
+    const detected = this.detector.topLanguage()?.detectedLanguage;
+    const englishText =
+      detected && detected !== 'en' ? await this.translator.translate(text) : text;
+
+    await this.summarizer.summarizeStreaming(englishText);
+  }
+}`,
+          },
+          {
+            name: 'task-pipeline.component.html',
+            language: 'html',
+            content: `<section aria-label="Multilingual AI Task Pipeline">
+  <label for="pipeline-source">Input text</label>
+  <textarea
+    id="pipeline-source"
+    rows="3"
+    [value]="sourceText()"
+    (input)="onSourceInput($event)"
+  ></textarea>
+
+  <div>
+    @if (needsDownload()) {
+      <button type="button" (click)="prepareModels()">Prepare on-device task models</button>
+    }
+    <button type="button" (click)="runPipeline()" [disabled]="isRunning()">
+      {{ isRunning() ? 'Processing…' : 'Detect, translate & summarize' }}
+    </button>
+  </div>
+
+  @if (detector.topLanguage(); as top) {
+    <p>
+      Detected language: <strong>{{ top.detectedLanguage }}</strong>
+      ({{ detector.providerKind() }})
+    </p>
+  }
+
+  @if (translator.text()) {
+    <h3>English translation ({{ translator.providerKind() }})</h3>
+    <p>{{ translator.text() }}</p>
+  }
+
+  @if (summarizer.text()) {
+    <h3>Key points ({{ summarizer.providerKind() }})</h3>
+    <pre aria-live="polite">{{ summarizer.text() }}</pre>
+  }
+</section>`,
+          },
+        ],
+      },
     ],
   },
   {
@@ -2125,6 +2852,172 @@ export const aiProviders = provideAi(
     notes: [
       'Local endpoints like Ollama (`http://localhost:11434`) require no API key (configure CORS on the local server).',
       'Never embed secret cloud API keys in public Angular client bundles; proxy cloud providers through your backend.',
+    ],
+    guides: [
+      {
+        title: 'Streaming BFF Proxy for Cloud Providers (No Client API Keys)',
+        description:
+          'Route OpenAI, Gemini, or Anthropic traffic through your backend using `baseUrl` + `getAuthHeaders` or `createHttpProxyProvider()`. The browser sends only a short-lived session token while the server attaches the cloud API key and streams SSE chunks back.',
+        files: [
+          {
+            name: 'auth-token.service.ts',
+            language: 'ts',
+            content: `import { Injectable, signal } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class AuthTokenService {
+  private readonly sessionToken = signal<string | null>(null);
+
+  async getHeaders(): Promise<Record<string, string>> {
+    const token = this.sessionToken();
+    return token ? { Authorization: \`Bearer \${token}\` } : {};
+  }
+}`,
+          },
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import { type ApplicationConfig, inject } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+} from '@angular-helpers/ai';
+import {
+  createHttpProxyProvider,
+  createOpenAiCompatibleProvider,
+} from '@angular-helpers/ai/providers';
+import { AuthTokenService } from './auth-token.service';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('openai', () => {
+        const auth = inject(AuthTokenService);
+        return createOpenAiCompatibleProvider({
+          baseUrl: '/api/openai/v1',
+          model: 'gpt-4.1-mini',
+          credentials: 'include',
+          getAuthHeaders: () => auth.getHeaders(),
+        });
+      }),
+      withProvider('bff', () => {
+        const auth = inject(AuthTokenService);
+        return createHttpProxyProvider({
+          url: '/api/ai/chat',
+          streamFormat: 'sse',
+          credentials: 'include',
+          getAuthHeaders: () => auth.getHeaders(),
+        });
+      }),
+      withRoutingPolicy(['openai', 'bff']),
+    ),
+  ],
+};`,
+          },
+          {
+            name: 'bff-proxy.handler.ts',
+            language: 'ts',
+            content: `interface BffEnv {
+  readonly OPENAI_API_KEY: string;
+}
+
+/**
+ * Server-side proxy for \`POST /api/openai/v1/chat/completions\`.
+ * Verifies the user session and injects the secret cloud API key on the server.
+ */
+export async function handleOpenAiBffProxy(request: Request, env: BffEnv): Promise<Response> {
+  if (!request.headers.get('authorization')) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: \`Bearer \${env.OPENAI_API_KEY}\`,
+      'Content-Type': 'application/json',
+    },
+    body: await request.text(),
+    signal: request.signal,
+  });
+
+  if (!upstream.ok || !upstream.body) {
+    return new Response(JSON.stringify({ error: 'Upstream provider error' }), {
+      status: upstream.status || 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: {
+      'Content-Type': upstream.headers.get('content-type') ?? 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+    },
+  });
+}`,
+          },
+          {
+            name: 'proxied-chat.component.ts',
+            language: 'ts',
+            content: `import { Component, signal } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-proxied-chat',
+  templateUrl: './proxied-chat.component.html',
+})
+export class ProxiedChatComponent {
+  readonly draft = signal('');
+  readonly chat = injectChat({
+    systemPrompt: 'Answer Angular architecture questions concisely.',
+  });
+
+  onDraftInput(event: Event): void {
+    this.draft.set((event.target as HTMLInputElement).value);
+  }
+
+  async send(): Promise<void> {
+    const text = this.draft().trim();
+    if (!text) return;
+    this.draft.set('');
+    await this.chat.sendMessage(text);
+  }
+}`,
+          },
+          {
+            name: 'proxied-chat.component.html',
+            language: 'html',
+            content: `<section aria-label="Proxied Cloud AI Chat">
+  <p>Active provider: <strong>{{ chat.providerKind() }}</strong></p>
+
+  <div>
+    @for (msg of chat.messages(); track msg.id) {
+      <p><strong>{{ msg.role }}:</strong> {{ msg.content }}</p>
+    }
+  </div>
+
+  <label for="chat-draft">Message</label>
+  <input
+    id="chat-draft"
+    type="text"
+    [value]="draft()"
+    (input)="onDraftInput($event)"
+  />
+
+  <button type="button" (click)="send()" [disabled]="chat.status() !== 'ready'">Send</button>
+  @if (chat.status() === 'streaming' || chat.status() === 'submitted') {
+    <button type="button" (click)="chat.stop()">Stop</button>
+  }
+</section>`,
+          },
+        ],
+      },
     ],
   },
   {
