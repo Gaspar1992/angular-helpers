@@ -1,4 +1,12 @@
-import { Component, computed, forwardRef, input, linkedSignal, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  forwardRef,
+  input,
+  linkedSignal,
+  type Signal,
+} from '@angular/core';
 import {
   OL_FEATURE_ANCHOR,
   type Coordinate,
@@ -14,6 +22,7 @@ import {
 } from './vector-feature.token';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-polyline',
   template: '<ng-content />',
   providers: [

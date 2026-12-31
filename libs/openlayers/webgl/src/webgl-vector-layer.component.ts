@@ -3,6 +3,7 @@
 // Uses FlatStyleLike instead of ol/style/Style. Must be manually disposed.
 
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -38,6 +39,7 @@ export const DEFAULT_WEBGL_FLAT_STYLE: FlatStyleLike = {
  * WebGL shader bundles cleanly with Angular `@defer`.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-webgl-vector-layer',
   template: '',
 })
