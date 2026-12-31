@@ -6,7 +6,7 @@ export const GENERATED_METADATA = {
   nextVersion: '22.14.0-next.2',
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 58,
+    injectFnCount: 60,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -63,9 +63,11 @@ export const GENERATED_METADATA = {
       'injectDeviceMotion',
       'injectDeviceOrientation',
       'injectDocumentTitle',
+      'injectDropZone',
       'injectElementBounding',
       'injectEventListener',
       'injectEyeDropper',
+      'injectFileDialog',
       'injectFileSystemAccess',
       'injectFullscreen',
       'injectGamepad',
