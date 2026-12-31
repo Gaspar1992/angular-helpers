@@ -5,6 +5,8 @@ import ImageLayer from 'ol/layer/Image';
 import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import TileWMS from 'ol/source/TileWMS';
+import ImageWMS from 'ol/source/ImageWMS';
+import ImageStatic from 'ol/source/ImageStatic';
 import VectorSource from 'ol/source/Vector';
 import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
@@ -13,18 +15,21 @@ import type OLMap from 'ol/Map';
 import { expandUrl } from 'ol/uri';
 import {
   clearFeatureSyncCache,
+  getMapViewProjection,
   OlMapService,
   OlZoneHelper,
   syncVectorSourceFeatures,
+  type Extent,
 } from '@angular-helpers/openlayers/core';
 import type {
   VectorLayerConfig,
   HeatmapLayerConfig,
   SourceConfig,
+  ImageSourceConfig,
   AnyLayerConfig,
   AutoFitOptions,
 } from '../models/layer.types';
-import { buildTileSource } from '../utils/source-builders.util';
+import { buildImageSource, buildTileSource } from '../utils/source-builders.util';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
 import {
   buildClusterSource,
@@ -89,6 +94,26 @@ function cloneSourceConfig(source: SourceConfig): SourceConfig {
     ...(Array.isArray(source.attributions) ? { attributions: [...source.attributions] } : {}),
     ...(source.params ? { params: { ...source.params } } : {}),
   };
+}
+
+function cloneImageSourceConfig(source: ImageSourceConfig): ImageSourceConfig {
+  return {
+    ...source,
+    ...(source.params ? { params: { ...source.params } } : {}),
+    ...(source.imageExtent ? { imageExtent: [...source.imageExtent] as Extent } : {}),
+  };
+}
+
+function areExtentsEqual(
+  current: readonly number[] | null | undefined,
+  next: readonly number[] | null | undefined,
+): boolean {
+  if (!current && !next) return true;
+  if (!current || !next || current.length !== next.length) return false;
+  for (let i = 0; i < current.length; i++) {
+    if (current[i] !== next[i]) return false;
+  }
+  return true;
 }
 
 function normalizeTileSourceType(type: SourceConfig['type']): ConcreteTileSourceType {
@@ -185,7 +210,9 @@ export class OlLayerService {
           ? { ...config, cluster: { ...config.cluster } }
           : config.type === 'tile'
             ? { ...config, source: cloneSourceConfig(config.source) }
-            : { ...config };
+            : config.type === 'image'
+              ? { ...config, source: cloneImageSourceConfig(config.source) }
+              : { ...config };
       this.pendingConfigs.push(queuedConfig);
       this.mapService.onReady((readyMap) => this.flushPending(readyMap));
       return { id: config.id };
@@ -210,10 +237,7 @@ export class OlLayerService {
       sourceOptions.url = config.url;
     }
 
-    const targetProj =
-      (map && typeof map.getView === 'function'
-        ? map.getView()?.getProjection()?.getCode()
-        : undefined) ?? 'EPSG:3857';
+    const targetProj = getMapViewProjection(map);
     const sourceProj = config.coordinateProjection ?? 'EPSG:4326';
     const formatOptions = { dataProjection: sourceProj, featureProjection: targetProj };
 
@@ -447,6 +471,44 @@ export class OlLayerService {
     });
   }
 
+  updateImageLayerSource(id: string, source: ImageSourceConfig): void {
+    const layer = this.layerCache.get(id);
+    if (!layer) {
+      const pending = this.pendingConfigs.find((c) => c.id === id);
+      if (pending && pending.type === 'image') {
+        pending.source = cloneImageSourceConfig(source);
+      }
+      return;
+    }
+    if (!(layer instanceof ImageLayer)) return;
+
+    const currentSource = layer.getSource();
+    const nextType = source.type === 'static' ? 'static' : 'wms';
+
+    this.zoneHelper.runOutsideAngular(() => {
+      if (currentSource instanceof ImageWMS && nextType === 'wms') {
+        if (currentSource.getUrl() === source.url) {
+          currentSource.setParams(source.params ?? {});
+          return;
+        }
+      } else if (currentSource instanceof ImageStatic && nextType === 'static') {
+        const nextExtent = source.imageExtent ?? [0, 0, 1, 1];
+        if (
+          currentSource.getUrl() === source.url &&
+          areExtentsEqual(currentSource.getImageExtent(), nextExtent)
+        ) {
+          return;
+        }
+      }
+
+      const nextSource = buildImageSource(source);
+      layer.setSource(nextSource);
+      if (currentSource) {
+        disposeSourceTree(currentSource as unknown as SourceWrapper);
+      }
+    });
+  }
+
   setVisibility(id: string, visible: boolean): void {
     const layer = this.layerCache.get(id);
     if (layer) {
@@ -612,10 +674,7 @@ export class OlLayerService {
 
     const sourceProj = layer.get('coordinate-projection') ?? 'EPSG:4326';
     const map = this.mapService.getMap();
-    const targetProj =
-      (map && typeof map.getView === 'function'
-        ? map.getView()?.getProjection()?.getCode()
-        : undefined) ?? 'EPSG:3857';
+    const targetProj = getMapViewProjection(map);
 
     const source = layer.getSource();
     if (!source) return;

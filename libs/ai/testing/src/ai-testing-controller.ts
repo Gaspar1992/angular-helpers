@@ -20,7 +20,20 @@ import type {
 /** @internal */
 export const AI_TESTING_CONFIG = new InjectionToken<AiTestingConfig>('AI_TESTING_CONFIG');
 
+interface TestingProviderState {
+  readonly id: string;
+  readonly kind: 'built-in' | 'fallback';
+  availability: AiAvailability;
+  contextUsage?: number;
+  contextWindow?: number;
+  readonly supportsStructuredStreaming: boolean;
+  readonly supportsToolCalling: boolean;
+  readonly deferSessionCreation: boolean;
+  readonly queuedDownloadProgress: number[];
+}
+
 interface ActiveSessionRecord {
+  readonly providerId: string;
   readonly session: AiSession;
   readonly onDownloadProgress?: (percent: number) => void;
   readonly overflowListeners: Set<() => void>;
@@ -30,8 +43,20 @@ interface ActiveSessionRecord {
 }
 
 interface DeferredSessionCreation {
+  readonly providerId: string;
   readonly record: ActiveSessionRecord;
   resolve(session: AiSession): void;
+  reject(reason?: unknown): void;
+}
+
+function normalizeError(err: unknown): unknown {
+  if (
+    err instanceof Error ||
+    (typeof DOMException !== 'undefined' && err instanceof DOMException)
+  ) {
+    return err;
+  }
+  return new Error(String(err));
 }
 
 function matchesRequest(request: AiTestRequest, matcher?: AiTestRequestMatcher): boolean {
@@ -48,6 +73,9 @@ function matchesRequest(request: AiTestRequest, matcher?: AiTestRequestMatcher):
     return matcher(request);
   }
   if (matcher.method !== undefined && request.method !== matcher.method) {
+    return false;
+  }
+  if (matcher.providerId !== undefined && request.providerId !== matcher.providerId) {
     return false;
   }
   if (matcher.schema !== undefined && request.schema !== matcher.schema) {
@@ -84,6 +112,9 @@ function describeMatcher(matcher?: AiTestRequestMatcher, description?: string): 
   if (matcher.method) {
     parts.push(`method=${matcher.method}`);
   }
+  if (matcher.providerId !== undefined) {
+    parts.push(`providerId=${matcher.providerId}`);
+  }
   if (matcher.input !== undefined) {
     parts.push(`input=${String(matcher.input)}`);
   }
@@ -105,56 +136,96 @@ function formatRequestSummary(request: AiTestRequest): string {
  */
 @Injectable()
 export class AiTestingController {
-  private availability: AiAvailability;
-  private readonly providerKind: 'built-in' | 'fallback';
-  private contextUsage?: number;
-  private contextWindow?: number;
-  private readonly supportsStructuredStreaming: boolean;
-  private readonly supportsToolCalling: boolean;
-  private readonly deferSessionCreation: boolean;
+  private readonly defaultProviderId: string;
+  private readonly providerStates = new Map<string, TestingProviderState>();
 
   private readonly unmatchedRequests: AiTestRequest[] = [];
   private readonly unsettledRequests = new Set<AiTestRequest>();
   private readonly sessions = new Set<ActiveSessionRecord>();
   private readonly deferredSessions: DeferredSessionCreation[] = [];
-  private readonly queuedDownloadProgress: number[] = [];
 
   constructor() {
     const config = inject(AI_TESTING_CONFIG, { optional: true }) ?? {};
-    this.availability = config.availability ?? 'available';
-    this.providerKind = config.providerKind ?? 'fallback';
-    this.contextUsage = config.contextUsage;
-    this.contextWindow = config.contextWindow;
-    this.supportsStructuredStreaming = config.supportsStructuredStreaming ?? true;
-    this.supportsToolCalling = config.supportsToolCalling ?? true;
-    this.deferSessionCreation = config.deferSessionCreation ?? false;
+    const defaultAvailability = config.availability ?? 'available';
+    const defaultKind = config.providerKind ?? 'fallback';
+    const defaultStructuredStreaming = config.supportsStructuredStreaming ?? true;
+    const defaultToolCalling = config.supportsToolCalling ?? true;
+    const defaultDefer = config.deferSessionCreation ?? false;
+
+    if (config.providers && config.providers.length > 0) {
+      this.defaultProviderId = config.providers[0].id;
+      for (const entry of config.providers) {
+        this.providerStates.set(entry.id, {
+          id: entry.id,
+          kind: entry.kind ?? 'fallback',
+          availability: entry.availability ?? defaultAvailability,
+          contextUsage: entry.contextUsage ?? config.contextUsage,
+          contextWindow: entry.contextWindow ?? config.contextWindow,
+          supportsStructuredStreaming:
+            entry.supportsStructuredStreaming ?? defaultStructuredStreaming,
+          supportsToolCalling: entry.supportsToolCalling ?? defaultToolCalling,
+          deferSessionCreation: entry.deferSessionCreation ?? defaultDefer,
+          queuedDownloadProgress: [],
+        });
+      }
+    } else {
+      this.defaultProviderId = defaultKind;
+      this.providerStates.set(defaultKind, {
+        id: defaultKind,
+        kind: defaultKind,
+        availability: defaultAvailability,
+        contextUsage: config.contextUsage,
+        contextWindow: config.contextWindow,
+        supportsStructuredStreaming: defaultStructuredStreaming,
+        supportsToolCalling: defaultToolCalling,
+        deferSessionCreation: defaultDefer,
+        queuedDownloadProgress: [],
+      });
+    }
   }
 
   /**
    * Updates the availability returned by subsequent `provider.availability()` probes.
+   * Pass `providerId` to target a specific provider in multi-provider setups; omit to update all.
    */
-  setAvailability(availability: AiAvailability): void {
-    this.availability = availability;
+  setAvailability(availability: AiAvailability, providerId?: string): void {
+    if (providerId !== undefined) {
+      this.requireProviderState(providerId).availability = availability;
+      return;
+    }
+    for (const state of this.providerStates.values()) {
+      state.availability = availability;
+    }
   }
 
   /**
    * Emits a model download progress percentage (`0`–`100`) to active or pending session
    * creation listeners. When `deferSessionCreation` is enabled and `percent >= 100`,
    * pending `createSession()` calls are automatically resolved.
+   * Pass `providerId` to target a specific provider in multi-provider setups.
    */
-  emitDownloadProgress(percent: number): void {
-    if (this.deferredSessions.length > 0) {
-      const pending = [...this.deferredSessions];
-      for (const deferred of pending) {
+  emitDownloadProgress(percent: number, providerId?: string): void {
+    if (providerId !== undefined) {
+      this.requireProviderState(providerId);
+    }
+
+    const matchingDeferred = this.deferredSessions.filter(
+      (deferred) => providerId === undefined || deferred.providerId === providerId,
+    );
+    if (matchingDeferred.length > 0) {
+      for (const deferred of matchingDeferred) {
         deferred.record.onDownloadProgress?.(percent);
       }
       if (percent >= 100) {
-        this.flushSession();
+        this.flushSession(providerId);
       }
       return;
     }
 
-    const activeRecords = [...this.sessions].filter((record) => !record.destroyed);
+    const activeRecords = [...this.sessions].filter(
+      (record) =>
+        !record.destroyed && (providerId === undefined || record.providerId === providerId),
+    );
     if (activeRecords.length > 0) {
       for (const record of activeRecords) {
         record.onDownloadProgress?.(percent);
@@ -162,19 +233,45 @@ export class AiTestingController {
       return;
     }
 
-    this.queuedDownloadProgress.push(percent);
+    if (providerId !== undefined) {
+      this.requireProviderState(providerId).queuedDownloadProgress.push(percent);
+      return;
+    }
+    for (const state of this.providerStates.values()) {
+      state.queuedDownloadProgress.push(percent);
+    }
   }
 
   /**
    * Resolves any pending deferred `createSession()` calls immediately.
+   * Pass `providerId` to resolve only deferred sessions for a specific provider.
    */
-  flushSession(): void {
-    while (this.deferredSessions.length > 0) {
-      const deferred = this.deferredSessions.shift();
-      if (deferred) {
-        this.sessions.add(deferred.record);
-        deferred.resolve(deferred.record.session);
-      }
+  flushSession(providerId?: string): void {
+    if (providerId !== undefined) {
+      this.requireProviderState(providerId);
+    }
+
+    const toResolve = this.extractDeferredSessions(providerId);
+    for (const deferred of toResolve) {
+      this.sessions.add(deferred.record);
+      deferred.resolve(deferred.record.session);
+    }
+  }
+
+  /**
+   * Rejects any pending deferred `createSession()` calls with `error`, enabling deterministic
+   * testing of `createAiSessionWithFailover()` and session creation error paths.
+   * Pass `providerId` to reject only deferred sessions for a specific provider.
+   */
+  rejectSession(error: unknown, providerId?: string): void {
+    if (providerId !== undefined) {
+      this.requireProviderState(providerId);
+    }
+
+    const errorValue = normalizeError(error);
+    const toReject = this.extractDeferredSessions(providerId);
+    for (const deferred of toReject) {
+      deferred.reject(errorValue);
     }
   }
 
@@ -183,14 +280,17 @@ export class AiTestingController {
    * as well as future sessions created by this controller.
    */
   setContextUsage(usage: number | undefined, window?: number | undefined): void {
-    this.contextUsage = usage;
-    if (arguments.length >= 2) {
-      this.contextWindow = window;
+    const hasWindow = arguments.length >= 2;
+    for (const state of this.providerStates.values()) {
+      state.contextUsage = usage;
+      if (hasWindow) {
+        state.contextWindow = window;
+      }
     }
     for (const record of this.sessions) {
       if (!record.destroyed) {
         record.contextUsage = usage;
-        if (arguments.length >= 2) {
+        if (hasWindow) {
           record.contextWindow = window;
         }
       }
@@ -282,26 +382,32 @@ export class AiTestingController {
   }
 
   /** @internal */
-  createTestingProvider(): AiProvider {
+  createTestingProvider(providerId?: string): AiProvider {
+    const state = this.requireProviderState(providerId ?? this.defaultProviderId);
     return {
-      kind: this.providerKind,
-      availability: async () => this.availability,
+      kind: state.kind,
+      availability: async () => state.availability,
       createSession: async (
         _options: AiSessionOptions,
         onDownloadProgress?: (percent: number) => void,
       ): Promise<AiSession> => {
-        const record = this.createSessionRecord(onDownloadProgress);
+        const record = this.createSessionRecord(state, onDownloadProgress);
 
-        if (this.queuedDownloadProgress.length > 0 && onDownloadProgress) {
-          const steps = this.queuedDownloadProgress.splice(0);
+        if (state.queuedDownloadProgress.length > 0 && onDownloadProgress) {
+          const steps = state.queuedDownloadProgress.splice(0);
           for (const step of steps) {
             onDownloadProgress(step);
           }
         }
 
-        if (this.deferSessionCreation) {
-          return new Promise<AiSession>((resolve) => {
-            this.deferredSessions.push({ record, resolve });
+        if (state.deferSessionCreation) {
+          return new Promise<AiSession>((resolve, reject) => {
+            this.deferredSessions.push({
+              providerId: state.id,
+              record,
+              resolve,
+              reject,
+            });
           });
         }
 
@@ -311,15 +417,41 @@ export class AiTestingController {
     };
   }
 
-  private createSessionRecord(onDownloadProgress?: (percent: number) => void): ActiveSessionRecord {
+  private requireProviderState(providerId: string): TestingProviderState {
+    const state = this.providerStates.get(providerId);
+    if (!state) {
+      throw new Error(`Unknown AI testing provider "${providerId}".`);
+    }
+    return state;
+  }
+
+  private extractDeferredSessions(providerId?: string): DeferredSessionCreation[] {
+    if (providerId === undefined) {
+      return this.deferredSessions.splice(0);
+    }
+    const matched: DeferredSessionCreation[] = [];
+    for (let i = this.deferredSessions.length - 1; i >= 0; i -= 1) {
+      if (this.deferredSessions[i].providerId === providerId) {
+        matched.unshift(this.deferredSessions[i]);
+        this.deferredSessions.splice(i, 1);
+      }
+    }
+    return matched;
+  }
+
+  private createSessionRecord(
+    state: TestingProviderState,
+    onDownloadProgress?: (percent: number) => void,
+  ): ActiveSessionRecord {
     const overflowListeners = new Set<() => void>();
 
     const record: ActiveSessionRecord = {
+      providerId: state.id,
       session: undefined as unknown as AiSession,
       onDownloadProgress,
       overflowListeners,
-      contextUsage: this.contextUsage,
-      contextWindow: this.contextWindow,
+      contextUsage: state.contextUsage,
+      contextWindow: state.contextWindow,
       destroyed: false,
     };
 
@@ -331,11 +463,17 @@ export class AiTestingController {
         return record.contextWindow;
       },
       prompt: (input: AiPromptInput, options?: AiPromptOptions): Promise<string> => {
-        const req = this.enqueueRequest('prompt', input, undefined, options?.signal);
+        const req = this.enqueueRequest('prompt', input, state.id, undefined, options?.signal);
         return req.getPromise<string>();
       },
       promptStreaming: (input: AiPromptInput, options?: AiPromptOptions): AsyncIterable<string> => {
-        const req = this.enqueueRequest('promptStreaming', input, undefined, options?.signal);
+        const req = this.enqueueRequest(
+          'promptStreaming',
+          input,
+          state.id,
+          undefined,
+          options?.signal,
+        );
         return req.getAsyncIterable<string>();
       },
       promptStructured: <T>(
@@ -346,17 +484,24 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptStructured',
           input,
+          state.id,
           responseConstraint,
           options?.signal,
         );
         return req.getPromise<T>();
       },
       measureContextUsage: (input: AiPromptInput, options?: AiPromptOptions): Promise<number> => {
-        const req = this.enqueueRequest('measureContextUsage', input, undefined, options?.signal);
+        const req = this.enqueueRequest(
+          'measureContextUsage',
+          input,
+          state.id,
+          undefined,
+          options?.signal,
+        );
         return req.getPromise<number>();
       },
       append: (input: AiPromptInput, options?: AiPromptOptions): Promise<void> => {
-        const req = this.enqueueRequest('append', input, undefined, options?.signal);
+        const req = this.enqueueRequest('append', input, state.id, undefined, options?.signal);
         return req.getPromise<void>();
       },
       onContextOverflow: (listener: () => void): (() => void) => {
@@ -366,7 +511,7 @@ export class AiTestingController {
         };
       },
       clone: async (): Promise<AiSession> => {
-        const clonedRecord = this.createSessionRecord(onDownloadProgress);
+        const clonedRecord = this.createSessionRecord(state, onDownloadProgress);
         this.sessions.add(clonedRecord);
         return clonedRecord.session;
       },
@@ -377,7 +522,7 @@ export class AiTestingController {
       },
     };
 
-    if (this.supportsStructuredStreaming) {
+    if (state.supportsStructuredStreaming) {
       session.promptStructuredStreaming = <T>(
         input: AiPromptInput,
         responseConstraint: object,
@@ -386,6 +531,7 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptStructuredStreaming',
           input,
+          state.id,
           responseConstraint,
           options?.signal,
         );
@@ -393,7 +539,7 @@ export class AiTestingController {
       };
     }
 
-    if (this.supportsToolCalling) {
+    if (state.supportsToolCalling) {
       session.promptToolTurn = (
         input: AiToolTurnInput,
         options?: AiPromptOptions,
@@ -402,6 +548,7 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptToolTurn',
           lastMessage?.content ?? '',
+          state.id,
           undefined,
           options?.signal,
           input,
@@ -417,6 +564,7 @@ export class AiTestingController {
   private enqueueRequest(
     method: AiTestRequestMethod,
     input: AiPromptInput,
+    providerId: string,
     schema?: object,
     signal?: AbortSignal,
     toolTurnInput?: AiToolTurnInput,
@@ -424,6 +572,7 @@ export class AiTestingController {
     const request = new AiTestRequest({
       method,
       input,
+      providerId,
       ...(toolTurnInput ? { toolTurnInput } : {}),
       schema,
       signal,

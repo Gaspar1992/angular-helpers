@@ -9,6 +9,60 @@
   "favicon": "https://gaspar1992.github.io/angular-helpers/icon.png",
   "items": [
     {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives",
+      "title": "Tree-Shakable Client Security and Signal Primitives with @angular-helpers/security",
+      "summary": "Configure tree-shakable client-side security in Angular 20-22 with provideSecurity(with*()), zero-config signal primitives (injectRateLimiter, injectSessionIdle, injectJwt, injectPasswordStrength, injectHibp), and modular secondary entry points.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "en",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png",
+      "tags": [
+        "security",
+        "angular",
+        "signals",
+        "webcrypto",
+        "rate-limiter",
+        "zoneless"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence",
+      "title": "Tiered L1/L2 Signal Storage, EntityStore, and Worker Persistence with @angular-helpers/storage",
+      "summary": "Build tiered L1/L2 reactive storage in Angular 20-22 with provideStorage(with*()), injectStorageSignal(), injectStorageResource(), O(1) EntityStore signals, and off-main-thread worker persistence.",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "en",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png",
+      "tags": [
+        "storage",
+        "angular",
+        "signals",
+        "indexeddb",
+        "cache-api",
+        "web-workers"
+      ]
+    },
+    {
+      "id": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource",
+      "url": "https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource",
+      "title": "Off-Main-Thread HttpClient and workerHttpResource with @angular-helpers/worker-http",
+      "summary": "Move Angular 20-22 HttpClient requests, JSON parsing, retries, caching, and WebCrypto HMAC signing off the main thread using provideWorkerHttpClient(), createWorkerPipeline(), and workerHttpResource().",
+      "date_published": "2026-12-30T00:00:00Z",
+      "language": "en",
+      "image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png",
+      "banner_image": "https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png",
+      "tags": [
+        "worker-http",
+        "angular",
+        "web-workers",
+        "http",
+        "signals",
+        "performance"
+      ]
+    },
+    {
       "id": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges",
       "url": "https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges",
       "title": "Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms",

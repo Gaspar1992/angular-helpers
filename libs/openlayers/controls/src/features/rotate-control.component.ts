@@ -1,6 +1,6 @@
 // OlRotateControlComponent
 
-import { Component, inject, input, InjectionToken } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, InjectionToken } from '@angular/core';
 import { OlMapService } from '@angular-helpers/openlayers/core';
 import type OLMap from 'ol/Map';
 import Rotate from 'ol/control/Rotate';
@@ -27,6 +27,7 @@ export const ROTATE_CONTROL_MAP_SERVICE = new InjectionToken<RotateControlMapSer
 );
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-rotate-control',
   template: '',
 })

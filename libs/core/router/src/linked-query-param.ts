@@ -1,7 +1,9 @@
 import {
   DestroyRef,
+  effect,
   Injectable,
   InjectionToken,
+  Injector,
   inject,
   linkedSignal,
   signal,
@@ -162,27 +164,33 @@ export function paramToBoolean(
   };
 }
 
+interface PendingRouterBatchEntry {
+  readonly key: string;
+  readonly value: string | null;
+  readonly config: LinkedQueryParamConfig;
+}
+
 interface PendingRouterBatch {
-  params: Params;
-  config: LinkedQueryParamConfig;
+  entries: Map<symbol, PendingRouterBatchEntry>;
   scheduled: boolean;
 }
 
 function enqueueRouterBatch(
   batches: Map<Router, PendingRouterBatch>,
   router: Router,
+  owner: symbol,
   key: string,
   value: string | null,
   config: LinkedQueryParamConfig,
 ): void {
   let batch = batches.get(router);
   if (!batch) {
-    batch = { params: {}, config: {}, scheduled: false };
+    batch = { entries: new Map<symbol, PendingRouterBatchEntry>(), scheduled: false };
     batches.set(router, batch);
   }
 
-  batch.params[key] = value;
-  batch.config = mergeDefinedConfig(batch.config, config);
+  batch.entries.delete(owner);
+  batch.entries.set(owner, { key, value, config });
 
   if (!batch.scheduled) {
     batch.scheduled = true;
@@ -192,12 +200,33 @@ function enqueueRouterBatch(
         return;
       }
       batches.delete(router);
+      if (current.entries.size === 0) {
+        return;
+      }
+      const params: Params = {};
+      const configs: LinkedQueryParamConfig[] = [];
+      for (const entry of current.entries.values()) {
+        params[entry.key] = entry.value;
+        configs.push(entry.config);
+      }
       void router.navigate([], {
-        ...current.config,
-        queryParams: current.params,
+        ...mergeDefinedConfig(...configs),
+        queryParams: params,
       });
     });
   }
+}
+
+function cancelRouterBatchEntry(
+  batches: Map<Router, PendingRouterBatch>,
+  router: Router,
+  owner: symbol,
+): void {
+  const batch = batches.get(router);
+  if (!batch) {
+    return;
+  }
+  batch.entries.delete(owner);
 }
 
 /**
@@ -208,8 +237,18 @@ function enqueueRouterBatch(
 class LinkedQueryParamCoordinator {
   private readonly batches = new Map<Router, PendingRouterBatch>();
 
-  enqueue(router: Router, key: string, value: string | null, config: LinkedQueryParamConfig): void {
-    enqueueRouterBatch(this.batches, router, key, value, config);
+  enqueue(
+    router: Router,
+    owner: symbol,
+    key: string,
+    value: string | null,
+    config: LinkedQueryParamConfig,
+  ): void {
+    enqueueRouterBatch(this.batches, router, owner, key, value, config);
+  }
+
+  cancel(router: Router, owner: symbol): void {
+    cancelRouterBatchEntry(this.batches, router, owner);
   }
 }
 
@@ -217,6 +256,7 @@ const fallbackBatches = new WeakMap<Router, Map<Router, PendingRouterBatch>>();
 
 function enqueueFallback(
   router: Router,
+  owner: symbol,
   key: string,
   value: string | null,
   config: LinkedQueryParamConfig,
@@ -226,7 +266,15 @@ function enqueueFallback(
     map = new Map<Router, PendingRouterBatch>();
     fallbackBatches.set(router, map);
   }
-  enqueueRouterBatch(map, router, key, value, config);
+  enqueueRouterBatch(map, router, owner, key, value, config);
+}
+
+function cancelFallback(router: Router, owner: symbol): void {
+  const map = fallbackBatches.get(router);
+  if (!map) {
+    return;
+  }
+  cancelRouterBatchEntry(map, router, owner);
 }
 
 interface InternalLinkedQueryParamOptions<T> extends LinkedQueryParamBaseOptions<T> {
@@ -389,6 +437,11 @@ export function linkedQueryParam<T = string | null>(
     const router = inject(Router, { optional: true });
     const injectedConfig = inject(LINKED_QUERY_PARAM_CONFIG, { optional: true });
     const coordinator = inject(LinkedQueryParamCoordinator, { optional: true });
+    const destroyRef = inject(DestroyRef, { optional: true });
+    const activeInjector = inject(Injector);
+    const owner = Symbol('linkedQueryParam');
+    const isEqual = options?.equal ?? Object.is;
+    let destroyed = false;
 
     const navConfig = mergeDefinedConfig(
       DEFAULT_LINKED_QUERY_PARAM_CONFIG,
@@ -401,7 +454,6 @@ export function linkedQueryParam<T = string | null>(
     if (route) {
       const stream = route.queryParams as SubscribableStream<Params> | undefined;
       if (stream) {
-        const destroyRef = inject(DestroyRef, { optional: true });
         const subscription = stream.subscribe((nextParams) => {
           rawState.set(readRawQueryParam(nextParams, key));
         });
@@ -410,6 +462,18 @@ export function linkedQueryParam<T = string | null>(
         });
       }
     }
+
+    destroyRef?.onDestroy(() => {
+      destroyed = true;
+      if (!router) {
+        return;
+      }
+      if (coordinator) {
+        coordinator.cancel(router, owner);
+      } else {
+        cancelFallback(router, owner);
+      }
+    });
 
     const state = linkedSignal<{ readonly raw: string | null; readonly sourceValue: T }, T>({
       source: () => ({
@@ -420,7 +484,7 @@ export function linkedQueryParam<T = string | null>(
         if (
           hasSource &&
           previous !== undefined &&
-          current.raw === previous.source.raw &&
+          Object.is(current.raw, previous.source.raw) &&
           !Object.is(current.sourceValue, previous.source.sourceValue)
         ) {
           return current.sourceValue;
@@ -434,28 +498,57 @@ export function linkedQueryParam<T = string | null>(
     });
 
     const syncToRouter = (nextValue: T): void => {
-      if (!router) {
+      if (!router || destroyed) {
         return;
       }
       const serialized = serializeQueryParamValue(nextValue, options?.stringify);
       if (coordinator) {
-        coordinator.enqueue(router, key, serialized, navConfig);
+        coordinator.enqueue(router, owner, key, serialized, navConfig);
       } else {
-        enqueueFallback(router, key, serialized, navConfig);
+        enqueueFallback(router, owner, key, serialized, navConfig);
       }
     };
 
     const originalSet = state.set.bind(state);
-    const originalUpdate = state.update.bind(state);
+
+    if (hasSource && router) {
+      const sourceFn = options!.source!;
+      let lastSourceValue = untracked(sourceFn);
+      try {
+        effect(
+          () => {
+            const nextSourceValue = sourceFn();
+            if (isEqual(nextSourceValue, lastSourceValue)) {
+              return;
+            }
+            lastSourceValue = nextSourceValue;
+            originalSet(nextSourceValue);
+            syncToRouter(nextSourceValue);
+          },
+          { injector: activeInjector },
+        );
+      } catch {
+        // Bare Injector.create contexts lack an EffectScheduler; fall back gracefully.
+      }
+    }
 
     state.set = (value: T) => {
+      const previous = untracked(state);
+      if (isEqual(previous, value)) {
+        return;
+      }
       originalSet(value);
       syncToRouter(value);
     };
 
     state.update = (updater: (value: T) => T) => {
-      originalUpdate(updater);
-      syncToRouter(untracked(state));
+      const previous = untracked(state);
+      const next = updater(previous);
+      if (isEqual(previous, next)) {
+        return;
+      }
+      originalSet(next);
+      syncToRouter(next);
     };
 
     return state;

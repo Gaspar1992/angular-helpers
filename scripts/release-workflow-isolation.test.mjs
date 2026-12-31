@@ -412,6 +412,26 @@ function assertPublishJobIsolation(workflowYaml) {
   }
 }
 
+function assertDistPackagesUploadIncludesHiddenFiles(workflowYaml) {
+  const buildJobYaml = extractJobSection(workflowYaml, 'build');
+  const buildSteps = extractJobSteps(buildJobYaml, 'build');
+
+  const uploadStep = buildSteps.find(
+    (step) =>
+      step.uses?.startsWith('actions/upload-artifact@') && step.withInputs.name === 'dist-packages',
+  );
+
+  assert.ok(
+    uploadStep,
+    'Expected "build" job in .github/workflows/release.yml to upload the "dist-packages" artifact.',
+  );
+  assert.equal(
+    uploadStep.withInputs['include-hidden-files'],
+    'true',
+    'Expected "Upload built packages" step in .github/workflows/release.yml to set "include-hidden-files: true" so hidden files (e.g. .npmignore) are preserved for dist-packages.sha256 verification.',
+  );
+}
+
 describe('release workflow publish job isolation', () => {
   it('isolates the real .github/workflows/release.yml publish job with direct SHA-pinned setup-node', () => {
     const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
@@ -615,23 +635,64 @@ jobs:
 
   it('includes hidden files when uploading dist-packages artifact so dotfiles (.npmignore) pass SHA-256 verification', () => {
     const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
-    const buildJobYaml = extractJobSection(workflowYaml, 'build');
-    const buildSteps = extractJobSteps(buildJobYaml, 'build');
+    assert.doesNotThrow(() => assertDistPackagesUploadIncludesHiddenFiles(workflowYaml));
+  });
 
-    const uploadStep = buildSteps.find(
-      (step) =>
-        step.uses?.startsWith('actions/upload-artifact@') &&
-        step.withInputs.name === 'dist-packages',
+  it('fails when dist-packages upload omits include-hidden-files or sets it to false', () => {
+    const omittedHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(omittedHiddenFilesWorkflow),
+      /include-hidden-files: true/,
     );
 
-    assert.ok(
-      uploadStep,
-      'Expected "build" job in .github/workflows/release.yml to upload the "dist-packages" artifact.',
+    const falseHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          include-hidden-files: false
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(falseHiddenFilesWorkflow),
+      /include-hidden-files: true/,
     );
-    assert.equal(
-      uploadStep.withInputs['include-hidden-files'],
-      'true',
-      'Expected "Upload built packages" step in .github/workflows/release.yml to set "include-hidden-files: true" so hidden files (e.g. .npmignore) are preserved for dist-packages.sha256 verification.',
+
+    const quotedFalseHiddenFilesWorkflow = `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload built packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-packages
+          path: dist/
+          include-hidden-files: 'false'
+          retention-days: 1
+          if-no-files-found: error
+`;
+    assert.throws(
+      () => assertDistPackagesUploadIncludesHiddenFiles(quotedFalseHiddenFilesWorkflow),
+      /include-hidden-files: true/,
     );
   });
 

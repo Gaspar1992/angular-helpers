@@ -29,6 +29,7 @@ import { getNavLibrariesForVersion } from '../../../docs/config/docs-nav.data';
 import { DocsHistoryService } from '../../../docs/services/docs-history.service';
 import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import { DialogFocusTrapDirective } from '../../directives/dialog-focus-trap.directive';
+import { HorizontalScrollButtonDirective } from '../../directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../../directives/horizontal-scroll-strip.directive';
 
 interface CategoryFilterChip {
@@ -65,7 +66,13 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
 @Component({
   selector: 'app-search-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, NgOptimizedImage, DialogFocusTrapDirective, HorizontalScrollStripDirective],
+  imports: [
+    RouterLink,
+    NgOptimizedImage,
+    DialogFocusTrapDirective,
+    HorizontalScrollStripDirective,
+    HorizontalScrollButtonDirective,
+  ],
   template: `
     @if (search.isOpen()) {
       @let results = renderedResults();
@@ -180,10 +187,8 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-left"
                       aria-label="Scroll category filters left"
-                      [attr.aria-disabled]="categoryScroll.canScrollLeft() ? null : 'true'"
-                      (click)="
-                        categoryScroll.canScrollLeft() && categoryScroll.scrollByDirection('left')
-                      "
+                      [appHorizontalScrollButton]="categoryScroll"
+                      direction="left"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -255,10 +260,8 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-category-scroll-right"
                       aria-label="Scroll category filters right"
-                      [attr.aria-disabled]="categoryScroll.canScrollRight() ? null : 'true'"
-                      (click)="
-                        categoryScroll.canScrollRight() && categoryScroll.scrollByDirection('right')
-                      "
+                      [appHorizontalScrollButton]="categoryScroll"
+                      direction="right"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -285,10 +288,8 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-left"
                       aria-label="Scroll package filters left"
-                      [attr.aria-disabled]="packageScroll.canScrollLeft() ? null : 'true'"
-                      (click)="
-                        packageScroll.canScrollLeft() && packageScroll.scrollByDirection('left')
-                      "
+                      [appHorizontalScrollButton]="packageScroll"
+                      direction="left"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg
@@ -361,10 +362,8 @@ const KNOWN_PACKAGE_IDS = new Set(PACKAGES.map((pkg) => pkg.name));
                       type="button"
                       data-testid="search-package-scroll-right"
                       aria-label="Scroll package filters right"
-                      [attr.aria-disabled]="packageScroll.canScrollRight() ? null : 'true'"
-                      (click)="
-                        packageScroll.canScrollRight() && packageScroll.scrollByDirection('right')
-                      "
+                      [appHorizontalScrollButton]="packageScroll"
+                      direction="right"
                       class="shrink-0 h-[26px] w-[26px] flex items-center justify-center rounded-full border border-base-content/20 bg-base-200/80 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content not-aria-disabled:hover:border-base-content/35 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:border-base-content/10 aria-disabled:cursor-not-allowed cursor-pointer"
                     >
                       <svg

@@ -67,6 +67,12 @@ const coverageThresholds = {
     branches: 80,
     statements: 90,
   },
+  'libs/ai/forms/src/**/*.ts': {
+    lines: 90,
+    functions: 90,
+    branches: 80,
+    statements: 90,
+  },
   'libs/storage/**/*.ts': {
     lines: 90,
     functions: 90,
@@ -107,12 +113,14 @@ const coverageThresholds = {
 
 export default defineConfig({
   root: here('.'),
-  plugins: [
-    angular({
-      tsconfig: here('./apps/web/tsconfig.spec.json'),
-      workspaceRoot: here('.'),
-    }),
-  ],
+  plugins: isMergeReports
+    ? []
+    : [
+        angular({
+          tsconfig: here('./apps/web/tsconfig.spec.json'),
+          workspaceRoot: here('.'),
+        }),
+      ],
   optimizeDeps: {
     noDiscovery: true,
     include: [],
@@ -247,6 +255,7 @@ export default defineConfig({
       '@angular-helpers/ai/testing': here('./libs/ai/testing/src/index.ts'),
       '@angular-helpers/ai/webmcp': here('./libs/ai/webmcp/src/index.ts'),
       '@angular-helpers/ai/adk': here('./libs/ai/adk/src/index.ts'),
+      '@angular-helpers/ai/forms': here('./libs/ai/forms/src/index.ts'),
       '@angular-helpers/ai': here('./libs/ai/src/index.ts'),
     },
   },
