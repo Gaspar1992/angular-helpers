@@ -316,6 +316,8 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'clearFeatureSyncCache',
     'syncVectorSourceFeatures',
     'resolveVectorSourceConfig',
+    'getMapViewProjection',
+    'onMapReady',
   ]),
   'openlayers/interactions': new Set([
     'OlInteractionService',

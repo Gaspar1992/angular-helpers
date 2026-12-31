@@ -63,6 +63,12 @@ export function onMapReady(
 
   afterNextRender(() => {
     if (destroyed) return;
+    const existingMap = mapService.getMap();
+    if (existingMap) {
+      invokeReady(existingMap);
+      return;
+    }
+
     if (typeof mapService.onReady === 'function') {
       const cleanup = mapService.onReady((map) => {
         invokeReady(map);
@@ -74,11 +80,6 @@ export function onMapReady(
           unsubscribeReady = cleanup;
         }
       }
-      return;
     }
-
-    const map = mapService.getMap();
-    if (!map) return;
-    invokeReady(map);
   });
 }

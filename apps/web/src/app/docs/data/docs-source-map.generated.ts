@@ -871,13 +871,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
-    startLine: 31,
-    endLine: 182,
+    startLine: 76,
+    endLine: 345,
   },
   '/docs/openlayers/webgl-vector-layer': {
     sourcePath: 'libs/openlayers/webgl/src/webgl-vector-layer.component.ts',
-    startLine: 40,
-    endLine: 172,
+    startLine: 46,
+    endLine: 418,
   },
   '/docs/openlayers/zoom-control': {
     sourcePath: 'libs/openlayers/controls/src/features/zoom-control.component.ts',

@@ -139,5 +139,35 @@ describe('map-lifecycle.util', () => {
 
       fixture.destroy();
     });
+
+    it('invokes onReady immediately when getMap() returns a map even if setMap() was not called', () => {
+      const onReadySpy = vi.fn();
+      const map = createMockMap('EPSG:3857');
+
+      @Component({ selector: 'ol-test-spied-getmap-ready', template: '' })
+      class SpiedGetMapComponent {
+        private mapService = inject(OlMapService);
+        constructor() {
+          onMapReady(this.mapService, onReadySpy);
+        }
+      }
+
+      TestBed.configureTestingModule({
+        imports: [SpiedGetMapComponent],
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: passthroughZone }],
+      });
+
+      const mapService = TestBed.inject(OlMapService);
+      vi.spyOn(mapService, 'getMap').mockReturnValue(map);
+
+      const fixture = TestBed.createComponent(SpiedGetMapComponent);
+      fixture.detectChanges();
+      TestBed.tick();
+
+      expect(onReadySpy).toHaveBeenCalledOnce();
+      expect(onReadySpy).toHaveBeenCalledWith(map);
+
+      fixture.destroy();
+    });
   });
 });
