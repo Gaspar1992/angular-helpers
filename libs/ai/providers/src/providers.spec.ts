@@ -2695,4 +2695,299 @@ describe('@angular-helpers/ai/providers', () => {
       },
     ]);
   });
+
+  it('covers stream parser fallback paths for bodyless responses, malformed vercel-data lines, and trailing sse-events', async () => {
+    // 1. Bodyless Response fallback for sse-events (blank lines, back-to-back events, [DONE], trailing flush)
+    const bodylessSse = {
+      body: null,
+      text: async () =>
+        [
+          'event: response.output_text.delta',
+          'data: {"delta":"A"}',
+          '',
+          'event: first',
+          'data: {"n":1}',
+          'event: second',
+          'data: [DONE]',
+          'event: third',
+          'data: {"n":3}',
+        ].join('\n'),
+    } as unknown as Response;
+
+    const bodylessSseFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(bodylessSse, 'sse-events')) {
+      bodylessSseFrames.push(frame);
+    }
+    expect(bodylessSseFrames).toEqual([
+      { event: 'response.output_text.delta', data: { delta: 'A' } },
+      { event: 'first', data: { n: 1 } },
+      { event: 'third', data: { n: 3 } },
+    ]);
+
+    // 2. Bodyless Response fallback for vercel-data (valid lines, raw non-JSON value, line without colon)
+    const bodylessVercel = {
+      body: null,
+      text: async () => '\n0:"hi"\n2:not-valid-json\nplain-line\n',
+    } as unknown as Response;
+
+    const bodylessVercelFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(bodylessVercel, 'vercel-data')) {
+      bodylessVercelFrames.push(frame);
+    }
+    expect(bodylessVercelFrames).toEqual([
+      { prefix: '0', value: 'hi' },
+      { prefix: '2', value: 'not-valid-json' },
+      'plain-line',
+    ]);
+
+    // 3. Streaming sse-events with trailing remainder starting with 'event:'
+    const trailingEventResponse = makeStreamResponse([
+      'event: alpha\ndata: {"ok":true}\nevent: dangling',
+    ]);
+    const trailingFrames: Array<string | Record<string, unknown>> = [];
+    for await (const frame of parseWireStream(trailingEventResponse, 'sse-events')) {
+      trailingFrames.push(frame);
+    }
+    expect(trailingFrames).toEqual([{ event: 'alpha', data: { ok: true } }]);
+  });
+
+  it('covers vercelAiWireDriver format negotiation, request mapping, and frame parsing edge cases', () => {
+    const baseConfig = { url: 'https://bff.example.test/chat', contextWindow: 32000 };
+
+    // resolveStreamFormat branches
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response(''),
+        { ...baseConfig, protocol: 'ui-message-stream' },
+        true,
+      ),
+    ).toBe('sse');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'x-vercel-ai-ui-message-stream': '0' } }),
+        baseConfig,
+        false,
+      ),
+    ).toBe('json');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'content-type': 'text/event-stream' } }),
+        baseConfig,
+        false,
+      ),
+    ).toBe('sse');
+    expect(
+      vercelAiWireDriver.resolveStreamFormat!(
+        new Response('', { headers: { 'content-type': 'application/json' } }),
+        baseConfig,
+        true,
+      ),
+    ).toBe('json');
+    expect(vercelAiWireDriver.resolveStreamFormat!(new Response(''), baseConfig, true)).toBe('sse');
+    expect(vercelAiWireDriver.resolveStreamFormat!(new Response(''), baseConfig, false)).toBe(
+      'json',
+    );
+
+    // buildRequest with apiKey, chatMessages (toolCalls + toolResult), responseConstraint, and custom mapRequest
+    const defaultReq = vercelAiWireDriver.buildRequest({
+      config: { ...baseConfig, apiKey: 'sk-vercel' },
+      messages: [],
+      chatMessages: [
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'tc1', name: 'search', args: { q: 'ng' } }],
+          createdAt: new Date(0),
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: '{"hits":1}',
+          toolResult: { toolCallId: 'tc1', name: 'search', output: { hits: 1 } },
+          createdAt: new Date(1),
+        },
+      ],
+      responseConstraint: { type: 'object' },
+      stream: false,
+    });
+    expect(defaultReq.headers).toEqual({ Authorization: 'Bearer sk-vercel' });
+    expect(defaultReq.body).toMatchObject({
+      stream: false,
+      responseConstraint: { type: 'object' },
+    });
+
+    const mappedReq = vercelAiWireDriver.buildRequest({
+      config: { ...baseConfig, mapRequest: (ctx) => ({ custom: ctx.stream }) },
+      messages: [],
+      stream: true,
+    });
+    expect(mappedReq.body).toEqual({ custom: true });
+
+    // parseFrame edge cases: string, data-stream, ui-message-stream, and non-streaming JSON
+    expect(vercelAiWireDriver.parseFrame('raw-string', baseConfig)).toBeNull();
+    expect(vercelAiWireDriver.parseFrame({ prefix: '0', value: '' }, baseConfig)).toBeNull();
+    expect(vercelAiWireDriver.parseFrame({ prefix: '9', value: null }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { prefix: '9', value: { name: 'noId', arguments: '{"a":1}' } },
+        baseConfig,
+      ),
+    ).toEqual({ toolCalls: [{ id: '', name: 'noId', args: { a: 1 } }] });
+    expect(
+      vercelAiWireDriver.parseFrame({ prefix: 'e', value: { usage: {} } }, baseConfig),
+    ).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { prefix: 'e', value: { usage: { input_tokens: 4, output_tokens: 6, total_tokens: 10 } } },
+        baseConfig,
+      ),
+    ).toEqual({
+      usage: { inputTokens: 4, outputTokens: 6, contextUsage: 10, contextWindow: 32000 },
+    });
+
+    expect(
+      vercelAiWireDriver.parseFrame({ type: 'text-delta', textDelta: 'hi' }, baseConfig),
+    ).toEqual({ text: 'hi' });
+    expect(vercelAiWireDriver.parseFrame({ type: 'text-delta', delta: '' }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { type: 'tool-call', id: 'id_2', name: 'lookup', args: { k: 'v' } },
+        baseConfig,
+      ),
+    ).toEqual({ toolCalls: [{ id: 'id_2', name: 'lookup', args: { k: 'v' } }] });
+    expect(vercelAiWireDriver.parseFrame({ type: 'tool-call', id: 'id_3' }, baseConfig)).toBeNull();
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { type: 'finish-step', totalUsage: { prompt_tokens: 3, completion_tokens: 5 } },
+        baseConfig,
+      ),
+    ).toEqual({ usage: { inputTokens: 3, outputTokens: 5, contextWindow: 32000 } });
+    expect(vercelAiWireDriver.parseFrame({ type: 'finish' }, baseConfig)).toBeNull();
+
+    // Non-streaming JSON fallback
+    expect(
+      vercelAiWireDriver.parseFrame(
+        {
+          text: 'done',
+          toolCalls: [{ toolCallId: 'c1', toolName: 'ping', input: {} }, { invalid: true }],
+          usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 },
+        },
+        baseConfig,
+      ),
+    ).toEqual({
+      text: 'done',
+      toolCalls: [{ id: 'c1', name: 'ping', args: {} }],
+      usage: { inputTokens: 2, outputTokens: 3, contextUsage: 5, contextWindow: 32000 },
+    });
+    expect(vercelAiWireDriver.parseFrame({}, baseConfig)).toBeNull();
+  });
+
+  it('covers openAiResponsesWireDriver serialization and frame parsing edge cases', () => {
+    const config = {
+      model: 'gpt-4.1-mini',
+      previousResponseId: 'resp_static',
+      contextWindow: 64000,
+    };
+
+    // buildRequest with system + assistant(text + toolCalls) + assistant(text only) in chatMessages
+    const chatReq = openAiResponsesWireDriver.buildRequest({
+      config,
+      messages: [],
+      chatMessages: [
+        { id: 's1', role: 'system', content: 'System rule', createdAt: new Date(0) },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Calling tool',
+          toolCalls: [{ id: 'c1', name: 'ping', args: { x: 1 } }],
+          createdAt: new Date(1),
+        },
+        { id: 'a2', role: 'assistant', content: 'All set', createdAt: new Date(2) },
+      ],
+      stream: false,
+    });
+    expect(chatReq.body).toMatchObject({
+      instructions: 'System rule',
+      previous_response_id: 'resp_static',
+      input: [
+        { role: 'assistant', content: 'Calling tool' },
+        { type: 'function_call', call_id: 'c1', name: 'ping', arguments: '{"x":1}' },
+        { role: 'assistant', content: 'All set' },
+      ],
+    });
+
+    // buildRequest with assistant message in non-chatMessages path
+    const msgReq = openAiResponsesWireDriver.buildRequest({
+      config: { model: 'gpt-4.1-mini' },
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+      stream: true,
+    });
+    expect(msgReq.headers).toBeUndefined();
+    expect(msgReq.body).toMatchObject({
+      input: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: 'Hello' },
+      ],
+    });
+
+    // parseFrame edge cases
+    expect(openAiResponsesWireDriver.parseFrame('raw', config)).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.output_text.delta', delta: '' },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.output_item.done',
+          data: {
+            item: { type: 'function_call', id: 'fc_fallback', name: 'run', arguments: '{}' },
+          },
+        },
+        config,
+      ),
+    ).toEqual({ toolCalls: [{ id: 'fc_fallback', name: 'run', args: {} }] });
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'response.output_item.done', data: { item: { type: 'function_call' } } },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'response.output_item.done', data: { item: { type: 'message' } } },
+        config,
+      ),
+    ).toBeNull();
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.incomplete', usage: { input_tokens: 7, output_tokens: 3 } },
+        config,
+      ),
+    ).toEqual({ usage: { inputTokens: 7, outputTokens: 3, contextWindow: 64000 } });
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { type: 'response.completed', response: { usage: {} } },
+        config,
+      ),
+    ).toBeNull();
+
+    // Non-streaming JSON with output_text shorthand and malformed entries skipped
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          output: [null, { type: 'message', content: [null, { type: 'text', text: '' }] }],
+          output_text: 'Shorthand output',
+        },
+        config,
+      ),
+    ).toEqual({ text: 'Shorthand output' });
+    expect(openAiResponsesWireDriver.parseFrame({}, config)).toBeNull();
+  });
 });
