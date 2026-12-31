@@ -62,9 +62,22 @@ ng generate @angular-helpers/ai:ai-provider custom-gateway
 ng generate @angular-helpers/ai:ai-provider claude --preset=anthropic
 ```
 
-## Quick Start: Built-In Prompt API + Multi-Provider Routing
+## Quick Start
 
-Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, and `withRoutingPolicy()`:
+Register Chrome's on-device Prompt API and tool registry (`@angular-helpers/ai@0.1.0` / `latest`):
+
+```typescript
+import type { ApplicationConfig } from '@angular/core';
+import { provideAi, withBuiltInPrompt, withToolRegistry } from '@angular-helpers/ai';
+
+export const appConfig: ApplicationConfig = {
+  providers: [provideAi(withBuiltInPrompt(), withToolRegistry())],
+};
+```
+
+### Multi-Provider Routing & Task Fallback (`@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
@@ -157,7 +170,7 @@ export class AiChatComponent {
 
 ### `injectStructuredObject` & Standard Schema Validation
 
-Infer TypeScript output types from either a zero-dependency `const` JSON Schema **or** any [Standard Schema v1](https://standardschema.dev/) validator (such as Zod, Valibot, or ArkType) with automatic runtime validation:
+Infer TypeScript output types from either a zero-dependency `const` JSON Schema (`latest`) **or** any [Standard Schema v1](https://standardschema.dev/) validator (such as Zod, Valibot, or ArkType) with automatic runtime validation (`StandardSchemaV1` requires `@angular-helpers/ai@next`):
 
 ```typescript
 import { Component } from '@angular/core';
@@ -212,7 +225,7 @@ export class AiStructuredComponent {
 }
 ```
 
-### `aiResource`
+### `aiResource` (`@next`)
 
 Declarative, signal-driven AI resource that automatically reruns and aborts prior in-flight prompts whenever signals read inside `request()` change. Runs in isolated stateless sessions by default (`sessionMode: 'stateless'`) and supports both text and structured schema modes:
 
@@ -255,7 +268,7 @@ export class TopicBriefComponent {
 }
 ```
 
-### `injectAiAgent`
+### `injectAiAgent` (`@next`)
 
 Multi-step tool-calling agent loop with reactive `steps()`, `activeToolCalls()`, human-in-the-loop `pendingApprovals()` / `respondToToolApproval()`, configurable `maxSteps`, and lifecycle hooks (`prepareStep`, `onStepStart`, `onToolCall`, `onStepFinish`, `stopWhen`):
 
