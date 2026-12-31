@@ -4,6 +4,7 @@ import type {
   StandardSchemaV1,
   StandardSchemaV1Props,
 } from '@angular-helpers/ai';
+import type { AiWireToolCallDelta } from './providers.types';
 
 const DEFAULT_TOOL_INPUT_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -116,4 +117,63 @@ export function normalizeDriverToolCalls(
     name: call.name,
     args: parseToolArgs(call.args),
   }));
+}
+
+interface PendingToolCallEntry {
+  id: string;
+  name: string;
+  argumentsJson: string;
+}
+
+/** Stateful per-turn accumulator that reassembles indexed `AiWireToolCallDelta` fragments. */
+export interface ToolCallAccumulator {
+  push(deltas: readonly AiWireToolCallDelta[]): void;
+  finalize(driverId: string, nextIndex: () => number): AiToolCall[];
+}
+
+/**
+ * Creates a pure, per-turn tool-call stream accumulator that merges indexed
+ * `AiWireToolCallDelta` fragments and parses/normalizes final `AiToolCall` objects.
+ */
+export function createToolCallAccumulator(): ToolCallAccumulator {
+  const entries = new Map<number, PendingToolCallEntry>();
+
+  return {
+    push(deltas: readonly AiWireToolCallDelta[]): void {
+      for (const delta of deltas) {
+        let entry = entries.get(delta.index);
+        if (!entry) {
+          entry = { id: '', name: '', argumentsJson: '' };
+          entries.set(delta.index, entry);
+        }
+        if (typeof delta.id === 'string' && delta.id.length > 0 && entry.id.length === 0) {
+          entry.id = delta.id;
+        }
+        if (typeof delta.name === 'string' && delta.name.length > 0 && entry.name.length === 0) {
+          entry.name = delta.name;
+        }
+        if (typeof delta.argumentsDelta === 'string' && delta.argumentsDelta.length > 0) {
+          entry.argumentsJson += delta.argumentsDelta;
+        }
+      }
+    },
+    finalize(driverId: string, nextIndex: () => number): AiToolCall[] {
+      if (entries.size === 0) {
+        return [];
+      }
+      const ordered = [...entries.entries()].sort(([a], [b]) => a - b);
+      const rawCalls: AiToolCall[] = [];
+      for (const [, entry] of ordered) {
+        if (entry.name.trim().length === 0) {
+          continue;
+        }
+        rawCalls.push({
+          id: entry.id,
+          name: entry.name,
+          args: parseToolArgs(entry.argumentsJson),
+        });
+      }
+      return normalizeDriverToolCalls(rawCalls, driverId, nextIndex);
+    },
+  };
 }

@@ -1,7 +1,7 @@
 import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { OpenAiCompatibleProviderConfig } from '../providers.types';
+import type { AiWireToolCallDelta, OpenAiCompatibleProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
 
@@ -52,6 +52,37 @@ function parseOpenAiToolCalls(rawToolCalls: unknown): AiToolCall[] {
     });
   }
   return calls;
+}
+
+function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+  const deltas: AiWireToolCallDelta[] = [];
+  for (let i = 0; i < rawToolCalls.length; i++) {
+    const tc = rawToolCalls[i] as Record<string, unknown> | undefined;
+    if (!tc) {
+      continue;
+    }
+    const index = typeof tc['index'] === 'number' ? tc['index'] : i;
+    const id = typeof tc['id'] === 'string' && tc['id'].length > 0 ? tc['id'] : undefined;
+    const fn = tc['function'] as Record<string, unknown> | undefined;
+    const name = typeof fn?.['name'] === 'string' && fn['name'].length > 0 ? fn['name'] : undefined;
+    const argumentsDelta =
+      typeof fn?.['arguments'] === 'string' && fn['arguments'].length > 0
+        ? fn['arguments']
+        : undefined;
+    if (id === undefined && name === undefined && argumentsDelta === undefined) {
+      continue;
+    }
+    deltas.push({
+      index,
+      ...(id !== undefined ? { id } : {}),
+      ...(name !== undefined ? { name } : {}),
+      ...(argumentsDelta !== undefined ? { argumentsDelta } : {}),
+    });
+  }
+  return deltas;
 }
 
 /**
@@ -123,6 +154,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           : undefined;
 
     const toolCalls = parseOpenAiToolCalls(message?.['tool_calls']);
+    const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
     const totalTokens =
@@ -136,13 +168,19 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
+    if (
+      text === undefined &&
+      toolCalls.length === 0 &&
+      toolCallDeltas.length === 0 &&
+      usage === undefined
+    ) {
       return null;
     }
 
     return {
       ...(text !== undefined ? { text } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      ...(toolCallDeltas.length > 0 ? { toolCallDeltas } : {}),
       ...(usage ? { usage } : {}),
     };
   },
