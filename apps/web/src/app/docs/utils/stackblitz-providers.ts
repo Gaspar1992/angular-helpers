@@ -104,13 +104,20 @@ const SECURITY_PROVIDERS: Readonly<Record<string, readonly DemoProviderConfig[]>
 function buildAiDefaultProvider(options: {
   readonly includeWebMcp: boolean;
   readonly includeTaskPromptFallback: boolean;
+  readonly includeChatPersistence?: boolean;
 }): DemoProviderConfig {
   const extraImports: { readonly importFrom: string; readonly imports: readonly string[] }[] = [];
+  const imports = ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'];
   const features = [
     'withBuiltInPrompt()',
     'withToolRegistry()',
     'withFallbackProvider(createDemoFallbackProvider)',
   ];
+
+  if (options.includeChatPersistence) {
+    imports.push('withChatPersistence');
+    features.push('withChatPersistence()');
+  }
 
   if (options.includeTaskPromptFallback) {
     extraImports.push({
@@ -135,7 +142,7 @@ function buildAiDefaultProvider(options: {
 
   return {
     importFrom: AI_PKG,
-    imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+    imports,
     extraImports,
     expression: `provideAi(${features.join(', ')})`,
   };
@@ -222,10 +229,15 @@ export function resolveDocStackBlitzProviders(
       const includeWebMcp = importPath === AI_WEBMCP_PKG || tsCode.includes(AI_WEBMCP_PKG);
       const includeTaskPromptFallback =
         importPath === AI_TASKS_PKG || tsCode.includes(AI_TASKS_PKG);
+      const includeChatPersistence =
+        /\b(?:threadId|withChatPersistence|AI_CHAT_PERSISTENCE|createWebStorageChatPersistenceAdapter)\b/.test(
+          tsCode,
+        );
       resolved.push(
         buildAiDefaultProvider({
           includeWebMcp,
           includeTaskPromptFallback,
+          includeChatPersistence,
         }),
       );
     } else if (importPath.startsWith(BROWSER_WEB_APIS_PKG)) {

@@ -6,7 +6,7 @@ export const AI_ROOT_SERVICES: ServiceDoc[] = [
     name: 'provideAi',
     symbolKind: 'function',
     apiName: 'LanguageModel / Prompt API',
-    description: `Configures \`@angular-helpers/ai\` at the application or route environment level using composable \`with*()\` feature providers (\`withBuiltInPrompt\`, \`withFallbackProvider\`, \`withProvider\`, \`withRoutingPolicy\`, \`withToolRegistry\`, \`withWebMcpBridge\`).`,
+    description: `Configures \`@angular-helpers/ai\` at the application or route environment level using composable \`with*()\` feature providers (\`withBuiltInPrompt\`, \`withFallbackProvider\`, \`withProvider\`, \`withRoutingPolicy\`, \`withToolRegistry\`, \`withMiddleware\`, \`withAiInterceptors\`, \`withChatPersistence\`, \`withWebMcpBridge\`), plus \`wrapAiProvider()\` and \`createAiTelemetryMiddleware()\` for cross-cutting observability.`,
     scope: 'provided',
     importPath: '@angular-helpers/ai',
     category: 'prompt-api',
@@ -28,6 +28,32 @@ export const AI_ROOT_SERVICES: ServiceDoc[] = [
         returns: 'EnvironmentProviders',
       },
       {
+        name: 'withMiddleware',
+        signature: 'withMiddleware(...middlewares: AiProviderMiddleware[]): AiFeature',
+        description: `Registers one or more composable \`AiProviderMiddleware\` hooks (\`transformParams\`, \`wrapGenerate\`, \`wrapStream\`) in the multi-provider \`AI_MIDDLEWARE\` token across built-in, fallback, and named providers.`,
+        returns: 'AiFeature',
+      },
+      {
+        name: 'withAiInterceptors',
+        signature: 'withAiInterceptors(...interceptors: AiInterceptorFn[]): AiFeature',
+        description: `Registers one or more functional \`AiInterceptorFn\` handlers in \`AI_INTERCEPTORS\` that execute in registration order on request entry and reverse order on response exit across all \`@angular-helpers/ai\` primitives.`,
+        returns: 'AiFeature',
+      },
+      {
+        name: 'wrapAiProvider',
+        signature:
+          'wrapAiProvider(provider: AiProvider, middleware: AiProviderMiddleware | readonly AiProviderMiddleware[], options?: WrapAiProviderOptions): AiProvider',
+        description: `Wraps an individual \`AiProvider\` with one or more \`AiProviderMiddleware\` hooks in deterministic onion order while preserving middleware on cloned sessions.`,
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createAiTelemetryMiddleware',
+        signature:
+          'createAiTelemetryMiddleware(options: AiTelemetryMiddlewareOptions): AiProviderMiddleware',
+        description: `Creates a zero-dependency telemetry observer \`AiProviderMiddleware\` emitting \`onStart\`, \`onFinish\`, and \`onError\` lifecycle events with latency, token usage, finish reason, and OpenTelemetry GenAI semantic attributes (\`gen_ai.*\`).`,
+        returns: 'AiProviderMiddleware',
+      },
+      {
         name: 'withChatPersistence',
         signature:
           'withChatPersistence(config?: WebStorageChatPersistenceOptions | AiChatPersistenceAdapter | (() => AiChatPersistenceAdapter)): AiFeature',
@@ -37,9 +63,13 @@ export const AI_ROOT_SERVICES: ServiceDoc[] = [
     ],
     example: `import type { ApplicationConfig } from '@angular/core';
 import {
+  createAiTelemetryMiddleware,
   provideAi,
+  withAiInterceptors,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
+  withMiddleware,
   withToolRegistry,
   type AiProvider,
 } from '@angular-helpers/ai';
@@ -52,6 +82,13 @@ export const appConfig: ApplicationConfig = {
     provideAi(
       withBuiltInPrompt(),
       withFallbackProvider(() => myCloudAiProvider),
+      withChatPersistence(),
+      withMiddleware(
+        createAiTelemetryMiddleware({
+          onFinish: (event) => console.info(event.operation, event.durationMs, event.attributes),
+        }),
+      ),
+      withAiInterceptors((req, next) => next(req)),
       withToolRegistry(),
       withWebMcpBridge(),
     ),
@@ -62,6 +99,58 @@ export const appConfig: ApplicationConfig = {
     notes: [
       `Tree-shakable functional provider API following Angular 20–22 \`provide*()\` conventions.`,
       'Safe to register during SSR — browser-only features degrade gracefully without throwing.',
+      'Use `withMiddleware()`, `withAiInterceptors()`, `wrapAiProvider()`, and `createAiTelemetryMiddleware()` for zero-dependency OpenTelemetry GenAI observability, guardrails, and prompt redaction.',
+    ],
+    guides: [
+      {
+        title: 'Middleware, Functional Interceptors & OpenTelemetry GenAI Observability',
+        description:
+          'Attach cross-cutting prompt guardrails, latency/token telemetry (`createAiTelemetryMiddleware()`), and per-provider wrapping (`wrapAiProvider()`) via `provideAi()` with zero OpenTelemetry runtime dependencies.',
+        files: [
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import {
+  createAiTelemetryMiddleware,
+  provideAi,
+  withAiInterceptors,
+  withBuiltInPrompt,
+  withChatPersistence,
+  withMiddleware,
+  withProvider,
+  wrapAiProvider,
+} from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
+
+const telemetry = createAiTelemetryMiddleware({
+  onStart: (event) => console.debug('[ai:start]', event.operation, event.attributes),
+  onFinish: (event) =>
+    console.info('[ai:finish]', event.operation, \`\${event.durationMs}ms\`, event.totalTokens),
+  onError: (event) => console.error('[ai:error]', event.operation, event.error),
+});
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('bff', () =>
+        wrapAiProvider(createHttpProxyProvider({ url: '/api/ai' }), [telemetry], {
+          providerId: 'bff',
+        }),
+      ),
+      withMiddleware(telemetry),
+      withAiInterceptors(async (request, next) => {
+        const result = await next(request);
+        return result;
+      }),
+      withChatPersistence({ keyPrefix: 'my-app:ai-chat:' }),
+    ),
+  ],
+};`,
+          },
+        ],
+      },
     ],
   },
   {
@@ -908,7 +997,7 @@ describe('SummarizerComponent', () => {
       {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
-        description: `Creates a reactive chat handle exposing \`messages\`, \`status\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals along with \`prepare()\`, \`sendMessage()\`, \`regenerate()\`, \`setMessages()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
+        description: `Creates a reactive chat handle exposing \`messages\`, \`status\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals along with \`prepare()\`, \`sendMessage()\`, \`editMessage()\`, \`regenerate()\`, \`setMessages()\`, \`clearError()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
         returns: 'AiChatHandle',
       },
       {
@@ -958,6 +1047,7 @@ export class AiChatComponent {
     notes: [
       `Must be called in an Angular injection context; automatically aborts active streams and destroys the session via \`DestroyRef\`.`,
       `Sessions are never auto-created in the constructor or an \`effect()\` — call \`prepare()\` or \`sendMessage()\` from a user interaction.`,
+      `Call \`editMessage(messageId, newInput)\` (or \`sendMessage(newInput, { messageId })\`) to edit an earlier user turn, branch conversation history from that point, and stream a fresh assistant reply; call \`clearError()\` to dismiss recoverable \`error()\` / \`persistenceError()\` state without clearing messages.`,
     ],
     guides: [
       {
@@ -1071,7 +1161,7 @@ export class StreamingChatComponent {
         name: 'injectStructuredObject',
         signature:
           'injectStructuredObject<const Schema extends AiSchema>(options: AiStructuredObjectOptions<Schema>): AiStructuredObjectHandle<InferAiSchema<Schema>>',
-        description: `Creates a reactive structured-output handle exposing \`object\`, \`isLoading\`, \`status\`, \`error\`, \`availability\`, \`providerKind\`, and \`downloadProgress\` signals plus \`prepare()\`, \`submit()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
+        description: `Creates a reactive structured-output handle exposing \`object\`, \`isLoading\`, \`status\`, \`error\`, \`availability\`, \`providerKind\`, and \`downloadProgress\` signals plus \`prepare()\`, \`submit()\`, \`clearError()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
         returns: 'AiStructuredObjectHandle<InferAiSchema<Schema>>',
       },
     ],

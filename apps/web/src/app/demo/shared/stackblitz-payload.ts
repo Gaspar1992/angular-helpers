@@ -579,6 +579,39 @@ function buildStructured(input: AiPromptInput, schema: object): Record<string, u
     return buildStructuredAgentTurn(text);
   }
 
+  if (keys.has('valid') && keys.has('reason')) {
+    const valueMatch = /Value:\\s*([\\s\\S]*?)(?:\\nRespond with JSON|$)/i.exec(text);
+    const evaluated = (valueMatch?.[1] ?? text).trim();
+    const hasPhone = /(?:\\+?\\d[\\d\\s().-]{6,}\\d|\\b\\d{3}[-.\\s]?\\d{3}[-.\\s]?\\d{4}\\b)/.test(evaluated);
+    const hasDisallowed = /\\b(?:call me|phone number|whatsapp|spam|invalid)\\b/i.test(evaluated);
+    if (hasPhone || hasDisallowed) {
+      return {
+        valid: false,
+        reason: 'Bio must not include personal phone numbers or direct contact digits.',
+      };
+    }
+    if (evaluated.length < 12) {
+      return {
+        valid: false,
+        reason: 'Provide a concise professional bio (at least 12 characters).',
+      };
+    }
+    return {
+      valid: true,
+      reason: 'Professional bio satisfies semantic validation criteria.',
+    };
+  }
+
+  if (keys.has('name') && keys.has('bio')) {
+    const nameMatch = /\\b([A-Z][a-z]+\\s+[A-Z][a-z]+)\\b/.exec(text);
+    const name = nameMatch?.[1] ?? 'Elena Vance';
+    const bio =
+      text.length > 24
+        ? \`\${name} is a senior Angular engineer specializing in zoneless signals, accessible UI architecture, and on-device AI workflows.\`
+        : 'Staff Angular engineer building signal-first, zoneless web applications with browser-native AI.';
+    return { name, bio };
+  }
+
   if (keys.has('detections')) {
     return detectLanguages(text);
   }

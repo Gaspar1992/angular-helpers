@@ -207,5 +207,86 @@ export const appConfig: ApplicationConfig = {
       'Use `createAdkOpenAiModel({ model, baseUrl })` to target LM Studio, vLLM, Groq, Together, OpenRouter, or any OpenAI-compatible `/v1/chat/completions` server.',
       'Omit `sessionId` (or set `stateless: true` on `createAdkProxyProvider`) to run single-turn requests via `runner.runEphemeral()`.',
     ],
+    guides: [
+      {
+        title: 'Angular SSR BFF Endpoint with Multi-Model ADK Agent & Browser Proxy',
+        description:
+          'Keep `@google/adk` and model API keys strictly on the Angular SSR server while streaming multi-turn agent responses to `injectChat()` in the browser via `createAdkProxyProvider()`.',
+        files: [
+          {
+            name: 'server.ts',
+            language: 'ts',
+            content: `import express from 'express';
+import { InMemoryRunner, LlmAgent } from '@google/adk';
+import { defineAiTool } from '@angular-helpers/ai';
+import {
+  createAdkAnthropicModel,
+  createAdkExpressHandler,
+  toAdkFunctionTool,
+} from '@angular-helpers/ai/adk';
+
+const releaseStatusTool = toAdkFunctionTool(
+  defineAiTool({
+    name: 'get_release_status',
+    description: 'Returns release health and open blockers for a package.',
+    inputSchema: {
+      type: 'object',
+      properties: { pkg: { type: 'string' } },
+      required: ['pkg'],
+    } as const,
+    execute: ({ pkg }) => ({ pkg, version: '22.0.0-next.2', status: 'green', blockers: [] }),
+  }),
+);
+
+const runner = new InMemoryRunner({
+  appName: 'angular-helpers-ssr',
+  agent: new LlmAgent({
+    name: 'release_assistant',
+    model: createAdkAnthropicModel({
+      model: 'claude-sonnet-4-5',
+      apiKey: process.env['ANTHROPIC_API_KEY'],
+    }),
+    instruction: 'Answer Angular release questions concisely using available tools.',
+    tools: [releaseStatusTool],
+  }),
+});
+
+export function mountAdkRoutes(app: express.Express): void {
+  app.post(
+    '/api/ai/adk',
+    express.json(),
+    createAdkExpressHandler({
+      runner,
+      resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+      maxLlmCalls: 6,
+    }),
+  );
+}`,
+          },
+          {
+            name: 'app.config.ts',
+            language: 'ts',
+            content: `import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+} from '@angular-helpers/ai';
+import { createAdkProxyProvider } from '@angular-helpers/ai/providers';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('adk', () => createAdkProxyProvider({ url: '/api/ai/adk' })),
+      withRoutingPolicy(['adk', 'built-in']),
+    ),
+  ],
+};`,
+          },
+        ],
+      },
+    ],
   },
 ];

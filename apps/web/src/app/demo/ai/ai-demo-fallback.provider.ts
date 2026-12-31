@@ -15,6 +15,7 @@ import {
   promptInputToText,
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withToolRegistry,
 } from '@angular-helpers/ai';
@@ -191,6 +192,9 @@ function resolveChatReply(input: AiPromptInput, systemPrompt?: string): string {
     if (taskReply !== null) {
       return taskReply;
     }
+  }
+  if (/continuation for this bio|complete this bio|bio:/i.test(trimmed)) {
+    return 'specializing in zoneless Angular signals, accessible design systems, and on-device AI workflows.';
   }
   for (const candidate of CANNED_CHAT_RESPONSES) {
     if (candidate.matcher.test(trimmed)) {
@@ -683,6 +687,39 @@ function buildStructuredResult(input: AiPromptInput, schema: object): Record<str
     return buildStructuredAgentTurn(trimmed);
   }
 
+  if (props.has('valid') && props.has('reason')) {
+    const valueMatch = /Value:\s*([\s\S]*?)(?:\nRespond with JSON|$)/i.exec(trimmed);
+    const evaluated = (valueMatch?.[1] ?? trimmed).trim();
+    const hasPhone = /(?:\+?\d[\d\s().-]{6,}\d|\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b)/.test(evaluated);
+    const hasDisallowed = /\b(?:call me|phone number|whatsapp|spam|invalid)\b/i.test(evaluated);
+    if (hasPhone || hasDisallowed) {
+      return {
+        valid: false,
+        reason: 'Bio must not include personal phone numbers or direct contact digits.',
+      };
+    }
+    if (evaluated.length < 12) {
+      return {
+        valid: false,
+        reason: 'Provide a concise professional bio (at least 12 characters).',
+      };
+    }
+    return {
+      valid: true,
+      reason: 'Professional bio satisfies semantic validation criteria.',
+    };
+  }
+
+  if (props.has('name') && props.has('bio')) {
+    const nameMatch = /\b([A-Z][a-z]+\s+[A-Z][a-z]+)\b/.exec(trimmed);
+    const name = nameMatch?.[1] ?? 'Elena Vance';
+    const bio =
+      trimmed.length > 24
+        ? `${name} is a senior Angular engineer specializing in zoneless signals, accessible UI architecture, and on-device AI workflows.`
+        : 'Staff Angular engineer building signal-first, zoneless web applications with browser-native AI.';
+    return { name, bio };
+  }
+
   if (props.has('detections')) {
     return detectLanguages(trimmed);
   }
@@ -890,5 +927,6 @@ export function provideAiDemo(options?: SimulatedAiProviderOptions): Environment
     withFallbackProvider(() => createSimulatedAiProvider(options)),
     withToolRegistry(),
     withTaskPromptFallback(),
+    withChatPersistence(),
   );
 }

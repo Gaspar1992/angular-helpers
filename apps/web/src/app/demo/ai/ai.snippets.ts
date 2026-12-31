@@ -37,6 +37,27 @@ const AI_TASKS_DEMO_PROVIDERS = [
   },
 ] as const;
 
+const AI_PERSISTENCE_DEMO_PROVIDERS = [
+  {
+    importFrom: PKG,
+    imports: [
+      'provideAi',
+      'withBuiltInPrompt',
+      'withToolRegistry',
+      'withFallbackProvider',
+      'withChatPersistence',
+    ],
+    extraImports: [
+      {
+        importFrom: './app/ai-demo-fallback.provider',
+        imports: ['createDemoFallbackProvider'],
+      },
+    ],
+    expression:
+      'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withChatPersistence())',
+  },
+] as const;
+
 export const AI_SNIPPETS = {
   streamingChat: {
     id: 'ai-streaming-chat',
@@ -304,5 +325,165 @@ export class AppComponent {
 <button type="button" (click)="brief.reload()">Reload</button>
 <button type="button" (click)="brief.stop()" [disabled]="!brief.isLoading()">Stop</button>
 <pre>{{ brief.value() ?? brief.partialValue() ?? 'Waiting for prompt...' }}</pre>`,
+  },
+  forms: {
+    id: 'ai-forms-autofill',
+    title: 'AI Forms: Autofill, Completion & Validation',
+    icon: '📝',
+    description:
+      'Dirty-protected structured autofill, inline field completion, and async semantic validation using @angular-helpers/ai/forms.',
+    packageName: PKG,
+    docsRoute: '/docs/ai/ai-forms',
+    sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
+    providers: AI_DEMO_PROVIDERS,
+    tsCode: `import { Component } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import {
+  createAiAsyncValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+} from '@angular-helpers/ai/forms';
+
+const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    bio: { type: 'string' },
+  },
+  required: ['name', 'bio'],
+} as const;
+
+@Component({
+  selector: 'app-demo',
+  imports: [ReactiveFormsModule],
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true }),
+    bio: new FormControl('', {
+      nonNullable: true,
+      asyncValidators: [
+        createAiAsyncValidator({
+          criteria: 'Must be a professional bio without personal phone numbers.',
+        }),
+      ],
+    }),
+  });
+
+  readonly autofill = injectAiFormAutofill({
+    form: this.form,
+    schema: PROFILE_SCHEMA,
+  });
+
+  readonly bioCompletion = injectAiFieldCompletion({
+    control: this.form.controls.bio,
+    buildPrompt: (val) => \`Suggest a concise continuation for this bio: \${val}\`,
+  });
+
+  async runAutofill(): Promise<void> {
+    await this.autofill.autofill('Elena Vance — Staff Angular engineer specializing in signals.');
+  }
+}`,
+    htmlCode: `<form [formGroup]="form">
+  <label for="name">Name</label>
+  <input id="name" formControlName="name" />
+  <label for="bio">Bio</label>
+  <textarea id="bio" formControlName="bio"></textarea>
+  <button type="button" (click)="runAutofill()">Autofill</button>
+  @if (autofill.hasPreview()) {
+    <button type="button" (click)="autofill.apply()">Apply</button>
+  }
+  @if (bioCompletion.hasSuggestion()) {
+    <p>{{ bioCompletion.suggestion() }}</p>
+    <button type="button" (click)="bioCompletion.accept()">Accept</button>
+  }
+</form>`,
+  },
+  persistenceChat: {
+    id: 'ai-persistence-chat',
+    title: 'Persisted Threads & Message Editing',
+    icon: '💾',
+    description:
+      'Persist multi-turn threads in Web Storage with withChatPersistence() and branch conversation history via editMessage().',
+    packageName: PKG,
+    docsRoute: '/docs/ai/inject-chat',
+    sourcePath: 'libs/ai/src/fns/inject-chat.ts',
+    providers: AI_PERSISTENCE_DEMO_PROVIDERS,
+    tsCode: `import { Component, signal } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-demo',
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  readonly prompt = signal('Explain Angular signal inputs in 2 bullets');
+  readonly chat = injectChat({
+    threadId: 'demo-signals-thread',
+    systemPrompt: 'You are a concise Angular assistant.',
+  });
+
+  async send(): Promise<void> {
+    const text = this.prompt().trim();
+    if (!text) return;
+    this.prompt.set('');
+    await this.chat.sendMessage(text);
+  }
+
+  async edit(id: string): Promise<void> {
+    await this.chat.editMessage(id, 'Compare zoneless Angular vs Zone.js in 2 bullets');
+  }
+}`,
+    htmlCode: `@for (msg of chat.messages(); track msg.id) {
+  <p>
+    <strong>{{ msg.role }}:</strong> {{ msg.content }}
+    @if (msg.role === 'user') {
+      <button type="button" (click)="edit(msg.id)">Edit &amp; Branch</button>
+    }
+  </p>
+}
+<input [value]="prompt()" (input)="prompt.set($any($event.target).value)" />
+<button type="button" (click)="send()">Send</button>`,
+  },
+  telemetry: {
+    id: 'ai-telemetry-middleware',
+    title: 'Middleware & Telemetry Inspector',
+    icon: '📡',
+    description:
+      'Inspect OpenTelemetry GenAI attributes (gen_ai.*), latency, and prompt redaction with wrapAiProvider() and createAiTelemetryMiddleware().',
+    packageName: PKG,
+    docsRoute: '/docs/ai/provide-ai',
+    sourcePath: 'libs/ai/src/utils/ai-telemetry-middleware.ts',
+    providers: AI_DEMO_PROVIDERS,
+    tsCode: `import { Component, signal } from '@angular/core';
+import {
+  createAiTelemetryMiddleware,
+  injectLanguageModel,
+  provideAi,
+  withBuiltInPrompt,
+  withMiddleware,
+} from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-demo',
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  readonly events = signal<string[]>([]);
+  readonly model = injectLanguageModel();
+
+  readonly telemetry = createAiTelemetryMiddleware({
+    onFinish: (e) => this.events.update((list) => [\`\${e.operation} (\${e.durationMs}ms)\`, ...list]),
+  });
+
+  readonly exampleProviders = provideAi(withBuiltInPrompt(), withMiddleware(this.telemetry));
+
+  async run(): Promise<void> {
+    await this.model.promptStreaming('Explain Angular signals');
+  }
+}`,
+    htmlCode: `<button type="button" (click)="run()">Run Instrumented Prompt</button>
+<pre>{{ model.text() }}</pre>`,
   },
 } satisfies Record<string, DemoCardConfig>;

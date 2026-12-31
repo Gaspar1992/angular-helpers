@@ -2,6 +2,31 @@ import type { BlogPost } from '../models/blog-post.model';
 
 export const BLOG_POSTS: readonly BlogPost[] = [
   {
+    slug: 'ai-forms-adk-persistence-middleware-and-telemetry',
+    title:
+      'AI Forms, Google ADK SSR, Chat Persistence, Middleware, and Telemetry in @angular-helpers/ai',
+    publishedAt: '2026-12-31',
+    alternateSlug: 'ai-forms-adk-persistence-middleware-and-telemetry-es',
+    channel: 'next',
+    readingTimeMinutes: 5,
+    tags: ['ai', 'angular', 'forms', 'adk', 'telemetry', 'middleware', 'signals'],
+    excerpt:
+      'Ship dirty-protected AI forms with @angular-helpers/ai/forms, server-only Google ADK agents via @angular-helpers/ai/adk, persisted chat threads with editMessage(), OpenTelemetry GenAI middleware, and OpenAI Responses / Vercel AI SDK drivers in @angular-helpers/ai@22.0.0-next.2.',
+  },
+  {
+    slug: 'ai-forms-adk-persistence-middleware-and-telemetry-es',
+    title:
+      'Formularios con IA, Google ADK SSR, persistencia de chat, middleware y telemetría en @angular-helpers/ai',
+    publishedAt: '2026-12-31',
+    lang: 'es',
+    alternateSlug: 'ai-forms-adk-persistence-middleware-and-telemetry',
+    channel: 'next',
+    readingTimeMinutes: 5,
+    tags: ['ai', 'angular', 'forms', 'adk', 'telemetry', 'middleware', 'signals'],
+    excerpt:
+      'Implementa formularios con IA protegidos contra sobrescritura en @angular-helpers/ai/forms, agentes Google ADK en SSR con @angular-helpers/ai/adk, hilos persistentes con editMessage(), telemetría OpenTelemetry GenAI y drivers OpenAI Responses / Vercel AI SDK en @angular-helpers/ai@22.0.0-next.2.',
+  },
+  {
     slug: 'security-tree-shakable-providers-and-signal-primitives',
     title: 'Tree-Shakable Client Security and Signal Primitives with @angular-helpers/security',
     publishedAt: '2026-12-30',

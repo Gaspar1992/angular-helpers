@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { provideAiDemo } from './ai-demo-fallback.provider';
@@ -157,6 +157,50 @@ describe('AiDemoComponent', () => {
     expect(
       host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
     ).toBe('policy: fallback-first');
+
+    fixture.destroy();
+  });
+
+  it('lazy-loads forms, persistence, and telemetry tabs on demand via @defer', async () => {
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-ai-forms-widget')).toBeNull();
+    expect(host.querySelector('app-ai-persistence-chat-widget')).toBeNull();
+    expect(host.querySelector('app-ai-telemetry-widget')).toBeNull();
+
+    // Forms tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-forms')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-forms-widget')).toBeTruthy();
+    });
+
+    // Persistence tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-persistence')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-persistence-chat-widget')).toBeTruthy();
+    });
+
+    // Telemetry tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-telemetry')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-telemetry-widget')).toBeTruthy();
+    });
 
     fixture.destroy();
   });
