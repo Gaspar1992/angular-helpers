@@ -9,8 +9,13 @@ import {
   withFallbackProvider,
 } from '@angular-helpers/ai';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
-import type { AiSignalFormField } from '../forms.types';
-import { applyAiSchemaErrorsToForm } from '../utils/form-target.utils';
+import type { AiSignalFormField, AiSignalFormValidationError } from '../forms.types';
+import {
+  applyAiSchemaErrorsToForm,
+  patchFormTarget,
+  readFormSnapshot,
+  restoreFormSnapshot,
+} from '../utils/form-target.utils';
 import { injectAiFormAutofill } from './inject-ai-form-autofill';
 
 const PROFILE_SCHEMA = {
@@ -446,5 +451,430 @@ describe('injectAiFormAutofill', () => {
     mapped.clear();
     expect(form.controls.email.errors).toBeNull();
     expect(form.errors).toBeNull();
+  });
+
+  it('populates empty and growing FormArray controls via arrayItemFactories, trims extra non-dirty items, and restores original lengths on revert()', async () => {
+    const INVOICE_SCHEMA = {
+      type: 'object',
+      properties: {
+        vendor: { type: 'string' },
+        lines: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              description: { type: 'string' },
+              amount: { type: 'number' },
+            },
+            required: ['description', 'amount'],
+          },
+        },
+      },
+      required: ['vendor', 'lines'],
+    } as const;
+
+    const createLineGroup = () =>
+      new FormGroup({
+        description: new FormControl(''),
+        amount: new FormControl(0),
+      });
+
+    // 1. Direct patchFormTarget + snapshot revert on an empty FormArray
+    const directForm = new FormGroup({
+      vendor: new FormControl(''),
+      lines: new FormArray<FormGroup>([]),
+    });
+
+    const beforeEmptySnapshot = readFormSnapshot(directForm);
+    const directRes = patchFormTarget(
+      directForm,
+      {
+        vendor: 'Acme Corp',
+        lines: [
+          { description: 'Design', amount: 1200 },
+          { description: 'Hosting', amount: 300 },
+        ],
+      },
+      {
+        preserveDirty: true,
+        arrayItemFactories: {
+          lines: createLineGroup,
+        },
+      },
+    );
+
+    expect(directForm.controls.lines.length).toBe(2);
+    expect(directForm.getRawValue()).toEqual({
+      vendor: 'Acme Corp',
+      lines: [
+        { description: 'Design', amount: 1200 },
+        { description: 'Hosting', amount: 300 },
+      ],
+    });
+    expect(directRes.appliedFields).toContain('lines.0.description');
+    expect(directRes.appliedFields).toContain('lines.1.amount');
+
+    restoreFormSnapshot(directForm, beforeEmptySnapshot, { lines: createLineGroup });
+    expect(directForm.controls.lines.length).toBe(0);
+    expect(directForm.controls.vendor.value).toBe('');
+
+    // 2. Full injectAiFormAutofill flow on an empty FormArray + revert back to empty
+    const session = createMockAiSession({
+      structuredResponse: {
+        vendor: 'Globex',
+        lines: [
+          { description: 'Audit', amount: 500 },
+          { description: 'Setup', amount: 750 },
+          { description: 'Training', amount: 250 },
+        ],
+      },
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const invoiceForm = new FormGroup({
+      vendor: new FormControl(''),
+      lines: new FormArray<FormGroup>([]),
+    });
+
+    const autofill = TestBed.runInInjectionContext(() =>
+      injectAiFormAutofill({
+        form: invoiceForm,
+        schema: INVOICE_SCHEMA,
+        arrayItemFactories: {
+          lines: createLineGroup,
+        },
+      }),
+    );
+
+    await autofill.autofill('Invoice from Globex with 3 line items');
+    const applyRes = autofill.apply();
+    expect(invoiceForm.controls.lines.length).toBe(3);
+    expect(invoiceForm.getRawValue()).toEqual({
+      vendor: 'Globex',
+      lines: [
+        { description: 'Audit', amount: 500 },
+        { description: 'Setup', amount: 750 },
+        { description: 'Training', amount: 250 },
+      ],
+    });
+    expect(applyRes.appliedFields).toContain('lines.2.description');
+    expect(autofill.canRevert()).toBe(true);
+
+    // Revert restores empty FormArray length
+    expect(autofill.revert()).toBe(true);
+    expect(invoiceForm.controls.lines.length).toBe(0);
+    expect(invoiceForm.controls.vendor.value).toBe('');
+
+    // 3. Trimming extra non-dirty items while preserving dirty extra items, then reverting restores removed items
+    const populatedForm = new FormGroup({
+      vendor: new FormControl('Existing'),
+      lines: new FormArray([
+        new FormGroup({ description: new FormControl('Item A'), amount: new FormControl(10) }),
+        new FormGroup({ description: new FormControl('Dirty Keep'), amount: new FormControl(20) }),
+        new FormGroup({ description: new FormControl('Trim Me'), amount: new FormControl(30) }),
+      ]),
+    });
+    populatedForm.controls.lines.at(1).markAsDirty();
+
+    const preTrimSnapshot = readFormSnapshot(populatedForm);
+    const trimRes = patchFormTarget(
+      populatedForm,
+      {
+        vendor: 'Updated',
+        lines: [{ description: 'Replaced A', amount: 99 }],
+      },
+      {
+        preserveDirty: true,
+        arrayItemFactories: {
+          lines: createLineGroup,
+        },
+      },
+    );
+
+    // Index 2 was pristine -> trimmed; Index 1 was dirty -> preserved
+    expect(populatedForm.controls.lines.length).toBe(2);
+    expect(populatedForm.controls.lines.at(0).getRawValue()).toEqual({
+      description: 'Replaced A',
+      amount: 99,
+    });
+    expect(populatedForm.controls.lines.at(1).getRawValue()).toEqual({
+      description: 'Dirty Keep',
+      amount: 20,
+    });
+    expect(trimRes.skippedFields).toEqual(['lines.1']);
+    expect(trimRes.appliedFields).toContain('lines.2');
+
+    // Restoring snapshot grows FormArray back to 3 items with original values
+    restoreFormSnapshot(populatedForm, preTrimSnapshot);
+    expect(populatedForm.controls.lines.length).toBe(3);
+    expect(populatedForm.getRawValue()).toEqual({
+      vendor: 'Existing',
+      lines: [
+        { description: 'Item A', amount: 10 },
+        { description: 'Dirty Keep', amount: 20 },
+        { description: 'Trim Me', amount: 30 },
+      ],
+    });
+  });
+
+  it('traverses nested array fields on Signal Form targets while skipping dirty items and respecting field selection', () => {
+    interface LineItem {
+      title: string;
+      qty: number;
+    }
+    interface OrderModel {
+      customer: string;
+      items: LineItem[];
+    }
+
+    const rootValue = signal<OrderModel>({
+      customer: '',
+      items: [
+        { title: 'Manual Title', qty: 1 },
+        { title: 'Old Item', qty: 2 },
+      ],
+    });
+    const rootDirty = signal(false);
+
+    const makeObjectItemField = (
+      index: number,
+      dirtyFields: Partial<Record<keyof LineItem, boolean>>,
+    ) => {
+      const itemDirty = signal(Boolean(dirtyFields.title && dirtyFields.qty));
+      const itemValSig = Object.assign(() => rootValue().items[index], {
+        set: (next: LineItem) => {
+          rootValue.update((prev) => {
+            const copy = [...prev.items];
+            copy[index] = next;
+            return { ...prev, items: copy };
+          });
+        },
+        update: (fn: (prev: LineItem) => LineItem) => {
+          const next = fn(rootValue().items[index]);
+          rootValue.update((prev) => {
+            const copy = [...prev.items];
+            copy[index] = next;
+            return { ...prev, items: copy };
+          });
+        },
+      });
+
+      const titleVal = Object.assign(() => rootValue().items[index].title, {
+        set: (next: string) => {
+          rootValue.update((prev) => {
+            const copy = [...prev.items];
+            copy[index] = { ...copy[index], title: next };
+            return { ...prev, items: copy };
+          });
+        },
+      });
+      const qtyVal = Object.assign(() => rootValue().items[index].qty, {
+        set: (next: number) => {
+          rootValue.update((prev) => {
+            const copy = [...prev.items];
+            copy[index] = { ...copy[index], qty: next };
+            return { ...prev, items: copy };
+          });
+        },
+      });
+
+      const itemField = (() => ({
+        value: itemValSig,
+        dirty: itemDirty,
+      })) as unknown as AiSignalFormField<LineItem> & Record<string, unknown>;
+
+      Object.defineProperty(itemField, 'title', {
+        value: () => ({ value: titleVal, dirty: signal(Boolean(dirtyFields.title)) }),
+        enumerable: true,
+      });
+      Object.defineProperty(itemField, 'qty', {
+        value: () => ({ value: qtyVal, dirty: signal(Boolean(dirtyFields.qty)) }),
+        enumerable: true,
+      });
+      return itemField;
+    };
+
+    const itemsValSig = Object.assign(() => rootValue().items, {
+      set: (next: LineItem[]) => {
+        rootValue.update((prev) => ({ ...prev, items: next }));
+      },
+    });
+    const itemsField = (() => ({
+      value: itemsValSig,
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<LineItem[]> & Record<string, unknown>;
+
+    Object.defineProperty(itemsField, '0', {
+      value: makeObjectItemField(0, { title: true }),
+      enumerable: true,
+    });
+    Object.defineProperty(itemsField, '1', {
+      value: makeObjectItemField(1, {}),
+      enumerable: true,
+    });
+    Object.defineProperty(itemsField, 'length', { value: 2, enumerable: false });
+
+    const customerValSig = Object.assign(() => rootValue().customer, {
+      set: (next: string) => {
+        rootValue.update((prev) => ({ ...prev, customer: next }));
+      },
+    });
+
+    const tree = (() => ({
+      value: rootValue,
+      dirty: rootDirty,
+    })) as unknown as AiSignalFormField<OrderModel> & Record<string, unknown>;
+
+    Object.defineProperty(tree, 'customer', {
+      value: () => ({ value: customerValSig, dirty: signal(false) }),
+      enumerable: true,
+    });
+    Object.defineProperty(tree, 'items', {
+      value: itemsField,
+      enumerable: true,
+    });
+
+    // Selective field patch on items.0 only
+    const selective = patchFormTarget(
+      tree,
+      {
+        customer: 'Ignored Customer',
+        items: [
+          { title: 'AI Title', qty: 5 },
+          { title: 'AI Second', qty: 10 },
+        ],
+      },
+      { preserveDirty: true, fields: ['items.0'] },
+    );
+
+    expect(selective.appliedFields).toEqual(['items.0.qty']);
+    expect(selective.skippedFields).toEqual(['items.0.title']);
+    expect(rootValue()).toEqual({
+      customer: '',
+      items: [
+        { title: 'Manual Title', qty: 5 },
+        { title: 'Old Item', qty: 2 },
+      ],
+    });
+
+    // Full patch including growing array with a 3rd item
+    const full = patchFormTarget(
+      tree,
+      {
+        customer: 'Ada',
+        items: [
+          { title: 'Still Ignored', qty: 7 },
+          { title: 'Updated Second', qty: 9 },
+          { title: 'New Third', qty: 3 },
+        ],
+      },
+      { preserveDirty: true },
+    );
+
+    expect(full.skippedFields).toEqual(['items.0.title']);
+    expect(full.appliedFields).toEqual([
+      'customer',
+      'items.0.qty',
+      'items.1.title',
+      'items.1.qty',
+      'items.2',
+    ]);
+    expect(rootValue()).toEqual({
+      customer: 'Ada',
+      items: [
+        { title: 'Manual Title', qty: 7 },
+        { title: 'Updated Second', qty: 9 },
+        { title: 'New Third', qty: 3 },
+      ],
+    });
+  });
+
+  it('attaches and clears schema validation errors on structurally typed Signal Forms targets without clobbering unrelated errors', () => {
+    const rootErrors = signal<readonly AiSignalFormValidationError[]>([]);
+    const emailErrors = signal<readonly AiSignalFormValidationError[]>([
+      { kind: 'required', message: 'Email is required.' },
+    ]);
+    const zipErrors = signal<readonly AiSignalFormValidationError[]>([
+      { kind: 'pattern', message: 'Must be 5 digits.' },
+    ]);
+    const clearZipSpy = vi.fn((kind?: string) => {
+      zipErrors.update((list) => list.filter((e) => e.kind !== kind));
+    });
+
+    const tree = (() => ({
+      value: signal({ email: '', address: { zip: '' } }),
+      dirty: signal(false),
+      errors: rootErrors,
+    })) as unknown as AiSignalFormField<{ email: string; address: { zip: string } }> &
+      Record<string, unknown>;
+
+    // Writable errors signal hook on `email`
+    Object.defineProperty(tree, 'email', {
+      value: () => ({
+        value: signal(''),
+        dirty: signal(false),
+        errors: emailErrors,
+      }),
+      enumerable: true,
+    });
+
+    // setErrors + clearErrors hooks on `address.zip`
+    const zipField = (() => ({
+      value: signal(''),
+      dirty: signal(false),
+      errors: zipErrors.asReadonly(),
+      setErrors: (next: readonly AiSignalFormValidationError[]) => zipErrors.set(next),
+      clearErrors: clearZipSpy,
+    })) as unknown as AiSignalFormField<string>;
+
+    const addressField = (() => ({
+      value: signal({ zip: '' }),
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<{ zip: string }> & Record<string, unknown>;
+    Object.defineProperty(addressField, 'zip', { value: zipField, enumerable: true });
+    Object.defineProperty(tree, 'address', { value: addressField, enumerable: true });
+
+    const schemaError = new AiSchemaValidationError({}, [
+      { path: ['email'], message: 'Expected valid email string' },
+      { path: ['address', 'zip'], message: 'Expected postal code' },
+      { message: 'Root payload mismatch' },
+    ]);
+
+    const mapped = applyAiSchemaErrorsToForm(tree, schemaError);
+
+    expect(emailErrors()).toEqual([
+      { kind: 'required', message: 'Email is required.' },
+      {
+        kind: 'aiSchema',
+        message: 'Expected valid email string',
+        issues: [{ path: ['email'], message: 'Expected valid email string' }],
+      },
+    ]);
+    expect(zipErrors()).toEqual([
+      { kind: 'pattern', message: 'Must be 5 digits.' },
+      {
+        kind: 'aiSchema',
+        message: 'Expected postal code',
+        issues: [{ path: ['address', 'zip'], message: 'Expected postal code' }],
+      },
+    ]);
+    expect(rootErrors()).toEqual([
+      {
+        kind: 'aiSchema',
+        message: 'Root payload mismatch',
+        issues: [{ message: 'Root payload mismatch' }],
+      },
+    ]);
+
+    mapped.clear();
+
+    expect(clearZipSpy).toHaveBeenCalledWith('aiSchema');
+    expect(emailErrors()).toEqual([{ kind: 'required', message: 'Email is required.' }]);
+    expect(zipErrors()).toEqual([{ kind: 'pattern', message: 'Must be 5 digits.' }]);
+    expect(rootErrors()).toEqual([]);
   });
 });

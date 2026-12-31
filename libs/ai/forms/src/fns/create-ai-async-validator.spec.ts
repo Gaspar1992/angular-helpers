@@ -1,10 +1,11 @@
-import { Component, Injector, PLATFORM_ID } from '@angular/core';
+import { Component, Injector, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
 import { provideAi, withFallbackProvider } from '@angular-helpers/ai';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
-import { createAiAsyncValidator } from './create-ai-async-validator';
+import type { AiSignalFormField } from '../forms.types';
+import { createAiAsyncValidator, createAiSignalFormValidator } from './create-ai-async-validator';
 
 describe('createAiAsyncValidator', () => {
   it('returns standard Angular ValidationErrors when value violates semantic criteria and null when valid', async () => {
@@ -198,5 +199,180 @@ describe('createAiAsyncValidator', () => {
       }),
     );
     expect(await errorValidator(new FormControl('test'))).toEqual({ aiUnavailable: true });
+  });
+
+  it('waits for an async remote provider availability probe to resolve and rejects invalid values when debounceMs is 0', async () => {
+    const session = createMockAiSession({
+      promptStructured: vi.fn().mockResolvedValue({
+        valid: false,
+        reason: 'Contains prohibited competitor mention.',
+      }),
+    });
+    const slowRemoteProvider = createMockAiProvider({
+      session,
+      availability: async () => {
+        await new Promise((r) => setTimeout(r, 45));
+        return 'available';
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowRemoteProvider))],
+    });
+
+    const validator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Do not mention competitors.',
+        debounceMs: 0,
+        availabilityTimeoutMs: 500,
+      }),
+    );
+
+    const errors = await validator(new FormControl('Switch to CompetitorX'));
+    expect(errors).toEqual({
+      aiSemantic: {
+        reason: 'Contains prohibited competitor mention.',
+        message: 'Contains prohibited competitor mention.',
+        value: 'Switch to CompetitorX',
+      },
+    });
+  });
+
+  it('respects bounded availabilityTimeoutMs, epoch cancellation during probe wait, and downloadable user-gesture rules', async () => {
+    const createSessionSpy = vi.fn();
+    const slowDownloadableProvider = createMockAiProvider({
+      availability: async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return 'downloadable';
+      },
+      createSession: createSessionSpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowDownloadableProvider))],
+    });
+
+    const downloadableValidator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Be concise',
+        debounceMs: 0,
+        availabilityTimeoutMs: 500,
+      }),
+    );
+
+    expect(await downloadableValidator(new FormControl('hello world'))).toBeNull();
+    expect(createSessionSpy).not.toHaveBeenCalled();
+
+    // Provider that remains unavailable times out cleanly within availabilityTimeoutMs
+    TestBed.resetTestingModule();
+    const stuckProvider = createMockAiProvider({
+      availability: async () => {
+        await new Promise((r) => setTimeout(r, 500));
+        return 'available';
+      },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => stuckProvider))],
+    });
+
+    const boundedValidator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Be concise',
+        debounceMs: 0,
+        availabilityTimeoutMs: 35,
+      }),
+    );
+
+    const start = Date.now();
+    expect(await boundedValidator(new FormControl('hello world'))).toBeNull();
+    expect(Date.now() - start).toBeLessThan(300);
+  });
+});
+
+describe('createAiSignalFormValidator', () => {
+  it('evaluates Signal Form fields, contexts, and signals, debounces edits, and aborts superseded requests', async () => {
+    const abortedSignals: AbortSignal[] = [];
+    const sessionDestroySpy = vi.fn();
+
+    const session = createMockAiSession({
+      destroy: sessionDestroySpy,
+      promptStructured: vi
+        .fn()
+        .mockImplementation(
+          async (input: unknown, _schema: object, opts?: { signal?: AbortSignal }) => {
+            if (opts?.signal) {
+              abortedSignals.push(opts.signal);
+            }
+            const text = String(input);
+            if (text.includes('first-slow')) {
+              await new Promise((r) => setTimeout(r, 80));
+              return { valid: false, reason: 'Stale error' };
+            }
+            if (text.includes('bad-bio')) {
+              return { valid: false, reason: 'Contains disallowed content.' };
+            }
+            return { valid: true };
+          },
+        ),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    @Component({
+      selector: 'test-signal-validator-host',
+      template: '',
+    })
+    class SignalValidatorHost {
+      readonly validator = createAiSignalFormValidator<string>({
+        criteria: 'Bio must follow community guidelines.',
+        debounceMs: 10,
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const fixture = TestBed.createComponent(SignalValidatorHost);
+    const { validator } = fixture.componentInstance;
+
+    // 1. Signal Form field target
+    const bioValue = signal('first-slow');
+    const bioField = (() => ({
+      value: bioValue,
+      dirty: signal(true),
+    })) as unknown as AiSignalFormField<string>;
+
+    const firstPromise = validator(bioField);
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Superseding edit aborts the in-flight request
+    bioValue.set('bad-bio');
+    const secondPromise = validator(bioField);
+
+    const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
+    expect(firstResult).toBeNull();
+    expect(abortedSignals[0]?.aborted).toBe(true);
+    expect(secondResult).toEqual({
+      kind: 'aiSemantic',
+      message: 'Contains disallowed content.',
+      reason: 'Contains disallowed content.',
+      value: 'bad-bio',
+    });
+
+    // 2. FieldContext-compatible target ({ value: Signal<T> })
+    const validCtx = { value: signal('Clean engineering bio.') };
+    expect(await validator(validCtx)).toBeNull();
+
+    // 3. Plain Signal<T> target
+    const plainSig = signal('bad-bio');
+    expect(await validator(plainSig)).toEqual({
+      kind: 'aiSemantic',
+      message: 'Contains disallowed content.',
+      reason: 'Contains disallowed content.',
+      value: 'bad-bio',
+    });
+
+    fixture.destroy();
+    expect(sessionDestroySpy).toHaveBeenCalled();
   });
 });
