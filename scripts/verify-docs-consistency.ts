@@ -1101,6 +1101,8 @@ if (!fs.existsSync(API_EXPLORER_META_OUTPUT_PATH)) {
         actual.description !== expected.description ||
         actual.fnName !== expected.fnName ||
         actual.apiName !== expected.apiName ||
+        actual.ssrSupport !== expected.ssrSupport ||
+        actual.deprecated !== expected.deprecated ||
         actual.importPath !== expected.importPath
       ) {
         assert(

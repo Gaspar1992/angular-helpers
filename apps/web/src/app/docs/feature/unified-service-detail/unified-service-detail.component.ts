@@ -198,12 +198,40 @@ const INTERFACE_COLUMNS = [
                 [requiresSecureContext]="s.requiresSecureContext ?? false"
                 [since]="resolvedConfig()?.since"
                 [experimental]="resolvedConfig()?.experimental ?? false"
+                [deprecated]="s.deprecated"
                 [ssrSupport]="s.ssrSupport"
                 [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
                 [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
                 [sourceUrl]="sourceUrl()"
               />
+
+              @if (s.deprecated; as dep) {
+                <div
+                  role="alert"
+                  data-testid="deprecated-api-banner"
+                  aria-label="Deprecation notice"
+                  class="mb-6 rounded-xl border border-error/40 bg-error/10 px-4 py-3 text-sm text-base-content"
+                >
+                  <strong class="font-bold">{{
+                    dep.since ? 'Deprecated (since ' + dep.since + '):' : 'Deprecated:'
+                  }}</strong>
+                  <span class="ms-1">
+                    @for (seg of parseNoteSegments(dep.message); track $index) {
+                      @if (seg.isCode) {
+                        <code class="docs-inline-code">{{ seg.text }}</code>
+                      } @else {
+                        {{ seg.text }}
+                      }
+                    }
+                  </span>
+                  @if (dep.replacement && !dep.message.includes(dep.replacement)) {
+                    <span class="ms-1">
+                      Use <code class="docs-inline-code">{{ dep.replacement }}</code> instead.
+                    </span>
+                  }
+                </div>
+              }
 
               @if (s.releaseChannel === 'unpublished') {
                 <div
@@ -968,6 +996,7 @@ export class UnifiedServiceDetailComponent {
       type: input.type,
       defaultValue: input.defaultValue ?? '-',
       description: input.description,
+      ...(input.deprecated ? { deprecated: input.deprecated } : {}),
     }));
   });
 
@@ -978,6 +1007,7 @@ export class UnifiedServiceDetailComponent {
       name: output.name,
       type: output.type,
       description: output.description,
+      ...(output.deprecated ? { deprecated: output.deprecated } : {}),
     }));
   });
 
