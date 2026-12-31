@@ -756,13 +756,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 500,
-    endLine: 505,
+    startLine: 505,
+    endLine: 510,
   },
   '/docs/core/with-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
-    startLine: 454,
-    endLine: 472,
+    startLine: 459,
+    endLine: 477,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
