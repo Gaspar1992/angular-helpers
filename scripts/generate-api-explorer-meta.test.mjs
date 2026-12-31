@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildApiExplorerMetaByPackageFromSources,
   buildApiExplorerMetaFromSources,
+  renderApiExplorerMetaBarrelModule,
   renderApiExplorerMetaModule,
+  renderApiExplorerMetaShardModule,
 } from './lib/api-explorer-meta.ts';
 
 describe('generate-api-explorer-meta', () => {
@@ -68,5 +71,63 @@ describe('generate-api-explorer-meta', () => {
     assert.match(rendered, /"symbolKind": "service"/);
     assert.match(rendered, /"symbolKind": "function"/);
     assert.doesNotMatch(rendered, /Long migration prose/);
+  });
+
+  it('partitions entries by package and renders deterministic shard and static barrel modules', () => {
+    const byPackage = buildApiExplorerMetaByPackageFromSources([
+      {
+        packageId: 'core',
+        docs: [
+          {
+            id: 'inject-platform',
+            description: 'Platform helper.',
+            importPath: '@angular-helpers/core',
+            ssrSupport: 'ssr-safe',
+            symbolKind: 'function',
+          },
+        ],
+      },
+      {
+        packageId: 'browser-web-apis',
+        docs: [
+          {
+            id: 'resize-observer',
+            description: 'Resize observer.',
+            importPath: '@angular-helpers/browser-web-apis',
+            ssrSupport: 'browser-only',
+            symbolKind: 'service',
+          },
+        ],
+      },
+    ]);
+
+    assert.deepEqual(Object.keys(byPackage), ['core', 'browser-web-apis']);
+    assert.equal(byPackage.core.length, 1);
+    assert.equal(byPackage['browser-web-apis'].length, 1);
+
+    const shard = renderApiExplorerMetaShardModule(
+      'browser-web-apis',
+      byPackage['browser-web-apis'],
+    );
+    assert.match(
+      shard,
+      /import type \{ ApiExplorerDocMeta \} from '\.\.\/api-explorer-meta\.generated';/,
+    );
+    assert.match(shard, /export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta\[\] = \[/);
+    assert.match(shard, /"route": "\/docs\/browser-web-apis\/resize-observer"/);
+
+    const barrel = renderApiExplorerMetaBarrelModule(['core', 'browser-web-apis']);
+    assert.match(
+      barrel,
+      /import \{ API_EXPLORER_DOC_META as BROWSER_WEB_APIS_API_EXPLORER_DOC_META \} from '\.\/api-explorer-meta\/browser-web-apis\.generated';/,
+    );
+    assert.match(
+      barrel,
+      /import \{ API_EXPLORER_DOC_META as CORE_API_EXPLORER_DOC_META \} from '\.\/api-explorer-meta\/core\.generated';/,
+    );
+    assert.match(
+      barrel,
+      /export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta\[\] = \[\n  \.\.\.CORE_API_EXPLORER_DOC_META,\n  \.\.\.BROWSER_WEB_APIS_API_EXPLORER_DOC_META,\n\];/,
+    );
   });
 });

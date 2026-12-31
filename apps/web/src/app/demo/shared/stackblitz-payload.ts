@@ -50,6 +50,14 @@ const BASE_ANGULAR_DEV_DEPENDENCIES: Readonly<Record<string, string>> = {
   typescript: '~6.0.3',
 };
 
+// Pin lru-cache 11.x to 11.2.5 (last unminified release) to avoid a StackBlitz
+// WebContainers crash where lru-cache@11.2.6+ minified private fields throw
+// "Cannot write private member #e to an object whose class did not declare it"
+// when @angular/cli loads hosted-git-info.
+const STACKBLITZ_PACKAGE_OVERRIDES: Readonly<Record<string, string>> = {
+  'lru-cache@^11.0.0': '11.2.5',
+};
+
 const PACKAGE_PEER_DEPENDENCIES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   '@angular-helpers/browser-web-apis': {
     '@angular-helpers/core': 'latest',
@@ -1037,6 +1045,7 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
       },
       dependencies,
       devDependencies: BASE_ANGULAR_DEV_DEPENDENCIES,
+      overrides: STACKBLITZ_PACKAGE_OVERRIDES,
     },
     null,
     2,
@@ -1080,6 +1089,32 @@ export function buildStackBlitzPayload(options: StackBlitzDemoOptions): StackBli
                 tsConfig: 'tsconfig.json',
                 styles: ['src/styles.css'],
               },
+              configurations: {
+                production: {
+                  outputHashing: 'all',
+                },
+                development: {
+                  optimization: false,
+                  extractLicenses: false,
+                  sourceMap: true,
+                },
+              },
+              defaultConfiguration: 'production',
+            },
+            serve: {
+              builder: '@angular/build:dev-server',
+              options: {
+                buildTarget: 'demo:build',
+              },
+              configurations: {
+                production: {
+                  buildTarget: 'demo:build:production',
+                },
+                development: {
+                  buildTarget: 'demo:build:development',
+                },
+              },
+              defaultConfiguration: 'development',
             },
           },
         },

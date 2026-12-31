@@ -86,5 +86,6 @@ _Note: Do not add "Co-Authored-By" or AI attribution to commits._
 
 1. Push your branch to your fork.
 2. Open a **Pull Request** targeting the `main` branch of the original repository.
-3. Ensure all CI checks (linting, formatting, unit tests, and browser smoke tests) pass.
-4. Maintainers will review your PR and merge it once approved.
+3. For concurrent `apps/web` UI polish or accessibility waves, follow the [Surface-Area PR Block Batching Protocol](docs/pr-batching-protocol.md) and run `node scripts/group-pr-blocks.mjs` to group small same-surface tasks under the 500–600 LOC cap and avoid same-file merge conflicts.
+4. Ensure all CI checks (linting, formatting, unit tests, and browser smoke tests) pass.
+5. Maintainers will review your PR and merge it once approved.

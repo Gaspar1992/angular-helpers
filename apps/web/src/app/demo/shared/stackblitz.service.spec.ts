@@ -42,6 +42,7 @@ export class PageVisibilityDemoComponent {
     expect(payload.dependencies['zone.js']).toBeUndefined();
     const pkgJson = JSON.parse(payload.files['package.json']) as {
       devDependencies: Record<string, string>;
+      overrides?: Record<string, string>;
     };
     expect(Object.keys(pkgJson.devDependencies).sort()).toEqual([
       '@angular/build',
@@ -53,10 +54,60 @@ export class PageVisibilityDemoComponent {
     expect(pkgJson.devDependencies['@angular/build']).toBe('^22.3.1');
     expect(pkgJson.devDependencies['@angular/compiler-cli']).toBe('^22.3.3');
     expect(pkgJson.devDependencies['typescript']).toBe('~6.0.3');
+    expect(pkgJson.overrides).toEqual({
+      'lru-cache@^11.0.0': '11.2.5',
+    });
     const angularJson = JSON.parse(payload.files['angular.json']) as {
-      projects: { demo: { architect: { build: { builder: string } } } };
+      projects: {
+        demo: {
+          architect: {
+            build: {
+              builder: string;
+              configurations: {
+                production: { outputHashing: string };
+                development: {
+                  optimization: boolean;
+                  extractLicenses: boolean;
+                  sourceMap: boolean;
+                };
+              };
+              defaultConfiguration: string;
+            };
+            serve: {
+              builder: string;
+              options: { buildTarget: string };
+              configurations: {
+                production: { buildTarget: string };
+                development: { buildTarget: string };
+              };
+              defaultConfiguration: string;
+            };
+          };
+        };
+      };
     };
     expect(angularJson.projects.demo.architect.build.builder).toBe('@angular/build:application');
+    expect(angularJson.projects.demo.architect.build.defaultConfiguration).toBe('production');
+    expect(angularJson.projects.demo.architect.build.configurations.development).toEqual({
+      optimization: false,
+      extractLicenses: false,
+      sourceMap: true,
+    });
+    expect(angularJson.projects.demo.architect.serve).toEqual({
+      builder: '@angular/build:dev-server',
+      options: {
+        buildTarget: 'demo:build',
+      },
+      configurations: {
+        production: {
+          buildTarget: 'demo:build:production',
+        },
+        development: {
+          buildTarget: 'demo:build:development',
+        },
+      },
+      defaultConfiguration: 'development',
+    });
     expect(payload.files['src/app/app.component.ts']).toContain(
       "templateUrl: './app.component.html'",
     );

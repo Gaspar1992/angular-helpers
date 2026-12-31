@@ -17,6 +17,7 @@ Welcome to the internal engineering and architecture documentation for the `angu
 | [Worker Deployment Strategies](worker-deployment-strategies.md)   | Bundling and deploying Web Workers across Angular CLI and Vite.        |
 | [HTTP Web Workers SDD](sdd-angular-http-web-workers.md)           | Software design document for `@angular-helpers/worker-http`.           |
 | [GitHub Projects Import](github-projects-import.md)               | Backlog import and issue tracking conventions.                         |
+| [PR Block Batching Protocol](pr-batching-protocol.md)             | Surface-area PR batching rules, 500–600 LOC caps, and grouping script. |
 
 ## Subdirectories
 
