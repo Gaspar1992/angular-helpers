@@ -2,11 +2,14 @@ import {
   DestroyRef,
   Injectable,
   InjectionToken,
+  NgZone,
+  PLATFORM_ID,
   type Signal,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { SecureStorageService } from '@angular-helpers/security/crypto';
 
 export type RateLimitPolicy =
@@ -96,6 +99,8 @@ interface BucketState {
 @Injectable()
 export class RateLimiterService {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly ngZone = inject(NgZone, { optional: true });
   private readonly secureStorage = inject(SecureStorageService, { optional: true });
 
   private readonly buckets = new Map<string, BucketState>();
@@ -543,7 +548,13 @@ export class RateLimiterService {
       bucket.timerId = undefined;
     }
 
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+
     const now = Date.now();
+    const runOutside = <T>(fn: () => T): T =>
+      this.ngZone ? this.ngZone.runOutsideAngular(fn) : fn();
 
     if (bucket.policy.type === 'token-bucket') {
       if (bucket.tokens >= bucket.policy.capacity) {
@@ -558,11 +569,13 @@ export class RateLimiterService {
         Math.ceil((deficit / bucket.policy.refillPerSecond) * 1000),
       );
 
-      bucket.timerId = setTimeout(() => {
-        const tNow = Date.now();
-        this.refillTokenBucket(bucket, tNow);
-        this.scheduleAutoRefill(key, bucket);
-      }, timeToNextTokenMs);
+      bucket.timerId = runOutside(() =>
+        setTimeout(() => {
+          const tNow = Date.now();
+          this.refillTokenBucket(bucket, tNow);
+          this.scheduleAutoRefill(key, bucket);
+        }, timeToNextTokenMs),
+      );
     } else {
       // sliding-window
       const windowStart = now - bucket.policy.windowMs;
@@ -576,9 +589,11 @@ export class RateLimiterService {
       const oldest = bucket.timestamps[0];
       const timeToExpiryMs = Math.max(10, oldest + bucket.policy.windowMs - now);
 
-      bucket.timerId = setTimeout(() => {
-        this.scheduleAutoRefill(key, bucket);
-      }, timeToExpiryMs);
+      bucket.timerId = runOutside(() =>
+        setTimeout(() => {
+          this.scheduleAutoRefill(key, bucket);
+        }, timeToExpiryMs),
+      );
     }
   }
 }

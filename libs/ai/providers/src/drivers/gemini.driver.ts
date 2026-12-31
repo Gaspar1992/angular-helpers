@@ -11,6 +11,7 @@ import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireRequest, GeminiProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk } from './driver-utils';
 
 interface GeminiContentEntry {
   readonly role: 'user' | 'model';
@@ -317,15 +318,7 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
           }
         : undefined;
 
-    if (text.length === 0 && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text.length > 0 ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-    };
+    return buildWireChunk(text.length > 0 ? text : undefined, toolCalls, usage);
   },
 });
 

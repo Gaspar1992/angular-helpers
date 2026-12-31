@@ -4,7 +4,6 @@ import type {
   AiPromptContentPart,
   AiPromptMessage,
   AiProvider,
-  AiToolCall,
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
@@ -16,7 +15,8 @@ import {
   type OllamaProviderConfig,
 } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
+import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
 async function serializeOllamaMultimodalMessage(
   role: string,
@@ -113,14 +113,7 @@ function buildOllamaRequestPayload(
   };
 
   if (tools && tools.length > 0) {
-    body['tools'] = tools.map((tool) => ({
-      type: 'function',
-      function: {
-        name: tool.name,
-        description: tool.description,
-        parameters: resolveToolInputSchema(tool),
-      },
-    }));
+    body['tools'] = serializeFunctionTools(tools);
   }
 
   return {
@@ -129,28 +122,6 @@ function buildOllamaRequestPayload(
     body,
   };
 }
-
-function parseOllamaToolCalls(rawToolCalls: unknown): AiToolCall[] {
-  if (!Array.isArray(rawToolCalls)) {
-    return [];
-  }
-  const calls: AiToolCall[] = [];
-  for (const entry of rawToolCalls) {
-    const tc = entry as Record<string, unknown> | undefined;
-    const fn = tc?.['function'] as Record<string, unknown> | undefined;
-    const name = typeof fn?.['name'] === 'string' ? fn['name'] : undefined;
-    if (!name) {
-      continue;
-    }
-    calls.push({
-      id: typeof tc?.['id'] === 'string' ? tc['id'] : '',
-      name,
-      args: parseToolArgs(fn?.['arguments']),
-    });
-  }
-  return calls;
-}
-
 /**
  * Protocol driver for local Ollama native `/api/chat` NDJSON endpoints.
  */
@@ -166,10 +137,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
     if (!hasMedia) {
       const serializedMessages = chatMessages
         ? chatMessages.map(serializeOllamaChatMessageSync)
-        : messages.map((msg) => ({
-            role: msg.role,
-            content: promptInputToText(msg),
-          }));
+        : mapPlainPromptMessages(messages);
       return buildOllamaRequestPayload(
         config,
         serializedMessages,
@@ -199,7 +167,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
 
     const message = frame['message'] as Record<string, unknown> | undefined;
     const text = typeof message?.['content'] === 'string' ? message['content'] : undefined;
-    const toolCalls = parseOllamaToolCalls(message?.['tool_calls']);
+    const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
 
     const promptEvalCount =
       typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : 0;
@@ -215,15 +183,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage);
   },
   async checkAvailability(config, signal): Promise<AiAvailability> {
     if (!config.probeAvailability) {

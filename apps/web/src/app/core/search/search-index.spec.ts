@@ -294,4 +294,127 @@ describe('search-index', () => {
     expect(apiExplorer[0].url).toBe('/docs/api');
     expect(apiExplorer[0].category).toBe('guides');
   });
+
+  it('classifies all 12 standalone camelCase functions in core and ai as functions without duplicate method entries', () => {
+    const standaloneFunctions: Array<{ name: string; expectedUrl: string }> = [
+      { name: 'aiResource', expectedUrl: '/docs/ai/ai-resource' },
+      { name: 'defineAiTool', expectedUrl: '/docs/ai/define-ai-tool' },
+      { name: 'normalizeAiAvailability', expectedUrl: '/docs/ai/normalize-ai-availability' },
+      { name: 'registerAiTool', expectedUrl: '/docs/ai/register-ai-tool' },
+      { name: 'exposeSignalAsTool', expectedUrl: '/docs/ai/expose-signal-as-tool' },
+      { name: 'controlValueSignal', expectedUrl: '/docs/core/control-value-signal' },
+      { name: 'controlStatusSignal', expectedUrl: '/docs/core/control-status-signal' },
+      { name: 'controlStateSignal', expectedUrl: '/docs/core/control-state-signal' },
+      { name: 'controlEventsSignal', expectedUrl: '/docs/core/control-events-signal' },
+      { name: 'linkedQueryParam', expectedUrl: '/docs/core/linked-query-param' },
+      { name: 'derivedAsync', expectedUrl: '/docs/core/derived-async' },
+      { name: 'componentResource', expectedUrl: '/docs/core/component-resource' },
+    ];
+
+    for (const { name, expectedUrl } of standaloneFunctions) {
+      const results = searchIndex(index, name);
+      expect(results.length, `Expected results for ${name}`).toBeGreaterThan(0);
+      expect(results[0].url, `Expected rank-1 URL for ${name}`).toBe(expectedUrl);
+      expect(results[0].kind, `Expected function kind for ${name}`).toBe('function');
+      expect(results[0].category, `Expected functions category for ${name}`).toBe('functions');
+      expect(results[0].title, `Expected function title for ${name}`).toBe(`${name}()`);
+
+      const fnFiltered = searchIndex(index, name, { category: 'functions' });
+      expect(
+        fnFiltered.some((r) => r.url === expectedUrl && r.kind === 'function'),
+        `Expected ${name} to appear under functions filter`,
+      ).toBe(true);
+
+      const duplicateMethod = index.find(
+        (e) =>
+          e.result.url === expectedUrl &&
+          e.result.kind === 'method' &&
+          e.primarySymbolLower === name.toLowerCase(),
+      );
+      expect(duplicateMethod, `Expected no duplicate method entry for ${name}`).toBeUndefined();
+    }
+  });
+
+  it('excludes CLI schematics such as signal-store from function classification', () => {
+    const results = searchIndex(index, 'signal-store');
+    expect(results.length).toBeGreaterThan(0);
+
+    const schematicEntry = results.find((r) => r.url === '/docs/schematics/signal-store');
+    expect(schematicEntry).toBeDefined();
+    expect(schematicEntry?.kind).not.toBe('function');
+    expect(schematicEntry?.category).not.toBe('functions');
+    expect(schematicEntry?.title).toBe('signal-store');
+    expect(schematicEntry?.title).not.toBe('signal-store()');
+
+    const fnFiltered = searchIndex(index, 'signal-store', { category: 'functions' });
+    expect(fnFiltered.some((r) => r.url === '/docs/schematics/signal-store')).toBe(false);
+  });
+
+  it('deduplicates createPausable on Pausable & createPausable while preserving signature discoverability and real methods', () => {
+    const createPausableResults = searchIndex(index, 'createPausable');
+    expect(createPausableResults.length).toBeGreaterThan(0);
+    expect(createPausableResults[0].url).toBe('/docs/core/pausable');
+    expect(createPausableResults[0].kind).toBe('function');
+    expect(createPausableResults[0].category).toBe('functions');
+    expect(createPausableResults[0].title).toBe('createPausable()');
+
+    const pausableEntries = index.filter((e) => e.result.url === '/docs/core/pausable');
+    expect(
+      pausableEntries.filter(
+        (e) => e.result.kind === 'function' && e.primarySymbolLower === 'createpausable',
+      ).length,
+    ).toBe(1);
+    expect(
+      pausableEntries.some(
+        (e) => e.result.kind === 'method' && e.primarySymbolLower === 'createpausable',
+      ),
+    ).toBe(false);
+
+    // Skipped self-referential method signature is preserved in secondarySymbolsLower
+    const fnEntry = pausableEntries.find(
+      (e) => e.result.kind === 'function' && e.primarySymbolLower === 'createpausable',
+    );
+    expect(fnEntry?.secondarySymbolsLower.some((s) => s.includes('pausablecontrollerconfig'))).toBe(
+      true,
+    );
+
+    // Genuine lifecycle methods on Pausable remain indexed under methods
+    for (const methodName of ['pause', 'resume', 'stop']) {
+      expect(
+        pausableEntries.some(
+          (e) =>
+            e.result.kind === 'method' &&
+            e.result.category === 'methods' &&
+            e.primarySymbolLower === methodName,
+        ),
+        `Expected genuine method ${methodName} on /docs/core/pausable`,
+      ).toBe(true);
+    }
+  });
+
+  it('never emits a method entry that duplicates a function entry on the same URL', () => {
+    const functionKeys = new Set<string>();
+    for (const entry of index) {
+      if (entry.result.kind === 'function') {
+        const normalized = (entry.result.symbolName ?? entry.primarySymbol)
+          .replace(/\(\)$/, '')
+          .trim()
+          .toLowerCase();
+        functionKeys.add(`${entry.result.url}::${normalized}`);
+      }
+    }
+
+    const duplicateMethods = index.filter((entry) => {
+      if (entry.result.kind !== 'method') {
+        return false;
+      }
+      const normalized = (entry.result.symbolName ?? entry.primarySymbol)
+        .replace(/\(\)$/, '')
+        .trim()
+        .toLowerCase();
+      return functionKeys.has(`${entry.result.url}::${normalized}`);
+    });
+
+    expect(duplicateMethods).toEqual([]);
+  });
 });

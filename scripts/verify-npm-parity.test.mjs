@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  DEFAULT_CACHE_DIR,
   TransientRegistryError,
   extractCodeBlockImports,
   extractDtsExports,
   extractSchematicCommands,
+  fetchPublishedLatestPackages,
+  fetchWithRetry,
+  formatSkippedNetworkWarningAnnotation,
   inspectExtractedPackage,
+  parseRetryAfterMs,
+  resolveCacheDir,
   validateMarkdownAgainstPackages,
   verifyNpmParity,
 } from './verify-npm-parity.mjs';
@@ -285,5 +292,186 @@ describe('verify-npm-parity helpers', () => {
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it('uses exponential backoff on repeated transient failures and throws TransientRegistryError', async () => {
+    const delays = [];
+    let attempts = 0;
+
+    await assert.rejects(
+      () =>
+        fetchWithRetry('https://registry.npmjs.org/@angular-helpers%2Fcore', {
+          retries: 4,
+          baseDelayMs: 500,
+          maxRetryDelayMs: 10_000,
+          sleep: async (ms) => {
+            delays.push(ms);
+          },
+          fetchImpl: async () => {
+            attempts++;
+            return new Response('service unavailable', { status: 503 });
+          },
+        }),
+      TransientRegistryError,
+    );
+
+    assert.equal(attempts, 5);
+    assert.deepEqual(delays, [500, 1000, 2000, 4000]);
+  });
+
+  it('honors Retry-After delta-seconds and HTTP-date headers and caps delays at maxRetryDelayMs', async () => {
+    const fixedNow = Date.parse('2026-06-01T00:00:00.000Z');
+    const delays = [];
+    const responses = [
+      new Response('rate limited', { status: 429, headers: { 'retry-after': '3' } }),
+      new Response('rate limited', {
+        status: 429,
+        headers: { 'retry-after': 'Mon, 01 Jun 2026 00:00:07 GMT' },
+      }),
+      new Response('rate limited', { status: 429, headers: { 'retry-after': '120' } }),
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    ];
+
+    let idx = 0;
+    const res = await fetchWithRetry('https://registry.npmjs.org/@angular-helpers%2Fcore', {
+      retries: 4,
+      baseDelayMs: 500,
+      maxRetryDelayMs: 10_000,
+      now: () => fixedNow,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+      fetchImpl: async () => responses[idx++],
+    });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(delays, [3000, 7000, 10_000]);
+  });
+
+  it('parses Retry-After headers across numeric, HTTP-date, past-date, and invalid inputs', () => {
+    const now = Date.parse('2026-06-01T00:00:10.000Z');
+    assert.equal(parseRetryAfterMs('0', now), 0);
+    assert.equal(parseRetryAfterMs('5', now), 5000);
+    assert.equal(parseRetryAfterMs('Mon, 01 Jun 2026 00:00:14 GMT', now), 4000);
+    assert.equal(parseRetryAfterMs('Mon, 01 Jun 2026 00:00:05 GMT', now), 0);
+    assert.equal(parseRetryAfterMs('not-a-date', now), null);
+    assert.equal(parseRetryAfterMs('', now), null);
+    assert.equal(parseRetryAfterMs(null, now), null);
+  });
+
+  it('resolves custom cache directory with CLI flag precedence over env var and default fallback', () => {
+    const customCliDir = path.join(os.tmpdir(), 'custom-cli-cache');
+    const customEnvDir = path.join(os.tmpdir(), 'custom-env-cache');
+
+    assert.equal(
+      resolveCacheDir({
+        argv: ['--strict-network', `--cache-dir=${customCliDir}`],
+        env: { NPM_PARITY_CACHE_DIR: customEnvDir },
+      }),
+      path.resolve(customCliDir),
+    );
+    assert.equal(
+      resolveCacheDir({
+        argv: ['--cache-dir', customCliDir],
+        env: { NPM_PARITY_CACHE_DIR: customEnvDir },
+      }),
+      path.resolve(customCliDir),
+    );
+    assert.equal(
+      resolveCacheDir({
+        argv: ['--strict-network'],
+        env: { NPM_PARITY_CACHE_DIR: customEnvDir },
+      }),
+      path.resolve(customEnvDir),
+    );
+    assert.equal(resolveCacheDir({ argv: [], env: {} }), DEFAULT_CACHE_DIR);
+  });
+
+  it('caches extracted tarballs in custom cacheDir and forwards cacheDir from verifyNpmParity', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-parity-cache-test-'));
+    try {
+      const pkgStageDir = path.join(tmpDir, 'stage', 'package');
+      fs.mkdirSync(path.join(pkgStageDir, 'types'), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgStageDir, 'package.json'),
+        JSON.stringify({
+          name: '@angular-helpers/demo',
+          version: '1.2.3',
+          exports: { '.': { types: './types/index.d.ts' } },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(pkgStageDir, 'types', 'index.d.ts'),
+        'export declare function demoHelper(): void;\n',
+      );
+      const tgzPath = path.join(tmpDir, 'demo-1.2.3.tgz');
+      execFileSync('tar', ['-czf', tgzPath, '-C', path.join(tmpDir, 'stage'), 'package']);
+      const tgzBuffer = fs.readFileSync(tgzPath);
+
+      const customCacheDir = path.join(tmpDir, 'custom-cache');
+      const tarballUrl = 'https://registry.npmjs.org/@angular-helpers/demo/-/demo-1.2.3.tgz';
+      let tarballDownloads = 0;
+
+      const fetchImpl = async (url) => {
+        if (url === tarballUrl) {
+          tarballDownloads++;
+          return new Response(tgzBuffer, { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({
+            'dist-tags': { latest: '1.2.3' },
+            versions: { '1.2.3': { dist: { tarball: tarballUrl } } },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      };
+
+      const packages = [{ slug: 'demo', name: '@angular-helpers/demo' }];
+      const firstRun = await fetchPublishedLatestPackages(packages, {
+        cacheDir: customCacheDir,
+        fetchImpl,
+      });
+      assert.equal(tarballDownloads, 1);
+      assert.ok(firstRun.get('@angular-helpers/demo')?.subpaths.get('.')?.has('demoHelper'));
+      assert.ok(fs.existsSync(path.join(customCacheDir, 'demo@1.2.3', '.ready')));
+
+      // Second run should reuse the cached tarball without downloading it again
+      const secondRun = await fetchPublishedLatestPackages(packages, {
+        cacheDir: customCacheDir,
+        fetchImpl,
+      });
+      assert.equal(tarballDownloads, 1);
+      assert.ok(secondRun.get('@angular-helpers/demo')?.subpaths.get('.')?.has('demoHelper'));
+
+      // Verify verifyNpmParity forwards cacheDir to fetchPackages
+      const repoRoot = path.join(tmpDir, 'repo');
+      fs.mkdirSync(path.join(repoRoot, 'libs', 'demo'), { recursive: true });
+      fs.writeFileSync(
+        path.join(repoRoot, 'libs', 'demo', 'package.json'),
+        JSON.stringify({ name: '@angular-helpers/demo', version: '1.2.3' }),
+      );
+      let receivedCacheDir;
+      const verified = await verifyNpmParity({
+        rootDir: repoRoot,
+        cacheDir: customCacheDir,
+        fetchPackages: async (pkgs, opts) => {
+          receivedCacheDir = opts?.cacheDir;
+          return fetchPublishedLatestPackages(pkgs, { cacheDir: opts?.cacheDir, fetchImpl });
+        },
+      });
+      assert.equal(receivedCacheDir, customCacheDir);
+      assert.equal(verified.status, 'passed');
+      assert.equal(tarballDownloads, 1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('formats GitHub Actions warning annotations with escaped newlines', () => {
+    const annotation = formatSkippedNetworkWarningAnnotation('HTTP 503\n100% failed');
+    assert.equal(
+      annotation,
+      '::warning title=npm latest parity check skipped::Skipping npm latest parity check due to transient registry outage: HTTP 503%0A100%25 failed',
+    );
   });
 });

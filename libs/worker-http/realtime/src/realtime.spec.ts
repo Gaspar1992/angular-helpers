@@ -37,6 +37,59 @@ class MockWorker implements Writable {
   }
 }
 
+// Mock MessagePort implementation (queues messages until start() is called)
+class MockMessagePort {
+  listeners: Array<(e: MessageEvent) => void> = [];
+  postedMessages: any[] = [];
+  queuedMessages: any[] = [];
+  callOrder: string[] = [];
+  started = false;
+  startSpy = vi.fn();
+
+  start() {
+    this.callOrder.push('start');
+    this.startSpy();
+    this.started = true;
+    while (this.queuedMessages.length > 0) {
+      const data = this.queuedMessages.shift();
+      for (const listener of this.listeners) {
+        listener({ data } as MessageEvent);
+      }
+    }
+  }
+
+  addEventListener(type: string, listener: any) {
+    if (type === 'message') {
+      this.callOrder.push('addEventListener');
+      this.listeners.push(listener);
+    }
+  }
+
+  removeEventListener(type: string, listener: any) {
+    if (type === 'message') {
+      const idx = this.listeners.indexOf(listener);
+      if (idx !== -1) {
+        this.listeners.splice(idx, 1);
+      }
+    }
+  }
+
+  postMessage(message: any) {
+    this.callOrder.push('postMessage');
+    this.postedMessages.push(message);
+  }
+
+  triggerMessage(data: any) {
+    if (!this.started) {
+      this.queuedMessages.push(data);
+      return;
+    }
+    for (const listener of this.listeners) {
+      listener({ data } as MessageEvent);
+    }
+  }
+}
+
 // Mock WebSocket class
 class MockWebSocket {
   static CONNECTING = 0;
@@ -97,8 +150,13 @@ class MockWebSocket {
 
 // Mock EventSource class
 class MockEventSource {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSED = 2;
+
   static instances: MockEventSource[] = [];
 
+  readyState = MockEventSource.CONNECTING;
   url: string;
   config?: any;
 
@@ -123,14 +181,17 @@ class MockEventSource {
   }
 
   close() {
+    this.readyState = MockEventSource.CLOSED;
     this.closeSpy();
   }
 
   triggerOpen() {
+    this.readyState = MockEventSource.OPEN;
     if (this.onopen) this.onopen();
   }
 
-  triggerError() {
+  triggerError(readyState = MockEventSource.CONNECTING) {
+    this.readyState = readyState;
     if (this.onerror) this.onerror();
   }
 
@@ -399,6 +460,36 @@ describe('Worker Realtime module', () => {
 
       await expect(reqPromise).rejects.toThrow('WebSocket closed');
     });
+
+    it('should start MessagePort once after attaching listener and deliver incoming messages', () => {
+      const port = new MockMessagePort();
+      const client = new WorkerWebSocketClient(port as unknown as MessagePort, {
+        url: 'wss://echo.websocket.org',
+      });
+
+      expect(port.startSpy).toHaveBeenCalledTimes(1);
+      expect(port.callOrder).toEqual(['addEventListener', 'start', 'postMessage']);
+
+      const connId = port.postedMessages[0].connectionId;
+      const received: unknown[] = [];
+      client.messages$.subscribe((msg) => received.push(msg));
+
+      port.triggerMessage({
+        type: 'ws-status',
+        connectionId: connId,
+        state: 'open',
+        error: null,
+      });
+      port.triggerMessage({
+        type: 'ws-message',
+        connectionId: connId,
+        data: JSON.stringify({ type: 'chat', data: 'from-port' }),
+      });
+
+      expect(client.status().state).toBe('open');
+      expect(received).toEqual([{ type: 'chat', data: 'from-port' }]);
+      client.close();
+    });
   });
 
   describe('WorkerSseClient', () => {
@@ -567,6 +658,38 @@ describe('Worker Realtime module', () => {
       // Call close again
       client.close();
       expect(worker.postedMessages.length).toBe(initialCount + 1); // Should not post message again
+    });
+
+    it('should start MessagePort once after attaching listener and deliver incoming events', () => {
+      const port = new MockMessagePort();
+      const client = new WorkerSseClient(port as unknown as MessagePort, {
+        url: 'https://api.eventsource.org',
+      });
+
+      expect(port.startSpy).toHaveBeenCalledTimes(1);
+      expect(port.callOrder).toEqual(['addEventListener', 'start', 'postMessage']);
+
+      const connId = port.postedMessages[0].connectionId;
+      const received: unknown[] = [];
+      client.events$.subscribe((msg) => received.push(msg.data));
+
+      port.triggerMessage({
+        type: 'sse-status',
+        connectionId: connId,
+        state: 'open',
+        error: null,
+      });
+      port.triggerMessage({
+        type: 'sse-message',
+        connectionId: connId,
+        data: '{"ok":true}',
+        event: 'message',
+        id: '1',
+      });
+
+      expect(client.status().state).toBe('open');
+      expect(received).toEqual([{ ok: true }]);
+      client.close();
     });
   });
 
@@ -758,10 +881,13 @@ describe('Worker Realtime module', () => {
 
       const sseInstance = MockEventSource.instances[0];
 
-      // Trigger error
-      sseInstance.triggerError();
+      // Trigger transient error (EventSource still reconnecting)
+      sseInstance.triggerError(MockEventSource.CONNECTING);
       const errStatusMsg = workerScope.postedMessages.find(
-        (m: any) => m.connectionId === connectionId && m.state === 'connecting' && m.error !== null,
+        (m: any) =>
+          m.connectionId === connectionId &&
+          m.state === 'connecting' &&
+          m.error === 'EventSource connection error, reconnecting...',
       );
       expect(errStatusMsg).toBeDefined();
 
@@ -772,6 +898,136 @@ describe('Worker Realtime module', () => {
           m.connectionId === connectionId && m.type === 'sse-message' && m.data === 'standard-data',
       );
       expect(messageMsg).toBeDefined();
+
+      // Connection should still be tracked for close-sse after a transient error
+      workerScope.triggerMessage({
+        type: 'close-sse',
+        connectionId,
+      });
+      expect(sseInstance.closeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should report closed and clean up sseConnections on terminal EventSource.CLOSED error', () => {
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      const connectionId = 'sse-test-terminal-error';
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId,
+        url: 'https://api.org',
+      });
+
+      const sseInstance = MockEventSource.instances[0];
+
+      // Trigger terminal error (browser stopped reconnecting)
+      sseInstance.triggerError(MockEventSource.CLOSED);
+
+      const closedStatusMsg = workerScope.postedMessages.find(
+        (m: any) => m.connectionId === connectionId && m.state === 'closed' && m.error !== null,
+      );
+      expect(closedStatusMsg).toBeDefined();
+      expect(closedStatusMsg.error).toBe('EventSource connection closed due to error');
+
+      // Dead EventSource should already be deleted from sseConnections
+      workerScope.triggerMessage({
+        type: 'close-sse',
+        connectionId,
+      });
+      expect(sseInstance.closeSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not remove a newer EventSource when a replaced instance emits a delayed CLOSED error', () => {
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      const connectionId = 'sse-test-replaced';
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId,
+        url: 'https://api.org/first',
+      });
+      const firstSse = MockEventSource.instances[0];
+
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId,
+        url: 'https://api.org/second',
+      });
+      const secondSse = MockEventSource.instances[1];
+
+      // Delayed terminal error from the old instance must not delete the newer entry
+      firstSse.triggerError(MockEventSource.CLOSED);
+
+      workerScope.triggerMessage({
+        type: 'close-sse',
+        connectionId,
+      });
+      expect(firstSse.closeSpy).not.toHaveBeenCalled();
+      expect(secondSse.closeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fallback to numeric 2 when EventSource.CLOSED constant is unavailable', () => {
+      class MinimalEventSource {
+        static instances: MinimalEventSource[] = [];
+        readyState = 0;
+        onopen: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        onmessage: ((e: any) => void) | null = null;
+        closeSpy = vi.fn();
+
+        constructor(public url: string) {
+          MinimalEventSource.instances.push(this);
+        }
+
+        close() {
+          this.closeSpy();
+        }
+      }
+
+      globalThis.EventSource = MinimalEventSource as any;
+
+      const workerScope = new MockWorker();
+      attachRealtimeWorker(workerScope as any);
+
+      const connectionId = 'sse-test-fallback-closed';
+      workerScope.triggerMessage({
+        type: 'connect-sse',
+        connectionId,
+        url: 'https://api.org',
+      });
+
+      const sseInstance = MinimalEventSource.instances[0];
+
+      // readyState 0 -> transient connecting error
+      sseInstance.readyState = 0;
+      sseInstance.onerror!();
+      expect(
+        workerScope.postedMessages.some(
+          (m: any) =>
+            m.connectionId === connectionId &&
+            m.state === 'connecting' &&
+            m.error === 'EventSource connection error, reconnecting...',
+        ),
+      ).toBe(true);
+
+      // readyState 2 -> terminal closed error + cleanup
+      sseInstance.readyState = 2;
+      sseInstance.onerror!();
+      expect(
+        workerScope.postedMessages.some(
+          (m: any) =>
+            m.connectionId === connectionId &&
+            m.state === 'closed' &&
+            m.error === 'EventSource connection closed due to error',
+        ),
+      ).toBe(true);
+
+      workerScope.triggerMessage({
+        type: 'close-sse',
+        connectionId,
+      });
+      expect(sseInstance.closeSpy).not.toHaveBeenCalled();
     });
 
     it('should catch exceptions in EventSource constructor', () => {
