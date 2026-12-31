@@ -191,14 +191,14 @@ describe('BlogComponent', () => {
     const jsonEsLink = menu?.querySelector<HTMLAnchorElement>('a[href="feed-es.json"]');
 
     expect(rssLink).not.toBeNull();
-    expect(rssLink?.getAttribute('aria-label')).toBe('Subscribe via RSS feed');
+    expect(rssLink?.getAttribute('aria-label')).toBe('RSS Feed, subscribe');
     expect(rssLink?.getAttribute('target')).toBe('_blank');
     expect(rssLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(rssLink?.className).toContain('min-h-11');
     expect(rssLink?.className).toContain('focus-visible:outline-2');
 
     expect(jsonLink).not.toBeNull();
-    expect(jsonLink?.getAttribute('aria-label')).toBe('Subscribe via JSON Feed');
+    expect(jsonLink?.getAttribute('aria-label')).toBe('JSON Feed, subscribe');
     expect(jsonLink?.getAttribute('target')).toBe('_blank');
     expect(jsonLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonLink?.className).toContain('min-h-11');
@@ -206,7 +206,7 @@ describe('BlogComponent', () => {
 
     expect(rssEsLink).not.toBeNull();
     expect(rssEsLink?.getAttribute('hreflang')).toBe('es');
-    expect(rssEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish RSS feed');
+    expect(rssEsLink?.getAttribute('aria-label')).toBe('RSS (ES), subscribe via Spanish RSS feed');
     expect(rssEsLink?.getAttribute('target')).toBe('_blank');
     expect(rssEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(rssEsLink?.className).toContain('min-h-11');
@@ -214,11 +214,125 @@ describe('BlogComponent', () => {
 
     expect(jsonEsLink).not.toBeNull();
     expect(jsonEsLink?.getAttribute('hreflang')).toBe('es');
-    expect(jsonEsLink?.getAttribute('aria-label')).toBe('Subscribe via Spanish JSON Feed');
+    expect(jsonEsLink?.getAttribute('aria-label')).toBe(
+      'JSON (ES), subscribe via Spanish JSON Feed',
+    );
     expect(jsonEsLink?.getAttribute('target')).toBe('_blank');
     expect(jsonEsLink?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(jsonEsLink?.className).toContain('min-h-11');
     expect(jsonEsLink?.className).toContain('focus-visible:outline-2');
+
+    // Every feed menu item's accessible name must contain its visible label text (WCAG 2.5.3)
+    const menuItems = Array.from(
+      menu?.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]') ?? [],
+    );
+    expect(menuItems.length).toBe(4);
+    for (const item of menuItems) {
+      const visibleText = item.textContent?.trim() ?? '';
+      const ariaLabel = item.getAttribute('aria-label') ?? '';
+      expect(visibleText.length).toBeGreaterThan(0);
+      expect(ariaLabel.toLowerCase()).toContain(visibleText.toLowerCase());
+    }
+  });
+
+  it('moves keyboard focus into the Feeds menu after render and supports vertical roving navigation', async () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]')!;
+
+    // Activating the trigger (Enter/Space/click) opens the menu and focuses the first item after render
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const menu = el.querySelector<HTMLElement>('#blog-feeds-menu[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    const items = Array.from(menu.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]'));
+    expect(items.length).toBe(4);
+    expect(document.activeElement).toBe(items[0]);
+    expect(items[0].getAttribute('tabindex')).toBe('0');
+    expect(items[1].getAttribute('tabindex')).toBe('-1');
+    expect(items[2].getAttribute('tabindex')).toBe('-1');
+    expect(items[3].getAttribute('tabindex')).toBe('-1');
+
+    // ArrowDown moves focus and roving tabindex to the next item
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+    expect(items[0].getAttribute('tabindex')).toBe('-1');
+    expect(items[1].getAttribute('tabindex')).toBe('0');
+
+    // End jumps to the last item
+    items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement).toBe(items[3]);
+    expect(items[3].getAttribute('tabindex')).toBe('0');
+    expect(items[1].getAttribute('tabindex')).toBe('-1');
+
+    // Home jumps back to the first item
+    items[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+    expect(items[0].getAttribute('tabindex')).toBe('0');
+    expect(items[3].getAttribute('tabindex')).toBe('-1');
+
+    // ArrowUp wraps to the last item
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(document.activeElement).toBe(items[3]);
+    expect(items[3].getAttribute('tabindex')).toBe('0');
+
+    // Escape dismisses the menu and restores focus to the trigger
+    items[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Opening via ArrowUp from the trigger focuses the last item after render
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const reopenedItems = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('#blog-feeds-menu [role="menuitem"]'),
+    );
+    expect(reopenedItems.length).toBe(4);
+    expect(document.activeElement).toBe(reopenedItems[3]);
+    expect(reopenedItems[3].getAttribute('tabindex')).toBe('0');
+    expect(reopenedItems[0].getAttribute('tabindex')).toBe('-1');
+
+    // Escape restores focus to trigger again
+    reopenedItems[3].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+
+    // Opening via ArrowDown from the trigger focuses the first item after render
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const arrowDownItems = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('#blog-feeds-menu [role="menuitem"]'),
+    );
+    expect(document.activeElement).toBe(arrowDownItems[0]);
+    expect(arrowDownItems[0].getAttribute('tabindex')).toBe('0');
+  });
+
+  it('does not move focus when the Feeds menu closes before the next render completes', async () => {
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="blog-feeds-trigger"]')!;
+    trigger.focus();
+
+    // Open and immediately toggle closed before change detection renders the menu
+    trigger.click();
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#blog-feeds-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('dismisses the Feeds popover on Escape, outside click, and route navigation', async () => {
