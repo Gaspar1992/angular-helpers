@@ -203,6 +203,16 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/core/forms',
   },
   {
+    route: '/docs/core/linked-control-value',
+    description:
+      'Creates a bidirectional WritableSignal<T> synchronized with an Angular Reactive Forms AbstractControl value (or raw value including disabled controls).',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core/forms',
+  },
+  {
     route: '/docs/core/control-status-signal',
     description:
       'Bridges AbstractControl.status to a readonly Signal<FormControlStatus> initialized synchronously and updated on validation or disabled status changes.',

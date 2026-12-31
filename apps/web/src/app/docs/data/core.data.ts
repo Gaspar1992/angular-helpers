@@ -835,7 +835,7 @@ export class SignalStateDemoComponent {
       'Skips emitting a new state reference if no updaters are provided or all patched values are Object.is-equal to the current state.',
       'Multiple updaters are folded sequentially within a single atomic signal update.',
       'Pairs with normalized entity helpers (available in @angular-helpers/core@next: initialEntityState, entityConfig, addEntity, addEntities, setEntity, setAllEntities, updateEntity, updateEntities, upsertEntity, upsertEntities, removeEntity, removeEntities, removeAllEntities) and derived selectors (selectEntities, selectEntityCount, selectEntityById).',
-      'Pairs with async call-state helpers (available in @angular-helpers/core@next: initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
+      'Pairs with async call-state helpers (available in @angular-helpers/core@next: callStateConfig, initialCallState, setPending, setFulfilled, setError, resetCallState) and derived selectors (selectIsPending, selectIsFulfilled, selectCallStateError, selectHasError).',
     ],
     methods: [
       {
@@ -859,7 +859,7 @@ export class SignalStateDemoComponent {
         signature:
           'entityConfig<Entity, Collection extends string>(config: EntityConfig<Entity, Collection>): EntityConfig<Entity, Collection>',
         description:
-          'Defines a reusable entity configuration with optional custom selectId and/or named collection prefix.',
+          'Defines a reusable entity configuration with optional custom selectId, named collection prefix, and/or sortComparer.',
         returns: 'EntityConfig<Entity, Collection>',
       },
       {
@@ -910,26 +910,35 @@ export class SignalStateDemoComponent {
         returns: 'Signal<Entity[]> | Signal<number> | Signal<Entity | undefined>',
       },
       {
-        name: 'initialCallState',
-        signature: 'initialCallState<E = string>(): CallStateSlice<E>',
+        name: 'callStateConfig',
+        signature:
+          'callStateConfig<Collection extends string>(config: CallStateConfig<Collection>): CallStateConfig<Collection>',
         description:
-          "Creates an initial call-state slice ({ callState: 'idle' }) for tracking async operation status.",
-        returns: 'CallStateSlice<E>',
+          'Defines a reusable named call-state configuration targeting ${Collection}CallState so multiple async lifecycles can coexist in one SignalState.',
+        returns: 'CallStateConfig<Collection>',
+      },
+      {
+        name: 'initialCallState',
+        signature:
+          'initialCallState<E = string, Collection extends string = string>(config?: CallStateConfig<Collection>): CallStateSlice<E> | NamedCallStateSlice<Collection, E>',
+        description:
+          "Creates an initial call-state slice ({ callState: 'idle' }) or named equivalent ({ [collection]CallState: 'idle' }) for tracking async operation status.",
+        returns: 'CallStateSlice<E> | NamedCallStateSlice<Collection, E>',
       },
       {
         name: 'setPending / setFulfilled / setError / resetCallState',
         signature:
-          'setPending() | setFulfilled() | setError<E>(error: E) | resetCallState(): PartialStateUpdater<CallStateSlice<E>>',
+          'setPending(config?) | setFulfilled(config?) | setError<E>(error: E, config?) | resetCallState(config?)',
         description:
-          'Pure PartialStateUpdater helpers transitioning callState between idle, pending, fulfilled, and error.',
-        returns: 'PartialStateUpdater<CallStateSlice<E>>',
+          'Pure PartialStateUpdater helpers transitioning default or named callState between idle, pending, fulfilled, and error.',
+        returns: 'PartialStateUpdater<CallStateSlice<E> | NamedCallStateSlice<Collection, E>>',
       },
       {
         name: 'selectIsPending / selectIsFulfilled / selectCallStateError / selectHasError',
         signature:
-          'selectIsPending(state) | selectIsFulfilled(state) | selectCallStateError(state) | selectHasError(state)',
+          'selectIsPending(state, config?) | selectIsFulfilled(state, config?) | selectCallStateError(state, config?) | selectHasError(state, config?)',
         description:
-          'Fine-grained computed() selectors reading pending, fulfilled, error payload, and error presence from callState.',
+          'Fine-grained computed() selectors reading pending, fulfilled, error payload, and error presence from default or named callState.',
         returns: 'Signal<boolean> | Signal<E | null>',
       },
     ],
@@ -1184,7 +1193,12 @@ export class PreferencesStore {
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     ssrSupport: 'ssr-safe',
-    related: ['control-status-signal', 'control-state-signal', 'control-events-signal'],
+    related: [
+      'linked-control-value',
+      'control-status-signal',
+      'control-state-signal',
+      'control-events-signal',
+    ],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
@@ -1212,6 +1226,55 @@ import { controlValueSignal } from '@angular-helpers/core/forms';
 export class SearchInputComponent {
   readonly queryControl = new FormControl('', { nonNullable: true });
   readonly query = controlValueSignal(this.queryControl);
+}`,
+  },
+  {
+    id: 'linked-control-value',
+    name: 'linkedControlValue',
+    description:
+      'Creates a bidirectional `WritableSignal<T>` synchronized with an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls).',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'control-value-signal',
+      'control-status-signal',
+      'control-state-signal',
+      'control-events-signal',
+    ],
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
+      'Calling .set() or .update() writes back synchronously via setValue (default) or patchValue (writeMode: "patch") with re-entrancy and equality guards.',
+      'Supports emitEvent, onlySelf, custom ValueEqualityFn<T> via equal, explicit { injector }, and automatic DestroyRef cleanup.',
+    ],
+    methods: [
+      {
+        name: 'linkedControlValue',
+        signature:
+          'linkedControlValue<TValue, TRawValue>(control: AbstractControl<TValue, TRawValue>, options?: LinkedControlValueOptions<TValue | TRawValue>): WritableSignal<TValue | TRawValue>',
+        description:
+          'Returns a WritableSignal bidirectionally synchronized with control.value or control.getRawValue().',
+        returns: 'WritableSignal<TValue | TRawValue>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { linkedControlValue } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-linked-search',
+  template: \`
+    <p>Query: {{ query() }}</p>
+    <button type="button" (click)="query.set('angular')">Set Angular</button>
+  \`,
+})
+export class LinkedSearchComponent {
+  readonly queryControl = new FormControl('', { nonNullable: true });
+  readonly query = linkedControlValue(this.queryControl);
 }`,
   },
   {

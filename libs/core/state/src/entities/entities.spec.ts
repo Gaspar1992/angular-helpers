@@ -20,6 +20,7 @@ import {
   setAllEntities,
   setEntity,
   signalState,
+  type SortComparer,
   type StateStorageAdapter,
   updateEntities,
   updateEntity,
@@ -873,6 +874,218 @@ describe('entity state and updaters', () => {
       patchState(state, removeEntity('toString'));
       expect(state.ids()).toEqual([1]);
       expect(count()).toBe(1);
+    });
+  });
+
+  describe('sortComparer', () => {
+    const byTitle: SortComparer<Task> = (a, b) => a.title.localeCompare(b.title);
+
+    it('keeps ids sorted across addEntity, addEntities, setEntity, and setAllEntities', () => {
+      const sortedConfig = entityConfig({ sortComparer: byTitle });
+      const state = signalState(initialEntityState(sortedConfig));
+      const tasks = selectEntities(state, sortedConfig);
+
+      expectTypeOf(state.entityMap).toEqualTypeOf<Signal<EntityMap<Task>>>();
+      expectTypeOf(tasks).toEqualTypeOf<Signal<Task[]>>();
+
+      const originalIds = state.ids();
+      patchState(state, addEntity({ id: '1', title: 'Zebra', done: false }, sortedConfig));
+      patchState(state, addEntity({ id: '2', title: 'Alpha', done: false }, sortedConfig));
+      expect(originalIds).toEqual([]);
+      expect(state.ids()).toEqual(['2', '1']);
+      expect(tasks().map((t) => t.title)).toEqual(['Alpha', 'Zebra']);
+
+      // addEntities inserts in sorted order
+      patchState(
+        state,
+        addEntities(
+          [
+            { id: '3', title: 'Mango', done: false },
+            { id: '4', title: 'Banana', done: false },
+          ],
+          sortedConfig,
+        ),
+      );
+      expect(state.ids()).toEqual(['2', '4', '3', '1']);
+      expect(tasks().map((t) => t.title)).toEqual(['Alpha', 'Banana', 'Mango', 'Zebra']);
+
+      // setEntity inserting a new item maintains sort order
+      patchState(state, setEntity({ id: '5', title: 'Cherry', done: false }, sortedConfig));
+      expect(state.ids()).toEqual(['2', '4', '5', '3', '1']);
+
+      // setEntity replacing an existing item without changing sort order preserves ids reference
+      const idsBeforeNonSortSet = state.ids();
+      patchState(state, setEntity({ id: '5', title: 'Cherry', done: true }, sortedConfig));
+      expect(state.ids()).toBe(idsBeforeNonSortSet);
+      expect(state.entityMap()['5'].done).toBe(true);
+
+      // setEntity replacing an existing item and changing its sorted field re-sorts ids
+      patchState(state, setEntity({ id: '1', title: 'Aardvark', done: false }, sortedConfig));
+      expect(state.ids()).toEqual(['1', '2', '4', '5', '3']);
+      expect(tasks().map((t) => t.title)).toEqual([
+        'Aardvark',
+        'Alpha',
+        'Banana',
+        'Cherry',
+        'Mango',
+      ]);
+
+      // setAllEntities sorts the full replacement batch
+      patchState(
+        state,
+        setAllEntities(
+          [
+            { id: 'b', title: 'Beta', done: false },
+            { id: 'a', title: 'Alpha', done: false },
+            { id: 'c', title: 'Gamma', done: false },
+          ],
+          sortedConfig,
+        ),
+      );
+      expect(state.ids()).toEqual(['a', 'b', 'c']);
+
+      // setAllEntities with identical sorted ID order preserves ids reference
+      const idsBeforeSetAll = state.ids();
+      patchState(
+        state,
+        setAllEntities(
+          [
+            { id: 'c', title: 'Gamma', done: true },
+            { id: 'a', title: 'Alpha', done: true },
+            { id: 'b', title: 'Beta', done: true },
+          ],
+          sortedConfig,
+        ),
+      );
+      expect(state.ids()).toBe(idsBeforeSetAll);
+      expect(state.entityMap()['a'].done).toBe(true);
+    });
+
+    it('re-sorts on updateEntity, updateEntities, upsertEntity, and upsertEntities while preserving ids reference when order is unchanged', () => {
+      const tasksConfig = entityConfig({
+        collection: 'tasks',
+        sortComparer: byTitle,
+      });
+
+      const state = signalState({
+        ...initialEntityState(tasksConfig),
+      });
+      const tasks = selectEntities(state, tasksConfig);
+
+      expectTypeOf(state.tasksEntityMap).toEqualTypeOf<Signal<EntityMap<Task>>>();
+      expectTypeOf(state.tasksIds).toEqualTypeOf<Signal<EntityId[]>>();
+
+      patchState(
+        state,
+        addEntities(
+          [
+            { id: '1', title: 'Delta', done: false },
+            { id: '2', title: 'Bravo', done: false },
+            { id: '3', title: 'Charlie', done: false },
+          ],
+          tasksConfig,
+        ),
+      );
+      expect(state.tasksIds()).toEqual(['2', '3', '1']);
+
+      // updateEntity on a non-sort field preserves tasksIds reference
+      const idsBeforeUpdate = state.tasksIds();
+      patchState(state, updateEntity({ id: '2', changes: { done: true } }, tasksConfig));
+      expect(state.tasksIds()).toBe(idsBeforeUpdate);
+      expect(state.tasksEntityMap()['2'].done).toBe(true);
+
+      // updateEntity changing the sorted field re-sorts tasksIds
+      patchState(state, updateEntity({ id: '1', changes: { title: 'Alpha' } }, tasksConfig));
+      expect(state.tasksIds()).toEqual(['1', '2', '3']);
+      expect(tasks().map((t) => t.title)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+
+      // updateEntities on non-sort field preserves tasksIds reference
+      const idsBeforeBatchUpdate = state.tasksIds();
+      patchState(state, updateEntities({ ids: ['1', '3'], changes: { done: true } }, tasksConfig));
+      expect(state.tasksIds()).toBe(idsBeforeBatchUpdate);
+
+      // updateEntities changing sorted field re-sorts tasksIds
+      patchState(
+        state,
+        updateEntities(
+          [
+            { id: '1', changes: { title: 'Zulu' } },
+            { id: '3', changes: { title: 'Aaron' } },
+          ],
+          tasksConfig,
+        ),
+      );
+      expect(state.tasksIds()).toEqual(['3', '2', '1']);
+
+      // upsertEntity on existing entity without changing sort order preserves tasksIds reference
+      const idsBeforeUpsert = state.tasksIds();
+      patchState(state, upsertEntity({ id: '2', title: 'Bravo', done: false }, tasksConfig));
+      expect(state.tasksIds()).toBe(idsBeforeUpsert);
+
+      // upsertEntity inserting new entity maintains sort order
+      patchState(state, upsertEntity({ id: '4', title: 'Echo', done: false }, tasksConfig));
+      expect(state.tasksIds()).toEqual(['3', '2', '4', '1']);
+
+      // upsertEntities mixing insert and sort-changing update maintains sort order
+      patchState(
+        state,
+        upsertEntities(
+          [
+            { id: '5', title: 'Foxtrot', done: false },
+            { id: '1', title: 'Aardvark', done: false },
+          ],
+          tasksConfig,
+        ),
+      );
+      expect(state.tasksIds()).toEqual(['1', '3', '2', '4', '5']);
+      expect(tasks().map((t) => t.title)).toEqual([
+        'Aardvark',
+        'Aaron',
+        'Bravo',
+        'Echo',
+        'Foxtrot',
+      ]);
+
+      // removeEntity / removeEntities preserve remaining sorted order without re-sorting
+      patchState(state, removeEntity('2', tasksConfig));
+      expect(state.tasksIds()).toEqual(['1', '3', '4', '5']);
+
+      patchState(state, removeEntities(['1', '5'], tasksConfig));
+      expect(state.tasksIds()).toEqual(['3', '4']);
+
+      patchState(state, removeAllEntities(tasksConfig));
+      expect(state.tasksIds()).toEqual([]);
+    });
+
+    it('supports combining collection, custom selectId, and sortComparer', () => {
+      const productsConfig = entityConfig({
+        collection: 'products',
+        selectId: (product: Product) => product.sku,
+        sortComparer: (a, b) => a.price - b.price,
+      });
+
+      const state = signalState({
+        ...initialEntityState(productsConfig),
+      });
+      const products = selectEntities(state, productsConfig);
+
+      patchState(
+        state,
+        addEntities(
+          [
+            { sku: 'p-exp', name: 'Pro', price: 99 },
+            { sku: 'p-free', name: 'Free', price: 0 },
+            { sku: 'p-std', name: 'Standard', price: 29 },
+          ],
+          productsConfig,
+        ),
+      );
+
+      expect(state.productsIds()).toEqual(['p-free', 'p-std', 'p-exp']);
+      expect(products().map((p) => p.sku)).toEqual(['p-free', 'p-std', 'p-exp']);
+
+      patchState(state, updateEntity({ id: 'p-exp', changes: { price: 15 } }, productsConfig));
+      expect(state.productsIds()).toEqual(['p-free', 'p-exp', 'p-std']);
     });
   });
 });
