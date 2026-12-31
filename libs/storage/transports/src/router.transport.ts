@@ -63,6 +63,21 @@ export class StorageTransportRouter implements StorageTransport {
 
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
     const data = event.data as BroadcastMessage | null | undefined;
+    if (data?.type === 'clear') {
+      for (const entries of Array.from(this.broadcastListeners.values())) {
+        for (const entry of Array.from(entries)) {
+          if (entries.has(entry) && this.matchesBroadcastMessage(entry.options, data)) {
+            try {
+              entry.callback(undefined);
+            } catch {
+              // Ignore listener errors so remaining subscribers still receive updates
+            }
+          }
+        }
+      }
+      return;
+    }
+
     const key = data?.key;
     if (typeof key !== 'string') {
       return;
@@ -227,6 +242,26 @@ export class StorageTransportRouter implements StorageTransport {
     }
   }
 
+  private notifyLocalBroadcastClear(options: StorageSignalOptions | undefined): void {
+    const writerOrigin = options?.origin;
+    const message = this.buildClearBroadcastMessage(options);
+    for (const entries of Array.from(this.broadcastListeners.values())) {
+      for (const entry of Array.from(entries)) {
+        if (
+          entries.has(entry) &&
+          this.matchesBroadcastMessage(entry.options, message) &&
+          (writerOrigin === undefined || entry.options?.origin !== writerOrigin)
+        ) {
+          try {
+            entry.callback(undefined);
+          } catch {
+            // Ignore listener errors so remaining subscribers still receive updates
+          }
+        }
+      }
+    }
+  }
+
   private subscribeBroadcast<T>(
     key: string,
     callback: (value: T) => void,
@@ -343,6 +378,26 @@ export class StorageTransportRouter implements StorageTransport {
     return { type, key, storageType };
   }
 
+  private buildClearBroadcastMessage(options?: StorageSignalOptions): BroadcastMessage {
+    const storageType = options?.storageType ?? 'local';
+    if (storageType === 'indexeddb') {
+      return {
+        type: 'clear',
+        storageType,
+        dbName: options?.dbName ?? DEFAULT_DB_NAME,
+        storeName: options?.storeName ?? DEFAULT_STORE_NAME,
+      };
+    }
+    if (storageType === 'cacheapi') {
+      return {
+        type: 'clear',
+        storageType,
+        cacheName: options?.cacheName ?? DEFAULT_CACHE_NAME,
+      };
+    }
+    return { type: 'clear', storageType };
+  }
+
   private matchesBroadcastMessage(
     options: StorageSignalOptions | undefined,
     data: BroadcastMessage,
@@ -411,6 +466,162 @@ export class StorageTransportRouter implements StorageTransport {
       this.notifyLocalBroadcastListeners(key, options, undefined, false);
       this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, options));
     }
+  }
+
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    this.assertCapabilities(options);
+
+    const transport = this.shouldUseWorker(options?.storageType)
+      ? this.workerTransport!
+      : this.resolveTransport(options?.storageType);
+
+    if (transport.readMany) {
+      return transport.readMany<T>(keys, options);
+    }
+
+    const results: Array<T | undefined> = [];
+    for (const key of keys) {
+      results.push(await transport.read<T>(key, options));
+    }
+    return results;
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    this.assertCapabilities(options);
+
+    if (this.shouldUseWorker(options?.storageType)) {
+      if (this.workerTransport!.writeMany) {
+        await this.workerTransport!.writeMany<T>(entries, options);
+      } else {
+        for (const [key, data] of entries) {
+          await this.workerTransport!.write<T>(key, data, options);
+        }
+      }
+      return;
+    }
+
+    const transport = this.resolveTransport(options?.storageType);
+    if (transport.writeMany) {
+      await transport.writeMany<T>(entries, options);
+    } else {
+      for (const [key, data] of entries) {
+        await transport.write<T>(key, data, options);
+      }
+    }
+
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      for (const [key, data] of entries) {
+        this.notifyLocalBroadcastListeners(key, options, data, true);
+        this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, options));
+      }
+    }
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    if (this.shouldUseWorker(options?.storageType)) {
+      if (this.workerTransport!.deleteMany) {
+        await this.workerTransport!.deleteMany(keys, options);
+      } else {
+        for (const key of keys) {
+          await this.workerTransport!.delete(key, options);
+        }
+      }
+      return;
+    }
+
+    const transport = this.resolveTransport(options?.storageType);
+    if (transport.deleteMany) {
+      await transport.deleteMany(keys, options);
+    } else {
+      for (const key of keys) {
+        await transport.delete(key, options);
+      }
+    }
+
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      for (const key of keys) {
+        this.notifyLocalBroadcastListeners(key, options, undefined, false);
+        this.broadcastChannel?.postMessage(this.buildBroadcastMessage('delete', key, options));
+      }
+    }
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    const targetType = options?.storageType ?? 'local';
+    if (this.shouldUseWorker(options?.storageType)) {
+      if (!this.workerTransport!.clear) {
+        throw new Error(
+          `[Storage] Configured worker transport for "${targetType}" does not support clear().`,
+        );
+      }
+      await this.workerTransport!.clear(options);
+      return;
+    }
+
+    const transport = this.resolveTransport(options?.storageType);
+    if (!transport.clear) {
+      throw new Error(
+        `[Storage] Configured transport for "${targetType}" does not support clear().`,
+      );
+    }
+
+    await transport.clear(options);
+    if (this.shouldUseAsyncChangeSync(options?.storageType)) {
+      this.notifyLocalBroadcastClear(options);
+      this.broadcastChannel?.postMessage(this.buildClearBroadcastMessage(options));
+    }
+  }
+
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    const targetType = options?.storageType ?? 'local';
+    const transport = this.shouldUseWorker(options?.storageType)
+      ? this.workerTransport!
+      : this.resolveTransport(options?.storageType);
+
+    if (!transport.keys) {
+      throw new Error(
+        `[Storage] Configured transport for "${targetType}" does not support keys().`,
+      );
+    }
+    return transport.keys(options);
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    this.assertCapabilities(options);
+
+    const targetType = options?.storageType ?? 'local';
+    const transport = this.shouldUseWorker(options?.storageType)
+      ? this.workerTransport!
+      : this.resolveTransport(options?.storageType);
+
+    if (!transport.values) {
+      throw new Error(
+        `[Storage] Configured transport for "${targetType}" does not support values().`,
+      );
+    }
+    return transport.values<T>(options);
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    this.assertCapabilities(options);
+
+    const targetType = options?.storageType ?? 'local';
+    const transport = this.shouldUseWorker(options?.storageType)
+      ? this.workerTransport!
+      : this.resolveTransport(options?.storageType);
+
+    if (!transport.entries) {
+      throw new Error(
+        `[Storage] Configured transport for "${targetType}" does not support entries().`,
+      );
+    }
+    return transport.entries<T>(options);
   }
 
   onChange<T>(

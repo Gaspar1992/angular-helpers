@@ -7,9 +7,10 @@ import {
   withWebStorage,
   withWorker,
 } from '@angular-helpers/storage';
-import { IndexedDBTransport } from '@angular-helpers/storage/worker';
+import { IndexedDBTransport, type StorageTransport } from '@angular-helpers/storage/worker';
+import { DefaultStorageTransport } from './default.transport';
 import { StorageTransportRouter } from './router.transport';
-import { STORAGE_TRANSPORT } from './storage.tokens';
+import { STORAGE_TRANSPORT, STORAGE_TRANSPORT_ENTRIES } from './storage.tokens';
 
 describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
   let channelListeners: Set<(event: MessageEvent) => void>;
@@ -830,5 +831,196 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     unsubWriter();
     unsubSibling();
     unsubUntagged();
+  });
+
+  it('supports batch and key-listing operations with namespace-scoped BroadcastChannel clear sync', async () => {
+    const idbWriteMany = vi
+      .spyOn(IndexedDBTransport.prototype, 'writeMany')
+      .mockResolvedValue(undefined);
+    const idbDeleteMany = vi
+      .spyOn(IndexedDBTransport.prototype, 'deleteMany')
+      .mockResolvedValue(undefined);
+    const idbClear = vi.spyOn(IndexedDBTransport.prototype, 'clear').mockResolvedValue(undefined);
+    const idbReadMany = vi
+      .spyOn(IndexedDBTransport.prototype, 'readMany')
+      .mockResolvedValue([{ v: 1 }, { v: 2 }]);
+    const idbKeys = vi.spyOn(IndexedDBTransport.prototype, 'keys').mockResolvedValue(['k1', 'k2']);
+    const idbValues = vi
+      .spyOn(IndexedDBTransport.prototype, 'values')
+      .mockResolvedValue([{ v: 1 }, { v: 2 }]);
+    const idbEntries = vi.spyOn(IndexedDBTransport.prototype, 'entries').mockResolvedValue([
+      ['k1', { v: 1 }],
+      ['k2', { v: 2 }],
+    ]);
+
+    TestBed.configureTestingModule({
+      providers: [provideStorage(withIndexedDB())],
+    });
+
+    const transport = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+    const nsA = { storageType: 'indexeddb' as const, dbName: 'db-a', storeName: 's1' };
+    const nsB = { storageType: 'indexeddb' as const, dbName: 'db-b', storeName: 's1' };
+
+    const cbA1 = vi.fn();
+    const cbA2 = vi.fn();
+    const cbB1 = vi.fn();
+    const unsubA1 = transport.onChange('k1', cbA1, nsA);
+    const unsubA2 = transport.onChange('k2', cbA2, nsA);
+    const unsubB1 = transport.onChange('k1', cbB1, nsB);
+
+    await transport.writeMany(
+      [
+        ['k1', { v: 1 }],
+        ['k2', { v: 2 }],
+      ],
+      nsA,
+    );
+    expect(idbWriteMany).toHaveBeenCalledTimes(1);
+    expect(cbA1).toHaveBeenCalledWith({ v: 1 });
+    expect(cbA2).toHaveBeenCalledWith({ v: 2 });
+    expect(cbB1).not.toHaveBeenCalled();
+
+    expect(await transport.readMany(['k1', 'k2'], nsA)).toEqual([{ v: 1 }, { v: 2 }]);
+    expect(idbReadMany).toHaveBeenCalledTimes(1);
+    expect(await transport.keys(nsA)).toEqual(['k1', 'k2']);
+    expect(idbKeys).toHaveBeenCalledTimes(1);
+    expect(await transport.values(nsA)).toEqual([{ v: 1 }, { v: 2 }]);
+    expect(idbValues).toHaveBeenCalledTimes(1);
+    expect(await transport.entries(nsA)).toEqual([
+      ['k1', { v: 1 }],
+      ['k2', { v: 2 }],
+    ]);
+    expect(idbEntries).toHaveBeenCalledTimes(1);
+
+    await transport.deleteMany(['k1', 'k2'], nsA);
+    expect(idbDeleteMany).toHaveBeenCalledTimes(1);
+    expect(cbA1).toHaveBeenLastCalledWith(undefined);
+    expect(cbA2).toHaveBeenLastCalledWith(undefined);
+    expect(cbB1).not.toHaveBeenCalled();
+
+    await transport.clear(nsA);
+    expect(idbClear).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenLastCalledWith({
+      type: 'clear',
+      storageType: 'indexeddb',
+      dbName: 'db-a',
+      storeName: 's1',
+    });
+    expect(cbA1).toHaveBeenCalledTimes(3);
+    expect(cbA2).toHaveBeenCalledTimes(3);
+    expect(cbB1).not.toHaveBeenCalled();
+
+    // Cross-tab clear for db-b must only notify db-b listeners
+    for (const listener of channelListeners) {
+      listener({
+        data: { type: 'clear', storageType: 'indexeddb', dbName: 'db-b', storeName: 's1' },
+      } as MessageEvent);
+    }
+    expect(cbB1).toHaveBeenCalledTimes(1);
+    expect(cbB1).toHaveBeenCalledWith(undefined);
+    expect(cbA1).toHaveBeenCalledTimes(3);
+
+    unsubA1();
+    unsubA2();
+    unsubB1();
+  });
+
+  it('falls back to single-key calls for custom transports without batch methods and throws descriptive errors for unsupported enumeration/clear', async () => {
+    const backing = new Map<string, unknown>();
+    const customTransport: StorageTransport = {
+      read: vi.fn(async <T>(key: string) => backing.get(key) as T | undefined),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        backing.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        backing.delete(key);
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: STORAGE_TRANSPORT_ENTRIES,
+          useValue: { types: ['local'], transport: customTransport },
+          multi: true,
+        },
+        { provide: STORAGE_TRANSPORT, useClass: StorageTransportRouter },
+      ],
+    });
+
+    const router = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+
+    await router.writeMany([
+      ['a', 1],
+      ['b', 2],
+    ]);
+    expect(customTransport.write).toHaveBeenCalledTimes(2);
+
+    expect(await router.readMany<number>(['a', 'b', 'c'])).toEqual([1, 2, undefined]);
+    expect(customTransport.read).toHaveBeenCalledTimes(3);
+
+    await router.deleteMany(['a', 'b']);
+    expect(customTransport.delete).toHaveBeenCalledTimes(2);
+
+    await expect(router.clear()).rejects.toThrow(/does not support clear\(\)/);
+    await expect(router.keys()).rejects.toThrow(/does not support keys\(\)/);
+    await expect(router.values()).rejects.toThrow(/does not support values\(\)/);
+    await expect(router.entries()).rejects.toThrow(/does not support entries\(\)/);
+  });
+
+  it('implements batch, clear, and enumeration methods on DefaultStorageTransport', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+
+    TestBed.configureTestingModule({});
+    const defaultTransport = TestBed.inject(DefaultStorageTransport);
+
+    const localCb = vi.fn();
+    const sessionCb = vi.fn();
+    const unsubLocal = defaultTransport.onChange('k1', localCb, { storageType: 'local' });
+    const unsubSession = defaultTransport.onChange('k1', sessionCb, { storageType: 'session' });
+
+    await defaultTransport.writeMany([
+      ['k1', { n: 1 }],
+      ['k2', { n: 2 }],
+    ]);
+    expect(localCb).toHaveBeenCalledWith({ n: 1 });
+    expect(sessionCb).not.toHaveBeenCalled();
+
+    expect(await defaultTransport.readMany<{ n: number }>(['k1', 'k2', 'missing'])).toEqual([
+      { n: 1 },
+      { n: 2 },
+      undefined,
+    ]);
+    expect(await defaultTransport.keys()).toEqual(expect.arrayContaining(['k1', 'k2']));
+    expect(await defaultTransport.values<{ n: number }>()).toEqual(
+      expect.arrayContaining([{ n: 1 }, { n: 2 }]),
+    );
+    expect(await defaultTransport.entries<{ n: number }>()).toEqual(
+      expect.arrayContaining([
+        ['k1', { n: 1 }],
+        ['k2', { n: 2 }],
+      ]),
+    );
+
+    await defaultTransport.deleteMany(['k2']);
+    expect(await defaultTransport.keys()).toEqual(['k1']);
+
+    await defaultTransport.clear();
+    expect(await defaultTransport.keys()).toEqual([]);
+    expect(localCb).toHaveBeenLastCalledWith(undefined);
+    expect(sessionCb).not.toHaveBeenCalled();
+
+    // Memory mode
+    await defaultTransport.writeMany([['m1', 'hello']], { storageType: 'memory' });
+    expect(await defaultTransport.readMany<string>(['m1'], { storageType: 'memory' })).toEqual([
+      'hello',
+    ]);
+    expect(await defaultTransport.keys({ storageType: 'memory' })).toEqual(['m1']);
+    await defaultTransport.clear({ storageType: 'memory' });
+    expect(await defaultTransport.keys({ storageType: 'memory' })).toEqual([]);
+
+    unsubLocal();
+    unsubSession();
   });
 });

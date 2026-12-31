@@ -206,6 +206,88 @@ export class InMemoryStorageTransport implements StorageTransport {
     }
   }
 
+  async readMany<T = unknown>(
+    keys: readonly string[],
+    options?: StorageSignalOptions,
+  ): Promise<Array<T | undefined>> {
+    this.assertCapabilities(options);
+    return Promise.all(keys.map((key) => this.read<T>(key, options)));
+  }
+
+  async writeMany<T = unknown>(
+    entries: ReadonlyArray<readonly [string, T]>,
+    options?: StorageSignalOptions,
+  ): Promise<void> {
+    this.assertCapabilities(options);
+    for (const [key, data] of entries) {
+      await this.write(key, data, options);
+    }
+  }
+
+  async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
+    for (const key of keys) {
+      await this.delete(key, options);
+    }
+  }
+
+  async clear(options?: StorageSignalOptions): Promise<void> {
+    this.store.clear();
+    const writerOrigin = options?.origin;
+    for (const keyListeners of Array.from(this.listeners.values())) {
+      for (const entry of Array.from(keyListeners)) {
+        if (writerOrigin !== undefined && entry.origin === writerOrigin) {
+          continue;
+        }
+        try {
+          Promise.resolve()
+            .then(() => entry.callback(undefined))
+            .catch(() => {
+              // Ignore callback failures
+            });
+        } catch {
+          // Ignore callback failures
+        }
+      }
+    }
+  }
+
+  async keys(): Promise<string[]> {
+    return Array.from(this.store.keys());
+  }
+
+  async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    const allEntries = await this.entries<T>(options);
+    return allEntries.map(([, value]) => value);
+  }
+
+  async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    this.assertCapabilities(options);
+    const result: Array<[string, T]> = [];
+    for (const key of Array.from(this.store.keys())) {
+      const value = await this.read<T>(key, options);
+      if (value !== undefined) {
+        result.push([key, value]);
+      }
+    }
+    return result;
+  }
+
+  private assertCapabilities(options?: StorageSignalOptions): void {
+    const encryptData = options?.encrypt ?? false;
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+
+    if (encryptData && !this.crypto) {
+      throw missingCryptoError('InMemoryStorageTransport');
+    }
+    if (
+      serializerName &&
+      serializerName !== 'json' &&
+      !findSerializer(this.serializers, serializerName)
+    ) {
+      throw missingSerializerError(serializerName, 'InMemoryStorageTransport');
+    }
+  }
+
   onChange<T>(
     key: string,
     callback: (value: T | undefined) => void,
