@@ -1423,4 +1423,55 @@ describe('StorageDemoComponent', () => {
     expect((standaloneFixture.nativeElement as HTMLElement).textContent).toContain('Live Entities');
     standaloneFixture.destroy();
   });
+
+  it('toggles scrollable region attributes on .logs-container based on vertical overflow and clearLogs()', async () => {
+    const { fixture } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const logsContainer = el.querySelector<HTMLElement>('.logs-container');
+    expect(logsContainer).toBeTruthy();
+    expect(logsContainer?.classList.contains('overflow-y-auto')).toBe(true);
+
+    const component = fixture.componentInstance as unknown as {
+      logRPCMessage(type: 'sent' | 'received' | 'error', payload: unknown): void;
+      clearLogs(): void;
+    };
+
+    let scrollHeight = 200;
+    Object.defineProperty(logsContainer!, 'clientHeight', { configurable: true, value: 340 });
+    Object.defineProperty(logsContainer!, 'scrollHeight', {
+      configurable: true,
+      get: () => scrollHeight,
+    });
+    logsContainer!.style.overflowY = 'auto';
+
+    fixture.detectChanges();
+    expect(logsContainer!.getAttribute('tabindex')).toBeNull();
+    expect(logsContainer!.getAttribute('role')).toBeNull();
+    expect(logsContainer!.getAttribute('aria-label')).toBeNull();
+
+    // Growing rpcLogs() past clientHeight enables keyboard focus and region landmark
+    scrollHeight = 520;
+    component.logRPCMessage('sent', { action: 'encrypt', bytes: 16 });
+    component.logRPCMessage('received', { status: 'ok' });
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    fixture.detectChanges();
+
+    expect(logsContainer!.getAttribute('tabindex')).toBe('0');
+    expect(logsContainer!.getAttribute('role')).toBe('region');
+    expect(logsContainer!.getAttribute('aria-label')).toBe('RPC telemetry logs');
+
+    // Clearing logs removes scrollable region attributes when content fits within clientHeight
+    scrollHeight = 140;
+    component.clearLogs();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    fixture.detectChanges();
+
+    expect(logsContainer!.getAttribute('tabindex')).toBeNull();
+    expect(logsContainer!.getAttribute('role')).toBeNull();
+    expect(logsContainer!.getAttribute('aria-label')).toBeNull();
+
+    fixture.destroy();
+  });
 });
