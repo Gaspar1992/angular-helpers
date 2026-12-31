@@ -1,11 +1,12 @@
 // OlZoomControlComponent
 
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { OlMapService } from '@angular-helpers/openlayers/core';
 import Zoom from 'ol/control/Zoom';
 import { registerOlControl } from './control-lifecycle.helper';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-zoom-control',
   template: '',
 })

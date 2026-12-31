@@ -8,6 +8,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { HorizontalScrollButtonDirective } from '../../shared/directives/horizontal-scroll-button.directive';
 import { HorizontalScrollStripDirective } from '../../shared/directives/horizontal-scroll-strip.directive';
 import { RovingFocusDirective } from '../../shared/directives/roving-focus.directive';
 
@@ -20,7 +21,7 @@ export interface DemoTabItem<T extends string = string> {
 @Component({
   selector: 'app-demo-tab-strip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RovingFocusDirective, HorizontalScrollStripDirective],
+  imports: [RovingFocusDirective, HorizontalScrollStripDirective, HorizontalScrollButtonDirective],
   template: `
     <div
       class="flex items-stretch max-w-full rounded-2xl bg-base-200/60 backdrop-blur-md border border-base-content/10 overflow-hidden"
@@ -30,11 +31,11 @@ export interface DemoTabItem<T extends string = string> {
       @if (tabScroll.hasOverflow()) {
         <button
           type="button"
-          class="w-10 shrink-0 flex items-center justify-center border-r border-base-content/10 bg-base-100/70 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-35 disabled:bg-base-200/40 disabled:cursor-not-allowed cursor-pointer"
+          class="w-10 shrink-0 flex items-center justify-center border-r border-base-content/10 bg-base-100/70 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:cursor-not-allowed cursor-pointer"
           data-testid="tab-scroll-left"
           aria-label="Scroll tabs left"
-          [disabled]="!tabScroll.canScrollLeft()"
-          (click)="tabScroll.scrollByDirection('left')"
+          [appHorizontalScrollButton]="tabScroll"
+          direction="left"
         >
           <svg
             aria-hidden="true"
@@ -110,11 +111,11 @@ export interface DemoTabItem<T extends string = string> {
       @if (tabScroll.hasOverflow()) {
         <button
           type="button"
-          class="w-10 shrink-0 flex items-center justify-center border-l border-base-content/10 bg-base-100/70 text-base-content/80 transition-colors hover:bg-base-content/10 hover:text-base-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-35 disabled:bg-base-200/40 disabled:cursor-not-allowed cursor-pointer"
+          class="w-10 shrink-0 flex items-center justify-center border-l border-base-content/10 bg-base-100/70 text-base-content/80 transition-colors not-aria-disabled:hover:bg-base-content/10 not-aria-disabled:hover:text-base-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary aria-disabled:opacity-35 aria-disabled:bg-base-200/40 aria-disabled:cursor-not-allowed cursor-pointer"
           data-testid="tab-scroll-right"
           aria-label="Scroll tabs right"
-          [disabled]="!tabScroll.canScrollRight()"
-          (click)="tabScroll.scrollByDirection('right')"
+          [appHorizontalScrollButton]="tabScroll"
+          direction="right"
         >
           <svg
             aria-hidden="true"

@@ -728,4 +728,330 @@ describe('IndexedDBTransport', () => {
       expect((transport as any).dbLocks.size).toBe(0);
     });
   });
+
+  describe('batch operations and store enumeration', () => {
+    function createTransactionalIndexedDB(options?: {
+      failOnKey?: string;
+      disableGetAll?: boolean;
+      disableGetAllKeys?: boolean;
+    }) {
+      const storeMap = new Map<string, unknown>();
+      const txModes: IDBTransactionMode[] = [];
+
+      const dbHandle: any = {
+        version: 1,
+        objectStoreNames: { contains: vi.fn(() => true) },
+        transaction: vi.fn((_storeName: string, mode: IDBTransactionMode = 'readonly') => {
+          txModes.push(mode);
+          const staged = mode === 'readwrite' ? new Map(storeMap) : storeMap;
+          let aborted = false;
+          let pending = 0;
+
+          const tx: any = {
+            error: null,
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            objectStore: vi.fn(),
+          };
+
+          const checkComplete = () => {
+            if (pending === 0 && !aborted) {
+              if (mode === 'readwrite') {
+                storeMap.clear();
+                for (const [k, v] of staged.entries()) {
+                  storeMap.set(k, v);
+                }
+              }
+              tx.oncomplete?.();
+            }
+          };
+
+          const failTx = (err: Error) => {
+            if (aborted) return;
+            aborted = true;
+            tx.error = err;
+            tx.onabort?.();
+          };
+
+          const store: any = {
+            get: vi.fn((key: string) => {
+              pending++;
+              const req: any = { result: undefined, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = staged.get(key);
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            put: vi.fn((val: unknown, key: string) => {
+              pending++;
+              const req: any = { error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                if (aborted) return;
+                if (options?.failOnKey === key) {
+                  const err = new Error(`Write failed on ${key}`);
+                  req.error = err;
+                  req.onerror?.();
+                  failTx(err);
+                  return;
+                }
+                staged.set(key, val);
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            delete: vi.fn((key: string) => {
+              pending++;
+              const req: any = { error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                if (aborted) return;
+                if (options?.failOnKey === key) {
+                  const err = new Error(`Delete failed on ${key}`);
+                  req.error = err;
+                  req.onerror?.();
+                  failTx(err);
+                  return;
+                }
+                staged.delete(key);
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            clear: vi.fn(() => {
+              pending++;
+              const req: any = { error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                if (aborted) return;
+                staged.clear();
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            }),
+            openCursor: vi.fn(() => {
+              const items = Array.from(staged.entries());
+              let index = 0;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              const step = () => {
+                setTimeout(() => {
+                  if (index >= items.length) {
+                    req.result = null;
+                    req.onsuccess?.();
+                    return;
+                  }
+                  const [key, value] = items[index++];
+                  req.result = { key, value, continue: step };
+                  req.onsuccess?.();
+                }, 0);
+              };
+              step();
+              return req;
+            }),
+            openKeyCursor: vi.fn(() => {
+              const items = Array.from(staged.keys());
+              let index = 0;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              const step = () => {
+                setTimeout(() => {
+                  if (index >= items.length) {
+                    req.result = null;
+                    req.onsuccess?.();
+                    return;
+                  }
+                  const key = items[index++];
+                  req.result = { key, continue: step };
+                  req.onsuccess?.();
+                }, 0);
+              };
+              step();
+              return req;
+            }),
+          };
+
+          if (!options?.disableGetAllKeys) {
+            store.getAllKeys = vi.fn(() => {
+              pending++;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = Array.from(staged.keys());
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            });
+          }
+
+          if (!options?.disableGetAll) {
+            store.getAll = vi.fn(() => {
+              pending++;
+              const req: any = { result: null, error: null, onsuccess: null, onerror: null };
+              setTimeout(() => {
+                req.result = Array.from(staged.values());
+                req.onsuccess?.();
+                pending--;
+                checkComplete();
+              }, 0);
+              return req;
+            });
+          }
+
+          tx.objectStore.mockReturnValue(store);
+          return tx;
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: dbHandle,
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      return { storeMap, txModes, dbHandle };
+    }
+
+    it('should execute writeMany, readMany, deleteMany, clear, keys, values, and entries in single transactions', async () => {
+      const { txModes } = createTransactionalIndexedDB();
+      const batchTransport = new IndexedDBTransport(passphrase);
+
+      await batchTransport.writeMany([
+        ['k1', { a: 1 }],
+        ['k2', { a: 2 }],
+        ['k3', { a: 3 }],
+      ]);
+      expect(txModes).toEqual(['readwrite']);
+
+      const readResult = await batchTransport.readMany<{ a: number }>(['k1', 'missing', 'k3']);
+      expect(readResult).toEqual([{ a: 1 }, undefined, { a: 3 }]);
+      expect(txModes).toEqual(['readwrite', 'readonly']);
+
+      expect(await batchTransport.keys()).toEqual(['k1', 'k2', 'k3']);
+      expect(await batchTransport.values<{ a: number }>()).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
+      expect(await batchTransport.entries<{ a: number }>()).toEqual([
+        ['k1', { a: 1 }],
+        ['k2', { a: 2 }],
+        ['k3', { a: 3 }],
+      ]);
+      expect(txModes).toEqual(['readwrite', 'readonly', 'readonly', 'readonly', 'readonly']);
+
+      await batchTransport.deleteMany(['k1', 'k3']);
+      expect(txModes).toEqual([
+        'readwrite',
+        'readonly',
+        'readonly',
+        'readonly',
+        'readonly',
+        'readwrite',
+      ]);
+      expect(await batchTransport.keys()).toEqual(['k2']);
+
+      await batchTransport.clear();
+      expect(await batchTransport.keys()).toEqual([]);
+      expect(await batchTransport.entries()).toEqual([]);
+    });
+
+    it('should roll back writeMany and deleteMany atomically when a request aborts the transaction', async () => {
+      const { storeMap } = createTransactionalIndexedDB({ failOnKey: 'bad-key' });
+      const batchTransport = new IndexedDBTransport(passphrase);
+
+      await expect(
+        batchTransport.writeMany([
+          ['good-1', 'v1'],
+          ['bad-key', 'v2'],
+          ['good-2', 'v3'],
+        ]),
+      ).rejects.toThrow('Write failed on bad-key');
+      expect(storeMap.size).toBe(0);
+
+      // Seed valid items, then fail deleteMany mid-transaction
+      storeMap.set('keep-1', JSON.stringify('one'));
+      storeMap.set('bad-key', JSON.stringify('two'));
+
+      await expect(batchTransport.deleteMany(['keep-1', 'bad-key'])).rejects.toThrow(
+        'Delete failed on bad-key',
+      );
+      expect(storeMap.has('keep-1')).toBe(true);
+      expect(storeMap.has('bad-key')).toBe(true);
+    });
+
+    it('should serialize and encrypt writeMany payloads before opening the transaction and decrypt readMany/values/entries after', async () => {
+      const { storeMap, txModes } = createTransactionalIndexedDB();
+      const batchTransport = new IndexedDBTransport(passphrase);
+      const opts = { encrypt: true, serializer: 'toon' as const };
+
+      await batchTransport.writeMany(
+        [
+          ['enc-1', { user: 'Alice', roles: ['admin'] }],
+          ['enc-2', { user: 'Bob', roles: ['viewer'] }],
+        ],
+        opts,
+      );
+
+      expect(txModes).toEqual(['readwrite']);
+      expect(storeMap.get('enc-1')).not.toContain('Alice');
+      expect(storeMap.get('enc-2')).not.toContain('Bob');
+
+      const many = await batchTransport.readMany<{ user: string; roles: string[] }>(
+        ['enc-1', 'enc-2', 'enc-missing'],
+        opts,
+      );
+      expect(many).toEqual([
+        { user: 'Alice', roles: ['admin'] },
+        { user: 'Bob', roles: ['viewer'] },
+        undefined,
+      ]);
+
+      const vals = await batchTransport.values<{ user: string; roles: string[] }>(opts);
+      expect(vals).toEqual([
+        { user: 'Alice', roles: ['admin'] },
+        { user: 'Bob', roles: ['viewer'] },
+      ]);
+
+      const ents = await batchTransport.entries<{ user: string; roles: string[] }>(opts);
+      expect(ents).toEqual([
+        ['enc-1', { user: 'Alice', roles: ['admin'] }],
+        ['enc-2', { user: 'Bob', roles: ['viewer'] }],
+      ]);
+    });
+
+    it('should fall back to cursors for keys, values, and entries when getAllKeys and getAll are unavailable', async () => {
+      const { txModes } = createTransactionalIndexedDB({
+        disableGetAll: true,
+        disableGetAllKeys: true,
+      });
+      const batchTransport = new IndexedDBTransport();
+
+      await batchTransport.writeMany([
+        ['c1', { n: 1 }],
+        ['c2', { n: 2 }],
+      ]);
+
+      expect(await batchTransport.keys()).toEqual(['c1', 'c2']);
+      expect(await batchTransport.values<{ n: number }>()).toEqual([{ n: 1 }, { n: 2 }]);
+      expect(await batchTransport.entries<{ n: number }>()).toEqual([
+        ['c1', { n: 1 }],
+        ['c2', { n: 2 }],
+      ]);
+      expect(txModes).toEqual(['readwrite', 'readonly', 'readonly', 'readonly']);
+    });
+  });
 });

@@ -6,10 +6,13 @@ import { Feature as OLFeature } from 'ol';
 import { Point } from 'ol/geom';
 import type VectorLayer from 'ol/layer/Vector';
 import type TileLayer from 'ol/layer/Tile';
+import type ImageLayer from 'ol/layer/Image';
 import type VectorSource from 'ol/source/Vector';
 import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import TileWMS from 'ol/source/TileWMS';
+import ImageWMS from 'ol/source/ImageWMS';
+import ImageStatic from 'ol/source/ImageStatic';
 import { Fill, Icon, Style } from 'ol/style';
 import GeoJSON from 'ol/format/GeoJSON';
 import type OLMap from 'ol/Map';
@@ -1250,6 +1253,172 @@ describe('OlLayerService', () => {
       expect(() => {
         lateSvc.updateTileLayerSource('pending-vec', { type: 'osm' });
         lateSvc.updateTileLayerSource('missing-pending', { type: 'osm' });
+      }).not.toThrow();
+    });
+  });
+
+  describe('updateImageLayerSource', () => {
+    it('updates ImageWMS params in place when url is unchanged and replaces source when url changes', () => {
+      svc.addLayer({
+        id: 'img-wms',
+        type: 'image',
+        source: {
+          type: 'wms',
+          url: 'https://wms.example.com/v1',
+          params: { LAYERS: 'radar', TIME: '2026-01-01', STYLES: 'default' },
+        },
+      } as ImageLayerConfig);
+
+      const layer = svc.getLayer('img-wms') as ImageLayer<ImageWMS>;
+      const initialSource = layer.getSource()!;
+      const initialLayersRef = svc.layers();
+      const setParamsSpy = vi.spyOn(initialSource, 'setParams');
+      const setSourceSpy = vi.spyOn(layer, 'setSource');
+      const disposeSpy = vi.spyOn(initialSource, 'dispose');
+      const zoneSpy = vi.spyOn((svc as any).zoneHelper, 'runOutsideAngular');
+
+      // Same URL, updated params -> in-place setParams
+      svc.updateImageLayerSource('img-wms', {
+        type: 'wms',
+        url: 'https://wms.example.com/v1',
+        params: { LAYERS: 'radar', TIME: '2026-01-02' },
+      });
+
+      expect(zoneSpy).toHaveBeenCalled();
+      expect(setParamsSpy).toHaveBeenCalledWith({ LAYERS: 'radar', TIME: '2026-01-02' });
+      expect(initialSource.getParams()).toEqual({ LAYERS: 'radar', TIME: '2026-01-02' });
+      expect('STYLES' in initialSource.getParams()).toBe(false);
+      expect(setSourceSpy).not.toHaveBeenCalled();
+      expect(disposeSpy).not.toHaveBeenCalled();
+      expect(svc.layers()).toBe(initialLayersRef);
+
+      // Changed URL -> replaces source and disposes old source
+      svc.updateImageLayerSource('img-wms', {
+        type: 'wms',
+        url: 'https://wms.example.com/v2',
+        params: { LAYERS: 'radar-v2' },
+      });
+
+      const nextSource = layer.getSource()!;
+      expect(setSourceSpy).toHaveBeenCalledTimes(1);
+      expect(nextSource).toBeInstanceOf(ImageWMS);
+      expect(nextSource).not.toBe(initialSource);
+      expect(nextSource.getUrl()).toBe('https://wms.example.com/v2');
+      expect(nextSource.getParams()).toEqual({ LAYERS: 'radar-v2' });
+      expect(disposeSpy).toHaveBeenCalledOnce();
+      expect(svc.layers()).toBe(initialLayersRef);
+    });
+
+    it('replaces ImageStatic source when url, extent, or source type changes and skips no-op updates', () => {
+      svc.addLayer({
+        id: 'img-static',
+        type: 'image',
+        source: {
+          type: 'static',
+          url: 'https://cdn.example.com/map-1.png',
+          imageExtent: [0, 0, 10, 10],
+        },
+      } as ImageLayerConfig);
+
+      const layer = svc.getLayer('img-static') as ImageLayer<ImageStatic | ImageWMS>;
+      const initialSource = layer.getSource() as ImageStatic;
+      const setSourceSpy = vi.spyOn(layer, 'setSource');
+
+      // Identical URL and extent -> no-op
+      svc.updateImageLayerSource('img-static', {
+        type: 'static',
+        url: 'https://cdn.example.com/map-1.png',
+        imageExtent: [0, 0, 10, 10],
+      });
+      expect(setSourceSpy).not.toHaveBeenCalled();
+
+      // Changed extent -> replaces source and disposes old source
+      const initialDisposeSpy = vi.spyOn(initialSource, 'dispose');
+      svc.updateImageLayerSource('img-static', {
+        type: 'static',
+        url: 'https://cdn.example.com/map-1.png',
+        imageExtent: [0, 0, 20, 20],
+      });
+
+      const resizedSource = layer.getSource() as ImageStatic;
+      expect(setSourceSpy).toHaveBeenCalledTimes(1);
+      expect(resizedSource).toBeInstanceOf(ImageStatic);
+      expect(resizedSource.getImageExtent()).toEqual([0, 0, 20, 20]);
+      expect(initialDisposeSpy).toHaveBeenCalledOnce();
+
+      // Switch static -> wms
+      const resizedDisposeSpy = vi.spyOn(resizedSource, 'dispose');
+      svc.updateImageLayerSource('img-static', {
+        type: 'wms',
+        url: 'https://wms.example.com/service',
+        params: { LAYERS: 'clouds' },
+      });
+
+      const wmsSource = layer.getSource() as ImageWMS;
+      expect(wmsSource).toBeInstanceOf(ImageWMS);
+      expect(wmsSource.getUrl()).toBe('https://wms.example.com/service');
+      expect(wmsSource.getParams()).toEqual({ LAYERS: 'clouds' });
+      expect(resizedDisposeSpy).toHaveBeenCalledOnce();
+    });
+
+    it('clones and updates queued pendingConfigs before map readiness without mutating caller configs', () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      const callerSource = {
+        type: 'static' as const,
+        url: 'https://cdn.example.com/old.png',
+        imageExtent: [0, 0, 1, 1] as [number, number, number, number],
+      };
+      lateSvc.addLayer({
+        id: 'pending-img',
+        type: 'image',
+        source: callerSource,
+      } as ImageLayerConfig);
+
+      const nextSource = {
+        type: 'static' as const,
+        url: 'https://cdn.example.com/new.png',
+        imageExtent: [-5, -5, 5, 5] as [number, number, number, number],
+      };
+      lateSvc.updateImageLayerSource('pending-img', nextSource);
+      nextSource.imageExtent[0] = 999;
+
+      expect(callerSource.url).toBe('https://cdn.example.com/old.png');
+      expect(callerSource.imageExtent).toEqual([0, 0, 1, 1]);
+
+      mapService.flushReady(lateMap);
+
+      expect(lateMap.addLayer).toHaveBeenCalledOnce();
+      const layer = lateSvc.getLayer('pending-img') as ImageLayer<ImageStatic>;
+      const source = layer.getSource()!;
+      expect(source).toBeInstanceOf(ImageStatic);
+      expect(source.getUrl()).toBe('https://cdn.example.com/new.png');
+      expect(source.getImageExtent()).toEqual([-5, -5, 5, 5]);
+    });
+
+    it('safely ignores non-image layers and missing ids (active and pending)', () => {
+      svc.addLayer({ id: 'tile-only', type: 'tile', source: { type: 'osm' } } as TileLayerConfig);
+      expect(() => {
+        svc.updateImageLayerSource('tile-only', { type: 'wms', url: 'https://wms.example.com' });
+        svc.updateImageLayerSource('missing-img', { type: 'wms', url: 'https://wms.example.com' });
+      }).not.toThrow();
+
+      const { svc: lateSvc } = makeService(null);
+      lateSvc.addLayer({
+        id: 'pending-tile',
+        type: 'tile',
+        source: { type: 'osm' },
+      } as TileLayerConfig);
+      expect(() => {
+        lateSvc.updateImageLayerSource('pending-tile', {
+          type: 'wms',
+          url: 'https://wms.example.com',
+        });
+        lateSvc.updateImageLayerSource('missing-pending-img', {
+          type: 'wms',
+          url: 'https://wms.example.com',
+        });
       }).not.toThrow();
     });
   });

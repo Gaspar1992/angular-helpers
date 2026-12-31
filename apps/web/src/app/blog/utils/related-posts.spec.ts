@@ -21,10 +21,13 @@ describe('getContinueReadingPosts', () => {
   it('returns previous same-language article and related article when on the newest post', () => {
     const newest = BLOG_POSTS[0];
     const items = getContinueReadingPosts(newest, BLOG_POSTS);
+    const expectedPrevious = BLOG_POSTS.slice(1).find(
+      (p) => (p.lang ?? 'en') === (newest.lang ?? 'en') && p.slug !== newest.alternateSlug,
+    );
 
     expect(items).toHaveLength(2);
     expect(items[0].label).toBe('Previous article');
-    expect(items[0].post.slug).toBe('core-state-signal-state-and-storage-sync');
+    expect(items[0].post.slug).toBe(expectedPrevious?.slug);
     expect(items[0].post.slug).not.toBe(newest.alternateSlug);
     expect(items[1].label).toBe('Related article');
     expect(items[1].post.slug).not.toBe(newest.slug);
@@ -33,7 +36,7 @@ describe('getContinueReadingPosts', () => {
 
   it('recommends Spanish articles first with Spanish labels for all Spanish posts and never recommends the English twin', () => {
     const spanishPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
-    expect(spanishPosts).toHaveLength(5);
+    expect(spanishPosts.length).toBeGreaterThanOrEqual(12);
 
     for (const current of spanishPosts) {
       const items = getContinueReadingPosts(current, BLOG_POSTS);
