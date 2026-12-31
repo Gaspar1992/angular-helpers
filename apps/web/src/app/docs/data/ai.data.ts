@@ -323,6 +323,7 @@ export class HybridAssistantComponent {
       'Registers a named `AiProvider` factory in the multi-provider `AI_PROVIDERS` DI token inside `provideAi()`. Combine multiple `withProvider()` calls to register local and cloud models, then select them via `withRoutingPolicy()` or per-handle `{ provider: id }` overrides.',
     scope: 'provided',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: [
@@ -389,6 +390,7 @@ export function createOpenAiHandle() {
       'Configures the default provider routing policy stored in the `AI_ROUTING_POLICY` DI token inside `provideAi()`. Controls how built-in browser models, fallback providers, and named `withProvider()` entries are prioritized and failed over.',
     scope: 'provided',
     importPath: '@angular-helpers/ai',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-safe',
     related: [
@@ -931,7 +933,7 @@ export class InvoiceExtractorComponent {
       'Declarative, signal-driven AI resource primitive that automatically reruns and aborts in-flight prompts when signal inputs change, isolates each execution in a stateless session by default (`sessionMode: "stateless"`), skips execution when `request()` returns `undefined`, and supports runtime schema validation via `const` JSON Schema or Standard Schema v1.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai',
-    releaseChannel: 'unpublished',
+    releaseChannel: 'next',
     category: 'prompt-api',
     ssrSupport: 'ssr-noop',
     related: [
@@ -983,7 +985,6 @@ export class DocSummaryComponent {
     browserSupport: 'Chrome 138+ (built-in Prompt API) or any browser via withFallbackProvider()',
     requiresSecureContext: true,
     notes: [
-      'Upcoming API: not yet published in `@angular-helpers/ai@0.1.0` (`latest`) or `@angular-helpers/ai@22.0.0-next.0` (`@next`).',
       'Defaults to `sessionMode: "stateless"`: keeps the cached base session pristine, clones it per execution (or creates a fresh session when the provider omits `clone()`), and destroys each ephemeral session on completion, error, abort, or host `DestroyRef` cleanup so reactive reloads keep payload size and context usage constant.',
       'Set `sessionMode: "stateful"` to opt in to reusing one active session across reactive updates and `reload()` calls; calling `clear()` resets retained session state in both modes.',
       'Automatically aborts in-flight prompts via `AbortController` whenever `request()` emits a new value or the host `DestroyRef` runs.',
@@ -2380,6 +2381,7 @@ export function createSummaryParser() {
       'Configures Angular `TestBed` with a deterministic testing `AiProvider` and an injectable `AiTestingController` — modeled on `provideHttpClientTesting()` — with zero reliance on `window.LanguageModel` or live network calls.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/testing',
+    releaseChannel: 'next',
     category: 'ai-testing',
     ssrSupport: 'ssr-safe',
     related: [
@@ -2441,6 +2443,7 @@ export async function runPromptTest(): Promise<string> {
       'Deterministic `TestBed` controller for `@angular-helpers/ai`, modeled on Angular `HttpTestingController`. Intercepts pending prompt, streaming, structured, context measurement, and append requests and controls availability, download progress, and context overflow events.',
     scope: 'provided',
     importPath: '@angular-helpers/ai/testing',
+    releaseChannel: 'next',
     category: 'ai-testing',
     ssrSupport: 'ssr-safe',
     related: [
@@ -2558,6 +2561,7 @@ export async function verifyDownloadAndStreaming(): Promise<string> {
       'Pending AI request handle returned by `AiTestingController.expectOne()` and `match()`. Controls response flushing, incremental text and structured partial streaming, stream completion, error injection, and `AbortSignal` cancellation checks.',
     scope: 'helper',
     importPath: '@angular-helpers/ai/testing',
+    releaseChannel: 'next',
     category: 'ai-testing',
     ssrSupport: 'ssr-safe',
     related: [
@@ -2656,6 +2660,7 @@ export async function testStructuredStreaming() {
       'Test-runner-agnostic factories (`createMockAiProvider` and `createMockAiSession`) with zero Vitest, Jest, or Jasmine coupling. Ideal for unit-testing custom `AiProvider` routing, non-`TestBed` helpers, and session lifecycle assertions.',
     scope: 'helper',
     importPath: '@angular-helpers/ai/testing',
+    releaseChannel: 'next',
     category: 'ai-testing',
     ssrSupport: 'ssr-safe',
     related: [
