@@ -880,8 +880,22 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('resets unavailable ?lang=es&topic=storage on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
-    const queryParamMap = convertToParamMap({ lang: 'es', topic: 'storage', q: 'angular' });
+  function getUnavailableEsTopic(): string {
+    const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
+    const unavailableTopic = BLOG_TOPICS.find(
+      (topic) =>
+        topic.value !== 'all' &&
+        !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
+    );
+    if (!unavailableTopic) {
+      throw new Error('Expected at least one English-only topic in BLOG_TOPICS');
+    }
+    return unavailableTopic.value;
+  }
+
+  it('resets unavailable Spanish topic on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+    const unavailableTopic = getUnavailableEsTopic();
+    const queryParamMap = convertToParamMap({ lang: 'es', topic: unavailableTopic, q: 'angular' });
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         snapshot: { queryParamMap },
@@ -932,7 +946,8 @@ describe('BlogComponent', () => {
     );
   });
 
-  it('cross-validates queryParamMap navigation to ?lang=es&topic=security without causing a navigation loop', () => {
+  it('cross-validates queryParamMap navigation to an unavailable Spanish topic without causing a navigation loop', () => {
+    const unavailableTopic = getUnavailableEsTopic();
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
@@ -951,7 +966,7 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: 'security' }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableTopic }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -1031,11 +1046,12 @@ describe('BlogComponent', () => {
   });
 
   it('keeps tabindex=0 on All topics as a roving-focus fallback if selectedTopic is absent from topics()', () => {
+    const unavailableTopic = getUnavailableEsTopic();
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set('storage');
+    fixture.componentInstance.selectedTopic.set(unavailableTopic);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
