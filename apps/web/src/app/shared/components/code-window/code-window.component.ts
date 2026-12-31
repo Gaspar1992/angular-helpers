@@ -806,17 +806,6 @@ export class CodeWindowComponent {
     }
   }
 
-  updateOverflowState(): void {
-    const strip = this.tabsScroll();
-    strip?.refresh();
-    if (strip?.hasOverflow()) {
-      const container = this.tabsContainer()?.nativeElement;
-      if (container) {
-        this.hiddenCount.set(this.computeHiddenTabCount(container));
-      }
-    }
-  }
-
   protected onTabsScrollStateChange(state: HorizontalScrollState): void {
     if (!state.hasOverflow) {
       this.hiddenCount.set(0);
