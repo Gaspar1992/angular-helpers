@@ -1678,7 +1678,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/adk-ssr',
     description:
-      'Server-only secondary entry point (@angular-helpers/ai/adk) that bridges Google ADK (@google/adk) Runner instances to Angular SSR via standard Web Fetch (createAdkWebHandler) and Express (createAdkExpressHandler) SSE handlers, plus toAdkFunctionTool for adapting AiToolDescriptor tools.',
+      'Server-only secondary entry point (@angular-helpers/ai/adk) that bridges Google ADK (@google/adk) Runner instances to Angular SSR via Web Fetch (createAdkWebHandler) and Express (createAdkExpressHandler) SSE handlers, adapts AiToolDescriptor tools (toAdkFunctionTool), and adds multi-model BaseLlm support for Anthropic, OpenAI / OpenAI-compatible endpoints (LM Studio, vLLM, Groq, Together), and local Ollama via AdkWireDriverLlm and LLMRegistry helpers.',
     fnName: null,
     apiName: '@angular-helpers/ai/adk',
     ssrSupport: 'ssr-safe',

@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 159,
-    endLine: 161,
+    startLine: 155,
+    endLine: 157,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
@@ -331,23 +331,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-event-listener': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-event-listener.ts',
-    startLine: 50,
-    endLine: 176,
+    startLine: 57,
+    endLine: 192,
   },
   '/docs/browser-web-apis/inject-key-modifier': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-modifier.ts',
-    startLine: 80,
-    endLine: 167,
+    startLine: 88,
+    endLine: 193,
   },
   '/docs/browser-web-apis/inject-key-stroke': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-key-stroke.ts',
     startLine: 94,
-    endLine: 149,
+    endLine: 154,
   },
   '/docs/browser-web-apis/inject-magic-keys': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-magic-keys.ts',
-    startLine: 142,
-    endLine: 319,
+    startLine: 143,
+    endLine: 341,
   },
   '/docs/browser-web-apis/inject-media-query': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-media-query.ts',
@@ -491,8 +491,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/server-sent-events': {
     sourcePath: 'libs/browser-web-apis/realtime/src/services/server-sent-events.service.ts',
-    startLine: 40,
-    endLine: 228,
+    startLine: 35,
+    endLine: 157,
   },
   '/docs/browser-web-apis/speech-recognition': {
     sourcePath: 'libs/browser-web-apis/media/src/services/speech-recognition.service.ts',
@@ -766,8 +766,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
-    startLine: 111,
-    endLine: 337,
+    startLine: 124,
+    endLine: 454,
   },
   '/docs/openlayers/attribution-control': {
     sourcePath: 'libs/openlayers/controls/src/features/attribution-control.component.ts',
@@ -867,7 +867,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',
     startLine: 74,
-    endLine: 640,
+    endLine: 688,
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
@@ -906,8 +906,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/security/hibp': {
     sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
-    startLine: 45,
-    endLine: 114,
+    startLine: 76,
+    endLine: 309,
   },
   '/docs/security/input-sanitizer': {
     sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',
@@ -1097,12 +1097,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
     startLine: 213,
-    endLine: 473,
+    endLine: 508,
   },
   '/docs/yjs/inject-yjs-awareness': {
     sourcePath: 'libs/yjs/awareness/src/index.ts',
-    startLine: 88,
-    endLine: 424,
+    startLine: 103,
+    endLine: 504,
   },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
@@ -1111,8 +1111,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-undo-manager': {
     sourcePath: 'libs/yjs/src/yjs-undo.ts',
-    startLine: 37,
-    endLine: 98,
+    startLine: 89,
+    endLine: 263,
   },
   '/docs/yjs/inject-yjs-websocket': {
     sourcePath: 'libs/yjs/websocket/src/index.ts',
@@ -1126,8 +1126,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/yjs-signal': {
     sourcePath: 'libs/yjs/src/yjs-signal.ts',
-    startLine: 792,
-    endLine: 1057,
+    startLine: 835,
+    endLine: 1169,
   },
   '/docs/yjs/yjs-text-directive': {
     sourcePath: 'libs/yjs/src/yjs-text.directive.ts',

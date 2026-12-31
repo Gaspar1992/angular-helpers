@@ -728,6 +728,10 @@ export class CodeWindowComponent {
     viewChildren<ElementRef<HTMLButtonElement>>('overflowMenuItem');
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private lastActiveTab: number | null = null;
+  private cachedTabOffsets: readonly { readonly left: number; readonly right: number }[] = [];
+  private cachedTabsRef: readonly CodeTab[] | null = null;
+  private cachedTabButtonsRef: readonly ElementRef<HTMLButtonElement>[] | null = null;
+  private cachedContainerWidth = -1;
 
   protected readonly hiddenCount = signal(0);
   protected readonly overflowMenuOpen = signal(false);
@@ -741,19 +745,27 @@ export class CodeWindowComponent {
       const idx = this.activeTab();
       const buttons = this.tabButtons();
       const strip = this.tabsScroll();
+      const currentTabs = untracked(() => this.tabs());
+
+      if (!strip || buttons.length !== currentTabs.length) return;
+
+      const tabsChanged =
+        this.cachedTabsRef !== null &&
+        (this.cachedTabsRef !== currentTabs || this.cachedTabButtonsRef !== buttons);
+
       if (this.lastActiveTab !== null && this.lastActiveTab !== idx) {
-        strip?.scrollElementIntoView(buttons[idx]?.nativeElement);
+        strip.scrollElementIntoView(buttons[idx]?.nativeElement);
       } else {
-        strip?.refresh();
+        strip.refresh();
       }
       this.lastActiveTab = idx;
-    });
 
-    effect(() => {
-      // Re-measure when the list of tabs changes.
-      this.tabs();
-      this.tabButtons();
-      this.tabsScroll()?.refresh();
+      if (tabsChanged && untracked(() => strip.hasOverflow())) {
+        const container = this.tabsContainer()?.nativeElement;
+        if (container) {
+          this.hiddenCount.set(this.computeHiddenTabCount(container));
+        }
+      }
     });
 
     effect(() => {
@@ -795,7 +807,14 @@ export class CodeWindowComponent {
   }
 
   updateOverflowState(): void {
-    this.tabsScroll()?.refresh();
+    const strip = this.tabsScroll();
+    strip?.refresh();
+    if (strip?.hasOverflow()) {
+      const container = this.tabsContainer()?.nativeElement;
+      if (container) {
+        this.hiddenCount.set(this.computeHiddenTabCount(container));
+      }
+    }
   }
 
   protected onTabsScrollStateChange(state: HorizontalScrollState): void {
@@ -811,33 +830,66 @@ export class CodeWindowComponent {
     }
   }
 
+  private getTabOffsets(
+    container: HTMLDivElement,
+    buttons: readonly ElementRef<HTMLButtonElement>[],
+  ): readonly { readonly left: number; readonly right: number }[] {
+    const currentTabs = untracked(() => this.tabs());
+    const containerWidth = container.clientWidth;
+
+    if (
+      this.cachedTabsRef === currentTabs &&
+      this.cachedTabButtonsRef === buttons &&
+      this.cachedContainerWidth === containerWidth
+    ) {
+      return this.cachedTabOffsets;
+    }
+
+    const containerOffsetLeft = container.offsetLeft;
+    const offsets: { readonly left: number; readonly right: number }[] = [];
+
+    for (const ref of buttons) {
+      const btn = ref.nativeElement;
+      const width = btn.offsetWidth;
+      if (width > 0) {
+        const baseOffset = btn.offsetParent === container ? 0 : containerOffsetLeft;
+        const left = btn.offsetLeft - baseOffset;
+        offsets.push({ left, right: left + width });
+      }
+    }
+
+    this.cachedTabsRef = currentTabs;
+    this.cachedTabButtonsRef = buttons;
+    this.cachedContainerWidth = containerWidth;
+    this.cachedTabOffsets = offsets;
+    return offsets;
+  }
+
   private computeHiddenTabCount(container: HTMLDivElement): number {
     const buttons = this.tabButtons();
     const total = buttons.length;
     if (total <= 1) return 0;
 
-    const containerRect = container.getBoundingClientRect();
-    if (containerRect.width > 0) {
-      let measuredAny = false;
-      let clipped = 0;
+    const clientWidth = container.clientWidth;
+    if (clientWidth > 0) {
+      const offsets = this.getTabOffsets(container, buttons);
+      if (offsets.length > 0) {
+        const visibleLeft = container.scrollLeft;
+        const visibleRight = visibleLeft + clientWidth;
+        let clipped = 0;
 
-      for (const ref of buttons) {
-        const rect = ref.nativeElement.getBoundingClientRect();
-        if (rect.width > 0) {
-          measuredAny = true;
-          if (rect.left < containerRect.left - 2 || rect.right > containerRect.right + 2) {
+        for (const tab of offsets) {
+          if (tab.left < visibleLeft - 2 || tab.right > visibleRight + 2) {
             clipped++;
           }
         }
-      }
 
-      if (measuredAny) {
         return Math.max(1, clipped);
       }
     }
 
-    // Fallback when layout geometry is mocked without bounding rects (e.g. jsdom).
-    const hiddenRatio = Math.max(0, 1 - container.clientWidth / container.scrollWidth);
+    // Fallback when layout geometry is mocked without tab widths (e.g. jsdom).
+    const hiddenRatio = Math.max(0, 1 - clientWidth / container.scrollWidth);
     return Math.max(1, Math.min(total - 1, Math.round(total * hiddenRatio)));
   }
 

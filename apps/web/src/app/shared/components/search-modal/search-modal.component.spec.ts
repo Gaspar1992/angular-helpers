@@ -1005,7 +1005,8 @@ describe('SearchModalComponent', () => {
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 
-  it('shows horizontal scroll buttons and conditional fades only on overflowing filter strips', () => {
+  it('shows horizontal scroll buttons and conditional fades only on overflowing filter strips', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
 
@@ -1026,6 +1027,7 @@ describe('SearchModalComponent', () => {
     });
     categoryStrip.dispatchEvent(new Event('scroll'));
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
@@ -1044,6 +1046,7 @@ describe('SearchModalComponent', () => {
       scrollLeft: 0,
     });
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-testid="search-category-scroll-left"]')).toBeNull();
@@ -1075,6 +1078,7 @@ describe('SearchModalComponent', () => {
     // Mid-scroll: both buttons enabled, both fades visible
     packageStrip.scrollLeft = 240;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
@@ -1087,6 +1091,7 @@ describe('SearchModalComponent', () => {
     // At end boundary: left enabled, right aria-disabled, left fade only
     packageStrip.scrollLeft = 615;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(pkgLeft.disabled).toBe(false);
@@ -1097,7 +1102,8 @@ describe('SearchModalComponent', () => {
     expect(el.querySelector('[data-testid="search-package-fade-right"]')).toBeNull();
   });
 
-  it('scrolls overflowing filter strips with scrollBy and falls back to scrollLeft when unavailable', () => {
+  it('scrolls overflowing filter strips with scrollBy and falls back to scrollLeft when unavailable', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
 
@@ -1121,6 +1127,7 @@ describe('SearchModalComponent', () => {
     });
     packageStrip.scrollBy = scrollBySpy as unknown as typeof packageStrip.scrollBy;
     packageStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const pkgLeft = el.querySelector<HTMLButtonElement>(
@@ -1156,6 +1163,7 @@ describe('SearchModalComponent', () => {
     });
     Object.defineProperty(categoryStrip, 'scrollBy', { configurable: true, value: undefined });
     categoryStrip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const catRight = el.querySelector<HTMLButtonElement>(
@@ -1287,7 +1295,8 @@ describe('SearchModalComponent', () => {
     expect(fixture.componentInstance.selectedPackage()).toBe('storage');
   });
 
-  it('retains focus on scroll buttons at boundaries, ignores disabled activation, and preserves Tab order', () => {
+  it('retains focus on scroll buttons at boundaries, ignores disabled activation, and preserves Tab order', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -1325,6 +1334,7 @@ describe('SearchModalComponent', () => {
 
       categoryStrip.dispatchEvent(new Event('scroll'));
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const catLeft = el.querySelector<HTMLButtonElement>(
@@ -1399,7 +1409,8 @@ describe('SearchModalComponent', () => {
     }
   });
 
-  it('moves focus to the search input when resize removes overflow while a scroll button holds focus', () => {
+  it('moves focus to the search input when resize removes overflow while a scroll button holds focus', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(SearchModalComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -1416,6 +1427,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const pkgRight = el.querySelector<HTMLButtonElement>(
@@ -1431,6 +1443,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(el.querySelector('[data-testid="search-package-scroll-right"]')).toBeNull();
@@ -1443,6 +1456,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       const packageChip = el.querySelector<HTMLButtonElement>(
@@ -1457,6 +1471,7 @@ describe('SearchModalComponent', () => {
         scrollLeft: 0,
       });
       packageStrip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       expect(document.activeElement).toBe(packageChip);

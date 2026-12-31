@@ -4,6 +4,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -290,6 +291,104 @@ describe('injectKeyStroke', () => {
       ref.pause();
       ref.stop();
       expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should attach outside NgZone and only re-enter NgZone when a matching key fires', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    let attachedOutsideAngular = false;
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const originalAdd = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === 'keydown') {
+        attachedOutsideAngular = insideRunOutside;
+      }
+      originalAdd(type, listener, options);
+    }) as typeof window.addEventListener);
+
+    let insideRun = false;
+    const handlerInsideRunStates: boolean[] = [];
+    const originalRun = ngZone.run.bind(ngZone);
+    const runSpy = vi.spyOn(ngZone, 'run').mockImplementation((fn) => {
+      insideRun = true;
+      try {
+        return originalRun(fn);
+      } finally {
+        insideRun = false;
+      }
+    });
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    TestBed.runInInjectionContext(() => {
+      const handler = vi.fn(() => {
+        handlerInsideRunStates.push(insideRun);
+      });
+      const ref = injectKeyStroke('k', handler, { dedupe: true, ignoreInputs: true });
+
+      expect(attachedOutsideAngular).toBe(true);
+      runSpy.mockClear();
+
+      // Non-matching key -> 0 NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      // Held repeat -> 0 NgZone.run calls
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', repeat: true }));
+      // Editable input -> 0 NgZone.run calls
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+
+      expect(handler).not.toHaveBeenCalled();
+      expect(runSpy).not.toHaveBeenCalled();
+
+      // Matching key -> 1 NgZone.run call with handler executing inside NgZone.run
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', repeat: false }));
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(handlerInsideRunStates).toEqual([true]);
+
+      ref.stop();
+    });
+
+    input.remove();
+  });
+
+  it('should work in zoneless environments (NgZone: null) without errors', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const handler = vi.fn();
+      const ref = injectKeyStroke('Escape', handler);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      expect(handler).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      ref.stop();
     });
   });
 });

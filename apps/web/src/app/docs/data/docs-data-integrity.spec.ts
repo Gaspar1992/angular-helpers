@@ -301,10 +301,18 @@ describe('Docs data integrity', () => {
   });
 
   describe('AI docs snippet TypeScript compilation', () => {
-    const sourceFileCache = new Map<string, ts.SourceFile>();
+    let cachedCompilerOptions: ts.CompilerOptions | undefined;
+    let cachedBaseHost: ts.CompilerHost | undefined;
+    const cachedSourceFiles = new Map<string, ts.SourceFile | undefined>();
     let previousProgram: ts.Program | undefined;
 
-    function typecheckSnippets(snippets: ReadonlyArray<{ id: string; code: string }>): string[] {
+    function getCompilerContext(): {
+      compilerOptions: ts.CompilerOptions;
+      baseHost: ts.CompilerHost;
+    } {
+      if (cachedCompilerOptions && cachedBaseHost) {
+        return { compilerOptions: cachedCompilerOptions, baseHost: cachedBaseHost };
+      }
       const repoRoot = getRepoRoot();
       const tsconfigPath = path.join(repoRoot, 'tsconfig.json');
       const configFile = ts.readConfigFile(tsconfigPath, (filePath) =>
@@ -315,7 +323,7 @@ describe('Docs data integrity', () => {
       }
 
       const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, repoRoot);
-      const compilerOptions: ts.CompilerOptions = {
+      cachedCompilerOptions = {
         ...parsed.options,
         strict: true,
         noUnusedLocals: true,
@@ -323,6 +331,14 @@ describe('Docs data integrity', () => {
         noEmit: true,
         skipLibCheck: true,
       };
+      cachedBaseHost = ts.createCompilerHost(cachedCompilerOptions);
+
+      return { compilerOptions: cachedCompilerOptions, baseHost: cachedBaseHost };
+    }
+
+    function typecheckSnippets(snippets: ReadonlyArray<{ id: string; code: string }>): string[] {
+      const repoRoot = getRepoRoot();
+      const { compilerOptions, baseHost } = getCompilerContext();
 
       const virtualDir = path.join(repoRoot, 'apps/web/src/app/docs/data/__virtual_ai_snippets__');
       const virtualFiles = new Map<string, { id: string; code: string }>();
@@ -331,7 +347,6 @@ describe('Docs data integrity', () => {
         virtualFiles.set(path.resolve(fileName), snippet);
       }
 
-      const baseHost = ts.createCompilerHost(compilerOptions);
       const host: ts.CompilerHost = {
         ...baseHost,
         fileExists: (fileName) =>
@@ -344,11 +359,8 @@ describe('Docs data integrity', () => {
           if (virtual) {
             return ts.createSourceFile(fileName, virtual.code, languageVersion, true);
           }
-          if (!shouldCreateNewSourceFile) {
-            const cached = sourceFileCache.get(resolved);
-            if (cached) {
-              return cached;
-            }
+          if (!shouldCreateNewSourceFile && cachedSourceFiles.has(resolved)) {
+            return cachedSourceFiles.get(resolved);
           }
           const sourceFile = baseHost.getSourceFile(
             fileName,
@@ -356,9 +368,7 @@ describe('Docs data integrity', () => {
             onError,
             shouldCreateNewSourceFile,
           );
-          if (sourceFile) {
-            sourceFileCache.set(resolved, sourceFile);
-          }
+          cachedSourceFiles.set(resolved, sourceFile);
           return sourceFile;
         },
       };
@@ -400,7 +410,7 @@ describe('Docs data integrity', () => {
         code: service.example,
       }));
       expect(typecheckSnippets(snippets)).toEqual([]);
-    }, 60_000);
+    }, 30_000);
 
     it('catches injected strict TypeScript errors in AI snippets', () => {
       const brokenSnippet = `import { inject } from '@angular/core';

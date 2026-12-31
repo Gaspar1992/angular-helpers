@@ -1,6 +1,7 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { AnalyticsService } from '../../../core/services/analytics.service';
@@ -42,12 +43,13 @@ describe('ShareActionsComponent', () => {
     });
   });
 
-  it('builds canonical and LinkedIn share URLs from relative paths and router fallback', () => {
+  it('builds canonical and LinkedIn share URLs from relative paths and router fallback preserving query and fragment', () => {
     const fixture = TestBed.createComponent(ShareActionsComponent);
     fixture.componentRef.setInput('title', 'WorkerPool');
     fixture.detectChanges();
 
-    const expectedCanonical = 'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool';
+    const expectedCanonical =
+      'https://gaspar1992.github.io/angular-helpers/docs/core/worker-pool?v=22#api';
     expect(fixture.componentInstance.canonicalUrl()).toBe(expectedCanonical);
 
     const link = fixture.nativeElement.querySelector(
@@ -313,5 +315,149 @@ describe('ShareActionsComponent', () => {
     fixture.detectChanges();
 
     expect(copyBtn.textContent?.trim()).toBe('Copiar enlace');
+  });
+
+  it('reactively tracks Router NavigationEnd updates when no explicit url input is provided', async () => {
+    const routerEvents$ = new Subject<NavigationEnd>();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ShareActionsComponent],
+      providers: [
+        {
+          provide: Router,
+          useValue: {
+            url: '/docs/browser-web-apis/clipboard?v=21&tab=api',
+            events: routerEvents$.asObservable(),
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'ClipboardService');
+    fixture.componentRef.setInput('utmCampaign', 'docs-share');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe(
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/clipboard?v=21&tab=api',
+    );
+
+    routerEvents$.next(
+      new NavigationEnd(
+        2,
+        '/docs/browser-web-apis/clipboard?v=21&tab=demo&variant=fn',
+        '/docs/browser-web-apis/clipboard?v=21&tab=demo&variant=fn',
+      ),
+    );
+    fixture.detectChanges();
+
+    const expectedAfterNav =
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/clipboard?v=21&tab=demo&variant=fn';
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedAfterNav);
+
+    fixture.componentInstance.copyLink();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeTextMock).toHaveBeenCalledWith(expectedAfterNav);
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const sharedTarget = decodeURIComponent(
+      new URL(link.getAttribute('href') ?? '').searchParams.get('url') ?? '',
+    );
+    expect(sharedTarget).toBe(
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/clipboard?v=21&tab=demo&variant=fn&utm_source=linkedin&utm_medium=social&utm_campaign=docs-share',
+    );
+  });
+
+  it('preserves query parameters and fragments for demo and overview URLs while keeping LinkedIn UTM params before the fragment', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Browser Web APIs Demo');
+    fixture.componentRef.setInput(
+      'url',
+      '/demo/browser-apis?tab=realtime&service=web-transport#web-transport',
+    );
+    fixture.componentRef.setInput('utmCampaign', 'demo-share');
+    fixture.detectChanges();
+
+    const expectedDemoUrl =
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?tab=realtime&service=web-transport#web-transport';
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedDemoUrl);
+
+    fixture.componentInstance.copyLink();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeTextMock).toHaveBeenCalledWith(expectedDemoUrl);
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const sharedTarget = decodeURIComponent(
+      new URL(link.getAttribute('href') ?? '').searchParams.get('url') ?? '',
+    );
+    expect(sharedTarget).toBe(
+      'https://gaspar1992.github.io/angular-helpers/demo/browser-apis?tab=realtime&service=web-transport&utm_source=linkedin&utm_medium=social&utm_campaign=demo-share#web-transport',
+    );
+
+    fixture.componentRef.setInput('url', '/docs/browser-web-apis?v=21#group-clipboard');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.canonicalUrl()).toBe(
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis?v=21#group-clipboard',
+    );
+  });
+
+  it('strips tracking parameters (utm_*, fbclid, gclid) and trailing slashes while preserving functional state', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'ClipboardService');
+    fixture.componentRef.setInput(
+      'url',
+      '/docs/browser-web-apis/clipboard/?v=21&utm_source=linkedin&utm_medium=social&utm_campaign=old-campaign&utm_content=cta&fbclid=fb123&gclid=g456#api',
+    );
+    fixture.componentRef.setInput('utmCampaign', 'docs-share');
+    fixture.detectChanges();
+
+    const expectedSanitized =
+      'https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/clipboard?v=21#api';
+    expect(fixture.componentInstance.canonicalUrl()).toBe(expectedSanitized);
+
+    fixture.componentInstance.copyLink();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeTextMock).toHaveBeenCalledWith(expectedSanitized);
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const sharedTarget = new URL(
+      decodeURIComponent(new URL(link.getAttribute('href') ?? '').searchParams.get('url') ?? ''),
+    );
+    expect(sharedTarget.pathname).toBe('/angular-helpers/docs/browser-web-apis/clipboard');
+    expect(sharedTarget.searchParams.get('v')).toBe('21');
+    expect(sharedTarget.searchParams.getAll('utm_source')).toEqual(['linkedin']);
+    expect(sharedTarget.searchParams.getAll('utm_medium')).toEqual(['social']);
+    expect(sharedTarget.searchParams.getAll('utm_campaign')).toEqual(['docs-share']);
+    expect(sharedTarget.searchParams.has('utm_content')).toBe(false);
+    expect(sharedTarget.searchParams.has('fbclid')).toBe(false);
+    expect(sharedTarget.searchParams.has('gclid')).toBe(false);
+    expect(sharedTarget.hash).toBe('#api');
+  });
+
+  it('sanitizes absolute URLs while preserving explicit static URLs without trailing slashes', () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Blog Post');
+    fixture.componentRef.setInput(
+      'url',
+      'https://gaspar1992.github.io/angular-helpers/blog/signals/?utm_source=twitter&gclid=1#intro',
+    );
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.canonicalUrl()).toBe(
+      'https://gaspar1992.github.io/angular-helpers/blog/signals#intro',
+    );
   });
 });

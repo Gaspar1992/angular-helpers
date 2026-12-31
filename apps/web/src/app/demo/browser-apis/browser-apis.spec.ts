@@ -132,7 +132,8 @@ describe('BrowserApisComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows external scroll buttons with disabled boundary states based on horizontal scroll position', () => {
+  it('shows external scroll buttons with disabled boundary states based on horizontal scroll position', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.detectChanges();
 
@@ -143,6 +144,7 @@ describe('BrowserApisComponent', () => {
     // At scroll start with overflow: both external buttons render, left disabled, right enabled
     mockHorizontalScrollMetrics(tablist!, { clientWidth: 320, scrollWidth: 640, scrollLeft: 0 });
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const leftBtn = host.querySelector<HTMLButtonElement>('[data-testid="tab-scroll-left"]');
@@ -159,6 +161,7 @@ describe('BrowserApisComponent', () => {
     // Mid-scroll: both left and right scroll buttons are enabled
     tablist!.scrollLeft = 120;
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
@@ -169,6 +172,7 @@ describe('BrowserApisComponent', () => {
     // Near end within 1px fractional DPR tolerance (319.5 + 320 >= 640 - 1): left enabled, right aria-disabled
     tablist!.scrollLeft = 319.5;
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn?.disabled).toBe(false);
@@ -177,7 +181,8 @@ describe('BrowserApisComponent', () => {
     expect(rightBtn?.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('hides both scroll buttons when all six tabs fit without horizontal overflow', () => {
+  it('hides both scroll buttons when all six tabs fit without horizontal overflow', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(BrowserApisComponent);
     fixture.detectChanges();
 
@@ -187,6 +192,7 @@ describe('BrowserApisComponent', () => {
 
     mockHorizontalScrollMetrics(tablist!, { clientWidth: 800, scrollWidth: 640, scrollLeft: 0 });
     tablist!.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();

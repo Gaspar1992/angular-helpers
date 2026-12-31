@@ -47,6 +47,7 @@ export class RegexWorkerPoolService implements OnDestroy {
 
     this.pool = injectWorkerPool(workerUrl, {
       defaultTimeout: this.defaults?.defaultTimeout || 5000,
+      lazy: true,
       fallbackWorkerCode: REGEX_WORKER_INLINE,
       fallbackExecutor: async (type, data) => {
         if (type !== 'regex-test') throw new Error(`Unknown task type: ${type}`);
@@ -97,6 +98,14 @@ export class RegexWorkerPoolService implements OnDestroy {
     this.destroyRef?.onDestroy(() => {
       this.pool.terminate();
     });
+  }
+
+  /**
+   * Pre-initializes the underlying Web Worker pool so the first regex test
+   * does not incur worker startup latency.
+   */
+  warmUp(): void {
+    this.pool.warmUp();
   }
 
   /**

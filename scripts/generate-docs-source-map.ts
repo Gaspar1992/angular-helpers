@@ -13,7 +13,6 @@
 
 /* oxlint-disable no-console */
 
-import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,6 +29,8 @@ import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.d
 import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
+import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
+import { resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 
 export interface DocsSourceLocation {
   readonly sourcePath: string;
@@ -98,20 +99,6 @@ function getCompilerOptions(): ts.CompilerOptions {
     noEmit: true,
     skipLibCheck: true,
   };
-}
-
-function resolveAliasedSymbol(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
-  let current = symbol;
-  const seen = new Set<ts.Symbol>([current]);
-  while (current.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(current);
-    if (!next || next === current || seen.has(next)) {
-      break;
-    }
-    seen.add(next);
-    current = next;
-  }
-  return current;
 }
 
 function getEnclosingDeclarationNode(decl: ts.Declaration): ts.Node {
@@ -477,15 +464,6 @@ function renderDocsSourceMapModule(sourceMap: Readonly<Record<string, DocsSource
     '}',
     '',
   ].join('\n');
-}
-
-function formatWithOxfmt(filePath: string): void {
-  const localOxfmt = path.join(ROOT_DIR, 'node_modules', '.bin', 'oxfmt');
-  if (fs.existsSync(localOxfmt)) {
-    execFileSync(localOxfmt, [filePath], { cwd: ROOT_DIR, stdio: 'inherit' });
-  } else {
-    execFileSync('pnpm', ['exec', 'oxfmt', filePath], { cwd: ROOT_DIR, stdio: 'inherit' });
-  }
 }
 
 function main(): void {

@@ -68,6 +68,29 @@ function parseTagsHeader(raw: string | null | undefined): readonly string[] {
   return [];
 }
 
+const INVALIDATION_CONCURRENCY = 16;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+  const workerCount = Math.min(limit, items.length);
+  let nextIndex = 0;
+
+  const runWorker = async (): Promise<void> => {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex++;
+      await worker(items[currentIndex]);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+}
+
 /**
  * Creates an offline cache interceptor that leverages native Cache API in the worker thread.
  * Only caches GET requests.
@@ -86,13 +109,14 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   const cachePolicy = normalizeCachePolicy(config);
 
   let cachePromise: Promise<Cache> | null = null;
+  let storeDeletePromise: Promise<void> | null = null;
   const pendingWrites = new Map<string, Promise<void>>();
   const pendingWriteRecords = new Set<PendingWriteRecord>();
   const inFlightRevalidations = new Map<string, Promise<void>>();
   const tracker = createInFlightTracker<OfflineFlightRecord>();
   const entryMeta = new Map<string, OfflineEntryMeta>();
 
-  const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
+  const openOrReuseCache = (cacheContext: CacheStorage): Promise<Cache> => {
     if (!cachePromise) {
       const pending = cacheContext.open(cacheName).catch((err: unknown) => {
         if (cachePromise === pending) {
@@ -103,6 +127,18 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       cachePromise = pending;
     }
     return cachePromise;
+  };
+
+  const getCache = (cacheContext: CacheStorage): Promise<Cache> => {
+    if (!storeDeletePromise) {
+      return openOrReuseCache(cacheContext);
+    }
+    return (async () => {
+      while (storeDeletePromise) {
+        await storeDeletePromise;
+      }
+      return openOrReuseCache(cacheContext);
+    })();
   };
 
   getWorkerCacheRegistry().register(async (filter) => {
@@ -117,25 +153,73 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       }
     });
 
-    const writesToAwait: Promise<void>[] = [];
-    for (const record of pendingWriteRecords) {
-      if (compiled.matches(record)) {
-        record.cancelled = true;
-        writesToAwait.push(record.promise);
+    const cancelMatchingPendingWrites = (): Promise<void>[] => {
+      const writesToAwait: Promise<void>[] = [];
+      for (const record of pendingWriteRecords) {
+        if (compiled.matches(record)) {
+          record.cancelled = true;
+          writesToAwait.push(record.promise);
+        }
       }
-    }
-    if (writesToAwait.length > 0) {
-      await Promise.allSettled(writesToAwait);
-    }
+      return writesToAwait;
+    };
 
+    const initialWritesToAwait = cancelMatchingPendingWrites();
     const cacheContext = typeof caches !== 'undefined' ? caches : null;
+
     if (!cacheContext) {
+      if (initialWritesToAwait.length > 0) {
+        await Promise.allSettled(initialWritesToAwait);
+      }
       for (const [key, meta] of Array.from(entryMeta.entries())) {
         if (compiled.matches(meta)) {
           entryMeta.delete(key);
         }
       }
       return 0;
+    }
+
+    if (filter.all === true && typeof cacheContext.delete === 'function') {
+      while (storeDeletePromise) {
+        await storeDeletePromise;
+      }
+
+      let resolveDelete!: () => void;
+      const deleteGate = new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      });
+      storeDeletePromise = deleteGate;
+
+      try {
+        const remainingWrites = cancelMatchingPendingWrites();
+        const writesToAwait =
+          initialWritesToAwait.length > 0 || remainingWrites.length > 0
+            ? Array.from(new Set([...initialWritesToAwait, ...remainingWrites]))
+            : [];
+        if (writesToAwait.length > 0) {
+          await Promise.allSettled(writesToAwait);
+        }
+
+        const existingCache = await openOrReuseCache(cacheContext);
+        const evicted =
+          typeof existingCache.keys === 'function'
+            ? (await existingCache.keys()).length
+            : entryMeta.size;
+
+        cachePromise = null;
+        entryMeta.clear();
+        const deleted = await cacheContext.delete(cacheName);
+        return deleted === false ? 0 : evicted;
+      } finally {
+        if (storeDeletePromise === deleteGate) {
+          storeDeletePromise = null;
+        }
+        resolveDelete();
+      }
+    }
+
+    if (initialWritesToAwait.length > 0) {
+      await Promise.allSettled(initialWritesToAwait);
     }
 
     const cache = await getCache(cacheContext);
@@ -145,7 +229,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
       const keys = await cache.keys();
       const needsTagInspection = !filter.all && Array.isArray(filter.tags);
 
-      for (const request of keys) {
+      await runWithConcurrency(keys, INVALIDATION_CONCURRENCY, async (request) => {
         const keyUrl = typeof request === 'string' ? request : request.url;
         const meta = entryMeta.get(keyUrl);
         let shouldDelete = false;
@@ -154,16 +238,31 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
           shouldDelete = true;
         } else {
           const canonicalUrl = meta?.url ?? decodeCanonicalUrlFromCacheKey(keyUrl);
+          if (!compiled.matchesUrl({ url: canonicalUrl, rawUrl: meta?.rawUrl })) {
+            return;
+          }
+
           let tags = meta?.tags;
+          let hydratedFromCache = false;
           if (needsTagInspection && tags === undefined) {
             const matched = await cache.match(request);
             tags = parseTagsHeader(matched?.headers.get(OFFLINE_CACHE_DEFAULTS.HEADER_CACHE_TAGS));
+            hydratedFromCache = matched !== undefined && matched !== null;
           }
+
           shouldDelete = compiled.matches({
             url: canonicalUrl,
             rawUrl: meta?.rawUrl,
             tags,
           });
+
+          if (!shouldDelete && hydratedFromCache && !entryMeta.has(keyUrl)) {
+            entryMeta.set(keyUrl, {
+              url: canonicalUrl,
+              rawUrl: canonicalUrl,
+              tags: tags ?? [],
+            });
+          }
         }
 
         if (shouldDelete) {
@@ -173,17 +272,22 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
             evicted++;
           }
         }
-      }
+      });
     } else {
+      const matchingKeys: string[] = [];
       for (const [keyUrl, meta] of Array.from(entryMeta.entries())) {
         if (compiled.matches(meta)) {
-          const deleted = await cache.delete(keyUrl);
-          entryMeta.delete(keyUrl);
-          if (deleted) {
-            evicted++;
-          }
+          matchingKeys.push(keyUrl);
         }
       }
+
+      await runWithConcurrency(matchingKeys, INVALIDATION_CONCURRENCY, async (keyUrl) => {
+        const deleted = await cache.delete(keyUrl);
+        entryMeta.delete(keyUrl);
+        if (deleted) {
+          evicted++;
+        }
+      });
     }
 
     return evicted;

@@ -10,6 +10,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 export type HorizontalScrollDirection = 'left' | 'right';
@@ -39,15 +40,12 @@ const SCROLL_STEP_VIEWPORT_RATIO = 0.7;
 @Directive({
   selector: '[appHorizontalScroll]',
   exportAs: 'appHorizontalScroll',
-  host: {
-    '(scroll)': 'onScroll()',
-  },
 })
 export class HorizontalScrollStripDirective {
   /** Pixel tolerance used when determining overflow and scroll edge boundaries. */
   readonly tolerance = input<number>(DEFAULT_OVERFLOW_TOLERANCE_PX);
 
-  /** Emits the latest overflow/edge state whenever `refresh()` evaluates the strip. */
+  /** Emits the latest overflow/edge state whenever overflow or edge flags change. */
   readonly scrollStateChange = output<HorizontalScrollState>();
 
   private readonly _hasOverflow = signal(false);
@@ -69,13 +67,23 @@ export class HorizontalScrollStripDirective {
       this.cancelScheduledRefresh();
     });
 
-    if (this.isBrowser && typeof ResizeObserver !== 'undefined') {
+    if (this.isBrowser) {
       const element = this.el.nativeElement;
-      const observer = new ResizeObserver(() => {
-        this.refresh();
+      const handleScroll = (): void => {
+        this.scheduleScrollRefresh();
+      };
+      element.addEventListener('scroll', handleScroll, { passive: true });
+      this.destroyRef.onDestroy(() => {
+        element.removeEventListener('scroll', handleScroll);
       });
-      observer.observe(element);
-      this.destroyRef.onDestroy(() => observer.disconnect());
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => {
+          this.refresh();
+        });
+        observer.observe(element);
+        this.destroyRef.onDestroy(() => observer.disconnect());
+      }
     }
 
     afterNextRender(() => {
@@ -84,12 +92,8 @@ export class HorizontalScrollStripDirective {
 
     effect(() => {
       this.tolerance();
-      this.refresh();
+      untracked(() => this.refresh());
     });
-  }
-
-  protected onScroll(): void {
-    this.refresh();
   }
 
   /**
@@ -99,12 +103,24 @@ export class HorizontalScrollStripDirective {
     if (!this.isBrowser) return;
 
     const element = this.el.nativeElement;
-    const tolerance = Math.max(0, this.tolerance());
+    const tolerance = Math.max(
+      0,
+      untracked(() => this.tolerance()),
+    );
     const { scrollWidth, clientWidth, scrollLeft } = element;
 
     const overflowing = scrollWidth > clientWidth + tolerance;
     const canLeft = overflowing && scrollLeft > tolerance;
     const canRight = overflowing && scrollLeft + clientWidth < scrollWidth - tolerance;
+
+    const changed = untracked(
+      () =>
+        this._hasOverflow() !== overflowing ||
+        this._canScrollLeft() !== canLeft ||
+        this._canScrollRight() !== canRight,
+    );
+
+    if (!changed) return;
 
     this._hasOverflow.set(overflowing);
     this._canScrollLeft.set(canLeft);
@@ -166,6 +182,20 @@ export class HorizontalScrollStripDirective {
     }
 
     this.scheduleRefresh();
+  }
+
+  private scheduleScrollRefresh(): void {
+    if (!this.isBrowser) return;
+
+    if (typeof requestAnimationFrame === 'function') {
+      if (this.rafId !== null) return;
+      this.rafId = requestAnimationFrame(() => {
+        this.rafId = null;
+        this.refresh();
+      });
+    } else {
+      this.refresh();
+    }
   }
 
   private scheduleRefresh(): void {

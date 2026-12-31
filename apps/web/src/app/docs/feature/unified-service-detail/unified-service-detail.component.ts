@@ -202,7 +202,6 @@ const INTERFACE_COLUMNS = [
                 [relatedLinks]="resolvedConfig()?.relatedLinks ?? []"
                 [versionQueryParams]="versionQueryParams()"
                 [showShareActions]="true"
-                [shareUrl]="shareUrl()"
                 [sourceUrl]="sourceUrl()"
               />
 
@@ -864,11 +863,6 @@ export class UnifiedServiceDetailComponent {
   }
 
   protected service = computed(() => this.resolvedConfig()?.service);
-
-  protected readonly shareUrl = computed(() => {
-    const cfg = this.resolvedConfig();
-    return cfg ? `${cfg.backRoute}/${cfg.service.id}` : '';
-  });
 
   protected readonly sourceUrl = computed<string | undefined>(() => {
     const cfg = this.resolvedConfig();

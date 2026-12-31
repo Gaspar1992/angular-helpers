@@ -4,9 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import {
+  REQUIRED_README_DISCOVERY_URLS,
   parseAngularMajorRange,
   validatePackageManifestMetadata,
   validatePackageReadmeExports,
+  validatePackageReadmeLinks,
   validatePackageReadmeVersion,
   validatePublishableLibraryDocsParity,
   validateReadmeLocaleParity,
@@ -400,5 +402,137 @@ describe('validatePublishableLibraryDocsParity', () => {
     assert.match(result.errors.join('\n'), /docs\.routes\.ts/);
     assert.match(result.errors.join('\n'), /docs-nav\.data\.ts/);
     assert.match(result.errors.join('\n'), /README\.md/);
+  });
+});
+
+describe('validatePackageReadmeLinks', () => {
+  const validFooter = [
+    '## Interactive Documentation & Demo',
+    '',
+    '- **[Docs](https://gaspar1992.github.io/angular-helpers/docs/core)**',
+    '- **[Blog & Guides (EN)](https://gaspar1992.github.io/angular-helpers/blog)** · **[Documentación y guías en español (ES)](https://gaspar1992.github.io/angular-helpers/es)**',
+    '- **Feeds**: [RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml) · [RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml) · [JSON Feed](https://gaspar1992.github.io/angular-helpers/feed.json)',
+  ].join('\n');
+
+  it('passes when README has only absolute/anchor links and all required discovery links', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/core/package.json',
+      JSON.stringify({ name: '@angular-helpers/core', version: '22.0.0' }),
+    );
+    writeFile(
+      root,
+      'libs/core/README.md',
+      [
+        '# @angular-helpers/core',
+        '',
+        'See [Usage](#usage) or contact [Support](mailto:support@example.com).',
+        '',
+        validFooter,
+      ].join('\n'),
+    );
+
+    const result = validatePackageReadmeLinks('core', root);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when README contains a relative Markdown link', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/ai/package.json',
+      JSON.stringify({ name: '@angular-helpers/ai', version: '0.1.0' }),
+    );
+    writeFile(
+      root,
+      'libs/ai/README.md',
+      [
+        '# @angular-helpers/ai',
+        '',
+        '- [Design Proposal](../../docs/design-proposals/ai-package-prompt-api-webmcp.md)',
+        '- [Local Guide](./guide.md)',
+        '- [Root-Relative](/docs/ai)',
+        '',
+        validFooter,
+      ].join('\n'),
+    );
+
+    const result = validatePackageReadmeLinks('ai', root);
+    assert.equal(result.ok, false);
+    assert.match(
+      result.errors.join('\n'),
+      /\.\.\/\.\.\/docs\/design-proposals\/ai-package-prompt-api-webmcp\.md/,
+    );
+    assert.match(result.errors.join('\n'), /\.\/guide\.md/);
+    assert.match(result.errors.join('\n'), /\/docs\/ai/);
+  });
+
+  it('ignores relative Markdown links inside fenced code blocks and inline code spans', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/core/package.json',
+      JSON.stringify({ name: '@angular-helpers/core', version: '22.0.0' }),
+    );
+    writeFile(
+      root,
+      'libs/core/README.md',
+      [
+        '# @angular-helpers/core',
+        '',
+        'Inline code example: `[ignored](./inline-relative.md)`',
+        '',
+        '```markdown',
+        '[Ignored Backtick Fence](../../docs/ignored.md)',
+        '```',
+        '',
+        '~~~md',
+        '[Ignored Tilde Fence](./also-ignored.md)',
+        '~~~',
+        '',
+        validFooter,
+      ].join('\n'),
+    );
+
+    const result = validatePackageReadmeLinks('core', root);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when required discovery links are missing and does not confuse blog sub-paths with /blog', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/ai/package.json',
+      JSON.stringify({ name: '@angular-helpers/ai', version: '22.0.0-next.1' }),
+    );
+    writeFile(
+      root,
+      'libs/ai/README.md',
+      [
+        '# @angular-helpers/ai',
+        '',
+        '- [Quick-Start Blog Guide](https://gaspar1992.github.io/angular-helpers/blog/ai-browser-native-prompt-api-and-webmcp)',
+      ].join('\n'),
+    );
+
+    const result = validatePackageReadmeLinks('ai', root);
+    assert.equal(result.ok, false);
+    assert.equal(result.errors.length, REQUIRED_README_DISCOVERY_URLS.length);
+    for (const url of REQUIRED_README_DISCOVERY_URLS) {
+      assert.ok(
+        result.errors.some((err) => err.includes(url)),
+        `Expected error mentioning missing discovery link ${url}`,
+      );
+    }
+  });
+
+  it('fails cleanly when README.md is missing', () => {
+    const root = createTempRepo();
+    const result = validatePackageReadmeLinks('missing-pkg', root);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join('\n'), /Missing README\.md/);
   });
 });

@@ -309,7 +309,8 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('toggles mobile-only edge fade overlays based on horizontal scroll position', () => {
+  it('toggles mobile-only edge fade overlays based on horizontal scroll position', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
@@ -323,6 +324,7 @@ describe('BlogComponent', () => {
     Object.defineProperty(strip, 'scrollLeft', { configurable: true, writable: true, value: 0 });
 
     strip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-scroll-fade="left"]')).toBeNull();
@@ -335,6 +337,7 @@ describe('BlogComponent', () => {
     // Mid-scroll shows both left and right edge fades
     strip.scrollLeft = 240;
     strip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const leftFade = el.querySelector<HTMLElement>('[data-scroll-fade="left"]');
@@ -346,6 +349,7 @@ describe('BlogComponent', () => {
     // At the far right end, only the left edge fade remains
     strip.scrollLeft = 842;
     strip.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(el.querySelector('[data-scroll-fade="left"]')).not.toBeNull();
@@ -646,7 +650,8 @@ describe('BlogComponent', () => {
     );
   });
 
-  it('renders mobile topic scroll arrow buttons, keeps them mounted with aria-disabled at edges, and retains focus', () => {
+  it('renders mobile topic scroll arrow buttons, keeps them mounted with aria-disabled at edges, and retains focus', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const fixture = TestBed.createComponent(BlogComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -667,6 +672,7 @@ describe('BlogComponent', () => {
       strip.scrollBy = scrollBySpy as unknown as typeof strip.scrollBy;
 
       strip.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       // At start edge: both arrows are mounted, left is aria-disabled, left fade is hidden

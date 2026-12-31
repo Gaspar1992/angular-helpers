@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApplicationRef,
   Component,
@@ -29,7 +29,22 @@ import {
   type Style,
   OlMapService,
   OlZoneHelper,
+  type olFeatureToFeature as OlFeatureToFeatureFn,
 } from '@angular-helpers/openlayers/core';
+
+const { olFeatureToFeatureSpy } = vi.hoisted(() => ({
+  olFeatureToFeatureSpy: vi.fn<typeof OlFeatureToFeatureFn>(),
+}));
+
+vi.mock('@angular-helpers/openlayers/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular-helpers/openlayers/core')>();
+  olFeatureToFeatureSpy.mockImplementation((...args) => actual.olFeatureToFeature(...args));
+  return {
+    ...actual,
+    olFeatureToFeature: (...args: Parameters<typeof OlFeatureToFeatureFn>) =>
+      olFeatureToFeatureSpy(...args),
+  };
+});
 import { OlLayerService } from '../services/layer.service';
 import { OlVectorLayerComponent } from './vector-layer.component';
 import { OlClusterComponent } from './cluster.component';
@@ -531,6 +546,18 @@ describe('Declarative Vector Feature Components', () => {
     let interactions: unknown[];
     let hitFeatures: Array<{ feature: OLFeature; layer: unknown }>;
     let interactiveMap: OLMap;
+    let rafQueue: Array<{ id: number; cb: FrameRequestCallback }>;
+    let nextRafId: number;
+    let rafSpy: ReturnType<typeof vi.fn>;
+    let cafSpy: ReturnType<typeof vi.fn>;
+
+    const flushAnimationFrame = () => {
+      const batch = rafQueue;
+      rafQueue = [];
+      for (const entry of batch) {
+        entry.cb(16);
+      }
+    };
 
     const emitMapEvent = (type: string, event: unknown) => {
       const registered = listeners.get(type)?.slice() ?? [];
@@ -540,9 +567,22 @@ describe('Declarative Vector Feature Components', () => {
     };
 
     beforeEach(() => {
+      olFeatureToFeatureSpy.mockClear();
       listeners = new Map();
       interactions = [];
       hitFeatures = [];
+      rafQueue = [];
+      nextRafId = 1;
+      rafSpy = vi.fn((cb: FrameRequestCallback) => {
+        const id = nextRafId++;
+        rafQueue.push({ id, cb });
+        return id;
+      });
+      cafSpy = vi.fn((id: number) => {
+        rafQueue = rafQueue.filter((entry) => entry.id !== id);
+      });
+      vi.stubGlobal('requestAnimationFrame', rafSpy);
+      vi.stubGlobal('cancelAnimationFrame', cafSpy);
 
       interactiveMap = {
         addLayer: vi.fn(),
@@ -595,6 +635,10 @@ describe('Declarative Vector Feature Components', () => {
       mockMap = interactiveMap;
       mapServiceMock.getMap.mockReturnValue(interactiveMap);
       mapServiceMock.onReady.mockImplementation((cb: (m: OLMap) => void) => cb(interactiveMap));
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
     });
 
     it('registers zero map listeners and zero Translate interactions when no outputs or draggable inputs are active', async () => {
@@ -789,6 +833,7 @@ describe('Declarative Vector Feature Components', () => {
       hitFeatures = [];
       emitMapEvent('pointermove', { pixel: [1, 1], coordinate: [0, 0], dragging: false });
       emitMapEvent('pointermove', { pixel: [2, 2], coordinate: [0, 0], dragging: false });
+      flushAnimationFrame();
       expect(zoneHelperMock.runInsideAngular).not.toHaveBeenCalled();
 
       // Moving onto unobserved m2 -> never enters Angular
@@ -798,6 +843,7 @@ describe('Declarative Vector Feature Components', () => {
         coordinate: fromLonLat([1, 1]),
         dragging: false,
       });
+      flushAnimationFrame();
       expect(zoneHelperMock.runInsideAngular).not.toHaveBeenCalled();
 
       // Enter m1 -> emits pointerEnter once
@@ -807,6 +853,7 @@ describe('Declarative Vector Feature Components', () => {
         coordinate: fromLonLat([0, 0]),
         dragging: false,
       });
+      flushAnimationFrame();
       expect(instance.enters).toEqual(['m1']);
       expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(1);
 
@@ -821,14 +868,334 @@ describe('Declarative Vector Feature Components', () => {
         coordinate: fromLonLat([0, 0]),
         dragging: false,
       });
+      flushAnimationFrame();
       expect(instance.enters).toEqual(['m1']);
       expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(1);
 
       // Leave m1 onto empty map -> emits pointerLeave once
       hitFeatures = [];
       emitMapEvent('pointermove', { pixel: [20, 20], coordinate: [0, 0], dragging: false });
+      flushAnimationFrame();
       expect(instance.leaves).toEqual(['m1']);
       expect(zoneHelperMock.runInsideAngular).toHaveBeenCalledTimes(2);
+
+      destroy();
+    });
+
+    it('coalesces multiple pointermove events per frame and skips olFeatureToFeature during steady-state hover', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlPolygonComponent],
+        template: `
+          <ol-vector-layer id="steady-hover-layer">
+            <ol-polygon
+              id="poly-1"
+              [coordinates]="[
+                [0, 0],
+                [2, 0],
+                [2, 2],
+                [0, 2],
+                [0, 0],
+              ]"
+              (pointerEnter)="enters.push($event)"
+              (pointerLeave)="leaves.push($event)"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class SteadyHoverHost {
+        enters: OlFeatureEvent[] = [];
+        leaves: OlFeatureEvent[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(SteadyHoverHost);
+      const layer = layerService.getLayer('steady-hover-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const poly = source.getFeatureById('poly-1') as OLFeature;
+      const hitTestSpy = interactiveMap.forEachFeatureAtPixel as ReturnType<typeof vi.fn>;
+
+      hitFeatures = [{ feature: poly, layer }];
+      hitTestSpy.mockClear();
+      olFeatureToFeatureSpy.mockClear();
+
+      // Multiple pointermove events in a single frame coalesce to one hit test and one conversion
+      emitMapEvent('pointermove', {
+        pixel: [10, 10],
+        coordinate: fromLonLat([0.5, 0.5]),
+        dragging: false,
+      });
+      emitMapEvent('pointermove', {
+        pixel: [11, 11],
+        coordinate: fromLonLat([0.6, 0.6]),
+        dragging: false,
+      });
+      emitMapEvent('pointermove', {
+        pixel: [12, 12],
+        coordinate: fromLonLat([0.7, 0.7]),
+        dragging: false,
+      });
+      expect(hitTestSpy).not.toHaveBeenCalled();
+      expect(olFeatureToFeatureSpy).not.toHaveBeenCalled();
+
+      flushAnimationFrame();
+      expect(hitTestSpy).toHaveBeenCalledTimes(1);
+      expect(olFeatureToFeatureSpy).toHaveBeenCalledTimes(1);
+      expect(instance.enters).toHaveLength(1);
+      expect(instance.enters[0].pixel).toEqual([12, 12]);
+
+      // Steady-state hover across multiple frames -> 0 conversions, at most 1 hit test per frame
+      hitTestSpy.mockClear();
+      olFeatureToFeatureSpy.mockClear();
+
+      for (let frame = 0; frame < 4; frame++) {
+        emitMapEvent('pointermove', {
+          pixel: [13 + frame, 13],
+          coordinate: fromLonLat([1, 1]),
+          dragging: false,
+        });
+        emitMapEvent('pointermove', {
+          pixel: [14 + frame, 14],
+          coordinate: fromLonLat([1, 1]),
+          dragging: false,
+        });
+        flushAnimationFrame();
+      }
+
+      expect(hitTestSpy).toHaveBeenCalledTimes(4);
+      expect(olFeatureToFeatureSpy).not.toHaveBeenCalled();
+      expect(instance.enters).toHaveLength(1);
+
+      destroy();
+    });
+
+    it('does not invoke olFeatureToFeature for unobserved features on hover, click, or dblclick', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="unobserved-conversion-layer">
+            <ol-marker
+              id="observed"
+              [position]="[0, 0]"
+              (featureClick)="events.push('click')"
+              (featureDblClick)="events.push('dblclick')"
+              (pointerEnter)="events.push('enter')"
+            />
+            <ol-marker
+              id="leave-only"
+              [position]="[0.5, 0.5]"
+              (pointerLeave)="events.push('leave-only')"
+            />
+            <ol-marker id="unobserved" [position]="[1, 1]" />
+          </ol-vector-layer>
+        `,
+      })
+      class UnobservedConversionHost {
+        events: string[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(UnobservedConversionHost);
+      const layer = layerService.getLayer('unobserved-conversion-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const unobserved = source.getFeatureById('unobserved') as OLFeature;
+      const leaveOnly = source.getFeatureById('leave-only') as OLFeature;
+
+      olFeatureToFeatureSpy.mockClear();
+
+      // Hover, click, and dblclick on completely unobserved feature
+      hitFeatures = [{ feature: unobserved, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [10, 10],
+        coordinate: fromLonLat([1, 1]),
+        dragging: false,
+      });
+      flushAnimationFrame();
+      emitMapEvent('click', { pixel: [10, 10], coordinate: fromLonLat([1, 1]) });
+      emitMapEvent('dblclick', { pixel: [10, 10], coordinate: fromLonLat([1, 1]) });
+
+      // Hover onto feature with only pointerLeave (no pointerEnter)
+      hitFeatures = [{ feature: leaveOnly, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [15, 15],
+        coordinate: fromLonLat([0.5, 0.5]),
+        dragging: false,
+      });
+      flushAnimationFrame();
+
+      expect(olFeatureToFeatureSpy).not.toHaveBeenCalled();
+      expect(instance.events).toEqual([]);
+
+      destroy();
+    });
+
+    it('emits pointerLeave before pointerEnter when transitioning between features with full event payloads', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="transition-layer">
+            <ol-marker
+              id="a"
+              [position]="[-3.7038, 40.4168]"
+              (pointerEnter)="log.push({ type: 'enter-a', event: $event })"
+              (pointerLeave)="log.push({ type: 'leave-a', event: $event })"
+            />
+            <ol-marker
+              id="b"
+              [position]="[2.1734, 41.3851]"
+              (pointerEnter)="log.push({ type: 'enter-b', event: $event })"
+              (pointerLeave)="log.push({ type: 'leave-b', event: $event })"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class TransitionHost {
+        log: Array<{ type: string; event: OlFeatureEvent }> = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(TransitionHost);
+      const layer = layerService.getLayer('transition-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const featA = source.getFeatureById('a') as OLFeature;
+      const featB = source.getFeatureById('b') as OLFeature;
+
+      const enterOriginal = new PointerEvent('pointermove');
+      hitFeatures = [{ feature: featA, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [10, 20],
+        coordinate: fromLonLat([-3.7038, 40.4168]),
+        dragging: false,
+        originalEvent: enterOriginal,
+      });
+      flushAnimationFrame();
+
+      const transitionOriginal = new PointerEvent('pointermove');
+      hitFeatures = [{ feature: featB, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [30, 40],
+        coordinate: fromLonLat([2.1734, 41.3851]),
+        dragging: false,
+        originalEvent: transitionOriginal,
+      });
+      flushAnimationFrame();
+
+      expect(instance.log.map((entry) => entry.type)).toEqual(['enter-a', 'leave-a', 'enter-b']);
+
+      const leaveA = instance.log[1].event;
+      expect(leaveA.feature.id).toBe('a');
+      expect(leaveA.pixel).toEqual([30, 40]);
+      expect(leaveA.coordinate[0]).toBeCloseTo(2.1734, 4);
+      expect(leaveA.coordinate[1]).toBeCloseTo(41.3851, 4);
+      expect(leaveA.originalEvent).toBe(transitionOriginal);
+
+      const enterB = instance.log[2].event;
+      expect(enterB.feature.id).toBe('b');
+      expect(enterB.pixel).toEqual([30, 40]);
+      expect(enterB.coordinate[0]).toBeCloseTo(2.1734, 4);
+      expect(enterB.coordinate[1]).toBeCloseTo(41.3851, 4);
+      expect(enterB.originalEvent).toBe(transitionOriginal);
+
+      destroy();
+    });
+
+    it('cancels queued requestAnimationFrame on drag start and on layer destroy without emitting trailing hover events', async () => {
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="cancel-raf-layer">
+            <ol-marker
+              id="m1"
+              [position]="[0, 0]"
+              (pointerEnter)="enters.push($event.feature.id)"
+              (pointerLeave)="leaves.push($event.feature.id)"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class CancelRafHost {
+        enters: string[] = [];
+        leaves: string[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(CancelRafHost);
+      const layer = layerService.getLayer('cancel-raf-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const m1 = source.getFeatureById('m1') as OLFeature;
+
+      rafSpy.mockClear();
+      cafSpy.mockClear();
+
+      // Queue hover frame then start dragging before frame flushes
+      hitFeatures = [{ feature: m1, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [10, 10],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      emitMapEvent('pointermove', {
+        pixel: [12, 12],
+        coordinate: fromLonLat([0, 0]),
+        dragging: true,
+      });
+      expect(cafSpy).toHaveBeenCalledTimes(1);
+
+      flushAnimationFrame();
+      expect(instance.enters).toEqual([]);
+      expect(olFeatureToFeatureSpy).not.toHaveBeenCalled();
+
+      // Queue another hover frame then destroy layer before frame flushes
+      emitMapEvent('pointermove', {
+        pixel: [15, 15],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      expect(rafSpy).toHaveBeenCalledTimes(2);
+
+      destroy();
+      expect(cafSpy).toHaveBeenCalledTimes(2);
+
+      flushAnimationFrame();
+      expect(instance.enters).toEqual([]);
+      expect(instance.leaves).toEqual([]);
+      expect(olFeatureToFeatureSpy).not.toHaveBeenCalled();
+    });
+
+    it('falls back to synchronous hover processing when requestAnimationFrame is unavailable', async () => {
+      vi.stubGlobal('requestAnimationFrame', undefined);
+
+      @Component({
+        imports: [OlVectorLayerComponent, OlMarkerComponent],
+        template: `
+          <ol-vector-layer id="ssr-hover-layer">
+            <ol-marker
+              id="m1"
+              [position]="[0, 0]"
+              (pointerEnter)="enters.push($event.feature.id)"
+              (pointerLeave)="leaves.push($event.feature.id)"
+            />
+          </ol-vector-layer>
+        `,
+      })
+      class SsrHoverHost {
+        enters: string[] = [];
+        leaves: string[] = [];
+      }
+
+      const { instance, layerService, destroy } = await mountHost(SsrHoverHost);
+      const layer = layerService.getLayer('ssr-hover-layer') as VectorLayer;
+      const source = layer.getSource() as VectorSource;
+      const m1 = source.getFeatureById('m1') as OLFeature;
+
+      hitFeatures = [{ feature: m1, layer }];
+      emitMapEvent('pointermove', {
+        pixel: [10, 10],
+        coordinate: fromLonLat([0, 0]),
+        dragging: false,
+      });
+      expect(instance.enters).toEqual(['m1']);
+
+      hitFeatures = [];
+      emitMapEvent('pointermove', { pixel: [20, 20], coordinate: [0, 0], dragging: false });
+      expect(instance.leaves).toEqual(['m1']);
 
       destroy();
     });

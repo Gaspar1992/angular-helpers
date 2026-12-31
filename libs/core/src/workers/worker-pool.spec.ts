@@ -137,78 +137,92 @@ describe('injectWorkerPool', () => {
     expect(pool).toBeDefined();
   });
 
-  it('should fetch the workerUrl and use it if fetch is successful (ok: true)', async () => {
+  it('should construct Worker directly without calling fetch when fallbackWorkerCode is provided', async () => {
     const originalFetch = globalThis.fetch;
     const originalCreateObjectURL = URL.createObjectURL;
 
     const workerInstances: any[] = [];
-    class TrackingMockWorker {
-      constructor(
-        public url: any,
-        public options: any,
-      ) {
+    class TrackingMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
         workerInstances.push(this);
       }
-      terminate = vi.fn();
     }
 
     globalThis.Worker = TrackingMockWorker as any;
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     globalThis.fetch = fetchMock;
-    URL.createObjectURL = vi.fn().mockReturnValue('blob:mock');
+    const createObjectURLMock = vi.fn().mockReturnValue('blob:mock');
+    URL.createObjectURL = createObjectURLMock;
 
     try {
-      injectWorkerPool('https://example.com/worker.js', {
+      const pool = injectWorkerPool('https://example.com/worker.js', {
         fallbackWorkerCode: 'console.log("fallback")',
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      expect(fetchMock).toHaveBeenCalledWith('https://example.com/worker.js');
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(createObjectURLMock).not.toHaveBeenCalled();
       expect(workerInstances.length).toBe(1);
       expect(workerInstances[0].url).toBe('https://example.com/worker.js');
       expect(workerInstances[0].options).toEqual({ type: 'module' });
+
+      const execPromise = pool.execute('ping', { v: 1 });
+      await Promise.resolve();
+      const taskId = workerInstances[0].postMessage.mock.calls[0][0].id;
+      workerInstances[0].emitMessage({ id: taskId, data: 'pong' });
+      expect(await execPromise).toBe('pong');
+      expect(fetchMock).not.toHaveBeenCalled();
+      pool.terminate();
     } finally {
       globalThis.fetch = originalFetch;
       URL.createObjectURL = originalCreateObjectURL;
     }
   });
 
-  it('should fallback to Blob URL if fetch fails (e.g. 404)', async () => {
+  it('should fallback to Blob URL if direct new Worker throws synchronously and never call fetch', async () => {
     const originalFetch = globalThis.fetch;
     const originalCreateObjectURL = URL.createObjectURL;
     const originalRevokeObjectURL = URL.revokeObjectURL;
     const createObjectURLMock = vi.fn().mockReturnValue('blob:mock-fallback-url');
+    const revokeObjectURLMock = vi.fn();
 
-    const workerInstances: any[] = [];
-    class TrackingMockWorker {
-      constructor(
-        public url: any,
-        public options: any,
-      ) {
+    const workerInstances: MockWorker[] = [];
+    class ThrowingPrimaryMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
+        if (url === 'https://example.com/worker.js') {
+          throw new Error('Failed to construct Worker from URL');
+        }
         workerInstances.push(this);
       }
-      terminate = vi.fn();
     }
 
-    globalThis.Worker = TrackingMockWorker as any;
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    globalThis.Worker = ThrowingPrimaryMockWorker as any;
+    const fetchMock = vi.fn();
     globalThis.fetch = fetchMock;
     URL.createObjectURL = createObjectURLMock;
-    URL.revokeObjectURL = vi.fn();
+    URL.revokeObjectURL = revokeObjectURLMock;
 
     try {
-      injectWorkerPool('https://example.com/worker.js', {
+      const pool = injectWorkerPool('https://example.com/worker.js', {
         fallbackWorkerCode: 'console.log("fallback")',
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await Promise.resolve();
 
-      expect(fetchMock).toHaveBeenCalledWith('https://example.com/worker.js');
-      expect(createObjectURLMock).toHaveBeenCalled();
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-fallback-url');
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(createObjectURLMock).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-fallback-url');
       expect(workerInstances.length).toBe(1);
       expect(workerInstances[0].url).toBe('blob:mock-fallback-url');
+      expect(workerInstances[0].options).toEqual({ type: 'module' });
+
+      const execPromise = pool.execute('task', { a: 1 });
+      await Promise.resolve();
+      const taskId = workerInstances[0].postMessage.mock.calls[0][0].id;
+      workerInstances[0].emitMessage({ id: taskId, data: 'fallback-ok' });
+      expect(await execPromise).toBe('fallback-ok');
+      pool.terminate();
     } finally {
       globalThis.fetch = originalFetch;
       URL.createObjectURL = originalCreateObjectURL;
@@ -216,40 +230,67 @@ describe('injectWorkerPool', () => {
     }
   });
 
-  it('should fallback to Blob URL if fetch throws error', async () => {
+  it('should switch to Blob URL, revoke it, and replay queued tasks when primary worker emits initial load onerror', async () => {
     const originalFetch = globalThis.fetch;
     const originalCreateObjectURL = URL.createObjectURL;
     const originalRevokeObjectURL = URL.revokeObjectURL;
     const createObjectURLMock = vi.fn().mockReturnValue('blob:mock-fallback-url-2');
+    const revokeObjectURLMock = vi.fn();
 
-    const workerInstances: any[] = [];
-    class TrackingMockWorker {
-      constructor(
-        public url: any,
-        public options: any,
-      ) {
+    const workerInstances: MockWorker[] = [];
+    class TrackingMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
         workerInstances.push(this);
       }
-      terminate = vi.fn();
     }
 
     globalThis.Worker = TrackingMockWorker as any;
-    const fetchMock = vi.fn().mockRejectedValue(new Error('Network Error'));
+    const fetchMock = vi.fn();
     globalThis.fetch = fetchMock;
     URL.createObjectURL = createObjectURLMock;
-    URL.revokeObjectURL = vi.fn();
+    URL.revokeObjectURL = revokeObjectURLMock;
 
     try {
-      injectWorkerPool('https://example.com/worker.js', {
+      const onCrashSpy = vi.fn();
+      const pool = injectWorkerPool('https://example.com/missing.worker.js', {
         fallbackWorkerCode: 'console.log("fallback")',
+        onCrash: onCrashSpy,
       });
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(workerInstances.length).toBe(1);
+      const primaryWorker = workerInstances[0];
+      expect(primaryWorker.url).toBe('https://example.com/missing.worker.js');
 
-      expect(fetchMock).toHaveBeenCalled();
-      expect(createObjectURLMock).toHaveBeenCalled();
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-fallback-url-2');
-      expect(workerInstances[0].url).toBe('blob:mock-fallback-url-2');
+      const p1 = pool.execute('regex-test', { pattern: '^a+$', text: 'aaa' });
+      const p2 = pool.execute('regex-test', { pattern: '^b+$', text: 'bbb' });
+      await Promise.resolve();
+
+      expect(primaryWorker.postMessage).toHaveBeenCalledTimes(2);
+
+      // Simulate 404 / initial script load error before any message succeeds
+      primaryWorker.emitError({ message: 'Failed to load worker script' });
+      await Promise.resolve();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(onCrashSpy).not.toHaveBeenCalled();
+      expect(primaryWorker.terminate).toHaveBeenCalledTimes(1);
+      expect(createObjectURLMock).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-fallback-url-2');
+      expect(workerInstances.length).toBe(2);
+
+      const fallbackWorker = workerInstances[1];
+      expect(fallbackWorker.url).toBe('blob:mock-fallback-url-2');
+      expect(fallbackWorker.postMessage).toHaveBeenCalledTimes(2);
+
+      const replayId1 = fallbackWorker.postMessage.mock.calls[0][0].id;
+      const replayId2 = fallbackWorker.postMessage.mock.calls[1][0].id;
+      fallbackWorker.emitMessage({ id: replayId1, data: { match: true } });
+      fallbackWorker.emitMessage({ id: replayId2, data: { match: false } });
+
+      expect(await p1).toEqual({ match: true });
+      expect(await p2).toEqual({ match: false });
+      pool.terminate();
     } finally {
       globalThis.fetch = originalFetch;
       URL.createObjectURL = originalCreateObjectURL;
@@ -257,19 +298,132 @@ describe('injectWorkerPool', () => {
     }
   });
 
-  it('should throw descriptive error if fallback fails due to CSP blocking blob:', async () => {
-    const originalFetch = globalThis.fetch;
+  it('should remember fallback activation across subsequent restarts without re-requesting broken URL', async () => {
+    vi.useFakeTimers();
     const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    let blobCounter = 0;
+    URL.createObjectURL = vi.fn(() => `blob:mock-sticky-${++blobCounter}`);
+    URL.revokeObjectURL = vi.fn();
+
+    const workerUrls: string[] = [];
+    const workerInstances: MockWorker[] = [];
+    class TrackingMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
+        workerUrls.push(String(url));
+        workerInstances.push(this);
+      }
+    }
+    globalThis.Worker = TrackingMockWorker as any;
+
+    try {
+      const pool = injectWorkerPool('https://example.com/broken.worker.js', {
+        fallbackWorkerCode: 'console.log("fallback")',
+      });
+
+      expect(workerUrls).toEqual(['https://example.com/broken.worker.js']);
+
+      // Initial load error activates fallback
+      workerInstances[0].emitError({ message: '404' });
+      expect(workerUrls).toEqual(['https://example.com/broken.worker.js', 'blob:mock-sticky-1']);
+
+      // Trigger timeout restart on fallback worker
+      const timeoutPromise = pool.execute('slow-task', {}, 50);
+      await Promise.resolve();
+      vi.advanceTimersByTime(60);
+      await expect(timeoutPromise).rejects.toThrow('Execution timeout');
+
+      // Restarted worker must spawn Blob directly without re-requesting broken URL
+      expect(workerUrls).toEqual([
+        'https://example.com/broken.worker.js',
+        'blob:mock-sticky-1',
+        'blob:mock-sticky-2',
+      ]);
+
+      // Runtime crash on fallback worker also restarts directly into Blob worker
+      workerInstances[2].emitError({ message: 'Runtime crash' });
+      expect(workerUrls).toEqual([
+        'https://example.com/broken.worker.js',
+        'blob:mock-sticky-1',
+        'blob:mock-sticky-2',
+        'blob:mock-sticky-3',
+      ]);
+
+      pool.terminate();
+    } finally {
+      vi.useRealTimers();
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+
+  it('should not switch to fallback on runtime crash after primary worker succeeds and should enforce 3-crash limit', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const originalCreateObjectURL = URL.createObjectURL;
+    const createObjectURLMock = vi.fn().mockReturnValue('blob:should-not-be-used');
+    URL.createObjectURL = createObjectURLMock;
+
+    const workerInstances: MockWorker[] = [];
+    class TrackingMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
+        workerInstances.push(this);
+      }
+    }
+    globalThis.Worker = TrackingMockWorker as any;
+
+    try {
+      const onCrashSpy = vi.fn();
+      const pool = injectWorkerPool('https://example.com/good.worker.js', {
+        fallbackWorkerCode: 'console.log("fallback")',
+        onCrash: onCrashSpy,
+      });
+
+      // First message succeeds on primary worker
+      const p1 = pool.execute('init-check', {});
+      await Promise.resolve();
+      const taskId = workerInstances[0].postMessage.mock.calls[0][0].id;
+      workerInstances[0].emitMessage({ id: taskId, data: 'ok' });
+      expect(await p1).toBe('ok');
+
+      // Subsequent crashes are runtime crashes -> restart primary, never create Blob, halt after 3 consecutive crashes
+      workerInstances[0].emitError({ message: 'crash 1' });
+      workerInstances[1].emitError({ message: 'crash 2' });
+      workerInstances[2].emitError({ message: 'crash 3' });
+      workerInstances[3].emitError({ message: 'crash 4' });
+
+      expect(onCrashSpy).toHaveBeenCalledTimes(4);
+      expect(createObjectURLMock).not.toHaveBeenCalled();
+      expect(workerInstances.length).toBe(4);
+      expect(workerInstances.every((w) => w.url === 'https://example.com/good.worker.js')).toBe(
+        true,
+      );
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Halting restarts to prevent infinite loops'),
+      );
+      pool.terminate();
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+    }
+  });
+
+  it('should throw descriptive error if fallback fails due to CSP blocking blob:', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
 
     globalThis.Worker = class {
-      constructor() {
-        throw new Error(
-          "Refused to create a worker from 'blob:...' because it violates the Content Security Policy directive",
-        );
+      constructor(url: any) {
+        if (String(url).startsWith('blob:')) {
+          throw new Error(
+            "Refused to create a worker from 'blob:...' because it violates the Content Security Policy directive",
+          );
+        }
+        throw new Error('Primary worker load failed');
       }
     } as any;
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
     URL.createObjectURL = vi.fn().mockReturnValue('blob:csp-blocked-url');
+    URL.revokeObjectURL = vi.fn();
 
     try {
       const pool = injectWorkerPool('https://example.com/worker.js', {
@@ -277,9 +431,54 @@ describe('injectWorkerPool', () => {
       });
 
       await expect(pool.execute('test-task', {})).rejects.toThrow(/Content Security Policy/);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:csp-blocked-url');
     } finally {
-      globalThis.fetch = originalFetch;
       URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
+  });
+
+  it('should degrade in-flight tasks to fallbackExecutor when primary errors and Blob fallback is blocked by CSP', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    const workerInstances: MockWorker[] = [];
+    class CspBlockedBlobMockWorker extends MockWorker {
+      constructor(url: any, options: any) {
+        super(url, options);
+        if (String(url).startsWith('blob:')) {
+          throw new Error("Refused to create a worker from 'blob:...' (CSP)");
+        }
+        workerInstances.push(this);
+      }
+    }
+    globalThis.Worker = CspBlockedBlobMockWorker as any;
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:csp-blocked-2');
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const fallbackExecutor = vi.fn().mockResolvedValue('main-thread-result');
+      const pool = injectWorkerPool('https://example.com/missing.worker.js', {
+        fallbackWorkerCode: 'console.log("fallback")',
+        fallbackExecutor,
+      });
+
+      const inFlightPromise = pool.execute('regex-test', { pattern: '^a$', text: 'a' });
+      await Promise.resolve();
+
+      // Primary worker fails to load -> Blob worker throws CSP error -> falls back to fallbackExecutor
+      workerInstances[0].emitError({ message: '404' });
+
+      expect(await inFlightPromise).toBe('main-thread-result');
+      expect(fallbackExecutor).toHaveBeenCalledWith('regex-test', { pattern: '^a$', text: 'a' });
+
+      // Subsequent executions also degrade cleanly to fallbackExecutor
+      const nextResult = await pool.execute('regex-test', { pattern: '^b$', text: 'b' });
+      expect(nextResult).toBe('main-thread-result');
+      expect(fallbackExecutor).toHaveBeenCalledTimes(2);
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
     }
   });
 });

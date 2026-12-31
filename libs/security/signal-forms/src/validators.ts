@@ -210,7 +210,7 @@ export function hibpPassword<TPathKind extends PathKind = PathKind.Root>(
             await debounce(debounceMs, abortSignal);
           }
 
-          return hibp.isPasswordLeaked(password);
+          return hibp.isPasswordLeaked(password, { signal: abortSignal });
         },
       });
     },

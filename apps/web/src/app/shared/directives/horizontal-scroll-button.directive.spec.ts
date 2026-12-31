@@ -71,11 +71,13 @@ class TestHostComponent {
 }
 
 describe('HorizontalScrollButtonDirective', () => {
+  const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('reactively toggles aria-disabled without ever setting native disabled', () => {
+  it('reactively toggles aria-disabled without ever setting native disabled', async () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
 
@@ -104,6 +106,7 @@ describe('HorizontalScrollButtonDirective', () => {
     // Overflow at start -> left aria-disabled, right enabled
     mockHorizontalScrollMetrics(stripEl, { clientWidth: 200, scrollWidth: 500, scrollLeft: 0 });
     stripEl.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn.disabled).toBe(false);
@@ -114,6 +117,7 @@ describe('HorizontalScrollButtonDirective', () => {
     // Mid-scroll -> both enabled
     stripEl.scrollLeft = 150;
     stripEl.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
@@ -122,6 +126,7 @@ describe('HorizontalScrollButtonDirective', () => {
     // End boundary -> left enabled, right aria-disabled
     stripEl.scrollLeft = 300;
     stripEl.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     expect(leftBtn.getAttribute('aria-disabled')).toBeNull();
@@ -130,7 +135,7 @@ describe('HorizontalScrollButtonDirective', () => {
     expect(rightBtn.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('guards clicks at boundaries with preventDefault and calls scrollByDirection only when scrollable', () => {
+  it('guards clicks at boundaries with preventDefault and calls scrollByDirection only when scrollable', async () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
 
@@ -148,6 +153,7 @@ describe('HorizontalScrollButtonDirective', () => {
     });
     stripEl.scrollBy = scrollBySpy as unknown as typeof stripEl.scrollBy;
     stripEl.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     const scrollDirSpy = vi.spyOn(stripDirective, 'scrollByDirection');
@@ -192,7 +198,7 @@ describe('HorizontalScrollButtonDirective', () => {
     expect(leftBtn.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('retains keyboard focus on the button when activation reaches a strip edge', () => {
+  it('retains keyboard focus on the button when activation reaches a strip edge', async () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
@@ -210,6 +216,7 @@ describe('HorizontalScrollButtonDirective', () => {
       }) as unknown as typeof stripEl.scrollBy;
 
       stripEl.dispatchEvent(new Event('scroll'));
+      await flushFrame();
       fixture.detectChanges();
 
       rightBtn.focus();
@@ -228,7 +235,7 @@ describe('HorizontalScrollButtonDirective', () => {
     }
   });
 
-  it('reacts to dynamic direction input changes', () => {
+  it('reacts to dynamic direction input changes', async () => {
     const fixture = TestBed.createComponent(TestHostComponent);
     fixture.detectChanges();
 
@@ -238,6 +245,7 @@ describe('HorizontalScrollButtonDirective', () => {
 
     mockHorizontalScrollMetrics(stripEl, { clientWidth: 200, scrollWidth: 500, scrollLeft: 0 });
     stripEl.dispatchEvent(new Event('scroll'));
+    await flushFrame();
     fixture.detectChanges();
 
     // Direction is 'right' at scrollLeft=0 -> enabled

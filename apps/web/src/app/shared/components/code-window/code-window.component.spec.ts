@@ -545,5 +545,109 @@ describe('CodeWindowComponent', () => {
         HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
       }
     });
+
+    it('computes +N hidden count from cached tab offsets without calling getBoundingClientRect during scroll', () => {
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
+      const tabButtons = Array.from(
+        fixture.nativeElement.querySelectorAll('button[role="tab"]'),
+      ) as HTMLButtonElement[];
+
+      // Simulate 9 tabs, each 100px wide with 4px gap (total 932px)
+      let containerWidth = 520;
+      let currentScrollLeft = 0;
+      let offsetWidthReads = 0;
+      Object.defineProperty(tabsEl, 'scrollWidth', { configurable: true, value: 932 });
+      Object.defineProperty(tabsEl, 'clientWidth', {
+        configurable: true,
+        get: () => containerWidth,
+      });
+      Object.defineProperty(tabsEl, 'scrollLeft', {
+        configurable: true,
+        get: () => currentScrollLeft,
+        set: (value: number) => {
+          currentScrollLeft = value;
+        },
+      });
+
+      tabButtons.forEach((btn, i) => {
+        Object.defineProperty(btn, 'offsetLeft', { configurable: true, value: i * 104 });
+        Object.defineProperty(btn, 'offsetWidth', {
+          configurable: true,
+          get: () => {
+            offsetWidthReads++;
+            return 100;
+          },
+        });
+      });
+
+      const containerRectSpy = vi.spyOn(tabsEl, 'getBoundingClientRect');
+      const buttonRectSpies = tabButtons.map((btn) => vi.spyOn(btn, 'getBoundingClientRect'));
+
+      // Initial measurement at width 520, scrollLeft 0:
+      // Visible tabs: indices 0..4 (0..100, 104..204, 208..308, 312..412, 416..516 <= 522)
+      // Clipped tabs: indices 5..8 -> +4
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      const triggerBtn = fixture.nativeElement.querySelector(
+        '[data-testid="tabs-overflow-trigger"]',
+      ) as HTMLButtonElement;
+      expect(triggerBtn.textContent?.trim()).toBe('+4');
+      expect(offsetWidthReads).toBe(9);
+
+      // Scroll across edges and mid-scroll -> 0 getBoundingClientRect calls and cache reused
+      offsetWidthReads = 0;
+      currentScrollLeft = 200;
+      tabsEl.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(16);
+      fixture.detectChanges();
+
+      currentScrollLeft = 412;
+      tabsEl.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(16);
+      fixture.detectChanges();
+
+      expect(containerRectSpy).not.toHaveBeenCalled();
+      for (const spy of buttonRectSpies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+      expect(offsetWidthReads).toBe(0);
+
+      // Resize container narrower to 310px -> cache refreshes and updates hidden count
+      // At scrollLeft = 412, visible range [412, 722]:
+      // tab 4 (416..516), tab 5 (520..620), tab 6 (624..724 <= 724) -> 3 visible, 6 clipped
+      containerWidth = 310;
+      fixture.componentInstance.updateOverflowState();
+      fixture.detectChanges();
+
+      expect(offsetWidthReads).toBe(9);
+      expect(triggerBtn.textContent?.trim()).toBe('+6');
+      expect(containerRectSpy).not.toHaveBeenCalled();
+    });
+
+    it('invokes tabsScroll.refresh() once rather than twice on mount and tab list updates', async () => {
+      const { HorizontalScrollStripDirective } =
+        await import('../../directives/horizontal-scroll-strip.directive');
+      const refreshSpy = vi.spyOn(HorizontalScrollStripDirective.prototype, 'refresh');
+
+      const fixture = TestBed.createComponent(CodeWindowComponent);
+      fixture.componentRef.setInput('tabs', nineTabs);
+      fixture.detectChanges();
+
+      // Directive runs tolerance effect (1) + afterNextRender scheduleRefresh (1),
+      // and CodeWindowComponent consolidated effect runs refresh once (1) -> 3 total (not 4).
+      expect(refreshSpy).toHaveBeenCalledTimes(3);
+
+      // Updating tabs input triggers a single refresh from the consolidated effect (not 2).
+      refreshSpy.mockClear();
+      fixture.componentRef.setInput('tabs', nineTabs.slice(0, 5));
+      fixture.detectChanges();
+
+      expect(refreshSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

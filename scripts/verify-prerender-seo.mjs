@@ -212,17 +212,19 @@ function resolveDemoPackageSlug(routePath) {
   return null;
 }
 
+const MIN_BLOG_DESCRIPTION_LENGTH = 20;
+const YAML_BLOCK_SCALAR_INDICATOR_REGEX = /^[>|][+-]?$/;
+
 function getMetaContent(html, attrName, attrValue) {
   const escaped = attrValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const patternA = new RegExp(
-    `<meta\\b[^>]*\\b${attrName}=["']${escaped}["'][^>]*\\bcontent=["']([^"']*)["'][^>]*>`,
+  const tagPattern = new RegExp(
+    `<meta\\b[^>]*\\b${attrName}=(?:"${escaped}"|'${escaped}')[^>]*>`,
     'i',
   );
-  const patternB = new RegExp(
-    `<meta\\b[^>]*\\bcontent=["']([^"']*)["'][^>]*\\b${attrName}=["']${escaped}["'][^>]*>`,
-    'i',
-  );
-  return (html.match(patternA) ?? html.match(patternB))?.[1] ?? null;
+  const tagMatch = html.match(tagPattern);
+  if (!tagMatch) return null;
+  const contentMatch = tagMatch[0].match(/\bcontent=(?:"([^"]*)"|'([^']*)')/i);
+  return contentMatch ? (contentMatch[1] ?? contentMatch[2] ?? null) : null;
 }
 
 function getAllMetaContents(html, attrName, attrValue) {
@@ -286,7 +288,62 @@ function decodeHtmlEntities(str) {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#(?:39|x27);/gi, "'");
+}
+
+export function verifyBlogDescriptions(routePath, html, jsonLd) {
+  const descriptionErrors = [];
+  const rawMetaDesc = getMetaContent(html, 'name', 'description');
+  const rawOgDesc = getMetaContent(html, 'property', 'og:description');
+  const rawTwitterDesc = getMetaContent(html, 'name', 'twitter:description');
+
+  const metaDesc = rawMetaDesc !== null ? decodeHtmlEntities(rawMetaDesc).trim() : null;
+  const ogDesc = rawOgDesc !== null ? decodeHtmlEntities(rawOgDesc).trim() : null;
+  const twitterDesc = rawTwitterDesc !== null ? decodeHtmlEntities(rawTwitterDesc).trim() : null;
+  const hasValidJsonLd = Boolean(jsonLd && !jsonLd.__parseError);
+  const jsonLdDesc =
+    hasValidJsonLd && typeof jsonLd.description === 'string' ? jsonLd.description.trim() : null;
+
+  const entries = [
+    ['meta[name="description"]', metaDesc],
+    ['og:description', ogDesc],
+    ['twitter:description', twitterDesc],
+    ...(hasValidJsonLd ? [['BlogPosting JSON-LD description', jsonLdDesc]] : []),
+  ];
+
+  for (const [label, value] of entries) {
+    if (!value) {
+      descriptionErrors.push(`[${routePath}] ${label} is missing or empty`);
+    } else if (YAML_BLOCK_SCALAR_INDICATOR_REGEX.test(value)) {
+      descriptionErrors.push(
+        `[${routePath}] ${label} contains raw YAML block scalar indicator "${value}"`,
+      );
+    } else if (value.length < MIN_BLOG_DESCRIPTION_LENGTH) {
+      descriptionErrors.push(
+        `[${routePath}] ${label} is too short (${value.length} chars, minimum ${MIN_BLOG_DESCRIPTION_LENGTH}): "${value}"`,
+      );
+    }
+  }
+
+  if (metaDesc) {
+    if (ogDesc && ogDesc !== metaDesc) {
+      descriptionErrors.push(
+        `[${routePath}] og:description ("${ogDesc}") does not match meta[name="description"] ("${metaDesc}")`,
+      );
+    }
+    if (twitterDesc && twitterDesc !== metaDesc) {
+      descriptionErrors.push(
+        `[${routePath}] twitter:description ("${twitterDesc}") does not match meta[name="description"] ("${metaDesc}")`,
+      );
+    }
+    if (jsonLdDesc && jsonLdDesc !== metaDesc) {
+      descriptionErrors.push(
+        `[${routePath}] BlogPosting JSON-LD description ("${jsonLdDesc}") does not match meta[name="description"] ("${metaDesc}")`,
+      );
+    }
+  }
+
+  return descriptionErrors;
 }
 
 function verifyRouteHtml(routePath, htmlPath, options = {}) {
@@ -1181,6 +1238,10 @@ function runVerification() {
             `[${routePath}] BlogPosting JSON-LD inLanguage is "${jsonLd.inLanguage}", expected "${expectedBlogLang}"`,
           );
         }
+      }
+
+      for (const descErr of verifyBlogDescriptions(routePath, html, jsonLd)) {
+        fail(descErr);
       }
     }
 

@@ -123,6 +123,7 @@
             </div>
             <div
               class="logs-container overflow-y-auto max-h-[340px] pr-2 flex flex-col gap-3 font-mono text-[11px] no-scrollbar"
+              [appScrollableRegion]="'RPC telemetry logs'"
             >
               @for (log of rpcLogs(); track $index) {
                 <div

@@ -1,13 +1,60 @@
-import {
-  resolveJsonSchemaConstraint,
-  type AiToolCall,
-  type AnyAiToolDescriptor,
+import type {
+  AiToolCall,
+  AnyAiToolDescriptor,
+  StandardSchemaV1,
+  StandardSchemaV1Props,
 } from '@angular-helpers/ai';
 
 const DEFAULT_TOOL_INPUT_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {},
 };
+
+interface StandardJsonSchemaConverter {
+  readonly output?: (options: { readonly target: string }) => Record<string, unknown>;
+  readonly input?: (options: { readonly target: string }) => Record<string, unknown>;
+}
+
+function isStandardSchema(value: unknown): value is StandardSchemaV1 {
+  if (typeof value !== 'object' || value === null || !('~standard' in value)) {
+    return false;
+  }
+  const standard = (value as { '~standard': unknown })['~standard'];
+  return (
+    typeof standard === 'object' &&
+    standard !== null &&
+    (standard as { version?: unknown }).version === 1 &&
+    typeof (standard as { validate?: unknown }).validate === 'function'
+  );
+}
+
+export function resolveJsonSchemaConstraint(schema: object): object {
+  if (!isStandardSchema(schema)) {
+    return schema;
+  }
+
+  const jsonSchema = (
+    schema['~standard'] as StandardSchemaV1Props & {
+      readonly jsonSchema?: StandardJsonSchemaConverter;
+    }
+  ).jsonSchema;
+
+  for (const convert of [jsonSchema?.output, jsonSchema?.input]) {
+    if (typeof convert !== 'function') {
+      continue;
+    }
+    try {
+      const converted = convert({ target: 'draft-2020-12' });
+      if (converted && typeof converted === 'object') {
+        return converted;
+      }
+    } catch {
+      // Fall through to next converter or generic object constraint.
+    }
+  }
+
+  return { type: 'object' };
+}
 
 /**
  * Resolves a tool descriptor's `inputSchema` (raw JSON Schema or Standard Schema v1)

@@ -57,6 +57,9 @@ export class CollabNoteComponent {
 👉 **[Yjs Docs](https://gaspar1992.github.io/angular-helpers/docs/yjs)**
 👉 **[Yjs Collaborative Demo](https://gaspar1992.github.io/angular-helpers/demo/yjs)**
 
+- **[Blog & Guides (EN)](https://gaspar1992.github.io/angular-helpers/blog)** · **[Documentación y guías en español (ES)](https://gaspar1992.github.io/angular-helpers/es)**
+- **Feeds**: [RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml) · [RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml) · [JSON Feed](https://gaspar1992.github.io/angular-helpers/feed.json)
+
 ## License
 
 MIT
