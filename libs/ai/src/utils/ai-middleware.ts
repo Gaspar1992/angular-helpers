@@ -195,6 +195,12 @@ function wrapSession(
     get contextWindow() {
       return session.contextWindow;
     },
+    get lastTurnUsage() {
+      return session.lastTurnUsage;
+    },
+    get cumulativeUsage() {
+      return session.cumulativeUsage;
+    },
     get inputTokens() {
       return session.inputTokens;
     },

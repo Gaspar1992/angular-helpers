@@ -3025,6 +3025,169 @@ describe('@angular-helpers/ai/providers', () => {
     ]);
   });
 
+  describe('session token split and latency telemetry', () => {
+    it('preserves inputTokens, outputTokens, totalTokens, durationMs, timeToFirstTokenMs, and cumulativeUsage across streaming turns and tool turns', async () => {
+      let call = 0;
+      const mockFetch = vi.fn(async () => {
+        call += 1;
+        if (call === 1) {
+          return makeStreamResponse([
+            'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"world"}}],"usage":{"prompt_tokens":18,"completion_tokens":7,"total_tokens":25}}\n\n',
+            'data: [DONE]\n\n',
+          ]);
+        }
+        if (call === 2) {
+          return makeStreamResponse([
+            'data: {"choices":[{"delta":{"content":"Second"}}],"usage":{"prompt_tokens":32,"completion_tokens":13,"total_tokens":45}}\n\n',
+            'data: [DONE]\n\n',
+          ]);
+        }
+        return makeJsonResponse({
+          choices: [{ message: { role: 'assistant', content: 'Tool final' } }],
+          usage: { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 },
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        contextWindow: 128000,
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({});
+
+      const turn1: string[] = [];
+      for await (const chunk of session.promptStreaming('Hi')) {
+        turn1.push(chunk);
+      }
+      expect(turn1.join('')).toBe('Hello world');
+      expect(session.contextUsage).toBe(25);
+      expect(session.contextWindow).toBe(128000);
+      expect(session.lastTurnUsage).toMatchObject({
+        inputTokens: 18,
+        outputTokens: 7,
+        totalTokens: 25,
+      });
+      expect(session.lastTurnUsage?.durationMs).toBeGreaterThanOrEqual(0);
+      expect(session.lastTurnUsage?.timeToFirstTokenMs).toBeGreaterThanOrEqual(0);
+      expect(session.lastTurnUsage!.timeToFirstTokenMs!).toBeLessThanOrEqual(
+        session.lastTurnUsage!.durationMs!,
+      );
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 18,
+        outputTokens: 7,
+        totalTokens: 25,
+        turnCount: 1,
+      });
+
+      const turn2: string[] = [];
+      for await (const chunk of session.promptStreaming('Follow up')) {
+        turn2.push(chunk);
+      }
+      expect(turn2.join('')).toBe('Second');
+      expect(session.contextUsage).toBe(45);
+      expect(session.lastTurnUsage).toMatchObject({
+        inputTokens: 32,
+        outputTokens: 13,
+        totalTokens: 45,
+      });
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 50,
+        outputTokens: 20,
+        totalTokens: 70,
+        turnCount: 2,
+      });
+
+      const toolResult = await session.promptToolTurn!({ messages: [], tools: [] });
+      expect(toolResult.text).toBe('Tool final');
+      expect(session.contextUsage).toBe(70);
+      expect(session.lastTurnUsage).toMatchObject({
+        inputTokens: 50,
+        outputTokens: 20,
+        totalTokens: 70,
+      });
+      expect(session.lastTurnUsage?.durationMs).toBeGreaterThanOrEqual(0);
+      expect(session.lastTurnUsage?.timeToFirstTokenMs).toBeGreaterThanOrEqual(0);
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 100,
+        outputTokens: 40,
+        totalTokens: 140,
+        turnCount: 3,
+      });
+    });
+
+    it('preserves separate inputTokens and outputTokens across Gemini, Anthropic, Ollama, and HTTP Proxy drivers', async () => {
+      // Gemini
+      const geminiProvider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        contextWindow: 1000000,
+        fetch: vi.fn(async () =>
+          makeStreamResponse([
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":8,"totalTokenCount":20}}\n\n',
+          ]),
+        ) as typeof fetch,
+      });
+      const geminiSession = await geminiProvider.createSession({});
+      for await (const _chunk of geminiSession.promptStreaming('Hi')) {
+        // consume
+      }
+      expect(geminiSession.contextUsage).toBe(20);
+      expect(geminiSession.contextWindow).toBe(1000000);
+      expect(geminiSession.lastTurnUsage).toMatchObject({
+        inputTokens: 12,
+        outputTokens: 8,
+        totalTokens: 20,
+      });
+
+      // Anthropic (split across message_start and message_delta frames)
+      const anthropicProvider = createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        contextWindow: 200000,
+        fetch: vi.fn(async () =>
+          makeStreamResponse([
+            'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":40}}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"text":"Ok"}}\n\n',
+            'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":15}}\n\n',
+          ]),
+        ) as typeof fetch,
+      });
+      const anthropicSession = await anthropicProvider.createSession({});
+      for await (const _chunk of anthropicSession.promptStreaming('Hi')) {
+        // consume
+      }
+      expect(anthropicSession.contextUsage).toBe(55);
+      expect(anthropicSession.contextWindow).toBe(200000);
+      expect(anthropicSession.lastTurnUsage).toMatchObject({
+        inputTokens: 40,
+        outputTokens: 15,
+        totalTokens: 55,
+      });
+
+      // Ollama
+      const ollamaProvider = createOllamaProvider({
+        model: 'llama3.2',
+        numCtx: 8192,
+        fetch: vi.fn(async () =>
+          makeStreamResponse([
+            '{"message":{"content":"Hi"},"done":false}\n',
+            '{"message":{"content":""},"done":true,"prompt_eval_count":22,"eval_count":9}\n',
+          ]),
+        ) as typeof fetch,
+      });
+      const ollamaSession = await ollamaProvider.createSession({});
+      for await (const _chunk of ollamaSession.promptStreaming('Hi')) {
+        // consume
+      }
+      expect(ollamaSession.contextUsage).toBe(31);
+      expect(ollamaSession.contextWindow).toBe(8192);
+      expect(ollamaSession.lastTurnUsage).toMatchObject({
+        inputTokens: 22,
+        outputTokens: 9,
+        totalTokens: 31,
+      });
+    });
+  });
+
   it('supports Vercel AI SDK v5 UI Message Stream via header negotiation (text, tool calls, usage, auth)', async () => {
     let seenHeaders: Record<string, string> = {};
     let seenBody: Record<string, unknown> = {};

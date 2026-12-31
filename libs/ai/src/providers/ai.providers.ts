@@ -12,6 +12,7 @@ import { createWebStorageChatPersistenceAdapter } from '../adapters/web-storage-
 import type {
   AiChatPersistenceAdapter,
   AiFeature,
+  AiInterceptorFn,
   AiProvider,
   AiProviderMiddleware,
   AiRegisteredProvider,
@@ -33,6 +34,9 @@ export const AI_PROVIDERS = new InjectionToken<readonly AiRegisteredProvider[]>(
 
 /** DI token for the default provider routing policy configured via `withRoutingPolicy()`. */
 export const AI_ROUTING_POLICY = new InjectionToken<AiRoutingPolicy>('AI_ROUTING_POLICY');
+
+/** Multi-provider DI token for functional AI interceptors registered via `withAiInterceptors()`. */
+export const AI_INTERCEPTORS = new InjectionToken<readonly AiInterceptorFn[]>('AI_INTERCEPTORS');
 
 /** DI token for the default chat/agent persistence adapter configured via `withChatPersistence()`. */
 export const AI_CHAT_PERSISTENCE = new InjectionToken<AiChatPersistenceAdapter>(
@@ -172,6 +176,22 @@ export function withToolRegistry(initialTools: readonly AnyAiToolDescriptor[] = 
           ]
         : []),
     ],
+  };
+}
+
+/**
+ * Registers one or more functional AI interceptors in the multi-provider `AI_INTERCEPTORS`
+ * token inside `provideAi()`. Interceptors execute in registration order on request entry
+ * and in reverse order on response exit across all `@angular-helpers/ai` primitives.
+ */
+export function withAiInterceptors(...interceptors: AiInterceptorFn[]): AiFeature {
+  return {
+    kind: 'interceptors',
+    providers: interceptors.map((interceptor) => ({
+      provide: AI_INTERCEPTORS,
+      multi: true,
+      useValue: interceptor,
+    })),
   };
 }
 

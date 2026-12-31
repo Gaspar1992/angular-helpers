@@ -42,8 +42,14 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   );
   const status = signal<AiChatStatus>('ready');
   const error = signal<unknown>(null);
-  const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
-    createContextMetrics();
+  const {
+    contextUsage,
+    contextWindow,
+    contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
+    syncContextMetrics,
+  } = createContextMetrics();
 
   let activeAbortController: AbortController | null = null;
   let activeStreamUpdater: StreamingMessageUpdater | null = null;
@@ -441,6 +447,8 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     contextUsage,
     contextWindow,
     contextUtilization,
+    lastTurnUsage,
+    cumulativeUsage,
     prepare,
     sendMessage,
     regenerate,

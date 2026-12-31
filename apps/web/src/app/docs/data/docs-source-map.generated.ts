@@ -26,8 +26,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
-    startLine: 46,
-    endLine: 373,
+    startLine: 47,
+    endLine: 385,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
@@ -51,13 +51,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 470,
-    endLine: 553,
+    startLine: 536,
+    endLine: 619,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
-    startLine: 501,
-    endLine: 586,
+    startLine: 583,
+    endLine: 668,
   },
   '/docs/ai/define-ai-tool': {
     sourcePath: 'libs/ai/src/utils/define-ai-tool.ts',
@@ -72,12 +72,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
     startLine: 246,
-    endLine: 1377,
+    endLine: 1385,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
     startLine: 35,
-    endLine: 454,
+    endLine: 462,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -86,8 +86,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    startLine: 397,
-    endLine: 411,
+    startLine: 413,
+    endLine: 429,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
@@ -96,8 +96,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-structured-object': {
     sourcePath: 'libs/ai/src/fns/inject-structured-object.ts',
-    startLine: 29,
-    endLine: 200,
+    startLine: 30,
+    endLine: 211,
   },
   '/docs/ai/inject-summarizer': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-summarizer.ts',
@@ -126,8 +126,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
-    startLine: 91,
-    endLine: 106,
+    startLine: 93,
+    endLine: 108,
   },
   '/docs/ai/parse-partial-json': {
     sourcePath: 'libs/ai/src/utils/parse-partial-json.ts',
@@ -136,8 +136,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/provide-ai': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 48,
-    endLine: 50,
+    startLine: 52,
+    endLine: 54,
   },
   '/docs/ai/provide-ai-testing': {
     sourcePath: 'libs/ai/testing/src/provide-ai-testing.ts',
@@ -156,23 +156,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-built-in-prompt': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 56,
-    endLine: 76,
+    startLine: 60,
+    endLine: 80,
   },
   '/docs/ai/with-fallback-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 82,
-    endLine: 99,
+    startLine: 86,
+    endLine: 103,
   },
   '/docs/ai/with-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 106,
-    endLine: 120,
+    startLine: 110,
+    endLine: 124,
   },
   '/docs/ai/with-routing-policy': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 143,
-    endLine: 153,
+    startLine: 147,
+    endLine: 157,
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',
@@ -181,8 +181,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-tool-registry': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 158,
-    endLine: 176,
+    startLine: 162,
+    endLine: 180,
   },
   '/docs/ai/with-web-mcp-bridge': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',
