@@ -2,6 +2,7 @@ import {
   promptInputToText,
   type AiAvailability,
   type AiChatMessage,
+  type AiFinishReason,
   type AiProvider,
   type AiToolCall,
 } from '@angular-helpers/ai';
@@ -57,6 +58,23 @@ function parseOllamaToolCalls(rawToolCalls: unknown): AiToolCall[] {
   return calls;
 }
 
+function mapOllamaFinishReason(
+  doneReason: unknown,
+  hasToolCalls: boolean,
+): AiFinishReason | undefined {
+  if (typeof doneReason !== 'string' || doneReason.length === 0) {
+    return undefined;
+  }
+  switch (doneReason) {
+    case 'stop':
+      return hasToolCalls ? 'tool-calls' : 'stop';
+    case 'length':
+      return 'length';
+    default:
+      return 'other';
+  }
+}
+
 /**
  * Protocol driver for local Ollama native `/api/chat` NDJSON endpoints.
  */
@@ -106,22 +124,31 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
     const message = frame['message'] as Record<string, unknown> | undefined;
     const text = typeof message?.['content'] === 'string' ? message['content'] : undefined;
     const toolCalls = parseOllamaToolCalls(message?.['tool_calls']);
+    const finishReason = mapOllamaFinishReason(frame['done_reason'], toolCalls.length > 0);
 
-    const promptEvalCount =
-      typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : 0;
-    const evalCount = typeof frame['eval_count'] === 'number' ? frame['eval_count'] : 0;
-    const totalTokens = promptEvalCount + evalCount;
+    const inputTokens =
+      typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : undefined;
+    const outputTokens = typeof frame['eval_count'] === 'number' ? frame['eval_count'] : undefined;
+    const hasTokenCounts = inputTokens !== undefined || outputTokens !== undefined;
+    const totalTokens = hasTokenCounts ? (inputTokens ?? 0) + (outputTokens ?? 0) : undefined;
     const windowSize = config.numCtx ?? config.contextWindow;
 
     const usage =
-      totalTokens > 0 || windowSize !== undefined
+      hasTokenCounts || windowSize !== undefined
         ? {
-            ...(totalTokens > 0 ? { contextUsage: totalTokens } : {}),
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
+            ...(totalTokens !== undefined && totalTokens > 0 ? { contextUsage: totalTokens } : {}),
             ...(windowSize !== undefined ? { contextWindow: windowSize } : {}),
           }
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
+    if (
+      text === undefined &&
+      toolCalls.length === 0 &&
+      usage === undefined &&
+      finishReason === undefined
+    ) {
       return null;
     }
 
@@ -129,6 +156,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
       ...(text !== undefined ? { text } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(usage ? { usage } : {}),
+      ...(finishReason !== undefined ? { finishReason } : {}),
     };
   },
   async checkAvailability(config, signal): Promise<AiAvailability> {

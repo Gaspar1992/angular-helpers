@@ -5,6 +5,7 @@ import {
   type AiAvailability,
   type AiAvailabilityOptions,
   type AiChatMessage,
+  type AiFinishReason,
   type AiPromptInput,
   type AiPromptMessage,
   type AiPromptOptions,
@@ -18,6 +19,7 @@ import {
 import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
 import type {
   AiBaseHttpProviderConfig,
+  AiWireChunk,
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
@@ -48,6 +50,62 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let destroyed = false;
   let currentContextUsage: number | undefined;
   let currentContextWindow: number | undefined = effectiveConfig.contextWindow;
+  let currentInputTokens: number | undefined;
+  let currentOutputTokens: number | undefined;
+  let currentTotalTokens: number | undefined;
+  let currentFinishReason: AiFinishReason | undefined;
+
+  interface TurnTelemetryState {
+    inputTokens: number | undefined;
+    outputTokens: number | undefined;
+    totalTokens: number | undefined;
+  }
+
+  const resetTurnTelemetry = (): TurnTelemetryState => {
+    currentInputTokens = undefined;
+    currentOutputTokens = undefined;
+    currentTotalTokens = undefined;
+    currentFinishReason = undefined;
+    return {
+      inputTokens: undefined,
+      outputTokens: undefined,
+      totalTokens: undefined,
+    };
+  };
+
+  const applyChunkTelemetry = (parsed: AiWireChunk, turn: TurnTelemetryState): void => {
+    if (parsed.usage) {
+      const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
+      const hasInputTokens = typeof inputTokens === 'number';
+      const hasOutputTokens = typeof outputTokens === 'number';
+      const hasContextUsage = typeof contextUsage === 'number';
+
+      if (hasInputTokens) {
+        turn.inputTokens = inputTokens;
+        currentInputTokens = inputTokens;
+      }
+      if (hasOutputTokens) {
+        turn.outputTokens = outputTokens;
+        currentOutputTokens = outputTokens;
+      }
+      if (hasContextUsage) {
+        turn.totalTokens = contextUsage;
+        currentTotalTokens = contextUsage;
+        currentContextUsage = contextUsage;
+      } else if (turn.inputTokens !== undefined || turn.outputTokens !== undefined) {
+        turn.totalTokens = (turn.inputTokens ?? 0) + (turn.outputTokens ?? 0);
+        currentTotalTokens = turn.totalTokens;
+        currentContextUsage = turn.totalTokens;
+      }
+      if (typeof contextWindow === 'number') {
+        currentContextWindow = contextWindow;
+      }
+    }
+
+    if (parsed.finishReason !== undefined) {
+      currentFinishReason = parsed.finishReason;
+    }
+  };
 
   const ensureAlive = (): void => {
     if (destroyed) {
@@ -103,8 +161,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const format = stream ? driver.streamFormat : 'json';
 
       let accumulated = '';
-      let turnInputTokens = 0;
-      let turnOutputTokens = 0;
+      const turnTelemetry = resetTurnTelemetry();
       for await (const frame of parseWireStream(
         response,
         format,
@@ -122,25 +179,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (!parsed) {
           continue;
         }
-        if (parsed.usage) {
-          const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
-          const hasInputTokens = typeof inputTokens === 'number';
-          const hasOutputTokens = typeof outputTokens === 'number';
-          if (hasInputTokens) {
-            turnInputTokens = inputTokens;
-          }
-          if (hasOutputTokens) {
-            turnOutputTokens = outputTokens;
-          }
-          if (typeof contextUsage === 'number') {
-            currentContextUsage = contextUsage;
-          } else if (hasInputTokens || hasOutputTokens) {
-            currentContextUsage = turnInputTokens + turnOutputTokens;
-          }
-          if (typeof contextWindow === 'number') {
-            currentContextWindow = contextWindow;
-          }
-        }
+        applyChunkTelemetry(parsed, turnTelemetry);
         if (parsed.text && parsed.text.length > 0) {
           accumulated += parsed.text;
           yield parsed.text;
@@ -249,8 +288,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     let text = '';
     const toolCalls: AiToolCall[] = [];
-    let turnInputTokens = 0;
-    let turnOutputTokens = 0;
+    const turnTelemetry = resetTurnTelemetry();
 
     for await (const frame of parseWireStream(response, 'json', options?.signal)) {
       if (options?.signal?.aborted) {
@@ -260,25 +298,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       if (!parsed) {
         continue;
       }
-      if (parsed.usage) {
-        const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
-        const hasInputTokens = typeof inputTokens === 'number';
-        const hasOutputTokens = typeof outputTokens === 'number';
-        if (hasInputTokens) {
-          turnInputTokens = inputTokens;
-        }
-        if (hasOutputTokens) {
-          turnOutputTokens = outputTokens;
-        }
-        if (typeof contextUsage === 'number') {
-          currentContextUsage = contextUsage;
-        } else if (hasInputTokens || hasOutputTokens) {
-          currentContextUsage = turnInputTokens + turnOutputTokens;
-        }
-        if (typeof contextWindow === 'number') {
-          currentContextWindow = contextWindow;
-        }
-      }
+      applyChunkTelemetry(parsed, turnTelemetry);
       if (parsed.text && parsed.text.length > 0) {
         text += parsed.text;
       }
@@ -304,6 +324,18 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     },
     get contextWindow() {
       return currentContextWindow;
+    },
+    get inputTokens() {
+      return currentInputTokens;
+    },
+    get outputTokens() {
+      return currentOutputTokens;
+    },
+    get totalTokens() {
+      return currentTotalTokens;
+    },
+    get finishReason() {
+      return currentFinishReason;
     },
     prompt,
     promptStreaming,
@@ -348,6 +380,10 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
 ): AiProvider {
   return {
     kind: 'fallback',
+    id: driver.id,
+    ...(typeof config.model === 'string' && config.model.trim().length > 0
+      ? { model: config.model }
+      : {}),
     availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
       if (!driver.checkAvailability) {
         return 'available';

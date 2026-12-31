@@ -22,7 +22,16 @@ export type {
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
+  AiFinishReason,
   AiLegacySamplingConfig,
+  AiMiddlewareCallContext,
+  AiMiddlewareGenerateOperation,
+  AiMiddlewareOperation,
+  AiMiddlewareParams,
+  AiMiddlewareStreamOperation,
+  AiMiddlewareTransformParamsArgs,
+  AiMiddlewareWrapGenerateArgs,
+  AiMiddlewareWrapStreamArgs,
   AiModalityType,
   AiPromptAudioPart,
   AiPromptAudioValue,
@@ -36,6 +45,7 @@ export type {
   AiPromptTextPart,
   AiProvider,
   AiProviderKind,
+  AiProviderMiddleware,
   AiRegisteredProvider,
   AiResourceBaseOptions,
   AiResourceHandle,
@@ -53,6 +63,11 @@ export type {
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
+  AiTelemetryAttributeValue,
+  AiTelemetryErrorEvent,
+  AiTelemetryFinishEvent,
+  AiTelemetryMiddlewareOptions,
+  AiTelemetryStartEvent,
   AiToolApprovalRequest,
   AiToolApprovalResponse,
   AiToolCall,
@@ -66,6 +81,7 @@ export type {
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
+  WrapAiProviderOptions,
 } from './models/ai.types';
 
 export type {
@@ -113,14 +129,18 @@ export {
   normalizeAiAvailability,
   normalizeAiSamplingMode,
 } from './adapters/built-in-prompt.adapter';
+export { wrapAiProvider } from './utils/ai-middleware';
+export { createAiTelemetryMiddleware } from './utils/ai-telemetry-middleware';
 export {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withMiddleware,
   withProvider,
   withRoutingPolicy,
   withToolRegistry,
