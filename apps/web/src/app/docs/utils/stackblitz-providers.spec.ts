@@ -53,6 +53,20 @@ describe('resolveDocStackBlitzProviders', () => {
             imports: ['createDemoFallbackProvider'],
           },
         ]);
+      } else if (service.importPath === '@angular-helpers/ai/tasks') {
+        expect(provider.expression).toBe(
+          'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withTaskPromptFallback())',
+        );
+        expect(provider.extraImports).toEqual([
+          {
+            importFrom: '@angular-helpers/ai/tasks',
+            imports: ['withTaskPromptFallback'],
+          },
+          {
+            importFrom: './app/ai-demo-fallback.provider',
+            imports: ['createDemoFallbackProvider'],
+          },
+        ]);
       } else {
         expect(provider.expression).toBe(
           'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))',
@@ -65,6 +79,23 @@ describe('resolveDocStackBlitzProviders', () => {
         ]);
       }
     }
+  });
+
+  it('emits withTaskPromptFallback() whenever tsCode imports @angular-helpers/ai/tasks', () => {
+    const chatDoc = AI_SERVICES.find((service) => service.id === 'inject-chat');
+    expect(chatDoc).toBeDefined();
+    const mixedSnippet = `import { Component } from '@angular/core';
+import { injectLanguageDetector } from '@angular-helpers/ai/tasks';
+@Component({ selector: 'app-x', template: '' })
+export class XComponent { readonly detector = injectLanguageDetector(); }`;
+
+    const providers = resolveDocStackBlitzProviders(chatDoc!, 'service', mixedSnippet);
+    expect(providers).toHaveLength(1);
+    expect(providers[0].expression).toContain('withTaskPromptFallback()');
+    expect(providers[0].extraImports).toContainEqual({
+      importFrom: '@angular-helpers/ai/tasks',
+      imports: ['withTaskPromptFallback'],
+    });
   });
 
   it('does not inject package providers for helper-scope AI docs or components with local providers', () => {

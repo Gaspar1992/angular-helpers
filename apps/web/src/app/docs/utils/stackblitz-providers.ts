@@ -2,6 +2,7 @@ import type { DemoProviderConfig } from '../../demo/shared/stackblitz-payload';
 import type { ServiceDoc } from '../models/doc-meta.model';
 
 const AI_PKG = '@angular-helpers/ai';
+const AI_TASKS_PKG = '@angular-helpers/ai/tasks';
 const AI_WEBMCP_PKG = '@angular-helpers/ai/webmcp';
 const BROWSER_WEB_APIS_PKG = '@angular-helpers/browser-web-apis';
 const BROWSER_WEB_APIS_EXPERIMENTAL_PKG = '@angular-helpers/browser-web-apis/experimental';
@@ -100,35 +101,45 @@ const SECURITY_PROVIDERS: Readonly<Record<string, readonly DemoProviderConfig[]>
   'sensitive-clipboard': [securityFeatureProvider('withSensitiveClipboard')],
 };
 
-const AI_DEFAULT_PROVIDER: DemoProviderConfig = {
-  importFrom: AI_PKG,
-  imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
-  extraImports: [
-    {
-      importFrom: './app/ai-demo-fallback.provider',
-      imports: ['createDemoFallbackProvider'],
-    },
-  ],
-  expression:
-    'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))',
-};
+function buildAiDefaultProvider(options: {
+  readonly includeWebMcp: boolean;
+  readonly includeTaskPromptFallback: boolean;
+}): DemoProviderConfig {
+  const extraImports: { readonly importFrom: string; readonly imports: readonly string[] }[] = [];
+  const features = [
+    'withBuiltInPrompt()',
+    'withToolRegistry()',
+    'withFallbackProvider(createDemoFallbackProvider)',
+  ];
 
-const AI_WEBMCP_DEFAULT_PROVIDER: DemoProviderConfig = {
-  importFrom: AI_PKG,
-  imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
-  extraImports: [
-    {
+  if (options.includeTaskPromptFallback) {
+    extraImports.push({
+      importFrom: AI_TASKS_PKG,
+      imports: ['withTaskPromptFallback'],
+    });
+    features.push('withTaskPromptFallback()');
+  }
+
+  if (options.includeWebMcp) {
+    extraImports.push({
       importFrom: AI_WEBMCP_PKG,
       imports: ['withWebMcpBridge'],
-    },
-    {
-      importFrom: './app/ai-demo-fallback.provider',
-      imports: ['createDemoFallbackProvider'],
-    },
-  ],
-  expression:
-    'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withWebMcpBridge())',
-};
+    });
+    features.push('withWebMcpBridge()');
+  }
+
+  extraImports.push({
+    importFrom: './app/ai-demo-fallback.provider',
+    imports: ['createDemoFallbackProvider'],
+  });
+
+  return {
+    importFrom: AI_PKG,
+    imports: ['provideAi', 'withBuiltInPrompt', 'withToolRegistry', 'withFallbackProvider'],
+    extraImports,
+    expression: `provideAi(${features.join(', ')})`,
+  };
+}
 
 const STORAGE_DEFAULT_PROVIDER: DemoProviderConfig = {
   importFrom: STORAGE_PKG,
@@ -207,10 +218,16 @@ export function resolveDocStackBlitzProviders(
     !hasLocalProviders(tsCode);
 
   if (needsPackageProvider) {
-    if (importPath === AI_WEBMCP_PKG || (isAiPackage && tsCode.includes(AI_WEBMCP_PKG))) {
-      resolved.push(AI_WEBMCP_DEFAULT_PROVIDER);
-    } else if (isAiPackage) {
-      resolved.push(AI_DEFAULT_PROVIDER);
+    if (isAiPackage) {
+      const includeWebMcp = importPath === AI_WEBMCP_PKG || tsCode.includes(AI_WEBMCP_PKG);
+      const includeTaskPromptFallback =
+        importPath === AI_TASKS_PKG || tsCode.includes(AI_TASKS_PKG);
+      resolved.push(
+        buildAiDefaultProvider({
+          includeWebMcp,
+          includeTaskPromptFallback,
+        }),
+      );
     } else if (importPath.startsWith(BROWSER_WEB_APIS_PKG)) {
       const provider = BROWSER_WEB_API_PROVIDERS[service.id];
       if (provider) {

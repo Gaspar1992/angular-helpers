@@ -76,8 +76,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 30,
-    endLine: 278,
+    startLine: 34,
+    endLine: 421,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -97,7 +97,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/inject-structured-object': {
     sourcePath: 'libs/ai/src/fns/inject-structured-object.ts',
     startLine: 30,
-    endLine: 182,
+    endLine: 206,
   },
   '/docs/ai/inject-summarizer': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-summarizer.ts',
@@ -698,6 +698,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/core/utils/src/transferables.ts',
     startLine: 107,
     endLine: 127,
+  },
+  '/docs/core/linked-control-value': {
+    sourcePath: 'libs/core/forms/src/linked-control-value.ts',
+    startLine: 50,
+    endLine: 134,
   },
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',

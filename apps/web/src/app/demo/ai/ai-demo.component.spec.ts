@@ -87,4 +87,77 @@ describe('AiDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('switches cleanly across all four capability tabs and renders each interactive widget', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const tabLabels = tabs.map((t) => t.textContent?.trim());
+    expect(tabLabels).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Chat & Structured'),
+        expect.stringContaining('Agent & Tools'),
+        expect.stringContaining('Tasks Suite'),
+        expect.stringContaining('Resources & Routing'),
+      ]),
+    );
+
+    // Switch to Agent & Tools tab
+    const agentTab = host.querySelector<HTMLButtonElement>('#ai-tab-agent');
+    expect(agentTab).toBeTruthy();
+    agentTab!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-ai-agent-widget')).toBeTruthy();
+    expect(host.querySelector('[data-testid="ai-agent-tools-panel"]')).toBeTruthy();
+
+    // Switch to Tasks Suite tab and run language detection
+    const tasksTab = host.querySelector<HTMLButtonElement>('#ai-tab-tasks');
+    expect(tasksTab).toBeTruthy();
+    tasksTab!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-ai-tasks-suite-widget')).toBeTruthy();
+
+    const detectModeBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-task-mode-detect"]',
+    );
+    detectModeBtn!.click();
+    fixture.detectChanges();
+
+    const runTaskBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-run-btn"]');
+    runTaskBtn!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-language-detections"]')?.textContent).toContain(
+        'es',
+      );
+    });
+
+    // Switch to Resources & Routing tab and change policy
+    const resourcesTab = host.querySelector<HTMLButtonElement>('#ai-tab-resources');
+    expect(resourcesTab).toBeTruthy();
+    resourcesTab!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-ai-resources-routing-widget')).toBeTruthy();
+
+    const fallbackPolicyRadio = host.querySelector<HTMLInputElement>(
+      '[data-testid="ai-routing-policy-fallback-first"]',
+    );
+    expect(fallbackPolicyRadio).toBeTruthy();
+    fallbackPolicyRadio!.click();
+    fixture.detectChanges();
+    expect(
+      host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
+    ).toBe('policy: fallback-first');
+
+    fixture.destroy();
+  });
 });
