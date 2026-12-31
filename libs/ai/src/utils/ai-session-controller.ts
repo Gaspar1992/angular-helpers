@@ -270,10 +270,7 @@ export function createAiSessionControllerFromDeps(
         providerKind.set(next.entry.provider.kind);
         activeProviderId.set(next.entry.id);
       },
-    }).then((created) => ({
-      entry: created.entry,
-      session: wrapSession(created.session, created.entry),
-    }));
+    });
   }
 
   function ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession> {
@@ -311,7 +308,7 @@ export function createAiSessionControllerFromDeps(
         signal: abortController.signal,
       });
 
-      const { session, entry } = await createSessionWithFailover(
+      const { session: rawSession, entry } = await createSessionWithFailover(
         provider,
         sessionOptions,
         epoch,
@@ -319,18 +316,19 @@ export function createAiSessionControllerFromDeps(
       );
 
       if (destroyed) {
-        session.destroy();
+        rawSession.destroy();
         throw new Error(`${callerName}: handle was destroyed during session creation.`);
       }
       if (epoch !== sessionEpoch) {
-        session.destroy();
+        rawSession.destroy();
         throw new Error(`${callerName}: session was reset during session creation.`);
       }
       if (abortController.signal.aborted) {
-        session.destroy();
+        rawSession.destroy();
         throw createAbortError(abortController.signal);
       }
 
+      const session = wrapSession(rawSession, entry);
       activeProvider = entry;
       activeSession = session;
       providerKind.set(entry.provider.kind);
@@ -415,7 +413,7 @@ export function createAiSessionControllerFromDeps(
       created.session.destroy();
       throw new Error(`${callerName}: handle was destroyed during session clone.`);
     }
-    return { session: created.session, provider: created.entry };
+    return { session: wrapSession(created.session, created.entry), provider: created.entry };
   }
 
   function destroy(): void {
@@ -518,7 +516,7 @@ export function createAiSessionControllerFromDeps(
         created.session.destroy();
         throw createAbortError(signal);
       }
-      return created.session;
+      return wrapSession(created.session, created.entry);
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
