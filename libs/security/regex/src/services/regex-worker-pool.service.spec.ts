@@ -11,6 +11,7 @@ const decodePattern = (b64: string): string => atob(b64);
 
 let mockExecute: ReturnType<typeof vi.fn>;
 let mockTerminate: ReturnType<typeof vi.fn>;
+let mockWarmUp: ReturnType<typeof vi.fn>;
 let capturedOptions: any;
 
 vi.mock('@angular-helpers/core', async (importOriginal) => {
@@ -21,9 +22,11 @@ vi.mock('@angular-helpers/core', async (importOriginal) => {
       capturedOptions = options;
       mockExecute = vi.fn();
       mockTerminate = vi.fn();
+      mockWarmUp = vi.fn();
       return {
         execute: mockExecute,
         terminate: mockTerminate,
+        warmUp: mockWarmUp,
       };
     }),
   };
@@ -200,5 +203,22 @@ describe('RegexWorkerPoolService', () => {
     const service = TestBed.inject(RegexWorkerPoolService);
     service.ngOnDestroy();
     expect(mockTerminate).toHaveBeenCalled();
+  });
+
+  it('passes lazy: true to injectWorkerPool to avoid eager worker boot', () => {
+    TestBed.configureTestingModule({
+      providers: [RegexWorkerPoolService],
+    });
+    TestBed.inject(RegexWorkerPoolService);
+    expect(capturedOptions.lazy).toBe(true);
+  });
+
+  it('warmUp delegates to pool.warmUp()', () => {
+    TestBed.configureTestingModule({
+      providers: [RegexWorkerPoolService],
+    });
+    const service = TestBed.inject(RegexWorkerPoolService);
+    service.warmUp();
+    expect(mockWarmUp).toHaveBeenCalledTimes(1);
   });
 });

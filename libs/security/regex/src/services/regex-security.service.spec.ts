@@ -235,5 +235,51 @@ describe('RegexSecurityService', () => {
       expect(safeHyphen.match).toBe(true);
       expect(safeHyphen.error).toBeUndefined();
     });
+
+    it('triggers zero fetch calls and zero Worker constructions when injected without running regex tests', async () => {
+      const originalWorker = globalThis.Worker;
+      const originalFetch = globalThis.fetch;
+      const workerSpy = vi.fn();
+      const fetchSpy = vi.fn();
+
+      class SpyWorker {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        postMessage = vi.fn();
+        terminate = vi.fn();
+        constructor(url: string | URL, options?: WorkerOptions) {
+          workerSpy(url, options);
+        }
+      }
+
+      globalThis.Worker = SpyWorker as unknown as typeof Worker;
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+      try {
+        for (const scopeCount of [1, 5, 10]) {
+          for (let i = 0; i < scopeCount; i++) {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+              providers: [RegexAnalyzerService, RegexWorkerPoolService, RegexSecurityService],
+            });
+            const sec = TestBed.inject(RegexSecurityService);
+            const analysis = await sec.analyzePatternSecurity('^[a-z]+$');
+            expect(analysis.safe).toBe(true);
+          }
+        }
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(workerSpy).not.toHaveBeenCalled();
+
+        // Explicit warmUp() opts in to spawning a single Worker without preflight fetch
+        const poolService = TestBed.inject(RegexWorkerPoolService);
+        poolService.warmUp();
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(workerSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        globalThis.Worker = originalWorker;
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 });
