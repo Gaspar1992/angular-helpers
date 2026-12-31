@@ -29,6 +29,14 @@ export const AI_SERVICES: ServiceDoc[] = [
           'Combines one or more `AiFeature` descriptors into Angular `EnvironmentProviders` for `bootstrapApplication()` or route-level providers.',
         returns: 'EnvironmentProviders',
       },
+      {
+        name: 'withChatPersistence',
+        signature:
+          'withChatPersistence(config?: WebStorageChatPersistenceOptions | AiChatPersistenceAdapter | (() => AiChatPersistenceAdapter)): AiFeature',
+        description:
+          'Configures the default `AI_CHAT_PERSISTENCE` adapter used by `injectChat()` and `injectAiAgent()` handles that specify a `threadId` (defaults to SSR-safe `localStorage`).',
+        returns: 'AiFeature',
+      },
     ],
     example: `import type { ApplicationConfig } from '@angular/core';
 import {
@@ -920,8 +928,31 @@ describe('SummarizerComponent', () => {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
         description:
-          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, and `contextWindow` signals (plus `contextUtilization` in `@angular-helpers/ai@next`) along with `prepare()`, `sendMessage()`, `regenerate()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive chat handle exposing `messages`, `status`, `error`, `persistenceError`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals along with `prepare()`, `sendMessage()`, `regenerate()`, `setMessages()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiChatHandle',
+      },
+      {
+        name: 'serializeChatMessages',
+        signature:
+          'serializeChatMessages(messages: readonly AiChatMessage[], options?: AiChatCodecOptions): AiSerializedChatMessages',
+        description:
+          'Serializes `AiChatMessage` history into a versioned envelope with ISO-8601 timestamps and configurable binary `parts` policies (`"strip" | "placeholder" | "preserve"`).',
+        returns: 'AiSerializedChatMessages',
+      },
+      {
+        name: 'deserializeChatMessages',
+        signature: 'deserializeChatMessages(payload: unknown): readonly AiChatMessage[]',
+        description:
+          'Deserializes a versioned `AiSerializedChatMessages` envelope or JSON string back into `AiChatMessage[]` with valid `Date` instances.',
+        returns: 'readonly AiChatMessage[]',
+      },
+      {
+        name: 'createWebStorageChatPersistenceAdapter',
+        signature:
+          'createWebStorageChatPersistenceAdapter(options?: WebStorageChatPersistenceOptions): AiChatPersistenceAdapter',
+        description:
+          'Creates an SSR-safe `AiChatPersistenceAdapter` backed by `localStorage`, `sessionStorage`, or a custom `Storage` implementation.',
+        returns: 'AiChatPersistenceAdapter',
       },
     ],
     example: `import { Component } from '@angular/core';
@@ -1455,7 +1486,7 @@ export class TicketTriageComponent {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
         description:
-          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `error`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `stop()`, `clear()`, and `destroy()`.',
+          'Creates a reactive agent handle exposing `messages`, `steps`, `status`, `activeToolCall`, `activeToolCalls`, `pendingApprovals`, `error`, `persistenceError`, `availability`, `providerKind`, `downloadProgress`, `contextUsage`, `contextWindow`, and `contextUtilization` signals plus `prepare()`, `run()`, `respondToToolApproval()`, `setMessages()`, `stop()`, `clear()`, and `destroy()`.',
         returns: 'AiAgentHandle',
       },
     ],
