@@ -27,9 +27,7 @@ export interface CredentialResult {
   type: string;
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class CredentialManagementService extends BrowserApiBaseService {
   protected override getApiName(): string {
     return 'credential-management';

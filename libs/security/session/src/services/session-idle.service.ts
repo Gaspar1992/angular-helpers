@@ -24,9 +24,7 @@ export interface SessionIdleConfig {
 
 const DEFAULT_EVENTS = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'];
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class SessionIdleService {
   private ngZone = inject(NgZone, { optional: true });
   private document = inject(DOCUMENT);

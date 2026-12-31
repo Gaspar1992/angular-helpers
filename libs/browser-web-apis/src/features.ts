@@ -1,16 +1,18 @@
 import type { Provider } from '@angular/core';
+import { ClipboardService } from '@angular-helpers/browser-web-apis/clipboard';
 import {
-  ClipboardService,
-  CompressionService,
   FileSystemAccessService,
+  StorageManagerService,
+  WebStorageService,
+} from '@angular-helpers/browser-web-apis/storage';
+import {
+  CompressionService,
   FullscreenService,
   NotificationService,
-  StorageManagerService,
   VibrationService,
   WebLocksService,
   WebShareService,
-  WebStorageService,
-} from '@angular-helpers/browser-web-apis/clipboard';
+} from '@angular-helpers/browser-web-apis/system';
 import { PermissionsService } from '@angular-helpers/browser-web-apis/common';
 import {
   BarcodeDetectorService,

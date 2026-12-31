@@ -64,6 +64,8 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
       '@angular-helpers/browser-web-apis/realtime',
       '@angular-helpers/browser-web-apis/router',
       '@angular-helpers/browser-web-apis/sensors',
+      '@angular-helpers/browser-web-apis/storage',
+      '@angular-helpers/browser-web-apis/system',
     ],
   },
   {
@@ -205,6 +207,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     hasNgPackage: true,
     entryPoints: [
       '@angular-helpers/ai',
+      '@angular-helpers/ai/adk',
       '@angular-helpers/ai/providers',
       '@angular-helpers/ai/tasks',
       '@angular-helpers/ai/testing',

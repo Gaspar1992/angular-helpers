@@ -41,9 +41,7 @@ interface NonceExpiryEntry {
 const REPLAY_WINDOW_MS = 30_000;
 const MAX_FUTURE_SKEW_MS = 5_000;
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class SecureMessageService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
