@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   computed,
@@ -12,6 +13,7 @@ import { OlLayerService } from '../services/layer.service';
 import type { HeatmapLayerConfig } from '../models/layer.types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-heatmap-layer',
   template: '',
 })

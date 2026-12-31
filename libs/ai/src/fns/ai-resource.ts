@@ -101,7 +101,9 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       activeAbortController.abort();
       activeAbortController = null;
     }
-    controller.abortPendingSession();
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     const currentStatus = status();
     if (currentStatus === 'loading' || currentStatus === 'streaming') {
       status.set(value() !== undefined ? 'resolved' : 'idle');

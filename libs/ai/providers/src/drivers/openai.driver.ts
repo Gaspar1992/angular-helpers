@@ -1,4 +1,4 @@
-import type { AiChatMessage, AiProvider } from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireToolCallDelta, OpenAiCompatibleProviderConfig } from '../providers.types';
@@ -65,6 +65,25 @@ function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[]
   }
   return deltas;
 }
+
+function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'stop':
+      return 'stop';
+    case 'length':
+      return 'length';
+    case 'content_filter':
+      return 'content-filter';
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool-calls';
+    default:
+      return 'other';
+  }
+}
 /**
  * Protocol driver for OpenAI-compatible `/v1/chat/completions` SSE endpoints
  * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`).
@@ -125,20 +144,33 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
 
     const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
     const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
+    const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
+    const inputTokens =
+      typeof usageRaw?.['prompt_tokens'] === 'number' ? usageRaw['prompt_tokens'] : undefined;
+    const outputTokens =
+      typeof usageRaw?.['completion_tokens'] === 'number'
+        ? usageRaw['completion_tokens']
+        : undefined;
     const totalTokens =
-      typeof usageRaw?.['total_tokens'] === 'number' ? usageRaw['total_tokens'] : undefined;
+      typeof usageRaw?.['total_tokens'] === 'number'
+        ? usageRaw['total_tokens']
+        : inputTokens !== undefined || outputTokens !== undefined
+          ? (inputTokens ?? 0) + (outputTokens ?? 0)
+          : undefined;
 
     const usage =
-      totalTokens !== undefined
+      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
         ? {
-            contextUsage: totalTokens,
+            ...(inputTokens !== undefined ? { inputTokens } : {}),
+            ...(outputTokens !== undefined ? { outputTokens } : {}),
+            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
             ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage, toolCallDeltas);
+    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },
 });
 

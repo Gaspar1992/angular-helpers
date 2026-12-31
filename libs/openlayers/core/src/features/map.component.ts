@@ -1,6 +1,7 @@
 // OlMapComponent
 
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   DestroyRef,
@@ -36,6 +37,7 @@ export interface MapClickEvent {
 let nextMapHintId = 0;
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-map',
   providers: [OlMapService],
   template: `<div

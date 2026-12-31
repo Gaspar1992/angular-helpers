@@ -53,7 +53,9 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       activeAbortController.abort();
       activeAbortController = null;
     }
-    controller.abortPendingSession();
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
     const currentStatus = status();
     if (currentStatus === 'submitted' || currentStatus === 'streaming') {
       status.set('ready');

@@ -5,6 +5,7 @@ import type {
   AiPromptMessage,
   AiProvider,
   AiProviderKind,
+  AiProviderMiddleware,
   AiRegisteredProvider,
   AiRoutingPolicy,
   AiSession,
@@ -14,10 +15,12 @@ import type {
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import { applyDiAiMiddleware } from './ai-middleware';
 import {
   type ResolvedAiProviderCandidate,
   collectRegisteredAiProviders,
@@ -39,6 +42,7 @@ export interface AiSessionControllerDeps {
   readonly registeredProviders: readonly AiRegisteredProvider[] | null;
   readonly routingPolicy: AiRoutingPolicy | null;
   readonly toolRegistry: AiToolRegistry | null;
+  readonly middlewares?: readonly AiProviderMiddleware[] | null;
   readonly onDestroyCallback?: () => void;
   readonly onSessionCreated?: (session: AiSession) => void;
   readonly initialProvider?: AiRegisteredProvider | null;
@@ -59,6 +63,7 @@ export interface AiSessionController {
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
+  hasPendingSession(): boolean;
   abortPendingSession(): void;
   resetSession(): void;
 
@@ -111,6 +116,7 @@ export function createAiSessionControllerFromDeps(
     registeredProviders,
     routingPolicy,
     toolRegistry,
+    middlewares,
     onDestroyCallback,
     onSessionCreated,
   } = deps;
@@ -132,11 +138,18 @@ export function createAiSessionControllerFromDeps(
 
   const isBrowser = isPlatformBrowser(platformId);
   const availabilityOpts = buildAvailabilityOptions(options);
-  const allProviders = collectRegisteredAiProviders(
+  const rawProviders = collectRegisteredAiProviders(
     builtInProvider,
     fallbackProvider,
     registeredProviders,
   );
+  const allProviders: readonly AiRegisteredProvider[] =
+    middlewares && middlewares.length > 0
+      ? rawProviders.map((entry) => ({
+          id: entry.id,
+          provider: applyDiAiMiddleware(entry.provider, middlewares, entry.id),
+        }))
+      : rawProviders;
   const isReadyFirst = isReadyFirstRouting(options, routingPolicy);
   const probeManager = createAiProviderProbeManager({
     availabilityOptions: availabilityOpts,
@@ -501,6 +514,7 @@ export function createAiSessionControllerFromDeps(
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
     ensureSession,
+    hasPendingSession: () => pendingSession !== null || sessionAbortController !== null,
     abortPendingSession,
     resetSession,
     acquireIsolatedSession,
@@ -533,6 +547,7 @@ export function createAiSessionController(
     registeredProviders: inject(AI_PROVIDERS, { optional: true }),
     routingPolicy: inject(AI_ROUTING_POLICY, { optional: true }),
     toolRegistry: inject(AiToolRegistry, { optional: true }),
+    middlewares: inject(AI_MIDDLEWARE, { optional: true }),
     onDestroyCallback,
   });
 }

@@ -5,7 +5,7 @@ import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
 import type { AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withFallbackProvider } from '../providers/ai.providers';
+import { provideAi, withFallbackProvider, withProvider } from '../providers/ai.providers';
 import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
 import { aiResource } from './ai-resource';
 
@@ -883,5 +883,42 @@ describe('aiResource', () => {
     expect(destroySpy).toHaveBeenCalledTimes(1);
     expect(resource.status()).toBe('idle');
     expect(resource.error()).toBeNull();
+  });
+
+  it('exposes activeProviderId reflecting the active named session provider', async () => {
+    const primarySession = makeMockSession({
+      prompt: vi.fn().mockResolvedValue('Primary response'),
+    });
+    const backupSession = makeMockSession({
+      prompt: vi.fn().mockResolvedValue('Backup response'),
+    });
+
+    const primaryProvider = makeMockProvider('fallback', 'available', primarySession);
+    const backupProvider = makeMockProvider('fallback', 'available', backupSession);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('cloud-primary', () => primaryProvider),
+          withProvider('cloud-backup', () => backupProvider),
+        ),
+      ],
+    });
+
+    const doc = signal<string | undefined>('Check provider');
+    const resource = TestBed.runInInjectionContext(() =>
+      aiResource({
+        request: () => doc(),
+        provider: 'cloud-backup',
+        stream: false,
+      }),
+    );
+
+    await flushAsync();
+
+    expect(resource.activeProviderId?.()).toBe('cloud-backup');
+    expect(resource.value()).toBe('Backup response');
+    expect(primaryProvider.createSession).not.toHaveBeenCalled();
+    expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
   });
 });
