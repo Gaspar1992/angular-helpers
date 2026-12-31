@@ -1180,7 +1180,12 @@ export class PreferencesStore {
     browserSupport: 'All modern browsers + SSR (Node)',
     category: 'signals',
     ssrSupport: 'ssr-safe',
-    related: ['control-status-signal', 'control-state-signal', 'control-events-signal'],
+    related: [
+      'linked-control-value',
+      'control-status-signal',
+      'control-state-signal',
+      'control-events-signal',
+    ],
     notes: [
       'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
       'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
@@ -1208,6 +1213,55 @@ import { controlValueSignal } from '@angular-helpers/core/forms';
 export class SearchInputComponent {
   readonly queryControl = new FormControl('', { nonNullable: true });
   readonly query = controlValueSignal(this.queryControl);
+}`,
+  },
+  {
+    id: 'linked-control-value',
+    name: 'linkedControlValue',
+    description:
+      'Creates a bidirectional `WritableSignal<T>` synchronized with an Angular Reactive Forms `AbstractControl` value (or raw value including disabled controls).',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/forms',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: [
+      'control-value-signal',
+      'control-status-signal',
+      'control-state-signal',
+      'control-events-signal',
+    ],
+    notes: [
+      'Imported from @angular-helpers/core/forms (optional @angular/forms peer dependency).',
+      'Initializes synchronously from control.value (or control.getRawValue() when raw: true).',
+      'Calling .set() or .update() writes back synchronously via setValue (default) or patchValue (writeMode: "patch") with re-entrancy and equality guards.',
+      'Supports emitEvent, onlySelf, custom ValueEqualityFn<T> via equal, explicit { injector }, and automatic DestroyRef cleanup.',
+    ],
+    methods: [
+      {
+        name: 'linkedControlValue',
+        signature:
+          'linkedControlValue<TValue, TRawValue>(control: AbstractControl<TValue, TRawValue>, options?: LinkedControlValueOptions<TValue | TRawValue>): WritableSignal<TValue | TRawValue>',
+        description:
+          'Returns a WritableSignal bidirectionally synchronized with control.value or control.getRawValue().',
+        returns: 'WritableSignal<TValue | TRawValue>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { FormControl } from '@angular/forms';
+import { linkedControlValue } from '@angular-helpers/core/forms';
+
+@Component({
+  selector: 'app-linked-search',
+  template: \`
+    <p>Query: {{ query() }}</p>
+    <button type="button" (click)="query.set('angular')">Set Angular</button>
+  \`,
+})
+export class LinkedSearchComponent {
+  readonly queryControl = new FormControl('', { nonNullable: true });
+  readonly query = linkedControlValue(this.queryControl);
 }`,
   },
   {

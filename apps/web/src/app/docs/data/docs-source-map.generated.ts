@@ -699,6 +699,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 107,
     endLine: 127,
   },
+  '/docs/core/linked-control-value': {
+    sourcePath: 'libs/core/forms/src/linked-control-value.ts',
+    startLine: 50,
+    endLine: 134,
+  },
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',
     startLine: 391,
