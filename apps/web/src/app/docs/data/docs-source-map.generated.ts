@@ -1077,7 +1077,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/worker-http/realtime': {
     sourcePath: 'libs/worker-http/realtime/src/worker-handler.ts',
     startLine: 12,
-    endLine: 247,
+    endLine: 265,
   },
   '/docs/worker-http/serializer': {
     sourcePath: 'libs/worker-http/serializer/src/structured-clone-serializer.ts',
