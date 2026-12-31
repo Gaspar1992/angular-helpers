@@ -219,6 +219,9 @@ export default [
     files: [
       'libs/*/src/worker/**/*.ts',
       'libs/*/src/workers/**/*.ts',
+      'libs/*/worker/src/**/*.ts',
+      'libs/*/*/src/worker/**/*.ts',
+      'libs/*/*/src/workers/**/*.ts',
       'apps/web/src/workers/**/*.ts',
       '**/*.worker.ts',
     ],
@@ -263,7 +266,6 @@ export default [
                 '**/services/*.service',
                 '**/services/local-transport',
                 '**/services/entity-store',
-                '**/services/storage-transport',
               ],
               message:
                 'Web Workers must not import UI components, directives, or Angular services since they carry heavy main-thread dependencies.',
