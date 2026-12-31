@@ -1,11 +1,40 @@
 import type { AiAvailability, AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { OllamaProviderConfig } from '../providers.types';
+import type { AiWireContentPart, OllamaProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
-function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown> {
+function serializeOllamaParts(content: string | readonly AiWireContentPart[]): {
+  readonly content: string;
+  readonly images?: readonly string[];
+} {
+  if (typeof content === 'string') {
+    return { content };
+  }
+  const textChunks: string[] = [];
+  const images: string[] = [];
+  for (const part of content) {
+    if (part.type === 'text') {
+      textChunks.push(part.text);
+    } else if (part.type === 'image') {
+      images.push(part.data);
+    } else {
+      throw new Error(
+        'AI provider (ollama) does not support "audio" input. Supported modalities: text, image.',
+      );
+    }
+  }
+  return {
+    content: textChunks.join('\n'),
+    ...(images.length > 0 ? { images } : {}),
+  };
+}
+
+function serializeOllamaChatMessage(
+  msg: AiChatMessage,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
+): Record<string, unknown> {
   if (msg.role === 'tool') {
     return {
       role: 'tool',
@@ -23,6 +52,13 @@ function serializeOllamaChatMessage(msg: AiChatMessage): Record<string, unknown>
           arguments: call.args ?? {},
         },
       })),
+    };
+  }
+  const parts = normalizedChatParts?.[msg.id];
+  if (parts) {
+    return {
+      role: msg.role,
+      ...serializeOllamaParts(parts),
     };
   }
   return {
@@ -59,21 +95,51 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   id: 'ollama',
   streamFormat: 'ndjson',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
     const serializedMessages = chatMessages
-      ? chatMessages.map(serializeOllamaChatMessage)
-      : messages.map((msg) => ({
-          role: msg.role,
-          content: promptInputToText(msg),
-        }));
+      ? chatMessages.map((msg) => serializeOllamaChatMessage(msg, normalizedChatParts))
+      : normalizedMessages
+        ? normalizedMessages.map((msg) => ({
+            role: msg.role,
+            ...serializeOllamaParts(msg.content),
+          }))
+        : messages.map((msg) => ({
+            role: msg.role,
+            content: promptInputToText(msg),
+          }));
+
+    const ollamaOptions: Record<string, unknown> = {};
+    if (config.numCtx !== undefined) {
+      ollamaOptions['num_ctx'] = config.numCtx;
+    }
+    if (sampling) {
+      ollamaOptions['temperature'] = sampling.temperature;
+      if (sampling.topP !== undefined) {
+        ollamaOptions['top_p'] = sampling.topP;
+      }
+      if (sampling.topK !== undefined) {
+        ollamaOptions['top_k'] = sampling.topK;
+      }
+    }
 
     const body: Record<string, unknown> = {
       model: config.model,
       messages: serializedMessages,
       stream,
-      ...(config.numCtx !== undefined ? { options: { num_ctx: config.numCtx } } : {}),
-      ...(responseConstraint ? { format: responseConstraint } : {}),
+      ...(Object.keys(ollamaOptions).length > 0 ? { options: ollamaOptions } : {}),
+      ...(responseConstraint ? { format: resolveJsonSchemaConstraint(responseConstraint) } : {}),
     };
 
     if (tools && tools.length > 0) {

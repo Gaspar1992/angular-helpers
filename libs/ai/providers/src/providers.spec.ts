@@ -2230,23 +2230,486 @@ describe('@angular-helpers/ai/providers', () => {
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
 
-  it('normalizes multimodal message content parts to plain text in session history', () => {
+  it('preserves multimodal image and audio content parts in session history across multi-turn replays', () => {
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
     const history = createAiSessionHistory();
+
     history.commitTurn(
       {
         role: 'user',
         content: [
-          { type: 'text', value: 'Describe this image' },
-          { type: 'image', value: new Uint8Array([1, 2, 3]), mimeType: 'image/png' },
-          { type: 'text', value: 'Be concise' },
+          { type: 'text', value: 'Describe this image and audio' },
+          { type: 'image', value: imageBytes },
+          { type: 'audio', value: audioBytes },
         ],
       },
-      'A tiny PNG.',
+      'A PNG image and a WAV clip.',
     );
 
-    expect(history.snapshot()).toEqual([
-      { role: 'user', content: 'Describe this image\nBe concise' },
-      { role: 'assistant', content: 'A tiny PNG.' },
+    const replay = history.getMessages('Tell me more');
+    expect(replay).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Describe this image and audio' },
+          { type: 'image', value: imageBytes },
+          { type: 'audio', value: audioBytes },
+        ],
+      },
+      { role: 'assistant', content: 'A PNG image and a WAV clip.' },
+      { role: 'user', content: 'Tell me more' },
     ]);
+  });
+
+  describe('multimodal, samplingMode, Standard Schema, and modality enforcement', () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pngBase64 = 'iVBORw0KGgo=';
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const wavBase64 = 'UklGRiQAAABXQVZF';
+    const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
+    const mp3Base64 = 'SUQzAwA=';
+
+    const standardSchema: StandardSchemaV1<unknown, { answer: string }> = {
+      '~standard': {
+        version: 1,
+        vendor: 'test-validator',
+        validate: (value) => ({ value: value as { answer: string } }),
+        jsonSchema: {
+          output: () => ({
+            type: 'object',
+            properties: { answer: { type: 'string' } },
+            required: ['answer'],
+          }),
+        },
+      } as StandardSchemaV1['~standard'],
+    };
+
+    const resolvedJsonSchema = {
+      type: 'object',
+      properties: { answer: { type: 'string' } },
+      required: ['answer'],
+    };
+
+    it('serializes OpenAI image_url and input_audio, samplingMode, and Standard Schema responseConstraint', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({
+          choices: [{ message: { content: '{"answer":"ok"}' } }],
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        apiKey: 'sk-test',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession({ samplingMode: 'most-predictable' });
+      const result = await session.promptStructured<{ answer: string }>(
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Inspect both' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: mp3Bytes },
+          ],
+        },
+        standardSchema,
+      );
+
+      expect(result).toEqual({ answer: 'ok' });
+      expect(bodies[0]['temperature']).toBe(0);
+      expect(bodies[0]['top_p']).toBe(0.1);
+      expect(bodies[0]['response_format']).toEqual({
+        type: 'json_schema',
+        json_schema: {
+          name: 'response',
+          schema: resolvedJsonSchema,
+        },
+      });
+      expect(bodies[0]['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Inspect both' },
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${pngBase64}` },
+            },
+            {
+              type: 'input_audio',
+              input_audio: { data: mp3Base64, format: 'mp3' },
+            },
+          ],
+        },
+      ]);
+
+      // Verify legacy sampling object and multi-turn replay preserve media parts
+      const legacySession = await provider.createSession({
+        samplingMode: { temperature: 0.35, topP: 0.72 },
+      });
+      await legacySession.prompt({
+        role: 'user',
+        content: [
+          { type: 'text', value: 'First' },
+          { type: 'image', value: new Blob([pngBytes], { type: 'image/png' }) },
+        ],
+      });
+      await legacySession.prompt('Follow-up');
+
+      expect(bodies[1]['temperature']).toBe(0.35);
+      expect(bodies[1]['top_p']).toBe(0.72);
+      const replayMessages = bodies[2]['messages'] as Array<{ role: string; content: unknown }>;
+      expect(replayMessages[0]).toEqual({
+        role: 'user',
+        content: [
+          { type: 'text', text: 'First' },
+          { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+        ],
+      });
+      expect(replayMessages[2]).toEqual({ role: 'user', content: 'Follow-up' });
+    });
+
+    it('serializes Anthropic base64 image blocks, clamped samplingMode, and Standard Schema responseConstraint', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({
+          content: [{ type: 'tool_use', name: 'json_response', input: { answer: 'claude' } }],
+        });
+      });
+
+      const provider = createAnthropicProvider({
+        model: 'claude-3-7-sonnet',
+        apiKey: 'ant-test',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession({ samplingMode: 'most-creative' });
+      const result = await session.promptStructured<{ answer: string }>(
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Describe photo' },
+            { type: 'image', value: pngBytes },
+          ],
+        },
+        standardSchema,
+      );
+
+      expect(result).toEqual({ answer: 'claude' });
+      // Anthropic clamps temperature to [0, 1]
+      expect(bodies[0]['temperature']).toBe(1);
+      expect(bodies[0]['top_p']).toBe(1);
+      expect(bodies[0]['top_k']).toBe(100);
+      expect((bodies[0]['tools'] as Array<{ input_schema: unknown }>)[0]?.input_schema).toEqual(
+        resolvedJsonSchema,
+      );
+      expect(bodies[0]['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Describe photo' },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/png',
+                data: pngBase64,
+              },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('serializes Gemini inlineData for image and audio, samplingMode in generationConfig, and Standard Schema responseSchema', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({
+          candidates: [{ content: { parts: [{ text: '{"answer":"gem"}' }] } }],
+        });
+      });
+
+      const provider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        apiKey: 'gem-key',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession({
+        samplingMode: { temperature: 0.4, topP: 0.65, topK: 12 },
+      });
+      const result = await session.promptStructured<{ answer: string }>(
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Analyze media' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: wavBytes },
+          ],
+        },
+        standardSchema,
+      );
+
+      expect(result).toEqual({ answer: 'gem' });
+      expect(bodies[0]['generationConfig']).toEqual({
+        temperature: 0.4,
+        topP: 0.65,
+        topK: 12,
+        responseMimeType: 'application/json',
+        responseSchema: resolvedJsonSchema,
+      });
+      expect(bodies[0]['contents']).toEqual([
+        {
+          role: 'user',
+          parts: [
+            { text: 'Analyze media' },
+            { inlineData: { mimeType: 'image/png', data: pngBase64 } },
+            { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
+          ],
+        },
+      ]);
+    });
+
+    it('serializes Ollama images array, sampling options merged with num_ctx, and Standard Schema format', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({
+          message: { content: '{"answer":"llama"}' },
+        });
+      });
+
+      const provider = createOllamaProvider({
+        model: 'llava',
+        numCtx: 8192,
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession({ samplingMode: 'predictable' });
+      const result = await session.promptStructured<{ answer: string }>(
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'What is this?' },
+            { type: 'image', value: pngBytes },
+          ],
+        },
+        standardSchema,
+      );
+
+      expect(result).toEqual({ answer: 'llama' });
+      expect(bodies[0]['options']).toEqual({
+        num_ctx: 8192,
+        temperature: 0.2,
+        top_p: 0.3,
+        top_k: 3,
+      });
+      expect(bodies[0]['format']).toEqual(resolvedJsonSchema);
+      expect(bodies[0]['messages']).toEqual([
+        {
+          role: 'user',
+          content: 'What is this?',
+          images: [pngBase64],
+        },
+      ]);
+    });
+
+    it('serializes HTTP proxy structured parts, resolved sampling, and resolved Standard Schema constraint', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({ text: '{"answer":"proxy"}' });
+      });
+
+      const provider = createHttpProxyProvider({
+        url: 'https://bff.test/ai',
+        model: 'custom-vlm',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const session = await provider.createSession({ samplingMode: 'greedy' });
+      const result = await session.promptStructured<{ answer: string }>(
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Forward media' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: wavBytes },
+          ],
+        },
+        standardSchema,
+      );
+
+      expect(result).toEqual({ answer: 'proxy' });
+      expect(bodies[0]['sampling']).toEqual({
+        preset: 'most-predictable',
+        temperature: 0,
+        topP: 0.1,
+        topK: 1,
+      });
+      expect(bodies[0]['responseConstraint']).toEqual(resolvedJsonSchema);
+      expect(bodies[0]['messages']).toEqual([
+        {
+          role: 'user',
+          content: 'Forward media',
+          parts: [
+            { type: 'text', text: 'Forward media' },
+            { type: 'image', mimeType: 'image/png', data: pngBase64 },
+            { type: 'audio', mimeType: 'audio/wav', data: wavBase64 },
+          ],
+        },
+      ]);
+    });
+
+    it('preserves multimodal parts in promptToolTurn() across providers', async () => {
+      let seenBody: Record<string, unknown> = {};
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return makeJsonResponse({
+          choices: [{ message: { content: 'Saw the chart.' } }],
+        });
+      });
+
+      const provider = createOpenAiCompatibleProvider({
+        model: 'gpt-4o',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession({ samplingMode: 'balanced' });
+
+      const result = await session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-1',
+            role: 'user',
+            content: 'Inspect this chart',
+            parts: [
+              { type: 'text', value: 'Inspect this chart' },
+              { type: 'image', value: pngBytes },
+            ],
+            createdAt: new Date(0),
+          },
+        ],
+        tools: [
+          defineAiTool({
+            name: 'read_metric',
+            description: 'Reads a metric',
+            execute: () => 42,
+          }),
+        ],
+      });
+
+      expect(result.text).toBe('Saw the chart.');
+      expect(seenBody['temperature']).toBe(0.7);
+      expect(seenBody['messages']).toEqual([
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Inspect this chart' },
+            { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+          ],
+        },
+      ]);
+    });
+
+    it('encodes AudioBuffer inputs into 16-bit PCM WAV base64 payloads without DOM globals', async () => {
+      let seenBody: Record<string, unknown> = {};
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return makeJsonResponse({
+          candidates: [{ content: { parts: [{ text: 'Heard tone.' }] } }],
+        });
+      });
+
+      const mockAudioBuffer = {
+        numberOfChannels: 1,
+        sampleRate: 16000,
+        length: 4,
+        getChannelData: () => new Float32Array([0, 0.5, -0.5, 1]),
+      } as unknown as AudioBuffer;
+
+      const provider = createGeminiProvider({
+        model: 'gemini-2.5-flash',
+        fetch: mockFetch as typeof fetch,
+      });
+      const session = await provider.createSession();
+      const text = await session.prompt({
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Transcribe' },
+          { type: 'audio', value: mockAudioBuffer },
+        ],
+      });
+
+      expect(text).toBe('Heard tone.');
+      const contents = seenBody['contents'] as Array<{
+        parts: Array<{ inlineData?: { mimeType: string; data: string } }>;
+      }>;
+      const inlineData = contents[0]?.parts[1]?.inlineData;
+      expect(inlineData?.mimeType).toBe('audio/wav');
+      // 44-byte WAV header + 4 samples * 2 bytes = 52 bytes -> base64 starts with "UklGR" (RIFF)
+      expect(inlineData?.data.startsWith('UklGR')).toBe(true);
+    });
+
+    it('rejects unsupported audio modality on Anthropic and Ollama in availability() and before dispatch without committing history', async () => {
+      const mockFetch = vi.fn(async () =>
+        makeJsonResponse({
+          content: [{ type: 'text', text: 'OK' }],
+          message: { content: 'OK' },
+        }),
+      );
+
+      const anthropic = createAnthropicProvider({
+        model: 'claude-3-7-sonnet',
+        fetch: mockFetch as typeof fetch,
+      });
+      const ollama = createOllamaProvider({
+        model: 'llava',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      // availability() reports unavailable when audio is requested
+      expect(await anthropic.availability({ expectedInputs: [{ type: 'audio' }] })).toBe(
+        'unavailable',
+      );
+      expect(await anthropic.availability({ expectedInputs: [{ type: 'image' }] })).toBe(
+        'available',
+      );
+      expect(await ollama.availability({ expectedInputs: [{ type: 'audio' }] })).toBe(
+        'unavailable',
+      );
+
+      // Dispatch fails fast with a descriptive error and never invokes fetch or commits history
+      const antSession = await anthropic.createSession();
+      await expect(
+        antSession.prompt({
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Listen to this' },
+            { type: 'audio', value: wavBytes },
+          ],
+        }),
+      ).rejects.toThrow(/does not support "audio" input/i);
+
+      const ollamaSession = await ollama.createSession();
+      await expect(
+        ollamaSession.prompt({
+          role: 'user',
+          content: [{ type: 'audio', value: wavBytes }],
+        }),
+      ).rejects.toThrow(/does not support "audio" input/i);
+
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      // Subsequent valid text turn succeeds cleanly (rejected audio turn was not committed)
+      expect(await antSession.prompt('Hello')).toBe('OK');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

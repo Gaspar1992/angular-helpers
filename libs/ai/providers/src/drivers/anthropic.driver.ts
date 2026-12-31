@@ -1,7 +1,8 @@
 import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import { wirePartsToText } from '../media-encoder';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AnthropicProviderConfig } from '../providers.types';
+import type { AiWireContentPart, AnthropicProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
@@ -12,9 +13,44 @@ interface AnthropicWireMessage {
   content: string | Record<string, unknown>[];
 }
 
+function serializeAnthropicParts(parts: readonly AiWireContentPart[]): Record<string, unknown>[] {
+  return parts.map((part) => {
+    if (part.type === 'text') {
+      return { type: 'text', text: part.text };
+    }
+    if (part.type === 'image') {
+      return {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: part.mimeType,
+          data: part.data,
+        },
+      };
+    }
+    throw new Error(
+      'AI provider (anthropic) does not support "audio" input. Supported modalities: text, image.',
+    );
+  });
+}
+
+function serializeAnthropicContent(
+  content: string | readonly AiWireContentPart[],
+): string | Record<string, unknown>[] {
+  if (typeof content === 'string') {
+    return content;
+  }
+  const hasMedia = content.some((part) => part.type !== 'text');
+  if (!hasMedia) {
+    return wirePartsToText(content);
+  }
+  return serializeAnthropicParts(content);
+}
+
 function serializeAnthropicChatMessages(
   chatMessages: readonly AiChatMessage[],
   systemChunks: string[],
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
 ): AnthropicWireMessage[] {
   const serialized: AnthropicWireMessage[] = [];
 
@@ -40,9 +76,13 @@ function serializeAnthropicChatMessages(
       continue;
     }
 
+    const parts = normalizedChatParts?.[msg.id];
+
     if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
       const blocks: Record<string, unknown>[] = [];
-      if (msg.content.length > 0) {
+      if (parts && parts.length > 0) {
+        blocks.push(...serializeAnthropicParts(parts));
+      } else if (msg.content.length > 0) {
         blocks.push({ type: 'text', text: msg.content });
       }
       for (const call of msg.toolCalls) {
@@ -59,7 +99,7 @@ function serializeAnthropicChatMessages(
 
     serialized.push({
       role: msg.role === 'assistant' ? 'assistant' : 'user',
-      content: msg.content,
+      content: parts ? serializeAnthropicContent(parts) : msg.content,
     });
   }
 
@@ -73,14 +113,43 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
   id: 'anthropic',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.anthropic.com/v1');
 
     const systemChunks: string[] = [];
     let serializedMessages: AnthropicWireMessage[];
 
     if (chatMessages) {
-      serializedMessages = serializeAnthropicChatMessages(chatMessages, systemChunks);
+      serializedMessages = serializeAnthropicChatMessages(
+        chatMessages,
+        systemChunks,
+        normalizedChatParts,
+      );
+    } else if (normalizedMessages) {
+      serializedMessages = [];
+      for (const msg of normalizedMessages) {
+        if (msg.role === 'system') {
+          systemChunks.push(
+            typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
+          );
+        } else {
+          serializedMessages.push({
+            role: msg.role === 'assistant' ? 'assistant' : 'user',
+            content: serializeAnthropicContent(msg.content),
+          });
+        }
+      }
     } else {
       serializedMessages = [];
       for (const msg of messages) {
@@ -103,6 +172,16 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       stream,
       ...(systemChunks.length > 0 ? { system: systemChunks.join('\n\n') } : {}),
     };
+
+    if (sampling) {
+      body['temperature'] = Math.min(1, Math.max(0, sampling.temperature));
+      if (sampling.topP !== undefined) {
+        body['top_p'] = sampling.topP;
+      }
+      if (sampling.topK !== undefined) {
+        body['top_k'] = sampling.topK;
+      }
+    }
 
     if (tools && tools.length > 0) {
       body['tools'] = tools.map((tool) => ({

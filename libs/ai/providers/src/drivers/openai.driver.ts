@@ -1,11 +1,59 @@
 import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import { wirePartsToText } from '../media-encoder';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { OpenAiCompatibleProviderConfig } from '../providers.types';
+import type { AiWireContentPart, OpenAiCompatibleProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
-function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown> {
+function resolveOpenAiAudioFormat(mimeType: string): string {
+  const lower = mimeType.toLowerCase();
+  if (lower === 'audio/mpeg' || lower === 'audio/mp3') {
+    return 'mp3';
+  }
+  if (lower === 'audio/wav' || lower === 'audio/x-wav' || lower === 'audio/wave') {
+    return 'wav';
+  }
+  const slash = lower.indexOf('/');
+  return slash !== -1 && slash + 1 < lower.length ? lower.slice(slash + 1) : 'wav';
+}
+
+function serializeOpenAiContent(
+  content: string | readonly AiWireContentPart[],
+): string | Record<string, unknown>[] {
+  if (typeof content === 'string') {
+    return content;
+  }
+  const hasMedia = content.some((part) => part.type !== 'text');
+  if (!hasMedia) {
+    return wirePartsToText(content);
+  }
+  return content.map((part) => {
+    if (part.type === 'text') {
+      return { type: 'text', text: part.text };
+    }
+    if (part.type === 'image') {
+      return {
+        type: 'image_url',
+        image_url: {
+          url: `data:${part.mimeType};base64,${part.data}`,
+        },
+      };
+    }
+    return {
+      type: 'input_audio',
+      input_audio: {
+        data: part.data,
+        format: resolveOpenAiAudioFormat(part.mimeType),
+      },
+    };
+  });
+}
+
+function serializeOpenAiChatMessage(
+  msg: AiChatMessage,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
+): Record<string, unknown> {
   if (msg.role === 'tool') {
     return {
       role: 'tool',
@@ -27,9 +75,10 @@ function serializeOpenAiChatMessage(msg: AiChatMessage): Record<string, unknown>
       })),
     };
   }
+  const parts = normalizedChatParts?.[msg.id];
   return {
     role: msg.role,
-    content: msg.content,
+    content: parts ? serializeOpenAiContent(parts) : msg.content,
   };
 }
 
@@ -62,14 +111,30 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
   id: 'openai-compatible',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image', 'audio'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
     const serializedMessages = chatMessages
-      ? chatMessages.map(serializeOpenAiChatMessage)
-      : messages.map((msg) => ({
-          role: msg.role,
-          content: promptInputToText(msg),
-        }));
+      ? chatMessages.map((msg) => serializeOpenAiChatMessage(msg, normalizedChatParts))
+      : normalizedMessages
+        ? normalizedMessages.map((msg) => ({
+            role: msg.role,
+            content: serializeOpenAiContent(msg.content),
+          }))
+        : messages.map((msg) => ({
+            role: msg.role,
+            content: promptInputToText(msg),
+          }));
 
     const body: Record<string, unknown> = {
       model: config.model,
@@ -77,6 +142,13 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
       stream,
       ...(stream ? { stream_options: { include_usage: true } } : {}),
     };
+
+    if (sampling) {
+      body['temperature'] = sampling.temperature;
+      if (sampling.topP !== undefined) {
+        body['top_p'] = sampling.topP;
+      }
+    }
 
     if (tools && tools.length > 0) {
       body['tools'] = tools.map((tool) => ({
@@ -94,7 +166,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
         type: 'json_schema',
         json_schema: {
           name: 'response',
-          schema: responseConstraint,
+          schema: resolveJsonSchemaConstraint(responseConstraint),
         },
       };
     }

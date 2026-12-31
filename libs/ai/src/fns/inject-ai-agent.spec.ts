@@ -2309,4 +2309,116 @@ describe('injectAiAgent', () => {
       cancelRafSpy.mockRestore();
     }
   });
+
+  it('passes multimodal AiPromptMessage content to promptStructured() when promptToolTurn is absent', async () => {
+    const capturedInputs: unknown[] = [];
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+
+    const promptStructured = vi
+      .fn()
+      .mockImplementationOnce(async (input: unknown) => {
+        capturedInputs.push(input);
+        return {
+          type: 'tool_calls',
+          toolCalls: [{ id: 'tc-1', name: 'inspect_media', args: { label: 'chart' } }],
+        };
+      })
+      .mockImplementationOnce(async (input: unknown) => {
+        capturedInputs.push(input);
+        return { type: 'final', text: 'Analyzed image and audio.' };
+      });
+
+    const session = makeMockSession({
+      promptStructured,
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const inspectTool = defineAiTool({
+      name: 'inspect_media',
+      description: 'Inspects media metadata',
+      execute: () => ({ ok: true }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [inspectTool] }));
+    const reply = await agent.run({
+      role: 'user',
+      content: [
+        { type: 'text', value: 'Describe this chart and clip' },
+        { type: 'image', value: imageBytes },
+        { type: 'audio', value: audioBytes },
+      ],
+    });
+
+    expect(reply?.content).toBe('Analyzed image and audio.');
+    expect(promptStructured).toHaveBeenCalledTimes(2);
+
+    const firstInput = capturedInputs[0] as Array<{
+      role: string;
+      content: Array<{ type: string; value: unknown }>;
+    }>;
+    expect(Array.isArray(firstInput)).toBe(true);
+    expect(firstInput[0]?.role).toBe('user');
+    expect(firstInput[0]?.content.some((p) => p.type === 'image' && p.value === imageBytes)).toBe(
+      true,
+    );
+    expect(firstInput[0]?.content.some((p) => p.type === 'audio' && p.value === audioBytes)).toBe(
+      true,
+    );
+    // Second turn (tool result only, no media parts) stays a plain string delta
+    expect(typeof capturedInputs[1]).toBe('string');
+  });
+
+  it('passes multimodal AiPromptMessage content to promptStructuredStreaming() when promptToolTurn is absent', async () => {
+    const capturedInputs: unknown[] = [];
+    const imageBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+
+    const promptStructuredStreaming = vi.fn().mockImplementation(async function* (input: unknown) {
+      capturedInputs.push(input);
+      yield { type: 'final', text: 'A JPEG photo.' };
+    });
+
+    const session = makeMockSession({
+      promptStructuredStreaming,
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const noopTool = defineAiTool({
+      name: 'noop',
+      description: 'No-op',
+      execute: () => null,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [noopTool] }));
+    const reply = await agent.run([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', value: 'What is shown?' },
+          { type: 'image', value: imageBytes },
+        ],
+      },
+    ]);
+
+    expect(reply?.content).toBe('A JPEG photo.');
+    expect(promptStructuredStreaming).toHaveBeenCalledTimes(1);
+
+    const firstInput = capturedInputs[0] as Array<{
+      role: string;
+      content: Array<{ type: string; value: unknown }>;
+    }>;
+    expect(Array.isArray(firstInput)).toBe(true);
+    expect(firstInput[0]?.role).toBe('user');
+    expect(firstInput[0]?.content.some((p) => p.type === 'image' && p.value === imageBytes)).toBe(
+      true,
+    );
+  });
 });

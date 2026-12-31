@@ -1,18 +1,39 @@
 import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
+import { wirePartsToText } from '../media-encoder';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { GeminiProviderConfig } from '../providers.types';
+import type { AiWireContentPart, GeminiProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
 interface GeminiContentEntry {
   readonly role: 'user' | 'model';
   readonly parts: Record<string, unknown>[];
 }
 
+function serializeGeminiContentParts(
+  content: string | readonly AiWireContentPart[],
+): Record<string, unknown>[] {
+  if (typeof content === 'string') {
+    return [{ text: content }];
+  }
+  return content.map((part) => {
+    if (part.type === 'text') {
+      return { text: part.text };
+    }
+    return {
+      inlineData: {
+        mimeType: part.mimeType,
+        data: part.data,
+      },
+    };
+  });
+}
+
 function serializeGeminiChatMessages(
   chatMessages: readonly AiChatMessage[],
   systemParts: Array<{ text: string }>,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
 ): GeminiContentEntry[] {
   const contents: GeminiContentEntry[] = [];
 
@@ -52,9 +73,13 @@ function serializeGeminiChatMessages(
       continue;
     }
 
+    const normalizedParts = normalizedChatParts?.[msg.id];
+
     if (msg.role === 'assistant') {
       const parts: Record<string, unknown>[] = [];
-      if (msg.content.length > 0) {
+      if (normalizedParts && normalizedParts.length > 0) {
+        parts.push(...serializeGeminiContentParts(normalizedParts));
+      } else if (msg.content.length > 0) {
         parts.push({ text: msg.content });
       }
       if (msg.toolCalls && msg.toolCalls.length > 0) {
@@ -74,7 +99,12 @@ function serializeGeminiChatMessages(
       continue;
     }
 
-    contents.push({ role: 'user', parts: [{ text: msg.content }] });
+    contents.push({
+      role: 'user',
+      parts: normalizedParts
+        ? serializeGeminiContentParts(normalizedParts)
+        : [{ text: msg.content }],
+    });
   }
 
   return contents;
@@ -87,7 +117,18 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
   id: 'gemini',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image', 'audio'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const baseUrl = trimTrailingSlash(
       config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta',
     );
@@ -97,7 +138,21 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
     let contents: GeminiContentEntry[];
 
     if (chatMessages) {
-      contents = serializeGeminiChatMessages(chatMessages, systemParts);
+      contents = serializeGeminiChatMessages(chatMessages, systemParts, normalizedChatParts);
+    } else if (normalizedMessages) {
+      contents = [];
+      for (const msg of normalizedMessages) {
+        if (msg.role === 'system') {
+          systemParts.push({
+            text: typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
+          });
+        } else {
+          contents.push({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: serializeGeminiContentParts(msg.content),
+          });
+        }
+      }
     } else {
       contents = [];
       for (const msg of messages) {
@@ -130,11 +185,22 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
       ];
     }
 
+    const generationConfig: Record<string, unknown> = {};
+    if (sampling) {
+      generationConfig['temperature'] = sampling.temperature;
+      if (sampling.topP !== undefined) {
+        generationConfig['topP'] = sampling.topP;
+      }
+      if (sampling.topK !== undefined) {
+        generationConfig['topK'] = sampling.topK;
+      }
+    }
     if (responseConstraint) {
-      body['generationConfig'] = {
-        responseMimeType: 'application/json',
-        responseSchema: responseConstraint,
-      };
+      generationConfig['responseMimeType'] = 'application/json';
+      generationConfig['responseSchema'] = resolveJsonSchemaConstraint(responseConstraint);
+    }
+    if (Object.keys(generationConfig).length > 0) {
+      body['generationConfig'] = generationConfig;
     }
 
     return {

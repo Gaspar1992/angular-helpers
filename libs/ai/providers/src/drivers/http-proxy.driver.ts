@@ -1,8 +1,9 @@
 import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
+import { wirePartsToText } from '../media-encoder';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireUsage, HttpProxyProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
 function parseProxyUsage(
   rawUsage: unknown,
@@ -61,25 +62,47 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
   id: 'http-proxy',
   streamFormat: 'sse',
   supportsToolCalling: true,
+  supportedModalities: ['text', 'image', 'audio'],
   buildRequest(ctx) {
     const body = ctx.config.mapRequest
       ? ctx.config.mapRequest(ctx)
       : {
           ...(ctx.config.model ? { model: ctx.config.model } : {}),
           messages: ctx.chatMessages
-            ? ctx.chatMessages.map((msg) => ({
-                id: msg.id,
-                role: msg.role,
-                content: msg.content,
-                ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
-                ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
-              }))
-            : ctx.messages.map((msg) => ({
-                role: msg.role,
-                content: promptInputToText(msg),
-              })),
+            ? ctx.chatMessages.map((msg) => {
+                const normalizedParts = ctx.normalizedChatParts?.[msg.id];
+                return {
+                  id: msg.id,
+                  role: msg.role,
+                  content: msg.content,
+                  ...(normalizedParts && normalizedParts.length > 0
+                    ? { parts: normalizedParts }
+                    : {}),
+                  ...(msg.toolCalls && msg.toolCalls.length > 0
+                    ? { toolCalls: msg.toolCalls }
+                    : {}),
+                  ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
+                };
+              })
+            : ctx.normalizedMessages
+              ? ctx.normalizedMessages.map((msg) =>
+                  typeof msg.content === 'string'
+                    ? { role: msg.role, content: msg.content }
+                    : {
+                        role: msg.role,
+                        content: wirePartsToText(msg.content),
+                        parts: msg.content,
+                      },
+                )
+              : ctx.messages.map((msg) => ({
+                  role: msg.role,
+                  content: promptInputToText(msg),
+                })),
           stream: ctx.stream,
-          ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
+          ...(ctx.sampling ? { sampling: ctx.sampling } : {}),
+          ...(ctx.responseConstraint
+            ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
+            : {}),
           ...(ctx.tools && ctx.tools.length > 0
             ? {
                 tools: ctx.tools.map((tool) => ({

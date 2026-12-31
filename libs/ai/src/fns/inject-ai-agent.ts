@@ -14,7 +14,9 @@ import type {
   AiAgentStepStatus,
   AiAgentTurnResult,
   AiChatMessage,
+  AiPromptContentPart,
   AiPromptInput,
+  AiPromptMessage,
   AiSession,
   AiToolApprovalRequest,
   AiToolApprovalResponse,
@@ -145,46 +147,119 @@ function serializeToolCatalog(tools: readonly AnyAiToolDescriptor[]): string {
   return serializeValue(toolCatalog);
 }
 
+function formatTranscriptMessage(msg: AiChatMessage): string {
+  if (msg.role === 'tool' && msg.toolResult) {
+    return `TOOL_RESULT(${msg.toolResult.name}, id=${msg.toolResult.toolCallId}): ${msg.content}`;
+  }
+  if (msg.toolCalls && msg.toolCalls.length > 0) {
+    const callsText = msg.toolCalls
+      .map((call) => `${call.name}(${serializeValue(call.args)})`)
+      .join(', ');
+    return msg.content
+      ? `ASSISTANT: ${msg.content}\nTOOL_CALLS: ${callsText}`
+      : `ASSISTANT_TOOL_CALLS: ${callsText}`;
+  }
+  return `${msg.role.toUpperCase()}: ${msg.content}`;
+}
+
 function formatTranscriptMessages(messages: readonly AiChatMessage[]): readonly string[] {
-  return messages.map((msg) => {
-    if (msg.role === 'tool' && msg.toolResult) {
-      return `TOOL_RESULT(${msg.toolResult.name}, id=${msg.toolResult.toolCallId}): ${msg.content}`;
+  return messages.map(formatTranscriptMessage);
+}
+
+function hasMediaParts(messages: readonly AiChatMessage[]): boolean {
+  return messages.some(
+    (msg) =>
+      msg.parts !== undefined &&
+      msg.parts.some((part) => part.type === 'image' || part.type === 'audio'),
+  );
+}
+
+function pushTextPart(parts: AiPromptContentPart[], text: string): void {
+  if (text.length === 0) {
+    return;
+  }
+  const last = parts[parts.length - 1];
+  if (last && last.type === 'text') {
+    parts[parts.length - 1] = { type: 'text', value: `${last.value}\n${text}` };
+  } else {
+    parts.push({ type: 'text', value: text });
+  }
+}
+
+function appendTranscriptParts(
+  parts: AiPromptContentPart[],
+  messages: readonly AiChatMessage[],
+): void {
+  for (const msg of messages) {
+    const mediaParts = msg.parts?.filter((part) => part.type !== 'text') ?? [];
+    if (mediaParts.length === 0) {
+      pushTextPart(parts, formatTranscriptMessage(msg));
+      continue;
     }
-    if (msg.toolCalls && msg.toolCalls.length > 0) {
-      const callsText = msg.toolCalls
-        .map((call) => `${call.name}(${serializeValue(call.args)})`)
-        .join(', ');
-      return msg.content
-        ? `ASSISTANT: ${msg.content}\nTOOL_CALLS: ${callsText}`
-        : `ASSISTANT_TOOL_CALLS: ${callsText}`;
+
+    if ((msg.role === 'tool' && msg.toolResult) || (msg.toolCalls && msg.toolCalls.length > 0)) {
+      pushTextPart(parts, formatTranscriptMessage(msg));
+      parts.push(...mediaParts);
+      continue;
     }
-    return `${msg.role.toUpperCase()}: ${msg.content}`;
-  });
+
+    pushTextPart(parts, `${msg.role.toUpperCase()}:`);
+    for (const part of msg.parts ?? []) {
+      if (part.type === 'text') {
+        pushTextPart(parts, part.value);
+      } else {
+        parts.push(part);
+      }
+    }
+  }
 }
 
 function formatInitialStructuredTurnPrompt(
   deltaMessages: readonly AiChatMessage[],
   serializedToolCatalog: string,
-): string {
-  return [
-    STRUCTURED_TURN_PREAMBLE,
-    `Available tools: ${serializedToolCatalog}`,
-    'Conversation:',
-    ...formatTranscriptMessages(deltaMessages),
-    STRUCTURED_TURN_SCHEMA_INSTRUCTION,
-  ].join('\n');
+): AiPromptInput {
+  if (!hasMediaParts(deltaMessages)) {
+    return [
+      STRUCTURED_TURN_PREAMBLE,
+      `Available tools: ${serializedToolCatalog}`,
+      'Conversation:',
+      ...formatTranscriptMessages(deltaMessages),
+      STRUCTURED_TURN_SCHEMA_INSTRUCTION,
+    ].join('\n');
+  }
+
+  const parts: AiPromptContentPart[] = [];
+  pushTextPart(
+    parts,
+    [STRUCTURED_TURN_PREAMBLE, `Available tools: ${serializedToolCatalog}`, 'Conversation:'].join(
+      '\n',
+    ),
+  );
+  appendTranscriptParts(parts, deltaMessages);
+  pushTextPart(parts, STRUCTURED_TURN_SCHEMA_INSTRUCTION);
+  return [{ role: 'user', content: parts }] as readonly AiPromptMessage[];
 }
 
 function formatDeltaStructuredTurnPrompt(
   deltaMessages: readonly AiChatMessage[],
   updatedToolCatalog?: string,
-): string {
-  const lines = [...formatTranscriptMessages(deltaMessages)];
-  if (updatedToolCatalog !== undefined) {
-    lines.push(`Updated available tools: ${updatedToolCatalog}`);
+): AiPromptInput {
+  if (!hasMediaParts(deltaMessages)) {
+    const lines = [...formatTranscriptMessages(deltaMessages)];
+    if (updatedToolCatalog !== undefined) {
+      lines.push(`Updated available tools: ${updatedToolCatalog}`);
+    }
+    lines.push(STRUCTURED_DELTA_SCHEMA_REMINDER);
+    return lines.join('\n');
   }
-  lines.push(STRUCTURED_DELTA_SCHEMA_REMINDER);
-  return lines.join('\n');
+
+  const parts: AiPromptContentPart[] = [];
+  appendTranscriptParts(parts, deltaMessages);
+  if (updatedToolCatalog !== undefined) {
+    pushTextPart(parts, `Updated available tools: ${updatedToolCatalog}`);
+  }
+  pushTextPart(parts, STRUCTURED_DELTA_SCHEMA_REMINDER);
+  return [{ role: 'user', content: parts }] as readonly AiPromptMessage[];
 }
 
 function normalizeToolCalls(

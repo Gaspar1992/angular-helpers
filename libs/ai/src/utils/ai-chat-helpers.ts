@@ -186,9 +186,9 @@ export function createStreamingMessageUpdater(
 export function toPromptMessages(
   chatMessages: readonly AiChatMessage[],
 ): readonly AiPromptMessage[] {
-  return chatMessages.map(({ role, content }) => ({
+  return chatMessages.map(({ role, content, parts }) => ({
     role: role === 'tool' ? 'user' : role,
-    content,
+    content: parts && parts.length > 0 ? [...parts] : content,
   }));
 }
 

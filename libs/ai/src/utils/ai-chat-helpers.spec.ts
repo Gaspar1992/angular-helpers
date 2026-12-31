@@ -51,6 +51,51 @@ describe('ai-chat-helpers', () => {
         { role: 'user', content: '{"stock":17}' },
       ]);
     });
+
+    it('preserves multimodal image and audio parts when present on AiChatMessage', () => {
+      const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+      const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+      const imageParts = [
+        { type: 'text' as const, value: 'What is in this image?' },
+        { type: 'image' as const, value: imageBytes },
+      ];
+      const audioParts = [{ type: 'audio' as const, value: audioBytes }];
+
+      const messages: readonly AiChatMessage[] = [
+        {
+          id: '1',
+          role: 'user',
+          content: 'What is in this image?',
+          parts: imageParts,
+          createdAt: new Date(0),
+        },
+        makeMessage('assistant', 'A PNG graphic.', '2'),
+        {
+          id: '3',
+          role: 'user',
+          content: '',
+          parts: audioParts,
+          createdAt: new Date(0),
+        },
+        {
+          id: '4',
+          role: 'user',
+          content: 'Plain fallback',
+          parts: [],
+          createdAt: new Date(0),
+        },
+      ];
+
+      const result = toPromptMessages(messages);
+      expect(result).toEqual([
+        { role: 'user', content: imageParts },
+        { role: 'assistant', content: 'A PNG graphic.' },
+        { role: 'user', content: audioParts },
+        { role: 'user', content: 'Plain fallback' },
+      ]);
+      // Ensure parts array is cloned, not shared by reference
+      expect(result[0]?.content).not.toBe(imageParts);
+    });
   });
 
   describe('resolveInitialPrompts', () => {

@@ -14,14 +14,20 @@ import type {
   DeepPartial,
 } from '@angular-helpers/ai';
 import { createRequestTimeoutContext, executeWireFetch } from './http-utils';
+import {
+  assertSupportedModalities,
+  normalizeWireChatParts,
+  normalizeWireMessages,
+} from './media-encoder';
 import type {
   AiBaseHttpProviderConfig,
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
+import { resolveAiSamplingMode } from './sampling-utils';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream } from './stream-parsers';
-import { normalizeDriverToolCalls } from './tool-utils';
+import { normalizeDriverToolCalls, resolveJsonSchemaConstraint } from './tool-utils';
 
 /**
  * Identity helper providing strict generic inference when defining custom `AiWireDriver` implementations.
@@ -60,12 +66,23 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     responseConstraint?: object,
   ): AsyncIterable<string> {
     ensureAlive();
+    const messages = history.getMessages(input);
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages);
+
+    const normalizedMessages = await normalizeWireMessages(messages);
+    const sampling = resolveAiSamplingMode(sessionOptions.samplingMode);
+    const resolvedConstraint = responseConstraint
+      ? resolveJsonSchemaConstraint(responseConstraint)
+      : undefined;
+
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
-      messages: history.getMessages(input),
+      messages,
+      normalizedMessages,
       options: sessionOptions,
       promptOptions,
-      ...(responseConstraint ? { responseConstraint } : {}),
+      ...(sampling ? { sampling } : {}),
+      ...(resolvedConstraint ? { responseConstraint: resolvedConstraint } : {}),
       stream,
     };
 
@@ -231,16 +248,27 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     const messages: AiPromptMessage[] = chatMessages.map((msg) => ({
       role: msg.role === 'tool' ? 'user' : msg.role,
-      content: msg.content,
+      content: msg.parts && msg.parts.length > 0 ? [...msg.parts] : msg.content,
     }));
+
+    assertSupportedModalities(driver.id, driver.supportedModalities, messages, chatMessages);
+
+    const [normalizedMessages, normalizedChatParts] = await Promise.all([
+      normalizeWireMessages(messages),
+      normalizeWireChatParts(chatMessages),
+    ]);
+    const sampling = resolveAiSamplingMode(sessionOptions.samplingMode);
 
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
       messages,
+      normalizedMessages,
+      normalizedChatParts,
       chatMessages,
       tools: input.tools,
       options: sessionOptions,
       promptOptions: options,
+      ...(sampling ? { sampling } : {}),
       stream: false,
     };
 
@@ -349,6 +377,15 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
   return {
     kind: 'fallback',
     availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
+      if (driver.supportedModalities && options?.expectedInputs?.length) {
+        const supported = new Set(driver.supportedModalities);
+        for (const expected of options.expectedInputs) {
+          if (!supported.has(expected.type)) {
+            return 'unavailable';
+          }
+        }
+      }
+
       if (!driver.checkAvailability) {
         return 'available';
       }
