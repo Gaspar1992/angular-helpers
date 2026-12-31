@@ -26,11 +26,12 @@ import {
   normalizeWireChatParts,
   normalizeWireMessages,
 } from './media-encoding';
-import type {
-  AiBaseHttpProviderConfig,
-  AiWireChunk,
-  AiWireDriver,
-  AiWireRequestContext,
+import {
+  AiProviderStreamError,
+  type AiBaseHttpProviderConfig,
+  type AiWireChunk,
+  type AiWireDriver,
+  type AiWireRequestContext,
 } from './providers.types';
 import { resolveAiSampling } from './sampling';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
@@ -184,6 +185,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       }
       if (parsed.finishReason !== undefined) {
         currentFinishReason = parsed.finishReason;
+      } else if (parsed.error) {
+        currentFinishReason = 'error';
       }
       return parsed;
     };
@@ -254,6 +257,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
+        }
+        if (parsed.error) {
+          throw new AiProviderStreamError(driver.id, parsed.error);
         }
         let chunkText = parsed.text ?? '';
         if (
@@ -433,6 +439,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (!parsed) {
           continue;
         }
+        if (parsed.error) {
+          throw new AiProviderStreamError(driver.id, parsed.error);
+        }
         if (parsed.toolCalls && parsed.toolCalls.length > 0) {
           if (firstTokenMs === undefined) {
             firstTokenMs = Math.max(0, nowMs() - turnStartMs);
@@ -471,7 +480,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
       const accumulatedToolCalls = deltaAccumulator.finalize(driver.id, nextToolCallIndex);
       if (accumulatedToolCalls.length > 0) {
-        toolCalls.push(...accumulatedToolCalls);
+        const seenIds = new Set(toolCalls.map((call) => call.id).filter((id) => id.length > 0));
+        for (const call of accumulatedToolCalls) {
+          if (call.id.length === 0 || !seenIds.has(call.id)) {
+            toolCalls.push(call);
+          }
+        }
       }
 
       const finalResult: AiAgentTurnResult = {

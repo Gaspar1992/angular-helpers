@@ -39,6 +39,14 @@ export interface AiWireToolCallDelta {
   readonly argumentsDelta?: string;
 }
 
+/** Structured mid-stream error reported by a wire protocol frame. */
+export interface AiWireStreamError {
+  readonly message: string;
+  readonly code?: string;
+  readonly type?: string;
+  readonly raw?: unknown;
+}
+
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
@@ -46,6 +54,8 @@ export interface AiWireChunk {
   readonly toolCallDeltas?: readonly AiWireToolCallDelta[];
   readonly usage?: AiWireUsage;
   readonly finishReason?: AiFinishReason;
+  readonly responseId?: string;
+  readonly error?: AiWireStreamError;
 }
 
 /** Normalized text content part passed to `AiWireDriver.buildRequest()`. */
@@ -214,6 +224,16 @@ export interface OpenAiResponsesProviderConfig extends AiBaseHttpProviderConfig 
    * Accepts either a static string or a dynamic getter function.
    */
   readonly previousResponseId?: string | (() => string | undefined);
+  /**
+   * When `true`, each session created by `createOpenAiResponsesProvider()` automatically
+   * captures `response.id` from completed turns and forwards it as `previous_response_id`
+   * on subsequent turns in the same session.
+   *
+   * Explicit `previousResponseId` values (static or dynamic getter) always take precedence
+   * over the auto-chained ID. Reset automatically when the session is cleared or destroyed.
+   * Default: `false`.
+   */
+  readonly autoChainResponses?: boolean;
   /** Whether OpenAI should persist the generated response server-side (`store`). */
   readonly store?: boolean;
   /** Optional maximum output token limit (`max_output_tokens`). */
@@ -355,5 +375,22 @@ export class AiProviderUnsupportedModalityError extends Error {
     this.name = 'AiProviderUnsupportedModalityError';
     this.driverId = driverId;
     this.modality = modality;
+  }
+}
+
+/** Typed error thrown when a provider emits a mid-stream error frame. */
+export class AiProviderStreamError extends Error {
+  readonly driverId: string;
+  readonly code: string | undefined;
+  readonly type: string | undefined;
+  readonly raw: unknown;
+
+  constructor(driverId: string, error: AiWireStreamError) {
+    super(error.message);
+    this.name = 'AiProviderStreamError';
+    this.driverId = driverId;
+    this.code = error.code;
+    this.type = error.type;
+    this.raw = error.raw;
   }
 }

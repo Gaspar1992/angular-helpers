@@ -14,12 +14,14 @@ import {
   createAdkAnthropicModel,
   createAdkOllamaModel,
   createAdkOpenAiModel,
+  createAdkOpenAiResponsesModel,
   createAdkWebHandler,
   createAdkWireModel,
   geminiSchemaToJsonSchema,
   registerAdkAnthropicModels,
   registerAdkOllamaModels,
   registerAdkOpenAiModels,
+  registerAdkOpenAiResponsesModels,
   registerAdkWireModel,
   toAdkFunctionTool,
 } from './index';
@@ -222,6 +224,15 @@ describe('@angular-helpers/ai/adk multi-model support', () => {
       expect(applyGenerationConfigToWireBody({ model: 'gpt-4o' }, 'openai-compatible', {})).toEqual(
         { model: 'gpt-4o' },
       );
+
+      expect(
+        applyGenerationConfigToWireBody({ model: 'gpt-4.1-mini' }, 'openai-responses', genConfig),
+      ).toEqual({
+        model: 'gpt-4.1-mini',
+        temperature: 0.3,
+        max_output_tokens: 512,
+        top_p: 0.9,
+      });
     });
   });
 
@@ -486,6 +497,127 @@ describe('@angular-helpers/ai/adk multi-model support', () => {
         candidatesTokenCount: 4,
         totalTokenCount: 9,
       });
+    });
+  });
+
+  describe('createAdkOpenAiResponsesModel() & registerAdkOpenAiResponsesModels()', () => {
+    it('streams OpenAI Responses SSE, maps max_output_tokens, and surfaces response.failed errors', async () => {
+      let capturedUrl = '';
+      let capturedBody: Record<string, unknown> = {};
+      let callCount = 0;
+
+      const model = createAdkOpenAiResponsesModel({
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-resp-adk',
+        fetch: vi.fn(async (input, init) => {
+          capturedUrl = String(input);
+          capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          callCount += 1;
+          if (callCount === 1) {
+            return makeStreamResponse([
+              'event: response.output_text.delta\ndata: {"delta":"Hello "}\n\n',
+              'event: response.output_text.delta\ndata: {"delta":"Responses!"}\n\n',
+              'event: response.completed\ndata: {"response":{"id":"resp_adk_1","status":"completed","usage":{"input_tokens":12,"output_tokens":6,"total_tokens":18}}}\n\n',
+            ]);
+          }
+          return makeStreamResponse([
+            'event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"Responses backend error"}}}\n\n',
+          ]);
+        }),
+      });
+
+      const responses = await collectResponses(
+        model.generateContentAsync(
+          createLlmRequest({
+            config: {
+              systemInstruction: 'Be helpful.',
+              temperature: 0.4,
+              maxOutputTokens: 256,
+            },
+          }),
+          true,
+        ),
+      );
+
+      expect(capturedUrl).toBe('https://api.openai.com/v1/responses');
+      expect(capturedBody['model']).toBe('gpt-4.1-mini');
+      expect(capturedBody['max_output_tokens']).toBe(256);
+      expect(capturedBody['temperature']).toBe(0.4);
+      expect(responses).toHaveLength(3);
+      expect(responses[0]).toEqual({
+        content: { role: 'model', parts: [{ text: 'Hello ' }] },
+        partial: true,
+      });
+      expect(responses[2]).toEqual({
+        content: { role: 'model', parts: [{ text: 'Hello Responses!' }] },
+        partial: false,
+        turnComplete: true,
+        usageMetadata: {
+          promptTokenCount: 12,
+          candidatesTokenCount: 6,
+          totalTokenCount: 18,
+        },
+      });
+
+      const errResponses = await collectResponses(
+        model.generateContentAsync(createLlmRequest(), true),
+      );
+      expect(errResponses).toEqual([
+        {
+          errorCode: 'server_error',
+          errorMessage: 'Responses backend error',
+        },
+      ]);
+    });
+
+    it('registers openai-responses/* in LLMRegistry with OPENAI_API_KEY fallback and prefix stripping', async () => {
+      const prevOpenAi = process.env['OPENAI_API_KEY'];
+      process.env['OPENAI_API_KEY'] = 'env-openai-responses-key';
+
+      try {
+        const seenUrls: string[] = [];
+        const seenHeaders: Record<string, string>[] = [];
+        const seenBodies: Record<string, unknown>[] = [];
+
+        const mockFetch: typeof fetch = vi.fn(async (url, init) => {
+          seenUrls.push(String(url));
+          seenHeaders.push((init?.headers ?? {}) as Record<string, string>);
+          seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return makeJsonResponse({
+            id: 'resp_reg_1',
+            status: 'completed',
+            output: [
+              { type: 'message', content: [{ type: 'output_text', text: 'From Responses' }] },
+            ],
+          });
+        });
+
+        registerAdkOpenAiResponsesModels({ fetch: mockFetch });
+
+        const resolved = LLMRegistry.newLlm('openai-responses/gpt-4.1-mini');
+        expect(resolved).toBeInstanceOf(AdkWireDriverLlm);
+
+        const regResult = await collectResponses(
+          resolved.generateContentAsync(createLlmRequest(), false),
+        );
+        expect(regResult[0]?.content?.parts).toEqual([{ text: 'From Responses' }]);
+        expect(seenUrls[0]).toBe('https://api.openai.com/v1/responses');
+        expect(seenHeaders[0]?.['Authorization']).toBe('Bearer env-openai-responses-key');
+        expect(seenBodies[0]?.['model']).toBe('gpt-4.1-mini');
+
+        const direct = createAdkOpenAiResponsesModel({
+          model: 'gpt-4.1',
+          fetch: mockFetch,
+        });
+        await collectResponses(direct.generateContentAsync(createLlmRequest(), false));
+        expect(seenHeaders[1]?.['Authorization']).toBe('Bearer env-openai-responses-key');
+      } finally {
+        if (prevOpenAi === undefined) {
+          delete process.env['OPENAI_API_KEY'];
+        } else {
+          process.env['OPENAI_API_KEY'] = prevOpenAi;
+        }
+      }
     });
   });
 

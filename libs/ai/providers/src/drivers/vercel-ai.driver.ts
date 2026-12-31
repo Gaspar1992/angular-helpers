@@ -1,8 +1,16 @@
-import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AiStreamFormat, AiWireUsage, VercelAiProviderConfig } from '../providers.types';
+import type {
+  AiStreamFormat,
+  AiWireChunk,
+  AiWireStreamError,
+  AiWireToolCallDelta,
+  AiWireUsage,
+  VercelAiProviderConfig,
+} from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk } from './driver-utils';
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -92,13 +100,82 @@ function parseVercelToolCall(raw: unknown): AiToolCall | null {
   };
 }
 
+function mapVercelFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'stop':
+      return 'stop';
+    case 'length':
+      return 'length';
+    case 'content-filter':
+    case 'content_filter':
+      return 'content-filter';
+    case 'tool-calls':
+    case 'tool_calls':
+      return 'tool-calls';
+    case 'error':
+      return 'error';
+    case 'unknown':
+      return 'unknown';
+    default:
+      return 'other';
+  }
+}
+
+function parseVercelError(
+  raw: unknown,
+  fallbackMessage = 'Vercel AI stream error.',
+): AiWireStreamError {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return {
+      message: trimmed.length > 0 ? trimmed : fallbackMessage,
+      raw,
+    };
+  }
+  if (isPlainRecord(raw)) {
+    const nestedError = isPlainRecord(raw['error']) ? raw['error'] : undefined;
+    const rawMessage =
+      raw['errorText'] ??
+      raw['message'] ??
+      (typeof raw['error'] === 'string' ? raw['error'] : nestedError?.['message']);
+    const message =
+      typeof rawMessage === 'string' && rawMessage.trim().length > 0
+        ? rawMessage.trim()
+        : fallbackMessage;
+    const rawCode = raw['code'] ?? nestedError?.['code'];
+    const code = typeof rawCode === 'string' && rawCode.length > 0 ? rawCode : undefined;
+    const rawType = nestedError?.['type'] ?? (raw['type'] !== 'error' ? raw['type'] : undefined);
+    const type = typeof rawType === 'string' && rawType.length > 0 ? rawType : undefined;
+    return {
+      message,
+      ...(code !== undefined ? { code } : {}),
+      ...(type !== undefined ? { type } : {}),
+      raw,
+    };
+  }
+  return {
+    message: raw !== undefined && raw !== null ? String(raw) : fallbackMessage,
+    raw,
+  };
+}
+
 function parseVercelDataStreamFrame(
   prefix: string,
   value: unknown,
   config: VercelAiProviderConfig,
-) {
+): AiWireChunk | null {
   if (prefix === '0') {
     return typeof value === 'string' && value.length > 0 ? { text: value } : null;
+  }
+
+  if (prefix === '3') {
+    return {
+      error: parseVercelError(value),
+      finishReason: 'error',
+    };
   }
 
   if (prefix === '9') {
@@ -108,14 +185,25 @@ function parseVercelDataStreamFrame(
 
   if ((prefix === 'd' || prefix === 'e') && isPlainRecord(value)) {
     const usage = parseVercelUsage(value['usage'], config.contextWindow);
-    return usage ? { usage } : null;
+    const finishReason = mapVercelFinishReason(value['finishReason']);
+    return buildWireChunk(undefined, [], usage, finishReason);
   }
 
   return null;
 }
 
-function parseVercelUiMessageFrame(frame: Record<string, unknown>, config: VercelAiProviderConfig) {
+function parseVercelUiMessageFrame(
+  frame: Record<string, unknown>,
+  config: VercelAiProviderConfig,
+): AiWireChunk | null {
   const type = frame['type'];
+
+  if (type === 'error') {
+    return {
+      error: parseVercelError(frame),
+      finishReason: 'error',
+    };
+  }
 
   if (type === 'text-delta') {
     const delta =
@@ -125,6 +213,40 @@ function parseVercelUiMessageFrame(frame: Record<string, unknown>, config: Verce
           ? frame['textDelta']
           : undefined;
     return delta !== undefined && delta.length > 0 ? { text: delta } : null;
+  }
+
+  if (type === 'tool-input-delta') {
+    const argumentsDelta =
+      typeof frame['inputTextDelta'] === 'string'
+        ? frame['inputTextDelta']
+        : typeof frame['delta'] === 'string'
+          ? frame['delta']
+          : typeof frame['argsTextDelta'] === 'string'
+            ? frame['argsTextDelta']
+            : undefined;
+    if (argumentsDelta === undefined || argumentsDelta.length === 0) {
+      return null;
+    }
+    const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
+    const id =
+      typeof frame['toolCallId'] === 'string' && frame['toolCallId'].length > 0
+        ? frame['toolCallId']
+        : typeof frame['id'] === 'string' && frame['id'].length > 0
+          ? frame['id']
+          : undefined;
+    const name =
+      typeof frame['toolName'] === 'string' && frame['toolName'].length > 0
+        ? frame['toolName']
+        : typeof frame['name'] === 'string' && frame['name'].length > 0
+          ? frame['name']
+          : undefined;
+    const delta: AiWireToolCallDelta = {
+      index,
+      ...(id !== undefined ? { id } : {}),
+      ...(name !== undefined ? { name } : {}),
+      argumentsDelta,
+    };
+    return { toolCallDeltas: [delta] };
   }
 
   if (type === 'tool-input-available' || type === 'tool-call') {
@@ -138,7 +260,8 @@ function parseVercelUiMessageFrame(frame: Record<string, unknown>, config: Verce
       frame['usage'] ?? frame['totalUsage'] ?? metadata?.['usage'],
       config.contextWindow,
     );
-    return usage ? { usage } : null;
+    const finishReason = mapVercelFinishReason(frame['finishReason'] ?? metadata?.['finishReason']);
+    return buildWireChunk(undefined, [], usage, finishReason);
   }
 
   return null;
@@ -238,16 +361,9 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
       }
     }
     const usage = parseVercelUsage(frame['usage'], config.contextWindow);
+    const finishReason = mapVercelFinishReason(frame['finishReason']);
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage, finishReason);
   },
 });
 

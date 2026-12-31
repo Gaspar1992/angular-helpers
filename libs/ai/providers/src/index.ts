@@ -1,5 +1,6 @@
 export {
   AiProviderHttpError,
+  AiProviderStreamError,
   AiProviderTimeoutError,
   AiProviderUnsupportedModalityError,
   type AiBaseHttpProviderConfig,
@@ -16,6 +17,7 @@ export {
   type AiWireRequest,
   type AiWireRequestContext,
   type AiWireSampling,
+  type AiWireStreamError,
   type AiWireTextPart,
   type AiWireToolCallDelta,
   type AiWireUsage,
