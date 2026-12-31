@@ -318,6 +318,38 @@ function normalizeGithubExpression(expr) {
   return (wrapped ? wrapped[1] : trimmed).trim();
 }
 
+function extractAllJobNames(workflowYaml) {
+  const lines = workflowYaml.replaceAll('\r\n', '\n').split('\n');
+  const jobsHeaderIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
+  assert.notEqual(jobsHeaderIndex, -1, 'Expected workflow to define a top-level "jobs:" section.');
+
+  const jobNames = [];
+  let jobIndent = -1;
+  for (let i = jobsHeaderIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    const indent = getIndent(line);
+    if (indent === 0) {
+      break;
+    }
+    if (jobIndent === -1) {
+      jobIndent = indent;
+    }
+    if (indent !== jobIndent) {
+      continue;
+    }
+    const keyMatch = /^([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(trimmed);
+    if (keyMatch) {
+      jobNames.push(keyMatch[1]);
+    }
+  }
+
+  return jobNames;
+}
+
 function assertReleaseWorkflowHardening(workflowYaml) {
   const dryRunDefault = extractWorkflowDispatchInputDefault(workflowYaml, 'dry_run');
   assert.equal(
@@ -334,14 +366,17 @@ function assertReleaseWorkflowHardening(workflowYaml) {
     `Release workflow hardening violation: jobs.publish must define job-level "if: github.ref == 'refs/heads/main'" (found "${publishIf || 'missing'}").`,
   );
 
-  for (const jobName of ['build', 'publish']) {
+  const allJobs = new Set([...extractAllJobNames(workflowYaml), 'build', 'publish']);
+  for (const jobName of allJobs) {
     const jobYaml = extractJobSection(workflowYaml, jobName);
     const steps = extractJobSteps(jobYaml, jobName);
     const checkoutSteps = steps.filter((step) => step.uses?.startsWith('actions/checkout'));
-    assert.ok(
-      checkoutSteps.length > 0,
-      `Release workflow hardening violation: jobs.${jobName} must include an actions/checkout step.`,
-    );
+    if (jobName === 'build' || jobName === 'publish') {
+      assert.ok(
+        checkoutSteps.length > 0,
+        `Release workflow hardening violation: jobs.${jobName} must include an actions/checkout step.`,
+      );
+    }
     for (const checkoutStep of checkoutSteps) {
       assert.equal(
         checkoutStep.withInputs['persist-credentials'],
@@ -934,5 +969,74 @@ jobs:
       () => assertReleaseWorkflowHardening(buildMissingPersistCredentials),
       /Release workflow hardening violation.*actions\/checkout in jobs\.build must set "persist-credentials: false"/,
     );
+  });
+
+  it('shards Vitest unit tests with merge-reports coverage enforcement and gates publish on all validation jobs', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    const buildJobYaml = extractJobSection(workflowYaml, 'build');
+    const unitTestsJobYaml = extractJobSection(workflowYaml, 'unit-tests');
+    const unitTestsMergeJobYaml = extractJobSection(workflowYaml, 'unit-tests-merge');
+    const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+
+    const buildSteps = extractJobSteps(buildJobYaml, 'build');
+    const unitTestsSteps = extractJobSteps(unitTestsJobYaml, 'unit-tests');
+    const unitTestsMergeSteps = extractJobSteps(unitTestsMergeJobYaml, 'unit-tests-merge');
+
+    assert.ok(
+      !buildSteps.some((step) => step.run.includes('test:ci')),
+      'Expected build job not to run unsharded pnpm run test:ci.',
+    );
+    assert.ok(
+      buildSteps.some((step) => step.run.includes('nx test @angular-helpers/schematics')),
+      'Expected build job to run @angular-helpers/schematics unit tests.',
+    );
+
+    assert.match(
+      unitTestsJobYaml,
+      /shard:\s*\[1,\s*2,\s*3,\s*4\]/,
+      'Expected unit-tests job to shard Vitest across 4 matrix shards.',
+    );
+    assert.ok(
+      unitTestsSteps.some(
+        (step) =>
+          step.run.includes('vitest run') &&
+          step.run.includes('--shard=') &&
+          step.run.includes('--reporter=blob') &&
+          step.run.includes('--coverage'),
+      ),
+      'Expected unit-tests job to run sharded Vitest with blob reporter and V8 coverage.',
+    );
+    const shardUploadStep = unitTestsSteps.find((step) =>
+      step.uses?.startsWith('actions/upload-artifact@'),
+    );
+    assert.ok(shardUploadStep, 'Expected unit-tests job to upload Vitest shard blob reports.');
+    assert.equal(
+      shardUploadStep.withInputs['include-hidden-files'],
+      'true',
+      'Expected unit-tests artifact upload to set include-hidden-files: true for .vitest-reports/.',
+    );
+
+    assert.equal(
+      extractJobProperty(unitTestsMergeJobYaml, 'needs'),
+      'unit-tests',
+      'Expected unit-tests-merge job to depend on unit-tests.',
+    );
+    assert.ok(
+      unitTestsMergeSteps.some(
+        (step) =>
+          step.run.includes('vitest run') &&
+          step.run.includes('--merge-reports=.vitest-reports') &&
+          step.run.includes('--coverage'),
+      ),
+      'Expected unit-tests-merge job to merge shard reports and enforce coverage thresholds.',
+    );
+
+    const publishNeeds = extractJobProperty(publishJobYaml, 'needs') ?? '';
+    for (const requiredJob of ['build', 'unit-tests', 'unit-tests-merge']) {
+      assert.ok(
+        publishNeeds.includes(requiredJob),
+        `Expected jobs.publish needs to include "${requiredJob}" (found "${publishNeeds}").`,
+      );
+    }
   });
 });
