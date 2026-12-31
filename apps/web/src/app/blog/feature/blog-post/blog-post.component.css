@@ -375,6 +375,12 @@
     width: 100%;
     overflow-x: auto;
     margin-block: 3rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+
+    & table {
+      margin-block: 0;
+    }
   }
 
   & table {
@@ -414,10 +420,13 @@
     & strong {
       color: var(--color-text-main);
     }
+  }
 
-    & code {
-      font-size: 0.85em;
-    }
+  & th code:not(pre code),
+  & td code:not(pre code) {
+    font-size: 0.85em;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
 
   & tr:nth-child(even) td {
@@ -480,6 +489,19 @@
       &::after {
         display: none;
       }
+    }
+
+    & .table-scroll-wrapper {
+      margin-block: 2rem;
+    }
+
+    & th,
+    & td {
+      padding: 0.75rem 1rem;
+    }
+
+    & td {
+      font-size: 0.875rem;
     }
   }
 }
