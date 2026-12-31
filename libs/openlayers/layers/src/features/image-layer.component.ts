@@ -1,8 +1,16 @@
 // OlImageLayerComponent
 
-import { afterNextRender, Component, DestroyRef, inject, input } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  untracked,
+} from '@angular/core';
 import { OlLayerService } from '../services/layer.service';
-import type { ImageLayerConfig } from '../models/layer.types';
+import type { ImageLayerConfig, ImageSourceConfig } from '../models/layer.types';
 
 @Component({
   selector: 'ol-image-layer',
@@ -21,27 +29,72 @@ export class OlImageLayerComponent {
   opacity = input<number>(1);
   visible = input<boolean>(true);
 
+  private initialized = false;
+  private registeredId: string | null = null;
+
   constructor() {
     // Initialize layer after DOM is ready
     afterNextRender(() => {
-      this.layerService.addLayer({
-        id: this.id(),
-        type: 'image',
-        source: {
-          type: this.sourceType(),
-          url: this.url(),
-          params: this.params(),
-          imageExtent: this.imageExtent(),
-        },
-        zIndex: this.zIndex(),
-        opacity: this.opacity(),
-        visible: this.visible(),
-      } as ImageLayerConfig);
+      this.initialized = true;
+      this.addOrReplaceLayer();
+    });
+
+    effect(() => {
+      const currentId = this.id();
+      const sourceConfig: ImageSourceConfig = {
+        type: this.sourceType(),
+        url: this.url(),
+        params: this.params(),
+        imageExtent: this.imageExtent(),
+      };
+      if (!this.initialized) return;
+
+      if (this.registeredId !== currentId) {
+        if (this.registeredId !== null) {
+          this.layerService.removeLayer(this.registeredId);
+        }
+        this.addOrReplaceLayer();
+        return;
+      }
+
+      this.layerService.updateImageLayerSource(currentId, sourceConfig);
+    });
+
+    effect(() => {
+      this.layerService.setOpacity(this.id(), this.opacity());
+    });
+
+    effect(() => {
+      this.layerService.setVisibility(this.id(), this.visible());
+    });
+
+    effect(() => {
+      this.layerService.setZIndex(this.id(), this.zIndex());
     });
 
     // Cleanup when component is destroyed
     this.destroyRef.onDestroy(() => {
-      this.layerService.removeLayer(this.id());
+      const idToRemove = this.registeredId ?? this.id();
+      this.layerService.removeLayer(idToRemove);
+      this.registeredId = null;
     });
+  }
+
+  private addOrReplaceLayer(): void {
+    const id = this.id();
+    this.registeredId = id;
+    this.layerService.addLayer({
+      id,
+      type: 'image',
+      source: {
+        type: this.sourceType(),
+        url: this.url(),
+        params: this.params(),
+        imageExtent: this.imageExtent(),
+      },
+      zIndex: untracked(() => this.zIndex()),
+      opacity: untracked(() => this.opacity()),
+      visible: untracked(() => this.visible()),
+    } as ImageLayerConfig);
   }
 }
