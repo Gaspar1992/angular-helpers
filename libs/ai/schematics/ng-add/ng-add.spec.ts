@@ -264,7 +264,7 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     },
   );
 
-  it('scaffolds fallback-ai.provider.ts and wires withFallbackProvider() idempotently', async () => {
+  it('scaffolds fallback-ai.provider.ts using createHttpProxyProvider() and wires withFallbackProvider() idempotently', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
     const tree = createWorkspaceTree(true, '^22.0.0');
 
@@ -274,11 +274,16 @@ describe('@angular-helpers/ai ng-add schematic', () => {
       tree,
     );
 
-    const stubPath = 'src/app/ai/fallback-ai.provider.ts';
-    expect(firstRun.exists(stubPath)).toBe(true);
-    const stubContent = firstRun.readContent(stubPath);
-    expect(stubContent).toContain('export function createFallbackAiProvider(): AiProvider');
-    expect(stubContent).toContain("kind: 'fallback'");
+    const providerPath = 'src/app/ai/fallback-ai.provider.ts';
+    expect(firstRun.exists(providerPath)).toBe(true);
+    const providerContent = firstRun.readContent(providerPath);
+    expect(providerContent).toContain(
+      "import { createHttpProxyProvider } from '@angular-helpers/ai/providers';",
+    );
+    expect(providerContent).toContain('export function createFallbackAiProvider(): AiProvider');
+    expect(providerContent).toContain("return createHttpProxyProvider({ url: '/api/ai' });");
+    expect(providerContent).not.toContain('throw new Error');
+    expect(providerContent).not.toContain('yield await this.prompt');
 
     const appConfig = firstRun.readContent('src/app/app.config.ts');
     expect(appConfig).toContain(
@@ -291,17 +296,124 @@ describe('@angular-helpers/ai ng-add schematic', () => {
       'provideAi(withBuiltInPrompt(), withFallbackProvider(() => createFallbackAiProvider()))',
     );
 
-    // Customize the generated stub and verify a second run does not overwrite it
-    const customizedStub = `${stubContent}\n// custom user modification\n`;
-    firstRun.overwrite(stubPath, customizedStub);
+    // Customize the generated provider and verify a second run does not overwrite it
+    const customizedProvider = `${providerContent}\n// custom user modification\n`;
+    firstRun.overwrite(providerPath, customizedProvider);
 
     const secondRun = await runner.runSchematic(
       'ng-add',
       { features: ['built-in-prompt', 'fallback-provider'], skipInstall: true },
       firstRun,
     );
-    expect(secondRun.readContent(stubPath)).toBe(customizedStub);
+    expect(secondRun.readContent(providerPath)).toBe(customizedProvider);
     expect(secondRun.readContent('src/app/app.config.ts')).toBe(appConfig);
+  });
+
+  it.each([
+    [
+      'http-proxy',
+      'createHttpProxyProvider',
+      "withProvider('http-proxy', () => createHttpProxyProvider({ url: '/api/ai' }))",
+    ],
+    [
+      'openai',
+      'createOpenAiCompatibleProvider',
+      "withProvider('openai', () => createOpenAiCompatibleProvider({ baseUrl: '/api/ai/openai', model: 'gpt-4o-mini' }))",
+    ],
+    [
+      'gemini',
+      'createGeminiProvider',
+      "withProvider('gemini', () => createGeminiProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-2.5-flash' }))",
+    ],
+    [
+      'anthropic',
+      'createAnthropicProvider',
+      "withProvider('anthropic', () => createAnthropicProvider({ baseUrl: '/api/ai/anthropic', model: 'claude-sonnet-4-5' }))",
+    ],
+    [
+      'ollama',
+      'createOllamaProvider',
+      "withProvider('ollama', () => createOllamaProvider({ baseUrl: 'http://localhost:11434', model: 'llama3.2' }))",
+    ],
+  ] as const)(
+    'wires built-in %s provider preset via withProvider() without hardcoded API keys',
+    async (preset, factorySymbol, expectedCall) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0');
+
+      const resultTree = await runner.runSchematic(
+        'ng-add',
+        {
+          features: ['built-in-prompt', 'provider', 'tool-registry'],
+          providerPreset: preset,
+          skipInstall: true,
+        },
+        tree,
+      );
+
+      const appConfig = resultTree.readContent('src/app/app.config.ts');
+      expect(appConfig).toContain(
+        `import { ${factorySymbol} } from '@angular-helpers/ai/providers';`,
+      );
+      expect(appConfig).toContain(expectedCall);
+      expect(appConfig).not.toContain('apiKey');
+      expect(appConfig).not.toContain('throw new Error');
+    },
+  );
+
+  it('defaults provider feature to http-proxy when providerPreset is omitted', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      { features: ['built-in-prompt', 'provider'], skipInstall: true },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { createHttpProxyProvider } from '@angular-helpers/ai/providers';",
+    );
+    expect(appConfig).toContain(
+      "withProvider('http-proxy', () => createHttpProxyProvider({ url: '/api/ai' }))",
+    );
+  });
+
+  it('wires withRoutingPolicy() and withTaskPromptFallback() when selected', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createWorkspaceTree(true, '^22.0.0');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: [
+          'built-in-prompt',
+          'provider',
+          'routing-policy',
+          'task-prompt-fallback',
+          'tool-registry',
+        ],
+        providerPreset: 'http-proxy',
+        routingPolicy: 'ready-first',
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { provideAi, withBuiltInPrompt, withProvider, withRoutingPolicy, withToolRegistry } from '@angular-helpers/ai';",
+    );
+    expect(appConfig).toContain(
+      "import { createHttpProxyProvider } from '@angular-helpers/ai/providers';",
+    );
+    expect(appConfig).toContain(
+      "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
+    );
+    expect(appConfig).toContain(
+      "provideAi(withBuiltInPrompt(), withProvider('http-proxy', () => createHttpProxyProvider({ url: '/api/ai' })), withRoutingPolicy('ready-first'), withTaskPromptFallback(), withToolRegistry())",
+    );
   });
 
   it('wires fallback-provider relative import correctly for inline-main topology', async () => {
@@ -372,7 +484,7 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     },
   );
 
-  it('wires all four features together on Angular 22', async () => {
+  it('wires all four legacy features together on Angular 22', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
     const tree = createFullWorkspaceTree('app-config');
 
@@ -387,6 +499,9 @@ describe('@angular-helpers/ai ng-add schematic', () => {
 
     const appConfig = resultTree.readContent('src/app/app.config.ts');
     expect(resultTree.exists('src/app/ai/fallback-ai.provider.ts')).toBe(true);
+    expect(resultTree.readContent('src/app/ai/fallback-ai.provider.ts')).not.toContain(
+      'throw new Error',
+    );
     expect(appConfig).toContain('@angular-helpers/ai/webmcp');
     expect(appConfig).toContain('./ai/fallback-ai.provider');
     expect(appConfig).toContain(
@@ -394,7 +509,7 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     );
   });
 
-  it('logs updated post-install guidance referencing injectLanguageModel, injectChat, injectStructuredObject, and withFallbackProvider', async () => {
+  it('logs updated post-install guidance covering agents, resources, providers, routing, tasks, and testing', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
     const tree = createWorkspaceTree(true, '^22.0.0');
     const logs: string[] = [];
@@ -406,6 +521,15 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     expect(combined).toContain('injectLanguageModel()');
     expect(combined).toContain('injectChat()');
     expect(combined).toContain('injectStructuredObject()');
+    expect(combined).toContain('injectAiAgent()');
+    expect(combined).toContain('aiResource()');
+    expect(combined).toContain('withProvider()');
     expect(combined).toContain('withFallbackProvider()');
+    expect(combined).toContain('withRoutingPolicy()');
+    expect(combined).toContain('withTaskPromptFallback()');
+    expect(combined).toContain('@angular-helpers/ai/providers');
+    expect(combined).toContain('@angular-helpers/ai/tasks');
+    expect(combined).toContain('@angular-helpers/ai/testing');
+    expect(combined).toContain('provideAiTesting()');
   });
 });

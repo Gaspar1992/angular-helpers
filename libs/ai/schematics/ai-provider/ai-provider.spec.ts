@@ -16,7 +16,7 @@ describe('@angular-helpers/ai ai-provider schematic', () => {
     return tree;
   }
 
-  it('generates a custom AiProvider adapter and unit test in default directory', async () => {
+  it('generates a custom streaming AiWireDriver adapter and unit test in default directory', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
     const tree = await runner.runSchematic(
       'ai-provider',
@@ -30,20 +30,55 @@ describe('@angular-helpers/ai ai-provider schematic', () => {
     expect(tree.files).toContain(specPath);
 
     const content = tree.readContent(providerPath);
-    expect(content).toContain("from '@angular-helpers/ai';");
+    expect(content).toContain("from '@angular-helpers/ai/providers';");
+    expect(content).toContain('defineAiProviderDriver');
+    expect(content).toContain('createAiProvider');
     expect(content).toContain('export interface OpenaiProxyAiProviderOptions');
+    expect(content).toContain('export const openaiProxyWireDriver = defineAiProviderDriver<');
     expect(content).toContain('export function createOpenaiProxyAiProvider(');
-    expect(content).toContain("kind: 'fallback'");
-    expect(content).toContain('promptInputToText(input)');
+    expect(content).toContain("streamFormat: 'sse'");
+    expect(content).not.toContain('yield await this.prompt');
+    expect(content).not.toContain('apiKey');
 
     const specContent = tree.readContent(specPath);
-    expect(specContent).toContain(
-      "import { createOpenaiProxyAiProvider } from './openai-proxy.provider';",
-    );
+    expect(specContent).toContain('createOpenaiProxyAiProvider');
+    expect(specContent).toContain('openaiProxyWireDriver');
     expect(specContent).toContain("expect(provider.kind).toBe('fallback');");
-    expect(specContent).not.toContain('.resolves');
     expect(specContent).toContain("expect(await provider.availability()).toBe('available');");
+    expect(specContent).toContain('session.promptStreaming(');
+    expect(specContent).not.toContain('yield await this.prompt');
   });
+
+  it.each([
+    ['http-proxy', 'createHttpProxyProvider', "url: '/api/ai/my-backend'"],
+    ['openai', 'createOpenAiCompatibleProvider', "baseUrl: '/api/ai/my-backend'"],
+    ['gemini', 'createGeminiProvider', "baseUrl: '/api/ai/my-backend'"],
+    ['anthropic', 'createAnthropicProvider', "baseUrl: '/api/ai/my-backend'"],
+    ['ollama', 'createOllamaProvider', "baseUrl: 'http://localhost:11434'"],
+  ] as const)(
+    'generates a %s preset provider without hardcoded API keys',
+    async (preset, factorySymbol, expectedEndpoint) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = await runner.runSchematic(
+        'ai-provider',
+        { name: 'my-backend', preset },
+        createWorkspaceTree(),
+      );
+
+      const providerPath = '/src/app/ai/providers/my-backend/my-backend.provider.ts';
+      const specPath = '/src/app/ai/providers/my-backend/my-backend.provider.spec.ts';
+      const content = tree.readContent(providerPath);
+      expect(content).toContain("from '@angular-helpers/ai/providers';");
+      expect(content).toContain(factorySymbol);
+      expect(content).toContain(expectedEndpoint);
+      expect(content).not.toContain('apiKey');
+      expect(content).not.toContain('yield await this.prompt');
+
+      const specContent = tree.readContent(specPath);
+      expect(specContent).toContain('session.promptStreaming(');
+      expect(specContent).toContain(`using the ${preset} wire driver`);
+    },
+  );
 
   it('supports flat, custom path, and skipTests options', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
