@@ -26,7 +26,11 @@ import {
 } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import { getNavLibrariesForVersion, type NavSection } from '../config/docs-nav.data';
+import {
+  DOCS_NAV_LIBRARIES,
+  getNavLibrariesForVersion,
+  type NavSection,
+} from '../config/docs-nav.data';
 import { GETTING_STARTED_GUIDE_ITEMS, type GuideNavItem } from '../config/getting-started.data';
 import { PACKAGES } from '../../core/config/packages.data';
 import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
@@ -98,7 +102,8 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
           <app-package-switcher
             class="flex-1 min-w-0"
             [libraries]="libraries()"
-            [activeLibrary]="activeLibrary()"
+            [activeLibrary]="routeLibrary()"
+            [isUnavailableInVersion]="isRouteLibraryUnavailableInVersion()"
             [isGettingStarted]="isGettingStarted()"
             [isApiExplorer]="isApiExplorer()"
             (navigate)="closeSidebar()"
@@ -551,7 +556,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 routerLink="/docs"
                 [queryParams]="versionQueryParams()"
                 [attr.aria-current]="
-                  !activeLibrary() && !isGettingStarted() && !isApiExplorer() ? 'page' : null
+                  !routeLibrary() && !isGettingStarted() && !isApiExplorer() ? 'page' : null
                 "
                 class="text-base-content/65 hover:text-base-content transition-colors no-underline shrink-0"
                 >docs</a
@@ -561,15 +566,24 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 <span aria-current="page" class="text-base-content truncate drop-shadow-sm"
                   >Getting Started</span
                 >
-              } @else if (activeLibrary(); as lib) {
+              } @else if (routeLibrary(); as lib) {
                 <span class="text-text-muted shrink-0">/</span>
                 <a
                   [routerLink]="lib.overviewRoute"
                   [queryParams]="versionQueryParams()"
                   [attr.aria-current]="!activeItem() ? 'page' : null"
                   class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
+                  [class.text-base-content]="!activeItem()"
                   >{{ lib.label }}</a
                 >
+                @if (isRouteLibraryUnavailableInVersion()) {
+                  <span
+                    data-testid="breadcrumb-version-badge"
+                    class="inline-flex items-center rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-warning shrink-0 whitespace-nowrap"
+                  >
+                    v22 only
+                  </span>
+                }
                 @if (activeItem(); as item) {
                   <span class="text-text-muted shrink-0">/</span>
                   <span
@@ -651,7 +665,8 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 href="llms.txt"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold text-base-content/60 hover:text-primary hover:bg-base-content/5 no-underline transition-colors whitespace-nowrap"
+                data-testid="topbar-llms-link"
+                class="hidden xl:inline-flex items-center px-3 py-1.5 rounded-lg border border-border-subtle bg-base-200/70 hover:bg-base-200 hover:border-border text-xs font-mono font-semibold text-base-content/85 hover:text-base-content no-underline transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 title="LLM-friendly full documentation index"
               >
                 llms.txt
@@ -683,10 +698,11 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 />
               </div>
             }
-            @if (activeLibrary(); as lib) {
-              <footer
-                class="max-w-[900px] xl:max-w-[1160px] mx-auto mt-12 pt-8 pb-6 border-t border-border-subtle flex flex-col gap-6"
-              >
+            <footer
+              data-testid="docs-utility-footer"
+              class="max-w-[900px] xl:max-w-[1160px] mx-auto mt-12 pt-8 pb-6 border-t border-border-subtle flex flex-col gap-6"
+            >
+              @if (activeLibrary()) {
                 @if (prevNextItems(); as nav) {
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     @if (nav.prev; as prev) {
@@ -721,74 +737,71 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                     }
                   </div>
                 }
+              }
 
-                <div
-                  class="flex flex-wrap items-center justify-between gap-4 text-xs text-base-content/60"
-                >
-                  <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    @if (hasValidDocResolution()) {
-                      <a
-                        [href]="editOnGithubUrl()"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
-                      >
-                        <span>Edit this page on GitHub</span>
-                        <app-external-link-icon class="opacity-75" />
-                      </a>
-                    }
-                    @if (librarySourceUrl(); as sourceUrl) {
-                      <a
-                        [href]="sourceUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
-                      >
-                        <span>Library Source</span>
-                        <app-external-link-icon class="opacity-75" />
-                      </a>
-                    }
-                    @if (activeDemoLink(); as demoLink) {
-                      <a
-                        [routerLink]="demoLink"
-                        [queryParams]="activeDemoQueryParams()"
-                        [fragment]="activeDemoFragment()"
-                        class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
-                      >
-                        Try Live Demo →
-                      </a>
-                    }
+              <div
+                class="flex flex-wrap items-center justify-between gap-4 text-xs text-base-content/60"
+              >
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  @if (activeLibrary() && hasValidDocResolution()) {
                     <a
-                      [href]="reportIssueUrl()"
+                      [href]="editOnGithubUrl()"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
                     >
-                      <span>Report Issue</span>
+                      <span>Edit this page on GitHub</span>
                       <app-external-link-icon class="opacity-75" />
                     </a>
-                  </div>
+                  }
+                  @if (librarySourceUrl(); as sourceUrl) {
+                    <a
+                      [href]="sourceUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
+                    >
+                      <span>Library Source</span>
+                      <app-external-link-icon class="opacity-75" />
+                    </a>
+                  }
+                  @if (activeDemoLink(); as demoLink) {
+                    <a
+                      [routerLink]="demoLink"
+                      [queryParams]="activeDemoQueryParams()"
+                      [fragment]="activeDemoFragment()"
+                      class="hover:text-primary no-underline font-medium transition-colors text-primary/90"
+                    >
+                      Try Live Demo →
+                    </a>
+                  }
                   <a
-                    href="llms.txt"
+                    [href]="reportIssueUrl()"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="hover:text-primary no-underline font-mono transition-colors"
+                    class="inline-flex items-center gap-1 hover:text-primary no-underline font-medium transition-colors"
                   >
-                    View llms.txt
+                    <span>Report Issue</span>
+                    <app-external-link-icon class="opacity-75" />
                   </a>
                 </div>
+                <a
+                  href="llms.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="footer-llms-link"
+                  class="hover:text-primary no-underline font-mono transition-colors"
+                >
+                  View llms.txt
+                </a>
+              </div>
 
-                @if (isMobileViewport()) {
-                  <div class="pt-4 border-t border-border-subtle/60">
-                    <app-vitals-panel variant="inline" />
-                  </div>
-                }
-              </footer>
-            } @else if (isMobileViewport()) {
-              <footer class="max-w-[900px] mx-auto mt-10 pt-6 pb-4 border-t border-border-subtle">
-                <app-vitals-panel variant="inline" />
-              </footer>
-            }
+              @if (isMobileViewport()) {
+                <div class="pt-4 border-t border-border-subtle/60">
+                  <app-vitals-panel variant="inline" />
+                </div>
+              }
+            </footer>
           </div>
           <app-site-footer variant="compact" class="mt-auto block" />
         </main>
@@ -873,10 +886,19 @@ export class DocsLayoutComponent {
 
   readonly hasValidDocResolution = computed(() => this.childDocStatus() === 'valid');
 
+  readonly routeLibrary = computed(() => {
+    const url = this.currentUrl().split(/[?#]/)[0];
+    return DOCS_NAV_LIBRARIES.find((lib) => url.startsWith(lib.overviewRoute)) ?? null;
+  });
+
   readonly activeLibrary = computed(() => {
     const url = this.currentUrl().split(/[?#]/)[0];
     return this.libraries().find((lib) => url.startsWith(lib.overviewRoute)) ?? null;
   });
+
+  readonly isRouteLibraryUnavailableInVersion = computed(
+    () => this.routeLibrary() !== null && this.activeLibrary() === null,
+  );
 
   readonly isApiExplorer = computed(() => this.currentUrl().split(/[?#]/)[0] === '/docs/api');
 
@@ -1011,7 +1033,7 @@ export class DocsLayoutComponent {
   });
 
   readonly librarySourceUrl = computed(() => {
-    const lib = this.activeLibrary();
+    const lib = this.routeLibrary();
     if (!lib) return null;
     const item = this.activeItem();
     if (item && this.hasValidDocResolution()) {
@@ -1024,7 +1046,7 @@ export class DocsLayoutComponent {
   });
 
   readonly reportIssueUrl = computed(() => {
-    const lib = this.activeLibrary();
+    const lib = this.routeLibrary();
     const item = this.activeItem();
     const subject = item
       ? `${lib?.label ?? 'Docs'}: ${item.label}`
