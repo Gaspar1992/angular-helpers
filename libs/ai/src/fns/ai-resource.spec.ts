@@ -1,11 +1,23 @@
-import { Component, PLATFORM_ID, signal } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  PendingTasks,
+  TransferState,
+  makeStateKey,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReadableStream } from 'node:stream/web';
 import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createBuiltInPromptProvider } from '../adapters/built-in-prompt.adapter';
 import type { AiProvider, AiSession } from '../models/ai.types';
-import { provideAi, withFallbackProvider, withProvider } from '../providers/ai.providers';
+import {
+  provideAi,
+  withFallbackProvider,
+  withProvider,
+  withSsrSupport,
+} from '../providers/ai.providers';
 import { AiSchemaValidationError, type StandardSchemaV1 } from '../utils/ai-schema';
 import { aiResource } from './ai-resource';
 
@@ -920,5 +932,376 @@ describe('aiResource', () => {
     expect(resource.value()).toBe('Backup response');
     expect(primaryProvider.createSession).not.toHaveBeenCalled();
     expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  describe('SSR execution and TransferState hydration', () => {
+    it('executes non-streaming on server inside PendingTasks.run(), writes TransferState, and hydrates on browser with zero duplicate calls', async () => {
+      const serverSession = makeMockSession({
+        prompt: vi.fn().mockResolvedValue('Server-rendered summary'),
+      });
+      const serverProvider = makeMockProvider('fallback', 'available', serverSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => serverProvider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      const pendingTasks = TestBed.inject(PendingTasks);
+      const runSpy = vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      const serverTopic = signal<string | undefined>('Angular SSR');
+      const serverResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => serverTopic(),
+          transferKey: 'article-summary',
+        }),
+      );
+
+      TestBed.flushEffects();
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      await Promise.all(pendingTaskPromises);
+
+      expect(serverSession.prompt).toHaveBeenCalledTimes(1);
+      expect(serverSession.promptStreaming).not.toHaveBeenCalled();
+      expect(serverResource.value()).toBe('Server-rendered summary');
+      expect(serverResource.status()).toBe('resolved');
+      expect(serverResource.isLoading()).toBe(false);
+
+      const key = makeStateKey<{ readonly value: string; readonly status: 'resolved' }>(
+        'article-summary',
+      );
+      expect(serverTransferState.hasKey(key)).toBe(true);
+      const transferredPayload = serverTransferState.get(key, null);
+      expect(transferredPayload).toEqual({
+        value: 'Server-rendered summary',
+        status: 'resolved',
+      });
+
+      // Simulate browser hydration using the transferred state
+      TestBed.resetTestingModule();
+      const browserSession = makeMockSession({
+        promptStreaming: vi.fn().mockImplementation(async function* (input: string) {
+          yield `Fresh:${input}`;
+        }),
+      });
+      const browserProvider = makeMockProvider('fallback', 'available', browserSession);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withFallbackProvider(() => browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      browserTransferState.set(key, transferredPayload!);
+
+      const browserTopic = signal<string | undefined>('Angular SSR');
+      const browserResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => browserTopic(),
+          transferKey: 'article-summary',
+        }),
+      );
+
+      // Hydrated synchronously before any effect or async flush — zero loading flash!
+      expect(browserResource.value()).toBe('Server-rendered summary');
+      expect(browserResource.status()).toBe('resolved');
+      expect(browserResource.isLoading()).toBe(false);
+      expect(browserTransferState.hasKey(key)).toBe(false);
+
+      // Flushing effects must NOT fire a duplicate provider request for the initial value.
+      await flushAsync();
+      expect(browserProvider.createSession).not.toHaveBeenCalled();
+      expect(browserSession.prompt).not.toHaveBeenCalled();
+      expect(browserSession.promptStreaming).not.toHaveBeenCalled();
+
+      // Subsequent reactive request updates execute normally and fetch fresh results.
+      browserTopic.set('Angular Hydration');
+      await flushAsync();
+      expect(browserProvider.createSession).toHaveBeenCalledTimes(1);
+      expect(browserSession.promptStreaming).toHaveBeenCalledTimes(1);
+      expect(browserResource.value()).toBe('Fresh:Angular Hydration');
+      expect(browserResource.status()).toBe('resolved');
+    });
+
+    it('derives a deterministic TransferState key when transferKey is omitted and handles structured schema + object requests', async () => {
+      const serverSession = makeMockSession({
+        promptStructured: vi
+          .fn()
+          .mockResolvedValue({ title: 'SSR Title', wordCount: 120, tags: ['ssr'] }),
+      });
+      const serverProvider = makeMockProvider('fallback', 'available', serverSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => serverProvider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      const pendingTasks = TestBed.inject(PendingTasks);
+      vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      const serverTopic = signal('Structured SSR');
+      const serverResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => [{ role: 'user' as const, content: serverTopic() }],
+          schema: SUMMARY_SCHEMA,
+          systemPrompt: 'Summarize',
+        }),
+      );
+
+      TestBed.flushEffects();
+      await Promise.all(pendingTaskPromises);
+
+      expect(serverSession.promptStructured).toHaveBeenCalledTimes(1);
+      expect(serverResource.value()).toEqual({
+        title: 'SSR Title',
+        wordCount: 120,
+        tags: ['ssr'],
+      });
+      expect(serverTransferState.isEmpty).toBe(false);
+
+      // Copy serialized TransferState JSON into a fresh browser TransferState
+      const serialized = JSON.parse(serverTransferState.toJson()) as Record<string, unknown>;
+      const transferredKeys = Object.keys(serialized);
+      expect(transferredKeys).toHaveLength(1);
+      expect(transferredKeys[0]).toMatch(/^@angular-helpers\/ai:resource:[0-9a-f]{8}$/);
+
+      TestBed.resetTestingModule();
+      const browserSession = makeMockSession({
+        promptStructured: vi
+          .fn()
+          .mockResolvedValue({ title: 'Updated Title', wordCount: 200, tags: ['client'] }),
+      });
+      const browserProvider = makeMockProvider('fallback', 'available', browserSession);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withFallbackProvider(() => browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      for (const [k, v] of Object.entries(serialized)) {
+        browserTransferState.set(makeStateKey<unknown>(k), v);
+      }
+
+      const browserTopic = signal('Structured SSR');
+      const browserResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => [{ role: 'user' as const, content: browserTopic() }],
+          schema: SUMMARY_SCHEMA,
+          systemPrompt: 'Summarize',
+        }),
+      );
+
+      expect(browserResource.value()).toEqual({
+        title: 'SSR Title',
+        wordCount: 120,
+        tags: ['ssr'],
+      });
+      expect(browserResource.status()).toBe('resolved');
+
+      // Even though request() returns a fresh array reference, fingerprint deduplication prevents duplicate call.
+      await flushAsync();
+      expect(browserProvider.createSession).not.toHaveBeenCalled();
+
+      // Updating the signal triggers a fresh client request.
+      browserTopic.set('New Topic');
+      await flushAsync();
+      expect(browserSession.promptStructured).toHaveBeenCalledTimes(1);
+      expect(browserResource.value()).toEqual({
+        title: 'Updated Title',
+        wordCount: 200,
+        tags: ['client'],
+      });
+    });
+
+    it('keeps built-in providers unavailable on SSR even with withSsrSupport() and supports per-handle ssr overrides', async () => {
+      const builtInSession = makeMockSession();
+      const builtInProvider = makeMockProvider('built-in', 'available', builtInSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withProvider('built-in', () => builtInProvider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      const pendingTasks = TestBed.inject(PendingTasks);
+      vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      const resource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => 'Hello',
+          transferKey: 'built-in-ssr',
+        }),
+      );
+
+      TestBed.flushEffects();
+      await Promise.all(pendingTaskPromises);
+
+      expect(resource.availability()).toBe('unavailable');
+      expect(resource.status()).toBe('idle');
+      expect(builtInProvider.availability).not.toHaveBeenCalled();
+      expect(builtInProvider.createSession).not.toHaveBeenCalled();
+      expect(transferState.isEmpty).toBe(true);
+
+      // Per-handle ssr: true enables SSR even without global withSsrSupport()
+      TestBed.resetTestingModule();
+      const remoteSession = makeMockSession({
+        prompt: vi.fn().mockResolvedValue('Per-handle SSR'),
+      });
+      const remoteProvider = makeMockProvider('fallback', 'available', remoteSession);
+      const perHandleTasks: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withFallbackProvider(() => remoteProvider)),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        perHandleTasks.push(fn());
+      });
+
+      const optInResource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => 'Per-handle prompt',
+          ssr: true,
+          transferKey: 'per-handle-key',
+        }),
+      );
+
+      TestBed.flushEffects();
+      await Promise.all(perHandleTasks);
+      expect(optInResource.value()).toBe('Per-handle SSR');
+      expect(optInResource.status()).toBe('resolved');
+    });
+
+    it('enforces configurable SSR timeout guard, aborts hung requests, and leaves TransferState empty', async () => {
+      vi.useFakeTimers();
+      try {
+        let capturedSignal: AbortSignal | undefined;
+        const hungSession = makeMockSession({
+          prompt: vi.fn().mockImplementation((_input: string, opts?: { signal?: AbortSignal }) => {
+            capturedSignal = opts?.signal;
+            return new Promise<string>(() => {
+              // Intentionally never resolves to simulate a hung upstream LLM call
+            });
+          }),
+        });
+        const provider = makeMockProvider('fallback', 'available', hungSession);
+        const pendingTaskPromises: Promise<unknown>[] = [];
+
+        TestBed.configureTestingModule({
+          providers: [
+            { provide: PLATFORM_ID, useValue: 'server' },
+            provideAi(
+              withFallbackProvider(() => provider),
+              withSsrSupport({ timeoutMs: 250 }),
+            ),
+          ],
+        });
+
+        const pendingTasks = TestBed.inject(PendingTasks);
+        vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+          pendingTaskPromises.push(fn());
+        });
+        const transferState = TestBed.inject(TransferState);
+
+        const resource = TestBed.runInInjectionContext(() =>
+          aiResource({
+            request: () => 'Slow prompt',
+            transferKey: 'timed-out-key',
+          }),
+        );
+
+        TestBed.flushEffects();
+        await vi.advanceTimersByTimeAsync(250);
+        await Promise.all(pendingTaskPromises);
+
+        expect(capturedSignal?.aborted).toBe(true);
+        expect(resource.value()).toBeUndefined();
+        expect(transferState.hasKey(makeStateKey('timed-out-key'))).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not write non-JSON-serializable values into TransferState', async () => {
+      const circular: Record<string, unknown> = { title: 'Loop', wordCount: 1 };
+      circular['self'] = circular;
+
+      const passthroughValidator: StandardSchemaV1<unknown, Record<string, unknown>> = {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate: (val) => ({ value: val as Record<string, unknown> }),
+        },
+      };
+
+      const serverSession = makeMockSession({
+        promptStructured: vi.fn().mockResolvedValue(circular),
+      });
+      const provider = makeMockProvider('fallback', 'available', serverSession);
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => provider),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      const resource = TestBed.runInInjectionContext(() =>
+        aiResource({
+          request: () => 'Circular',
+          schema: passthroughValidator,
+          transferKey: 'circular-key',
+        }),
+      );
+
+      TestBed.flushEffects();
+      await Promise.all(pendingTaskPromises);
+
+      expect(resource.status()).toBe('resolved');
+      expect(transferState.hasKey(makeStateKey('circular-key'))).toBe(false);
+    });
   });
 });

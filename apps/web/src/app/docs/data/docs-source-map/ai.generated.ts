@@ -16,8 +16,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
-    startLine: 47,
-    endLine: 385,
+    startLine: 168,
+    endLine: 619,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
@@ -76,8 +76,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-language-model': {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
-    startLine: 413,
-    endLine: 429,
+    startLine: 416,
+    endLine: 433,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
@@ -126,8 +126,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/provide-ai': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 52,
-    endLine: 54,
+    startLine: 95,
+    endLine: 97,
   },
   '/docs/ai/provide-ai-testing': {
     sourcePath: 'libs/ai/testing/src/provide-ai-testing.ts',
@@ -146,23 +146,23 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-built-in-prompt': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 60,
-    endLine: 80,
+    startLine: 103,
+    endLine: 123,
   },
   '/docs/ai/with-fallback-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 86,
-    endLine: 103,
+    startLine: 129,
+    endLine: 146,
   },
   '/docs/ai/with-provider': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 110,
-    endLine: 124,
+    startLine: 153,
+    endLine: 167,
   },
   '/docs/ai/with-routing-policy': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 147,
-    endLine: 157,
+    startLine: 190,
+    endLine: 200,
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',
@@ -171,8 +171,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-tool-registry': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',
-    startLine: 162,
-    endLine: 180,
+    startLine: 205,
+    endLine: 223,
   },
   '/docs/ai/with-web-mcp-bridge': {
     sourcePath: 'libs/ai/webmcp/src/webmcp.ts',

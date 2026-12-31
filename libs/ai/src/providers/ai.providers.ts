@@ -17,6 +17,7 @@ import type {
   AiProviderMiddleware,
   AiRegisteredProvider,
   AiRoutingPolicy,
+  AiSsrSupportOptions,
   AnyAiToolDescriptor,
   WebStorageChatPersistenceOptions,
 } from '../models/ai.types';
@@ -45,6 +46,48 @@ export const AI_CHAT_PERSISTENCE = new InjectionToken<AiChatPersistenceAdapter>(
 
 /** Multi-provider DI token for `AiProviderMiddleware` hooks registered via `withMiddleware()`. */
 export const AI_MIDDLEWARE = new InjectionToken<readonly AiProviderMiddleware[]>('AI_MIDDLEWARE');
+
+/**
+ * DI token controlling whether remote AI providers may execute during server-side rendering (SSR).
+ * Defaults to `false` so existing SSR applications never incur unintended server-side LLM calls.
+ */
+export const AI_SSR_SUPPORT = new InjectionToken<boolean>('AI_SSR_SUPPORT', {
+  providedIn: 'root',
+  factory: () => false,
+});
+
+/**
+ * DI token for the default timeout in milliseconds guarding server-side `aiResource()` execution
+ * inside `PendingTasks.run()`. Configured optionally via `withSsrSupport({ timeoutMs })`.
+ */
+export const AI_SSR_TIMEOUT_MS = new InjectionToken<number>('AI_SSR_TIMEOUT_MS');
+
+/**
+ * Opts remote AI providers into server-side rendering (SSR) execution and enables
+ * `aiResource()` server rendering with `PendingTasks` and `TransferState` hydration.
+ *
+ * Browser-only `'built-in'` providers always remain `'unavailable'` on the server.
+ * Individual handles can still opt out with `{ ssr: false }`.
+ */
+export function withSsrSupport(options?: AiSsrSupportOptions): AiFeature {
+  return {
+    kind: 'ssr-support',
+    providers: [
+      {
+        provide: AI_SSR_SUPPORT,
+        useValue: true,
+      },
+      ...(options?.timeoutMs !== undefined
+        ? [
+            {
+              provide: AI_SSR_TIMEOUT_MS,
+              useValue: options.timeoutMs,
+            },
+          ]
+        : []),
+    ],
+  };
+}
 
 /**
  * Configures `@angular-helpers/ai` using functional `with*()` features.
