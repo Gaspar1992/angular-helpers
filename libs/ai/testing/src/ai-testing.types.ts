@@ -2,6 +2,10 @@ import type {
   AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
+  AiChatMessage,
+  AiChatPersistenceAdapter,
+  AiCumulativeUsage,
+  AiFinishReason,
   AiPromptInput,
   AiPromptOptions,
   AiProvider,
@@ -10,6 +14,7 @@ import type {
   AiSession,
   AiSessionOptions,
   AiToolTurnInput,
+  AiTurnUsage,
   DeepPartial,
 } from '@angular-helpers/ai';
 import type {
@@ -61,12 +66,32 @@ export type AiTestRequestMatcher =
   | AiTestRequestMatchObject
   | ((request: AiTestRequest) => boolean);
 
+/** Optional turn usage and finish-reason metadata accepted when settling an `AiTestRequest`. */
+export interface AiTestRequestFlushMetadata {
+  /** Per-turn usage snapshot. If omitted, derived from `inputTokens` / `outputTokens` / `totalTokens` when provided. */
+  readonly usage?: AiTurnUsage;
+  /** Input (prompt) token count for this turn (shorthand for `usage.inputTokens`). */
+  readonly inputTokens?: number;
+  /** Output (completion) token count for this turn (shorthand for `usage.outputTokens`). */
+  readonly outputTokens?: number;
+  /** Total token count for this turn (defaults to `inputTokens + outputTokens` when both are provided). */
+  readonly totalTokens?: number;
+  /** Normalized completion finish reason for this turn. */
+  readonly finishReason?: AiFinishReason;
+  /** Optional updated `contextUsage` for the owning testing session. */
+  readonly contextUsage?: number;
+  /** Optional updated `contextWindow` for the owning testing session. */
+  readonly contextWindow?: number;
+}
+
 /** Named provider configuration for multi-provider `provideAiTesting()` setups. */
 export interface AiTestingProviderConfig {
   /** Unique provider ID registered in `AI_PROVIDERS` (e.g. `'built-in'`, `'gemini'`, `'openai'`). */
   readonly id: string;
   /** Provider kind (`'fallback'` by default, or `'built-in'`). */
   readonly kind?: Exclude<AiProviderKind, 'none'>;
+  /** Optional default model identifier exposed on the testing provider (e.g. `'gpt-4o-mini'`). */
+  readonly model?: string;
   /** Initial availability reported by this provider (defaults to top-level `availability` or `'available'`). */
   readonly availability?: AiAvailability;
   /** Initial `contextUsage` exposed on sessions created by this provider. */
@@ -106,6 +131,8 @@ export interface AiTestingConfig {
    * Ignored when `providers` is supplied.
    */
   readonly providerKind?: Exclude<AiProviderKind, 'none'>;
+  /** Optional default model identifier exposed on testing provider(s) (e.g. `'gemini-2.5-flash'`). */
+  readonly model?: string;
   /** Initial `contextUsage` exposed on created testing sessions. */
   readonly contextUsage?: number;
   /** Initial `contextWindow` exposed on created testing sessions. */
@@ -211,10 +238,20 @@ export interface MockAiSession extends AiSession {
   readonly calls: readonly MockAiSessionCall[];
   contextUsage?: number;
   contextWindow?: number;
+  lastTurnUsage?: AiTurnUsage;
+  cumulativeUsage?: AiCumulativeUsage;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  finishReason?: AiFinishReason;
 }
 
 /** Options for `createMockAiProvider()`. */
 export interface MockAiProviderOptions {
+  /** Optional provider identifier exposed as `provider.id`. */
+  readonly id?: string;
+  /** Optional default model identifier exposed as `provider.model`. */
+  readonly model?: string;
   /** Provider kind (`'fallback'` by default). */
   readonly kind?: Exclude<AiProviderKind, 'none'>;
   /** Initial availability or custom availability resolver (defaults to `'available'`). */
@@ -451,4 +488,138 @@ export interface AiTasksTestingConfig {
    * Set to `true` alongside `provideAiTesting()` to test opt-in prompt fallback.
    */
   readonly promptFallback?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Runner-agnostic mock chat persistence adapter types (@angular-helpers/ai)
+// ---------------------------------------------------------------------------
+
+/** Recorded `save()` call payload on a `MockChatPersistenceAdapter`. */
+export interface MockChatPersistenceSaveCall {
+  readonly threadId: string;
+  readonly messages: readonly AiChatMessage[];
+}
+
+/** Recorded invocation on a `MockChatPersistenceAdapter`. */
+export interface MockChatPersistenceCall {
+  readonly method: 'load' | 'save' | 'delete' | 'listThreads';
+  readonly threadId?: string;
+  readonly messages?: readonly AiChatMessage[];
+}
+
+/** Options for `createMockChatPersistenceAdapter()` and `provideAiChatPersistenceTesting()`. */
+export interface MockChatPersistenceAdapterOptions {
+  /** Optional initial threads pre-populated in memory (`Record<threadId, messages>`). */
+  readonly initialThreads?: Readonly<Record<string, readonly AiChatMessage[]>>;
+  /** Optional error thrown by `load()`. Can also be updated via `setLoadError()`. */
+  readonly loadError?: unknown;
+  /** Optional error thrown by `save()`. Can also be updated via `setSaveError()`. */
+  readonly saveError?: unknown;
+  /** Optional error thrown by `delete()`. Can also be updated via `setDeleteError()`. */
+  readonly deleteError?: unknown;
+}
+
+/** Runner-agnostic in-memory `AiChatPersistenceAdapter` returned by `createMockChatPersistenceAdapter()`. */
+export interface MockChatPersistenceAdapter extends AiChatPersistenceAdapter {
+  /** All recorded persistence operations in call order. */
+  readonly calls: readonly MockChatPersistenceCall[];
+  /** Recorded `load(threadId)` thread IDs in call order. */
+  readonly loadCalls: readonly string[];
+  /** Recorded `save(threadId, messages)` payloads in call order. */
+  readonly saveCalls: readonly MockChatPersistenceSaveCall[];
+  /** Recorded `delete(threadId)` thread IDs in call order. */
+  readonly deleteCalls: readonly string[];
+  /** Returns a defensive copy of the currently stored messages for `threadId`, or `null`. */
+  getThread(threadId: string): readonly AiChatMessage[] | null;
+  /** Returns a defensive snapshot of all threads currently stored in memory. */
+  snapshot(): Record<string, readonly AiChatMessage[]>;
+  /** Replaces or seeds a thread directly in memory without recording a `save()` call. */
+  setThread(threadId: string, messages: readonly AiChatMessage[]): void;
+  /** Clears all stored threads and optionally clears recorded call history. */
+  clear(resetCalls?: boolean): void;
+  /** Sets or clears (`null`/`undefined`) an error thrown by subsequent `load()` calls. */
+  setLoadError(error: unknown): void;
+  /** Sets or clears (`null`/`undefined`) an error thrown by subsequent `save()` calls. */
+  setSaveError(error: unknown): void;
+  /** Sets or clears (`null`/`undefined`) an error thrown by subsequent `delete()` calls. */
+  setDeleteError(error: unknown): void;
+  load(threadId: string): Promise<readonly AiChatMessage[] | null>;
+  save(threadId: string, messages: readonly AiChatMessage[]): Promise<void>;
+  delete(threadId: string): Promise<void>;
+  listThreads(): Promise<readonly string[]>;
+}
+
+// ---------------------------------------------------------------------------
+// Runner-agnostic mock ADK runner types (structurally compatible with AdkRunnerLike)
+// ---------------------------------------------------------------------------
+
+/** Structural parameter payload matching `AdkRunnerLike.runAsync()`. */
+export interface MockAdkRunAsyncParams {
+  readonly userId: string;
+  readonly sessionId: string;
+  readonly invocationId?: string;
+  readonly newMessage?: unknown;
+  readonly stateDelta?: Record<string, unknown>;
+  readonly runConfig?: unknown;
+  readonly abortSignal?: AbortSignal;
+  readonly customMetadata?: Record<string, unknown>;
+}
+
+/** Structural parameter payload matching `AdkRunnerLike.runEphemeral()`. */
+export interface MockAdkRunEphemeralParams {
+  readonly userId: string;
+  readonly newMessage: unknown;
+  readonly stateDelta?: Record<string, unknown>;
+  readonly runConfig?: unknown;
+  readonly customMetadata?: Record<string, unknown>;
+}
+
+/** Recorded invocation entry on a `MockAdkRunner`. */
+export type MockAdkRunnerCall =
+  | { readonly method: 'runAsync'; readonly params: MockAdkRunAsyncParams }
+  | { readonly method: 'runEphemeral'; readonly params: MockAdkRunEphemeralParams };
+
+/** Scripted event sequence or dynamic generator accepted by `createMockAdkRunner()`. */
+export type MockAdkEventScript<Params, TEvent> =
+  | readonly TEvent[]
+  | ((params: Params) => readonly TEvent[] | AsyncIterable<TEvent>);
+
+/** Options for `createMockAdkRunner()`. */
+export interface MockAdkRunnerOptions<TEvent = never> {
+  /**
+   * Default scripted `AdkEvent` sequence or factory yielded by both `runAsync()` and
+   * `runEphemeral()` when method-specific scripts are not provided. Defaults to `[]`.
+   */
+  readonly events?: MockAdkEventScript<MockAdkRunAsyncParams | MockAdkRunEphemeralParams, TEvent>;
+  /** Optional scripted `AdkEvent` sequence or factory specifically for `runAsync()`. */
+  readonly runAsyncEvents?: MockAdkEventScript<MockAdkRunAsyncParams, TEvent>;
+  /** Optional scripted `AdkEvent` sequence or factory specifically for `runEphemeral()`. */
+  readonly runEphemeralEvents?: MockAdkEventScript<MockAdkRunEphemeralParams, TEvent>;
+  /** Optional FIFO queue of per-invocation event sequences consumed before default `events`. */
+  readonly eventQueue?: readonly (readonly TEvent[])[];
+  /** Optional error thrown when iterating runner invocations. Can also be set via `setError()`. */
+  readonly error?: unknown;
+}
+
+/**
+ * Runner-agnostic mock structurally compatible with `AdkRunnerLike` from `@angular-helpers/ai/adk`,
+ * returned by `createMockAdkRunner()`.
+ */
+export interface MockAdkRunner<TEvent = never> {
+  /** Stateful runner method matching `AdkRunnerLike.runAsync()`. */
+  runAsync(params: MockAdkRunAsyncParams): AsyncGenerator<TEvent, void, undefined>;
+  /** Stateless runner method matching `AdkRunnerLike.runEphemeral()`. */
+  runEphemeral(params: MockAdkRunEphemeralParams): AsyncGenerator<TEvent, void, undefined>;
+  /** All recorded `runAsync()` and `runEphemeral()` invocations in call order. */
+  readonly calls: readonly MockAdkRunnerCall[];
+  /** Recorded `runAsync()` parameter payloads in call order. */
+  readonly runAsyncCalls: readonly MockAdkRunAsyncParams[];
+  /** Recorded `runEphemeral()` parameter payloads in call order. */
+  readonly runEphemeralCalls: readonly MockAdkRunEphemeralParams[];
+  /** Enqueues an event sequence to be yielded by the next invocation. */
+  enqueueEvents(events: readonly TEvent[]): void;
+  /** Sets or clears (`null`/`undefined`) an error thrown by subsequent invocations. */
+  setError(error: unknown): void;
+  /** Clears recorded calls and any remaining queued event sequences. */
+  reset(): void;
 }
