@@ -14,17 +14,42 @@ import {
   encodeImagePart,
   hasMediaParts,
   messagesHaveMediaParts,
+  wirePartsToText,
 } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AiWireRequest, GeminiProviderConfig } from '../providers.types';
+import type {
+  AiWireContentPart,
+  AiWireRequest,
+  AiWireSampling,
+  GeminiProviderConfig,
+} from '../providers.types';
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 import { buildWireChunk } from './driver-utils';
 
 interface GeminiContentEntry {
   readonly role: 'user' | 'model';
   readonly parts: Record<string, unknown>[];
+}
+
+function serializeGeminiContentParts(
+  content: string | readonly AiWireContentPart[],
+): Record<string, unknown>[] {
+  if (typeof content === 'string') {
+    return [{ text: content }];
+  }
+  return content.map((part) => {
+    if (part.type === 'text') {
+      return { text: part.text };
+    }
+    return {
+      inlineData: {
+        mimeType: part.mimeType,
+        data: part.data,
+      },
+    };
+  });
 }
 
 async function serializeGeminiParts(
@@ -108,6 +133,7 @@ function buildGeminiAssistantEntry(
 function serializeGeminiChatMessagesSync(
   chatMessages: readonly AiChatMessage[],
   systemParts: Array<{ text: string }>,
+  normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
 ): GeminiContentEntry[] {
   const contents: GeminiContentEntry[] = [];
 
@@ -122,13 +148,25 @@ function serializeGeminiChatMessagesSync(
       continue;
     }
 
+    const normalizedParts = normalizedChatParts?.[msg.id];
+
     if (msg.role === 'assistant') {
-      const prefix = msg.content.length > 0 ? [{ text: msg.content }] : [];
+      const prefix =
+        normalizedParts && normalizedParts.length > 0
+          ? serializeGeminiContentParts(normalizedParts)
+          : msg.content.length > 0
+            ? [{ text: msg.content }]
+            : [];
       contents.push(buildGeminiAssistantEntry(msg, prefix));
       continue;
     }
 
-    contents.push({ role: 'user', parts: [{ text: msg.content }] });
+    contents.push({
+      role: 'user',
+      parts: normalizedParts
+        ? serializeGeminiContentParts(normalizedParts)
+        : [{ text: msg.content }],
+    });
   }
 
   return contents;
@@ -200,6 +238,7 @@ function assembleGeminiRequest(
   contents: GeminiContentEntry[],
   systemParts: Array<{ text: string }>,
   options: AiSessionOptions,
+  samplingOverride: AiWireSampling | undefined,
   tools: readonly AnyAiToolDescriptor[] | undefined,
   responseConstraint: object | undefined,
   stream: boolean,
@@ -229,10 +268,10 @@ function assembleGeminiRequest(
   const generationConfig: Record<string, unknown> = {};
   if (responseConstraint) {
     generationConfig['responseMimeType'] = 'application/json';
-    generationConfig['responseSchema'] = responseConstraint;
+    generationConfig['responseSchema'] = resolveJsonSchemaConstraint(responseConstraint);
   }
 
-  const sampling = resolveAiSampling(options.samplingMode);
+  const sampling = samplingOverride ?? resolveAiSampling(options.samplingMode);
   if (sampling) {
     if (sampling.temperature !== undefined) {
       generationConfig['temperature'] = sampling.temperature;
@@ -288,8 +327,64 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
   id: 'gemini',
   streamFormat: 'sse',
   supportsToolCalling: true,
-  buildRequest({ config, messages, chatMessages, tools, options, responseConstraint, stream }) {
+  supportedModalities: ['text', 'image', 'audio'],
+  buildRequest({
+    config,
+    messages,
+    normalizedMessages,
+    normalizedChatParts,
+    chatMessages,
+    tools,
+    options,
+    sampling,
+    responseConstraint,
+    stream,
+  }) {
     const systemParts: Array<{ text: string }> = [];
+
+    if (chatMessages && normalizedChatParts !== undefined) {
+      const contents = serializeGeminiChatMessagesSync(
+        chatMessages,
+        systemParts,
+        normalizedChatParts,
+      );
+      return assembleGeminiRequest(
+        config,
+        contents,
+        systemParts,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
+
+    if (!chatMessages && normalizedMessages) {
+      const contents: GeminiContentEntry[] = [];
+      for (const msg of normalizedMessages) {
+        if (msg.role === 'system') {
+          systemParts.push({
+            text: typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
+          });
+        } else {
+          contents.push({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: serializeGeminiContentParts(msg.content),
+          });
+        }
+      }
+      return assembleGeminiRequest(
+        config,
+        contents,
+        systemParts,
+        options,
+        sampling,
+        tools,
+        responseConstraint,
+        stream,
+      );
+    }
 
     if (!messagesHaveMediaParts(messages, chatMessages)) {
       let contents: GeminiContentEntry[];
@@ -314,6 +409,7 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
         contents,
         systemParts,
         options,
+        sampling,
         tools,
         responseConstraint,
         stream,
@@ -329,6 +425,7 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
         contents,
         systemParts,
         options,
+        sampling,
         tools,
         responseConstraint,
         stream,
