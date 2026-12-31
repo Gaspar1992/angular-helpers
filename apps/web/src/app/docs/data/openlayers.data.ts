@@ -4,6 +4,7 @@ export const OPENLAYERS_SERVICES: ServiceDoc[] = [
   {
     id: 'map',
     name: 'OlMapComponent',
+    symbolKind: 'component',
     description:
       'Root component for OpenLayers maps. Manages the map instance, view state, and provides dependency injection context for all child components.',
     scope: 'component',
@@ -202,6 +203,7 @@ export class GisDashboardComponent {
   {
     id: 'tile-layer',
     name: 'OlTileLayerComponent',
+    symbolKind: 'component',
     description:
       'Component for tile-based map layers. Supports various tile sources like OSM, XYZ, WMTS, and WMS.',
     scope: 'component',
@@ -284,6 +286,7 @@ export class MapComponent {}`,
   {
     id: 'vector-layer',
     name: 'OlVectorLayerComponent',
+    symbolKind: 'component',
     description:
       'Component for vector layers with reactive feature management. Supports GeoJSON, drawing, and selection.',
     scope: 'component',
@@ -365,6 +368,7 @@ export class MapComponent {
   {
     id: 'marker',
     name: 'OlMarkerComponent',
+    symbolKind: 'component',
     apiName: '<ol-marker>',
     description:
       'Declarative Point feature component (`<ol-marker>`) projected inside `<ol-vector-layer>`. Supports reactive coordinates, icon shorthand or full `Style["icon"]`, text labels, custom styling, and arbitrary feature properties.',
@@ -455,6 +459,7 @@ export class MarkerMapComponent {}`,
   {
     id: 'polyline',
     name: 'OlPolylineComponent',
+    symbolKind: 'component',
     apiName: '<ol-polyline>',
     description:
       'Declarative LineString feature component (`<ol-polyline>`) projected inside `<ol-vector-layer>` for rendering routes, paths, and tracks from reactive coordinate arrays.',
@@ -538,6 +543,7 @@ export class RouteMapComponent {
   {
     id: 'polygon',
     name: 'OlPolygonComponent',
+    symbolKind: 'component',
     apiName: '<ol-polygon>',
     description:
       'Declarative Polygon feature component (`<ol-polygon>`) projected inside `<ol-vector-layer>` for rendering zones, boundaries, and multi-ring polygons with holes.',
@@ -627,6 +633,7 @@ export class ZoneMapComponent {
   {
     id: 'circle',
     name: 'OlCircleComponent',
+    symbolKind: 'component',
     apiName: '<ol-circle>',
     description:
       'Declarative Circle feature component (`<ol-circle>`) projected inside `<ol-vector-layer>` for rendering circular geofences, coverage areas, and radius indicators.',
@@ -715,6 +722,7 @@ export class GeofenceMapComponent {
   {
     id: 'zoom-control',
     name: 'OlZoomControlComponent',
+    symbolKind: 'component',
     description: 'Zoom in/out control component with customizable styling and delta values.',
     scope: 'component',
     importPath: '@angular-helpers/openlayers/controls',
@@ -759,6 +767,7 @@ export class MapComponent {}`,
   {
     id: 'attribution-control',
     name: 'OlAttributionControlComponent',
+    symbolKind: 'component',
     description:
       'Attribution control that displays layer source attributions. Collapsible by default.',
     scope: 'component',
@@ -804,6 +813,7 @@ export class MapComponent {}`,
   {
     id: 'scale-line-control',
     name: 'OlScaleLineControlComponent',
+    symbolKind: 'component',
     description:
       'Scale line control that displays the current map scale. Supports metric, imperial, nautical, and US units.',
     scope: 'component',
@@ -855,6 +865,7 @@ export class MapComponent {}`,
   {
     id: 'fullscreen-control',
     name: 'OlFullscreenControlComponent',
+    symbolKind: 'component',
     description:
       'Fullscreen control that toggles the map to fullscreen mode. Supports custom labels and tooltips.',
     scope: 'component',
@@ -914,6 +925,7 @@ export class MapComponent {}`,
   {
     id: 'heatmap-layer',
     name: 'OlHeatmapLayerComponent',
+    symbolKind: 'component',
     description:
       'Component for GPU-accelerated heatmap rendering of vector points. Features zoom-aware radius and blur scaling.',
     scope: 'component',
@@ -1008,6 +1020,7 @@ export class MapComponent {
   {
     id: 'cluster',
     name: 'OlClusterComponent',
+    symbolKind: 'component',
     description:
       'Sub-component for clustering vector features under a vector layer. Aggregates nearby points into styled cluster markers.',
     scope: 'component',
@@ -1092,6 +1105,7 @@ export class MapComponent {
   {
     id: 'layer-switcher',
     name: 'OlLayerSwitcherComponent',
+    symbolKind: 'component',
     description:
       'Interactive overlay control allowing users to dynamically toggle the visibility and adjust the opacity of active layers.',
     scope: 'component',
@@ -1180,6 +1194,7 @@ export class MapComponent {
   {
     id: 'basemap-switcher',
     name: 'OlBasemapSwitcherComponent',
+    symbolKind: 'component',
     description:
       'Interactive basemap switcher control allowing users to switch between different base tile providers dynamically.',
     scope: 'component',
@@ -1250,6 +1265,7 @@ export class MapComponent {
   {
     id: 'webgl-tile-layer',
     name: 'OlWebGLTileLayerComponent',
+    symbolKind: 'component',
     description:
       'GPU-accelerated tile layer supporting standard XYZ, OSM, and MVT sources with dynamic style expressions for real-time color manipulation.',
     scope: 'component',
@@ -1352,6 +1368,7 @@ export class MapComponent {}`,
   {
     id: 'webgl-vector-layer',
     name: 'OlWebGLVectorLayerComponent',
+    symbolKind: 'component',
     description:
       'GPU-accelerated vector layer engineered to display massive datasets (10,000+ features) smoothly using WebGL 2.',
     scope: 'component',
@@ -1445,6 +1462,7 @@ export class MapComponent {
   {
     id: 'popup',
     name: 'OlPopupComponent',
+    symbolKind: 'component',
     description:
       'Declarative popup overlay component displaying custom Angular templates projected over specific coordinates on the map.',
     scope: 'component',
@@ -1529,6 +1547,7 @@ export class MapComponent {
   {
     id: 'tooltip',
     name: 'OlTooltipDirective',
+    symbolKind: 'directive',
     description:
       'Declarative hover directive displaying floating text tooltips when the cursor points to vector layer features.',
     scope: 'component',
@@ -1581,6 +1600,7 @@ export class MapComponent {
   {
     id: 'geometry',
     name: 'OlGeometryService',
+    symbolKind: 'service',
     description:
       'Service providing geodesic precision mathematical helpers to build approximated polygons (ellipses, circular sectors, donuts) using true geodesic calculations.',
     scope: 'provided',
@@ -1659,6 +1679,7 @@ export class MapComponent {
   {
     id: 'time-service',
     name: 'OlTimeService',
+    symbolKind: 'service',
     description:
       'Service providing a high-performance, off-zone animation timing loop (60FPS) using requestAnimationFrame. Essential for running smooth WebGL map animations without triggering global change detection.',
     scope: 'provided',
@@ -1733,6 +1754,7 @@ export class MapComponent {
   {
     id: 'timeline-control',
     name: 'OlTimelineComponent',
+    symbolKind: 'component',
     description:
       'A visual playback and scrubbing control for time-series maps. Sleek glassmorphic theme designed specifically to orchestrate animations reactively through <code>OlTimeService</code>.',
     scope: 'component',
@@ -1833,6 +1855,7 @@ export class MapComponent {
   {
     id: 'select-interaction',
     name: 'OlSelectInteractionComponent',
+    symbolKind: 'component',
     description:
       'Declarative component to configure and manage OpenLayers Select Interactions. Supports mouse selection, custom query layers, and optimized hover event emission via signals.',
     scope: 'component',

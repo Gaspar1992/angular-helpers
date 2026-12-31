@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWireChunk, mapPlainPromptMessages } from './drivers/driver-utils';
 import { executeWireFetch } from './http-utils';
 import {
+  createToolCallAccumulator,
   normalizeDriverToolCalls,
   parseFunctionToolCalls,
   parseToolArgs,
@@ -1236,39 +1237,16 @@ describe('@angular-helpers/ai/providers', () => {
         turn += 1;
         if (turn === 1) {
           return makeStreamResponse([
-            `data: ${JSON.stringify({
-              choices: [
-                {
-                  delta: {
-                    tool_calls: [
-                      {
-                        index: 0,
-                        id: 'call_oai_1',
-                        type: 'function',
-                        function: { name: 'get_weather', arguments: '{"ci' },
-                      },
-                    ],
-                  },
-                },
-              ],
-            })}\n\n`,
-            `data: ${JSON.stringify({
-              choices: [
-                {
-                  delta: {
-                    tool_calls: [{ index: 0, function: { arguments: 'ty":"Madrid"}' } }],
-                  },
-                },
-              ],
-            })}\n\n`,
-            `data: ${JSON.stringify({ choices: [], usage: { total_tokens: 64 } })}\n\n`,
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_oai_1","type":"function","function":{"name":"get_weather","arguments":"{\\"ci"}}]}}]}\n\n',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ty\\":\\"Madrid\\"}"}}]}}]}\n\n',
+            'data: {"choices":[],"usage":{"total_tokens":64}}\n\n',
             'data: [DONE]\n\n',
           ]);
         }
         return makeStreamResponse([
-          `data: ${JSON.stringify({ choices: [{ delta: { content: 'Madrid is ' } }] })}\n\n`,
-          `data: ${JSON.stringify({ choices: [{ delta: { content: '22C and sunny.' } }] })}\n\n`,
-          `data: ${JSON.stringify({ choices: [], usage: { total_tokens: 96 } })}\n\n`,
+          'data: {"choices":[{"delta":{"content":"Madrid is "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"22C and sunny."}}]}\n\n',
+          'data: {"choices":[],"usage":{"total_tokens":96}}\n\n',
           'data: [DONE]\n\n',
         ]);
       });
@@ -1334,55 +1312,20 @@ describe('@angular-helpers/ai/providers', () => {
         turn += 1;
         if (turn === 1) {
           return makeStreamResponse([
-            `event: message_start\ndata: ${JSON.stringify({
-              type: 'message_start',
-              message: { usage: { input_tokens: 30, output_tokens: 0 } },
-            })}\n\n`,
-            `event: content_block_delta\ndata: ${JSON.stringify({
-              type: 'content_block_delta',
-              index: 0,
-              delta: { type: 'text_delta', text: 'Checking weather...' },
-            })}\n\n`,
-            `event: content_block_start\ndata: ${JSON.stringify({
-              type: 'content_block_start',
-              index: 1,
-              content_block: { type: 'tool_use', id: 'toolu_123', name: 'get_weather', input: {} },
-            })}\n\n`,
-            `event: content_block_delta\ndata: ${JSON.stringify({
-              type: 'content_block_delta',
-              index: 1,
-              delta: { type: 'input_json_delta', partial_json: '{"city":' },
-            })}\n\n`,
-            `event: content_block_delta\ndata: ${JSON.stringify({
-              type: 'content_block_delta',
-              index: 1,
-              delta: { type: 'input_json_delta', partial_json: '"Paris"}' },
-            })}\n\n`,
-            `event: message_delta\ndata: ${JSON.stringify({
-              type: 'message_delta',
-              usage: { input_tokens: 30, output_tokens: 12 },
-            })}\n\n`,
+            'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":30,"output_tokens":0}}}\n\n',
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Checking weather..."}}\n\n',
+            'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_123","name":"get_weather","input":{}}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"city\\":"}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\"Paris\\"}"}}\n\n',
+            'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":12}}\n\n',
           ]);
         }
         return makeStreamResponse([
-          `event: message_start\ndata: ${JSON.stringify({
-            type: 'message_start',
-            message: { usage: { input_tokens: 55, output_tokens: 0 } },
-          })}\n\n`,
-          `event: content_block_delta\ndata: ${JSON.stringify({
-            type: 'content_block_delta',
-            index: 0,
-            delta: { type: 'text_delta', text: 'Paris is ' },
-          })}\n\n`,
-          `event: content_block_delta\ndata: ${JSON.stringify({
-            type: 'content_block_delta',
-            index: 0,
-            delta: { type: 'text_delta', text: '22C and sunny.' },
-          })}\n\n`,
-          `event: message_delta\ndata: ${JSON.stringify({
-            type: 'message_delta',
-            usage: { input_tokens: 55, output_tokens: 15 },
-          })}\n\n`,
+          'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":55,"output_tokens":0}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Paris is "}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"22C and sunny."}}\n\n',
+          'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":15}}\n\n',
         ]);
       });
 
@@ -1408,6 +1351,7 @@ describe('@angular-helpers/ai/providers', () => {
       expect(finalMsg?.content).toBe('Paris is 22C and sunny.');
       expect(agent.contextUsage()).toBe(70);
       expect(seenBodies).toHaveLength(2);
+      expect(seenBodies[0]['stream']).toBe(true);
 
       expect(seenBodies[0]['system']).toBe('Be helpful.');
       expect(seenBodies[0]['tools']).toEqual([
@@ -1512,41 +1456,12 @@ describe('@angular-helpers/ai/providers', () => {
         turn += 1;
         if (turn === 1) {
           return makeStreamResponse([
-            `data: ${JSON.stringify({
-              candidates: [
-                {
-                  content: {
-                    role: 'model',
-                    parts: [{ functionCall: { name: 'get_weather', args: { city: 'Lisbon' } } }],
-                  },
-                },
-              ],
-              usageMetadata: { totalTokenCount: 40 },
-            })}\n\n`,
+            'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Lisbon"}}}]}}],"usageMetadata":{"totalTokenCount":40}}\n\n',
           ]);
         }
         return makeStreamResponse([
-          `data: ${JSON.stringify({
-            candidates: [
-              {
-                content: {
-                  role: 'model',
-                  parts: [{ text: 'Lisbon is ' }],
-                },
-              },
-            ],
-          })}\n\n`,
-          `data: ${JSON.stringify({
-            candidates: [
-              {
-                content: {
-                  role: 'model',
-                  parts: [{ text: '22C and sunny.' }],
-                },
-              },
-            ],
-            usageMetadata: { totalTokenCount: 72 },
-          })}\n\n`,
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Lisbon is "}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"22C and sunny."}]}}],"usageMetadata":{"totalTokenCount":72}}\n\n',
         ]);
       });
 
@@ -1610,23 +1525,20 @@ describe('@angular-helpers/ai/providers', () => {
         seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
         turn += 1;
         if (turn === 1) {
-          return makeJsonResponse({
-            message: {
-              role: 'assistant',
-              content: '',
-              tool_calls: [{ function: { name: 'get_weather', arguments: { city: 'Berlin' } } }],
-            },
-            done: true,
-            prompt_eval_count: 20,
-            eval_count: 10,
-          });
+          return makeStreamResponse(
+            [
+              '{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_weather","arguments":{"city":"Berlin"}}}]},"done":true,"prompt_eval_count":20,"eval_count":10}\n',
+            ],
+            'application/x-ndjson',
+          );
         }
-        return makeJsonResponse({
-          message: { role: 'assistant', content: 'Berlin is 22C and sunny.' },
-          done: true,
-          prompt_eval_count: 40,
-          eval_count: 12,
-        });
+        return makeStreamResponse(
+          [
+            '{"message":{"role":"assistant","content":"Berlin is "},"done":false}\n',
+            '{"message":{"role":"assistant","content":"22C and sunny."},"done":true,"prompt_eval_count":40,"eval_count":12}\n',
+          ],
+          'application/x-ndjson',
+        );
       });
 
       const provider = createOllamaProvider({
@@ -1680,14 +1592,12 @@ describe('@angular-helpers/ai/providers', () => {
         turn += 1;
         if (turn === 1) {
           return makeStreamResponse([
-            `data: ${JSON.stringify({
-              toolCalls: [{ id: 'proxy_1', name: 'get_weather', args: { city: 'Rome' } }],
-            })}\n\n`,
+            'data: {"toolCalls":[{"id":"proxy_1","name":"get_weather","args":{"city":"Rome"}}]}\n\n',
           ]);
         }
         return makeStreamResponse([
-          `data: ${JSON.stringify({ text: 'Rome is ' })}\n\n`,
-          `data: ${JSON.stringify({ text: '22C and sunny.' })}\n\n`,
+          'data: {"text":"Rome is "}\n\n',
+          'data: {"text":"22C and sunny."}\n\n',
         ]);
       });
 
@@ -1790,6 +1700,7 @@ describe('@angular-helpers/ai/providers', () => {
 
       const session = await provider.createSession();
       expect(session.promptToolTurn).toBeUndefined();
+      expect(session.promptToolTurnStreaming).toBeUndefined();
 
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -2699,25 +2610,164 @@ describe('@angular-helpers/ai/providers', () => {
     });
   });
 
-  describe('promptToolTurnStreaming accumulation, watchdogs, and body-parse timeouts', () => {
-    it('exposes promptToolTurnStreaming on all built-in tool-capable providers', async () => {
-      const mockFetch = vi.fn(async () => makeJsonResponse({})) as typeof fetch;
+  describe('unified streaming tool turns, delta accumulator, abort, and timeouts', () => {
+    it('merges indexed toolCallDeltas in createToolCallAccumulator() with ordering, synthetic IDs, and orphan filtering', () => {
+      const accumulator = createToolCallAccumulator();
+      accumulator.push([
+        { index: 2, name: 'second_tool', argumentsDelta: '{"b":' },
+        { index: 0, id: 'call_0', name: 'first_tool', argumentsDelta: '{"a":' },
+        { index: 5, argumentsDelta: '{"orphan":true}' },
+      ]);
+      accumulator.push([
+        {
+          index: 0,
+          id: 'ignored_duplicate_id',
+          name: 'ignored_duplicate_name',
+          argumentsDelta: '1}',
+        },
+        { index: 2, argumentsDelta: '2}' },
+      ]);
+
+      let seq = 0;
+      const calls = accumulator.finalize('test-driver', () => ++seq);
+      expect(calls).toEqual([
+        { id: 'call_0', name: 'first_tool', args: { a: 1 } },
+        { id: 'test-driver-call-1', name: 'second_tool', args: { b: 2 } },
+      ]);
+
+      const emptyAccumulator = createToolCallAccumulator();
+      expect(emptyAccumulator.finalize('test-driver', () => ++seq)).toEqual([]);
+    });
+
+    it('exposes both promptToolTurn and promptToolTurnStreaming on all five built-in HTTP providers', async () => {
       const providers = [
-        createOpenAiCompatibleProvider({ model: 'gpt-4.1-mini', fetch: mockFetch }),
-        createAnthropicProvider({ model: 'claude-sonnet-4-20250514', fetch: mockFetch }),
-        createGeminiProvider({ model: 'gemini-2.5-flash', fetch: mockFetch }),
-        createOllamaProvider({ model: 'llama3.2', fetch: mockFetch }),
-        createHttpProxyProvider({ url: 'https://bff.example.test/ai', fetch: mockFetch }),
+        createOpenAiCompatibleProvider({ model: 'gpt-4.1-mini' }),
+        createAnthropicProvider({ model: 'claude-sonnet-4-20250514' }),
+        createGeminiProvider({ model: 'gemini-2.5-flash' }),
+        createOllamaProvider({ model: 'llama3.2' }),
+        createHttpProxyProvider({ url: 'https://bff.example.test/api/ai' }),
       ];
 
       for (const provider of providers) {
-        const session = await provider.createSession({});
+        const session = await provider.createSession();
         expect(typeof session.promptToolTurn).toBe('function');
         expect(typeof session.promptToolTurnStreaming).toBe('function');
       }
     });
 
-    it('streams progressive text and assembles fragmented parallel OpenAI tool-call deltas only on completion', async () => {
+    it('streams cumulative text snapshots and emits normalized toolCalls only on completion for OpenAI and Anthropic', async () => {
+      const openAiMockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        if (body['stream'] === false) {
+          return makeJsonResponse({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: 'Non-streaming reply',
+                  tool_calls: [
+                    {
+                      id: 'call_sync_1',
+                      type: 'function',
+                      function: { name: 'lookup', arguments: '{"id":42}' },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        return makeStreamResponse([
+          'data: {"choices":[{"delta":{"content":"Let me "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"check..."}}]}\n\n',
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"lookup","arguments":"{\\"q\\":"}},{"index":1,"id":"call_2","function":{"name":"ping","arguments":"{}"}}]}}]}\n\n',
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"angular\\"}"}}]}}]}\n\n',
+          'data: [DONE]\n\n',
+        ]);
+      });
+
+      const openAiSession = await createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        fetch: openAiMockFetch as typeof fetch,
+      }).createSession();
+
+      const turnInput = {
+        messages: [{ id: 'u1', role: 'user' as const, content: 'Search', createdAt: new Date() }],
+        tools: [],
+      };
+
+      // Non-streaming promptToolTurn still sends stream: false and parses message.tool_calls
+      const syncResult = await openAiSession.promptToolTurn!(turnInput);
+      expect(syncResult).toEqual({
+        text: 'Non-streaming reply',
+        toolCalls: [{ id: 'call_sync_1', name: 'lookup', args: { id: 42 } }],
+      });
+
+      // Streaming promptToolTurnStreaming yields text snapshots without partial toolCalls, then finalizes toolCalls
+      const openAiSnapshots = [];
+      for await (const snap of openAiSession.promptToolTurnStreaming!(turnInput)) {
+        openAiSnapshots.push(snap);
+      }
+      expect(openAiSnapshots).toEqual([
+        { text: 'Let me ' },
+        { text: 'Let me check...' },
+        {
+          text: 'Let me check...',
+          toolCalls: [
+            { id: 'call_1', name: 'lookup', args: { q: 'angular' } },
+            { id: 'call_2', name: 'ping', args: {} },
+          ],
+        },
+      ]);
+
+      // Anthropic streaming tool turn must not leak input_json_delta into assistant text,
+      // while promptStructuredStreaming with content_block_start(json_response) continues to work.
+      let anthropicCall = 0;
+      const anthropicMockFetch = vi.fn(async () => {
+        anthropicCall += 1;
+        if (anthropicCall === 1) {
+          return makeStreamResponse([
+            'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Working..."}}\n\n',
+            'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_abc","name":"lookup","input":{}}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}\n\n',
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"q\\":\\"signals\\"}"}}\n\n',
+          ]);
+        }
+        return makeStreamResponse([
+          'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_json","name":"json_response","input":{}}}\n\n',
+          'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"ok\\":true}"}}\n\n',
+        ]);
+      });
+
+      const anthropicSession = await createAnthropicProvider({
+        model: 'claude-sonnet-4-20250514',
+        fetch: anthropicMockFetch as typeof fetch,
+      }).createSession();
+
+      const anthropicSnapshots = [];
+      for await (const snap of anthropicSession.promptToolTurnStreaming!(turnInput)) {
+        anthropicSnapshots.push(snap);
+      }
+      expect(anthropicSnapshots).toEqual([
+        { text: 'Working...' },
+        {
+          text: 'Working...',
+          toolCalls: [{ id: 'toolu_abc', name: 'lookup', args: { q: 'signals' } }],
+        },
+      ]);
+
+      const structuredSnapshots: Array<{ ok?: boolean }> = [];
+      for await (const snap of anthropicSession.promptStructuredStreaming!<{ ok: boolean }>(
+        'Check',
+        { type: 'object', properties: { ok: { type: 'boolean' } } },
+      )) {
+        structuredSnapshots.push(snap);
+      }
+      expect(structuredSnapshots[structuredSnapshots.length - 1]).toEqual({ ok: true });
+    });
+
+    it('streams progressive text and assembles fragmented parallel OpenAI tool-call deltas with synthetic IDs', async () => {
       const mockFetch = vi.fn(async () =>
         makeStreamResponse([
           `data: ${JSON.stringify({ choices: [{ delta: { content: 'Let me ' } }] })}\n\n`,
@@ -2778,37 +2828,7 @@ describe('@angular-helpers/ai/providers', () => {
       ]);
     });
 
-    it('keeps non-streaming promptToolTurn working on OpenAI and Anthropic', async () => {
-      const openAiProvider = createOpenAiCompatibleProvider({
-        model: 'gpt-4.1-mini',
-        fetch: vi.fn(async () =>
-          makeJsonResponse({
-            choices: [
-              {
-                message: {
-                  content: 'Calling tool',
-                  tool_calls: [
-                    {
-                      id: 'call_sync_1',
-                      function: { name: 'lookup', arguments: '{"q":"angular"}' },
-                    },
-                  ],
-                },
-              },
-            ],
-          }),
-        ) as typeof fetch,
-      });
-      const openAiSession = await openAiProvider.createSession({});
-      const openAiResult = await openAiSession.promptToolTurn!({
-        messages: [{ id: 'u1', role: 'user', content: 'Search', createdAt: new Date() }],
-        tools: [],
-      });
-      expect(openAiResult).toEqual({
-        text: 'Calling tool',
-        toolCalls: [{ id: 'call_sync_1', name: 'lookup', args: { q: 'angular' } }],
-      });
-
+    it('keeps non-streaming promptToolTurn working on Anthropic', async () => {
       const anthropicProvider = createAnthropicProvider({
         model: 'claude-sonnet-4-20250514',
         fetch: vi.fn(async () =>
@@ -2831,123 +2851,190 @@ describe('@angular-helpers/ai/providers', () => {
       });
     });
 
-    it('rejects promptToolTurn with AiProviderTimeoutError when response body parsing exceeds totalMs', async () => {
-      const slowBodyResponse = {
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        headers: new Headers({ 'Content-Type': 'application/json' }),
-        text: () =>
-          new Promise<string>((resolve) => {
-            setTimeout(
-              () =>
-                resolve(
-                  JSON.stringify({
-                    choices: [{ message: { content: 'too late' } }],
-                  }),
-                ),
-              200,
-            );
-          }),
-      } as unknown as Response;
-
-      const provider = createOpenAiCompatibleProvider({
-        model: 'gpt-4.1-mini',
-        timeout: { totalMs: 30 },
-        maxRetries: 0,
-        fetch: vi.fn(async () => slowBodyResponse) as typeof fetch,
-      });
-      const session = await provider.createSession({});
-
-      await expect(
-        session.promptToolTurn!({
-          messages: [{ id: 'u1', role: 'user', content: 'Slow body', createdAt: new Date() }],
-          tools: [],
-        }),
-      ).rejects.toMatchObject({
-        name: 'AiProviderTimeoutError',
-        kind: 'total',
-        timeoutMs: 30,
-      });
-    });
-
-    it('rejects promptToolTurnStreaming with AiProviderTimeoutError when firstChunkMs or chunkMs expires', async () => {
+    it('stops streaming tool turns cleanly on abort without emitting finalized toolCalls', async () => {
+      const controller = new AbortController();
       const encoder = new TextEncoder();
 
-      // 1. firstChunkMs timeout
-      const stalledFirstChunkResponse = new Response(
-        new ReadableStream<Uint8Array>({
-          start() {
-            // Never enqueue any chunk
-          },
-        }),
-        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
-      );
-
-      const firstChunkProvider = createOpenAiCompatibleProvider({
-        model: 'gpt-4.1-mini',
-        timeout: { firstChunkMs: 25 },
-        maxRetries: 0,
-        fetch: vi.fn(async () => stalledFirstChunkResponse) as typeof fetch,
-      });
-      const firstChunkSession = await firstChunkProvider.createSession({});
-
-      await expect(
-        (async () => {
-          for await (const _ of firstChunkSession.promptToolTurnStreaming!({
-            messages: [{ id: 'u1', role: 'user', content: 'Stall', createdAt: new Date() }],
-            tools: [],
-          })) {
-            // consume
-          }
-        })(),
-      ).rejects.toMatchObject({
-        name: 'AiProviderTimeoutError',
-        kind: 'firstChunk',
-        timeoutMs: 25,
-      });
-
-      // 2. chunkMs timeout between chunks
-      const stalledMidStreamResponse = new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(
+      const mockFetch = vi.fn(async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(streamController) {
+            streamController.enqueue(
               encoder.encode(
-                `data: ${JSON.stringify({ choices: [{ delta: { content: 'First' } }] })}\n\n`,
+                'data: {"choices":[{"delta":{"content":"Partial ","tool_calls":[{"index":0,"id":"call_aborted","function":{"name":"lookup","arguments":"{\\"a\\":1}"}}]}}]}\n\n',
               ),
             );
-            // Stall before second chunk
+            streamController.enqueue(
+              encoder.encode('data: {"choices":[{"delta":{"content":"ignored"}}]}\n\n'),
+            );
+            streamController.close();
           },
-        }),
-        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
-      );
-
-      const chunkTimeoutProvider = createOpenAiCompatibleProvider({
-        model: 'gpt-4.1-mini',
-        timeout: { chunkMs: 25 },
-        maxRetries: 0,
-        fetch: vi.fn(async () => stalledMidStreamResponse) as typeof fetch,
+        });
+        return new Response(body, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
       });
-      const chunkTimeoutSession = await chunkTimeoutProvider.createSession({});
 
-      const seen: string[] = [];
-      await expect(
-        (async () => {
-          for await (const snap of chunkTimeoutSession.promptToolTurnStreaming!({
-            messages: [{ id: 'u1', role: 'user', content: 'Stall mid', createdAt: new Date() }],
-            tools: [],
-          })) {
+      const session = await createOpenAiCompatibleProvider({
+        model: 'gpt-4.1-mini',
+        fetch: mockFetch as typeof fetch,
+      }).createSession();
+
+      const snapshots = [];
+      for await (const snap of session.promptToolTurnStreaming!(
+        {
+          messages: [{ id: 'u1', role: 'user', content: 'Hi', createdAt: new Date() }],
+          tools: [],
+        },
+        { signal: controller.signal },
+      )) {
+        snapshots.push(snap);
+        controller.abort();
+      }
+
+      expect(snapshots).toEqual([{ text: 'Partial ' }]);
+    });
+
+    it('enforces config.timeout.totalMs on stalled promptToolTurn() JSON body reads and disposes timers', async () => {
+      vi.useFakeTimers();
+      try {
+        const stalledBodyResponse = {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          text: () => new Promise<string>(() => {}),
+        } as unknown as Response;
+
+        const provider = createOpenAiCompatibleProvider({
+          model: 'gpt-4.1-mini',
+          timeout: { totalMs: 120 },
+          maxRetries: 0,
+          fetch: vi.fn(async () => stalledBodyResponse) as typeof fetch,
+        });
+
+        const session = await provider.createSession();
+        const turnPromise = session.promptToolTurn!({
+          messages: [{ id: 'u1', role: 'user', content: 'Slow body', createdAt: new Date() }],
+          tools: [],
+        });
+        const settled = turnPromise.catch((error: unknown) => error);
+
+        await vi.advanceTimersByTimeAsync(120);
+        const error = await settled;
+
+        expect(error).toBeInstanceOf(AiProviderTimeoutError);
+        expect((error as AiProviderTimeoutError).kind).toBe('total');
+        expect((error as AiProviderTimeoutError).timeoutMs).toBe(120);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('enforces totalMs, firstChunkMs, and chunkMs budgets on promptToolTurnStreaming() and disposes timers', async () => {
+      vi.useFakeTimers();
+      try {
+        const encoder = new TextEncoder();
+        const turnInput = {
+          messages: [{ id: 'u1', role: 'user' as const, content: 'Stream', createdAt: new Date() }],
+          tools: [],
+        };
+
+        // 1. firstChunkMs timeout
+        const stalledFirstChunkProvider = createOpenAiCompatibleProvider({
+          model: 'gpt-4.1-mini',
+          timeout: { firstChunkMs: 80, totalMs: 1000 },
+          maxRetries: 0,
+          fetch: vi.fn(async () => {
+            const body = new ReadableStream<Uint8Array>({
+              start() {
+                // never enqueues first chunk
+              },
+            });
+            return new Response(body, {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            });
+          }) as typeof fetch,
+        });
+        const s1 = await stalledFirstChunkProvider.createSession();
+        const p1 = (async () => {
+          for await (const _snap of s1.promptToolTurnStreaming!(turnInput)) {
+            // consume
+          }
+        })().catch((err: unknown) => err);
+        await vi.advanceTimersByTimeAsync(80);
+        const e1 = await p1;
+        expect(e1).toBeInstanceOf(AiProviderTimeoutError);
+        expect((e1 as AiProviderTimeoutError).kind).toBe('firstChunk');
+        expect(vi.getTimerCount()).toBe(0);
+
+        // 2. chunkMs timeout after first chunk
+        const stalledMidStreamProvider = createOpenAiCompatibleProvider({
+          model: 'gpt-4.1-mini',
+          timeout: { chunkMs: 90, totalMs: 1000 },
+          maxRetries: 0,
+          fetch: vi.fn(async () => {
+            const body = new ReadableStream<Uint8Array>({
+              start(ctrl) {
+                ctrl.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n'));
+                // stalls before second chunk
+              },
+            });
+            return new Response(body, {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            });
+          }) as typeof fetch,
+        });
+        const s2 = await stalledMidStreamProvider.createSession();
+        const seenChunks: string[] = [];
+        const p2 = (async () => {
+          for await (const snap of s2.promptToolTurnStreaming!(turnInput)) {
             if (snap.text) {
-              seen.push(snap.text);
+              seenChunks.push(snap.text);
             }
           }
-        })(),
-      ).rejects.toMatchObject({
-        name: 'AiProviderTimeoutError',
-        kind: 'chunk',
-        timeoutMs: 25,
-      });
-      expect(seen).toEqual(['First']);
+        })().catch((err: unknown) => err);
+        await vi.advanceTimersByTimeAsync(90);
+        const e2 = await p2;
+        expect(seenChunks).toEqual(['Hi']);
+        expect(e2).toBeInstanceOf(AiProviderTimeoutError);
+        expect((e2 as AiProviderTimeoutError).kind).toBe('chunk');
+        expect(vi.getTimerCount()).toBe(0);
+
+        // 3. totalMs timeout on streaming tool turn
+        const stalledTotalProvider = createOpenAiCompatibleProvider({
+          model: 'gpt-4.1-mini',
+          timeout: { totalMs: 100 },
+          maxRetries: 0,
+          fetch: vi.fn(async () => {
+            const body = new ReadableStream<Uint8Array>({
+              start() {
+                // never resolves
+              },
+            });
+            return new Response(body, {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            });
+          }) as typeof fetch,
+        });
+        const s3 = await stalledTotalProvider.createSession();
+        const p3 = (async () => {
+          for await (const _snap of s3.promptToolTurnStreaming!(turnInput)) {
+            // consume
+          }
+        })().catch((err: unknown) => err);
+        await vi.advanceTimersByTimeAsync(100);
+        const e3 = await p3;
+        expect(e3).toBeInstanceOf(AiProviderTimeoutError);
+        expect((e3 as AiProviderTimeoutError).kind).toBe('total');
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('preserves backward compatibility for custom stateless AiWireDriver emitting only complete toolCalls', async () => {
