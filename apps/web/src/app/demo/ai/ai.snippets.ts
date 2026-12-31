@@ -407,7 +407,7 @@ export class AppComponent {
     description:
       'Persist multi-turn threads in Web Storage with withChatPersistence() and branch conversation history via editMessage().',
     packageName: PKG,
-    docsRoute: '/docs/ai/inject-chat',
+    docsRoute: '/docs/ai',
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
     providers: AI_PERSISTENCE_DEMO_PROVIDERS,
     tsCode: `import { Component, signal } from '@angular/core';
@@ -453,7 +453,7 @@ export class AppComponent {
     description:
       'Inspect OpenTelemetry GenAI attributes (gen_ai.*), latency, and prompt redaction with wrapAiProvider() and createAiTelemetryMiddleware().',
     packageName: PKG,
-    docsRoute: '/docs/ai/provide-ai',
+    docsRoute: '/docs/ai',
     sourcePath: 'libs/ai/src/utils/ai-telemetry-middleware.ts',
     providers: AI_DEMO_PROVIDERS,
     tsCode: `import { Component, signal } from '@angular/core';

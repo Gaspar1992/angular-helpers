@@ -117,6 +117,7 @@ const ALL_AI_IDS = [
   'create-built-in-prompt-provider',
   'normalize-ai-availability',
   'inject-web-mcp-support',
+  'ai-forms',
 ] as const;
 
 const ALL_CORE_DEMO_IDS = [
@@ -332,6 +333,15 @@ describe('docs-demo-registry', () => {
         forbiddenSelectors: [
           '[data-testid="ai-streaming-chat-widget"]',
           '[data-testid="ai-structured-json-widget"]',
+        ],
+      },
+      {
+        section: 'ai',
+        id: 'ai-forms',
+        expectedSelector: '[data-testid="ai-forms-widget"]',
+        forbiddenSelectors: [
+          '[data-testid="ai-streaming-chat-widget"]',
+          '[data-testid="ai-diagnostics-widget"]',
         ],
       },
     ];
