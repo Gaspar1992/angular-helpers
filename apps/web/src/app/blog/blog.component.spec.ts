@@ -880,19 +880,19 @@ describe('BlogComponent', () => {
     }
   });
 
-  it('resets unavailable ?lang=es&topic=<en-only> on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
+  it('resets an unavailable Spanish topic on initial load, preserves lang/q, and keeps tabindex=0 on All topics', () => {
     const esPosts = BLOG_POSTS.filter((p) => p.lang === 'es');
     const unavailableEsTopic = BLOG_TOPICS.find(
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
+    )?.value;
     expect(unavailableEsTopic).toBeDefined();
-    const unavailableTopicValue = unavailableEsTopic!.value;
+    if (!unavailableEsTopic) return;
 
     const queryParamMap = convertToParamMap({
       lang: 'es',
-      topic: unavailableTopicValue,
+      topic: unavailableEsTopic,
       q: 'angular',
     });
     TestBed.overrideProvider(ActivatedRoute, {
@@ -951,9 +951,9 @@ describe('BlogComponent', () => {
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
+    )?.value;
     expect(unavailableEsTopic).toBeDefined();
-    const unavailableTopicValue = unavailableEsTopic!.value;
+    if (!unavailableEsTopic) return;
 
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({ lang: 'es', topic: 'signals' }));
     TestBed.overrideProvider(ActivatedRoute, {
@@ -973,7 +973,7 @@ describe('BlogComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
 
     // Navigate to an unavailable Spanish topic
-    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableTopicValue }));
+    queryParamMap$.next(convertToParamMap({ lang: 'es', topic: unavailableEsTopic }));
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -990,7 +990,9 @@ describe('BlogComponent', () => {
     expect(allChip?.getAttribute('aria-pressed')).toBe('true');
     expect(allChip?.getAttribute('tabindex')).toBe('0');
     expect(tabbableChips.length).toBe(1);
-    expect(el.querySelectorAll('article').length).toBe(esPosts.length);
+    expect(el.querySelectorAll('article').length).toBe(
+      BLOG_POSTS.filter((p) => p.lang === 'es').length,
+    );
     expect(navigateSpy).toHaveBeenCalledTimes(1);
     expect(navigateSpy).toHaveBeenCalledWith(
       [],
@@ -1056,14 +1058,15 @@ describe('BlogComponent', () => {
       (topic) =>
         topic.value !== 'all' &&
         !esPosts.some((p) => p.tags.some((t) => t.toLowerCase() === topic.value)),
-    );
+    )?.value;
     expect(unavailableEsTopic).toBeDefined();
+    if (!unavailableEsTopic) return;
 
     const fixture = TestBed.createComponent(BlogComponent);
     fixture.detectChanges();
 
     fixture.componentInstance.selectedLanguage.set('es');
-    fixture.componentInstance.selectedTopic.set(unavailableEsTopic!.value);
+    fixture.componentInstance.selectedTopic.set(unavailableEsTopic);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
