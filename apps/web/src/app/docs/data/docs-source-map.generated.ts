@@ -987,7 +987,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/offline-sync': {
     sourcePath: 'libs/storage/offline-sync/src/offline-sync.service.ts',
     startLine: 9,
-    endLine: 145,
+    endLine: 225,
   },
   '/docs/storage/storage-resource': {
     sourcePath: 'libs/storage/src/fns/storage-resource.ts',
