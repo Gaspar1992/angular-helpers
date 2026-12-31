@@ -412,6 +412,39 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'service',
   },
   {
+    route: '/docs/browser-web-apis/inject-user-media',
+    description:
+      'Signal-driven navigator.mediaDevices.getUserMedia() primitive with reactive MaybeSignal<MediaStreamConstraints> auto-switching, stale async guards, SSR safety, and automatic DestroyRef track cleanup.',
+    fnName: 'injectUserMedia',
+    apiName: 'injectUserMedia',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-display-media',
+    description:
+      'Signal-driven navigator.mediaDevices.getDisplayMedia() primitive for screen, window, and tab capture with per-track ended listeners, SSR safety, and automatic DestroyRef cleanup.',
+    fnName: 'injectDisplayMedia',
+    apiName: 'injectDisplayMedia',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-media-devices-list',
+    description:
+      'Signal-driven reactive media device enumeration primitive exposing filtered camera, microphone, and speaker signals, permission-aware label hydration, devicechange subscription, and DestroyRef cleanup.',
+    fnName: 'injectMediaDevicesList',
+    apiName: 'injectMediaDevicesList',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/browser-web-apis/notification',
     description:
       'Manages browser push notifications — requesting permissions and displaying notifications with typed options.',
