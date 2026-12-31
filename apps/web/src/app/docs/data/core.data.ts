@@ -2002,8 +2002,18 @@ export class SearchResultsComponent {
         returns: 'ComponentResourceRef<T, K>',
       },
     ],
-    example: `import { Component, signal, viewChild, ViewContainerRef } from '@angular/core';
+    example: `import { Component, input, signal, viewChild, ViewContainerRef } from '@angular/core';
 import { componentResource } from '@angular-helpers/core';
+
+@Component({ selector: 'app-chart', template: '<p>Chart: {{ label() }}</p>' })
+class ChartComponent {
+  readonly label = input('');
+}
+
+@Component({ selector: 'app-table', template: '<p>Rows: {{ rows() }}</p>' })
+class TableComponent {
+  readonly rows = input(0);
+}
 
 @Component({
   selector: 'app-widget-host',
@@ -2019,8 +2029,8 @@ export class WidgetHostComponent {
     key: this.activeKey,
     cacheSize: 8,
     registry: {
-      chart: () => import('./chart.component').then((m) => m.ChartComponent),
-      table: () => import('./table.component').then((m) => m.TableComponent),
+      chart: () => Promise.resolve(ChartComponent),
+      table: () => Promise.resolve(TableComponent),
     },
     bindings: {
       chart: {
