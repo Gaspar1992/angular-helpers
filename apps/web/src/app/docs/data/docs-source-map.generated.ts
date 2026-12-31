@@ -1092,7 +1092,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
     startLine: 213,
-    endLine: 473,
+    endLine: 508,
   },
   '/docs/yjs/inject-yjs-awareness': {
     sourcePath: 'libs/yjs/awareness/src/index.ts',
