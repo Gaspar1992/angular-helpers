@@ -37,11 +37,20 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
 
   const copiedKey = signal<string | null>(null);
   const failedKey = signal<string | null>(null);
-  const copied = computed(() => copiedKey() !== null);
+  const pendingRequestId = signal<number | null>(null);
+  const copied = computed(
+    () =>
+      copiedKey() !== null ||
+      (pendingRequestId() !== null &&
+        !clipboard.busy?.() &&
+        !clipboard.error?.() &&
+        Boolean(clipboard.copied?.())),
+  );
   const copyFailed = computed(() => failedKey() !== null);
 
   let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
   let failureResetTimer: ReturnType<typeof setTimeout> | null = null;
+  let requestSeq = 0;
   let isDestroyed = false;
 
   const resolveResetMs = (): number => {
@@ -69,12 +78,14 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
   const reset = (): void => {
     clearCopyResetTimer();
     clearFailureResetTimer();
+    pendingRequestId.set(null);
     copiedKey.set(null);
     failedKey.set(null);
   };
 
   destroyRef.onDestroy(() => {
     isDestroyed = true;
+    pendingRequestId.set(null);
     clearCopyResetTimer();
     clearFailureResetTimer();
   });
@@ -87,11 +98,18 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
       return false;
     }
 
+    const requestId = ++requestSeq;
+    pendingRequestId.set(requestId);
+
     let ok = false;
     try {
       ok = await clipboard.writeText(request.text);
     } catch {
       ok = false;
+    }
+
+    if (pendingRequestId() === requestId) {
+      pendingRequestId.set(null);
     }
 
     if (isDestroyed) {

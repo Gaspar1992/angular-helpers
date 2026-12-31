@@ -276,4 +276,48 @@ describe('injectClipboardCopy', () => {
     fixture3.destroy();
     expect(clearTimeoutSpy).toHaveBeenCalled();
   });
+
+  it('reflects underlying injectClipboard copied signal on the first microtask while guarded by busy, error, and reset', async () => {
+    const busy = signal(false);
+    const error = signal<string | null>(null);
+    const underlyingCopied = signal(false);
+    let resolveNavWrite!: () => void;
+
+    vi.mocked(injectClipboard).mockReturnValue({
+      busy: busy.asReadonly(),
+      error: error.asReadonly(),
+      copied: underlyingCopied.asReadonly(),
+      isSupported: signal(true).asReadonly(),
+      writeText: vi.fn(async () => {
+        busy.set(true);
+        await new Promise<void>((resolve) => {
+          resolveNavWrite = resolve;
+        });
+        error.set(null);
+        underlyingCopied.set(true);
+        busy.set(false);
+        return true;
+      }),
+    } as never);
+
+    const fixture = createHostComponent({ resetMs: 2000 });
+    const { clipboardCopy } = fixture.componentInstance;
+
+    const pending = clipboardCopy.copy({ text: 'https://example.com' });
+    // Still in flight (busy === true): copied must remain false even if underlyingCopied were true
+    expect(clipboardCopy.copied()).toBe(false);
+
+    // Resolve inner write: after a single microtask, underlyingCopied is true and busy is false
+    resolveNavWrite();
+    await Promise.resolve();
+    expect(clipboardCopy.copied()).toBe(true);
+
+    // After copy() finishes, copiedKey takes over and stays true until resetMs elapses
+    await pending;
+    expect(clipboardCopy.copied()).toBe(true);
+
+    // Explicit reset clears copied even while underlyingCopied is still true
+    clipboardCopy.reset();
+    expect(clipboardCopy.copied()).toBe(false);
+  });
 });
