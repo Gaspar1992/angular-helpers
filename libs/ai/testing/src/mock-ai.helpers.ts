@@ -34,11 +34,13 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
     structuredResponse = { ok: true },
     structuredStreamPartials,
     toolTurnResponse,
+    toolTurnStream,
     prompt: promptOverride,
     promptStreaming: promptStreamingOverride,
     promptStructured: promptStructuredOverride,
     promptStructuredStreaming: promptStructuredStreamingOverride,
     promptToolTurn: promptToolTurnOverride,
+    promptToolTurnStreaming: promptToolTurnStreamingOverride,
     measureContextUsage: measureContextUsageOverride,
     append: appendOverride,
     onContextOverflow: onContextOverflowOverride,
@@ -155,6 +157,26 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
         return toolTurnResponse(input, promptOptions);
       }
       return toolTurnResponse as AiAgentTurnResult;
+    };
+  }
+
+  if (promptToolTurnStreamingOverride || toolTurnStream !== undefined) {
+    session.promptToolTurnStreaming = (
+      input: AiToolTurnInput,
+      promptOptions?: AiPromptOptions,
+    ): AsyncIterable<AiAgentTurnResult> => {
+      calls.push({
+        method: 'promptToolTurnStreaming',
+        toolTurnInput: input,
+        options: promptOptions,
+      });
+      if (promptToolTurnStreamingOverride) {
+        return promptToolTurnStreamingOverride(input, promptOptions);
+      }
+      if (typeof toolTurnStream === 'function') {
+        return toolTurnStream(input, promptOptions);
+      }
+      return yieldItems(toolTurnStream as readonly AiAgentTurnResult[]);
     };
   }
 

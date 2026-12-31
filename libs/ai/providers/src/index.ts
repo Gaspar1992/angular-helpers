@@ -16,6 +16,7 @@ export {
   type AiWireRequestContext,
   type AiWireSampling,
   type AiWireTextPart,
+  type AiWireToolCallDelta,
   type AiWireUsage,
   type AnthropicProviderConfig,
   type GeminiProviderConfig,
