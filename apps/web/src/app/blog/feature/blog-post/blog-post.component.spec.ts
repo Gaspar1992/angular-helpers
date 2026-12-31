@@ -1338,7 +1338,6 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
@@ -1363,6 +1362,25 @@ describe('BlogPostComponent', () => {
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+    // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'general-spanish-article-es',
+        title: 'Guía general de arquitectura Angular',
+        publishedAt: '2026-06-01',
+        tags: ['angular', 'architecture'],
+        excerpt: 'Notas de arquitectura en español.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackInstallCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(fallbackInstallCards.length).toBeGreaterThan(0);
+    for (const card of fallbackInstallCards) {
       expect(card.getAttribute('lang')).toBeNull();
     }
   });
