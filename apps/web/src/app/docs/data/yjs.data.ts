@@ -290,12 +290,15 @@ export class CollabCursorsComponent {
     },
     example: `import { Component } from '@angular/core';
 import { injectYjsAwareness } from '@angular-helpers/yjs/awareness';
+import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 
 interface UserPresence {
   name: string;
   color: string;
 }
+
+const awareness = new Awareness(new Y.Doc());
 
 @Component({
   selector: 'app-presence-demo',

@@ -14,7 +14,12 @@ import { YJS_SERVICES } from '../../data/yjs.data';
 import { AngularVersion } from '../../models/angular-version.model';
 import type { ServiceDoc } from '../../models/doc-meta.model';
 import { API_EXPLORER_DOC_META, type ApiExplorerDocMeta } from './api-explorer-meta.generated';
-import { buildApiCatalogForVersion } from './api-explorer.models';
+import {
+  DEFAULT_API_STATUSES,
+  buildApiCatalogForVersion,
+  isDefaultStatusSelection,
+  parseStatusParam,
+} from './api-explorer.models';
 
 const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
   { packageId: 'core', docs: CORE_SERVICES },
@@ -39,6 +44,7 @@ function buildExpectedMeta(): ApiExplorerDocMeta[] {
         fnName: doc.fnVersion?.name ?? null,
         apiName: doc.apiName ?? null,
         ssrSupport: doc.ssrSupport ?? null,
+        deprecated: Boolean(doc.deprecated),
         importPath: doc.importPath,
       });
     }
@@ -104,5 +110,19 @@ describe('api-explorer.models metadata index', () => {
     for (const helper of ['injectkeystroke', 'injectmagickeys', 'injectkeymodifier']) {
       expect(catalog.some((entry) => entry.searchHaystack.includes(helper))).toBe(true);
     }
+  });
+
+  it('parses ?status= query params and maps legacy ?exp=1 to experimental status', () => {
+    expect(parseStatusParam([], false)).toEqual(DEFAULT_API_STATUSES);
+    expect(parseStatusParam([], true)).toEqual(['experimental']);
+    expect(parseStatusParam(['deprecated'], false)).toEqual(['deprecated']);
+    expect(parseStatusParam(['deprecated,stable'], false)).toEqual(['stable', 'deprecated']);
+    expect(parseStatusParam(['stable'], true)).toEqual(['stable']);
+    expect(parseStatusParam(['invalid'], false)).toEqual(DEFAULT_API_STATUSES);
+
+    expect(isDefaultStatusSelection(['stable', 'experimental'])).toBe(true);
+    expect(isDefaultStatusSelection(['experimental', 'stable'])).toBe(true);
+    expect(isDefaultStatusSelection(['stable', 'experimental', 'deprecated'])).toBe(false);
+    expect(isDefaultStatusSelection(['experimental'])).toBe(false);
   });
 });

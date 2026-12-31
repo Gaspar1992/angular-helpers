@@ -15,7 +15,11 @@ import {
   messagesHaveMediaParts,
 } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AiWireRequest, OpenAiCompatibleProviderConfig } from '../providers.types';
+import type {
+  AiWireRequest,
+  AiWireToolCallDelta,
+  OpenAiCompatibleProviderConfig,
+} from '../providers.types';
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseFunctionToolCalls, serializeFunctionTools } from '../tool-utils';
@@ -167,6 +171,37 @@ function assembleOpenAiRequest(
   };
 }
 
+function parseOpenAiToolCallDeltas(rawToolCalls: unknown): AiWireToolCallDelta[] {
+  if (!Array.isArray(rawToolCalls)) {
+    return [];
+  }
+  const deltas: AiWireToolCallDelta[] = [];
+  for (let i = 0; i < rawToolCalls.length; i += 1) {
+    const tc = rawToolCalls[i] as Record<string, unknown> | undefined;
+    if (!tc || typeof tc !== 'object') {
+      continue;
+    }
+    const fn = tc['function'] as Record<string, unknown> | undefined;
+    const index = typeof tc['index'] === 'number' ? tc['index'] : i;
+    const id = typeof tc['id'] === 'string' && tc['id'].length > 0 ? tc['id'] : undefined;
+    const name = typeof fn?.['name'] === 'string' && fn['name'].length > 0 ? fn['name'] : undefined;
+    const argumentsDelta =
+      typeof fn?.['arguments'] === 'string' && fn['arguments'].length > 0
+        ? fn['arguments']
+        : undefined;
+    if (id === undefined && name === undefined && argumentsDelta === undefined) {
+      continue;
+    }
+    deltas.push({
+      index,
+      ...(id !== undefined ? { id } : {}),
+      ...(name !== undefined ? { name } : {}),
+      ...(argumentsDelta !== undefined ? { argumentsDelta } : {}),
+    });
+  }
+  return deltas;
+}
+
 function mapOpenAiFinishReason(raw: unknown): AiFinishReason | undefined {
   if (typeof raw !== 'string' || raw.length === 0) {
     return undefined;
@@ -239,6 +274,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           : undefined;
 
     const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
+    const toolCallDeltas = parseOpenAiToolCallDeltas(delta?.['tool_calls']);
     const finishReason = mapOpenAiFinishReason(firstChoice?.['finish_reason']);
 
     const usageRaw = frame['usage'] as Record<string, unknown> | undefined;
@@ -265,7 +301,7 @@ export const openAiWireDriver = defineAiProviderDriver<OpenAiCompatibleProviderC
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage, finishReason);
+    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },
 });
 
