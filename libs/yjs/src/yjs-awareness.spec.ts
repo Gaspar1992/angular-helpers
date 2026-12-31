@@ -4,7 +4,9 @@ import {
   EnvironmentInjector,
   PLATFORM_ID,
   runInInjectionContext,
+  signal,
 } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   Awareness,
@@ -1085,6 +1087,282 @@ describe('injectYjsAwareness', () => {
         remoteAwareness.destroy();
         remoteDoc.destroy();
       }
+    });
+  });
+
+  describe('reactive room switching and nullish transitions', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      TestBed.resetTestingModule();
+    });
+
+    it('should switch rooms via injectYjsWebsocket providerSignal getter, clearing room A and announcing in room B', () => {
+      TestBed.configureTestingModule({
+        providers: [YjsDocService],
+      });
+
+      const roomName = signal<string | null>('room-a');
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const activeDoc = signal<Y.Doc | null>(docA);
+
+      const remoteDocA = new Y.Doc();
+      const remoteAwarenessA = new Awareness(remoteDocA);
+      remoteAwarenessA.setLocalState({ name: 'Peer in A' });
+
+      const remoteDocB = new Y.Doc();
+      const remoteAwarenessB = new Awareness(remoteDocB);
+      remoteAwarenessB.setLocalState({ name: 'Peer in B' });
+
+      try {
+        const { ws, pres } = TestBed.runInInjectionContext(() => {
+          const wsRef = injectYjsWebsocket('ws://localhost:1234', roomName, activeDoc, {
+            connect: false,
+          });
+          const presRef = injectYjsAwareness<{ name: string; cursor?: { x: number; y: number } }>(
+            () => wsRef.providerSignal()?.awareness,
+            { name: 'Local User' },
+            { throttleMs: 0, batching: 'none' },
+          );
+          return { ws: wsRef, pres: presRef };
+        });
+
+        const awarenessA = ws.providerSignal()!.awareness;
+        applyAwarenessUpdate(
+          awarenessA,
+          encodeAwarenessUpdate(remoteAwarenessA, [remoteAwarenessA.clientID]),
+          'remote',
+        );
+
+        expect(pres.localState()).toEqual({ name: 'Local User' });
+        expect(pres.remoteUsers()).toHaveLength(1);
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer in A' });
+        expect(awarenessA.getLocalState()).toEqual({ name: 'Local User' });
+
+        // Update local state before switching rooms
+        pres.patchLocalState({ cursor: { x: 42, y: 10 } });
+        expect(pres.localState()).toEqual({ name: 'Local User', cursor: { x: 42, y: 10 } });
+
+        const offASpy = vi.spyOn(awarenessA, 'off');
+        const setLocalStateASpy = vi.spyOn(awarenessA, 'setLocalState');
+
+        // Switch to room B
+        roomName.set('room-b');
+        activeDoc.set(docB);
+        TestBed.flushEffects();
+
+        const awarenessB = ws.providerSignal()!.awareness;
+        expect(awarenessB).not.toBe(awarenessA);
+        expect(offASpy).toHaveBeenCalledWith('change', expect.any(Function));
+        expect(setLocalStateASpy).toHaveBeenCalledWith(null);
+        expect(awarenessA.getLocalState()).toBeNull();
+
+        // Room A peers are removed and latest local state is re-announced in Room B
+        expect(pres.remoteUsers()).toHaveLength(0);
+        expect(awarenessB.getLocalState()).toEqual({
+          name: 'Local User',
+          cursor: { x: 42, y: 10 },
+        });
+        expect(pres.users()).toHaveLength(1);
+        expect(pres.users()[0].clientID).toBe(awarenessB.clientID);
+
+        // Remote peer in Room B appears
+        applyAwarenessUpdate(
+          awarenessB,
+          encodeAwarenessUpdate(remoteAwarenessB, [remoteAwarenessB.clientID]),
+          'remote',
+        );
+        expect(pres.remoteUsers()).toHaveLength(1);
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer in B' });
+
+        // Further updates on old awarenessA do not affect pres
+        applyAwarenessUpdate(
+          awarenessA,
+          encodeAwarenessUpdate(remoteAwarenessA, [remoteAwarenessA.clientID]),
+          'remote',
+        );
+        expect(pres.remoteUsers()).toHaveLength(1);
+        expect(pres.remoteUsers()[0].state).toEqual({ name: 'Peer in B' });
+      } finally {
+        remoteAwarenessA.destroy();
+        remoteDocA.destroy();
+        remoteAwarenessB.destroy();
+        remoteDocB.destroy();
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should preserve previous awareness local state on switch when clearOnDestroy is false', () => {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const awarenessA = new Awareness(docA);
+      const awarenessB = new Awareness(docB);
+      const activeAwareness = signal<Awareness | null>(awarenessA);
+
+      try {
+        const pres = TestBed.runInInjectionContext(() =>
+          injectYjsAwareness<{ name: string }>(
+            activeAwareness,
+            { name: 'Persistent' },
+            { clearOnDestroy: false, throttleMs: 0, batching: 'none' },
+          ),
+        );
+
+        expect(awarenessA.getLocalState()).toEqual({ name: 'Persistent' });
+        const setLocalASpy = vi.spyOn(awarenessA, 'setLocalState');
+
+        activeAwareness.set(awarenessB);
+        TestBed.flushEffects();
+
+        expect(setLocalASpy).not.toHaveBeenCalledWith(null);
+        expect(awarenessA.getLocalState()).toEqual({ name: 'Persistent' });
+        expect(awarenessB.getLocalState()).toEqual({ name: 'Persistent' });
+        expect(pres.users()).toHaveLength(1);
+      } finally {
+        awarenessA.destroy();
+        awarenessB.destroy();
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should cancel pending outbound and inbound timers when switching rooms', () => {
+      vi.useFakeTimers();
+
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const awarenessA = new Awareness(docA);
+      const awarenessB = new Awareness(docB);
+      const remoteDocA = new Y.Doc();
+      const remoteAwarenessA = new Awareness(remoteDocA);
+      const activeAwareness = signal<Awareness | null>(awarenessA);
+
+      try {
+        const pres = TestBed.runInInjectionContext(() =>
+          injectYjsAwareness<{ name: string; x?: number }>(
+            activeAwareness,
+            { name: 'User', x: 0 },
+            { throttleMs: 100, batching: 50 },
+          ),
+        );
+
+        const setLocalASpy = vi.spyOn(awarenessA, 'setLocalState');
+
+        // Trigger leading + queued trailing outbound update on awarenessA
+        pres.patchLocalState({ x: 1 });
+        pres.patchLocalState({ x: 2 });
+        expect(setLocalASpy).toHaveBeenCalledTimes(1);
+
+        // Trigger queued inbound timer on awarenessA
+        remoteAwarenessA.setLocalState({ name: 'Peer A' });
+        applyAwarenessUpdate(
+          awarenessA,
+          encodeAwarenessUpdate(remoteAwarenessA, [remoteAwarenessA.clientID]),
+          'remote',
+        );
+
+        setLocalASpy.mockClear();
+
+        // Switch to awarenessB before timers fire
+        activeAwareness.set(awarenessB);
+        TestBed.flushEffects();
+
+        // Only clearOnDestroy (null) should have been called on awarenessA
+        expect(setLocalASpy).toHaveBeenCalledTimes(1);
+        expect(setLocalASpy).toHaveBeenCalledWith(null);
+        // awarenessB immediately gets the latest local state (x: 2)
+        expect(awarenessB.getLocalState()).toEqual({ name: 'User', x: 2 });
+
+        setLocalASpy.mockClear();
+
+        // Advance timers past both outbound (100ms) and inbound (50ms) windows
+        vi.advanceTimersByTime(200);
+
+        // No stale outbound writes to awarenessA and no stale peers from awarenessA
+        expect(setLocalASpy).not.toHaveBeenCalled();
+        expect(pres.remoteUsers()).toHaveLength(0);
+      } finally {
+        remoteAwarenessA.destroy();
+        remoteDocA.destroy();
+        awarenessA.destroy();
+        awarenessB.destroy();
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should handle nullish transitions (null -> awarenessA -> null -> awarenessB) cleanly', () => {
+      const docA = new Y.Doc();
+      const docB = new Y.Doc();
+      const awarenessA = new Awareness(docA);
+      const awarenessB = new Awareness(docB);
+      const activeAwareness = signal<Awareness | null | undefined>(null);
+
+      try {
+        const pres = TestBed.runInInjectionContext(() =>
+          injectYjsAwareness<{ name: string; color?: string }>(
+            activeAwareness,
+            { name: 'Alice' },
+            { throttleMs: 0, batching: 'none' },
+          ),
+        );
+
+        // Initially inert when signal is null
+        expect(pres.localState()).toEqual({ name: 'Alice' });
+        expect(pres.users()).toEqual([]);
+        expect(pres.remoteUsers()).toEqual([]);
+
+        // Patching while null updates localState and will be announced once bound
+        pres.patchLocalState({ color: '#00ff00' });
+        expect(pres.localState()).toEqual({ name: 'Alice', color: '#00ff00' });
+        expect(() => pres.flush()).not.toThrow();
+
+        // Transition null -> awarenessA
+        activeAwareness.set(awarenessA);
+        TestBed.flushEffects();
+        expect(awarenessA.getLocalState()).toEqual({ name: 'Alice', color: '#00ff00' });
+        expect(pres.users()).toHaveLength(1);
+
+        // Transition awarenessA -> undefined
+        activeAwareness.set(undefined);
+        TestBed.flushEffects();
+        expect(awarenessA.getLocalState()).toBeNull();
+        expect(pres.users()).toEqual([]);
+        expect(pres.remoteUsers()).toEqual([]);
+        expect(pres.localState()).toEqual({ name: 'Alice', color: '#00ff00' });
+
+        // Transition undefined -> awarenessB
+        activeAwareness.set(awarenessB);
+        TestBed.flushEffects();
+        expect(awarenessB.getLocalState()).toEqual({ name: 'Alice', color: '#00ff00' });
+        expect(pres.users()).toHaveLength(1);
+        expect(pres.users()[0].clientID).toBe(awarenessB.clientID);
+      } finally {
+        awarenessA.destroy();
+        awarenessB.destroy();
+        docA.destroy();
+        docB.destroy();
+      }
+    });
+
+    it('should remain inert on SSR when given a reactive awareness getter', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const getter = vi.fn(() => awareness);
+
+      const pres = TestBed.runInInjectionContext(() =>
+        injectYjsAwareness<{ name: string }>(getter, { name: 'SSR Reactive' }),
+      );
+
+      TestBed.flushEffects();
+
+      expect(getter).not.toHaveBeenCalled();
+      expect(pres.localState()).toEqual({ name: 'SSR Reactive' });
+      expect(pres.users()).toEqual([]);
+      expect(pres.remoteUsers()).toEqual([]);
     });
   });
 });
