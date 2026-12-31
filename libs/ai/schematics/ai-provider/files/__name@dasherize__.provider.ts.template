@@ -1,119 +1,45 @@
-<% if (preset === 'http-proxy') { %>import type { AiProvider } from '@angular-helpers/ai';
-import {
-  createHttpProxyProvider,
-  type HttpProxyProviderConfig,
+<% if (preset !== 'custom') { %><% if (!presetSpec.returnTypeImport) { %>import type { AiProvider } from '@angular-helpers/ai';
+<% } %>import {
+  <%= presetSpec.factoryImport %>,
+  type <%= presetSpec.configTypeImport %>,<% if (presetSpec.returnTypeImport) { %>
+  type <%= presetSpec.returnTypeImport %>,<% } %>
 } from '@angular-helpers/ai/providers';
 
-export type <%= classify(name) %>AiProviderOptions = Partial<HttpProxyProviderConfig>;
+export type <%= classify(name) %>AiProviderOptions = Partial<<%= presetSpec.configTypeImport %>>;
 
 /**
- * Streaming BFF HTTP proxy `AiProvider` for <%= dasherize(name) %>.
- *
+ * <%= presetSpec.description %> for <%= dasherize(name) %>.
+ *<% if (!presetSpec.isLocalOnly) { %>
+ * Routes requests through your BFF proxy by default so cloud API keys stay on the server.<% } %>
  * Register in `provideAi(...)` via:
  * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AiProvider())`
  */
 export function create<%= classify(name) %>AiProvider(
   options: <%= classify(name) %>AiProviderOptions = {},
-): AiProvider {
-  return createHttpProxyProvider({
-    url: '/api/ai/<%= dasherize(name) %>',
-    ...options,
+): <%= presetSpec.returnTypeImport ?? 'AiProvider' %> {
+  return <%= presetSpec.factoryImport %>({
+<% if (presetSpec.defaultEndpointKind === 'url') { %>    url: '/api/ai/<%= dasherize(name) %>',
+<% } else { %>    baseUrl: '<%= presetSpec.defaultBaseUrl ?? ('/api/ai/' + dasherize(name)) %>',
+<% } %><% if (presetSpec.defaultModel) { %>    model: '<%= presetSpec.defaultModel %>',
+<% } %>    ...options,
   });
 }
-<% } else if (preset === 'openai') { %>import type { AiProvider } from '@angular-helpers/ai';
-import {
-  createOpenAiCompatibleProvider,
-  type OpenAiCompatibleProviderConfig,
-} from '@angular-helpers/ai/providers';
-
-export type <%= classify(name) %>AiProviderOptions = Partial<OpenAiCompatibleProviderConfig>;
-
-/**
- * OpenAI-compatible streaming `AiProvider` for <%= dasherize(name) %>.
- *
- * Routes requests through your BFF proxy by default so cloud API keys stay on the server.
- * Register in `provideAi(...)` via:
- * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AiProvider())`
- */
-export function create<%= classify(name) %>AiProvider(
-  options: <%= classify(name) %>AiProviderOptions = {},
-): AiProvider {
-  return createOpenAiCompatibleProvider({
-    baseUrl: '/api/ai/<%= dasherize(name) %>',
-    model: 'gpt-4o-mini',
-    ...options,
-  });
-}
-<% } else if (preset === 'gemini') { %>import type { AiProvider } from '@angular-helpers/ai';
-import { createGeminiProvider, type GeminiProviderConfig } from '@angular-helpers/ai/providers';
-
-export type <%= classify(name) %>AiProviderOptions = Partial<GeminiProviderConfig>;
-
-/**
- * Google Gemini streaming `AiProvider` for <%= dasherize(name) %>.
- *
- * Routes requests through your BFF proxy by default so cloud API keys stay on the server.
- * Register in `provideAi(...)` via:
- * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AiProvider())`
- */
-export function create<%= classify(name) %>AiProvider(
-  options: <%= classify(name) %>AiProviderOptions = {},
-): AiProvider {
-  return createGeminiProvider({
-    baseUrl: '/api/ai/<%= dasherize(name) %>',
-    model: 'gemini-2.5-flash',
-    ...options,
-  });
-}
-<% } else if (preset === 'anthropic') { %>import type { AiProvider } from '@angular-helpers/ai';
-import {
-  createAnthropicProvider,
-  type AnthropicProviderConfig,
-} from '@angular-helpers/ai/providers';
-
-export type <%= classify(name) %>AiProviderOptions = Partial<AnthropicProviderConfig>;
-
-/**
- * Anthropic Messages streaming `AiProvider` for <%= dasherize(name) %>.
- *
- * Routes requests through your BFF proxy by default so cloud API keys stay on the server.
- * Register in `provideAi(...)` via:
- * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AiProvider())`
- */
-export function create<%= classify(name) %>AiProvider(
-  options: <%= classify(name) %>AiProviderOptions = {},
-): AiProvider {
-  return createAnthropicProvider({
-    baseUrl: '/api/ai/<%= dasherize(name) %>',
-    model: 'claude-sonnet-4-5',
-    ...options,
-  });
-}
-<% } else if (preset === 'ollama') { %>import type { AiProvider } from '@angular-helpers/ai';
-import { createOllamaProvider, type OllamaProviderConfig } from '@angular-helpers/ai/providers';
-
-export type <%= classify(name) %>AiProviderOptions = Partial<OllamaProviderConfig>;
-
-/**
- * Local Ollama NDJSON streaming `AiProvider` for <%= dasherize(name) %>.
- *
- * Register in `provideAi(...)` via:
- * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AiProvider())`
- */
-export function create<%= classify(name) %>AiProvider(
-  options: <%= classify(name) %>AiProviderOptions = {},
-): AiProvider {
-  return createOllamaProvider({
-    baseUrl: 'http://localhost:11434',
-    model: 'llama3.2',
-    ...options,
-  });
-}
-<% } else { %>import { promptInputToText, type AiProvider } from '@angular-helpers/ai';
+<% } else { %>import {
+  promptInputToText,
+  resolveJsonSchemaConstraint,
+  type AiFinishReason,
+  type AiProvider,
+  type AnyAiToolDescriptor,
+} from '@angular-helpers/ai';
 import {
   createAiProvider,
   defineAiProviderDriver,
+  resolveAiSampling,
   type AiBaseHttpProviderConfig,
+  type AiWireChunk,
+  type AiWireContentPart,
+  type AiWireMessage,
+  type AiWireUsage,
 } from '@angular-helpers/ai/providers';
 
 export interface <%= classify(name) %>AiProviderOptions extends AiBaseHttpProviderConfig {
@@ -121,36 +47,158 @@ export interface <%= classify(name) %>AiProviderOptions extends AiBaseHttpProvid
   readonly url?: string;
 }
 
+const VALID_FINISH_REASONS = new Set<AiFinishReason>([
+  'stop',
+  'length',
+  'content-filter',
+  'tool-calls',
+  'error',
+  'other',
+  'unknown',
+]);
+
+function serializeWireContentParts(
+  parts: readonly AiWireContentPart[],
+): Record<string, unknown>[] {
+  return parts.map((part) =>
+    part.type === 'text'
+      ? { type: 'text', text: part.text }
+      : { type: part.type, mimeType: part.mimeType, data: part.data },
+  );
+}
+
+function serializeWireMessage(message: AiWireMessage): Record<string, unknown> {
+  return {
+    role: message.role,
+    content: Array.isArray(message.content)
+      ? serializeWireContentParts(message.content)
+      : message.content,
+    ...(message.prefix ? { prefix: true } : {}),
+  };
+}
+
+function serializeToolDescriptor(tool: AnyAiToolDescriptor): Record<string, unknown> {
+  return {
+    name: tool.name,
+    description: tool.description,
+    ...(tool.inputSchema ? { inputSchema: resolveJsonSchemaConstraint(tool.inputSchema) } : {}),
+  };
+}
+
+function parseWireUsage(
+  rawUsage: unknown,
+  contextWindow: number | undefined,
+): AiWireUsage | undefined {
+  if (typeof rawUsage !== 'object' || rawUsage === null || Array.isArray(rawUsage)) {
+    return undefined;
+  }
+  const usage = rawUsage as Record<string, unknown>;
+  const inputTokens = typeof usage['inputTokens'] === 'number' ? usage['inputTokens'] : undefined;
+  const outputTokens =
+    typeof usage['outputTokens'] === 'number' ? usage['outputTokens'] : undefined;
+  const contextUsage =
+    typeof usage['contextUsage'] === 'number' ? usage['contextUsage'] : undefined;
+  const frameWindow =
+    typeof usage['contextWindow'] === 'number' ? usage['contextWindow'] : contextWindow;
+
+  if (
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    contextUsage === undefined &&
+    frameWindow === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(contextUsage !== undefined ? { contextUsage } : {}),
+    ...(frameWindow !== undefined ? { contextWindow: frameWindow } : {}),
+  };
+}
+
+function parseFinishReason(rawReason: unknown): AiFinishReason | undefined {
+  if (typeof rawReason === 'string' && VALID_FINISH_REASONS.has(rawReason as AiFinishReason)) {
+    return rawReason as AiFinishReason;
+  }
+  return undefined;
+}
+
 /**
  * Streaming SSE wire driver for <%= dasherize(name) %>.
  *
- * Inherits multi-turn history, streaming SSE parsing, abort rollback, partial JSON
- * parsing, retry/backoff, timeout budgets, and SSR safety from `createAiProvider()`.
+ * Inherits multi-turn history, multimodal base64 encoding, streaming SSE parsing,
+ * abort rollback, partial JSON parsing, retry/backoff, timeout budgets, and SSR safety
+ * from `createAiProvider()`.
  */
 export const <%= camelize(name) %>WireDriver = defineAiProviderDriver<<%= classify(name) %>AiProviderOptions>({
   id: '<%= dasherize(name) %>',
   streamFormat: 'sse',
+  supportsToolCalling: true,
+  supportedModalities: ['text', 'image', 'audio'],
   buildRequest(ctx) {
+    const sampling = ctx.sampling ?? resolveAiSampling(ctx.options.samplingMode);
+    const serializedMessages = ctx.chatMessages
+      ? ctx.chatMessages.map((msg) => {
+          const normalizedParts = ctx.normalizedChatParts?.[msg.id];
+          return {
+            id: msg.id,
+            role: msg.role,
+            content: msg.content,
+            ...(normalizedParts && normalizedParts.length > 0
+              ? { parts: serializeWireContentParts(normalizedParts) }
+              : {}),
+            ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
+            ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
+          };
+        })
+      : ctx.normalizedMessages
+        ? ctx.normalizedMessages.map(serializeWireMessage)
+        : ctx.messages.map((message) => ({
+            role: message.role,
+            content: promptInputToText(message),
+          }));
+
     return {
       url: ctx.config.url ?? '/api/ai/<%= dasherize(name) %>',
       method: 'POST',
       body: {
         ...(ctx.config.model ? { model: ctx.config.model } : {}),
-        messages: ctx.messages.map((message) => ({
-          role: message.role,
-          content: promptInputToText(message),
-        })),
+        messages: serializedMessages,
         stream: ctx.stream,
-        ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
+        ...(ctx.options.samplingMode !== undefined
+          ? { samplingMode: ctx.options.samplingMode }
+          : {}),
+        ...(sampling !== undefined ? { sampling } : {}),
+        ...(ctx.tools && ctx.tools.length > 0
+          ? { tools: ctx.tools.map(serializeToolDescriptor) }
+          : {}),
+        ...(ctx.responseConstraint
+          ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
+          : {}),
       },
     };
   },
-  parseFrame(frame) {
+  parseFrame(frame, config): AiWireChunk | null {
     if (typeof frame === 'string') {
       return frame.length > 0 ? { text: frame } : null;
     }
-    const text = frame['text'] ?? frame['delta'] ?? frame['content'];
-    return typeof text === 'string' && text.length > 0 ? { text } : null;
+
+    const rawText = frame['text'] ?? frame['delta'] ?? frame['content'];
+    const text = typeof rawText === 'string' && rawText.length > 0 ? rawText : undefined;
+    const usage = parseWireUsage(frame['usage'], config.contextWindow);
+    const finishReason = parseFinishReason(frame['finishReason'] ?? frame['finish_reason']);
+
+    if (text === undefined && usage === undefined && finishReason === undefined) {
+      return null;
+    }
+
+    return {
+      ...(text !== undefined ? { text } : {}),
+      ...(usage !== undefined ? { usage } : {}),
+      ...(finishReason !== undefined ? { finishReason } : {}),
+    };
   },
 });
 

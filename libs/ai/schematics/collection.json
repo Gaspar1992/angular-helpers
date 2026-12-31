@@ -17,6 +17,12 @@
       "factory": "./ai-provider/index.cjs#aiProvider",
       "schema": "./ai-provider/schema.json",
       "aliases": ["provider"]
+    },
+    "ai-adk-handler": {
+      "description": "Generate an @angular-helpers/ai/adk server handler (Express or Web Fetch) with optional client proxy and unit test",
+      "factory": "./ai-adk-handler/index.cjs#aiAdkHandler",
+      "schema": "./ai-adk-handler/schema.json",
+      "aliases": ["adk-handler"]
     }
   }
 }

@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "SchematicsAngularHelpersAiAdkHandler",
+  "title": "@angular-helpers/ai ai-adk-handler generator options",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the Google ADK BFF handler to generate.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the ADK handler?"
+    },
+    "runtime": {
+      "type": "string",
+      "description": "Server runtime adapter to scaffold: Express RequestHandler (createAdkExpressHandler) or Web Fetch handler (createAdkWebHandler).",
+      "enum": ["express", "web"],
+      "default": "express",
+      "x-prompt": {
+        "message": "Which server runtime would you like to target?",
+        "type": "list",
+        "items": [
+          {
+            "value": "express",
+            "label": "express — createAdkExpressHandler() for Angular SSR / Express server.ts"
+          },
+          {
+            "value": "web",
+            "label": "web — createAdkWebHandler() for standards-based Web Fetch (Request -> Response)"
+          }
+        ]
+      }
+    },
+    "route": {
+      "type": "string",
+      "description": "HTTP route path exposed by the server handler and targeted by the paired client proxy (defaults to /api/ai/<name>)."
+    },
+    "includeClient": {
+      "type": "boolean",
+      "description": "Generate a paired browser-safe createAdkProxyProvider() client adapter.",
+      "default": true
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "Directory path where the server handler files should be created."
+    },
+    "clientPath": {
+      "type": "string",
+      "format": "path",
+      "description": "Directory path where the paired client createAdkProxyProvider() file should be created."
+    },
+    "project": {
+      "type": "string",
+      "description": "Name of the Angular project to target.",
+      "$default": {
+        "$source": "projectName"
+      }
+    },
+    "flat": {
+      "type": "boolean",
+      "description": "Create files directly in the target path without a subdirectory.",
+      "default": false
+    },
+    "skipTests": {
+      "type": "boolean",
+      "description": "Do not generate a unit test (.spec.ts) file.",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}
