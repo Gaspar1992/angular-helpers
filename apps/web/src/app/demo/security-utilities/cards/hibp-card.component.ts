@@ -106,8 +106,8 @@ export class HibpCardComponent {
     if (!password) return;
 
     this.hibpResult.set(null);
-    const result = await this.hibpAction.run(async () => {
-      const response = await this.hibp.isPasswordLeaked(password);
+    const result = await this.hibpAction.run(async (signal) => {
+      const response = await this.hibp.isPasswordLeaked(password, { signal });
       if (response.error) {
         throw new Error(this.formatHibpError(response.error));
       }

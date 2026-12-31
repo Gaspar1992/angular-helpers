@@ -901,8 +901,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/security/hibp': {
     sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
-    startLine: 45,
-    endLine: 114,
+    startLine: 76,
+    endLine: 309,
   },
   '/docs/security/input-sanitizer': {
     sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',

@@ -35,14 +35,24 @@ export function injectHibp(options?: InjectorOptions): HibpRef {
 
     let disposed = false;
     let latestRequestId = 0;
+    let activeController: AbortController | null = null;
+
+    const abortActive = (): void => {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+    };
 
     destroyRef.onDestroy(() => {
       disposed = true;
       latestRequestId++;
+      abortActive();
     });
 
     const check = async (password: string): Promise<HibpResult> => {
       const requestId = ++latestRequestId;
+      abortActive();
 
       if (!isBrowser || !service.isSupported()) {
         const unsupported: HibpResult = { leaked: false, count: 0, error: 'unsupported' };
@@ -53,20 +63,31 @@ export function injectHibp(options?: InjectorOptions): HibpRef {
         return unsupported;
       }
 
-      if (!disposed) {
-        loading.set(true);
+      if (disposed) {
+        return { leaked: false, count: 0, error: 'network' };
       }
 
-      const res = await service.isPasswordLeaked(password);
-      if (!disposed && requestId === latestRequestId) {
-        result.set(res);
-        loading.set(false);
+      const controller = new AbortController();
+      activeController = controller;
+      loading.set(true);
+
+      try {
+        const res = await service.isPasswordLeaked(password, { signal: controller.signal });
+        if (!disposed && requestId === latestRequestId) {
+          result.set(res);
+          loading.set(false);
+        }
+        return res;
+      } finally {
+        if (activeController === controller) {
+          activeController = null;
+        }
       }
-      return res;
     };
 
     const reset = (): void => {
       latestRequestId++;
+      abortActive();
       if (!disposed) {
         result.set(null);
         loading.set(false);
