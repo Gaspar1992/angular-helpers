@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkLibraryExportCoverage } from './lib/docs-consistency-coverage.ts';
+import {
+  checkBilingualBlogCoverage,
+  checkLibraryExportCoverage,
+} from './lib/docs-consistency-coverage.ts';
 
 describe('checkLibraryExportCoverage', () => {
   it('fails with a clear deduplicated error when a discovered library is missing from DOCS_BY_LIBRARY', () => {
@@ -106,5 +109,143 @@ describe('checkLibraryExportCoverage', () => {
     assert.equal(result.issues[0].file, 'apps/web/src/app/docs/data/ai.data.ts');
     assert.match(result.issues[1].message, /Could not load entry point source file/);
     assert.equal(result.issues[1].file, '/repo/libs/ai/broken/src/index.ts');
+  });
+});
+
+describe('checkBilingualBlogCoverage', () => {
+  const resolveByPackageOrFirstTag = (post) => post.package ?? post.tags[0] ?? null;
+
+  it('passes when every stable package has EN and ES stable posts and reciprocal alternateSlug pairs', () => {
+    const result = checkBilingualBlogCoverage({
+      stablePackages: ['core', 'security'],
+      resolvePackage: resolveByPackageOrFirstTag,
+      posts: [
+        {
+          slug: 'core-guide',
+          alternateSlug: 'core-guide-es',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'core-guide-es',
+          lang: 'es',
+          alternateSlug: 'core-guide',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'security-guide',
+          alternateSlug: 'security-guide-es',
+          tags: ['security'],
+          package: 'security',
+        },
+        {
+          slug: 'security-guide-es',
+          lang: 'es',
+          alternateSlug: 'security-guide',
+          tags: ['security'],
+          package: 'security',
+        },
+        {
+          slug: 'ai-experimental',
+          channel: 'experimental',
+          alternateSlug: 'ai-experimental-es',
+          tags: ['ai'],
+          package: 'ai',
+        },
+        {
+          slug: 'ai-experimental-es',
+          lang: 'es',
+          channel: 'experimental',
+          alternateSlug: 'ai-experimental',
+          tags: ['ai'],
+          package: 'ai',
+        },
+      ],
+    });
+
+    assert.equal(result.issues.length, 0);
+    assert.equal(result.checkedStablePackages, 2);
+    assert.equal(result.checkedAlternateLinks, 6);
+    assert.deepEqual(result.coveredPackagesByLang, {
+      en: ['core', 'security'],
+      es: ['core', 'security'],
+    });
+  });
+
+  it('fails when a stable package lacks a Spanish post or only has a non-stable Spanish post', () => {
+    const result = checkBilingualBlogCoverage({
+      stablePackages: ['core', 'storage'],
+      resolvePackage: resolveByPackageOrFirstTag,
+      posts: [
+        {
+          slug: 'core-guide',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'core-guide-es',
+          lang: 'es',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'storage-guide',
+          tags: ['storage'],
+          package: 'storage',
+        },
+        {
+          slug: 'storage-next-es',
+          lang: 'es',
+          channel: 'next',
+          tags: ['storage'],
+          package: 'storage',
+        },
+      ],
+    });
+
+    assert.equal(result.issues.length, 1);
+    assert.match(result.issues[0].message, /@angular-helpers\/storage/);
+    assert.match(result.issues[0].message, /Spanish/);
+    assert.equal(result.issues[0].file, 'apps/web/src/app/blog/config/posts.data.ts');
+  });
+
+  it('fails when alternateSlug is missing, self-referential, same-language, or non-reciprocal', () => {
+    const result = checkBilingualBlogCoverage({
+      stablePackages: ['core'],
+      resolvePackage: resolveByPackageOrFirstTag,
+      posts: [
+        {
+          slug: 'core-en',
+          alternateSlug: 'does-not-exist',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'core-es',
+          lang: 'es',
+          alternateSlug: 'core-es',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'same-lang-a',
+          alternateSlug: 'same-lang-b',
+          tags: ['core'],
+          package: 'core',
+        },
+        {
+          slug: 'same-lang-b',
+          tags: ['core'],
+          package: 'core',
+        },
+      ],
+    });
+
+    assert.equal(result.issues.length, 4);
+    assert.match(result.issues[0].message, /does not exist/);
+    assert.match(result.issues[1].message, /cannot reference itself/);
+    assert.match(result.issues[2].message, /same language/);
+    assert.match(result.issues[3].message, /does not reciprocate/);
   });
 });

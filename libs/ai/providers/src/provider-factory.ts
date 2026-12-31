@@ -3,6 +3,7 @@ import type {
   AiAvailability,
   AiAvailabilityOptions,
   AiChatMessage,
+  AiFinishReason,
   AiPromptInput,
   AiPromptMessage,
   AiPromptOptions,
@@ -47,6 +48,10 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let destroyed = false;
   let currentContextUsage: number | undefined;
   let currentContextWindow: number | undefined = effectiveConfig.contextWindow;
+  let currentInputTokens: number | undefined;
+  let currentOutputTokens: number | undefined;
+  let currentTotalTokens: number | undefined;
+  let currentFinishReason: AiFinishReason | undefined;
 
   const ensureAlive = (): void => {
     if (destroyed) {
@@ -57,8 +62,14 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   const createTurnUsageMerger = (): ((
     frame: string | Record<string, unknown>,
   ) => AiWireChunk | null) => {
-    let turnInputTokens = 0;
-    let turnOutputTokens = 0;
+    currentInputTokens = undefined;
+    currentOutputTokens = undefined;
+    currentTotalTokens = undefined;
+    currentFinishReason = undefined;
+    let turnInputTokens: number | undefined;
+    let turnOutputTokens: number | undefined;
+    let turnTotalTokens: number | undefined;
+
     return (frame) => {
       const parsed = driver.parseFrame(frame, effectiveConfig);
       if (!parsed) {
@@ -68,20 +79,31 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         const { contextUsage, contextWindow, inputTokens, outputTokens } = parsed.usage;
         const hasInputTokens = typeof inputTokens === 'number';
         const hasOutputTokens = typeof outputTokens === 'number';
+        const hasContextUsage = typeof contextUsage === 'number';
+
         if (hasInputTokens) {
           turnInputTokens = inputTokens;
+          currentInputTokens = inputTokens;
         }
         if (hasOutputTokens) {
           turnOutputTokens = outputTokens;
+          currentOutputTokens = outputTokens;
         }
-        if (typeof contextUsage === 'number') {
+        if (hasContextUsage) {
+          turnTotalTokens = contextUsage;
+          currentTotalTokens = contextUsage;
           currentContextUsage = contextUsage;
-        } else if (hasInputTokens || hasOutputTokens) {
-          currentContextUsage = turnInputTokens + turnOutputTokens;
+        } else if (turnInputTokens !== undefined || turnOutputTokens !== undefined) {
+          turnTotalTokens = (turnInputTokens ?? 0) + (turnOutputTokens ?? 0);
+          currentTotalTokens = turnTotalTokens;
+          currentContextUsage = turnTotalTokens;
         }
         if (typeof contextWindow === 'number') {
           currentContextWindow = contextWindow;
         }
+      }
+      if (parsed.finishReason !== undefined) {
+        currentFinishReason = parsed.finishReason;
       }
       return parsed;
     };
@@ -299,6 +321,18 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     get contextWindow() {
       return currentContextWindow;
     },
+    get inputTokens() {
+      return currentInputTokens;
+    },
+    get outputTokens() {
+      return currentOutputTokens;
+    },
+    get totalTokens() {
+      return currentTotalTokens;
+    },
+    get finishReason() {
+      return currentFinishReason;
+    },
     prompt,
     promptStreaming,
     promptStructured,
@@ -342,6 +376,10 @@ export function createAiProvider<TConfig extends AiBaseHttpProviderConfig>(
 ): AiProvider {
   return {
     kind: 'fallback',
+    id: driver.id,
+    ...(typeof config.model === 'string' && config.model.trim().length > 0
+      ? { model: config.model }
+      : {}),
     availability: async (options?: AiAvailabilityOptions): Promise<AiAvailability> => {
       if (!driver.checkAvailability) {
         return 'available';
