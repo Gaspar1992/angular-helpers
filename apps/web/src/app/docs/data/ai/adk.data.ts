@@ -62,6 +62,14 @@ export const AI_ADK_SERVICES: ServiceDoc[] = [
         returns: 'AdkWireDriverLlm<OpenAiCompatibleProviderConfig>',
       },
       {
+        name: 'createAdkOpenAiResponsesModel',
+        signature:
+          'createAdkOpenAiResponsesModel(config: AdkOpenAiResponsesModelConfig): AdkWireDriverLlm<OpenAiResponsesProviderConfig>',
+        description:
+          'Creates a Google ADK `BaseLlm` backed by the OpenAI Responses API (`/v1/responses`) via `openAiResponsesWireDriver`.',
+        returns: 'AdkWireDriverLlm<OpenAiResponsesProviderConfig>',
+      },
+      {
         name: 'createAdkOllamaModel',
         signature:
           'createAdkOllamaModel(config: AdkOllamaModelConfig): AdkWireDriverLlm<OllamaProviderConfig>',
@@ -89,6 +97,14 @@ export const AI_ADK_SERVICES: ServiceDoc[] = [
         signature: 'registerAdkOpenAiModels(options?: RegisterAdkOpenAiModelsOptions): BaseLlmType',
         description:
           'Registers OpenAI / OpenAI-compatible model patterns (`openai/*`, `gpt-*`, `o1*`, `o3*`, `o4*`, `chatgpt-*`) with `@google/adk` `LLMRegistry`.',
+        returns: 'BaseLlmType',
+      },
+      {
+        name: 'registerAdkOpenAiResponsesModels',
+        signature:
+          'registerAdkOpenAiResponsesModels(options?: RegisterAdkOpenAiResponsesModelsOptions): BaseLlmType',
+        description:
+          'Registers OpenAI Responses API model patterns (`openai-responses/*`) with `@google/adk` `LLMRegistry`.',
         returns: 'BaseLlmType',
       },
       {
