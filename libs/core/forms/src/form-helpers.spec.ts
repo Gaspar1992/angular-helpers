@@ -31,6 +31,7 @@ import {
   controlStateSignal,
   controlStatusSignal,
   controlValueSignal,
+  linkedControlValue,
 } from './index';
 
 describe('@angular-helpers/core/forms', () => {
@@ -188,6 +189,269 @@ describe('@angular-helpers/core/forms', () => {
 
       control.setValue('next');
       expect(value()).toBe('next');
+    });
+  });
+
+  describe('linkedControlValue', () => {
+    it('throws when called outside an injection context without an injector option', () => {
+      const control = new FormControl('hello', { nonNullable: true });
+      expect(() => linkedControlValue(control)).toThrow();
+    });
+
+    it('initializes synchronously and syncs bidirectionally on FormControl via set, update, control writes, and reset', () => {
+      TestBed.runInInjectionContext(() => {
+        const control = new FormControl('initial', { nonNullable: true });
+        const value = linkedControlValue(control);
+
+        expect(value()).toBe('initial');
+
+        value.set('from-signal');
+        expect(control.value).toBe('from-signal');
+        expect(value()).toBe('from-signal');
+
+        value.update((current) => `${current}-updated`);
+        expect(control.value).toBe('from-signal-updated');
+        expect(value()).toBe('from-signal-updated');
+
+        control.setValue('from-control');
+        expect(value()).toBe('from-control');
+
+        control.patchValue('from-patch');
+        expect(value()).toBe('from-patch');
+
+        control.reset();
+        expect(value()).toBe('initial');
+      });
+    });
+
+    it('prevents infinite feedback loops and duplicate emissions on bidirectional updates', () => {
+      TestBed.runInInjectionContext(() => {
+        const control = new FormControl('a', { nonNullable: true });
+        const setValueSpy = vi.spyOn(control, 'setValue');
+        const value = linkedControlValue(control);
+
+        const observed: string[] = [];
+        effect(() => {
+          observed.push(value());
+        });
+
+        const valueChangeEvents: string[] = [];
+        control.events.subscribe((ev) => {
+          if (ev instanceof ValueChangeEvent) {
+            valueChangeEvents.push(ev.value);
+          }
+        });
+
+        TestBed.tick();
+        expect(observed).toEqual(['a']);
+
+        // Signal -> control write emits exactly one ValueChangeEvent and one effect run
+        value.set('b');
+        TestBed.tick();
+        expect(setValueSpy).toHaveBeenCalledTimes(1);
+        expect(valueChangeEvents).toEqual(['b']);
+        expect(observed).toEqual(['a', 'b']);
+
+        // Redundant signal write with same value is a no-op
+        value.set('b');
+        TestBed.tick();
+        expect(setValueSpy).toHaveBeenCalledTimes(1);
+        expect(valueChangeEvents).toEqual(['b']);
+        expect(observed).toEqual(['a', 'b']);
+
+        // Control -> signal write does not echo back to control.setValue
+        control.setValue('c');
+        TestBed.tick();
+        expect(setValueSpy).toHaveBeenCalledTimes(2);
+        expect(valueChangeEvents).toEqual(['b', 'c']);
+        expect(observed).toEqual(['a', 'b', 'c']);
+
+        // Re-entrant signal write from a control.events subscriber does not recurse
+        const sub = control.events.subscribe((ev) => {
+          if (ev instanceof ValueChangeEvent) {
+            value.set('reentrant');
+          }
+        });
+        value.set('d');
+        sub.unsubscribe();
+        expect(control.value).toBe('d');
+        expect(value()).toBe('d');
+      });
+    });
+
+    it('supports FormGroup with disabled child controls, raw: true, and writeMode: patch vs set', () => {
+      TestBed.runInInjectionContext(() => {
+        const form = new FormGroup({
+          name: new FormControl('Alice', { nonNullable: true }),
+          role: new FormControl({ value: 'admin', disabled: true }, { nonNullable: true }),
+        });
+
+        const rawPatch = linkedControlValue(form, { raw: true, writeMode: 'patch' });
+        const enabledPatch = linkedControlValue(form, { writeMode: 'patch' });
+
+        expect(rawPatch()).toEqual({ name: 'Alice', role: 'admin' });
+        expect(enabledPatch()).toEqual({ name: 'Alice' });
+
+        // Update via rawPatch updates both enabled and disabled child controls cleanly
+        rawPatch.set({ name: 'Bob', role: 'editor' });
+        expect(form.getRawValue()).toEqual({ name: 'Bob', role: 'editor' });
+        expect(rawPatch()).toEqual({ name: 'Bob', role: 'editor' });
+        expect(enabledPatch()).toEqual({ name: 'Bob' });
+
+        // Partial update via enabledPatch preserves untouched sibling controls
+        enabledPatch.set({ name: 'Carol' });
+        expect(form.getRawValue()).toEqual({ name: 'Carol', role: 'editor' });
+        expect(rawPatch()).toEqual({ name: 'Carol', role: 'editor' });
+        expect(enabledPatch()).toEqual({ name: 'Carol' });
+
+        // Control reset updates both signals
+        form.reset({ name: 'Dave', role: 'viewer' });
+        expect(rawPatch()).toEqual({ name: 'Dave', role: 'viewer' });
+        expect(enabledPatch()).toEqual({ name: 'Dave' });
+      });
+    });
+
+    it('recovers cleanly if control.setValue throws under default writeMode: set', () => {
+      TestBed.runInInjectionContext(() => {
+        const form = new FormGroup({
+          first: new FormControl('Ada', { nonNullable: true }),
+          last: new FormControl('Lovelace', { nonNullable: true }),
+        });
+
+        const value = linkedControlValue(form);
+        expect(value()).toEqual({ first: 'Ada', last: 'Lovelace' });
+
+        // Missing key causes FormGroup.setValue to throw
+        expect(() => value.set({ first: 'Grace' })).toThrow();
+        // Signal retains previous valid state and guard is reset for subsequent updates
+        expect(value()).toEqual({ first: 'Ada', last: 'Lovelace' });
+
+        form.controls.first.setValue('Grace');
+        expect(value()).toEqual({ first: 'Grace', last: 'Lovelace' });
+      });
+    });
+
+    it('supports FormArray, FormRecord, and generic AbstractControl', () => {
+      TestBed.runInInjectionContext(() => {
+        const tags = new FormArray([
+          new FormControl('angular', { nonNullable: true }),
+          new FormControl('signals', { nonNullable: true }),
+        ]);
+        const flags = new FormRecord({
+          dark: new FormControl(true, { nonNullable: true }),
+        });
+        const generic: AbstractControl<string> = new FormControl('abc', { nonNullable: true });
+
+        const tagsSig = linkedControlValue(tags);
+        const flagsSig = linkedControlValue(flags, { raw: true, writeMode: 'patch' });
+        const genericSig = linkedControlValue(generic);
+
+        tagsSig.set(['nx', 'vitest']);
+        expect(tags.value).toEqual(['nx', 'vitest']);
+        expect(tagsSig()).toEqual(['nx', 'vitest']);
+
+        tags.push(new FormControl('forms', { nonNullable: true }));
+        expect(tagsSig()).toEqual(['nx', 'vitest', 'forms']);
+
+        flagsSig.update((current) => ({ ...current, dark: false }));
+        expect(flags.getRawValue()).toEqual({ dark: false });
+        expect(flagsSig()).toEqual({ dark: false });
+
+        genericSig.set('xyz');
+        expect(generic.value).toBe('xyz');
+        expect(genericSig()).toBe('xyz');
+      });
+    });
+
+    it('respects custom equal comparator on both signal-to-control and control-to-signal writes', () => {
+      TestBed.runInInjectionContext(() => {
+        const control = new FormControl('hello', { nonNullable: true });
+        const setValueSpy = vi.spyOn(control, 'setValue');
+
+        const value = linkedControlValue(control, {
+          equal: (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase(),
+        });
+
+        const observed: string[] = [];
+        effect(() => {
+          observed.push(value());
+        });
+
+        TestBed.tick();
+        expect(observed).toEqual(['hello']);
+
+        // Semantically equal signal write skips control.setValue and notification
+        value.set('  HELLO  ');
+        TestBed.tick();
+        expect(setValueSpy).not.toHaveBeenCalled();
+        expect(control.value).toBe('hello');
+        expect(observed).toEqual(['hello']);
+
+        // Semantically equal control write skips signal notification
+        control.setValue('  HeLLo  ');
+        TestBed.tick();
+        expect(observed).toEqual(['hello']);
+
+        // Distinct write updates both
+        value.set('world');
+        TestBed.tick();
+        expect(setValueSpy).toHaveBeenCalledTimes(2);
+        expect(control.value).toBe('world');
+        expect(observed).toEqual(['hello', 'world']);
+      });
+    });
+
+    it('respects emitEvent: false and onlySelf: true write options', () => {
+      TestBed.runInInjectionContext(() => {
+        const parent = new FormGroup({
+          child: new FormControl('start', { nonNullable: true }),
+        });
+
+        const parentEvents: unknown[] = [];
+        const childEvents: unknown[] = [];
+        parent.events.subscribe((ev) => parentEvents.push(ev));
+        parent.controls.child.events.subscribe((ev) => childEvents.push(ev));
+
+        const silentSig = linkedControlValue(parent.controls.child, { emitEvent: false });
+        silentSig.set('quiet');
+        expect(parent.controls.child.value).toBe('quiet');
+        expect(silentSig()).toBe('quiet');
+        expect(childEvents).toHaveLength(0);
+
+        const onlySelfSig = linkedControlValue(parent.controls.child, { onlySelf: true });
+        onlySelfSig.set('isolated');
+        expect(parent.controls.child.value).toBe('isolated');
+        expect(onlySelfSig()).toBe('isolated');
+        expect(childEvents.length).toBeGreaterThan(0);
+        expect(parentEvents).toHaveLength(0);
+      });
+    });
+
+    it('works with explicit { injector }, unsubscribes on DestroyRef teardown, and supports bare Injector', () => {
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+      const control = new FormControl('start', { nonNullable: true });
+
+      const value = linkedControlValue(control, { injector: child });
+      expect(value()).toBe('start');
+
+      value.set('from-signal');
+      expect(control.value).toBe('from-signal');
+
+      control.setValue('from-control');
+      expect(value()).toBe('from-control');
+
+      child.destroy();
+
+      control.setValue('after-destroy');
+      expect(value()).toBe('from-control');
+
+      const bareInjector = Injector.create({ providers: [] });
+      const bareControl = new FormControl('bare-init', { nonNullable: true });
+      const bareValue = linkedControlValue(bareControl, { injector: bareInjector });
+      expect(bareValue()).toBe('bare-init');
+      bareValue.set('bare-next');
+      expect(bareControl.value).toBe('bare-next');
     });
   });
 
@@ -503,17 +767,21 @@ describe('@angular-helpers/core/forms', () => {
       TestBed.runInInjectionContext(() => {
         const control = new FormControl('ssr', { nonNullable: true });
         const value = controlValueSignal(control);
+        const linked = linkedControlValue(control);
         const status = controlStatusSignal(control);
         const state = controlStateSignal(control);
         const latestEvent = controlEventsSignal(control);
 
         expect(value()).toBe('ssr');
+        expect(linked()).toBe('ssr');
         expect(status()).toBe('VALID');
         expect(state.valid()).toBe(true);
         expect(latestEvent()).toBeUndefined();
 
-        control.setValue('hydrated');
+        linked.set('hydrated');
+        expect(control.value).toBe('hydrated');
         expect(value()).toBe('hydrated');
+        expect(linked()).toBe('hydrated');
         expect(state.value()).toBe('hydrated');
       });
     });
