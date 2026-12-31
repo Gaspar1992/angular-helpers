@@ -456,7 +456,9 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             toolRegistry.execute(toolCall.name, toolCall.args),
           );
         } else if (descriptor) {
-          output = await executeAiTool(descriptor, toolCall.args, undefined, injector);
+          throw new Error(
+            `Tool "${toolCall.name}" is not registered in AiToolRegistry and cannot be executed when tools is 'registered'.`,
+          );
         } else {
           throw new Error(`Unknown tool "${toolCall.name}".`);
         }
