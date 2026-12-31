@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, type OnDestroy, inject, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ScreenOrientationService,
   injectScreenOrientation,
@@ -120,12 +120,11 @@ this.svc.watch().subscribe(info => {
     </app-demo-card>
   `,
 })
-export class ScreenOrientationDemoComponent implements OnDestroy {
+export class ScreenOrientationDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['screen-orientation'];
   protected readonly signalCode = SIGNAL_CODE;
   protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(ScreenOrientationService);
-  private readonly subs: Subscription[] = [];
 
   readonly supported = this.svc.isSupported();
   readonly orientation = signal<string>('unknown');
@@ -141,15 +140,16 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
       const snapshot = this.svc.getSnapshot();
       this.orientation.set(snapshot.type);
       this.angle.set(snapshot.angle);
-      this.subs.push(
-        this.svc.watch().subscribe({
+      this.svc
+        .watch()
+        .pipe(takeUntilDestroyed())
+        .subscribe({
           next: (info) => {
             this.orientation.set(info.type);
             this.angle.set(info.angle);
           },
           error: (err: unknown) => this.error.set(normalizeApiError(err, 'Screen Orientation')),
-        }),
-      );
+        });
     }
   }
 
@@ -187,9 +187,5 @@ export class ScreenOrientationDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }

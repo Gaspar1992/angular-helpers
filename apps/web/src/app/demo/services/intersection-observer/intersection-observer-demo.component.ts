@@ -1,14 +1,14 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   afterNextRender,
   Component,
-  type OnDestroy,
   inject,
   signal,
   viewChild,
   ElementRef,
 } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   IntersectionObserverService,
   injectIntersectionObserver,
@@ -127,12 +127,12 @@ this.svc.observeVisibility(element, { threshold: 0.5 })
     </app-demo-card>
   `,
 })
-export class IntersectionObserverDemoComponent implements OnDestroy {
+export class IntersectionObserverDemoComponent {
   protected readonly demo = BROWSER_API_SNIPPETS['intersection-observer'];
   protected readonly signalCode = SIGNAL_CODE;
   protected readonly serviceCode = SERVICE_CODE;
   private readonly svc = inject(IntersectionObserverService);
-  private readonly subs: Subscription[] = [];
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly supported = signal<boolean | null>(null);
   readonly intersectBoxRef = viewChild<ElementRef>('intersectBox');
@@ -159,15 +159,16 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
     if (!el || !this.supported()) return;
     this.error.set(null);
     try {
-      this.subs.push(
-        this.svc.observeVisibility(el, { root: root ?? null, threshold: 0.1 }).subscribe({
+      this.svc
+        .observeVisibility(el, { root: root ?? null, threshold: 0.1 })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
           next: (v) => this.isIntersecting.set(v),
           error: (err: unknown) => {
             this.observing.set(false);
             this.error.set(normalizeApiError(err, 'Intersection Observer'));
           },
-        }),
-      );
+        });
       this.observing.set(true);
     } catch (err) {
       this.observing.set(false);
@@ -177,9 +178,5 @@ export class IntersectionObserverDemoComponent implements OnDestroy {
 
   resetError(): void {
     this.error.set(null);
-  }
-
-  ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
   }
 }
