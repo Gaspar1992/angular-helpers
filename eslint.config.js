@@ -77,7 +77,7 @@ export default [
     },
   },
   {
-    files: ['**/*.ts', '**/*.mts', '**/*.tsx', '**/*.js', '**/*.jsx'],
+    files: ['**/*.ts', '**/*.mts', '**/*.tsx', '**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs'],
     languageOptions: {
       parser: tsparser,
     },
@@ -114,6 +114,18 @@ export default [
             '../../../../scripts/schematics/migration-utils',
             '../../../../../scripts/schematics/migration-utils',
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['libs/schematics/scripts/rename-to-cjs.mjs'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          ...MODULE_BOUNDARY_OPTIONS,
+          allow: ['../../../scripts/lib/schematics-require-validator.mjs'],
         },
       ],
     },

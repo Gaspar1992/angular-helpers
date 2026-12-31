@@ -146,6 +146,68 @@ function assertEslintScopeParity(rootDir, config) {
   );
 }
 
+function assertEslintScriptsToolsParity(rootDir, config) {
+  const baseBlock = config.find(
+    (entry) =>
+      Array.isArray(entry?.files) &&
+      entry.files.includes('**/*.ts') &&
+      Array.isArray(entry?.rules?.['@nx/enforce-module-boundaries']),
+  );
+  assert.ok(baseBlock, 'Expected shared ESLint rule block matching **/*.ts in eslint.config.js');
+
+  for (const requiredGlob of [
+    '**/*.ts',
+    '**/*.mts',
+    '**/*.tsx',
+    '**/*.js',
+    '**/*.jsx',
+    '**/*.mjs',
+    '**/*.cjs',
+  ]) {
+    assert.ok(
+      baseBlock.files.includes(requiredGlob),
+      `Expected eslint.config.js shared rule block to include ${requiredGlob}`,
+    );
+  }
+  assert.ok(
+    Array.isArray(baseBlock.rules?.['no-restricted-imports']),
+    'Expected eslint.config.js shared rule block to enforce no-restricted-imports',
+  );
+
+  const packageJsonPath = path.join(rootDir, 'package.json');
+  assert.ok(fs.existsSync(packageJsonPath), `Expected package.json to exist at ${packageJsonPath}`);
+  const pkgJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+  const lintScript = pkgJson.scripts?.lint ?? '';
+  const lintScriptsCmd = pkgJson.scripts?.['lint:scripts'] ?? '';
+
+  assert.match(
+    lintScriptsCmd,
+    /\beslint\b.*--max-warnings=0.*\bscripts\b.*\btools\b/,
+    'Expected package.json scripts["lint:scripts"] to run eslint --max-warnings=0 on scripts and tools',
+  );
+  assert.match(
+    lintScript,
+    /\bpnpm run lint:scripts\b/,
+    'Expected package.json scripts.lint to invoke pnpm run lint:scripts',
+  );
+
+  const lintStaged = pkgJson['lint-staged'] ?? {};
+  const eslintStagedEntry = Object.entries(lintStaged).find(
+    ([, command]) => typeof command === 'string' && /\beslint\b.*--max-warnings=0/.test(command),
+  );
+  assert.ok(
+    eslintStagedEntry,
+    'Expected package.json lint-staged to define an eslint --max-warnings=0 entry',
+  );
+  const [eslintStagedGlob] = eslintStagedEntry;
+  for (const ext of ['ts', 'mts', 'js', 'mjs', 'cjs', 'html']) {
+    assert.ok(
+      new RegExp(`\\{[^}]*\\b${ext}\\b[^}]*\\}`).test(eslintStagedGlob),
+      `Expected package.json lint-staged ESLint glob "${eslintStagedGlob}" to include .${ext}`,
+    );
+  }
+}
+
 function parseVitestCoverageThresholdGlobs(rootDir) {
   const vitestConfigPath = path.join(rootDir, 'vitest.config.ts');
   assert.ok(
@@ -395,6 +457,44 @@ describe('workspace package discovery and CI parity', () => {
         return true;
       },
     );
+  });
+
+  it('keeps eslint.config.js .mjs/.cjs globs and package.json scripts/tools linting in parity', () => {
+    assert.doesNotThrow(() => {
+      assertEslintScriptsToolsParity(REPO_ROOT, eslintConfig);
+    });
+  });
+
+  it('fails scripts/tools ESLint parity when .mjs/.cjs globs or package.json coverage are missing', () => {
+    const workspaceDir = createTempWorkspace();
+    fs.writeFileSync(
+      path.join(workspaceDir, 'package.json'),
+      JSON.stringify(
+        {
+          scripts: {
+            lint: 'oxlint --deny-warnings . && nx run-many -t lint && pnpm run lint:tokens',
+          },
+          'lint-staged': {
+            '*.{ts,mts,html}': 'eslint --max-warnings=0',
+          },
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    const configWithoutMjsCjs = eslintConfig.map((entry) =>
+      Array.isArray(entry?.files) && entry.files.includes('**/*.ts')
+        ? { ...entry, files: ['**/*.ts', '**/*.mts', '**/*.tsx', '**/*.js', '**/*.jsx'] }
+        : entry,
+    );
+
+    assert.throws(
+      () => assertEslintScriptsToolsParity(workspaceDir, configWithoutMjsCjs),
+      /\*\*\/\*\.mjs/,
+    );
+    assert.throws(() => assertEslintScriptsToolsParity(workspaceDir, eslintConfig), /lint:scripts/);
   });
 
   it('keeps vitest.config.ts coverageThresholds in parity with APF package exports under libs/*/package.json', () => {
