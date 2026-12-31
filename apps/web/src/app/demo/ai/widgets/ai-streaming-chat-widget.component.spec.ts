@@ -275,6 +275,9 @@ describe('AiStreamingChatWidgetComponent', () => {
       sanitizeSpy.mockClear();
       firstReq.emitChunk(chunk);
       await flushMicrotasks();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
       fixture.detectChanges();
       expect(parseSpy).toHaveBeenCalledTimes(1);
       expect(sanitizeSpy).toHaveBeenCalledTimes(1);
@@ -294,6 +297,9 @@ describe('AiStreamingChatWidgetComponent', () => {
       sanitizeSpy.mockClear();
       secondReq.emitChunk(chunk);
       await flushMicrotasks();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
       fixture.detectChanges();
       expect(parseSpy).toHaveBeenCalledTimes(1);
       expect(sanitizeSpy).toHaveBeenCalledTimes(1);
