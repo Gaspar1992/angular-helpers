@@ -3,9 +3,12 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   addEntity,
   type CallState,
+  callStateConfig,
+  type CallStateConfig,
   type CallStateSlice,
   initialCallState,
   initialEntityState,
+  type NamedCallStateSlice,
   patchState,
   resetCallState,
   selectCallStateError,
@@ -167,6 +170,116 @@ describe('call-state helpers', () => {
     expect(error()).toBe('boom');
 
     patchState(state, setFulfilled());
+    expect(isFulfilled()).toBe(true);
+  });
+
+  it('tracks multiple independent named call-state lifecycles in a single signalState', () => {
+    interface ApiError {
+      readonly code: number;
+      readonly message: string;
+    }
+
+    const loadConfig = callStateConfig({ collection: 'load' });
+    const saveConfig = callStateConfig({ collection: 'save' });
+
+    expectTypeOf(loadConfig).toEqualTypeOf<CallStateConfig<'load'>>();
+    expectTypeOf(saveConfig).toEqualTypeOf<CallStateConfig<'save'>>();
+
+    const state = signalState({
+      ...initialCallState(loadConfig),
+      ...initialCallState<ApiError, 'save'>(saveConfig),
+      filter: '',
+    });
+
+    expect(state.loadCallState()).toBe('idle');
+    expect(state.saveCallState()).toBe('idle');
+    expectTypeOf(state.loadCallState()).toEqualTypeOf<CallState<string>>();
+    expectTypeOf(state.saveCallState()).toEqualTypeOf<CallState<ApiError>>();
+
+    const isLoading = selectIsPending(state, loadConfig);
+    const isLoaded = selectIsFulfilled(state, loadConfig);
+    const loadError = selectCallStateError(state, loadConfig);
+    const hasLoadError = selectHasError(state, loadConfig);
+
+    const isSaving = selectIsPending(state, saveConfig);
+    const isSaved = selectIsFulfilled(state, saveConfig);
+    const saveError = selectCallStateError(state, saveConfig);
+    const hasSaveError = selectHasError(state, saveConfig);
+
+    expectTypeOf(loadError()).toEqualTypeOf<string | null>();
+    expectTypeOf(saveError()).toEqualTypeOf<ApiError | null>();
+
+    let saveSelectorRuns = 0;
+    const saveSummary = computed(() => {
+      saveSelectorRuns++;
+      return `${isSaving()}:${isSaved()}:${hasSaveError()}`;
+    });
+
+    expect(saveSummary()).toBe('false:false:false');
+    expect(saveSelectorRuns).toBe(1);
+
+    // Updating loadCallState and unrelated fields does not recompute save selectors
+    patchState(state, setPending(loadConfig), { filter: 'active' });
+    expect(isLoading()).toBe(true);
+    expect(isSaving()).toBe(false);
+    expect(saveSummary()).toBe('false:false:false');
+    expect(saveSelectorRuns).toBe(1);
+
+    patchState(state, setFulfilled(loadConfig));
+    expect(isLoading()).toBe(false);
+    expect(isLoaded()).toBe(true);
+    expect(saveSelectorRuns).toBe(1);
+
+    // Transition saveCallState through pending -> error -> same error (no-op) -> fulfilled -> idle
+    patchState(state, setPending(saveConfig));
+    expect(state.saveCallState()).toBe('pending');
+    expect(isSaving()).toBe(true);
+    expect(saveSummary()).toBe('true:false:false');
+    expect(saveSelectorRuns).toBe(2);
+
+    const apiError: ApiError = { code: 409, message: 'Conflict' };
+    patchState(state, setError(apiError, saveConfig));
+    expect(state.saveCallState()).toEqual({ error: apiError });
+    expect(hasSaveError()).toBe(true);
+    expect(saveError()).toBe(apiError);
+    expect(hasLoadError()).toBe(false);
+    expect(loadError()).toBeNull();
+
+    // Object.is-equal error on a named slice returns an empty patch and preserves reference stability
+    const refBefore = state();
+    patchState(state, setError(apiError, saveConfig));
+    expect(state()).toBe(refBefore);
+
+    patchState(state, setFulfilled(saveConfig));
+    expect(isSaved()).toBe(true);
+    expect(hasSaveError()).toBe(false);
+    expect(saveError()).toBeNull();
+
+    patchState(state, resetCallState(saveConfig));
+    expect(state.saveCallState()).toBe('idle');
+    expect(isSaved()).toBe(false);
+    expect(isLoaded()).toBe(true);
+  });
+
+  it('works with plain Signal<NamedCallStateSlice> inputs', () => {
+    const saveConfig = callStateConfig({ collection: 'save' });
+    const state = signalState({ ...initialCallState(saveConfig) });
+    const plainSignal = computed<NamedCallStateSlice<'save'>>(() => state());
+
+    const isPending = selectIsPending(plainSignal, saveConfig);
+    const isFulfilled = selectIsFulfilled(plainSignal, saveConfig);
+    const error = selectCallStateError(plainSignal, saveConfig);
+    const hasError = selectHasError(plainSignal, saveConfig);
+
+    expect(isPending()).toBe(false);
+    patchState(state, setPending(saveConfig));
+    expect(isPending()).toBe(true);
+
+    patchState(state, setError('save failed', saveConfig));
+    expect(hasError()).toBe(true);
+    expect(error()).toBe('save failed');
+
+    patchState(state, setFulfilled(saveConfig));
     expect(isFulfilled()).toBe(true);
   });
 });

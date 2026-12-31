@@ -511,10 +511,45 @@ export interface AiChatMessage {
   readonly createdAt: Date;
 }
 
+/** Lifecycle event emitted by `AiChatOptions.onFinish` when a chat turn completes. */
+export interface AiChatFinishEvent {
+  readonly message: AiChatMessage;
+  readonly messages: readonly AiChatMessage[];
+  readonly isAbort: boolean;
+}
+
+/** Options for `AiChatHandle.sendMessage()`. */
+export interface AiChatSendMessageOptions {
+  /**
+   * Optional ID of an existing user message to replace and branch from.
+   * When provided, drops all subsequent messages, resets the active session,
+   * and streams a fresh assistant response.
+   */
+  readonly messageId?: string;
+}
+
+/** Options for `AiChatHandle.regenerate()`. */
+export interface AiChatRegenerateOptions {
+  /**
+   * Optional ID of an existing user or assistant message to regenerate from.
+   * When omitted, regenerates from the final turn.
+   */
+  readonly messageId?: string;
+}
+
+/** Value or functional updater accepted by `AiChatHandle.setMessages()`. */
+export type AiChatMessagesUpdater =
+  | readonly AiChatMessage[]
+  | ((messages: readonly AiChatMessage[]) => readonly AiChatMessage[]);
+
 /** Options for `injectChat()`. */
 export interface AiChatOptions extends LanguageModelOptions {
   readonly initialMessages?: readonly AiChatMessage[];
   readonly generateId?: () => string;
+  /** Optional lifecycle hook invoked when a chat turn completes normally. */
+  readonly onFinish?: (event: AiChatFinishEvent) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when a chat operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectChat()`. */
@@ -530,8 +565,14 @@ export interface AiChatHandle {
   readonly contextWindow: Signal<number | null>;
   readonly contextUtilization: Signal<number | null>;
   prepare(): Promise<void>;
-  sendMessage(input: AiPromptInput): Promise<AiChatMessage | null>;
-  regenerate(): Promise<AiChatMessage | null>;
+  sendMessage(
+    input: AiPromptInput,
+    options?: AiChatSendMessageOptions,
+  ): Promise<AiChatMessage | null>;
+  regenerate(options?: AiChatRegenerateOptions): Promise<AiChatMessage | null>;
+  setMessages(messages: AiChatMessagesUpdater): void;
+  editMessage(messageId: string, input: AiPromptInput): Promise<AiChatMessage | null>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;
@@ -540,9 +581,23 @@ export interface AiChatHandle {
 /** Lifecycle status of an `injectStructuredObject()` handle. */
 export type AiStructuredObjectStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 
+/** Lifecycle event emitted by `AiStructuredObjectOptions.onFinish` when a submission completes. */
+export interface AiStructuredObjectFinishEvent<T> {
+  readonly object: T | undefined;
+  readonly error: unknown;
+}
+
 /** Options for `injectStructuredObject()`. */
 export interface AiStructuredObjectOptions<Schema extends AiSchema> extends LanguageModelOptions {
   readonly schema: Schema;
+  /** Optional initial value exposed immediately on `object()` before the first `submit()`. */
+  readonly initialValue?: DeepPartial<InferAiSchema<Schema>>;
+  /** Optional lifecycle hook invoked when a structured object submission completes normally. */
+  readonly onFinish?: (
+    event: AiStructuredObjectFinishEvent<InferAiSchema<Schema>>,
+  ) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when a structured object operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectStructuredObject()`. */
@@ -557,6 +612,7 @@ export interface AiStructuredObjectHandle<T> {
   readonly downloadProgress: Signal<number | null>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;
