@@ -100,6 +100,20 @@ async function measureBorderContrast(target: import('@playwright/test').Locator)
   });
 }
 
+async function stopIfActive(button: import('@playwright/test').Locator): Promise<void> {
+  if (!(await button.isEnabled())) {
+    return;
+  }
+  try {
+    await button.click({ timeout: 1_000 });
+  } catch (error) {
+    // The simulated stream can finish naturally between measuring contrast and clicking Stop.
+    if (await button.isEnabled()) {
+      throw error;
+    }
+  }
+}
+
 test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
   for (const theme of BORDER_THEMES) {
     for (const { route, selectors } of ROUTE_CONTROL_CHECKS) {
@@ -157,7 +171,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await chatStopBtn.click();
+      await stopIfActive(chatStopBtn);
 
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
@@ -186,7 +200,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-structured-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await structuredStopBtn.click();
+      await stopIfActive(structuredStopBtn);
     });
   }
 });
