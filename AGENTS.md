@@ -68,7 +68,8 @@ When multiple concurrent `apps/web` or `apps/web-e2e` UI polish/accessibility ta
   - `blog`: `apps/web/src/app/blog/**`, `apps/web/public/content/blog/**`, and matching `apps/web-e2e` blog specs.
   - `docs-landing`: `apps/web/src/app/docs/**`, `apps/web/src/app/home/**`, `apps/web/src/app/es/**`, and matching `apps/web-e2e` docs/home specs.
 - **Size caps**: Enforce a **500 LOC soft cap** and **600 LOC hard cap** per consolidated block. Keep directly overlapping files (such as `demo-layout.component.ts` or `blog-post.component.css`) in the same surface block up to 600 LOC, or split overflows into ordered blocks with explicit `mergeAfter` ordering.
-- **Mandatory isolation**: Always isolate into a separate PR any single task over 500 LOC, any task touching `libs/**`, any task touching shared root configuration (`package.json`, `nx.json`, `.github/workflows/**`), any non-web workspace task, or any cross-surface task.
+- **Mandatory isolation**: Always isolate into a separate PR any single task over 500 LOC, any task touching `libs/**`, any task touching shared root configuration (`package.json`, `nx.json`, `.github/workflows/**`, `.github/dependabot.yml`), any non-web workspace task, or any cross-surface task.
+- **Lockfile-freeze sequencing**: Allow only one active PR to edit `pnpm-workspace.yaml` and/or `pnpm-lock.yaml` at a time; serialize additional lockfile writers into sequential merge waves (`mergeAfter`) and rely on `.github/dependabot.yml` (`applies-to: security-updates`) to batch automated npm security bumps weekly.
 - **Block PR checklist**: Include the grouped task IDs, confirm exact task scope preservation without mixing `libs/**` or root config changes, and confirm all applicable local CI checks below ran once for the combined block.
 
 ## Local CI Verification

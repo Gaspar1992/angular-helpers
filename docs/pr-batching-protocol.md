@@ -41,6 +41,18 @@ Before opening concurrent PRs, `scripts/group-pr-blocks.mjs` scans all candidate
 - **`same-block`**: Overlapping tasks in the same surface whose combined LOC fits within the 600 LOC hard cap are placed in the same PR block.
 - **`ordered-merge`**: Overlapping tasks that cannot share a block (due to the 600 LOC hard cap or an isolation rule) receive explicit `mergeOrder` wave numbers and `mergeAfter` prerequisites so they merge sequentially without conflicts.
 
+## Lockfile-Freeze Sequencing Policy
+
+To prevent mid-sprint `pnpm-lock.yaml` merge conflicts between automated dependency updates and queued security or override tasks:
+
+- **Single active lockfile writer**: Only **one** active PR may edit `pnpm-workspace.yaml` and/or `pnpm-lock.yaml` at a time. When multiple candidate tasks touch either file, `scripts/group-pr-blocks.mjs` isolates each task and serializes them into sequential merge waves (`mergeAfter` / `mergeOrder`), even if one PR edits `pnpm-workspace.yaml` and another edits `pnpm-lock.yaml`.
+- **Rebase before next lockfile write**: Any queued lockfile-touching PR waits until the active lockfile writer merges to `main`, then rebases onto `main` before regenerating `pnpm-lock.yaml`.
+- **Weekly Dependabot security grouping**: `.github/dependabot.yml` groups `npm` security updates under `applies-to: security-updates` (`patterns: ['*']`) on the weekly schedule so Dependabot batches security lockfile bumps instead of opening uncoordinated mid-sprint standalone lockfile PRs.
+- **Unrelated PRs stay isolated**: Single-domain PRs with zero lockfile overlap (for example, ESLint tooling, schematics, or library runtime features) remain in independent Wave 1 PRs for targeted CI triage.
+- **Documented tradeoffs**:
+  - Grouping Dependabot security updates on a weekly schedule can delay automated Dependabot security PR creation by up to seven days (urgent advisories can still be addressed manually via `pnpm-workspace.yaml` overrides).
+  - Keeping `pnpm-lock.yaml` coupled to a security task's runtime changes means the override lands once those runtime changes pass CI cleanly.
+
 ## Guardrails
 
 - **Exact scope preservation**: Every consolidated PR block must preserve the exact technical scope of every included task without adding or dropping requirements.

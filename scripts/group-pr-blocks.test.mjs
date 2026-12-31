@@ -8,11 +8,13 @@ import {
   DEFAULT_HARD_CAP,
   DEFAULT_ISOLATION_LOC_THRESHOLD,
   DEFAULT_SOFT_CAP,
+  LOCKFILE_FREEZE_FILES,
   SURFACE_LABELS,
   classifyPath,
   evaluateTask,
   formatPlanAsMarkdown,
   groupPrBlocks,
+  isLockfileFreezePath,
   isSharedRootConfigPath,
   normalizeRepoPath,
   parseCliArgs,
@@ -126,7 +128,15 @@ describe('PR block batching script (group-pr-blocks)', () => {
     assert.equal(isSharedRootConfigPath('package.json'), true);
     assert.equal(isSharedRootConfigPath('nx.json'), true);
     assert.equal(isSharedRootConfigPath('.github/workflows/ci.yml'), true);
+    assert.equal(isSharedRootConfigPath('.github/dependabot.yml'), true);
     assert.equal(isSharedRootConfigPath('apps/web/src/app/demo/x.ts'), false);
+    assert.equal(isLockfileFreezePath('pnpm-workspace.yaml'), true);
+    assert.equal(isLockfileFreezePath('./pnpm-lock.yaml'), true);
+    assert.equal(isLockfileFreezePath('package.json'), false);
+    assert.deepEqual([...LOCKFILE_FREEZE_FILES].toSorted(), [
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml',
+    ]);
 
     assert.deepEqual(classifyPath('apps/web/src/app/demo/demo-layout.ts'), {
       kind: 'primary-surface',
@@ -399,6 +409,65 @@ describe('PR block batching script (group-pr-blocks)', () => {
       showHelp: false,
     });
     assert.throws(() => parseCliArgs(['--format', 'yaml']), /Unsupported --format/);
+  });
+
+  it('enforces lockfile-freeze sequencing across pnpm-workspace.yaml and pnpm-lock.yaml while keeping unrelated PRs in Wave 1', () => {
+    const plan = groupPrBlocks([
+      {
+        id: 'dec8f6f1',
+        title: 'fix(security): update minimatch override and inject-ai-agent fallback',
+        paths: ['pnpm-workspace.yaml', 'libs/ai/src/fns/inject-ai-agent.ts'],
+        estimatedLoc: 120,
+      },
+      {
+        id: '801',
+        title: 'chore(deps): bump minimatch in lockfile',
+        paths: ['pnpm-lock.yaml'],
+        estimatedLoc: 37,
+      },
+      {
+        id: '838',
+        title: 'chore(lint): align ESLint scripts and tools',
+        paths: ['eslint.config.js', 'scripts/lint-design-tokens.mjs'],
+        estimatedLoc: 95,
+      },
+      {
+        id: '849',
+        title: 'feat(ai): modernize schematics and docs',
+        paths: ['libs/ai/schematics/ng-add/index.ts'],
+        estimatedLoc: 180,
+      },
+      {
+        id: '866',
+        title: 'feat(security): add SessionIdleService cross-tab sync',
+        paths: ['libs/security/src/services/session-idle.service.ts'],
+        estimatedLoc: 210,
+      },
+    ]);
+
+    assert.equal(plan.summary.lockfileWriterCount, 2);
+    assert.deepEqual(plan.lockfileWriters, ['isolated-dec8f6f1', 'isolated-801']);
+
+    const firstWriter = plan.isolated.find((pr) => pr.blockId === 'isolated-dec8f6f1');
+    const secondWriter = plan.isolated.find((pr) => pr.blockId === 'isolated-801');
+    assert.ok(firstWriter);
+    assert.ok(secondWriter);
+    assert.equal(firstWriter.mergeOrder, 1);
+    assert.deepEqual(firstWriter.mergeAfter, []);
+    assert.equal(secondWriter.mergeOrder, 2);
+    assert.deepEqual(secondWriter.mergeAfter, ['isolated-dec8f6f1']);
+
+    // Unrelated single-domain PRs stay isolated in Wave 1 with zero coupling
+    for (const independentId of ['isolated-838', 'isolated-849', 'isolated-866']) {
+      const pr = plan.isolated.find((item) => item.blockId === independentId);
+      assert.ok(pr, `Expected ${independentId} to remain isolated`);
+      assert.equal(pr.mergeOrder, 1);
+      assert.deepEqual(pr.mergeAfter, []);
+    }
+
+    const markdown = formatPlanAsMarkdown(plan);
+    assert.equal(markdown.includes('## Lockfile-Freeze Sequencing'), true);
+    assert.equal(markdown.includes('`isolated-dec8f6f1` -> `isolated-801`'), true);
   });
 
   it('executes as a CLI script for JSON and Markdown output', () => {
