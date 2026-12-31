@@ -32,6 +32,7 @@ import {
   createStreamingMessageUpdater,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
+import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 import { executeAiTool } from '../utils/ai-tool-execution';
 import { extractPromptContentParts, promptInputToText } from '../utils/prompt-input';
@@ -612,18 +613,16 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
   const controller = createAiSessionController('injectAiAgent', options, stop);
 
-  function destroy(): void {
-    stop();
-    resetSessionSyncState();
-    syncContextMetrics(null);
-    controller.destroy();
-  }
-
-  function clear(): void {
+  function hydrateMessages(nextMessages: readonly AiChatMessage[]): void {
+    activeRunId += 1;
+    if (activeStreamUpdater) {
+      activeStreamUpdater.cancel();
+      activeStreamUpdater = null;
+    }
     stop();
     hasCleared = true;
     resetSessionSyncState();
-    messages.set([]);
+    messages.set([...nextMessages]);
     steps.set([]);
     activeToolCalls.set([]);
     pendingApprovals.set([]);
@@ -631,6 +630,33 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     phase.set('ready');
     syncContextMetrics(null);
     controller.resetSession();
+  }
+
+  const persistence = createAiChatPersistenceController({
+    threadId: options.threadId,
+    persistence: options.persistence,
+    onHydrate: hydrateMessages,
+    isDestroyed: () => controller.isDestroyed(),
+  });
+
+  function setMessages(nextMessages: readonly AiChatMessage[]): void {
+    persistence.invalidatePendingLoads();
+    persistence.clearError();
+    hydrateMessages(nextMessages);
+  }
+
+  function destroy(): void {
+    persistence.destroy();
+    stop();
+    resetSessionSyncState();
+    syncContextMetrics(null);
+    controller.destroy();
+  }
+
+  function clear(): void {
+    persistence.invalidatePendingLoads();
+    hydrateMessages([]);
+    void persistence.clearThread();
   }
 
   async function prepare(): Promise<void> {
@@ -1049,6 +1075,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       throw destroyedError;
     }
 
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     const priorMessages = messages();
     const parts = extractPromptContentParts(input);
     const userMessage: AiChatMessage = {
@@ -1101,7 +1129,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             startedAt: new Date(),
           },
         ]);
-        return await runStreamingDirect(session, input, 0, abortController, runId);
+        const directResult = await runStreamingDirect(session, input, 0, abortController, runId);
+        if (!abortController.signal.aborted && isCurrentRun()) {
+          await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
+        }
+        return directResult;
       }
 
       for (let stepIndex = 0; stepIndex < maxSteps; stepIndex += 1) {
@@ -1266,6 +1298,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           }
 
           phase.set('ready');
+          await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
           return assistantMessage;
         }
 
@@ -1340,6 +1373,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           }
           if (shouldStop) {
             phase.set('ready');
+            await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
             return null;
           }
         }
@@ -1397,6 +1431,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     activeToolCalls: activeToolCalls.asReadonly(),
     pendingApprovals: pendingApprovals.asReadonly(),
     error: error.asReadonly(),
+    persistenceError: persistence.persistenceError,
     availability: controller.availability,
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
@@ -1407,6 +1442,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     prepare,
     run,
     respondToToolApproval,
+    setMessages,
     stop,
     clear,
     destroy,

@@ -30,7 +30,7 @@ import type {
   AiWireDriver,
   AiWireRequestContext,
 } from './providers.types';
-import { resolveAiSamplingMode } from './sampling-utils';
+import { resolveAiSampling } from './sampling';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
 import { parseWireStream, type ParseWireStreamOptions } from './stream-parsers';
 import {
@@ -159,7 +159,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     assertSupportedModalities(driver.id, driver.supportedModalities, messages);
 
     const normalizedMessages = await normalizeWireMessages(messages);
-    const sampling = resolveAiSamplingMode(sessionOptions.samplingMode);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
     const resolvedConstraint = responseConstraint
       ? resolveJsonSchemaConstraint(responseConstraint)
       : undefined;
@@ -189,7 +189,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         promptOptions?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
       const parseAndMergeFrame = createTurnUsageMerger();
@@ -329,7 +331,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       normalizeWireMessages(messages),
       normalizeWireChatParts(chatMessages),
     ]);
-    const sampling = resolveAiSamplingMode(sessionOptions.samplingMode);
+    const sampling = resolveAiSampling(sessionOptions.samplingMode);
 
     const ctx: AiWireRequestContext<TConfig> = {
       config: effectiveConfig,
@@ -355,7 +357,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         options?.signal,
         timeoutContext,
       );
-      const format = stream ? driver.streamFormat : 'json';
+      const format =
+        driver.resolveStreamFormat?.(response, effectiveConfig, stream) ??
+        (stream ? driver.streamFormat : 'json');
 
       let text = '';
       let yieldedText = false;

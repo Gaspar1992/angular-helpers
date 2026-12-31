@@ -14,15 +14,21 @@ export type {
   AiAgentTurnResult,
   AiAvailability,
   AiAvailabilityOptions,
+  AiChatBinaryPartsPolicy,
+  AiChatCodecOptions,
   AiChatFinishEvent,
   AiChatHandle,
   AiChatMessage,
   AiChatMessagesUpdater,
   AiChatOptions,
+  AiChatPersistenceAdapter,
+  AiChatPersistenceErrorContext,
+  AiChatPersistenceOptions,
   AiChatRegenerateOptions,
   AiChatRole,
   AiChatSendMessageOptions,
   AiChatStatus,
+  AiChatThreadId,
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
@@ -62,6 +68,8 @@ export type {
   AiSamplingMode,
   AiSamplingPreset,
   AiSchema,
+  AiSerializedChatMessage,
+  AiSerializedChatMessages,
   AiSession,
   AiSessionOptions,
   AiStructuredObjectFinishEvent,
@@ -86,6 +94,7 @@ export type {
   InferJsonSchema,
   LanguageModelHandle,
   LanguageModelOptions,
+  WebStorageChatPersistenceOptions,
   WrapAiProviderOptions,
 } from './models/ai.types';
 
@@ -134,6 +143,12 @@ export {
 } from './utils/parse-partial-json';
 export { AiToolRegistry } from './services/ai-tool-registry.service';
 export {
+  AI_CHAT_PERSISTENCE_CODEC_VERSION,
+  deserializeChatMessages,
+  serializeChatMessages,
+} from './utils/ai-chat-codec';
+export { createWebStorageChatPersistenceAdapter } from './adapters/web-storage-chat-persistence.adapter';
+export {
   createBuiltInPromptProvider,
   normalizeAiAvailability,
   normalizeAiSamplingMode,
@@ -142,12 +157,14 @@ export { wrapAiProvider } from './utils/ai-middleware';
 export { createAiTelemetryMiddleware } from './utils/ai-telemetry-middleware';
 export {
   AI_BUILT_IN_PROVIDER,
+  AI_CHAT_PERSISTENCE,
   AI_FALLBACK_PROVIDER,
   AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withMiddleware,
   withProvider,

@@ -1,9 +1,140 @@
-import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type {
+  AiChatMessage,
+  AiPromptContentPart,
+  AiPromptMessage,
+  AiProvider,
+  AiToolCall,
+} from '@angular-helpers/ai';
 import { wirePartsToText } from '../media-encoder';
+import {
+  encodeAudioPart,
+  encodeImagePart,
+  hasMediaParts,
+  messagesHaveMediaParts,
+} from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
-import type { AiWireUsage, HttpProxyProviderConfig } from '../providers.types';
+import type {
+  AiWireContentPart,
+  AiWireRequest,
+  AiWireRequestContext,
+  AiWireUsage,
+  HttpProxyProviderConfig,
+} from '../providers.types';
+import { resolveAiSampling } from '../sampling';
+import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
+
+async function serializeProxyParts(
+  parts: readonly AiPromptContentPart[],
+): Promise<Record<string, unknown>[]> {
+  const encodedParts: Record<string, unknown>[] = [];
+  for (const part of parts) {
+    if (part.type === 'text') {
+      encodedParts.push({ type: 'text', value: part.value });
+    } else if (part.type === 'image') {
+      const encoded = await encodeImagePart(part, 'http-proxy');
+      encodedParts.push({
+        type: 'image',
+        mimeType: encoded.mimeType,
+        data: encoded.base64,
+      });
+    } else {
+      const encoded = await encodeAudioPart(part, 'http-proxy');
+      encodedParts.push({
+        type: 'audio',
+        mimeType: encoded.mimeType,
+        data: encoded.base64,
+      });
+    }
+  }
+  return encodedParts;
+}
+
+function serializeProxyChatMessageSync(msg: AiChatMessage): Record<string, unknown> {
+  return {
+    id: msg.id,
+    role: msg.role,
+    content: msg.content,
+    ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
+    ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
+  };
+}
+
+async function serializeProxyChatMessageAsync(
+  msg: AiChatMessage,
+): Promise<Record<string, unknown>> {
+  const base = serializeProxyChatMessageSync(msg);
+  if (hasMediaParts(msg.parts)) {
+    return {
+      ...base,
+      parts: await serializeProxyParts(msg.parts!),
+    };
+  }
+  return base;
+}
+
+async function serializeProxyPromptMessageAsync(
+  msg: AiPromptMessage,
+): Promise<Record<string, unknown>> {
+  if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
+    return {
+      role: msg.role,
+      content: promptInputToText(msg),
+      parts: await serializeProxyParts(msg.content),
+    };
+  }
+  return {
+    role: msg.role,
+    content: promptInputToText(msg),
+  };
+}
+
+function serializeProxyWireParts(parts: readonly AiWireContentPart[]): Record<string, unknown>[] {
+  return parts.map((part) => {
+    if (part.type === 'text') {
+      return { type: 'text', value: part.text };
+    }
+    return {
+      type: part.type,
+      mimeType: part.mimeType,
+      data: part.data,
+    };
+  });
+}
+
+function assembleProxyRequest(
+  ctx: AiWireRequestContext<HttpProxyProviderConfig>,
+  serializedMessages: Record<string, unknown>[],
+): AiWireRequest {
+  const sampling = ctx.sampling ?? resolveAiSampling(ctx.options.samplingMode);
+  const body: Record<string, unknown> = {
+    ...(ctx.config.model ? { model: ctx.config.model } : {}),
+    messages: serializedMessages,
+    stream: ctx.stream,
+    ...(ctx.options.samplingMode !== undefined ? { samplingMode: ctx.options.samplingMode } : {}),
+    ...(sampling !== undefined ? { sampling } : {}),
+    ...(ctx.responseConstraint
+      ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
+      : {}),
+    ...(ctx.tools && ctx.tools.length > 0
+      ? {
+          tools: ctx.tools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: resolveToolInputSchema(tool),
+          })),
+        }
+      : {}),
+  };
+
+  return {
+    url: ctx.config.url,
+    method: 'POST',
+    headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
+    body,
+  };
+}
 
 function parseProxyUsage(
   rawUsage: unknown,
@@ -64,59 +195,63 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
   supportsToolCalling: true,
   supportedModalities: ['text', 'image', 'audio'],
   buildRequest(ctx) {
-    const body = ctx.config.mapRequest
-      ? ctx.config.mapRequest(ctx)
-      : {
-          ...(ctx.config.model ? { model: ctx.config.model } : {}),
-          messages: ctx.chatMessages
-            ? ctx.chatMessages.map((msg) => {
-                const normalizedParts = ctx.normalizedChatParts?.[msg.id];
-                return {
-                  id: msg.id,
-                  role: msg.role,
-                  content: msg.content,
-                  ...(normalizedParts && normalizedParts.length > 0
-                    ? { parts: normalizedParts }
-                    : {}),
-                  ...(msg.toolCalls && msg.toolCalls.length > 0
-                    ? { toolCalls: msg.toolCalls }
-                    : {}),
-                  ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
-                };
-              })
-            : ctx.normalizedMessages
-              ? ctx.normalizedMessages.map((msg) =>
-                  typeof msg.content === 'string'
-                    ? { role: msg.role, content: msg.content }
-                    : {
-                        role: msg.role,
-                        content: wirePartsToText(msg.content),
-                        parts: msg.content,
-                      },
-                )
-              : mapPlainPromptMessages(ctx.messages),
-          stream: ctx.stream,
-          ...(ctx.sampling ? { sampling: ctx.sampling } : {}),
-          ...(ctx.responseConstraint
-            ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
-            : {}),
-          ...(ctx.tools && ctx.tools.length > 0
-            ? {
-                tools: ctx.tools.map((tool) => ({
-                  name: tool.name,
-                  description: tool.description,
-                  inputSchema: resolveToolInputSchema(tool),
-                })),
-              }
-            : {}),
-        };
+    if (ctx.config.mapRequest) {
+      return {
+        url: ctx.config.url,
+        method: 'POST',
+        headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
+        body: ctx.config.mapRequest(ctx),
+      };
+    }
 
-    return {
-      url: ctx.config.url,
-      method: 'POST',
-      headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
-      body,
-    };
+    if (ctx.chatMessages && ctx.normalizedChatParts !== undefined) {
+      const serializedMessages = ctx.chatMessages.map((msg) => {
+        const base = serializeProxyChatMessageSync(msg);
+        const normalizedParts = ctx.normalizedChatParts?.[msg.id];
+        if (normalizedParts && normalizedParts.some((part) => part.type !== 'text')) {
+          return {
+            ...base,
+            parts: serializeProxyWireParts(normalizedParts),
+          };
+        }
+        return base;
+      });
+      return assembleProxyRequest(ctx, serializedMessages);
+    }
+
+    if (!ctx.chatMessages && ctx.normalizedMessages) {
+      const serializedMessages = ctx.normalizedMessages.map((msg) => {
+        if (typeof msg.content === 'string') {
+          return { role: msg.role, content: msg.content };
+        }
+        if (msg.content.some((part) => part.type !== 'text')) {
+          return {
+            role: msg.role,
+            content: wirePartsToText(msg.content),
+            parts: serializeProxyWireParts(msg.content),
+          };
+        }
+        return {
+          role: msg.role,
+          content: wirePartsToText(msg.content),
+        };
+      });
+      return assembleProxyRequest(ctx, serializedMessages);
+    }
+
+    if (!messagesHaveMediaParts(ctx.messages, ctx.chatMessages)) {
+      const serializedMessages = ctx.chatMessages
+        ? ctx.chatMessages.map(serializeProxyChatMessageSync)
+        : mapPlainPromptMessages(ctx.messages);
+      return assembleProxyRequest(ctx, serializedMessages);
+    }
+
+    return (async () => {
+      const serializedMessages = ctx.chatMessages
+        ? await Promise.all(ctx.chatMessages.map(serializeProxyChatMessageAsync))
+        : await Promise.all(ctx.messages.map(serializeProxyPromptMessageAsync));
+      return assembleProxyRequest(ctx, serializedMessages);
+    })();
   },
   parseFrame(frame, config) {
     let text: string | undefined;

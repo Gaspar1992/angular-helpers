@@ -6,7 +6,12 @@ import type {
   AiPromptImageValue,
   AiPromptMessage,
 } from '@angular-helpers/ai';
-import type { AiWireContentPart, AiWireMediaPart, AiWireMessage } from './providers.types';
+import {
+  AiProviderUnsupportedModalityError,
+  type AiWireContentPart,
+  type AiWireMediaPart,
+  type AiWireMessage,
+} from './providers.types';
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -494,7 +499,9 @@ export function assertSupportedModalities(
   const checkParts = (parts: readonly AiPromptContentPart[]): void => {
     for (const part of parts) {
       if (!supported.has(part.type)) {
-        throw new Error(
+        throw new AiProviderUnsupportedModalityError(
+          driverId,
+          part.type,
           `AI provider (${driverId}) does not support "${part.type}" input. Supported modalities: ${supportedModalities.join(', ')}.`,
         );
       }
