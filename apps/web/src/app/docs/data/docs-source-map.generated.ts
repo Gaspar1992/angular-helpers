@@ -491,8 +491,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/server-sent-events': {
     sourcePath: 'libs/browser-web-apis/realtime/src/services/server-sent-events.service.ts',
-    startLine: 40,
-    endLine: 228,
+    startLine: 35,
+    endLine: 157,
   },
   '/docs/browser-web-apis/speech-recognition': {
     sourcePath: 'libs/browser-web-apis/media/src/services/speech-recognition.service.ts',
