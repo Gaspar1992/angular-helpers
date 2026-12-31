@@ -1,8 +1,8 @@
 import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireUsage, HttpProxyProviderConfig } from '../providers.types';
-import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { buildWireChunk, mapPlainPromptMessages } from './driver-utils';
 
 function parseProxyUsage(
   rawUsage: unknown,
@@ -74,10 +74,7 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
                 ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
                 ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
               }))
-            : ctx.messages.map((msg) => ({
-                role: msg.role,
-                content: promptInputToText(msg),
-              })),
+            : mapPlainPromptMessages(ctx.messages),
           stream: ctx.stream,
           ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
           ...(ctx.tools && ctx.tools.length > 0
@@ -141,15 +138,7 @@ export const httpProxyWireDriver = defineAiProviderDriver<HttpProxyProviderConfi
         ? parseProxyUsage(frame['usage'], config.contextWindow)
         : undefined;
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage);
   },
 });
 

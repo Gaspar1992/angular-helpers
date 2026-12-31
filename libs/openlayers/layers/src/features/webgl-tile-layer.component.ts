@@ -1,7 +1,14 @@
 // OlWebGLTileLayerComponent
 // GPU-accelerated tile layer with style expressions for color manipulation.
 
-import { Component, effect, inject, input, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  untracked,
+} from '@angular/core';
 import { OlMapService, OlZoneHelper, onMapReady } from '@angular-helpers/openlayers/core';
 import type OLMap from 'ol/Map';
 import WebGLTileLayer from 'ol/layer/WebGLTile';
@@ -74,6 +81,7 @@ function areAttributionsEqual(current: string[] | null, next: string[] | null): 
  * ```
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-webgl-tile-layer',
   template: '',
 })

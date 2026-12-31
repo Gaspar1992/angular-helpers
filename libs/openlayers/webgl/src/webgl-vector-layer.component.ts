@@ -2,7 +2,15 @@
 // GPU-accelerated vector layer for large datasets (10k+ features).
 // Uses FlatStyleLike instead of ol/style/Style. Must be manually disposed.
 
-import { Component, computed, effect, inject, input, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  untracked,
+} from '@angular/core';
 import {
   clearFeatureSyncCache,
   getMapViewProjection,
@@ -44,6 +52,7 @@ interface SourceConfigKey {
  * WebGL shader bundles cleanly with Angular `@defer`.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-webgl-vector-layer',
   template: '',
 })

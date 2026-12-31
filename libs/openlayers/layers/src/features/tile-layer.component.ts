@@ -1,6 +1,7 @@
 // OlTileLayerComponent
 
 import {
+  ChangeDetectionStrategy,
   afterNextRender,
   Component,
   DestroyRef,
@@ -13,6 +14,7 @@ import { OlLayerService } from '../services/layer.service';
 import type { SourceConfig, TileLayerConfig } from '../models/layer.types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-tile-layer',
   template: '',
 })

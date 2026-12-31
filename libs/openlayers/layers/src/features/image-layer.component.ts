@@ -2,6 +2,7 @@
 
 import {
   afterNextRender,
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   effect,
@@ -13,6 +14,7 @@ import { OlLayerService } from '../services/layer.service';
 import type { ImageLayerConfig, ImageSourceConfig } from '../models/layer.types';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-image-layer',
   template: '',
 })

@@ -662,4 +662,35 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/ai@next');
   });
+
+  it('renders monochrome inline SVG play icons on package card Live Demo links without raw play or stop glyphs', async () => {
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const deferBlocks = await fixture.getDeferBlocks();
+    for (const block of deferBlocks) {
+      await block.render(2);
+    }
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).not.toMatch(/[\u25b6\u23f9]/);
+
+    const cardDemoLinks = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>(
+        '[data-testid="featured-package-card"] a, [data-testid="package-card"] a',
+      ),
+    ).filter((link) => link.textContent?.trim() === 'Live Demo');
+
+    const expectedDemoCount = PACKAGES.filter((pkg) => Boolean(pkg.demoLink)).length;
+    expect(cardDemoLinks).toHaveLength(expectedDemoCount);
+
+    for (const link of cardDemoLinks) {
+      const icon = link.querySelector('svg[aria-hidden="true"]');
+      expect(icon).toBeTruthy();
+      expect(icon?.classList.contains('fill-current')).toBe(true);
+      expect(icon?.classList.contains('shrink-0')).toBe(true);
+      expect(link.textContent).not.toMatch(/[\u25b6\u23f9]/);
+    }
+  });
 });
