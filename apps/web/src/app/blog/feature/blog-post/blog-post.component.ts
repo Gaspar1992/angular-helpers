@@ -250,7 +250,6 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div
-                    [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                     class="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-text-muted"
                   >
                     <time
@@ -397,7 +396,6 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
 
               <section
                 aria-labelledby="try-install-heading"
-                [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 class="mt-14 p-6 sm:p-8 rounded-2xl bg-base-200 border border-border-subtle"
               >
                 @if (relatedPackage(); as pkg) {
@@ -412,7 +410,10 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                       >
                         {{ pkg.title ?? pkg.npmPackage }}
                       </h2>
-                      <p class="text-sm text-text-muted m-0">
+                      <p
+                        [attr.lang]="isSpanishPost() ? 'en' : null"
+                        class="text-sm text-text-muted m-0"
+                      >
                         {{ pkg.tagline }}
                       </p>
                     </div>
@@ -521,7 +522,6 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
               @if (continueReadingPosts().length > 0) {
                 <section
                   aria-labelledby="continue-reading-heading"
-                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                   class="mt-12 pt-8 border-t border-border-subtle"
                 >
                   <div class="flex items-center justify-between gap-4 mb-5">
@@ -553,7 +553,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                             {{ item.label }}
                           </span>
                           <h3
-                            [attr.lang]="item.post.lang === 'es' ? 'es' : null"
+                            [attr.lang]="continueReadingHeadingLang(item.post.lang)"
                             class="text-base font-bold text-base-content leading-snug m-0 group-hover:text-primary transition-colors"
                           >
                             {{ item.post.title }}
@@ -588,7 +588,6 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                 <div
                   class="rounded-xl border border-border-subtle bg-base-200 p-4"
                   data-purpose="install-card"
-                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 >
                   <div class="mb-2.5 flex items-center justify-between">
                     <span
@@ -635,7 +634,6 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                 <div
                   class="rounded-xl border border-border-subtle bg-base-200 p-4"
                   data-purpose="install-card"
-                  [attr.lang]="d.meta.lang === 'es' ? 'en' : null"
                 >
                   <div class="mb-2">
                     <span
@@ -906,6 +904,12 @@ export class BlogPostComponent {
       }
       this.activeCodeCopyTimers.clear();
     });
+  }
+
+  protected continueReadingHeadingLang(postLang?: 'en' | 'es'): 'en' | 'es' | null {
+    const cardLang = postLang === 'es' ? 'es' : 'en';
+    const currentLang = this.isSpanishPost() ? 'es' : 'en';
+    return cardLang === currentLang ? null : cardLang;
   }
 
   protected onTocItemSelect(id: string): void {
