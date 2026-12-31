@@ -1,91 +1,60 @@
 ---
-title: 'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai'
+title: 'IA nativa en el navegador, chat en streaming, agentes, tareas y WebMCP en Angular: @angular-helpers/ai'
 publishedAt: '2026-12-29'
 lang: 'es'
 channel: 'experimental'
 tags: ['ai', 'angular', 'signals', 'prompt-api', 'webmcp', 'ssr', 'zoneless']
 package: 'ai'
-excerpt: 'Integra la Prompt API nativa de Chrome con fallback automático vía HttpClient de Angular, chat en streaming con Signals, extracción JSON tipada hacia Reactive Forms, WebMCP en Angular 22 y pruebas deterministas con @angular-helpers/ai.'
+excerpt: 'Integra la Prompt API nativa de Chrome con proveedores en streaming integrados, enrutamiento multi-proveedor, chat con Signals, agentes, aiResource reactivo, tareas W3C, WebMCP en Angular 22 y provideAiTesting con @angular-helpers/ai.'
 ---
 
-# IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: `@angular-helpers/ai`
+# IA nativa en el navegador, chat en streaming, agentes, tareas y WebMCP en Angular: `@angular-helpers/ai`
 
-> **Vista previa experimental:** Este artículo cubre APIs experimentales del navegador (la Prompt API `window.LanguageModel` de Chrome y WebMCP en Angular 22). Instala `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) para las APIs de `.` y `./webmcp` mostradas abajo, o `@angular-helpers/ai@next` (`22.0.0-next.0`) para probar los próximos puntos de entrada (`/tasks`, `/providers`, `/testing`) y utilidades como `contextUtilization()`.
+> **Vista previa experimental:** Este artículo cubre APIs experimentales del navegador (la Prompt API `window.LanguageModel` de Chrome, las APIs de tareas W3C Built-in AI y WebMCP en Angular 22). Instala `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) para las APIs base de `.` y `./webmcp`, o `@angular-helpers/ai@next` (`22.0.0-next.1`) para usar proveedores integrados en streaming (`@angular-helpers/ai/providers`), enrutamiento multi-proveedor, `injectAiAgent()`, `aiResource()`, tareas W3C (`@angular-helpers/ai/tasks`) y `provideAiTesting()` (`@angular-helpers/ai/testing`).
 
 Integrar flujos de IA en una aplicación Angular suele obligar a elegir entre acoplar los componentes a un SDK concreto en la nube o escribir comprobaciones frágiles para la Prompt API nativa de Chrome (`window.LanguageModel`). Además, el prerenderizado SSR, la detección de cambios zoneless, la cancelación de streams y las pruebas unitarias añaden mucho código repetitivo.
 
 `@angular-helpers/ai` resuelve este problema con una arquitectura componible y orientada a Signals para Angular 20–22 (junto con el punto de entrada secundario `@angular-helpers/ai/webmcp` para Angular 22+):
 
-- **Enrutamiento híbrido de proveedores**: prioriza la inferencia local en el dispositivo con `withBuiltInPrompt()` y recurre automáticamente a tu backend existente con `HttpClient` mediante `withFallbackProvider()`.
-- **Primitivas orientadas a Signals**: `injectLanguageModel()`, `injectChat()` e `injectStructuredObject()` gestionan sesiones, cancelación con `AbortController`, métricas de ventana de contexto y limpieza automática con `DestroyRef`.
-- **Seguro para SSR y zoneless**: se puede inyectar en SSR sin lanzar errores (`availability()` reporta `'unavailable'`) y nunca crea sesiones automáticamente en constructores ni en `effect()`, respetando el requisito de gesto de usuario de Chrome para modelos descargables.
+- **Proveedores en streaming y enrutamiento multi-proveedor**: prioriza la inferencia local con `withBuiltInPrompt()` y recurre automáticamente a drivers sin dependencias (`createHttpProxyProvider()`, `createOpenAiCompatibleProvider()`, `createGeminiProvider()`, `createAnthropicProvider()`, `createOllamaProvider()`) registrados con `withProvider()` y ordenados mediante `withRoutingPolicy()`.
+- **Primitivas orientadas a Signals**: `injectLanguageModel()`, `injectChat()`, `injectStructuredObject()`, `injectAiAgent()`, `aiResource()` y las tareas W3C (`@angular-helpers/ai/tasks`) gestionan sesiones, cancelación con `AbortController`, métricas de ventana de contexto y limpieza automática con `DestroyRef`.
+- **Pruebas deterministas y seguro para SSR**: se puede inyectar en SSR sin lanzar errores (`availability()` reporta `'unavailable'`), respeta el requisito de gesto de usuario de Chrome para modelos descargables e incluye `provideAiTesting()` + `AiTestingController` para pruebas limpias en `TestBed`.
 
 ---
 
-## 1. Configuración híbrida: Prompt API nativa + fallback con `HttpClient`
+## 1. Configuración híbrida: Prompt API nativa + proveedores integrados y enrutamiento
 
-Configura `provideAi()` en `app.config.ts`. Como la fábrica de `withFallbackProvider()` se ejecuta dentro del contexto de inyección de Angular, puedes usar `inject(HttpClient)` directamente para conectar tu endpoint:
+Configura `provideAi()` en `app.config.ts` con `withBuiltInPrompt()`, `withProvider()`, `withRoutingPolicy()` y `withTaskPromptFallback()`. Para aplicaciones de navegador en producción, usa `createHttpProxyProvider()` para mantener las claves API en tu servidor BFF:
 
 ```typescript
-import { HttpClient, provideHttpClient, withFetch } from '@angular/common/http';
-import { type ApplicationConfig, inject } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
 import {
-  type AiProvider,
-  promptInputToText,
   provideAi,
   withBuiltInPrompt,
-  withFallbackProvider,
+  withProvider,
+  withRoutingPolicy,
   withToolRegistry,
 } from '@angular-helpers/ai';
-import { firstValueFrom } from 'rxjs';
-
-function createCloudAiProvider(): AiProvider {
-  const http = inject(HttpClient);
-
-  return {
-    kind: 'fallback',
-    availability: async () => 'available',
-    createSession: async (sessionOptions) => ({
-      prompt: async (input) => {
-        const res = await firstValueFrom(
-          http.post<{ text: string }>('/api/ai/prompt', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-          }),
-        );
-        return res.text;
-      },
-      async *promptStreaming(input) {
-        const res = await firstValueFrom(
-          http.post<{ text: string }>('/api/ai/prompt', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-          }),
-        );
-        yield res.text;
-      },
-      promptStructured: async <T>(input: Parameters<typeof promptInputToText>[0], schema: object) =>
-        firstValueFrom(
-          http.post<T>('/api/ai/structured', {
-            systemPrompt: sessionOptions.systemPrompt,
-            prompt: promptInputToText(input),
-            schema,
-          }),
-        ),
-      destroy: () => undefined,
-    }),
-  };
-}
+import { createHttpProxyProvider, createOllamaProvider } from '@angular-helpers/ai/providers';
+import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideHttpClient(withFetch()),
-    provideAi(withBuiltInPrompt(), withFallbackProvider(createCloudAiProvider), withToolRegistry()),
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('bff', () => createHttpProxyProvider({ url: '/api/ai' })),
+      withProvider('local-ollama', () =>
+        createOllamaProvider({ baseUrl: 'http://localhost:11434', model: 'llama3.2' }),
+      ),
+      withRoutingPolicy('ready-first'),
+      withTaskPromptFallback(),
+      withToolRegistry(),
+    ),
   ],
 };
 ```
 
-Cuando la Prompt API nativa está disponible en Chrome, la inferencia se ejecuta en el dispositivo. En Firefox, Safari o equipos sin soporte local, `injectLanguageModel()`, `injectChat()` e `injectStructuredObject()` redirigen las peticiones de forma transparente a tu proveedor `HttpClient`.
+Cuando la Prompt API nativa está disponible en Chrome, la inferencia se ejecuta en el dispositivo. En Firefox, Safari o equipos sin soporte local, `withRoutingPolicy('ready-first')` redirige automáticamente al primer proveedor en estado `'available'`—como tu proxy BFF en streaming—y cualquier primitiva también puede fijar un proveedor concreto con `{ provider: 'bff' }`.
 
 ---
 
@@ -142,7 +111,7 @@ export class AssistantChatComponent {
 
 ## 3. Extracción JSON tipada hacia formularios de Angular
 
-Pasa un JSON Schema declarado con `as const` a `injectStructuredObject()` para que TypeScript infiera automáticamente el tipo de salida mediante `InferJsonSchema<Schema>`, sin librerías externas de validación. Al recibir el resultado, actualiza tu `FormGroup` directamente:
+Pasa un JSON Schema declarado con `as const` (o cualquier validador Standard Schema v1 como Zod o Valibot) a `injectStructuredObject()` para que TypeScript infiera automáticamente el tipo de salida mediante `InferAiSchema<Schema>`. Al recibir el resultado, actualiza tu `FormGroup` directamente:
 
 ```typescript
 import { Component } from '@angular/core';
@@ -192,7 +161,137 @@ export class ExpenseExtractorComponent {
 
 ---
 
-## 4. Exposición de herramientas WebMCP en Angular 22 (`@angular-helpers/ai/webmcp`)
+## 4. Prompts reactivos y declarativos con `aiResource()`
+
+Cuando la salida de IA depende de señales reactivas (como un filtro o registro seleccionado), `aiResource()` vuelve a ejecutarse automáticamente y cancela peticiones anteriores en curso, manteniendo cada ejecución aislada en modo sin estado por defecto:
+
+```typescript
+import { Component, signal } from '@angular/core';
+import { aiResource } from '@angular-helpers/ai';
+
+@Component({
+  selector: 'app-release-summary',
+  template: `
+    <input [value]="releaseTag()" (input)="releaseTag.set($any($event.target).value)" />
+    @if (summary.isLoading()) {
+      <p>Resumiendo…</p>
+    }
+    @if (summary.value(); as text) {
+      <p>{{ text }}</p>
+    }
+  `,
+})
+export class ReleaseSummaryComponent {
+  readonly releaseTag = signal('Angular 22');
+
+  readonly summary = aiResource({
+    systemPrompt: 'Resume las novedades de la versión en 2 frases.',
+    request: () => {
+      const tag = this.releaseTag().trim();
+      return tag ? `Resume las principales características de ${tag}.` : undefined;
+    },
+  });
+}
+```
+
+---
+
+## 5. Agentes con ejecución de herramientas mediante `injectAiAgent()`
+
+`injectAiAgent()` orquesta bucles multi-paso de llamadas a herramientas con señales reactivas (`steps()`, `activeToolCalls()`) y aprobaciones humanas opcionales con `needsApproval` y `respondToToolApproval()`:
+
+```typescript
+import { Component } from '@angular/core';
+import { defineAiTool, injectAiAgent } from '@angular-helpers/ai';
+
+const lookupInvoiceTool = defineAiTool({
+  name: 'lookup_invoice',
+  description: 'Consulta el estado de una factura por su ID',
+  inputSchema: {
+    type: 'object',
+    properties: { invoiceId: { type: 'string' } },
+    required: ['invoiceId'],
+  } as const,
+  needsApproval: true,
+  execute: ({ invoiceId }) => ({ invoiceId, status: 'paid', total: 149 }),
+});
+
+@Component({
+  selector: 'app-billing-agent',
+  template: `
+    <p>Estado: {{ agent.status() }} · Pasos: {{ agent.steps().length }}</p>
+    @for (approval of agent.pendingApprovals(); track approval.toolCallId) {
+      <button
+        type="button"
+        (click)="agent.respondToToolApproval({ toolCallId: approval.toolCallId, approved: true })"
+      >
+        Aprobar {{ approval.toolCall.name }}
+      </button>
+    }
+    <button type="button" (click)="ask()">Consultar factura</button>
+  `,
+})
+export class BillingAgentComponent {
+  readonly agent = injectAiAgent({
+    systemPrompt: 'Eres un asistente conciso de facturación.',
+    tools: [lookupInvoiceTool],
+    maxSteps: 4,
+  });
+
+  async ask(): Promise<void> {
+    await this.agent.run('¿Se ha pagado la factura INV-2026?');
+  }
+}
+```
+
+---
+
+## 6. Primitivas de tareas W3C Built-in AI (`@angular-helpers/ai/tasks`)
+
+Usa primitivas dedicadas basadas en Signals para resumir, traducir, detectar idioma, redactar y reescribir—respaldadas por las APIs nativas del navegador con fallback opcional por prompt mediante `withTaskPromptFallback()`:
+
+```typescript
+import { Component } from '@angular/core';
+import {
+  injectLanguageDetector,
+  injectRewriter,
+  injectSummarizer,
+  injectTranslator,
+  injectWriter,
+} from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-content-workbench',
+  template: `
+    <button type="button" (click)="process()">Procesar texto</button>
+    <p>Resumen: {{ summarizer.text() }}</p>
+    <p>Idioma: {{ detector.topLanguage()?.detectedLanguage }}</p>
+    <p>Español: {{ translator.text() }}</p>
+    <p>Borrador: {{ writer.text() }}</p>
+    <p>Reescrito: {{ rewriter.text() }}</p>
+  `,
+})
+export class ContentWorkbenchComponent {
+  readonly summarizer = injectSummarizer({ type: 'tldr', length: 'short' });
+  readonly detector = injectLanguageDetector();
+  readonly translator = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' });
+  readonly writer = injectWriter({ tone: 'neutral', length: 'short' });
+  readonly rewriter = injectRewriter({ tone: 'more-formal', length: 'shorter' });
+
+  async process(): Promise<void> {
+    const input = 'Angular signals simplify reactive state management across zoneless apps.';
+    await this.summarizer.summarizeStreaming(input);
+    await this.detector.detect(input);
+    await this.translator.translateStreaming(input);
+    await this.writer.writeStreaming('Redacta una nota breve de versión sobre Angular Signals.');
+    await this.rewriter.rewriteStreaming(input);
+  }
+}
+```
+
+---
+
+## 7. Exposición de herramientas WebMCP en Angular 22 (`@angular-helpers/ai/webmcp`)
 
 En Angular 22+, usa `@angular-helpers/ai/webmcp` para exponer acciones de componentes y señales de solo lectura como herramientas WebMCP hacia agentes externos del navegador, compartiendo el mismo `AiToolRegistry` con los prompts internos:
 
@@ -243,31 +342,31 @@ Tanto `registerAiTool()` como `exposeSignalAsTool()` se desregistran automática
 
 ---
 
-## 5. Pruebas unitarias deterministas con un `AiProvider` simulado
+## 8. Pruebas unitarias deterministas con `provideAiTesting()` y `AiTestingController`
 
-Como los componentes solo dependen de `provideAi()`, las pruebas unitarias pueden inyectar un `AiProvider` determinista con `withFallbackProvider()` sin descargas de modelos ni llamadas de red:
+En lugar de escribir objetos `AiProvider` simulados a mano, utiliza `provideAiTesting()` y `AiTestingController` desde `@angular-helpers/ai/testing`—inspirados en `HttpTestingController` de Angular—para verificar prompts, emitir fragmentos en streaming, simular errores y asegurar que no queden peticiones abiertas:
 
 ```typescript
 import { TestBed } from '@angular/core/testing';
-import { type AiProvider, provideAi, withFallbackProvider } from '@angular-helpers/ai';
-
-const mockProvider: AiProvider = {
-  kind: 'fallback',
-  availability: async () => 'available',
-  createSession: async () => ({
-    prompt: async () => 'Resumen determinista',
-    async *promptStreaming() {
-      yield 'Resumen ';
-      yield 'determinista';
-    },
-    promptStructured: async <T>() => ({ title: 'Resumen' }) as T,
-    destroy: () => undefined,
-  }),
-};
+import { injectLanguageModel } from '@angular-helpers/ai';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
 
 TestBed.configureTestingModule({
-  providers: [provideAi(withFallbackProvider(() => mockProvider))],
+  providers: [provideAiTesting()],
 });
+
+const controller = TestBed.inject(AiTestingController);
+const model = TestBed.runInInjectionContext(() => injectLanguageModel());
+
+const pending = model.promptStreaming('Resume Angular Signals');
+const req = controller.expectOne('Resume Angular Signals');
+req.emitChunk('Resumen ');
+req.emitChunk('determinista');
+req.complete();
+
+await pending;
+// expect(model.text()).toBe('Resumen determinista');
+controller.verify();
 ```
 
 ---

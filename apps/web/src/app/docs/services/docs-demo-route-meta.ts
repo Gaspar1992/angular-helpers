@@ -147,16 +147,59 @@ const TESTING_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
 
 const SCHEMATICS_DEMO_TABS = new Set(['ng-add', 'api-service', 'signal-store']);
 
-const AI_DEMO_ANCHORS: Partial<Readonly<Record<string, string>>> = {
-  'inject-chat': 'ai-streaming-chat',
-  'inject-structured-object': 'ai-structured-object',
-  'inject-language-model': 'ai-language-model',
-  'provide-ai': 'ai-language-model',
-  'with-built-in-prompt': 'ai-language-model',
-  'with-fallback-provider': 'ai-language-model',
-  'create-built-in-prompt-provider': 'ai-language-model',
-  'normalize-ai-availability': 'ai-language-model',
-  'inject-web-mcp-support': 'ai-language-model',
+const AI_DEMO_META: Partial<Readonly<Record<string, DocsDemoRouteMeta>>> = {
+  'inject-chat': { demoRoute: '/demo/ai', demoTab: 'chat', anchorId: 'ai-streaming-chat' },
+  'inject-structured-object': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-structured-object',
+  },
+  'inject-language-model': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'provide-ai': { demoRoute: '/demo/ai', demoTab: 'chat', anchorId: 'ai-language-model' },
+  'with-built-in-prompt': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'with-fallback-provider': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'create-built-in-prompt-provider': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'normalize-ai-availability': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'inject-web-mcp-support': {
+    demoRoute: '/demo/ai',
+    demoTab: 'chat',
+    anchorId: 'ai-language-model',
+  },
+  'inject-ai-agent': { demoRoute: '/demo/ai', demoTab: 'agent', anchorId: 'ai-agent' },
+  'inject-summarizer': { demoRoute: '/demo/ai', demoTab: 'tasks', anchorId: 'ai-tasks-suite' },
+  'inject-translator': { demoRoute: '/demo/ai', demoTab: 'tasks', anchorId: 'ai-tasks-suite' },
+  'inject-language-detector': {
+    demoRoute: '/demo/ai',
+    demoTab: 'tasks',
+    anchorId: 'ai-tasks-suite',
+  },
+  'inject-writer': { demoRoute: '/demo/ai', demoTab: 'tasks', anchorId: 'ai-tasks-suite' },
+  'inject-rewriter': { demoRoute: '/demo/ai', demoTab: 'tasks', anchorId: 'ai-tasks-suite' },
+  'ai-resource': {
+    demoRoute: '/demo/ai',
+    demoTab: 'resources',
+    anchorId: 'ai-resources-routing',
+  },
 };
 
 export function resolveDemoRouteMeta(
@@ -200,9 +243,7 @@ export function resolveDemoRouteMeta(
           ? `schematics-${serviceId}`
           : 'schematics-ng-add',
       };
-    case 'ai': {
-      const anchorId = AI_DEMO_ANCHORS[serviceId];
-      return anchorId ? { demoRoute: '/demo/ai', anchorId } : null;
-    }
+    case 'ai':
+      return AI_DEMO_META[serviceId] ?? null;
   }
 }

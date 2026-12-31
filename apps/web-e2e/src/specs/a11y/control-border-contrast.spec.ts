@@ -14,10 +14,13 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
     selectors: [
       '[data-testid="sidebar-quick-filter"]',
       '[data-testid="sidebar-toggle-fn"]',
-      '[data-testid="sidebar-toggle-exp"]',
       'button[title="Copy page as Markdown"]',
       '[data-testid="entry-point-filter-bar"] button[aria-pressed="false"]',
     ],
+  },
+  {
+    route: '/docs/browser-web-apis',
+    selectors: ['[data-testid="sidebar-toggle-exp"]'],
   },
   { route: '/blog', selectors: ['#blog-article-search'] },
   {
@@ -199,12 +202,11 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
           { message: `contrast on active ai-chat-stop-btn (${theme})` },
         )
         .toBeGreaterThanOrEqual(3);
-      await clickStopIfEnabled(chatStopBtn);
-
       const progressbar = page.locator(
         '[data-testid="ai-chat-context-meter"] [role="progressbar"]',
       );
       await expect(progressbar).toBeVisible();
+      await clickStopIfEnabled(chatStopBtn);
       const progressMetrics = await measureBorderContrast(progressbar);
       expect(progressMetrics.borderWidth).toBe('1px');
       expect(progressMetrics.borderStyle).toBe('solid');

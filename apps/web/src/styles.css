@@ -624,6 +624,8 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.85em;
     font-weight: 600;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   [data-theme='angular-helpers-light'] .docs-inline-code {
@@ -670,6 +672,8 @@ html[data-release-banner-dismissed='1'] app-release-announcement-banner {
     border-radius: var(--ah-radius-3xl);
     box-shadow: var(--ah-shadow-card);
     position: relative;
+    min-width: 0;
+    overflow-x: clip;
   }
 
   .demo-card-interactive {

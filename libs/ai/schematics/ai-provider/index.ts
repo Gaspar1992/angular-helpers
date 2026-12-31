@@ -12,12 +12,13 @@ import {
   type Tree,
 } from '@angular-devkit/schematics';
 import { getProjectSourceRoot } from '../../../../scripts/schematics/ng-add-utils';
-import type { Schema } from './schema';
+import type { AiProviderPreset, Schema } from './schema';
 
 const VALID_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9-_]*$/;
 
 /**
- * Schematic that scaffolds a custom fallback `AiProvider` adapter and optional unit test.
+ * Schematic that scaffolds a streaming `AiProvider` built on `@angular-helpers/ai/providers`
+ * (`defineAiProviderDriver()` + `createAiProvider()` or a built-in driver preset) and an optional unit test.
  */
 export function aiProvider(options: Schema): Rule {
   return (tree: Tree) => {
@@ -29,6 +30,7 @@ export function aiProvider(options: Schema): Rule {
     }
 
     const dasherizedName = strings.dasherize(rawName);
+    const preset: AiProviderPreset = options.preset ?? 'custom';
     const sourceRoot = getProjectSourceRoot(tree, options.project);
     const basePath = options.path
       ? options.path.replace(/\/$/, '')
@@ -45,6 +47,7 @@ export function aiProvider(options: Schema): Rule {
       applyTemplates({
         ...strings,
         name: dasherizedName,
+        preset,
       }),
       move(targetDir),
     ]);

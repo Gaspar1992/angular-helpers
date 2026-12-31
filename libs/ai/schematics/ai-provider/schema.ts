@@ -1,3 +1,11 @@
+export type AiProviderPreset =
+  | 'custom'
+  | 'http-proxy'
+  | 'openai'
+  | 'gemini'
+  | 'anthropic'
+  | 'ollama';
+
 /**
  * Options for the @angular-helpers/ai:ai-provider schematic.
  */
@@ -6,6 +14,12 @@ export interface Schema {
    * Name of the custom AI provider adapter to generate.
    */
   name: string;
+
+  /**
+   * Driver preset to scaffold.
+   * @default "custom"
+   */
+  preset?: AiProviderPreset;
 
   /**
    * Directory path where the provider files should be created.

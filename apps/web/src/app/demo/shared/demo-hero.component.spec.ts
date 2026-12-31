@@ -24,7 +24,7 @@ class ProjectedHeroHostComponent {
 }
 
 describe('DemoHeroComponent', () => {
-  it('renders a two-line subtitle without single-line desktop clamping', () => {
+  it('renders the full subtitle without line clamping', () => {
     const subtitle =
       'Trigger deterministic browser API mocks and verify Angular Signal state streams without mutating globalThis.';
 
@@ -39,7 +39,7 @@ describe('DemoHeroComponent', () => {
     const paragraph = el.querySelector<HTMLParagraphElement>('p');
     expect(paragraph).toBeTruthy();
     expect(paragraph?.textContent?.trim()).toBe(subtitle);
-    expect(paragraph?.classList.contains('line-clamp-2')).toBe(true);
+    expect(paragraph?.classList.contains('line-clamp-2')).toBe(false);
     expect(paragraph?.classList.contains('sm:line-clamp-1')).toBe(false);
   });
 
@@ -109,14 +109,15 @@ describe('DemoHeroComponent', () => {
     expect(eyebrow?.classList.contains('hidden')).toBe(false);
   });
 
-  it('hides package-prefixed eyebrow on mobile while keeping projected content above wrapped tags', () => {
+  it('keeps package-prefixed eyebrow visible on mobile while keeping projected content above wrapped tags', () => {
     const fixture = TestBed.createComponent(ProjectedHeroHostComponent);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     const eyebrow = el.querySelector<HTMLElement>('[data-testid="demo-hero-eyebrow"]');
-    expect(eyebrow?.classList.contains('hidden')).toBe(true);
-    expect(eyebrow?.classList.contains('lg:inline-flex')).toBe(true);
+    expect(eyebrow?.classList.contains('inline-flex')).toBe(true);
+    expect(eyebrow?.classList.contains('hidden')).toBe(false);
+    expect(eyebrow?.classList.contains('lg:inline-flex')).toBe(false);
 
     const projected = el.querySelector<HTMLElement>('[data-testid="projected-subtitle"]');
     const tags = el.querySelector<HTMLElement>('[data-testid="demo-hero-tags"]');

@@ -505,6 +505,51 @@ describe('BlogPostComponent', () => {
     expect(navigateSpy).not.toHaveBeenCalled();
   });
 
+  it('preserves inline code markup, accessible labels, and .heading-anchor navigation in wrapped h2 and h3 headings', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const router = TestBed.inject(Router);
+    const route = TestBed.inject(ActivatedRoute);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <h2 id="breaking-changes-migration-guide">Breaking Changes &amp; <code>@angular-helpers/core</code> Migration Guide<a class="heading-anchor" href="blog/worker-http-performance-boost#breaking-changes-migration-guide" aria-label="Link to Breaking Changes &amp; @angular-helpers/core Migration Guide">#</a></h2>
+        <h3 id="1-angular-helperssecurity22120-pure-feature-based-providesecurity">1. <code>@angular-helpers/security@22.12.0</code>: Pure Feature-Based <code>provideSecurity</code><a class="heading-anchor" href="blog/worker-http-performance-boost#1-angular-helperssecurity22120-pure-feature-based-providesecurity" aria-label="Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity">#</a></h3>
+      `),
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const h2 = el.querySelector<HTMLHeadingElement>('.prose-angular h2')!;
+    const h3 = el.querySelector<HTMLHeadingElement>('.prose-angular h3')!;
+
+    expect(Array.from(h2.children).map((node) => node.tagName)).toEqual(['CODE', 'A']);
+    expect(Array.from(h3.children).map((node) => node.tagName)).toEqual(['CODE', 'CODE', 'A']);
+
+    const h2Anchor = h2.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+    const h3Anchor = h3.querySelector<HTMLAnchorElement>('.heading-anchor')!;
+
+    expect(h2Anchor.getAttribute('aria-label')).toBe(
+      'Link to Breaking Changes & @angular-helpers/core Migration Guide',
+    );
+    expect(h3Anchor.getAttribute('aria-label')).toBe(
+      'Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity',
+    );
+
+    const h3Click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    h3Anchor.dispatchEvent(h3Click);
+    await Promise.resolve();
+
+    expect(h3Click.defaultPrevented).toBe(true);
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: route,
+      fragment: '1-angular-helperssecurity22120-pure-feature-based-providesecurity',
+      queryParamsHandling: 'preserve',
+    });
+  });
+
   it('handles non-fragment anchors, malformed fragments, same-fragment scroll fallback, and reduced motion', async () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const router = TestBed.inject(Router);
@@ -1338,7 +1383,6 @@ describe('BlogPostComponent', () => {
     expect(
       el.querySelector('[data-purpose="mobile-install-bar"]')?.getAttribute('lang'),
     ).toBeNull();
-
     const tryInstallSection = el.querySelector('section[aria-labelledby="try-install-heading"]');
     expect(tryInstallSection?.getAttribute('lang')).toBeNull();
     const taglineParagraph = tryInstallSection?.querySelector('#try-install-heading + p');
@@ -1363,6 +1407,25 @@ describe('BlogPostComponent', () => {
     const installCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
     expect(installCards.length).toBeGreaterThan(0);
     for (const card of installCards) {
+      expect(card.getAttribute('lang')).toBeNull();
+    }
+    // Also verify the fallback @else sidebar explore card (when no relatedPackage matches) omits lang="en"
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        slug: 'general-spanish-article-es',
+        title: 'Guía general de arquitectura Angular',
+        publishedAt: '2026-06-01',
+        tags: ['angular', 'architecture'],
+        excerpt: 'Notas de arquitectura en español.',
+        lang: 'es',
+      },
+    });
+    fixture.detectChanges();
+
+    const fallbackInstallCards = Array.from(el.querySelectorAll('[data-purpose="install-card"]'));
+    expect(fallbackInstallCards.length).toBeGreaterThan(0);
+    for (const card of fallbackInstallCards) {
       expect(card.getAttribute('lang')).toBeNull();
     }
   });
@@ -1595,5 +1658,154 @@ describe('BlogPostComponent', () => {
     fixture.componentRef.setInput('post', MOCK_POST);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="translation-switcher"]')).toBeNull();
+  });
+
+  it('syncs @next heading, prerelease badge, and command without duplicate dist-tags for channel: next and experimental AI posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+
+    // Case 1: channel: 'next' post targeting a latest-channel package (@angular-helpers/core)
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'core-state-signal-state-and-storage-sync',
+        channel: 'next',
+        tags: ['core', 'signals', 'state'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const sidebarCard = el.querySelector('aside [data-purpose="install-card"]');
+    const mobileBar = el.querySelector('[data-purpose="mobile-install-bar"]');
+    const bottomCta = el.querySelector('section[aria-labelledby="try-install-heading"]');
+
+    expect(fixture.componentInstance.installReleaseChannel()).toBe('next');
+    expect(fixture.componentInstance.installPackageName()).toBe('@angular-helpers/core@next');
+    expect(sidebarCard?.querySelector('p')?.textContent?.trim()).toBe('@angular-helpers/core@next');
+    expect(
+      sidebarCard?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/core@next');
+    expect(
+      mobileBar?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/core@next');
+    expect(
+      bottomCta?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/core@next',
+    );
+
+    // Case 2: channel: 'experimental' post targeting @angular-helpers/ai (package default is next)
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'ai-browser-native-prompt-api-and-webmcp',
+        channel: 'experimental',
+        tags: ['ai', 'angular', 'prompt-api'],
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.installReleaseChannel()).toBe('next');
+    expect(fixture.componentInstance.installPackageName()).toBe('@angular-helpers/ai@next');
+    expect(sidebarCard?.querySelector('p')?.textContent?.trim()).toBe('@angular-helpers/ai@next');
+    expect(
+      sidebarCard?.querySelector('[data-testid="install-channel-badge"]')?.textContent?.trim(),
+    ).toBe('Prerelease (@next)');
+    expect(
+      sidebarCard?.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+    expect(
+      mobileBar?.querySelector('[data-testid="mobile-install-command"]')?.textContent?.trim(),
+    ).toBe('pnpm add @angular-helpers/ai@next');
+    expect(bottomCta?.querySelector('[data-testid="install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+  });
+
+  it('renders Spanish Prelanzamiento (@next) badge in blog install switchers on Spanish AI post routes', async () => {
+    TestBed.resetTestingModule();
+    window.sessionStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [BlogPostComponent],
+      providers: [
+        provideRouter([{ path: 'blog/:slug', component: BlogPostComponent }]),
+        {
+          provide: LiveAnnouncerService,
+          useValue: { announce: announceMock, clear: vi.fn() },
+        },
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/blog/ai-browser-native-prompt-api-and-webmcp-es');
+
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        slug: 'ai-browser-native-prompt-api-and-webmcp-es',
+        lang: 'es',
+        channel: 'experimental',
+        tags: ['ai', 'angular', 'prompt-api'],
+      },
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const badges = Array.from(
+      el.querySelectorAll<HTMLElement>('[data-testid="install-channel-badge"]'),
+    );
+    expect(badges.length).toBe(3);
+    for (const badge of badges) {
+      expect(badge.textContent?.trim()).toBe('Prelanzamiento (@next)');
+    }
+    expect(el.textContent).not.toContain('Prerelease (@next)');
+    expect(el.querySelector('[data-testid="sidebar-install-command"]')?.textContent?.trim()).toBe(
+      'pnpm add @angular-helpers/ai@next',
+    );
+    window.sessionStorage.clear();
+  });
+
+  it('copies only .code-line-content joined by newlines when line-number gutters are rendered', async () => {
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      html: sanitizer.bypassSecurityTrustHtml(`
+        <div class="code-block-wrapper">
+          <div class="code-header">
+            <span class="lang-badge">ts</span>
+            <button type="button" class="copy-btn">Copy</button>
+          </div>
+          <pre><code class="hljs language-ts has-line-formatting"><span class="code-line"><span class="code-line-number" role="presentation" aria-hidden="true">1</span><span class="code-line-content">const first = 1;</span></span><span class="code-line code-line-highlighted"><span class="code-line-number" role="presentation" aria-hidden="true">2</span><span class="code-line-content">const second = 2;</span></span></code></pre>
+        </div>
+      `),
+    });
+    fixture.detectChanges();
+
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(writeTextMock).toHaveBeenCalledWith('const first = 1;\nconst second = 2;');
+    expect(copyBtn.textContent).toBe('Copied!');
   });
 });

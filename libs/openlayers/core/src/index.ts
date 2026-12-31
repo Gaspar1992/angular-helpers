@@ -22,6 +22,7 @@ export {
   type SyncFeaturesOptions,
 } from './utils/feature-sync.util';
 export { resolveVectorSourceConfig } from './utils/vector-source.util';
+export { getMapViewProjection, onMapReady, type MapReadyService } from './utils/map-lifecycle.util';
 export { provideOpenLayers, type OlFeature, type OlFeatureKind } from './config/providers';
 export { withProjections, type Proj4Definition } from './config/with-projections';
 export type {

@@ -1,0 +1,461 @@
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  injectLanguageDetector,
+  injectRewriter,
+  injectSummarizer,
+  injectTranslator,
+  injectWriter,
+} from '@angular-helpers/ai/tasks';
+import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { DemoCardComponent } from '../../shared/demo-card.component';
+import { AI_SNIPPETS } from '../ai.snippets';
+
+export type AiTaskMode = 'summarize' | 'translate' | 'detect' | 'write' | 'rewrite';
+type TargetLanguage = 'es' | 'fr' | 'de';
+
+interface TaskModeOption {
+  readonly id: AiTaskMode;
+  readonly label: string;
+  readonly apiName: string;
+  readonly defaultInput: string;
+}
+
+const TASK_MODES: readonly TaskModeOption[] = [
+  {
+    id: 'summarize',
+    label: 'Summarize',
+    apiName: 'injectSummarizer',
+    defaultInput:
+      '@angular-helpers/ai wraps Chrome Built-in AI APIs in reactive Angular signals. When native browser models are unavailable, it falls back deterministically so developers can test every workflow offline.',
+  },
+  {
+    id: 'translate',
+    label: 'Translate',
+    apiName: 'injectTranslator',
+    defaultInput: 'Hello developers, welcome to Angular signals for on-device AI.',
+  },
+  {
+    id: 'detect',
+    label: 'Detect Language',
+    apiName: 'injectLanguageDetector',
+    defaultInput: 'Hola equipo, las señales de Angular simplifican el streaming de IA.',
+  },
+  {
+    id: 'write',
+    label: 'Write',
+    apiName: 'injectWriter',
+    defaultInput: 'Release note announcing zoneless signal streaming for @angular-helpers/ai',
+  },
+  {
+    id: 'rewrite',
+    label: 'Rewrite',
+    apiName: 'injectRewriter',
+    defaultInput: "We don't need API keys to test local AI flows in StackBlitz.",
+  },
+];
+
+const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }[] = [
+  {
+    label: 'Spanish',
+    text: 'Hola equipo, las señales de Angular simplifican el streaming de IA.',
+  },
+  {
+    label: 'French',
+    text: 'Bonjour, les signaux Angular rendent le navigateur plus réactif.',
+  },
+  {
+    label: 'German',
+    text: 'Hallo Entwickler, Angular-Signale laufen direkt im Browser.',
+  },
+  {
+    label: 'Japanese',
+    text: 'こんにちは、AngularシグナルでオンデバイスAIを動かします。',
+  },
+  {
+    label: 'English',
+    text: 'Angular signals power zero-config on-device AI workflows.',
+  },
+];
+
+@Component({
+  selector: 'app-ai-tasks-suite-widget',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DecimalPipe, DemoCardComponent],
+  host: { class: 'block' },
+  template: `
+    <app-demo-card [demo]="demo">
+      <ng-container demo-badges>
+        <span class="badge badge-sm badge-secondary font-mono">@ANGULAR-HELPERS/AI/TASKS</span>
+      </ng-container>
+
+      <div class="space-y-4" data-testid="ai-tasks-suite-widget">
+        <!-- Task Mode Switcher -->
+        <div
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="AI task mode switcher"
+          data-testid="ai-tasks-mode-switcher"
+        >
+          @for (mode of modes; track mode.id) {
+            <button
+              type="button"
+              class="btn btn-sm font-semibold"
+              [class.btn-primary]="activeMode() === mode.id"
+              [class.btn-outline]="activeMode() !== mode.id"
+              [attr.aria-pressed]="activeMode() === mode.id"
+              [attr.data-testid]="'ai-task-mode-' + mode.id"
+              (click)="selectMode(mode.id)"
+            >
+              {{ mode.label }}
+            </button>
+          }
+        </div>
+
+        <!-- Mode-specific secondary controls -->
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-base-content/10 bg-base-200/50 px-3.5 py-2.5 text-xs"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono font-semibold text-primary"
+              >{{ activeModeConfig().apiName }}()</span
+            >
+            <span class="badge badge-xs badge-outline font-mono">{{ activeProviderKind() }}</span>
+          </div>
+
+          @if (activeMode() === 'translate') {
+            <div class="flex items-center gap-2">
+              <label for="ai-translate-target" class="font-medium text-base-content/75">
+                Target language:
+              </label>
+              <select
+                id="ai-translate-target"
+                class="select select-bordered select-xs bg-base-100"
+                [value]="targetLanguage()"
+                (change)="onTargetLanguageChange($event)"
+                data-testid="ai-translate-target-select"
+              >
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+              </select>
+            </div>
+          }
+
+          @if (activeMode() === 'detect') {
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-base-content/65 font-medium">Samples:</span>
+              @for (sample of detectSamples; track sample.label) {
+                <button
+                  type="button"
+                  class="rounded-full border border-border-control bg-base-100/80 px-2 py-0.5 text-xs text-base-content hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                  (click)="applySample(sample.text)"
+                >
+                  {{ sample.label }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Input & Action Area -->
+        <div class="space-y-2.5">
+          <label for="ai-tasks-input" class="block text-xs font-semibold text-base-content/75">
+            Input text
+          </label>
+          <textarea
+            id="ai-tasks-input"
+            rows="3"
+            class="textarea textarea-bordered w-full bg-base-100 text-sm"
+            [value]="inputText()"
+            (input)="onInput($event)"
+            data-testid="ai-tasks-input"
+          ></textarea>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm font-semibold"
+              [disabled]="isGenerating() || !inputText().trim()"
+              (click)="runTask()"
+              data-testid="ai-tasks-run-btn"
+            >
+              Run {{ activeModeConfig().label }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm font-semibold"
+              [disabled]="!isGenerating()"
+              (click)="abortTask()"
+              data-testid="ai-tasks-stop-btn"
+            >
+              Stop
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline btn-error btn-sm font-semibold"
+              (click)="resetTask()"
+              data-testid="ai-tasks-clear-btn"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        @if (errorMessage(); as errText) {
+          <div
+            role="alert"
+            class="rounded-xl border border-error/30 bg-error/10 px-3.5 py-2 text-xs font-medium text-error"
+            data-testid="ai-tasks-error"
+          >
+            {{ errText }}
+          </div>
+        }
+
+        <!-- Output Surface -->
+        <div
+          class="rounded-xl border border-base-content/10 bg-base-100/70 p-4 min-h-[120px]"
+          data-testid="ai-tasks-output"
+        >
+          @if (activeMode() === 'detect') {
+            @if (detector.results().length === 0) {
+              <p class="m-0 text-xs text-base-content/60">
+                Click "Run Detect Language" to inspect ranked BCP-47 language candidates.
+              </p>
+            } @else {
+              <div class="space-y-2.5" data-testid="ai-language-detections">
+                @for (item of detector.results(); track item.detectedLanguage) {
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-mono font-semibold text-base-content">
+                        {{ item.detectedLanguage }}
+                      </span>
+                      <span class="font-mono text-base-content/75">
+                        {{ item.confidence * 100 | number: '1.0-1' }}%
+                      </span>
+                    </div>
+                    <progress
+                      class="progress progress-primary w-full h-2"
+                      [value]="item.confidence * 100"
+                      max="100"
+                      [attr.aria-label]="'Confidence for ' + item.detectedLanguage"
+                    ></progress>
+                  </div>
+                }
+              </div>
+            }
+          } @else {
+            @if (activeTextOutput(); as text) {
+              <pre
+                class="m-0 whitespace-pre-wrap font-sans text-sm text-base-content leading-relaxed"
+                data-testid="ai-tasks-text-output"
+                >{{ text }}</pre>
+            } @else {
+              <p class="m-0 text-xs text-base-content/60">
+                Click "Run {{ activeModeConfig().label }}" to execute with native Built-in AI or
+                automatic prompt fallback.
+              </p>
+            }
+          }
+        </div>
+      </div>
+    </app-demo-card>
+  `,
+})
+export class AiTasksSuiteWidgetComponent {
+  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  protected readonly demo = AI_SNIPPETS.tasksSuite;
+  protected readonly modes = TASK_MODES;
+  protected readonly detectSamples = DETECT_SAMPLES;
+
+  protected readonly activeMode = signal<AiTaskMode>('summarize');
+  protected readonly targetLanguage = signal<TargetLanguage>('es');
+  protected readonly inputText = signal(TASK_MODES[0].defaultInput);
+
+  readonly summarizer = injectSummarizer({ type: 'key-points', length: 'short' });
+  readonly translatorEs = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' });
+  readonly translatorFr = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'fr' });
+  readonly translatorDe = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'de' });
+  readonly detector = injectLanguageDetector({
+    expectedInputLanguages: ['en', 'es', 'fr', 'de', 'ja'],
+  });
+  readonly writer = injectWriter({ tone: 'neutral', length: 'short' });
+  readonly rewriter = injectRewriter({ tone: 'more-formal', length: 'as-is' });
+
+  protected readonly activeModeConfig = computed(
+    () => TASK_MODES.find((m) => m.id === this.activeMode()) ?? TASK_MODES[0],
+  );
+
+  private readonly activeTranslator = computed(() => {
+    switch (this.targetLanguage()) {
+      case 'fr':
+        return this.translatorFr;
+      case 'de':
+        return this.translatorDe;
+      default:
+        return this.translatorEs;
+    }
+  });
+
+  protected readonly activeProviderKind = computed(() => {
+    switch (this.activeMode()) {
+      case 'summarize':
+        return this.summarizer.providerKind();
+      case 'translate':
+        return this.activeTranslator().providerKind();
+      case 'detect':
+        return this.detector.providerKind();
+      case 'write':
+        return this.writer.providerKind();
+      case 'rewrite':
+        return this.rewriter.providerKind();
+    }
+  });
+
+  protected readonly isGenerating = computed(() => {
+    switch (this.activeMode()) {
+      case 'summarize':
+        return this.summarizer.isGenerating();
+      case 'translate':
+        return this.activeTranslator().isGenerating();
+      case 'detect':
+        return this.detector.isGenerating();
+      case 'write':
+        return this.writer.isGenerating();
+      case 'rewrite':
+        return this.rewriter.isGenerating();
+    }
+  });
+
+  protected readonly activeTextOutput = computed(() => {
+    switch (this.activeMode()) {
+      case 'summarize':
+        return this.summarizer.text();
+      case 'translate':
+        return this.activeTranslator().text();
+      case 'write':
+        return this.writer.text();
+      case 'rewrite':
+        return this.rewriter.text();
+      default:
+        return '';
+    }
+  });
+
+  protected readonly errorMessage = computed(() => {
+    let err: unknown = null;
+    switch (this.activeMode()) {
+      case 'summarize':
+        err = this.summarizer.error();
+        break;
+      case 'translate':
+        err = this.activeTranslator().error();
+        break;
+      case 'detect':
+        err = this.detector.error();
+        break;
+      case 'write':
+        err = this.writer.error();
+        break;
+      case 'rewrite':
+        err = this.rewriter.error();
+        break;
+    }
+    if (!err) return null;
+    return err instanceof Error ? err.message : String(err);
+  });
+
+  protected selectMode(mode: AiTaskMode): void {
+    this.activeMode.set(mode);
+    const config = TASK_MODES.find((m) => m.id === mode);
+    if (config) {
+      this.inputText.set(config.defaultInput);
+    }
+  }
+
+  protected applySample(text: string): void {
+    this.inputText.set(text);
+  }
+
+  protected onInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement | null;
+    if (target) {
+      this.inputText.set(target.value);
+    }
+  }
+
+  protected onTargetLanguageChange(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    if (target && (target.value === 'es' || target.value === 'fr' || target.value === 'de')) {
+      this.targetLanguage.set(target.value);
+    }
+  }
+
+  protected async runTask(): Promise<void> {
+    const text = this.inputText().trim();
+    if (!text) return;
+    this.liveAnnouncer.announce(`Running ${this.activeModeConfig().label} task.`);
+    try {
+      switch (this.activeMode()) {
+        case 'summarize':
+          await this.summarizer.summarizeStreaming(text);
+          break;
+        case 'translate':
+          await this.activeTranslator().translateStreaming(text);
+          break;
+        case 'detect':
+          await this.detector.detect(text);
+          break;
+        case 'write':
+          await this.writer.writeStreaming(text);
+          break;
+        case 'rewrite':
+          await this.rewriter.rewriteStreaming(text);
+          break;
+      }
+      this.liveAnnouncer.announce(`${this.activeModeConfig().label} task complete.`);
+    } catch {
+      // Captured reactively in task handle error()
+    }
+  }
+
+  protected abortTask(): void {
+    switch (this.activeMode()) {
+      case 'summarize':
+        this.summarizer.abort();
+        break;
+      case 'translate':
+        this.activeTranslator().abort();
+        break;
+      case 'detect':
+        this.detector.abort();
+        break;
+      case 'write':
+        this.writer.abort();
+        break;
+      case 'rewrite':
+        this.rewriter.abort();
+        break;
+    }
+  }
+
+  protected resetTask(): void {
+    switch (this.activeMode()) {
+      case 'summarize':
+        this.summarizer.reset();
+        break;
+      case 'translate':
+        this.activeTranslator().reset();
+        break;
+      case 'detect':
+        this.detector.reset();
+        break;
+      case 'write':
+        this.writer.reset();
+        break;
+      case 'rewrite':
+        this.rewriter.reset();
+        break;
+    }
+  }
+}

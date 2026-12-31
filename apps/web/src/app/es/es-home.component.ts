@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LocaleService } from '../core/services/locale.service';
-import { PackageManagerService } from '../core/services/package-manager.service';
 import { isNextChannel } from '../core/config/release-channel';
-import { injectPackageInstallCopy } from '../shared/utils/package-install-copy';
 import { SeoService } from '../core/services/seo.service';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { ExternalLinkIconComponent } from '../shared/components/external-link-icon/external-link-icon.component';
 import { PackageIconComponent } from '../shared/components/package-icon/package-icon.component';
+import { PackageInstallCommandComponent } from '../shared/components/package-install-command/package-install-command.component';
 import {
   PackageManagerSwitcherComponent,
   type PackageInstallOption,
@@ -23,6 +22,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
     RouterLink,
     ExternalLinkIconComponent,
     PackageIconComponent,
+    PackageInstallCommandComponent,
     PackageManagerSwitcherComponent,
     ShareActionsComponent,
     SiteFooterComponent,
@@ -250,7 +250,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
             </p>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             @for (pkg of packages; track pkg.npmPackage) {
               <article
                 class="demo-card demo-card-interactive flex flex-col gap-3.5 p-5 h-full min-w-0"
@@ -314,31 +314,14 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 </ul>
 
                 <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2.5">
-                  <div
-                    class="flex items-center justify-between gap-2 rounded-lg border border-base-300 bg-base-100 px-2.5 py-1.5 min-w-0"
-                  >
-                    <code
-                      data-testid="es-package-install-cmd"
-                      class="block min-w-0 flex-1 truncate select-all font-mono text-[11px] text-base-content/85"
-                      [title]="pmService.getInstallCommand(pkg.npmPackage)"
-                    >
-                      {{ pmService.getInstallCommand(pkg.npmPackage) }}
-                    </code>
-                    <button
-                      type="button"
-                      data-testid="es-package-copy-btn"
-                      class="btn btn-xs btn-ghost font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
-                      [class.text-success]="copiedPackage() === pkg.npmPackage"
-                      [attr.aria-label]="
-                        copiedPackage() === pkg.npmPackage
-                          ? 'Comando de instalación copiado para ' + pkg.npmPackage
-                          : 'Copiar comando de instalación para ' + pkg.npmPackage
-                      "
-                      (click)="copyPackageCommand(pkg.npmPackage)"
-                    >
-                      {{ copiedPackage() === pkg.npmPackage ? 'Copiado' : 'Copiar' }}
-                    </button>
-                  </div>
+                  <app-package-install-command
+                    [npmPackage]="pkg.npmPackage"
+                    variant="card"
+                    locale="es"
+                    commandTestId="es-package-install-cmd"
+                    buttonTestId="es-package-copy-btn"
+                    analyticsSource="es-package-card"
+                  />
 
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <a
@@ -436,13 +419,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 })
 export class EsHomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly installCopy = injectPackageInstallCopy({
-    resetMs: 1800,
-    analyticsSource: 'es-package-card',
-    resetOnPackageManagerChange: true,
-  });
   protected readonly locale = inject(LocaleService);
-  protected readonly pmService = inject(PackageManagerService);
 
   protected readonly packages = ES_PACKAGES;
   protected readonly readmeEsUrl = README_ES_GITHUB_URL;
@@ -452,7 +429,6 @@ export class EsHomeComponent {
     npmPackage: pkg.npmPackage,
   }));
   protected readonly selectedPackage = signal(ES_PACKAGES[0].npmPackage);
-  protected readonly copiedPackage = this.installCopy.copiedKey;
   protected readonly isNextChannel = isNextChannel;
 
   constructor() {
@@ -472,14 +448,6 @@ export class EsHomeComponent {
         { hreflang: 'es', url: '/es' },
         { hreflang: 'x-default', url: '/' },
       ],
-    });
-  }
-
-  protected copyPackageCommand(npmPackage: string): Promise<boolean> {
-    return this.installCopy.copy({
-      key: npmPackage,
-      npmPackage,
-      successAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
     });
   }
 }

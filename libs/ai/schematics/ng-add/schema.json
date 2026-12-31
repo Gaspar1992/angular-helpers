@@ -17,7 +17,15 @@
       "default": ["built-in-prompt", "tool-registry"],
       "items": {
         "type": "string",
-        "enum": ["built-in-prompt", "tool-registry", "fallback-provider", "webmcp"]
+        "enum": [
+          "built-in-prompt",
+          "tool-registry",
+          "fallback-provider",
+          "provider",
+          "routing-policy",
+          "task-prompt-fallback",
+          "webmcp"
+        ]
       },
       "x-prompt": {
         "message": "Which tree-shakable AI features would you like to enable?",
@@ -33,8 +41,20 @@
             "label": "withToolRegistry() — DI-scoped AiToolRegistry for typed AI tools"
           },
           {
+            "value": "provider",
+            "label": "withProvider() — Register a built-in streaming provider from @angular-helpers/ai/providers"
+          },
+          {
             "value": "fallback-provider",
-            "label": "withFallbackProvider() — Scaffold a custom fallback AiProvider stub for non-Chromium browsers"
+            "label": "withFallbackProvider() — Scaffold src/app/ai/fallback-ai.provider.ts backed by @angular-helpers/ai/providers"
+          },
+          {
+            "value": "routing-policy",
+            "label": "withRoutingPolicy() — Configure multi-provider routing policy (built-in-first, ready-first, fallback-first)"
+          },
+          {
+            "value": "task-prompt-fallback",
+            "label": "withTaskPromptFallback() — Enable prompt fallback for W3C tasks (@angular-helpers/ai/tasks)"
           },
           {
             "value": "webmcp",
@@ -42,6 +62,47 @@
           }
         ]
       }
+    },
+    "providerPreset": {
+      "type": "string",
+      "description": "Built-in provider preset from @angular-helpers/ai/providers to wire with withProvider() or fallback-provider.",
+      "enum": ["none", "http-proxy", "openai", "gemini", "anthropic", "ollama"],
+      "default": "none",
+      "x-prompt": {
+        "message": "Which built-in provider preset would you like to configure?",
+        "type": "list",
+        "items": [
+          {
+            "value": "none",
+            "label": "None (skip extra provider preset)"
+          },
+          {
+            "value": "http-proxy",
+            "label": "http-proxy — createHttpProxyProvider() BFF endpoint (recommended for production browser apps)"
+          },
+          {
+            "value": "openai",
+            "label": "openai — createOpenAiCompatibleProvider() via BFF proxy (/api/ai/openai)"
+          },
+          {
+            "value": "gemini",
+            "label": "gemini — createGeminiProvider() via BFF proxy (/api/ai/gemini)"
+          },
+          {
+            "value": "anthropic",
+            "label": "anthropic — createAnthropicProvider() via BFF proxy (/api/ai/anthropic)"
+          },
+          {
+            "value": "ollama",
+            "label": "ollama — createOllamaProvider() local Ollama instance (http://localhost:11434)"
+          }
+        ]
+      }
+    },
+    "routingPolicy": {
+      "type": "string",
+      "description": "Default provider routing policy passed to withRoutingPolicy().",
+      "enum": ["built-in-first", "ready-first", "fallback-first"]
     },
     "skipInstall": {
       "type": "boolean",

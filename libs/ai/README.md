@@ -1,6 +1,6 @@
 # `@angular-helpers/ai`
 
-Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (`window.LanguageModel` or a pluggable fallback provider) and outbound tool exposure via Angular 22 WebMCP.
+Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (`window.LanguageModel` or built-in streaming cloud/BFF providers), multi-provider routing, tool-calling agents, reactive resources, W3C task primitives, deterministic `TestBed` testing, and outbound tool exposure via Angular 22 WebMCP.
 
 ## Compatibility
 
@@ -9,37 +9,46 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
-### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.0`)
+### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.1`)
 
 - `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
-- `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness)
-- `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, and BFF proxy wire drivers)
+- `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness with `provideAiTesting()` and `AiTestingController`)
+- `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, BFF HTTP proxy, and ADK proxy wire drivers)
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
+- `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
 
 ## Installation
 
-Install the current `latest` release (`0.1.0`, includes `.` and `./webmcp` plus the `ng-add` schematic):
+Install with Angular CLI schematics:
 
 ```bash
 ng add @angular-helpers/ai
 ```
 
-Select the tree-shakable features you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
+Select the tree-shakable features, built-in provider preset, and routing policy you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
 
 ```bash
-ng add @angular-helpers/ai --features=built-in-prompt,fallback-provider
+ng add @angular-helpers/ai \
+  --features=built-in-prompt,provider,routing-policy,task-prompt-fallback,tool-registry \
+  --provider-preset=http-proxy \
+  --routing-policy=ready-first
 ```
 
 Available `--features` values:
 
 - `built-in-prompt` — `withBuiltInPrompt()` (default)
 - `tool-registry` — `withToolRegistry()` (default)
-- `fallback-provider` — scaffolds `src/app/ai/fallback-ai.provider.ts` and wires `withFallbackProvider(() => createFallbackAiProvider())`
+- `provider` — wires `withProvider()` using a built-in streaming factory from `@angular-helpers/ai/providers` (defaults to `createHttpProxyProvider({ url: '/api/ai' })`)
+- `fallback-provider` — scaffolds `src/app/ai/fallback-ai.provider.ts` backed by `@angular-helpers/ai/providers` and wires `withFallbackProvider(() => createFallbackAiProvider())`
+- `routing-policy` — wires `withRoutingPolicy()` (`built-in-first`, `ready-first`, or `fallback-first`)
+- `task-prompt-fallback` — imports `withTaskPromptFallback()` from `@angular-helpers/ai/tasks` so W3C task primitives can degrade to your configured `AiProvider`
 - `webmcp` — on Angular 22+, imports `withWebMcpBridge` from `@angular-helpers/ai/webmcp` and places `withWebMcpBridge()` after `withToolRegistry()` (safely skipped with guidance on Angular 20–21)
+
+Available `--provider-preset` values: `none` (default), `http-proxy`, `openai`, `gemini`, `anthropic`, `ollama`. Browser presets default to BFF proxy routes (`/api/ai/...`) or local Ollama (`http://localhost:11434`) so cloud API keys stay on your server.
 
 ## Code Generators (`@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
 
 Scaffold a typed `defineAiTool(...)` module and unit test:
 
@@ -47,13 +56,16 @@ Scaffold a typed `defineAiTool(...)` module and unit test:
 ng generate @angular-helpers/ai:ai-tool search-docs
 ```
 
-Scaffold a custom fallback `AiProvider` adapter and unit test:
+Scaffold a streaming wire driver built on `defineAiProviderDriver()` + `createAiProvider()` (or choose a built-in `--preset` such as `http-proxy`, `openai`, `gemini`, `anthropic`, or `ollama`):
 
 ```bash
-ng generate @angular-helpers/ai:ai-provider openai
+ng generate @angular-helpers/ai:ai-provider custom-gateway
+ng generate @angular-helpers/ai:ai-provider claude --preset=anthropic
 ```
 
 ## Quick Start
+
+Register Chrome's on-device Prompt API and tool registry (`@angular-helpers/ai@0.1.0` / `latest`):
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
@@ -63,6 +75,37 @@ export const appConfig: ApplicationConfig = {
   providers: [provideAi(withBuiltInPrompt(), withToolRegistry())],
 };
 ```
+
+### Multi-Provider Routing & Task Fallback (`@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
+
+```typescript
+import type { ApplicationConfig } from '@angular/core';
+import {
+  provideAi,
+  withBuiltInPrompt,
+  withProvider,
+  withRoutingPolicy,
+  withToolRegistry,
+} from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
+import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('bff', () => createHttpProxyProvider({ url: '/api/ai' })),
+      withRoutingPolicy('ready-first'),
+      withTaskPromptFallback(),
+      withToolRegistry(),
+    ),
+  ],
+};
+```
+
+`withRoutingPolicy()` supports `'built-in-first'` (default), `'ready-first'` (prefer any immediately `'available'` provider before `'downloadable'` ones), `'fallback-first'`, or an explicit ordered list of provider IDs (for example `['built-in', 'bff']`). Individual handles can also pin a named provider with `{ provider: 'bff' }`.
 
 ## Core Primitives
 
@@ -98,7 +141,7 @@ export class AiSummarizerComponent {
 
 ### `injectChat`
 
-Multi-turn streaming chat with message history, status signals, and context window metrics (`contextUsage`, `contextWindow`; `contextUtilization` is available in `@angular-helpers/ai@next`):
+Multi-turn streaming chat with message history, status signals, and context window metrics (`contextUsage`, `contextWindow`, and `contextUtilization` in `@angular-helpers/ai@next`):
 
 ```typescript
 import { Component } from '@angular/core';
@@ -126,14 +169,15 @@ export class AiChatComponent {
 }
 ```
 
-### `injectStructuredObject`
+### `injectStructuredObject` & Standard Schema Validation
 
-Infer TypeScript output types directly from a `const` JSON Schema without external schema libraries:
+Infer TypeScript output types from either a zero-dependency `const` JSON Schema (`latest`) **or** any [Standard Schema v1](https://standardschema.dev/) validator (such as Zod, Valibot, or ArkType) with automatic runtime validation (`StandardSchemaV1` requires `@angular-helpers/ai@next`):
 
 ```typescript
 import { Component } from '@angular/core';
-import { injectStructuredObject } from '@angular-helpers/ai';
+import { injectStructuredObject, type StandardSchemaV1 } from '@angular-helpers/ai';
 
+// 1. Zero-dependency const JSON Schema
 const SUMMARY_SCHEMA = {
   type: 'object',
   properties: {
@@ -142,6 +186,26 @@ const SUMMARY_SCHEMA = {
   },
   required: ['title', 'highlights'],
 } as const;
+
+// 2. Or pass any Standard Schema v1 validator (e.g. z.object(...) / v.object(...))
+interface ReleaseNote {
+  readonly title: string;
+  readonly highlights: string[];
+}
+
+const releaseNoteSchema: StandardSchemaV1<unknown, ReleaseNote> = {
+  '~standard': {
+    version: 1,
+    vendor: 'custom',
+    validate(value) {
+      const data = value as Partial<ReleaseNote>;
+      if (typeof data?.title === 'string' && Array.isArray(data.highlights)) {
+        return { value: { title: data.title, highlights: data.highlights } };
+      }
+      return { issues: [{ message: 'Expected { title: string, highlights: string[] }' }] };
+    },
+  },
+};
 
 @Component({
   selector: 'app-ai-structured',
@@ -154,6 +218,7 @@ const SUMMARY_SCHEMA = {
 })
 export class AiStructuredComponent {
   readonly result = injectStructuredObject({ schema: SUMMARY_SCHEMA });
+  readonly validated = injectStructuredObject({ schema: releaseNoteSchema });
 
   async extract(): Promise<void> {
     await this.result.submit('Summarize Angular signals and zoneless change detection.');
@@ -161,56 +226,165 @@ export class AiStructuredComponent {
 }
 ```
 
-### `withFallbackProvider`
+### `aiResource` (`@next`)
 
-Route Firefox, Safari, and SSR traffic to a custom `HttpClient` cloud provider while forwarding `responseConstraint` for structured output:
+Declarative, signal-driven AI resource that automatically reruns and aborts prior in-flight prompts whenever signals read inside `request()` change. Runs in isolated stateless sessions by default (`sessionMode: 'stateless'`) and supports both text and structured schema modes:
 
 ```typescript
-import { inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import {
-  provideAi,
-  promptInputToText,
-  withBuiltInPrompt,
-  withFallbackProvider,
-  type AiPromptInput,
-  type AiProvider,
-  type AiSession,
-} from '@angular-helpers/ai';
+import { Component, signal } from '@angular/core';
+import { aiResource } from '@angular-helpers/ai';
 
-function createCloudProvider(): AiProvider {
-  const http = inject(HttpClient);
-  return {
-    kind: 'fallback',
-    availability: async () => 'available',
-    createSession: async (): Promise<AiSession> => {
-      const prompt = (input: AiPromptInput): Promise<string> =>
-        firstValueFrom(
-          http.post('/api/ai', { prompt: promptInputToText(input) }, { responseType: 'text' }),
-        );
+const TOPIC_BRIEF_SCHEMA = {
+  type: 'object',
+  properties: {
+    headline: { type: 'string' },
+    takeaways: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['headline', 'takeaways'],
+} as const;
 
-      return {
-        prompt,
-        async *promptStreaming(input: AiPromptInput) {
-          yield await prompt(input);
-        },
-        promptStructured: <T>(input: AiPromptInput, responseConstraint: object): Promise<T> =>
-          firstValueFrom(
-            http.post<T>('/api/ai/structured', {
-              prompt: promptInputToText(input),
-              responseConstraint,
-            }),
-          ),
-        destroy: () => undefined,
-      };
+@Component({
+  selector: 'app-topic-brief',
+  template: `
+    <input [value]="topic()" (input)="topic.set($any($event.target).value)" />
+    @if (brief.isLoading()) {
+      <p>Generating brief…</p>
+    }
+    @if (brief.value(); as data) {
+      <h3>{{ data.headline }}</h3>
+    }
+  `,
+})
+export class TopicBriefComponent {
+  readonly topic = signal('Angular Signals');
+
+  readonly brief = aiResource({
+    systemPrompt: 'Write a concise engineering brief.',
+    request: () => {
+      const q = this.topic().trim();
+      return q ? `Explain ${q} for senior Angular developers.` : undefined;
     },
-  };
+    schema: TOPIC_BRIEF_SCHEMA,
+  });
 }
+```
 
-export const appConfig = {
-  providers: [provideAi(withBuiltInPrompt(), withFallbackProvider(createCloudProvider))],
-};
+### `injectAiAgent` (`@next`)
+
+Multi-step tool-calling agent loop with reactive `steps()`, `activeToolCalls()`, human-in-the-loop `pendingApprovals()` / `respondToToolApproval()`, configurable `maxSteps`, and lifecycle hooks (`prepareStep`, `onStepStart`, `onToolCall`, `onStepFinish`, `stopWhen`):
+
+```typescript
+import { Component } from '@angular/core';
+import { defineAiTool, injectAiAgent } from '@angular-helpers/ai';
+
+const lookupOrderTool = defineAiTool({
+  name: 'lookup_order',
+  description: 'Looks up an order status by ID',
+  inputSchema: {
+    type: 'object',
+    properties: { orderId: { type: 'string' } },
+    required: ['orderId'],
+  } as const,
+  needsApproval: true,
+  execute: ({ orderId }) => ({ orderId, status: 'shipped' }),
+});
+
+@Component({
+  selector: 'app-support-agent',
+  template: `
+    <p>Status: {{ agent.status() }} · Steps: {{ agent.steps().length }}</p>
+    @for (approval of agent.pendingApprovals(); track approval.toolCallId) {
+      <button
+        type="button"
+        (click)="agent.respondToToolApproval({ toolCallId: approval.toolCallId, approved: true })"
+      >
+        Approve {{ approval.toolCall.name }}
+      </button>
+    }
+    <button type="button" (click)="ask()">Check order</button>
+  `,
+})
+export class SupportAgentComponent {
+  readonly agent = injectAiAgent({
+    systemPrompt: 'You are a helpful order support agent.',
+    tools: [lookupOrderTool],
+    maxSteps: 4,
+  });
+
+  async ask(): Promise<void> {
+    await this.agent.run('Where is order ORD-42?');
+  }
+}
+```
+
+## W3C Built-In AI Tasks (`@angular-helpers/ai/tasks` — `@next`)
+
+Signal-first wrappers for the W3C Built-in AI task APIs (`injectSummarizer`, `injectTranslator`, `injectLanguageDetector`, `injectWriter`, `injectRewriter`) with opt-in prompt fallback via `withTaskPromptFallback()` or per-handle `{ fallback: 'prompt' }`:
+
+```typescript
+import { Component } from '@angular/core';
+import {
+  injectLanguageDetector,
+  injectRewriter,
+  injectSummarizer,
+  injectTranslator,
+  injectWriter,
+} from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-ai-tasks',
+  template: `
+    <button type="button" (click)="runAll()">Run tasks</button>
+    <p>Summary: {{ summarizer.text() }}</p>
+    <p>Detected: {{ detector.topLanguage()?.detectedLanguage }}</p>
+    <p>Spanish: {{ translator.text() }}</p>
+    <p>Draft: {{ writer.text() }}</p>
+    <p>Polished: {{ rewriter.text() }}</p>
+  `,
+})
+export class AiTasksComponent {
+  readonly summarizer = injectSummarizer({ type: 'key-points', length: 'short' });
+  readonly detector = injectLanguageDetector();
+  readonly translator = injectTranslator({ sourceLanguage: 'en', targetLanguage: 'es' });
+  readonly writer = injectWriter({ tone: 'neutral', length: 'short' });
+  readonly rewriter = injectRewriter({ tone: 'more-formal', length: 'shorter' });
+
+  async runAll(): Promise<void> {
+    const sample = 'Angular 22 introduces zoneless defaults and signal-first ergonomics.';
+    await this.summarizer.summarizeStreaming(sample);
+    await this.detector.detect(sample);
+    await this.translator.translateStreaming(sample);
+    await this.writer.writeStreaming('Draft a 1-sentence changelog entry for Angular 22.');
+    await this.rewriter.rewriteStreaming(sample);
+  }
+}
+```
+
+## Deterministic Unit Testing (`@angular-helpers/ai/testing` — `@next`)
+
+Test components and services with `provideAiTesting()` and `AiTestingController` (modeled on Angular's `HttpTestingController`)—zero browser model downloads, zero network flakiness:
+
+```typescript
+import { TestBed } from '@angular/core/testing';
+import { injectLanguageModel } from '@angular-helpers/ai';
+import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
+
+TestBed.configureTestingModule({
+  providers: [provideAiTesting()],
+});
+
+const controller = TestBed.inject(AiTestingController);
+const model = TestBed.runInInjectionContext(() => injectLanguageModel());
+
+const pending = model.promptStreaming('Explain Angular signals');
+const req = controller.expectOne('Explain Angular signals');
+req.emitChunk('Signals track ');
+req.emitChunk('fine-grained state.');
+req.complete();
+
+await pending;
+// model.text() === 'Signals track fine-grained state.'
+controller.verify();
 ```
 
 ### Angular 22 WebMCP (`@angular-helpers/ai/webmcp`)
@@ -248,15 +422,15 @@ export class DashboardFiltersComponent {
 
 Full multi-file TypeScript and HTML recipes are available in the interactive docs:
 
-- **Hybrid Built-In + Cloud `HttpClient` Fallback**: Prefer Chrome's on-device Prompt API and route unsupported browsers to your Angular `HttpClient` backend — see [`withFallbackProvider` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-fallback-provider).
+- **Hybrid Built-In + BFF Proxy Routing**: Prefer Chrome's on-device Prompt API and route unsupported browsers through `createHttpProxyProvider()`, `withProvider()`, and `withRoutingPolicy()` — see [`withFallbackProvider` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-fallback-provider).
 - **Streaming Chat with Abort & Context Budget Tracking**: Multi-turn chat with `injectChat()`, mid-stream `stop()`, and live `contextUsage()` / `contextWindow()` metrics — see [`injectChat` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-chat).
-- **Structured JSON Extraction into Angular Forms**: Infer output types from a `const` JSON Schema with `injectStructuredObject()` and patch `ReactiveFormsModule` controls — see [`injectStructuredObject` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-structured-object).
+- **Structured JSON Extraction into Angular Forms**: Infer output types from a `const` JSON Schema or Standard Schema validator with `injectStructuredObject()` and patch `ReactiveFormsModule` controls — see [`injectStructuredObject` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-structured-object).
 - **Angular 22 WebMCP Tool & Signal Exposure**: Share `AiToolRegistry` tools and signal snapshots with browser agents via `@angular-helpers/ai/webmcp` — see [`withWebMcpBridge` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/with-web-mcp-bridge).
-- **Deterministic Unit Testing with a Mock `AiProvider`**: Test components with `TestBed` and `withFallbackProvider()` without browser model downloads or network calls — see [`injectLanguageModel` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-language-model).
+- **Deterministic Unit Testing with `provideAiTesting()` & `AiTestingController`**: Assert prompts, stream incremental chunks, simulate errors, and call `controller.verify()` in `TestBed` without browser model downloads or network calls — see [`injectLanguageModel` guide](https://gaspar1992.github.io/angular-helpers/docs/ai/inject-language-model).
 
 ## Providers (`@angular-helpers/ai/providers` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
 
 Zero-dependency, tree-shakable secondary entry point built on an Abstract Factory + Protocol Driver architecture:
 
@@ -393,6 +567,63 @@ export const adkWebHandler = createAdkWebHandler({
   runner: registryRunner,
   resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
 });
+```
+
+## Angular Forms Primitives (`@angular-helpers/ai/forms` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
+
+Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@angular/forms` is declared as an optional peer dependency so non-form consumers incur zero overhead):
+
+- `injectAiFormAutofill` — streams `DeepPartial<T>` previews on top of `injectStructuredObject`, preserves dirty controls by default (`preserveDirty: true`), supports selective `apply()` and one-step `revert()` snapshots, and maps `AiSchemaValidationError` issues onto matching form control paths.
+- `injectAiFieldCompletion` — streams debounced, abortable inline suggestions on top of `aiResource` with explicit `accept()` and `dismiss()` actions.
+- `createAiAsyncValidator` — creates a debounced, abortable Angular `AsyncValidatorFn` returning standard `ValidationErrors` when a control value violates semantic criteria.
+
+```typescript
+import { Component } from '@angular/core';
+import { FormControl, FormGroup } from '@angular/forms';
+import {
+  createAiAsyncValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+} from '@angular-helpers/ai/forms';
+
+const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    bio: { type: 'string' },
+  },
+  required: ['name', 'bio'],
+} as const;
+
+@Component({
+  selector: 'app-profile-form',
+  template: '',
+})
+export class ProfileFormComponent {
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true }),
+    bio: new FormControl('', {
+      nonNullable: true,
+      asyncValidators: [
+        createAiAsyncValidator({
+          criteria: 'Must be a professional bio without personal phone numbers.',
+        }),
+      ],
+    }),
+  });
+
+  readonly autofill = injectAiFormAutofill({
+    form: this.form,
+    schema: PROFILE_SCHEMA,
+  });
+
+  readonly bioCompletion = injectAiFieldCompletion({
+    control: this.form.controls.bio,
+    buildPrompt: (val) => `Suggest a concise continuation for this bio: ${val}`,
+  });
+}
 ```
 
 ## Interactive Documentation & Demo

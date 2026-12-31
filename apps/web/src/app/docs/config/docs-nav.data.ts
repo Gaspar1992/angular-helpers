@@ -160,6 +160,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'linkedControlValue',
+            route: '/docs/core/linked-control-value',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'controlStatusSignal',
             route: '/docs/core/control-status-signal',
             hasFn: true,
@@ -433,6 +439,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'injectWindowScroll',
             route: '/docs/browser-web-apis/inject-window-scroll',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectScroll',
+            route: '/docs/browser-web-apis/inject-scroll',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectInfiniteScroll',
+            route: '/docs/browser-web-apis/inject-infinite-scroll',
             hasFn: true,
             since: AngularVersion.v22,
           },
@@ -899,6 +917,10 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             label: 'parsePartialJson',
             route: '/docs/ai/parse-partial-json',
             hasFn: true,
+          },
+          {
+            label: 'Angular Forms',
+            route: '/docs/ai/ai-forms',
           },
         ],
       },
