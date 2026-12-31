@@ -22,7 +22,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 46,
-    endLine: 363,
+    endLine: 364,
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
@@ -41,13 +41,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 155,
-    endLine: 157,
+    startLine: 116,
+    endLine: 118,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 345,
-    endLine: 424,
+    startLine: 339,
+    endLine: 418,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
@@ -66,8 +66,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 243,
-    endLine: 1311,
+    startLine: 245,
+    endLine: 1334,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
@@ -686,8 +686,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/linked-query-param': {
     sourcePath: 'libs/core/router/src/linked-query-param.ts',
-    startLine: 343,
-    endLine: 463,
+    startLine: 391,
+    endLine: 556,
   },
   '/docs/core/mutation-signal': {
     sourcePath: 'libs/core/src/fns/mutation-signal.ts',
@@ -926,8 +926,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/security/rate-limiter': {
     sourcePath: 'libs/security/session/src/services/rate-limiter.service.ts',
-    startLine: 96,
-    endLine: 584,
+    startLine: 99,
+    endLine: 599,
   },
   '/docs/security/regex-security': {
     sourcePath: 'libs/security/regex/src/services/regex-security.service.ts',
@@ -1077,7 +1077,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/worker-http/realtime': {
     sourcePath: 'libs/worker-http/realtime/src/worker-handler.ts',
     startLine: 12,
-    endLine: 247,
+    endLine: 265,
   },
   '/docs/worker-http/serializer': {
     sourcePath: 'libs/worker-http/serializer/src/structured-clone-serializer.ts',
@@ -1111,8 +1111,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
-    startLine: 66,
-    endLine: 377,
+    startLine: 70,
+    endLine: 406,
   },
   '/docs/yjs/inject-yjs-undo-manager': {
     sourcePath: 'libs/yjs/src/yjs-undo.ts',

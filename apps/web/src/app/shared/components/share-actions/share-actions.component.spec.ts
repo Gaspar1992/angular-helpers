@@ -460,4 +460,39 @@ describe('ShareActionsComponent', () => {
       'https://gaspar1992.github.io/angular-helpers/blog/signals#intro',
     );
   });
+
+  it('emits actionCompleted for linkedin click and copy success, and does not emit on clipboard failure', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'Browser Web APIs Demo');
+    fixture.componentRef.setInput('url', '/demo/browser-apis');
+    fixture.componentRef.setInput('layout', 'menu');
+    fixture.detectChanges();
+
+    const emitted: Array<'linkedin' | 'copy'> = [];
+    fixture.componentInstance.actionCompleted.subscribe((action) => emitted.push(action));
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+    expect(emitted).toEqual(['linkedin']);
+
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(emitted).toEqual(['linkedin', 'copy']);
+
+    writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.copyFailed()).toBe(true);
+    expect(emitted).toEqual(['linkedin', 'copy']);
+  });
 });
