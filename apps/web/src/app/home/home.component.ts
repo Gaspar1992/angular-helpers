@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   inject,
   linkedSignal,
@@ -10,10 +9,10 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import { SeoService } from '../core/services/seo.service';
 import { PackageManagerService } from '../core/services/package-manager.service';
-import { getPackageReleaseChannel } from '../core/config/release-channel';
+import { isNextChannel } from '../core/config/release-channel';
+import { injectPackageInstallCopy } from '../shared/utils/package-install-copy';
 import { GENERATED_METADATA } from '../core/config/packages.generated';
 import type { PackageInfo } from '../core/config/packages.data';
 import { HOME_FEATURES, HOME_STATS, HOME_PACKAGES, HOME_CODE_TABS } from './config/home.config';
@@ -566,14 +565,11 @@ import {
 })
 export class HomeComponent {
   private readonly seo = inject(SeoService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly installCopy = injectPackageInstallCopy({ resetMs: 2000 });
   protected readonly pmService = inject(PackageManagerService);
   private readonly installBar = viewChild(PackageManagerSwitcherComponent);
 
-  protected readonly copiedPkg = signal<string | null>(null);
-  private copyResetTimer?: ReturnType<typeof setTimeout>;
+  protected readonly copiedPkg = this.installCopy.copiedKey;
 
   constructor() {
     this.seo.updateMetadata({
@@ -588,12 +584,6 @@ export class HomeComponent {
         { hreflang: 'es', url: '/es' },
         { hreflang: 'x-default', url: '/' },
       ],
-    });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
     });
   }
 
@@ -617,9 +607,7 @@ export class HomeComponent {
     () => this.activeTab().npmPackage ?? '@angular-helpers/browser-web-apis',
   );
 
-  protected isNextChannel(npmPackage: string): boolean {
-    return getPackageReleaseChannel(npmPackage) === 'next';
-  }
+  protected readonly isNextChannel = isNextChannel;
 
   protected isCardExpanded(npmPackage: string): boolean {
     return this.expandedCards().has(npmPackage);
@@ -661,19 +649,10 @@ export class HomeComponent {
   }
 
   protected async copyPackageInstallCommand(pkg: PackageInfo): Promise<void> {
-    const command = this.pmService.getInstallCommand(pkg.npmPackage);
-    const success = await this.clipboard.writeText(command);
-    if (success) {
-      this.copiedPkg.set(pkg.npmPackage);
-      this.liveAnnouncer.announce(
-        `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
-      );
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copiedPkg.set(null);
-      }, 2000);
-    }
+    await this.installCopy.copy({
+      key: pkg.npmPackage,
+      npmPackage: pkg.npmPackage,
+      successAnnouncement: `Install command for ${pkg.title ?? pkg.name} copied to clipboard`,
+    });
   }
 }

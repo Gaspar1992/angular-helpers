@@ -69,16 +69,9 @@ function resolveRealtimeWorker(source: RealtimeWorkerSource): ResolvedRealtimeWo
   }
 
   if (typeof source === 'function') {
-    const worker = source();
-    if ('start' in worker && typeof worker.start === 'function') {
-      worker.start();
-    }
-    return { worker, ownsWorker: true };
+    return { worker: source(), ownsWorker: true };
   }
 
-  if ('start' in source && typeof source.start === 'function') {
-    source.start();
-  }
   return { worker: source, ownsWorker: false };
 }
 
