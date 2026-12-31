@@ -196,6 +196,74 @@ describe('@angular-helpers/core/router', () => {
         expect(id()).toBe('none');
       });
     });
+
+    it('skips redundant transform and downstream computed evaluations on unrelated params emissions', () => {
+      const stub = createStubRoute({ params: { id: '42', tab: 'overview' } });
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stub.route }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const idTransform = vi.fn((v: string) => ({ id: Number(v) }));
+        const missingTransform = vi.fn((v: string) => ({ value: v }));
+        const allTransform = vi.fn((p: Params) => Object.keys(p).length);
+
+        const id = injectParams('id', { transform: idTransform });
+        const missing = injectParams('missing', {
+          transform: missingTransform,
+          defaultValue: { value: 'none' },
+        });
+        const allCount = injectParams({ transform: allTransform });
+
+        let idComputedRuns = 0;
+        let missingComputedRuns = 0;
+        const idDerived = computed(() => {
+          idComputedRuns++;
+          return id()?.id;
+        });
+        const missingDerived = computed(() => {
+          missingComputedRuns++;
+          return missing().value;
+        });
+
+        const initialIdRef = id();
+        expect(idDerived()).toBe(42);
+        expect(missingDerived()).toBe('none');
+        expect(allCount()).toBe(2);
+        expect(idTransform).toHaveBeenCalledTimes(1);
+        expect(missingTransform).not.toHaveBeenCalled();
+        expect(allTransform).toHaveBeenCalledTimes(1);
+        expect(idComputedRuns).toBe(1);
+        expect(missingComputedRuns).toBe(1);
+
+        // Unrelated param changes and nullish (undefined -> null) transition skip keyed transforms
+        stub.emitParams({ id: '42', tab: 'details', extra: '1' });
+        stub.emitParams({ id: '42', tab: 'settings', missing: null as unknown as string });
+
+        expect(id()).toBe(initialIdRef);
+        expect(idDerived()).toBe(42);
+        expect(missingDerived()).toBe('none');
+        expect(idTransform).toHaveBeenCalledTimes(1);
+        expect(missingTransform).not.toHaveBeenCalled();
+        expect(idComputedRuns).toBe(1);
+        expect(missingComputedRuns).toBe(1);
+        expect(allCount()).toBe(3);
+        expect(allTransform).toHaveBeenCalledTimes(3);
+
+        // Re-emitting the exact same record reference skips whole-record transform
+        const sameRecord: Params = { id: '42', tab: 'same' };
+        stub.emitParams(sameRecord);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+        stub.emitParams(sameRecord);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+
+        // Changing the watched key re-runs transform and notifies downstream computed
+        stub.emitParams({ id: '99', tab: 'same' });
+        expect(idDerived()).toBe(99);
+        expect(idTransform).toHaveBeenCalledTimes(2);
+        expect(idComputedRuns).toBe(2);
+      });
+    });
   });
 
   describe('injectQueryParams', () => {
@@ -246,6 +314,65 @@ describe('@angular-helpers/core/router', () => {
 
       expect(page()).toBe(1);
       expect(all()).toEqual({});
+    });
+
+    it('skips redundant transform and downstream computed evaluations on unrelated queryParams emissions', () => {
+      const stub = createStubRoute({ queryParams: { filter: 'open', page: '1' } });
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stub.route }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const filterTransform = vi.fn((v: string) => ({ filter: v }));
+        const allTransform = vi.fn((q: Params) => ({ ...q }));
+
+        const filter = injectQueryParams('filter', { transform: filterTransform });
+        const absent = injectQueryParams('absent', { defaultValue: 'default' });
+        const all = injectQueryParams({ transform: allTransform });
+
+        let filterComputedRuns = 0;
+        let absentComputedRuns = 0;
+        const filterDerived = computed(() => {
+          filterComputedRuns++;
+          return filter()?.filter;
+        });
+        const absentDerived = computed(() => {
+          absentComputedRuns++;
+          return absent();
+        });
+
+        const initialFilterRef = filter();
+        expect(filterDerived()).toBe('open');
+        expect(absentDerived()).toBe('default');
+        expect(all()).toEqual({ filter: 'open', page: '1' });
+        expect(filterTransform).toHaveBeenCalledTimes(1);
+        expect(allTransform).toHaveBeenCalledTimes(1);
+
+        // Unrelated sibling updates and nullish transitions skip keyed work
+        stub.emitQueryParams({ filter: 'open', page: '2' });
+        stub.emitQueryParams({ filter: 'open', page: '3', absent: null as unknown as string });
+
+        expect(filter()).toBe(initialFilterRef);
+        expect(filterDerived()).toBe('open');
+        expect(absentDerived()).toBe('default');
+        expect(filterTransform).toHaveBeenCalledTimes(1);
+        expect(filterComputedRuns).toBe(1);
+        expect(absentComputedRuns).toBe(1);
+        expect(allTransform).toHaveBeenCalledTimes(3);
+
+        // Same record reference skips whole-record transform
+        const sameRecord: Params = { filter: 'open', page: '4' };
+        stub.emitQueryParams(sameRecord);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+        stub.emitQueryParams(sameRecord);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+
+        // Changing watched key updates transform and downstream computed
+        stub.emitQueryParams({ filter: 'closed', page: '4' });
+        expect(filterDerived()).toBe('closed');
+        expect(filterTransform).toHaveBeenCalledTimes(2);
+        expect(filterComputedRuns).toBe(2);
+      });
     });
   });
 
@@ -300,6 +427,66 @@ describe('@angular-helpers/core/router', () => {
       expect(title()).toBe('Home');
       expect(raw()).toBeUndefined();
       expect(all()).toEqual({});
+    });
+
+    it('skips redundant transform and downstream computed evaluations on unrelated route data emissions', () => {
+      const sharedMeta = { version: 1 };
+      const stub = createStubRoute({ data: { meta: sharedMeta, title: 'Home' } });
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stub.route }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const metaTransform = vi.fn((v: { version: number }) => ({ v: v.version }));
+        const allTransform = vi.fn((d: Data) => Object.keys(d).length);
+
+        const meta = injectRouteData('meta', { transform: metaTransform });
+        const absent = injectRouteData('absent', { defaultValue: 'fallback' });
+        const allCount = injectRouteData({ transform: allTransform });
+
+        let metaComputedRuns = 0;
+        let absentComputedRuns = 0;
+        const metaDerived = computed(() => {
+          metaComputedRuns++;
+          return meta()?.v;
+        });
+        const absentDerived = computed(() => {
+          absentComputedRuns++;
+          return absent();
+        });
+
+        const initialMetaRef = meta();
+        expect(metaDerived()).toBe(1);
+        expect(absentDerived()).toBe('fallback');
+        expect(allCount()).toBe(2);
+        expect(metaTransform).toHaveBeenCalledTimes(1);
+        expect(allTransform).toHaveBeenCalledTimes(1);
+
+        // Unrelated data emissions with same meta reference and nullish absent key skip keyed work
+        stub.emitData({ meta: sharedMeta, title: 'Dashboard', extra: true });
+        stub.emitData({ meta: sharedMeta, title: 'Settings', absent: null });
+
+        expect(meta()).toBe(initialMetaRef);
+        expect(metaDerived()).toBe(1);
+        expect(absentDerived()).toBe('fallback');
+        expect(metaTransform).toHaveBeenCalledTimes(1);
+        expect(metaComputedRuns).toBe(1);
+        expect(absentComputedRuns).toBe(1);
+        expect(allTransform).toHaveBeenCalledTimes(3);
+
+        // Same record reference skips whole-record transform
+        const sameData: Data = { meta: sharedMeta, title: 'Same' };
+        stub.emitData(sameData);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+        stub.emitData(sameData);
+        expect(allTransform).toHaveBeenCalledTimes(4);
+
+        // New meta reference updates transform and downstream computed
+        stub.emitData({ meta: { version: 2 }, title: 'Same' });
+        expect(metaDerived()).toBe(2);
+        expect(metaTransform).toHaveBeenCalledTimes(2);
+        expect(metaComputedRuns).toBe(2);
+      });
     });
   });
 
@@ -943,6 +1130,87 @@ describe('@angular-helpers/core/router', () => {
       expect(cmp.q()).toBe('signals');
       expect(cmp.page()).toBe(5);
       expect(cmp.compact()).toBe(true);
+    });
+
+    it('skips redundant parse, defaultValue factory, and downstream computed evaluations on unrelated queryParams emissions', () => {
+      const stub = createStubRoute({ queryParams: { tags: 'angular,signals', q: 'init' } });
+      const sourceTab = signal('overview');
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stub.route }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const parseTags = vi.fn((v: string | null) => (v ? v.split(',') : []));
+        const defaultFactory = vi.fn(() => ({ label: 'default' }));
+        const parseTab = vi.fn((v: string | null) => (v ? v.toUpperCase() : null));
+
+        const tags = linkedQueryParam('tags', { parse: parseTags });
+        const missing = linkedQueryParam('missing', {
+          parse: (v) => (v ? { label: v } : null),
+          defaultValue: defaultFactory,
+        });
+        const tab = linkedQueryParam('tab', { source: sourceTab, parse: parseTab });
+
+        let tagsComputedRuns = 0;
+        let missingComputedRuns = 0;
+        const tagsCount = computed(() => {
+          tagsComputedRuns++;
+          return tags().length;
+        });
+        const missingLabel = computed(() => {
+          missingComputedRuns++;
+          return missing().label;
+        });
+
+        const initialTagsRef = tags();
+        const initialMissingRef = missing();
+        expect(tagsCount()).toBe(2);
+        expect(missingLabel()).toBe('default');
+        expect(tab()).toBe('overview');
+        expect(parseTags).toHaveBeenCalledTimes(1);
+        expect(defaultFactory).toHaveBeenCalledTimes(1);
+        expect(tagsComputedRuns).toBe(1);
+        expect(missingComputedRuns).toBe(1);
+
+        // Unrelated query parameter emissions do not re-parse or re-run defaultValue() or computed()
+        for (let i = 0; i < 10; i++) {
+          stub.emitQueryParams({
+            tags: 'angular,signals',
+            q: `search-${i}`,
+            missing: i % 2 === 0 ? undefined : (null as unknown as string),
+          });
+        }
+
+        expect(tags()).toBe(initialTagsRef);
+        expect(missing()).toBe(initialMissingRef);
+        expect(tagsCount()).toBe(2);
+        expect(missingLabel()).toBe('default');
+        expect(parseTags).toHaveBeenCalledTimes(1);
+        expect(defaultFactory).toHaveBeenCalledTimes(1);
+        expect(tagsComputedRuns).toBe(1);
+        expect(missingComputedRuns).toBe(1);
+
+        // Reactive source updates still reset the signal even when raw query param did not change
+        sourceTab.set('api');
+        expect(tab()).toBe('api');
+
+        // Local set() override is preserved across unrelated sibling emissions
+        tags.set(['custom']);
+        expect(tagsCount()).toBe(1);
+        expect(tagsComputedRuns).toBe(2);
+        stub.emitQueryParams({ tags: 'angular,signals', q: 'after-local-set' });
+        expect(tags()).toEqual(['custom']);
+        expect(parseTags).toHaveBeenCalledTimes(1);
+        expect(tagsComputedRuns).toBe(2);
+
+        // Changing the watched key re-parses and notifies downstream computed
+        stub.emitQueryParams({ tags: 'router,core,signals', q: 'after-local-set' });
+        expect(tags()).toEqual(['router', 'core', 'signals']);
+        expect(tagsCount()).toBe(3);
+        expect(parseTags).toHaveBeenCalledTimes(2);
+        expect(tagsComputedRuns).toBe(3);
+      });
     });
   });
 });
