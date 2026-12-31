@@ -608,5 +608,61 @@ describe('PackageManagerSwitcherComponent', () => {
         fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
       ).toBe('pnpm add @angular-helpers/core');
     });
+
+    it('does not duplicate @next when pkg already includes a dist-tag', () => {
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/ai@next');
+      fixture.componentRef.setInput('releaseChannel', 'next');
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="install-command"]')?.textContent?.trim(),
+      ).toBe('pnpm add @angular-helpers/ai@next');
+    });
+
+    it('renders localized Spanish channel badges on /es for next and unpublished channels', async () => {
+      @Component({ template: '' })
+      class DummyRouteComponent {}
+
+      TestBed.resetTestingModule();
+      window.sessionStorage.clear();
+      TestBed.configureTestingModule({
+        imports: [PackageManagerSwitcherComponent],
+        providers: [
+          provideRouter([
+            { path: '', component: DummyRouteComponent },
+            { path: 'es', component: DummyRouteComponent },
+          ]),
+          PackageManagerService,
+          {
+            provide: LiveAnnouncerService,
+            useValue: { announce: announceMock, clear: vi.fn() },
+          },
+        ],
+      });
+
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/es');
+
+      const fixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      fixture.componentRef.setInput('pkg', '@angular-helpers/ai');
+      fixture.detectChanges();
+
+      const badge = fixture.nativeElement.querySelector(
+        '[data-testid="install-channel-badge"]',
+      ) as HTMLElement | null;
+      expect(badge?.textContent?.trim()).toBe('Prelanzamiento (@next)');
+      expect(fixture.nativeElement.textContent).not.toContain('Prerelease (@next)');
+
+      fixture.componentRef.setInput('releaseChannel', 'unpublished');
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement
+          .querySelector('[data-testid="install-channel-badge"]')
+          ?.textContent?.trim(),
+      ).toBe('Disponible en la próxima versión');
+      window.sessionStorage.clear();
+    });
   });
 });

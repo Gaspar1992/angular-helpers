@@ -205,7 +205,7 @@ const INTERFACE_COLUMNS = [
                 [sourceUrl]="sourceUrl()"
               />
 
-              @if (s.releaseChannel === 'unpublished') {
+              @if (releaseChannel() === 'unpublished') {
                 <div
                   role="note"
                   data-testid="unreleased-api-banner"
@@ -215,7 +215,7 @@ const INTERFACE_COLUMNS = [
                   <code class="docs-inline-code">{{ s.name }}</code> is under active development in
                   the repository and is not yet available in published npm releases.
                 </div>
-              } @else if (s.releaseChannel === 'next') {
+              } @else if (releaseChannel() === 'next') {
                 <div
                   role="note"
                   data-testid="next-channel-api-banner"
