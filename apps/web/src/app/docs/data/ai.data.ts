@@ -2131,7 +2131,7 @@ export const aiProviders = provideAi(
     name: 'Google ADK SSR Integration',
     apiName: '@angular-helpers/ai/adk',
     description:
-      'Server-only secondary entry point (`@angular-helpers/ai/adk`) that bridges Google ADK (`@google/adk`) `Runner` instances to Angular SSR via standard Web Fetch (`createAdkWebHandler`) and Express (`createAdkExpressHandler`) SSE handlers, plus `toAdkFunctionTool` for adapting `AiToolDescriptor` tools.',
+      'Server-only secondary entry point (`@angular-helpers/ai/adk`) that bridges Google ADK (`@google/adk`) `Runner` instances to Angular SSR via Web Fetch (`createAdkWebHandler`) and Express (`createAdkExpressHandler`) SSE handlers, adapts `AiToolDescriptor` tools (`toAdkFunctionTool`), and adds multi-model `BaseLlm` support for Anthropic, OpenAI / OpenAI-compatible endpoints (LM Studio, vLLM, Groq, Together), and local Ollama via `AdkWireDriverLlm` and `LLMRegistry` helpers.',
     scope: 'helper',
     importPath: '@angular-helpers/ai/adk',
     releaseChannel: 'next',
@@ -2161,14 +2161,97 @@ export const aiProviders = provideAi(
           'Adapts an `@angular-helpers/ai` `AiToolDescriptor` (JSON Schema or Standard Schema v1) into a Google ADK `FunctionTool` with runtime argument validation.',
         returns: 'FunctionTool<AdkToolParametersSchema>',
       },
+      {
+        name: 'AdkWireDriverLlm',
+        signature:
+          'new AdkWireDriverLlm<TConfig>(params: AdkWireDriverLlmParams<TConfig>): BaseLlm',
+        description:
+          'Google ADK `BaseLlm` subclass adapting any `@angular-helpers/ai/providers` `AiWireDriver` to `generateContentAsync(llmRequest, stream, abortSignal)` with tool calling, streaming/non-streaming translation, usage metadata, and `AbortSignal` cancellation.',
+        returns: 'AdkWireDriverLlm<TConfig>',
+      },
+      {
+        name: 'createAdkAnthropicModel',
+        signature:
+          'createAdkAnthropicModel(config: AdkAnthropicModelConfig): AdkWireDriverLlm<AnthropicProviderConfig>',
+        description:
+          'Creates a Google ADK `BaseLlm` backed by Anthropic Messages API (`/v1/messages`) via `anthropicWireDriver`.',
+        returns: 'AdkWireDriverLlm<AnthropicProviderConfig>',
+      },
+      {
+        name: 'createAdkOpenAiModel',
+        signature:
+          'createAdkOpenAiModel(config: AdkOpenAiModelConfig): AdkWireDriverLlm<OpenAiCompatibleProviderConfig>',
+        description:
+          'Creates a Google ADK `BaseLlm` backed by OpenAI or any OpenAI-compatible endpoint (LM Studio, vLLM, Groq, Together, OpenRouter) via `openAiWireDriver`.',
+        returns: 'AdkWireDriverLlm<OpenAiCompatibleProviderConfig>',
+      },
+      {
+        name: 'createAdkOllamaModel',
+        signature:
+          'createAdkOllamaModel(config: AdkOllamaModelConfig): AdkWireDriverLlm<OllamaProviderConfig>',
+        description:
+          'Creates a Google ADK `BaseLlm` backed by a local Ollama instance (`http://localhost:11434/api/chat` NDJSON, no API key required) via `ollamaWireDriver`.',
+        returns: 'AdkWireDriverLlm<OllamaProviderConfig>',
+      },
+      {
+        name: 'createAdkWireModel',
+        signature:
+          'createAdkWireModel<TConfig>(driver: AiWireDriver<TConfig>, config: TConfig & { model: string }): AdkWireDriverLlm<TConfig>',
+        description: 'Creates a Google ADK `BaseLlm` backed by any custom `AiWireDriver`.',
+        returns: 'AdkWireDriverLlm<TConfig>',
+      },
+      {
+        name: 'registerAdkAnthropicModels',
+        signature:
+          'registerAdkAnthropicModels(options?: RegisterAdkAnthropicModelsOptions): BaseLlmType',
+        description:
+          'Registers Anthropic Claude model patterns (`claude-*`, `anthropic/*`) with `@google/adk` `LLMRegistry`.',
+        returns: 'BaseLlmType',
+      },
+      {
+        name: 'registerAdkOpenAiModels',
+        signature: 'registerAdkOpenAiModels(options?: RegisterAdkOpenAiModelsOptions): BaseLlmType',
+        description:
+          'Registers OpenAI / OpenAI-compatible model patterns (`openai/*`, `gpt-*`, `o1*`, `o3*`, `o4*`, `chatgpt-*`) with `@google/adk` `LLMRegistry`.',
+        returns: 'BaseLlmType',
+      },
+      {
+        name: 'registerAdkOllamaModels',
+        signature: 'registerAdkOllamaModels(options?: RegisterAdkOllamaModelsOptions): BaseLlmType',
+        description:
+          'Registers local Ollama model patterns (`ollama/*`) with `@google/adk` `LLMRegistry`.',
+        returns: 'BaseLlmType',
+      },
+      {
+        name: 'registerAdkWireModel',
+        signature:
+          'registerAdkWireModel<TConfig>(options: RegisterAdkWireModelOptions<TConfig>): BaseLlmType',
+        description:
+          'Registers any `AiWireDriver` with custom regex patterns and optional prefix stripping in `@google/adk` `LLMRegistry`.',
+        returns: 'BaseLlmType',
+      },
     ],
     example: `import type { ApplicationConfig } from '@angular/core';
 import { InMemoryRunner, LlmAgent } from '@google/adk';
 import { defineAiTool, provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
-import { createAdkExpressHandler, toAdkFunctionTool } from '@angular-helpers/ai/adk';
+import {
+  createAdkAnthropicModel,
+  createAdkExpressHandler,
+  createAdkOllamaModel,
+  createAdkOpenAiModel,
+  createAdkWebHandler,
+  registerAdkAnthropicModels,
+  registerAdkOllamaModels,
+  registerAdkOpenAiModels,
+  toAdkFunctionTool,
+} from '@angular-helpers/ai/adk';
 import { createAdkProxyProvider } from '@angular-helpers/ai/providers';
 
-// 1. Server (server.ts): mount ADK agent behind Express BFF
+declare const ANTHROPIC_API_KEY: string;
+declare const OPENAI_API_KEY: string;
+declare const GROQ_API_KEY: string;
+
+// 1. Server (server.ts): mount ADK agent with Anthropic, OpenAI/compatible, or local Ollama
 const weatherTool = toAdkFunctionTool(
   defineAiTool({
     name: 'get_weather',
@@ -2182,11 +2265,27 @@ const weatherTool = toAdkFunctionTool(
   }),
 );
 
+// Option A: Pass a BaseLlm instance directly (Anthropic, OpenAI/Groq/LM Studio/vLLM/Together, or Ollama)
+export const anthropicModel = createAdkAnthropicModel({
+  model: 'claude-sonnet-4-5',
+  apiKey: ANTHROPIC_API_KEY,
+});
+
+export const groqOrLocalOpenAiModel = createAdkOpenAiModel({
+  model: 'llama-3.3-70b-versatile',
+  baseUrl: 'https://api.groq.com/openai/v1', // or http://localhost:1234/v1 (LM Studio), vLLM, Together
+  apiKey: GROQ_API_KEY,
+});
+
+export const ollamaModel = createAdkOllamaModel({
+  model: 'llama3.2', // defaults to http://localhost:11434 (no API key required)
+});
+
 const runner = new InMemoryRunner({
   appName: 'my-angular-app',
   agent: new LlmAgent({
     name: 'assistant',
-    model: 'gemini-2.5-flash',
+    model: anthropicModel,
     instruction: 'You are a concise Angular assistant.',
     tools: [weatherTool],
   }),
@@ -2196,6 +2295,22 @@ export const adkRouteHandler = createAdkExpressHandler({
   runner,
   resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
   maxLlmCalls: 8,
+});
+
+// Option B: Register patterns with LLMRegistry so LlmAgent resolves models by string
+registerAdkAnthropicModels({ apiKey: ANTHROPIC_API_KEY });
+registerAdkOpenAiModels({ apiKey: OPENAI_API_KEY });
+registerAdkOllamaModels({ baseUrl: 'http://localhost:11434' });
+
+export const adkWebHandler = createAdkWebHandler({
+  runner: new InMemoryRunner({
+    appName: 'my-angular-app',
+    agent: new LlmAgent({
+      name: 'local_assistant',
+      model: 'ollama/llama3.2', // or 'claude-sonnet-4-5' or 'openai/gpt-4o-mini'
+      instruction: 'You are a helpful local assistant.',
+    }),
+  }),
 });
 
 // 2. Client (app.config.ts): zero @google/adk imports in browser bundle
@@ -2212,7 +2327,8 @@ export const appConfig: ApplicationConfig = {
     requiresSecureContext: false,
     notes: [
       'Keep `@angular-helpers/ai/adk` imports strictly in server files (`server.ts`, route handlers) so `@google/adk` never enters browser bundles.',
-      'Resolve `userId` and API credentials (`GEMINI_API_KEY`) strictly on the server; client-supplied `userId` or `apiKey` fields are ignored.',
+      'Resolve `userId` and provider credentials (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) strictly on the server; client-supplied `userId` or `apiKey` fields are ignored.',
+      'Use `createAdkOpenAiModel({ model, baseUrl })` to target LM Studio, vLLM, Groq, Together, OpenRouter, or any OpenAI-compatible `/v1/chat/completions` server.',
       'Omit `sessionId` (or set `stateless: true` on `createAdkProxyProvider`) to run single-turn requests via `runner.runEphemeral()`.',
     ],
   },

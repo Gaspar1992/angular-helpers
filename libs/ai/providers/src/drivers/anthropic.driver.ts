@@ -1,14 +1,9 @@
-import {
-  promptInputToText,
-  resolveJsonSchemaConstraint,
-  type AiChatMessage,
-  type AiProvider,
-  type AiToolCall,
-} from '@angular-helpers/ai';
+import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AnthropicProviderConfig } from '../providers.types';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
+import { promptInputToText } from '../session-history';
+import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 

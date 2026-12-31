@@ -510,6 +510,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'buildAdkUserContent',
     'createAdkStreamTranslationState',
     'formatSseDataFrame',
+    'geminiSchemaToJsonSchema',
     'jsonSchemaToGeminiSchema',
     'sanitizeSessionId',
     'translateAdkEventToFrames',
