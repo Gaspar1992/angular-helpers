@@ -47,7 +47,7 @@ import {
   resolveRelatedPackage,
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
-import { findNgPackages, isRuntimeSymbol } from './lib/ts-package-helpers.ts';
+import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
   checkLibraryExportCoverage,
   type LibraryDocsRegistration,
@@ -1292,18 +1292,6 @@ console.log(
   '🧬 Checking documented method signatures, component inputs, and option interface keys (AST)...',
 );
 
-function resolveAliasedSymbol(sym: ts.Symbol): ts.Symbol {
-  let resolved = sym;
-  const seen = new Set<ts.Symbol>([resolved]);
-  while (resolved.flags & ts.SymbolFlags.Alias) {
-    const next = checker.getAliasedSymbol(resolved);
-    if (!next || next === resolved || seen.has(next)) break;
-    seen.add(next);
-    resolved = next;
-  }
-  return resolved;
-}
-
 function normalizeTypeText(text: string): string {
   return text
     .replace(/\s+/g, ' ')
@@ -1327,7 +1315,7 @@ for (const ep of entryPoints) {
   for (const exp of checker.getExportsOfModule(modSym)) {
     const name = exp.getName();
     if (!pkgMap.has(name)) {
-      pkgMap.set(name, resolveAliasedSymbol(exp));
+      pkgMap.set(name, resolveAliasedSymbol(checker, exp));
     }
   }
 }
@@ -1359,7 +1347,7 @@ function getAstInputOutputNames(classSym: ts.Symbol): {
   const visited = new Set<ts.Symbol>();
 
   const collect = (sym: ts.Symbol): void => {
-    const resolved = resolveAliasedSymbol(sym);
+    const resolved = resolveAliasedSymbol(checker, sym);
     if (visited.has(resolved)) return;
     visited.add(resolved);
 
