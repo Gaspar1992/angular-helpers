@@ -10,6 +10,7 @@ import {
   type NamedCollectionConfig,
   type NamedEntityState,
   type SelectEntityId,
+  type SortComparer,
 } from './entity-models';
 
 function readSliceSignal<Slice>(state: Signal<object>, key: string): () => Slice {
@@ -29,7 +30,11 @@ function readSliceSignal<Slice>(state: Signal<object>, key: string): () => Slice
  */
 export function selectEntities<Entity>(
   state: Signal<EntityState<Entity>>,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): Signal<Entity[]>;
 export function selectEntities<Entity, Collection extends string>(
   state: Signal<NamedEntityState<Entity, Collection>>,
@@ -65,7 +70,11 @@ export function selectEntities<Entity, Collection extends string>(
  */
 export function selectEntityCount<Entity = unknown>(
   state: Signal<EntityState<Entity>>,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): Signal<number>;
 export function selectEntityCount<Entity, Collection extends string>(
   state: Signal<NamedEntityState<Entity, Collection>>,
@@ -88,7 +97,11 @@ export function selectEntityCount<Entity, Collection extends string>(
 export function selectEntityById<Entity>(
   state: Signal<EntityState<Entity>>,
   id: EntityIdSource,
-  config?: { readonly selectId?: SelectEntityId<Entity>; readonly collection?: undefined },
+  config?: {
+    readonly selectId?: SelectEntityId<Entity>;
+    readonly sortComparer?: SortComparer<Entity>;
+    readonly collection?: undefined;
+  },
 ): Signal<Entity | undefined>;
 export function selectEntityById<Entity, Collection extends string>(
   state: Signal<NamedEntityState<Entity, Collection>>,
