@@ -14,10 +14,13 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
     selectors: [
       '[data-testid="sidebar-quick-filter"]',
       '[data-testid="sidebar-toggle-fn"]',
-      '[data-testid="sidebar-toggle-exp"]',
       'button[title="Copy page as Markdown"]',
       '[data-testid="entry-point-filter-bar"] button[aria-pressed="false"]',
     ],
+  },
+  {
+    route: '/docs/browser-web-apis',
+    selectors: ['[data-testid="sidebar-toggle-exp"]'],
   },
   { route: '/blog', selectors: ['#blog-article-search'] },
   {

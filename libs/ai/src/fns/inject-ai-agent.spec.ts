@@ -14,9 +14,11 @@ import {
   provideAi,
   withBuiltInPrompt,
   withFallbackProvider,
+  withProvider,
   withToolRegistry,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
+import type { StandardSchemaV1 } from '../utils/ai-schema';
 import { defineAiTool } from '../utils/define-ai-tool';
 import { injectAiAgent } from './inject-ai-agent';
 
@@ -2420,5 +2422,324 @@ describe('injectAiAgent', () => {
     expect(firstInput[0]?.content.some((p) => p.type === 'image' && p.value === imageBytes)).toBe(
       true,
     );
+  });
+
+  it('keeps status and step.status at awaiting-approval while an auto-approved tool runs concurrently with an approval-gated tool', async () => {
+    let releaseAuto!: () => void;
+    const autoGate = new Promise<void>((resolve) => {
+      releaseAuto = resolve;
+    });
+    let releaseGated!: () => void;
+    const gatedGate = new Promise<void>((resolve) => {
+      releaseGated = resolve;
+    });
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [
+            { id: 'tc-gated', name: 'delete_record', args: { id: '42' } },
+            { id: 'tc-auto', name: 'fetch_status', args: {} },
+          ],
+        };
+      }
+      return { text: 'Both tools finished.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const gatedTool = defineAiTool({
+      name: 'delete_record',
+      description: 'Requires approval',
+      needsApproval: true,
+      execute: async () => {
+        await gatedGate;
+        return { deleted: true };
+      },
+    });
+    const autoTool = defineAiTool({
+      name: 'fetch_status',
+      description: 'Runs automatically',
+      execute: async () => {
+        await autoGate;
+        return { ok: true };
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [gatedTool, autoTool],
+        toolConcurrency: 2,
+      }),
+    );
+
+    const runPromise = agent.run('Run gated and auto tools concurrently');
+
+    await vi.waitFor(() => {
+      expect(agent.pendingApprovals().map((r) => r.toolCallId)).toEqual(['tc-gated']);
+      expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['tc-auto']);
+    });
+
+    // Auto-approved tool running concurrently must not overwrite awaiting-approval.
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    // Completing the auto-approved tool while approval is still pending must keep awaiting-approval.
+    releaseAuto();
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls()).toEqual([]);
+    });
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    // Approving the gated tool transitions step.status to running and status to calling-tool.
+    agent.respondToToolApproval({ toolCallId: 'tc-gated', approved: true });
+    expect(agent.steps()[0].status).toBe('running');
+
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['tc-gated']);
+    });
+    expect(agent.status()).toBe('calling-tool');
+    expect(agent.steps()[0].status).toBe('running');
+
+    releaseGated();
+    const reply = await runPromise;
+    expect(reply?.content).toBe('Both tools finished.');
+    expect(agent.status()).toBe('ready');
+    expect(agent.steps()[0].status).toBe('completed');
+    expect(agent.steps()[0].toolResults.map((r) => r.toolCallId)).toEqual(['tc-gated', 'tc-auto']);
+  });
+
+  it('keeps status and step.status at awaiting-approval when resolving one of two concurrent pending approvals', async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async () => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [
+            { id: 'ap-1', name: 'gated_one', args: {} },
+            { id: 'ap-2', name: 'gated_two', args: {} },
+          ],
+        };
+      }
+      return { text: 'All approvals settled.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    const gatedOne = defineAiTool({
+      name: 'gated_one',
+      description: 'First approval-gated tool',
+      needsApproval: true,
+      execute: async () => {
+        await firstGate;
+        return 'first-done';
+      },
+    });
+    const gatedTwo = defineAiTool({
+      name: 'gated_two',
+      description: 'Second approval-gated tool',
+      needsApproval: true,
+      execute: async () => {
+        await secondGate;
+        return 'second-done';
+      },
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [gatedOne, gatedTwo],
+        toolConcurrency: 2,
+      }),
+    );
+
+    const runPromise = agent.run('Run two approval-gated tools');
+
+    await vi.waitFor(() => {
+      expect(agent.pendingApprovals().map((r) => r.toolCallId)).toEqual(['ap-1', 'ap-2']);
+    });
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    // Resolving the first approval must keep awaiting-approval while ap-2 is still pending.
+    agent.respondToToolApproval({ toolCallId: 'ap-1', approved: true });
+    expect(agent.pendingApprovals().map((r) => r.toolCallId)).toEqual(['ap-2']);
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['ap-1']);
+    });
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    releaseFirst();
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls()).toEqual([]);
+    });
+    expect(agent.status()).toBe('awaiting-approval');
+    expect(agent.steps()[0].status).toBe('awaiting-approval');
+
+    // Resolving the second approval clears awaiting-approval.
+    agent.respondToToolApproval({ toolCallId: 'ap-2', approved: true });
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(agent.steps()[0].status).toBe('running');
+
+    await vi.waitFor(() => {
+      expect(agent.activeToolCalls().map((c) => c.id)).toEqual(['ap-2']);
+    });
+    expect(agent.status()).toBe('calling-tool');
+    expect(agent.steps()[0].status).toBe('running');
+
+    releaseSecond();
+    const reply = await runPromise;
+    expect(reply?.content).toBe('All approvals settled.');
+    expect(agent.status()).toBe('ready');
+    expect(agent.steps()[0].status).toBe('completed');
+  });
+
+  it('validates and transforms arguments for dynamic prepareStep tools under tools: registered', async () => {
+    const dynamicExecuteSpy = vi.fn((args: { sku: string }) => {
+      const catalog = inject(AgentCatalogService);
+      return { sku: args.sku, stock: catalog.getStock(args.sku) };
+    });
+
+    const skuStandardSchema: StandardSchemaV1<unknown, { sku: string }> = {
+      '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate: (value) => {
+          if (
+            typeof value === 'object' &&
+            value !== null &&
+            typeof (value as { sku?: unknown }).sku === 'string' &&
+            (value as { sku: string }).sku.trim().length > 0
+          ) {
+            return { value: { sku: (value as { sku: string }).sku.trim().toUpperCase() } };
+          }
+          return {
+            issues: [{ message: 'sku must be a non-empty string', path: ['sku'] }],
+          };
+        },
+      },
+    };
+
+    const dynamicTool = defineAiTool({
+      name: 'dynamic_lookup',
+      description: 'Injected dynamically via prepareStep',
+      inputSchema: skuStandardSchema,
+      execute: dynamicExecuteSpy,
+    });
+
+    let turn = 0;
+    const promptToolTurn = vi.fn().mockImplementation(async (input: AiToolTurnInput) => {
+      turn += 1;
+      if (turn === 1) {
+        return {
+          toolCalls: [{ id: 'dyn-1', name: 'dynamic_lookup', args: { sku: '   ' } }],
+        };
+      }
+      if (turn === 2) {
+        const lastToolResult = input.messages[input.messages.length - 1]?.toolResult;
+        expect(lastToolResult?.isError).toBe(true);
+        expect(lastToolResult?.error).toContain('sku must be a non-empty string');
+        return {
+          toolCalls: [{ id: 'dyn-2', name: 'dynamic_lookup', args: { sku: '  agent-1  ' } }],
+        };
+      }
+      return { text: 'Stock verified.' };
+    });
+
+    const session = makeMockSession({ promptToolTurn });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => fallback),
+          withToolRegistry(),
+        ),
+      ],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: 'registered',
+        prepareStep: ({ tools }) => ({
+          tools: [...tools, dynamicTool],
+        }),
+      }),
+    );
+
+    const reply = await agent.run('Look up AGENT-1 dynamically');
+    expect(reply?.content).toBe('Stock verified.');
+    expect(dynamicExecuteSpy).toHaveBeenCalledTimes(1);
+    expect(dynamicExecuteSpy).toHaveBeenCalledWith({ sku: 'AGENT-1' }, undefined);
+    expect(agent.steps()[0].toolResults[0]).toEqual(
+      expect.objectContaining({
+        toolCallId: 'dyn-1',
+        name: 'dynamic_lookup',
+        isError: true,
+      }),
+    );
+    expect(agent.steps()[1].toolResults[0]).toEqual({
+      toolCallId: 'dyn-2',
+      name: 'dynamic_lookup',
+      output: { sku: 'AGENT-1', stock: 17 },
+    });
+  });
+
+  it('exposes activeProviderId reflecting the active named session provider', async () => {
+    const primarySession = makeMockSession({
+      promptToolTurn: vi.fn().mockResolvedValue({ text: 'From primary' }),
+    });
+    const backupSession = makeMockSession({
+      promptToolTurn: vi.fn().mockResolvedValue({ text: 'From backup' }),
+    });
+
+    const primaryProvider = makeMockProvider('fallback', 'available', primarySession);
+    const backupProvider = makeMockProvider('fallback', 'available', backupSession);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withProvider('cloud-primary', () => primaryProvider),
+          withProvider('cloud-backup', () => backupProvider),
+        ),
+      ],
+    });
+
+    const agent = TestBed.runInInjectionContext(() => injectAiAgent({ provider: 'cloud-backup' }));
+
+    await vi.waitFor(() => {
+      expect(agent.activeProviderId?.()).toBe('cloud-backup');
+    });
+
+    const reply = await agent.run('Hello provider');
+    expect(reply?.content).toBe('From backup');
+    expect(agent.activeProviderId?.()).toBe('cloud-backup');
+    expect(primaryProvider.createSession).not.toHaveBeenCalled();
+    expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
   });
 });

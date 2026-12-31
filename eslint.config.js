@@ -167,8 +167,8 @@ export default [
     },
   },
   {
-    files: ['apps/web/src/app/**/*.ts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts'],
+    files: ['apps/web/src/app/**/*.ts', 'libs/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.bench.ts'],
     languageOptions: {
       parser: tsparser,
     },
@@ -177,6 +177,30 @@ export default [
     },
     rules: {
       '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+    },
+  },
+  {
+    files: ['libs/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.bench.ts'],
+    languageOptions: {
+      parser: tsparser,
+    },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Decorator[expression.callee.name="Component"] > CallExpression > ObjectExpression:not(:has(> Property[key.name="changeDetection"]))',
+          message:
+            'Publishable library components must explicitly declare `changeDetection: ChangeDetectionStrategy.OnPush` so Angular 20 and 21 consumers do not fall back to eager change detection.',
+        },
+        {
+          selector:
+            'Decorator[expression.callee.name="Component"] > CallExpression > ObjectExpression > Property[key.name="changeDetection"]:not([value.type="MemberExpression"][value.computed=false][value.object.name="ChangeDetectionStrategy"][value.property.name="OnPush"])',
+          message:
+            'Publishable library components must set `changeDetection: ChangeDetectionStrategy.OnPush`.',
+        },
+      ],
     },
   },
   {

@@ -5,13 +5,61 @@
     <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     <description>Release notes, architecture deep dives, and Angular 20–22 guides for @angular-helpers libraries.</description>
     <language>en-us</language>
-    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
     <atom:link href="https://gaspar1992.github.io/angular-helpers/rss.xml" rel="self" type="application/rss+xml" />
     <image>
       <url>https://gaspar1992.github.io/angular-helpers/og-card.png</url>
       <title>Angular Helpers Blog</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog</link>
     </image>
+    <item>
+      <title>Tree-Shakable Client Security and Signal Primitives with @angular-helpers/security</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/security-tree-shakable-providers-and-signal-primitives</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Configure tree-shakable client-side security in Angular 20-22 with provideSecurity(with*()), zero-config signal primitives (injectRateLimiter, injectSessionIdle, injectJwt, injectPasswordStrength, injectHibp), and modular secondary entry points.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png" length="143261" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/security.png" width="2400" height="1350" />
+      <category>security</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>webcrypto</category>
+      <category>rate-limiter</category>
+      <category>zoneless</category>
+    </item>
+    <item>
+      <title>Tiered L1/L2 Signal Storage, EntityStore, and Worker Persistence with @angular-helpers/storage</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Build tiered L1/L2 reactive storage in Angular 20-22 with provideStorage(with*()), injectStorageSignal(), injectStorageResource(), O(1) EntityStore signals, and off-main-thread worker persistence.</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png" length="145499" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/storage.png" width="2400" height="1350" />
+      <category>storage</category>
+      <category>angular</category>
+      <category>signals</category>
+      <category>indexeddb</category>
+      <category>cache-api</category>
+      <category>web-workers</category>
+    </item>
+    <item>
+      <title>Off-Main-Thread HttpClient and workerHttpResource with @angular-helpers/worker-http</title>
+      <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource</link>
+      <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-off-main-thread-httpclient-and-worker-resource</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Move Angular 20-22 HttpClient requests, JSON parsing, retries, caching, and WebCrypto HMAC signing off the main thread using provideWorkerHttpClient(), createWorkerPipeline(), and workerHttpResource().</description>
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png" length="176811" type="image/png" />
+      <media:content url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png" type="image/png" medium="image" width="2400" height="1350" />
+      <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/assets/social/spotlights/worker-http.png" width="2400" height="1350" />
+      <category>worker-http</category>
+      <category>angular</category>
+      <category>web-workers</category>
+      <category>http</category>
+      <category>signals</category>
+      <category>performance</category>
+    </item>
     <item>
       <title>Reactive Forms to Angular Signals Without Boilerplate: @angular-helpers/core/forms</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/core-forms-reactive-signal-bridges</link>

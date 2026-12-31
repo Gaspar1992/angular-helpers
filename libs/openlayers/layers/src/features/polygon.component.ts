@@ -1,4 +1,12 @@
-import { Component, computed, forwardRef, input, linkedSignal, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  forwardRef,
+  input,
+  linkedSignal,
+  type Signal,
+} from '@angular/core';
 import {
   OL_FEATURE_ANCHOR,
   type Coordinate,
@@ -25,6 +33,7 @@ function normalizePolygonCoordinates(coords: Coordinate[][] | Coordinate[]): Coo
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ol-polygon',
   template: '<ng-content />',
   providers: [

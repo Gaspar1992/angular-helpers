@@ -80,6 +80,8 @@ interface StructuredAgentTurnResponse {
   readonly text?: unknown;
 }
 
+type AiAgentPhase = 'ready' | 'submitted' | 'calling-tool' | 'streaming' | 'error';
+
 type ApprovalDecision =
   | { readonly kind: 'responded'; readonly response: AiToolApprovalResponse }
   | { readonly kind: 'aborted' };
@@ -333,10 +335,19 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     options.initialMessages ? [...options.initialMessages] : [],
   );
   const steps = signal<readonly AiAgentStep[]>([]);
-  const status = signal<AiAgentStatus>('ready');
+  const phase = signal<AiAgentPhase>('ready');
   const activeToolCalls = signal<readonly AiToolCall[]>([]);
   const activeToolCall = computed<AiToolCall | null>(() => activeToolCalls()[0] ?? null);
   const pendingApprovals = signal<readonly AiToolApprovalRequest[]>([]);
+  const status = computed<AiAgentStatus>(() => {
+    if (pendingApprovals().length > 0) {
+      return 'awaiting-approval';
+    }
+    if (activeToolCalls().length > 0) {
+      return 'calling-tool';
+    }
+    return phase();
+  });
   const error = signal<unknown>(null);
   const { contextUsage, contextWindow, contextUtilization, syncContextMetrics } =
     createContextMetrics();
@@ -370,10 +381,16 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     if (!resolver) {
       return;
     }
+    const pendingRequest = pendingApprovals().find(
+      (request) => request.toolCallId === response.toolCallId,
+    );
     pendingApprovalResolvers.delete(response.toolCallId);
     pendingApprovals.update((current) =>
       current.filter((request) => request.toolCallId !== response.toolCallId),
     );
+    if (pendingRequest) {
+      syncStepApprovalStatus(pendingRequest.stepIndex);
+    }
     resolver({ kind: 'responded', response });
   }
 
@@ -513,9 +530,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             toolRegistry.execute(toolCall.name, toolCall.args),
           );
         } else if (descriptor) {
-          output = await runInInjectionContext(injector, () =>
-            descriptor.execute(toolCall.args as never),
-          );
+          output = await executeAiTool(descriptor, toolCall.args, undefined, injector);
         } else {
           throw new Error(`Unknown tool "${toolCall.name}".`);
         }
@@ -547,6 +562,19 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     steps.update((current) => current.map((step) => (step.index === index ? updater(step) : step)));
   }
 
+  function syncStepApprovalStatus(stepIndex: number): void {
+    const hasPendingApprovals = pendingApprovals().some(
+      (request) => request.stepIndex === stepIndex,
+    );
+    updateStep(stepIndex, (step) => {
+      if (step.status !== 'running' && step.status !== 'awaiting-approval') {
+        return step;
+      }
+      const nextStatus: AiAgentStepStatus = hasPendingApprovals ? 'awaiting-approval' : 'running';
+      return step.status === nextStatus ? step : { ...step, status: nextStatus };
+    });
+  }
+
   function markActiveStep(targetStatus: AiAgentStepStatus): void {
     steps.update((current) => {
       const last = current[current.length - 1];
@@ -569,14 +597,13 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     }
     activeToolCalls.set([]);
     markActiveStep('aborted');
-    const currentStatus = status();
+    const currentPhase = phase();
     if (
-      currentStatus === 'submitted' ||
-      currentStatus === 'calling-tool' ||
-      currentStatus === 'awaiting-approval' ||
-      currentStatus === 'streaming'
+      currentPhase === 'submitted' ||
+      currentPhase === 'calling-tool' ||
+      currentPhase === 'streaming'
     ) {
-      status.set('ready');
+      phase.set('ready');
     }
   }
 
@@ -598,7 +625,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     activeToolCalls.set([]);
     pendingApprovals.set([]);
     error.set(null);
-    status.set('ready');
+    phase.set('ready');
     syncContextMetrics(null);
     controller.resetSession();
   }
@@ -614,7 +641,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       syncContextMetrics(session);
     } catch (err) {
       error.set(err);
-      status.set('error');
+      phase.set('error');
       throw err;
     }
   }
@@ -651,7 +678,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       messages,
       messageId: assistantId,
       onFirstChunk: () => {
-        status.set('streaming');
+        phase.set('streaming');
       },
       onFlush: () => {
         syncContextMetrics(session);
@@ -720,7 +747,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         }
       }
 
-      status.set('ready');
+      phase.set('ready');
       return assistantMessage;
     } catch (streamErr) {
       streamUpdater.flush();
@@ -929,13 +956,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
         let result: AiToolResult;
         if (needsApproval) {
-          status.set('awaiting-approval');
-          updateStep(stepIndex, (step) => ({
-            ...step,
-            status: 'awaiting-approval',
-          }));
-
-          const decision = await requestToolApproval(
+          const approvalPromise = requestToolApproval(
             {
               toolCallId: toolCall.id,
               stepIndex,
@@ -945,15 +966,15 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             },
             abortController.signal,
           );
+          syncStepApprovalStatus(stepIndex);
+
+          const decision = await approvalPromise;
 
           if (decision.kind === 'aborted' || abortController.signal.aborted || hasCommitError) {
             return;
           }
 
-          updateStep(stepIndex, (step) => ({
-            ...step,
-            status: 'running',
-          }));
+          syncStepApprovalStatus(stepIndex);
 
           if (!decision.response.approved) {
             const denialReason = decision.response.reason?.trim() || undefined;
@@ -965,12 +986,12 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             };
           } else {
             activeToolCalls.update((current) => [...current, toolCall]);
-            status.set('calling-tool');
+            phase.set('calling-tool');
             result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
           }
         } else {
           activeToolCalls.update((current) => [...current, toolCall]);
-          status.set('calling-tool');
+          phase.set('calling-tool');
           result = await executeToolCall(toolCall, currentTools, usedPreparedTools);
         }
 
@@ -1019,7 +1040,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     if (controller.isDestroyed()) {
       const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
       error.set(destroyedError);
-      status.set('error');
+      phase.set('error');
       throw destroyedError;
     }
 
@@ -1047,7 +1068,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     activeAbortController = abortController;
     activeToolCalls.set([]);
     steps.set([]);
-    status.set('submitted');
+    phase.set('submitted');
 
     try {
       const session = await controller.ensureSession(
@@ -1114,7 +1135,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           startedAt: new Date(),
         };
         steps.update((current) => [...current, stepEntry]);
-        status.set('submitted');
+        phase.set('submitted');
 
         if (options.onStepStart) {
           await options.onStepStart({
@@ -1139,7 +1160,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           messages,
           messageId: generateId,
           onFirstChunk: () => {
-            status.set('streaming');
+            phase.set('streaming');
           },
           onFlush: () => {
             syncContextMetrics(session);
@@ -1239,7 +1260,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             }
           }
 
-          status.set('ready');
+          phase.set('ready');
           return assistantMessage;
         }
 
@@ -1266,6 +1287,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           toolCalls,
         }));
 
+        phase.set('submitted');
         const batchCompleted = await executeToolBatch(
           toolCalls,
           currentTools,
@@ -1312,7 +1334,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             return null;
           }
           if (shouldStop) {
-            status.set('ready');
+            phase.set('ready');
             return null;
           }
         }
@@ -1326,7 +1348,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             `injectAiAgent: reached maxSteps limit (${maxSteps}) without a final response.`,
           );
           error.set(limitError);
-          status.set('error');
+          phase.set('error');
           return null;
         }
       }
@@ -1341,7 +1363,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         if (activeAbortController === abortController) {
           activeToolCalls.set([]);
           markActiveStep('aborted');
-          status.set('ready');
+          phase.set('ready');
         }
         return null;
       }
@@ -1351,7 +1373,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       if (isCurrentRun()) {
         markActiveStep('error');
         error.set(err);
-        status.set('error');
+        phase.set('error');
       }
       throw err;
     } finally {
@@ -1365,13 +1387,14 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   return {
     messages: messages.asReadonly(),
     steps: steps.asReadonly(),
-    status: status.asReadonly(),
+    status,
     activeToolCall,
     activeToolCalls: activeToolCalls.asReadonly(),
     pendingApprovals: pendingApprovals.asReadonly(),
     error: error.asReadonly(),
     availability: controller.availability,
     providerKind: controller.providerKind,
+    activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
     contextUsage,
     contextWindow,

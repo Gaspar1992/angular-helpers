@@ -23,6 +23,7 @@ export interface AiTestRequestInternalOptions {
   readonly toolTurnInput?: AiToolTurnInput;
   readonly schema?: object;
   readonly signal?: AbortSignal;
+  readonly providerId?: string;
   readonly onSettled: (request: AiTestRequest) => void;
 }
 
@@ -38,6 +39,7 @@ export class AiTestRequest {
   readonly promptText: string;
   readonly schema?: object;
   readonly signal?: AbortSignal;
+  readonly providerId?: string;
 
   private readonly onSettled: (request: AiTestRequest) => void;
   private readonly isStreaming: boolean;
@@ -66,6 +68,7 @@ export class AiTestRequest {
     this.promptText = promptInputToText(options.input);
     this.schema = options.schema;
     this.signal = options.signal;
+    this.providerId = options.providerId;
     this.onSettled = options.onSettled;
     this.isStreaming =
       options.method === 'promptStreaming' || options.method === 'promptStructuredStreaming';

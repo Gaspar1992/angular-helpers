@@ -1,4 +1,4 @@
-import type { AiChatMessage, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiChatMessage, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
 import { wirePartsToText } from '../media-encoder';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
@@ -105,6 +105,26 @@ function serializeAnthropicChatMessages(
   }
 
   return serialized;
+}
+
+function mapAnthropicFinishReason(raw: unknown): AiFinishReason | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
+  switch (raw) {
+    case 'end_turn':
+    case 'stop_sequence':
+    case 'pause_turn':
+      return 'stop';
+    case 'max_tokens':
+      return 'length';
+    case 'tool_use':
+      return 'tool-calls';
+    case 'refusal':
+      return 'content-filter';
+    default:
+      return 'other';
+  }
 }
 
 /**
@@ -258,6 +278,10 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     const messageObj = frame['message'] as Record<string, unknown> | undefined;
+    const deltaObj = frame['delta'] as Record<string, unknown> | undefined;
+    const rawStopReason = frame['stop_reason'] ?? deltaObj?.['stop_reason'];
+    const finishReason = mapAnthropicFinishReason(rawStopReason);
+
     const usageRaw = (frame['usage'] ?? messageObj?.['usage']) as
       | Record<string, unknown>
       | undefined;
@@ -275,7 +299,7 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         : undefined;
 
-    return buildWireChunk(text, toolCalls, usage);
+    return buildWireChunk(text, toolCalls, usage, finishReason);
   },
 });
 

@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApplicationRef,
   Component,
@@ -24,8 +24,11 @@ import {
   OlWebGLVectorLayerComponent as WebGLVectorLayerFromWebglEntry,
 } from '@angular-helpers/openlayers/webgl';
 import { OlWebGLTileLayerComponent } from './webgl-tile-layer.component';
+import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
+import VectorTileSource from 'ol/source/VectorTile';
 import WebGLTileLayer from 'ol/layer/WebGLTile';
+import WebGLVectorTileLayer from 'ol/layer/WebGLVectorTile';
 import VectorSource from 'ol/source/Vector';
 import WebGLVectorLayer from 'ol/layer/WebGLVector';
 
@@ -59,12 +62,20 @@ describe('WebGL Layer Components', () => {
         getProjection: () => ({
           getCode: () => 'EPSG:3857',
         }),
+        getCenter: () => [0, 0],
+        getZoom: () => 2,
+        getRotation: () => 0,
+        getResolution: () => 1,
       }),
     };
     mapServiceMock = {
       getMap: () => mapMock,
       onReady: (cb: any) => cb(mapMock),
     };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('OlWebGLTileLayerComponent', () => {
@@ -427,6 +438,7 @@ describe('WebGL Layer Components', () => {
 
     it('gracefully handles missing map on initialization', async () => {
       mapServiceMock.getMap = () => null;
+      mapServiceMock.onReady = vi.fn();
       const parent = await ensureRootInjector();
       const env = createEnvironmentInjector(
         [
@@ -673,6 +685,7 @@ describe('WebGL Layer Components', () => {
 
     it('gracefully handles missing map on initialization', async () => {
       mapServiceMock.getMap = () => null;
+      mapServiceMock.onReady = vi.fn();
       const parent = await ensureRootInjector();
       const env = createEnvironmentInjector(
         [
@@ -699,6 +712,142 @@ describe('WebGL Layer Components', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mapMock.addLayer).not.toHaveBeenCalled();
+      componentRef.destroy();
+    });
+
+    it('mounts when rendered before OlMapService.setMap() runs and skips attachment if destroyed before map is ready', async () => {
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [OlMapService, { provide: OlZoneHelper, useValue: passthroughZone }],
+        parent,
+      );
+      const realMapService = env.get(OlMapService);
+      const appRef = parent.get(ApplicationRef);
+
+      const earlyHost = document.createElement('div');
+      document.body.appendChild(earlyHost);
+      const earlyRef = createComponent(OlWebGLTileLayerComponent, {
+        environmentInjector: env,
+        hostElement: earlyHost,
+      });
+      earlyRef.setInput('id', 'early-destroy-tile');
+      earlyRef.setInput('source', 'osm');
+      appRef.attachView(earlyRef.hostView);
+      earlyRef.changeDetectorRef.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      earlyRef.destroy();
+
+      const deferredHost = document.createElement('div');
+      document.body.appendChild(deferredHost);
+      const deferredRef = createComponent(OlWebGLTileLayerComponent, {
+        environmentInjector: env,
+        hostElement: deferredHost,
+      });
+      deferredRef.setInput('id', 'deferred-tile');
+      deferredRef.setInput('source', 'xyz');
+      deferredRef.setInput('url', 'https://tiles.example.com/{z}/{x}/{y}.png');
+      appRef.attachView(deferredRef.hostView);
+      deferredRef.changeDetectorRef.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mapMock.addLayer).not.toHaveBeenCalled();
+
+      realMapService.setMap(mapMock);
+      expect(mapMock.addLayer).toHaveBeenCalledOnce();
+      const layer = mapMock.addLayer.mock.calls[0][0] as WebGLTileLayer;
+      expect(layer.get('id')).toBe('deferred-tile');
+
+      deferredRef.destroy();
+      expect(mapMock.removeLayer).toHaveBeenCalledWith(layer);
+    });
+
+    it('updates url, attributions, and id reactively in place and disposes old layer and source when switching between osm, xyz, and mvt', async () => {
+      const parent = await ensureRootInjector();
+      const env = createEnvironmentInjector(
+        [
+          { provide: OlMapService, useValue: mapServiceMock },
+          { provide: OlZoneHelper, useValue: passthroughZone },
+        ],
+        parent,
+      );
+      const appRef = parent.get(ApplicationRef);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+
+      const componentRef = createComponent(OlWebGLTileLayerComponent, {
+        environmentInjector: env,
+        hostElement: host,
+      });
+
+      componentRef.setInput('id', 'webgl-tile-dyn');
+      componentRef.setInput('source', 'xyz');
+      componentRef.setInput('url', 'https://v1.example.com/{z}/{x}/{y}.png');
+      componentRef.setInput('attributions', '© Initial');
+      appRef.attachView(componentRef.hostView);
+      componentRef.changeDetectorRef.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mapMock.addLayer).toHaveBeenCalledTimes(1);
+      const xyzLayer = mapMock.addLayer.mock.calls[0][0] as WebGLTileLayer;
+      const xyzSource = (componentRef.instance as any).sourceInstance as XYZ;
+      expect(xyzSource).toBeInstanceOf(XYZ);
+
+      const setUrlSpy = vi.spyOn(xyzSource, 'setUrl');
+      const setAttrSpy = vi.spyOn(xyzSource, 'setAttributions');
+
+      // Update url, attributions, and id in place (no layer recreation)
+      componentRef.setInput('url', 'https://v2.example.com/{z}/{x}/{y}.png');
+      componentRef.setInput('attributions', '© Updated');
+      componentRef.setInput('id', 'webgl-tile-renamed');
+      componentRef.changeDetectorRef.detectChanges();
+      appRef.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(setUrlSpy).toHaveBeenCalledWith('https://v2.example.com/{z}/{x}/{y}.png');
+      expect(setAttrSpy).toHaveBeenCalledWith('© Updated');
+      expect(xyzLayer.get('id')).toBe('webgl-tile-renamed');
+      expect(mapMock.addLayer).toHaveBeenCalledTimes(1);
+      expect(mapMock.removeLayer).not.toHaveBeenCalled();
+
+      // Switch xyz -> osm: disposes old XYZ layer & source and mounts OSM
+      const xyzLayerDispose = vi.spyOn(xyzLayer, 'dispose');
+      const xyzSourceDispose = vi.spyOn(xyzSource, 'dispose');
+
+      componentRef.setInput('source', 'osm');
+      componentRef.setInput('attributions', undefined);
+      componentRef.changeDetectorRef.detectChanges();
+      appRef.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mapMock.removeLayer).toHaveBeenCalledWith(xyzLayer);
+      expect(xyzLayerDispose).toHaveBeenCalledOnce();
+      expect(xyzSourceDispose).toHaveBeenCalledOnce();
+      expect(mapMock.addLayer).toHaveBeenCalledTimes(2);
+      const osmLayer = mapMock.addLayer.mock.calls[1][0] as WebGLTileLayer;
+      const osmSource = (componentRef.instance as any).sourceInstance as OSM;
+      expect(osmLayer).toBeInstanceOf(WebGLTileLayer);
+      expect(osmSource).toBeInstanceOf(OSM);
+      expect(osmSource.getAttributions()?.({} as never)).toEqual([OSM_ATTRIBUTION]);
+
+      // Switch osm -> mvt: disposes old OSM layer & source and mounts WebGLVectorTileLayer
+      const osmLayerDispose = vi.spyOn(osmLayer, 'dispose');
+      const osmSourceDispose = vi.spyOn(osmSource, 'dispose');
+
+      componentRef.setInput('source', 'mvt');
+      componentRef.setInput('url', 'https://mvt.example.com/{z}/{x}/{y}.pbf');
+      componentRef.changeDetectorRef.detectChanges();
+      appRef.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mapMock.removeLayer).toHaveBeenCalledWith(osmLayer);
+      expect(osmLayerDispose).toHaveBeenCalledOnce();
+      expect(osmSourceDispose).toHaveBeenCalledOnce();
+      expect(mapMock.addLayer).toHaveBeenCalledTimes(3);
+      const mvtLayer = mapMock.addLayer.mock.calls[2][0] as WebGLVectorTileLayer;
+      const mvtSource = (componentRef.instance as any).sourceInstance as VectorTileSource;
+      expect(mvtLayer).toBeInstanceOf(WebGLVectorTileLayer);
+      expect(mvtSource).toBeInstanceOf(VectorTileSource);
+
       componentRef.destroy();
     });
   });
