@@ -253,23 +253,25 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 >
                   FN
                 </button>
-                <button
-                  type="button"
-                  data-testid="sidebar-toggle-exp"
-                  [attr.aria-pressed]="sidebarExpOnly() ? 'true' : 'false'"
-                  (click)="toggleSidebarExp()"
-                  title="Show only experimental APIs"
-                  class="min-h-6 min-w-9 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-                  [class.bg-warning/15]="sidebarExpOnly()"
-                  [class.text-warning]="sidebarExpOnly()"
-                  [class.border-warning]="sidebarExpOnly()"
-                  [class.bg-base-200/70]="!sidebarExpOnly()"
-                  [class.text-base-content/70]="!sidebarExpOnly()"
-                  [class.border-border-subtle]="!sidebarExpOnly()"
-                  [class.hover:text-base-content]="!sidebarExpOnly()"
-                >
-                  EXP
-                </button>
+                @if (activeLibraryHasExperimental()) {
+                  <button
+                    type="button"
+                    data-testid="sidebar-toggle-exp"
+                    [attr.aria-pressed]="sidebarExpOnly() ? 'true' : 'false'"
+                    (click)="toggleSidebarExp()"
+                    title="Show only experimental APIs"
+                    class="min-h-6 min-w-9 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                    [class.bg-warning/15]="sidebarExpOnly()"
+                    [class.text-warning]="sidebarExpOnly()"
+                    [class.border-warning]="sidebarExpOnly()"
+                    [class.bg-base-200/70]="!sidebarExpOnly()"
+                    [class.text-base-content/70]="!sidebarExpOnly()"
+                    [class.border-border-subtle]="!sidebarExpOnly()"
+                    [class.hover:text-base-content]="!sidebarExpOnly()"
+                  >
+                    EXP
+                  </button>
+                }
               </div>
 
               @if (hasActiveSidebarFilters()) {
@@ -889,8 +891,15 @@ export class DocsLayoutComponent {
     source: () => this.activeLibrary()?.id ?? null,
     computation: () => false,
   });
+  readonly activeLibraryHasExperimental = computed(() => {
+    const lib = this.activeLibrary();
+    if (!lib) return false;
+    return lib.sections.some((section) => section.items.some((item) => Boolean(item.experimental)));
+  });
+
   readonly sidebarExpOnly = linkedSignal({
-    source: () => this.activeLibrary()?.id ?? null,
+    source: () =>
+      `${this.activeLibrary()?.id ?? ''}:${this.activeLibraryHasExperimental() ? '1' : '0'}`,
     computation: () => false,
   });
   private readonly sidebarFilterInteracted = signal(false);
