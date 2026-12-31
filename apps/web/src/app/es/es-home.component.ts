@@ -81,7 +81,15 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 routerLink="/demo"
                 class="btn btn-outline min-h-11 h-11 gap-2 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
-                <span aria-hidden="true" class="text-primary">▶</span>
+                <svg
+                  aria-hidden="true"
+                  class="w-3 h-3 fill-current shrink-0 text-primary"
+                  viewBox="0 0 16 16"
+                >
+                  <path
+                    d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                  ></path>
+                </svg>
                 <span>Probar demos</span>
               </a>
               <a
@@ -353,7 +361,15 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                         [routerLink]="pkg.demoLink"
                         class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                       >
-                        <span aria-hidden="true">▶</span>
+                        <svg
+                          aria-hidden="true"
+                          class="w-3 h-3 fill-current shrink-0"
+                          viewBox="0 0 16 16"
+                        >
+                          <path
+                            d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                          ></path>
+                        </svg>
                         <span>Demo</span>
                       </a>
                     }
