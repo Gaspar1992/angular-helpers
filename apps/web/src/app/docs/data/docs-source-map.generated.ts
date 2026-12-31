@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 155,
-    endLine: 157,
+    startLine: 262,
+    endLine: 264,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',

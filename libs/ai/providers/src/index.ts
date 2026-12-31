@@ -1,6 +1,7 @@
 export {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  AiUnsupportedModalityError,
   type AiBaseHttpProviderConfig,
   type AiProviderHttpErrorOptions,
   type AiProviderTimeoutBudget,

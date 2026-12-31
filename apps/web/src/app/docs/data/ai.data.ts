@@ -1966,6 +1966,14 @@ export class WebMcpStatusComponent {
         returns: 'AiProviderTimeoutError',
       },
       {
+        name: 'AiUnsupportedModalityError',
+        signature:
+          'new AiUnsupportedModalityError(driverId: string, modality: AiModalityType, message?: string)',
+        description:
+          'Typed error thrown before network transmission when a provider wire driver receives a multimodal input part (such as audio) that the target API does not support.',
+        returns: 'AiUnsupportedModalityError',
+      },
+      {
         name: 'createAiSessionHistory',
         signature:
           'createAiSessionHistory(systemPrompt?: string, initialPrompts?: readonly AiPromptMessage[]): AiSessionHistory',

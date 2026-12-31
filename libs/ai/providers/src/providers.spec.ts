@@ -2,6 +2,7 @@ import { ReadableStream } from 'node:stream/web';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { executeWireFetch } from './http-utils';
+import { bytesToBase64 } from './media-encoder';
 import { normalizeDriverToolCalls, parseToolArgs, resolveToolInputSchema } from './tool-utils';
 import {
   defineAiTool,
@@ -13,6 +14,7 @@ import {
 import {
   AiProviderHttpError,
   AiProviderTimeoutError,
+  AiUnsupportedModalityError,
   anthropicWireDriver,
   createAiProvider,
   createAdkProxyProvider,
@@ -2230,23 +2232,373 @@ describe('@angular-helpers/ai/providers', () => {
     expect(capturedBodies[3]).toEqual({ customPrompt: 'Custom' });
   });
 
-  it('normalizes multimodal message content parts to plain text in session history', () => {
+  it('retains multimodal message content parts across commitTurn and clone in session history', () => {
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const parts = [
+      { type: 'text' as const, value: 'Describe this image' },
+      { type: 'image' as const, value: imageBytes },
+      { type: 'text' as const, value: 'Be concise' },
+    ];
     const history = createAiSessionHistory();
-    history.commitTurn(
+    history.commitTurn({ role: 'user', content: parts }, 'A tiny PNG.');
+
+    expect(history.snapshot()).toEqual([
+      { role: 'user', content: parts },
+      { role: 'assistant', content: 'A tiny PNG.' },
+    ]);
+
+    const cloned = history.clone();
+    cloned.commitTurn('Follow-up question', 'Follow-up answer');
+    expect(cloned.snapshot()).toEqual([
+      { role: 'user', content: parts },
+      { role: 'assistant', content: 'A tiny PNG.' },
+      { role: 'user', content: 'Follow-up question' },
+      { role: 'assistant', content: 'Follow-up answer' },
+    ]);
+    // Original history remains isolated from clone mutations.
+    expect(history.snapshot()).toHaveLength(2);
+  });
+
+  it('serializes OpenAI multimodal image_url and input_audio parts in prompt and promptToolTurn flows', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xaa]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const pngBase64 = bytesToBase64(pngBytes);
+    const wavBase64 = bytesToBase64(wavBytes);
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return makeJsonResponse({
+        choices: [{ message: { content: 'Looks like a PNG and WAV.' } }],
+      });
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      model: 'gpt-4o',
+      apiKey: 'sk-test',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const imageBlob = new Blob([pngBytes], { type: 'image/png' });
+    const answer = await session.prompt({
+      role: 'user',
+      content: [
+        { type: 'text', value: 'Inspect both attachments' },
+        { type: 'image', value: imageBlob },
+        { type: 'audio', value: wavBytes },
+      ],
+    });
+    expect(answer).toBe('Looks like a PNG and WAV.');
+
+    // Turn 2 verifies committed multimodal parts are replayed in history.
+    await session.prompt('What color was the image?');
+    expect(capturedBodies[1]['messages']).toEqual([
       {
         role: 'user',
         content: [
-          { type: 'text', value: 'Describe this image' },
-          { type: 'image', value: new Uint8Array([1, 2, 3]), mimeType: 'image/png' },
-          { type: 'text', value: 'Be concise' },
+          { type: 'text', text: 'Inspect both attachments' },
+          { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+          { type: 'input_audio', input_audio: { data: wavBase64, format: 'wav' } },
         ],
       },
-      'A tiny PNG.',
-    );
-
-    expect(history.snapshot()).toEqual([
-      { role: 'user', content: 'Describe this image\nBe concise' },
-      { role: 'assistant', content: 'A tiny PNG.' },
+      { role: 'assistant', content: 'Looks like a PNG and WAV.' },
+      { role: 'user', content: 'What color was the image?' },
     ]);
+
+    // Tool-calling flow with chatMessages.parts
+    const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00]);
+    const mp3Base64 = bytesToBase64(mp3Bytes);
+    await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'u-1',
+          role: 'user',
+          content: 'Check image and audio',
+          parts: [
+            { type: 'text', value: 'Check image and audio' },
+            { type: 'image', value: pngBytes.buffer.slice(0) },
+            { type: 'audio', value: new Blob([mp3Bytes], { type: 'audio/mpeg' }) },
+          ],
+          createdAt: new Date(0),
+        },
+      ],
+      tools: [],
+    });
+
+    expect(capturedBodies[2]['messages']).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Check image and audio' },
+          { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
+          { type: 'input_audio', input_audio: { data: mp3Base64, format: 'mp3' } },
+        ],
+      },
+    ]);
+  });
+
+  it('serializes Gemini inlineData parts for both image and audio alongside text', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const jpegBase64 = bytesToBase64(jpegBytes);
+    const wavBase64 = bytesToBase64(wavBytes);
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return makeJsonResponse({
+        candidates: [{ content: { parts: [{ text: 'Gemini saw both.' }] } }],
+      });
+    });
+
+    const provider = createGeminiProvider({
+      model: 'gemini-2.5-flash',
+      apiKey: 'gm-test',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    await session.prompt({
+      role: 'user',
+      content: [
+        { type: 'text', value: 'Analyze media' },
+        { type: 'image', value: jpegBytes },
+        { type: 'audio', value: new Blob([wavBytes], { type: 'audio/wav' }) },
+      ],
+    });
+
+    expect(capturedBodies[0]['contents']).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { text: 'Analyze media' },
+          { inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } },
+          { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
+        ],
+      },
+    ]);
+
+    await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'u-1',
+          role: 'user',
+          content: 'Tool turn media',
+          parts: [
+            { type: 'text', value: 'Tool turn media' },
+            { type: 'image', value: new Blob([jpegBytes], { type: 'image/jpeg' }) },
+          ],
+          createdAt: new Date(0),
+        },
+      ],
+      tools: [],
+    });
+
+    expect(capturedBodies[1]['contents']).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { text: 'Tool turn media' },
+          { inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } },
+        ],
+      },
+    ]);
+  });
+
+  it('serializes Anthropic base64 image blocks and throws AiUnsupportedModalityError on audio', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const pngBase64 = bytesToBase64(pngBytes);
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return makeJsonResponse({
+        content: [{ type: 'text', text: 'Anthropic saw the image.' }],
+      });
+    });
+
+    const provider = createAnthropicProvider({
+      model: 'claude-sonnet-4-20250514',
+      apiKey: 'ak-test',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    await session.prompt({
+      role: 'user',
+      content: [
+        { type: 'text', value: 'Describe this PNG' },
+        { type: 'image', value: pngBytes },
+      ],
+    });
+
+    expect(capturedBodies[0]['messages']).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Describe this PNG' },
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data: pngBase64 },
+          },
+        ],
+      },
+    ]);
+
+    const callsBeforeAudio = mockFetch.mock.calls.length;
+    await expect(
+      session.prompt({
+        role: 'user',
+        content: [
+          { type: 'text', value: 'Transcribe audio' },
+          { type: 'audio', value: wavBytes },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      name: 'AiUnsupportedModalityError',
+      driverId: 'anthropic',
+      modality: 'audio',
+    });
+    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
+
+    await expect(
+      session.promptToolTurn!({
+        messages: [
+          {
+            id: 'u-audio',
+            role: 'user',
+            content: 'Audio in tool turn',
+            parts: [{ type: 'audio', value: wavBytes }],
+            createdAt: new Date(0),
+          },
+        ],
+        tools: [],
+      }),
+    ).rejects.toBeInstanceOf(AiUnsupportedModalityError);
+    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
+  });
+
+  it('serializes Ollama images base64 array and throws AiUnsupportedModalityError on audio', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const pngBase64 = bytesToBase64(pngBytes);
+    const capturedBodies: Array<Record<string, unknown>> = [];
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      capturedBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return makeJsonResponse({
+        message: { role: 'assistant', content: 'Ollama saw the image.' },
+      });
+    });
+
+    const provider = createOllamaProvider({
+      model: 'llava',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    await session.prompt({
+      role: 'user',
+      content: [
+        { type: 'text', value: 'What is in this photo?' },
+        { type: 'image', value: new Blob([pngBytes], { type: 'image/png' }) },
+      ],
+    });
+
+    expect(capturedBodies[0]['messages']).toEqual([
+      {
+        role: 'user',
+        content: 'What is in this photo?',
+        images: [pngBase64],
+      },
+    ]);
+
+    const callsBeforeAudio = mockFetch.mock.calls.length;
+    await expect(
+      session.prompt({
+        role: 'user',
+        content: [{ type: 'audio', value: wavBytes }],
+      }),
+    ).rejects.toMatchObject({
+      name: 'AiUnsupportedModalityError',
+      driverId: 'ollama',
+      modality: 'audio',
+    });
+    expect(mockFetch.mock.calls.length).toBe(callsBeforeAudio);
+
+    await session.promptToolTurn!({
+      messages: [
+        {
+          id: 'u-img',
+          role: 'user',
+          content: 'Inspect',
+          parts: [
+            { type: 'text', value: 'Inspect' },
+            { type: 'image', value: pngBytes },
+          ],
+          createdAt: new Date(0),
+        },
+      ],
+      tools: [],
+    });
+
+    expect(capturedBodies[1]['messages']).toEqual([
+      {
+        role: 'user',
+        content: 'Inspect',
+        images: [pngBase64],
+      },
+    ]);
+  });
+
+  it('includes encoded multimodal parts in httpProxyWireDriver default request serialization', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const wavBytes = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+    ]);
+    const pngBase64 = bytesToBase64(pngBytes);
+    const wavBase64 = bytesToBase64(wavBytes);
+
+    const proxyReq = await httpProxyWireDriver.buildRequest({
+      config: { url: 'https://bff.example.test/ai', model: 'proxy-mm' },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Proxy multimodal' },
+            { type: 'image', value: pngBytes },
+            { type: 'audio', value: wavBytes },
+          ],
+        },
+      ],
+      options: {},
+      stream: false,
+    });
+
+    expect(proxyReq.body).toEqual({
+      model: 'proxy-mm',
+      messages: [
+        {
+          role: 'user',
+          content: 'Proxy multimodal',
+          parts: [
+            { type: 'text', value: 'Proxy multimodal' },
+            { type: 'image', mimeType: 'image/png', data: pngBase64 },
+            { type: 'audio', mimeType: 'audio/wav', data: wavBase64 },
+          ],
+        },
+      ],
+      stream: false,
+    });
   });
 });

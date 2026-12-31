@@ -51,6 +51,37 @@ describe('ai-chat-helpers', () => {
         { role: 'user', content: '{"stock":17}' },
       ]);
     });
+
+    it('preserves multimodal parts arrays when AiChatMessage.parts is non-empty', () => {
+      const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const parts = [
+        { type: 'text' as const, value: 'Describe this screenshot' },
+        { type: 'image' as const, value: imageBytes },
+      ];
+      const messages: readonly AiChatMessage[] = [
+        {
+          id: 'u-1',
+          role: 'user',
+          content: 'Describe this screenshot',
+          parts,
+          createdAt: new Date(0),
+        },
+        {
+          id: 'u-2',
+          role: 'user',
+          content: 'Empty parts fallback',
+          parts: [],
+          createdAt: new Date(0),
+        },
+      ];
+
+      const result = toPromptMessages(messages);
+      expect(result).toEqual([
+        { role: 'user', content: parts },
+        { role: 'user', content: 'Empty parts fallback' },
+      ]);
+      expect(result[0].content).not.toBe(parts);
+    });
   });
 
   describe('resolveInitialPrompts', () => {

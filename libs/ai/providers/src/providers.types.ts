@@ -1,6 +1,7 @@
 import type {
   AiAvailability,
   AiChatMessage,
+  AiModalityType,
   AiPromptMessage,
   AiPromptOptions,
   AiSessionOptions,
@@ -216,5 +217,20 @@ export class AiProviderTimeoutError extends Error {
     this.name = 'AiProviderTimeoutError';
     this.kind = kind;
     this.timeoutMs = timeoutMs;
+  }
+}
+
+/** Typed error thrown when a provider wire driver receives an unsupported multimodal input part. */
+export class AiUnsupportedModalityError extends Error {
+  readonly driverId: string;
+  readonly modality: AiModalityType;
+
+  constructor(driverId: string, modality: AiModalityType, message?: string) {
+    super(
+      message ?? `AI provider driver "${driverId}" does not support "${modality}" input parts.`,
+    );
+    this.name = 'AiUnsupportedModalityError';
+    this.driverId = driverId;
+    this.modality = modality;
   }
 }
