@@ -84,6 +84,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'explicitEffect',
+            route: '/docs/core/explicit-effect',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'mutationSignal',
             route: '/docs/core/mutation-signal',
             hasFn: true,
