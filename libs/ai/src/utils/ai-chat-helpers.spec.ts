@@ -1,8 +1,11 @@
+import { signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatMessage, AiSession } from '../models/ai.types';
 import {
   createContextMetrics,
   createFallbackIdGenerator,
+  createStreamingMessageUpdater,
+  replaceMessageById,
   resolveInitialPrompts,
   toPromptMessages,
 } from './ai-chat-helpers';
@@ -155,6 +158,174 @@ describe('ai-chat-helpers', () => {
       expect(metrics.contextUsage()).toBeNull();
       expect(metrics.contextWindow()).toBeNull();
       expect(metrics.contextUtilization()).toBeNull();
+    });
+  });
+
+  describe('replaceMessageById', () => {
+    it('replaces the tail message immutably without mutating the input array', () => {
+      const m1 = makeMessage('user', 'Hi', '1');
+      const m2 = makeMessage('assistant', 'Hel', '2');
+      const original: readonly AiChatMessage[] = [m1, m2];
+      const updated = makeMessage('assistant', 'Hello!', '2');
+
+      const next = replaceMessageById(original, updated);
+
+      expect(next).not.toBe(original);
+      expect(next).toEqual([m1, updated]);
+      expect(original[1]).toBe(m2);
+    });
+
+    it('falls back to a reverse scan when the target message moved away from the tail', () => {
+      const m1 = makeMessage('user', 'Hi', '1');
+      const m2 = makeMessage('assistant', 'Draft', '2');
+      const m3 = makeMessage('tool', 'Tool output', '3');
+      const original: readonly AiChatMessage[] = [m1, m2, m3];
+      const updated = makeMessage('assistant', 'Final', '2');
+
+      const next = replaceMessageById(original, updated);
+
+      expect(next).not.toBe(original);
+      expect(next).toEqual([m1, updated, m3]);
+    });
+
+    it('returns the original array reference when empty or when the id is missing', () => {
+      const empty: readonly AiChatMessage[] = [];
+      const updated = makeMessage('assistant', 'Missing', '99');
+      expect(replaceMessageById(empty, updated)).toBe(empty);
+
+      const list: readonly AiChatMessage[] = [makeMessage('user', 'Hi', '1')];
+      expect(replaceMessageById(list, updated)).toBe(list);
+    });
+  });
+
+  describe('createStreamingMessageUpdater', () => {
+    it('appends the first chunk immediately and coalesces subsequent chunks per animation frame', () => {
+      let scheduledCallback: FrameRequestCallback | null = null;
+      const rafSpy = vi
+        .spyOn(globalThis, 'requestAnimationFrame')
+        .mockImplementation((cb: FrameRequestCallback) => {
+          scheduledCallback = cb;
+          return 42;
+        });
+      const cancelRafSpy = vi
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation(() => undefined);
+
+      const messages = signal<readonly AiChatMessage[]>([makeMessage('user', 'Hi', 'u-1')]);
+      const originalUpdate = messages.update.bind(messages);
+      let writeCount = 0;
+      messages.update = (updater) => {
+        writeCount += 1;
+        originalUpdate(updater);
+      };
+
+      const onFirstChunk = vi.fn();
+      const onFlush = vi.fn();
+      const updater = createStreamingMessageUpdater({
+        messages,
+        messageId: () => 'a-1',
+        onFirstChunk,
+        onFlush,
+      });
+
+      // First chunk appends synchronously
+      updater.appendChunk('Hello');
+      expect(onFirstChunk).toHaveBeenCalledTimes(1);
+      expect(onFlush).toHaveBeenCalledTimes(1);
+      expect(writeCount).toBe(1);
+      expect(messages()[1]?.id).toBe('a-1');
+      expect(messages()[1]?.content).toBe('Hello');
+
+      // Rapid burst of chunks coalesces into a single scheduled rAF
+      for (let i = 0; i < 50; i += 1) {
+        updater.appendChunk(`-${i}`);
+      }
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      expect(writeCount).toBe(1);
+      expect(onFlush).toHaveBeenCalledTimes(1);
+
+      // Animation frame fires once and flushes all buffered text
+      expect(scheduledCallback).not.toBeNull();
+      (scheduledCallback as unknown as FrameRequestCallback)(16);
+      expect(writeCount).toBe(2);
+      expect(onFlush).toHaveBeenCalledTimes(2);
+      expect(messages()[1]?.content).toBe(
+        `Hello${Array.from({ length: 50 }, (_, i) => `-${i}`).join('')}`,
+      );
+      expect(cancelRafSpy).not.toHaveBeenCalled();
+    });
+
+    it('cancels pending animation frames on flush() and cancel() and supports replaceMessage()', () => {
+      const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(77);
+      const cancelRafSpy = vi
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation(() => undefined);
+
+      const messages = signal<readonly AiChatMessage[]>([]);
+      const updater = createStreamingMessageUpdater({
+        messages,
+        messageId: 'a-1',
+      });
+
+      updater.appendChunk('Start');
+      updater.appendChunk(' middle');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      const flushed = updater.flush();
+      expect(cancelRafSpy).toHaveBeenCalledWith(77);
+      expect(flushed?.content).toBe('Start middle');
+      expect(messages()[0]?.content).toBe('Start middle');
+
+      updater.appendChunk(' dropped');
+      updater.cancel();
+      expect(cancelRafSpy).toHaveBeenCalledTimes(2);
+      expect(messages()[0]?.content).toBe('Start middle');
+
+      const replaced = updater.replaceMessage({
+        ...(flushed as AiChatMessage),
+        content: 'Replaced',
+      });
+      expect(replaced.content).toBe('Replaced');
+      expect(messages()[0]?.content).toBe('Replaced');
+    });
+
+    it('falls back to setTimeout when requestAnimationFrame is unavailable and cancels cleanly', () => {
+      vi.useFakeTimers();
+      const originalRaf = globalThis.requestAnimationFrame;
+      Object.defineProperty(globalThis, 'requestAnimationFrame', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      try {
+        const messages = signal<readonly AiChatMessage[]>([]);
+        const updater = createStreamingMessageUpdater({
+          messages,
+          messageId: 'a-fallback',
+        });
+
+        updater.appendChunk('A');
+        updater.appendChunk('B');
+        updater.appendChunk('C');
+        expect(messages()[0]?.content).toBe('A');
+
+        vi.runAllTimers();
+        expect(messages()[0]?.content).toBe('ABC');
+
+        // Verify cancel clears any pending timeout
+        updater.appendChunk('D');
+        updater.cancel();
+        vi.runAllTimers();
+        expect(messages()[0]?.content).toBe('ABC');
+      } finally {
+        Object.defineProperty(globalThis, 'requestAnimationFrame', {
+          value: originalRaf,
+          configurable: true,
+          writable: true,
+        });
+        vi.useRealTimers();
+      }
     });
   });
 });

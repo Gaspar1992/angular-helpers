@@ -89,7 +89,7 @@ node scripts/verify-angular-lts.mjs --angular 22
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
 pnpm run verify:snippets
-pnpm run verify:npm-parity
+pnpm run verify:npm-parity -- --strict-network
 
 # 6. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
 pnpm nx build web --configuration production
