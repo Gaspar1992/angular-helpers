@@ -1225,4 +1225,385 @@ describe('injectChat', () => {
       expect(chat.persistenceError()).toBeNull();
     });
   });
+
+  it('updates history via setMessages (direct array and updater), aborts active streams, resets session, and does not auto-create downloadable sessions', async () => {
+    let releaseSecondChunk!: () => void;
+    const secondChunkGate = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve;
+    });
+
+    const capturedOptions: AiSessionOptions[] = [];
+    const session1 = createMockAiSession({
+      promptStreaming: vi.fn().mockImplementation(async function* () {
+        yield 'Stale ';
+        await secondChunkGate;
+        yield 'ignored';
+      }),
+    });
+    const session2 = createMockAiSession({
+      streamChunks: ['Fresh answer'],
+    });
+
+    const onFinish = vi.fn();
+    const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+      capturedOptions.push(opts);
+      return capturedOptions.length === 1 ? session1 : session2;
+    });
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('downloadable'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat({ onFinish }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // setMessages before any turn must NOT auto-create a session on a downloadable model
+    chat.setMessages([
+      { id: 'u-init', role: 'user', content: 'Seeded prompt', createdAt: new Date() },
+    ]);
+    expect(createSession).toHaveBeenCalledTimes(0);
+    expect(chat.messages().map((m) => m.content)).toEqual(['Seeded prompt']);
+
+    // Start streaming, then call setMessages with functional updater mid-stream
+    const pending = chat.sendMessage('Trigger stream');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(chat.status()).toBe('streaming');
+
+    chat.setMessages((prev) => [
+      prev[0],
+      { id: 'a-manual', role: 'assistant', content: 'Manual reply', createdAt: new Date() },
+    ]);
+
+    expect(chat.status()).toBe('ready');
+    expect(session1.destroyCount).toBe(1);
+
+    releaseSecondChunk();
+    await pending;
+
+    // Stale stream must not mutate messages or fire onFinish
+    expect(onFinish).not.toHaveBeenCalled();
+    expect(chat.messages().map((m) => [m.id, m.content])).toEqual([
+      ['u-init', 'Seeded prompt'],
+      ['a-manual', 'Manual reply'],
+    ]);
+
+    // Next turn sends the updated history as initialPrompts
+    const reply = await chat.sendMessage('Next question');
+    expect(reply?.content).toBe('Fresh answer');
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(capturedOptions[1]?.initialPrompts).toEqual([
+      { role: 'user', content: 'Seeded prompt' },
+      { role: 'assistant', content: 'Manual reply' },
+    ]);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+
+    // Clearing via setMessages([]) prevents resurrecting options.initialPrompts
+    chat.setMessages([]);
+    expect(chat.messages()).toEqual([]);
+  });
+
+  it('edits an earlier user message via editMessage() and sendMessage(input, { messageId }), branching history and preserving multimodal prior parts', async () => {
+    const capturedOptions: AiSessionOptions[] = [];
+    let sessionIdx = 0;
+    const promptStreamingSpies = [
+      vi.fn().mockImplementation(async function* () {
+        yield 'Caption 1';
+      }),
+      vi.fn().mockImplementation(async function* () {
+        yield 'Branch A';
+      }),
+      vi.fn().mockImplementation(async function* () {
+        yield 'Branch B';
+      }),
+    ];
+    const sessions = promptStreamingSpies.map((spy) =>
+      createMockAiSession({ promptStreaming: spy }),
+    );
+    const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+      capturedOptions.push(opts);
+      const s = sessions[Math.min(sessionIdx, sessions.length - 1)];
+      sessionIdx += 1;
+      return s;
+    });
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    let seq = 0;
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({ generateId: () => `m-${++seq}` }),
+    );
+
+    const imageBytes = new Uint8Array([7, 8, 9]);
+    const multimodalPrompt = {
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, value: 'Describe image' },
+        { type: 'image' as const, value: imageBytes },
+      ],
+    };
+
+    // Turn 1 (multimodal) + Turn 2 + Turn 3
+    await chat.sendMessage(multimodalPrompt);
+    await chat.sendMessage('Original second question');
+    await chat.sendMessage('Third question');
+
+    const secondUserId = chat.messages()[2]?.id as string;
+    const firstAssistantId = chat.messages()[1]?.id as string;
+
+    // Editing a non-existent or non-user message rejects without mutating history
+    await expect(chat.editMessage('missing-id', 'Nope')).rejects.toThrow(/was not found/);
+    await expect(chat.editMessage(firstAssistantId, 'Nope')).rejects.toThrow(
+      /only user messages can be edited/,
+    );
+    expect(chat.messages()).toHaveLength(6);
+
+    // Edit turn 2 via editMessage(): drops turn 3, resets session with multimodal turn 1 in initialPrompts
+    const branchA = await chat.editMessage(secondUserId, 'Edited second question');
+    expect(branchA?.content).toBe('Branch A');
+    expect(sessions[0].destroyCount).toBe(1);
+    expect(capturedOptions[1]?.initialPrompts).toEqual([
+      { role: 'user', content: multimodalPrompt.content },
+      { role: 'assistant', content: 'Caption 1' },
+    ]);
+    expect(chat.messages().map((m) => [m.id, m.role, m.content])).toEqual([
+      ['m-1', 'user', 'Describe image'],
+      ['m-2', 'assistant', 'Caption 1'],
+      [secondUserId, 'user', 'Edited second question'],
+      [branchA?.id, 'assistant', 'Branch A'],
+    ]);
+
+    // Edit turn 2 again via sendMessage(input, { messageId })
+    const branchB = await chat.sendMessage('Second edit via sendMessage', {
+      messageId: secondUserId,
+    });
+    expect(branchB?.content).toBe('Branch B');
+    expect(sessions[1].destroyCount).toBe(1);
+    expect(chat.messages().map((m) => [m.id, m.role, m.content])).toEqual([
+      ['m-1', 'user', 'Describe image'],
+      ['m-2', 'assistant', 'Caption 1'],
+      [secondUserId, 'user', 'Second edit via sendMessage'],
+      [branchB?.id, 'assistant', 'Branch B'],
+    ]);
+  });
+
+  it('regenerates from any earlier assistant or user messageId and preserves prior multimodal parts', async () => {
+    const capturedOptions: AiSessionOptions[] = [];
+    let callIdx = 0;
+    const responses = ['Reply 1', 'Reply 2', 'Reply 3', 'Regen 2', 'Regen 1'];
+    const createSession = vi.fn().mockImplementation(async (opts: AiSessionOptions) => {
+      capturedOptions.push(opts);
+      return createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* () {
+          yield responses[callIdx++];
+        }),
+      });
+    });
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    let seq = 0;
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({ generateId: () => `id-${++seq}` }),
+    );
+
+    const imageBytes = new Uint8Array([4, 5, 6]);
+    const turn1Input = {
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, value: 'First prompt' },
+        { type: 'image' as const, value: imageBytes },
+      ],
+    };
+
+    await chat.sendMessage(turn1Input);
+    await chat.sendMessage('Second prompt');
+    await chat.sendMessage('Third prompt');
+
+    const firstUserId = chat.messages()[0]?.id as string;
+    const secondAssistantId = chat.messages()[3]?.id as string;
+
+    // Missing messageId rejects
+    await expect(chat.regenerate({ messageId: 'unknown' })).rejects.toThrow(/was not found/);
+
+    // Regenerate from second assistant messageId: drops turn 3 & old reply 2, preserves multimodal turn 1
+    const regen2 = await chat.regenerate({ messageId: secondAssistantId });
+    expect(regen2?.content).toBe('Regen 2');
+    expect(capturedOptions[1]?.initialPrompts).toEqual([
+      { role: 'user', content: turn1Input.content },
+      { role: 'assistant', content: 'Reply 1' },
+    ]);
+    expect(chat.messages().map((m) => [m.role, m.content])).toEqual([
+      ['user', 'First prompt'],
+      ['assistant', 'Reply 1'],
+      ['user', 'Second prompt'],
+      ['assistant', 'Regen 2'],
+    ]);
+
+    // Regenerate from first user messageId: drops everything after turn 1 and replays multimodal parts
+    const regen1 = await chat.regenerate({ messageId: firstUserId });
+    expect(regen1?.content).toBe('Regen 1');
+    expect(capturedOptions[2]?.initialPrompts).toBeUndefined();
+    expect(chat.messages().map((m) => [m.role, m.content])).toEqual([
+      ['user', 'First prompt'],
+      ['assistant', 'Regen 1'],
+    ]);
+  });
+
+  it('clears error state via clearError() without erasing messages or auto-creating sessions', async () => {
+    let shouldFail = false;
+    const session = createMockAiSession({
+      promptStreaming: vi.fn().mockImplementation(async function* () {
+        if (shouldFail) {
+          throw new Error('Temporary outage');
+        }
+        yield 'Initial ok';
+      }),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() => injectChat());
+    await chat.sendMessage('Turn 1');
+    expect(chat.messages()).toHaveLength(2);
+
+    shouldFail = true;
+    await expect(chat.sendMessage('Turn 2')).rejects.toThrow(/Temporary outage/);
+    expect(chat.status()).toBe('error');
+    expect(chat.error()).toBeInstanceOf(Error);
+    expect(chat.messages()).toHaveLength(3);
+
+    chat.clearError();
+    expect(chat.error()).toBeNull();
+    expect(chat.status()).toBe('ready');
+    expect(chat.messages()).toHaveLength(3);
+    expect(fallback.createSessionCalls).toHaveLength(1);
+  });
+
+  it('invokes onFinish and onError accurately (including non-streaming fallback), isolates callback errors, and skips callbacks on stop()', async () => {
+    const finishEvents: unknown[] = [];
+    const errorEvents: unknown[] = [];
+
+    // 1. Streaming success + callback error isolation
+    const throwingOnFinish = vi.fn(async (event: unknown) => {
+      finishEvents.push(event);
+      throw new Error('User callback bug');
+    });
+    const throwingOnError = vi.fn(async (err: unknown) => {
+      errorEvents.push(err);
+      throw new Error('User error handler bug');
+    });
+
+    let mode: 'ok' | 'fail' | 'abort' = 'ok';
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => {
+      releaseAbort = resolve;
+    });
+
+    const streamingSession = createMockAiSession({
+      promptStreaming: vi.fn().mockImplementation(async function* () {
+        if (mode === 'fail') {
+          throw new Error('Network error');
+        }
+        if (mode === 'abort') {
+          yield 'Partial';
+          await abortGate;
+          yield 'Ignored';
+          return;
+        }
+        yield 'Completed reply';
+      }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: streamingSession }))),
+      ],
+    });
+
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({
+        onFinish: throwingOnFinish,
+        onError: throwingOnError,
+      }),
+    );
+
+    // Normal completion: onFinish throws, but status is still 'ready' and message resolves
+    const reply = await chat.sendMessage('Hello');
+    expect(reply?.content).toBe('Completed reply');
+    expect(chat.status()).toBe('ready');
+    expect(throwingOnFinish).toHaveBeenCalledTimes(1);
+    expect(finishEvents[0]).toEqual({
+      message: reply,
+      messages: chat.messages(),
+      isAbort: false,
+    });
+    expect(throwingOnError).not.toHaveBeenCalled();
+
+    // Non-abort failure: onError throws, but status is 'error' and original error rethrows
+    mode = 'fail';
+    await expect(chat.sendMessage('Fail me')).rejects.toThrow('Network error');
+    expect(chat.status()).toBe('error');
+    expect(throwingOnError).toHaveBeenCalledTimes(1);
+    expect((errorEvents[0] as Error).message).toBe('Network error');
+
+    // Intentional stop(): neither onFinish nor onError fires
+    mode = 'abort';
+    const pending = chat.sendMessage('Stop me');
+    await new Promise((r) => setTimeout(r, 0));
+    chat.stop();
+    releaseAbort();
+    await pending;
+    expect(throwingOnFinish).toHaveBeenCalledTimes(1);
+    expect(throwingOnError).toHaveBeenCalledTimes(1);
+    expect(chat.status()).toBe('ready');
+
+    // 2. Non-streaming session fallback (promptStreaming omitted at runtime)
+    TestBed.resetTestingModule();
+    const nonStreamFinish = vi.fn();
+    const nonStreamSession = {
+      prompt: vi.fn().mockResolvedValue('Non-streaming reply'),
+      promptStructured: vi.fn(),
+      destroy: vi.fn(),
+    } as unknown as MockAiSession;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(withFallbackProvider(() => createMockAiProvider({ session: nonStreamSession }))),
+      ],
+    });
+
+    const nonStreamChat = TestBed.runInInjectionContext(() =>
+      injectChat({ onFinish: nonStreamFinish }),
+    );
+    const nonStreamReply = await nonStreamChat.sendMessage('Fallback');
+    expect(nonStreamReply?.content).toBe('Non-streaming reply');
+    expect(nonStreamFinish).toHaveBeenCalledWith({
+      message: nonStreamReply,
+      messages: nonStreamChat.messages(),
+      isAbort: false,
+    });
+  });
 });

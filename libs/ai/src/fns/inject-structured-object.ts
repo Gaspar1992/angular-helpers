@@ -8,6 +8,7 @@ import type {
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
+import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController } from '../utils/ai-session-controller';
 
@@ -32,14 +33,16 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
   type Output = InferAiSchema<Schema>;
 
-  const object = signal<DeepPartial<Output> | undefined>(undefined);
+  const object = signal<DeepPartial<Output> | undefined>(options.initialValue);
   const status = signal<AiStructuredObjectStatus>('ready');
   const isLoading = computed(() => status() === 'submitted' || status() === 'streaming');
   const error = signal<unknown>(null);
 
   let activeAbortController: AbortController | null = null;
+  let submitEpoch = 0;
 
   function stop(): void {
+    submitEpoch += 1;
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
@@ -54,6 +57,13 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
   function destroy(): void {
     controller.destroy();
+  }
+
+  function clearError(): void {
+    error.set(null);
+    if (status() === 'error') {
+      status.set('ready');
+    }
   }
 
   function clear(): void {
@@ -71,6 +81,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     } catch (err) {
       error.set(err);
       status.set('error');
+      await invokeLifecycleCallback(options.onError, err);
       throw err;
     }
   }
@@ -80,11 +91,15 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     activeAbortController?.abort();
     const abortController = new AbortController();
     activeAbortController = abortController;
+    const myEpoch = ++submitEpoch;
+    const isStale = (): boolean =>
+      abortController.signal.aborted || myEpoch !== submitEpoch || controller.isDestroyed();
+
     status.set('submitted');
 
     try {
       const session = await controller.ensureSession();
-      if (abortController.signal.aborted) {
+      if (isStale()) {
         return undefined;
       }
 
@@ -97,7 +112,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
           responseConstraint,
           { signal: abortController.signal },
         )) {
-          if (abortController.signal.aborted) {
+          if (isStale()) {
             return undefined;
           }
           status.set('streaming');
@@ -105,17 +120,21 @@ export function injectStructuredObject<const Schema extends AiSchema>(
           object.set(partial);
         }
 
-        if (abortController.signal.aborted) {
+        if (isStale()) {
           return undefined;
         }
 
         const validated = await validateAiSchema<Output>(options.schema, lastValue);
-        if (abortController.signal.aborted) {
+        if (isStale()) {
           return undefined;
         }
 
         object.set(validated as DeepPartial<Output>);
         status.set('ready');
+        await invokeLifecycleCallback(options.onFinish, {
+          object: validated,
+          error: undefined,
+        });
         return validated;
       }
 
@@ -123,27 +142,32 @@ export function injectStructuredObject<const Schema extends AiSchema>(
         signal: abortController.signal,
       });
 
-      if (abortController.signal.aborted) {
+      if (isStale()) {
         return undefined;
       }
 
       const validated = await validateAiSchema<Output>(options.schema, rawResult);
-      if (abortController.signal.aborted) {
+      if (isStale()) {
         return undefined;
       }
 
       object.set(validated as DeepPartial<Output>);
       status.set('ready');
+      await invokeLifecycleCallback(options.onFinish, {
+        object: validated,
+        error: undefined,
+      });
       return validated;
     } catch (err) {
-      if (abortController.signal.aborted) {
-        if (activeAbortController === abortController) {
+      if (isStale()) {
+        if (activeAbortController === abortController && myEpoch === submitEpoch) {
           status.set('ready');
         }
         return undefined;
       }
       error.set(err);
       status.set('error');
+      await invokeLifecycleCallback(options.onError, err);
       throw err;
     } finally {
       if (activeAbortController === abortController) {
@@ -163,6 +187,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     downloadProgress: controller.downloadProgress,
     prepare,
     submit,
+    clearError,
     stop,
     clear,
     destroy,
