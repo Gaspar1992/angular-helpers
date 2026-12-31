@@ -9,14 +9,30 @@ export const DUAL_THEMES = [
 
 export type DualTheme = (typeof DUAL_THEMES)[number];
 
-export async function waitForFiniteAnimations(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const animations = document
-      .getAnimations()
-      .filter((anim) => anim.effect?.getTiming().iterations !== Infinity);
-    await Promise.all(animations.map((anim) => anim.finished.catch(() => undefined)));
-  });
+export async function waitForFiniteAnimations(page: Page, timeoutMs = 2_000): Promise<void> {
+  await page.evaluate(async (maxWaitMs: number) => {
+    await Promise.race([
+      (async () => {
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const animations = document.getAnimations().filter((anim) => {
+          if (anim.playState === 'paused' || anim.playState === 'idle') {
+            return false;
+          }
+          const timing = anim.effect?.getTiming();
+          return (
+            timing !== undefined &&
+            timing.iterations !== Infinity &&
+            typeof timing.duration === 'number' &&
+            Number.isFinite(timing.duration)
+          );
+        });
+        await Promise.all(animations.map((anim) => anim.finished.catch(() => undefined)));
+      })(),
+      new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+    ]);
+  }, timeoutMs);
 }
 
 export async function expectSingleBannerAndMain(page: Page, routeLabel: string): Promise<void> {
