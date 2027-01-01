@@ -13,9 +13,9 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { createPausable, type Pausable, type PausableOptions } from '@angular-helpers/core';
-import { type Observable, type Subscription } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 
 export interface ObserveElementSignalOptions<T> extends PausableOptions {
   readonly initialValue: () => T;

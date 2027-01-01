@@ -1,10 +1,10 @@
-import { type ActivatedRouteSnapshot, type ResolveFn } from '@angular/router';
+import type { ActivatedRouteSnapshot, ResolveFn } from '@angular/router';
 import { inject } from '@angular/core';
 import { AngularVersion, resolveDocsVersion } from '../services/docs-version.service';
 import { DOCS_NAV_LIBRARIES, getNavLibrariesForVersion } from '../config/docs-nav.data';
-import {
-  type ServiceDetailConfig,
-  type InterfaceDoc,
+import type {
+  ServiceDetailConfig,
+  InterfaceDoc,
 } from '../feature/unified-service-detail/unified-service-detail.component';
 import type { RelatedApiLink, ServiceDoc } from '../models/doc-meta.model';
 import { SeoService, getPackageSpotlightImage } from '../../core/services/seo.service';

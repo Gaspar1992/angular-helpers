@@ -126,15 +126,33 @@ const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resource
           class="min-w-0"
           data-testid="ai-tab-panel-agent"
         >
-          @boundary {
-            <app-ai-agent-widget />
-          } @error (let err) {
-            <app-widget-error-fallback
-              [error]="err"
-              widgetName="Agent & Tool Loop"
-              [compact]="true"
-              (retry)="$reset()"
-            />
+          @defer (when activeTab() === 'agent') {
+            @boundary {
+              <app-ai-agent-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Agent & Tool Loop"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @loading {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Agent &amp; Tools playground…
+            </div>
+          } @placeholder {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Agent &amp; Tools playground…
+            </div>
           }
         </section>
       }
@@ -148,15 +166,33 @@ const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resource
           class="min-w-0"
           data-testid="ai-tab-panel-tasks"
         >
-          @boundary {
-            <app-ai-tasks-suite-widget />
-          } @error (let err) {
-            <app-widget-error-fallback
-              [error]="err"
-              widgetName="Built-in AI Tasks Suite"
-              [compact]="true"
-              (retry)="$reset()"
-            />
+          @defer (when activeTab() === 'tasks') {
+            @boundary {
+              <app-ai-tasks-suite-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Built-in AI Tasks Suite"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @loading {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Tasks Suite playground…
+            </div>
+          } @placeholder {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Tasks Suite playground…
+            </div>
           }
         </section>
       }
@@ -170,15 +206,33 @@ const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resource
           class="min-w-0"
           data-testid="ai-tab-panel-resources"
         >
-          @boundary {
-            <app-ai-resources-routing-widget />
-          } @error (let err) {
-            <app-widget-error-fallback
-              [error]="err"
-              widgetName="Reactive aiResource & Provider Routing"
-              [compact]="true"
-              (retry)="$reset()"
-            />
+          @defer (when activeTab() === 'resources') {
+            @boundary {
+              <app-ai-resources-routing-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Reactive aiResource & Provider Routing"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @loading {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Resources &amp; Routing playground…
+            </div>
+          } @placeholder {
+            <div
+              class="flex items-center justify-center py-16 text-sm text-base-content/60"
+              role="status"
+              aria-live="polite"
+            >
+              Loading Resources &amp; Routing playground…
+            </div>
           }
         </section>
       }

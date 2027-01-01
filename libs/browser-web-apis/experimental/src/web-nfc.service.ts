@@ -1,12 +1,12 @@
 import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
-import {
-  type NdefMessage,
-  type NdefReadingEvent,
-  type NdefWriteOptions,
-  type NdefReaderConstructor,
-  type NdefReaderInstance,
+import type {
+  NdefMessage,
+  NdefReadingEvent,
+  NdefWriteOptions,
+  NdefReaderConstructor,
+  NdefReaderInstance,
 } from './experimental-apis.types';
 
 export type { NdefMessage, NdefReadingEvent, NdefWriteOptions };

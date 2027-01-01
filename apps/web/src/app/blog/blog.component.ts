@@ -481,65 +481,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
             </div>
           </div>
 
-          <div class="relative -mx-1 sm:mx-0">
-            <div
-              #topicChipStrip
-              appHorizontalScroll
-              #topicScroll="appHorizontalScroll"
-              role="group"
-              [attr.aria-label]="copy().topicGroupAriaLabel"
-              appRovingFocus="horizontal"
-              itemSelector="button"
-              [manageTabindex]="true"
-              (activeIndexChange)="onTopicIndexChange($event)"
-              (focusin)="onChipFocusIn($event)"
-              class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 scroll-px-12 sm:flex-wrap sm:overflow-visible sm:py-0 sm:px-0 sm:scroll-px-0"
-            >
-              @for (topic of topics(); track topic.value) {
-                <button
-                  type="button"
-                  [attr.data-topic]="topic.value"
-                  [attr.aria-pressed]="selectedTopic() === topic.value"
-                  [attr.tabindex]="focusableTopic() === topic.value ? 0 : -1"
-                  (click)="selectTopic(topic.value)"
-                  class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  [class.bg-primary]="selectedTopic() === topic.value"
-                  [class.text-primary-content]="selectedTopic() === topic.value"
-                  [class.border-primary]="selectedTopic() === topic.value"
-                  [class.font-bold]="selectedTopic() === topic.value"
-                  [class.bg-base-200]="selectedTopic() !== topic.value"
-                  [class.text-base-content]="selectedTopic() !== topic.value"
-                  [class.border-border-subtle]="selectedTopic() !== topic.value"
-                  [class.hover:border-primary]="selectedTopic() !== topic.value"
-                  [class.font-medium]="selectedTopic() !== topic.value"
-                >
-                  <span>{{ topic.label }}</span>
-                  <span
-                    class="font-mono text-[11px] tabular-nums"
-                    [class.opacity-80]="selectedTopic() === topic.value"
-                    [class.text-text-muted]="selectedTopic() !== topic.value"
-                    >{{ topic.count }}</span
-                  >
-                </button>
-              }
-            </div>
-
-            @if (topicScroll.canScrollLeft()) {
-              <div
-                aria-hidden="true"
-                data-scroll-fade="left"
-                class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-base-100 via-base-100/85 to-transparent sm:hidden"
-              ></div>
-            }
-
-            @if (topicScroll.canScrollRight()) {
-              <div
-                aria-hidden="true"
-                data-scroll-fade="right"
-                class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
-              ></div>
-            }
-
+          <div class="flex items-center gap-1 sm:block">
             @if (topicScroll.hasOverflow()) {
               <button
                 type="button"
@@ -547,7 +489,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                 [attr.aria-label]="copy().scrollTopicsLeftAriaLabel"
                 [appHorizontalScrollButton]="topicScroll"
                 direction="left"
-                class="group absolute left-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-start pl-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                class="group shrink-0 min-w-11 min-h-11 inline-flex items-center justify-center rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"
@@ -564,14 +506,76 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
                   </svg>
                 </span>
               </button>
+            }
 
+            <div class="relative flex-1 min-w-0">
+              <div
+                #topicChipStrip
+                appHorizontalScroll
+                #topicScroll="appHorizontalScroll"
+                role="group"
+                [attr.aria-label]="copy().topicGroupAriaLabel"
+                appRovingFocus="horizontal"
+                itemSelector="button"
+                [manageTabindex]="true"
+                (activeIndexChange)="onTopicIndexChange($event)"
+                (focusin)="onChipFocusIn($event)"
+                class="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 scroll-px-2 sm:flex-wrap sm:overflow-visible sm:py-0 sm:px-0 sm:scroll-px-0"
+              >
+                @for (topic of topics(); track topic.value) {
+                  <button
+                    type="button"
+                    [attr.data-topic]="topic.value"
+                    [attr.aria-pressed]="selectedTopic() === topic.value"
+                    [attr.tabindex]="focusableTopic() === topic.value ? 0 : -1"
+                    (click)="selectTopic(topic.value)"
+                    class="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    [class.bg-primary]="selectedTopic() === topic.value"
+                    [class.text-primary-content]="selectedTopic() === topic.value"
+                    [class.border-primary]="selectedTopic() === topic.value"
+                    [class.font-bold]="selectedTopic() === topic.value"
+                    [class.bg-base-200]="selectedTopic() !== topic.value"
+                    [class.text-base-content]="selectedTopic() !== topic.value"
+                    [class.border-border-subtle]="selectedTopic() !== topic.value"
+                    [class.hover:border-primary]="selectedTopic() !== topic.value"
+                    [class.font-medium]="selectedTopic() !== topic.value"
+                  >
+                    <span>{{ topic.label }}</span>
+                    <span
+                      class="font-mono text-[11px] tabular-nums"
+                      [class.opacity-80]="selectedTopic() === topic.value"
+                      [class.text-text-muted]="selectedTopic() !== topic.value"
+                      >{{ topic.count }}</span
+                    >
+                  </button>
+                }
+              </div>
+
+              @if (topicScroll.canScrollLeft()) {
+                <div
+                  aria-hidden="true"
+                  data-scroll-fade="left"
+                  class="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-base-100 via-base-100/85 to-transparent sm:hidden"
+                ></div>
+              }
+
+              @if (topicScroll.canScrollRight()) {
+                <div
+                  aria-hidden="true"
+                  data-scroll-fade="right"
+                  class="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-base-100 via-base-100/85 to-transparent sm:hidden"
+                ></div>
+              }
+            </div>
+
+            @if (topicScroll.hasOverflow()) {
               <button
                 type="button"
                 data-scroll-arrow="right"
                 [attr.aria-label]="copy().scrollTopicsRightAriaLabel"
                 [appHorizontalScrollButton]="topicScroll"
                 direction="right"
-                class="group absolute right-0 top-1/2 -translate-y-1/2 z-10 min-w-11 min-h-11 inline-flex items-center justify-end pr-0.5 rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                class="group shrink-0 min-w-11 min-h-11 inline-flex items-center justify-center rounded-full sm:hidden cursor-pointer aria-disabled:opacity-35 aria-disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
                   aria-hidden="true"

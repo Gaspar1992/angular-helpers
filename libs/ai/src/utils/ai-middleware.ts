@@ -2,6 +2,7 @@ import type {
   AiInterceptorFn,
   AiInterceptorOperation,
   AiInterceptorRequest,
+  AiInterceptorResult,
   AiMiddlewareCallContext,
   AiMiddlewareParams,
   AiProvider,
@@ -91,13 +92,10 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
     };
 
     if (!isStream) {
-      return (async (): Promise<unknown> => {
-        const nextParams = middleware.transformParams
-          ? await middleware.transformParams({ params: initialParams, type: 'generate', context })
-          : initialParams;
-        const nextRequest =
-          nextParams === initialParams ? request : applyMiddlewareParams(request, nextParams);
-
+      const runGenerate = (
+        nextParams: AiMiddlewareParams,
+        nextRequest: AiInterceptorRequest,
+      ): AiInterceptorResult => {
         if (middleware.wrapGenerate) {
           return middleware.wrapGenerate({
             params: nextParams,
@@ -105,30 +103,50 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
             doGenerate: () => Promise.resolve(next(nextRequest)),
           });
         }
-
         return next(nextRequest);
+      };
+
+      if (!middleware.transformParams) {
+        return runGenerate(initialParams, request);
+      }
+
+      return (async (): Promise<unknown> => {
+        const nextParams = await middleware.transformParams!({
+          params: initialParams,
+          type: 'generate',
+          context,
+        });
+        const nextRequest =
+          nextParams === initialParams ? request : applyMiddlewareParams(request, nextParams);
+        return runGenerate(nextParams, nextRequest);
       })();
     }
 
-    const invokeDownstream = (
+    const runStream = (
+      nextParams: AiMiddlewareParams,
       nextRequest: AiInterceptorRequest,
     ): AsyncIterable<unknown> | Promise<AsyncIterable<unknown>> => {
-      const downstream = next(nextRequest);
-      if (isAsyncIterable(downstream)) {
-        return downstream;
+      const invokeDownstream = (): AsyncIterable<unknown> | Promise<AsyncIterable<unknown>> => {
+        const downstream = next(nextRequest);
+        if (isAsyncIterable(downstream)) {
+          return downstream;
+        }
+        return Promise.resolve(downstream).then(toAsyncIterableResult);
+      };
+
+      if (middleware.wrapStream) {
+        return middleware.wrapStream({
+          params: nextParams,
+          context,
+          doStream: () => invokeDownstream(),
+        });
       }
-      return Promise.resolve(downstream).then(toAsyncIterableResult);
+
+      return invokeDownstream();
     };
 
     if (!middleware.transformParams) {
-      if (middleware.wrapStream) {
-        return middleware.wrapStream({
-          params: initialParams,
-          context,
-          doStream: () => invokeDownstream(request),
-        });
-      }
-      return invokeDownstream(request);
+      return runStream(initialParams, request);
     }
 
     return (async (): Promise<AsyncIterable<unknown>> => {
@@ -139,16 +157,7 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
       });
       const nextRequest =
         nextParams === initialParams ? request : applyMiddlewareParams(request, nextParams);
-
-      if (middleware.wrapStream) {
-        return middleware.wrapStream({
-          params: nextParams,
-          context,
-          doStream: () => invokeDownstream(nextRequest),
-        });
-      }
-
-      return invokeDownstream(nextRequest);
+      return runStream(nextParams, nextRequest);
     })();
   };
 

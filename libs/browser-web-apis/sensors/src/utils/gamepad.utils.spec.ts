@@ -1,4 +1,4 @@
-import { type NgZone } from '@angular/core';
+import type { NgZone } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
 import {

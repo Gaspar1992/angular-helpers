@@ -101,6 +101,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       (click)="toggle()"
       [attr.aria-expanded]="expanded()"
       [attr.aria-controls]="expanded() ? 'vitals-panel-content' : null"
+      title="Core Web Vitals"
       class="vitals-toggle"
     >
       <svg
@@ -117,7 +118,9 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
           d="M13 10V3L4 14h7v7l9-11h-7z"
         />
       </svg>
-      <span>Vitals</span>
+      <span class="vitals-toggle-label" [class.vitals-toggle-label-xl]="compactBelowXl()"
+        >Vitals</span
+      >
     </button>
 
     @if (expanded()) {
@@ -183,6 +186,7 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
     .vitals-toggle {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
       padding: 6px 10px;
       border: 1px solid var(--ah-border-subtle, var(--ah-border));
@@ -215,6 +219,31 @@ function accumulateInp(currentMax: number | null, entries: PerformanceEntryList)
       height: 14px;
       flex-shrink: 0;
       opacity: 0.85;
+    }
+
+    .vitals-toggle-label-xl {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border-width: 0;
+    }
+
+    @media (min-width: 1280px) {
+      .vitals-toggle-label-xl {
+        position: static;
+        width: auto;
+        height: auto;
+        padding: 0;
+        margin: 0;
+        overflow: visible;
+        clip: auto;
+        white-space: normal;
+      }
     }
 
     .vitals-content {
@@ -295,6 +324,7 @@ export class VitalsPanelComponent {
   private readonly toggleBtn = viewChild<ElementRef<HTMLButtonElement>>('toggleBtn');
 
   readonly variant = input<'popover' | 'inline'>('popover');
+  readonly compactBelowXl = input(false);
   protected readonly expanded = signal(false);
 
   private readonly lcpState = signal<number | null>(null);
