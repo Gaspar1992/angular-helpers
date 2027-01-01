@@ -6,9 +6,9 @@ import {
   type PausableOptions,
 } from '@angular-helpers/core';
 
-import { type ElementSize, type ResizeObserverOptions } from '../services/resize-observer.service';
+import type { ElementSize, ResizeObserverOptions } from '../services/resize-observer.service';
 import { isResizeObserverSupported, resizeObserverStream } from '../utils/resize-observer.utils';
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 import { observeElementSignal } from './observe-element-signal.internal';
 
 export interface ResizeRef extends Pausable {

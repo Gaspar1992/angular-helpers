@@ -618,6 +618,67 @@ void transport.write('demo_key', { ready: true }, { storageType: 'indexeddb' });
         returns: 'Promise<void>',
       },
       {
+        name: 'readMany',
+        signature:
+          'readMany?<T = unknown>(keys: readonly string[], options?: StorageSignalOptions): Promise<Array<T | undefined>>',
+        description:
+          'Reads multiple persisted values asynchronously in a single batch operation when supported.',
+        returns: 'Promise<Array<T | undefined>>',
+      },
+      {
+        name: 'writeMany',
+        signature:
+          'writeMany?<T = unknown>(entries: ReadonlyArray<readonly [string, T]>, options?: StorageSignalOptions): Promise<void>',
+        description:
+          'Writes multiple persisted `[key, value]` entries asynchronously in a single batch operation when supported.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'deleteMany',
+        signature:
+          'deleteMany?(keys: readonly string[], options?: StorageSignalOptions): Promise<void>',
+        description:
+          'Deletes multiple persisted keys asynchronously in a single batch operation when supported.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'clear',
+        signature: 'clear?(options?: StorageSignalOptions): Promise<void>',
+        description:
+          'Removes all persisted entries from the target store or prefix-scoped namespace asynchronously.',
+        returns: 'Promise<void>',
+      },
+      {
+        name: 'keys',
+        signature: 'keys?(options?: StorageSignalOptions): Promise<string[]>',
+        description:
+          'Lists all persisted keys in the target store or prefix-scoped namespace asynchronously.',
+        returns: 'Promise<string[]>',
+      },
+      {
+        name: 'values',
+        signature: 'values?<T = unknown>(options?: StorageSignalOptions): Promise<T[]>',
+        description:
+          'Lists all persisted values in the target store or prefix-scoped namespace asynchronously.',
+        returns: 'Promise<T[]>',
+      },
+      {
+        name: 'entries',
+        signature:
+          'entries?<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>>',
+        description:
+          'Lists all persisted `[key, value]` entries in the target store or prefix-scoped namespace asynchronously.',
+        returns: 'Promise<Array<[string, T]>>',
+      },
+      {
+        name: 'onChange',
+        signature:
+          'onChange?<T>(key: string, callback: (value: T | undefined) => void, options?: StorageSignalOptions): () => void',
+        description:
+          'Subscribes a callback for external multi-tab changes, passing `undefined` on delete or clear, and returns an unsubscribe function.',
+        returns: '() => void',
+      },
+      {
         name: 'createStorageNamespace',
         signature:
           'createStorageNamespace(transport: StorageTransport, prefix: string, defaultOptions?: StorageNamespaceOptions): StorageNamespace',
@@ -641,17 +702,21 @@ import { InMemoryStorageTransport, STORAGE_TRANSPORT } from '@angular-helpers/st
   selector: 'app-storage-transport-demo',
   providers: [{ provide: STORAGE_TRANSPORT, useFactory: () => new InMemoryStorageTransport() }],
   template: \`
-    <button (click)="save()">Save Value</button>
-    <p>Stored: {{ value() ?? 'empty' }}</p>
+    <button type="button" (click)="saveBatch()">Save Batch</button>
+    <p>Stored keys: {{ storedKeys().join(', ') || 'empty' }}</p>
   \`,
 })
 export class StorageTransportDemoComponent {
   private readonly transport = inject(STORAGE_TRANSPORT);
-  protected readonly value = signal<string | undefined>(undefined);
+  protected readonly storedKeys = signal<string[]>([]);
 
-  async save(): Promise<void> {
-    await this.transport.write('greeting', 'Hello from custom transport');
-    this.value.set(await this.transport.read<string>('greeting'));
+  async saveBatch(): Promise<void> {
+    await this.transport.writeMany?.([
+      ['greeting', 'Hello from custom transport'],
+      ['theme', 'dark'],
+    ]);
+    const keys = (await this.transport.keys?.()) ?? [];
+    this.storedKeys.set(keys);
   }
 }`,
   },

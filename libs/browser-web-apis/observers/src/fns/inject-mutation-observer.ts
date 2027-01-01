@@ -6,12 +6,12 @@ import {
   type PausableOptions,
 } from '@angular-helpers/core';
 
-import { type MutationObserverOptions } from '../services/mutation-observer.service';
+import type { MutationObserverOptions } from '../services/mutation-observer.service';
 import {
   isMutationObserverSupported,
   mutationObserverStream,
 } from '../utils/mutation-observer.utils';
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 import { observeElementSignal } from './observe-element-signal.internal';
 
 export interface MutationRef extends Pausable {
