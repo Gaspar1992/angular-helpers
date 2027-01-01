@@ -8,12 +8,8 @@ import {
   schedulePackageInstall,
   type AdditionalImportRuleSpec,
 } from '../../../../scripts/schematics/ng-add-utils';
-import type {
-  AiFeatureOption,
-  AiProviderPresetOption,
-  AiRoutingPolicyOption,
-  Schema,
-} from './schema';
+import { PROVIDER_PRESET_SPECS, type BuiltInProviderPreset } from '../provider-presets';
+import type { AiFeatureOption, AiRoutingPolicyOption, Schema } from './schema';
 
 const PACKAGE_NAME = '@angular-helpers/ai';
 const PROVIDERS_ENTRY_POINT = '@angular-helpers/ai/providers';
@@ -24,51 +20,7 @@ const WEBMCP_MIN_ANGULAR_MAJOR = 22;
 const DEFAULT_FEATURES: AiFeatureOption[] = ['built-in-prompt', 'tool-registry'];
 const DEFAULT_ROUTING_POLICY: AiRoutingPolicyOption = 'built-in-first';
 
-type ActiveProviderPreset = Exclude<AiProviderPresetOption, 'none'>;
-
-interface ProviderPresetSpec {
-  readonly id: ActiveProviderPreset;
-  readonly factoryImport: string;
-  readonly callExpression: string;
-  readonly description: string;
-}
-
-const PROVIDER_PRESET_SPECS: Record<ActiveProviderPreset, ProviderPresetSpec> = {
-  'http-proxy': {
-    id: 'http-proxy',
-    factoryImport: 'createHttpProxyProvider',
-    callExpression: "createHttpProxyProvider({ url: '/api/ai' })",
-    description: 'BFF HTTP proxy endpoint (recommended for production browser apps)',
-  },
-  openai: {
-    id: 'openai',
-    factoryImport: 'createOpenAiCompatibleProvider',
-    callExpression:
-      "createOpenAiCompatibleProvider({ baseUrl: '/api/ai/openai', model: 'gpt-4o-mini' })",
-    description: 'OpenAI-compatible wire driver routed through your BFF proxy',
-  },
-  gemini: {
-    id: 'gemini',
-    factoryImport: 'createGeminiProvider',
-    callExpression:
-      "createGeminiProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-2.5-flash' })",
-    description: 'Google Gemini wire driver routed through your BFF proxy',
-  },
-  anthropic: {
-    id: 'anthropic',
-    factoryImport: 'createAnthropicProvider',
-    callExpression:
-      "createAnthropicProvider({ baseUrl: '/api/ai/anthropic', model: 'claude-sonnet-4-5' })",
-    description: 'Anthropic Messages wire driver routed through your BFF proxy',
-  },
-  ollama: {
-    id: 'ollama',
-    factoryImport: 'createOllamaProvider',
-    callExpression:
-      "createOllamaProvider({ baseUrl: 'http://localhost:11434', model: 'llama3.2' })",
-    description: 'Local Ollama NDJSON wire driver',
-  },
-};
+type ActiveProviderPreset = BuiltInProviderPreset;
 
 function getAngularCoreMajorVersion(tree: Tree): {
   major: number | null;
@@ -141,6 +93,9 @@ export function ngAdd(options: Schema = {}): Rule {
       selectedFeatures.has('routing-policy') || options.routingPolicy !== undefined;
     const includeTaskPromptFallback = selectedFeatures.has('task-prompt-fallback');
     const includeToolRegistry = selectedFeatures.has('tool-registry');
+    const includeChatPersistence = selectedFeatures.has('chat-persistence');
+    const includeMiddleware = selectedFeatures.has('middleware');
+    const includeInterceptors = selectedFeatures.has('interceptors');
     const requestedWebMcp = selectedFeatures.has('webmcp');
 
     const requestedPreset = options.providerPreset ?? 'none';
@@ -222,6 +177,21 @@ export function ngAdd(options: Schema = {}): Rule {
       featureCalls.push('withToolRegistry()');
     }
 
+    if (includeChatPersistence) {
+      coreImportSymbols.push('withChatPersistence');
+      featureCalls.push('withChatPersistence()');
+    }
+
+    if (includeMiddleware) {
+      coreImportSymbols.push('withMiddleware');
+      featureCalls.push('withMiddleware()');
+    }
+
+    if (includeInterceptors) {
+      coreImportSymbols.push('withAiInterceptors');
+      featureCalls.push('withAiInterceptors()');
+    }
+
     if (includeWebMcp) {
       featureCalls.push('withWebMcpBridge()');
       additionalImports.push({
@@ -251,16 +221,16 @@ export function ngAdd(options: Schema = {}): Rule {
         }
         updatedContext.logger.info('  Next steps:');
         updatedContext.logger.info(
-          '  1. Inject injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), or aiResource() in your components',
+          '  1. Inject injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), or aiResource() in your components (and explore @angular-helpers/ai/forms for Signal Forms AI helpers)',
         );
         updatedContext.logger.info(
           '  2. Wire built-in streaming drivers from @angular-helpers/ai/providers with withProvider(), withFallbackProvider(), and withRoutingPolicy(), or scaffold a driver with: ng generate @angular-helpers/ai:ai-provider <name>',
         );
         updatedContext.logger.info(
-          '  3. Use W3C task primitives from @angular-helpers/ai/tasks (with optional withTaskPromptFallback()) and scaffold tools with: ng generate @angular-helpers/ai:ai-tool <name>',
+          '  3. Use W3C task primitives from @angular-helpers/ai/tasks (with optional withTaskPromptFallback()), scaffold tools with: ng generate @angular-helpers/ai:ai-tool <name>, or scaffold Google ADK BFF handlers (@angular-helpers/ai/adk) with: ng generate @angular-helpers/ai:ai-adk-handler <name>',
         );
         updatedContext.logger.info(
-          '  4. Write deterministic TestBed specs with provideAiTesting() and AiTestingController from @angular-helpers/ai/testing',
+          '  4. Write deterministic TestBed specs with provideAiTesting(), provideAiTasksTesting(), and AiTestingController from @angular-helpers/ai/testing',
         );
 
         return updatedTree;

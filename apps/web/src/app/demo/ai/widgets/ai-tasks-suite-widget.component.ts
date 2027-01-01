@@ -248,6 +248,7 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             @if (activeTextOutput(); as text) {
               <pre
                 class="m-0 whitespace-pre-wrap font-sans text-sm text-base-content leading-relaxed"
+                [attr.lang]="activeMode() === 'translate' ? targetLanguage() : null"
                 data-testid="ai-tasks-text-output"
                 >{{ text }}</pre>
             } @else {
@@ -391,9 +392,12 @@ export class AiTasksSuiteWidgetComponent {
     }
   }
 
+  private runGeneration = 0;
+
   protected async runTask(): Promise<void> {
     const text = this.inputText().trim();
     if (!text) return;
+    const generation = ++this.runGeneration;
     this.liveAnnouncer.announce(`Running ${this.activeModeConfig().label} task.`);
     try {
       switch (this.activeMode()) {
@@ -413,13 +417,16 @@ export class AiTasksSuiteWidgetComponent {
           await this.rewriter.rewriteStreaming(text);
           break;
       }
-      this.liveAnnouncer.announce(`${this.activeModeConfig().label} task complete.`);
+      if (generation === this.runGeneration) {
+        this.liveAnnouncer.announce(`${this.activeModeConfig().label} task complete.`);
+      }
     } catch {
       // Captured reactively in task handle error()
     }
   }
 
   protected abortTask(): void {
+    this.runGeneration += 1;
     switch (this.activeMode()) {
       case 'summarize':
         this.summarizer.abort();
@@ -437,9 +444,11 @@ export class AiTasksSuiteWidgetComponent {
         this.rewriter.abort();
         break;
     }
+    this.liveAnnouncer.announce(`${this.activeModeConfig().label} task stopped.`);
   }
 
   protected resetTask(): void {
+    this.runGeneration += 1;
     switch (this.activeMode()) {
       case 'summarize':
         this.summarizer.reset();
@@ -457,5 +466,6 @@ export class AiTasksSuiteWidgetComponent {
         this.rewriter.reset();
         break;
     }
+    this.liveAnnouncer.announce(`${this.activeModeConfig().label} task reset.`);
   }
 }

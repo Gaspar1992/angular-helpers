@@ -29,7 +29,16 @@ export type {
   AiChatSendMessageOptions,
   AiChatStatus,
   AiChatThreadId,
+  AiChatThreadsHandle,
+  AiChatThreadsOptions,
   AiCumulativeUsage,
+  AiEmbeddingBatchResult,
+  AiEmbeddingOptions,
+  AiEmbeddingOutputFormat,
+  AiEmbeddingProvider,
+  AiEmbeddingResult,
+  AiEmbeddingUsage,
+  AiEmbeddingVector,
   AiExpectedModality,
   AiFeature,
   AiFeatureKind,
@@ -98,6 +107,7 @@ export type {
   AnyAiToolDescriptor,
   DeepPartial,
   ExposeSignalAsToolOptions,
+  IndexedDbChatPersistenceOptions,
   InferAiSchema,
   InferJsonSchema,
   LanguageModelHandle,
@@ -156,6 +166,7 @@ export {
   serializeChatMessages,
 } from './utils/ai-chat-codec';
 export { createWebStorageChatPersistenceAdapter } from './adapters/web-storage-chat-persistence.adapter';
+export { createIndexedDbChatPersistenceAdapter } from './adapters/indexeddb-chat-persistence.adapter';
 export {
   createBuiltInPromptProvider,
   normalizeAiAvailability,
@@ -186,6 +197,7 @@ export {
 } from './providers/ai.providers';
 export { injectLanguageModel } from './fns/inject-language-model';
 export { injectChat } from './fns/inject-chat';
+export { injectChatThreads } from './fns/inject-chat-threads';
 export { injectStructuredObject } from './fns/inject-structured-object';
 export { aiResource } from './fns/ai-resource';
 export { injectAiAgent } from './fns/inject-ai-agent';

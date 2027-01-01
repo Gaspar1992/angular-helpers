@@ -89,6 +89,17 @@ export interface LocaleMessages {
       readonly guides: string;
       readonly demos: string;
     };
+    readonly kindLabels: {
+      readonly function: string;
+      readonly service: string;
+      readonly method: string;
+      readonly input: string;
+      readonly output: string;
+      readonly demo: string;
+      readonly guide: string;
+      readonly blog: string;
+      readonly docs: string;
+    };
     readonly allPackagesLabel: string;
     readonly resultsAriaLabel: string;
     readonly resultsCount: (count: number) => string;
@@ -191,6 +202,17 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
         guides: 'Guides & Blog',
         demos: 'Demos',
       },
+      kindLabels: {
+        function: 'FUNCTION',
+        service: 'SERVICE',
+        method: 'METHOD',
+        input: 'INPUT',
+        output: 'OUTPUT',
+        demo: 'DEMO',
+        guide: 'GUIDE',
+        blog: 'BLOG',
+        docs: 'DOCS',
+      },
       allPackagesLabel: 'All Packages',
       resultsAriaLabel: 'Search results',
       resultsCount: (count) => `Found ${count} ${count === 1 ? 'result' : 'results'}`,
@@ -292,6 +314,17 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
         methods: 'Métodos',
         guides: 'Guías y Blog',
         demos: 'Demos',
+      },
+      kindLabels: {
+        function: 'FUNCIÓN',
+        service: 'SERVICIO',
+        method: 'MÉTODO',
+        input: 'ENTRADA',
+        output: 'SALIDA',
+        demo: 'DEMO',
+        guide: 'GUÍA',
+        blog: 'BLOG',
+        docs: 'DOCS',
       },
       allPackagesLabel: 'Todos los paquetes',
       resultsAriaLabel: 'Resultados de búsqueda',

@@ -10,6 +10,15 @@ export {
 export * from './fns/inject-storage-signal';
 export * from './fns/inject-storage-resource';
 export * from './fns/storage-resource';
+export {
+  createStorageNamespace,
+  type StorageNamespace,
+  type StorageNamespaceOptions,
+} from './fns/create-storage-namespace';
+export {
+  injectStorageNamespace,
+  type InjectedStorageNamespace,
+} from './fns/inject-storage-namespace';
 export * from './utils/resolve-transport';
 export * from './tokens/worker.tokens';
 export * from './tokens/storage.tokens';

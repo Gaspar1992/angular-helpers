@@ -80,6 +80,17 @@ describe('CameraService', () => {
     expect(service.isStreaming()).toBe(false);
   });
 
+  it('should stop active camera tracks automatically when owning injector is destroyed', async () => {
+    await service.startCamera();
+    expect(service.isStreaming()).toBe(true);
+
+    TestBed.resetTestingModule();
+
+    expect(mockTrack.stop).toHaveBeenCalledTimes(1);
+    expect(service.getCurrentStream()).toBeNull();
+    expect(service.isStreaming()).toBe(false);
+  });
+
   it('should switch camera to a specific deviceId', async () => {
     await service.switchCamera('cam-2');
     expect(mockMediaDevices.getUserMedia).toHaveBeenCalledWith({

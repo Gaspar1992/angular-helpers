@@ -291,9 +291,9 @@ describe('WorkerStorageTransport', () => {
 
     expect(() => structuredClone(lastMessageSent)).not.toThrow();
     expect(lastMessageSent.options.serializer).toBe('json');
+    expect(lastMessageSent.options.prefix).toBe('app');
     expect('validator' in lastMessageSent.options).toBe(false);
     expect('mergeDefaults' in lastMessageSent.options).toBe(false);
-    expect('prefix' in lastMessageSent.options).toBe(false);
     expect('removeOnNull' in lastMessageSent.options).toBe(false);
     expect('ttl' in lastMessageSent.options).toBe(false);
     expect('version' in lastMessageSent.options).toBe(false);

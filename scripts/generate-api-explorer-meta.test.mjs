@@ -4,7 +4,6 @@ import {
   buildApiExplorerMetaByPackageFromSources,
   buildApiExplorerMetaFromSources,
   renderApiExplorerMetaBarrelModule,
-  renderApiExplorerMetaModule,
   renderApiExplorerMetaShardModule,
 } from './lib/api-explorer-meta.ts';
 
@@ -60,17 +59,19 @@ describe('generate-api-explorer-meta', () => {
       },
     ]);
 
-    const rendered = renderApiExplorerMetaModule(entries);
-    assert.match(rendered, /readonly deprecated: boolean;/);
+    const barrel = renderApiExplorerMetaBarrelModule(['core']);
+    assert.match(barrel, /readonly deprecated: boolean;/);
     assert.match(
-      rendered,
+      barrel,
       /readonly symbolKind: 'service' \| 'function' \| 'component' \| 'directive' \| 'class' \| 'schematic' \| 'utility';/,
     );
-    assert.match(rendered, /"deprecated": true/);
-    assert.match(rendered, /"deprecated": false/);
-    assert.match(rendered, /"symbolKind": "service"/);
-    assert.match(rendered, /"symbolKind": "function"/);
-    assert.doesNotMatch(rendered, /Long migration prose/);
+
+    const shard = renderApiExplorerMetaShardModule('core', entries);
+    assert.match(shard, /"deprecated": true/);
+    assert.match(shard, /"deprecated": false/);
+    assert.match(shard, /"symbolKind": "service"/);
+    assert.match(shard, /"symbolKind": "function"/);
+    assert.doesNotMatch(shard, /Long migration prose/);
   });
 
   it('partitions entries by package and renders deterministic shard and static barrel modules', () => {

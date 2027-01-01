@@ -231,9 +231,22 @@ export class InMemoryStorageTransport implements StorageTransport {
   }
 
   async clear(options?: StorageSignalOptions): Promise<void> {
-    this.store.clear();
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
+    if (keyPrefix) {
+      for (const key of Array.from(this.store.keys())) {
+        if (key.startsWith(keyPrefix)) {
+          this.store.delete(key);
+        }
+      }
+    } else {
+      this.store.clear();
+    }
+
     const writerOrigin = options?.origin;
-    for (const keyListeners of Array.from(this.listeners.values())) {
+    for (const [listenerKey, keyListeners] of Array.from(this.listeners.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(keyListeners)) {
         if (writerOrigin !== undefined && entry.origin === writerOrigin) {
           continue;
@@ -251,8 +264,18 @@ export class InMemoryStorageTransport implements StorageTransport {
     }
   }
 
-  async keys(): Promise<string[]> {
-    return Array.from(this.store.keys());
+  async keys(options?: StorageSignalOptions): Promise<string[]> {
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
+    if (!keyPrefix) {
+      return Array.from(this.store.keys());
+    }
+    const result: string[] = [];
+    for (const key of this.store.keys()) {
+      if (key.startsWith(keyPrefix)) {
+        result.push(key.slice(keyPrefix.length));
+      }
+    }
+    return result;
   }
 
   async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
@@ -262,11 +285,15 @@ export class InMemoryStorageTransport implements StorageTransport {
 
   async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
     this.assertCapabilities(options);
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const result: Array<[string, T]> = [];
     for (const key of Array.from(this.store.keys())) {
+      if (keyPrefix && !key.startsWith(keyPrefix)) {
+        continue;
+      }
       const value = await this.read<T>(key, options);
       if (value !== undefined) {
-        result.push([key, value]);
+        result.push([keyPrefix ? key.slice(keyPrefix.length) : key, value]);
       }
     }
     return result;

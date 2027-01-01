@@ -58,6 +58,7 @@ describe('storage-primitive-helpers', () => {
         expect(ctx.transportOptions).toEqual({
           storageType: 'local',
           serializer: 'json',
+          prefix: 'app',
         });
         expect(ctx.isBrowser).toBe(true);
         expect(ctx.isServer).toBe(false);

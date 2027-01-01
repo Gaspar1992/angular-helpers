@@ -695,20 +695,22 @@ describe('DocsLayoutComponent', () => {
     routedFixture.destroy();
   });
 
-  it('should reset #main-content scrollTop to 0 on route path change without fragment, and preserve scroll on query-only change', async () => {
+  it('should reset docs scroll container scrollTop to 0 on route path change without fragment, and preserve scroll on query-only change', async () => {
     const { NavigationEnd } = await import('@angular/router');
     fixture.detectChanges();
     await Promise.resolve();
 
-    const mainEl = fixture.nativeElement.querySelector('#main-content') as HTMLElement;
-    expect(mainEl).toBeTruthy();
-    mainEl.scrollTop = 420;
+    const scrollEl = fixture.nativeElement.querySelector(
+      '[data-testid="docs-scroll-container"]',
+    ) as HTMLElement;
+    expect(scrollEl).toBeTruthy();
+    scrollEl.scrollTop = 420;
 
     // Query-only change on the same path should not reset scrollTop
     routerEvents$.next(new NavigationEnd(1, '/docs/core?v=21', '/docs/core?v=21'));
     fixture.detectChanges();
     await Promise.resolve();
-    expect(mainEl.scrollTop).toBe(420);
+    expect(scrollEl.scrollTop).toBe(420);
 
     // Navigating to a different docs path without a fragment resets scrollTop to 0
     routerEvents$.next(
@@ -716,7 +718,7 @@ describe('DocsLayoutComponent', () => {
     );
     fixture.detectChanges();
     await Promise.resolve();
-    expect(mainEl.scrollTop).toBe(0);
+    expect(scrollEl.scrollTop).toBe(0);
   });
 
   it('should scroll matching fragment target inside #main-content into view respecting prefers-reduced-motion', async () => {
@@ -854,13 +856,44 @@ describe('DocsLayoutComponent', () => {
     expect(aside).toBeTruthy();
     expect(aside.className).toContain('lg:overscroll-contain');
 
-    // Main content scrolls on document below lg and internally on lg+ while containing absolute descendants
+    // Docs scroll container scrolls on document below lg and internally on lg+ while containing absolute descendants
+    const scrollContainer = el.querySelector(
+      '[data-testid="docs-scroll-container"]',
+    ) as HTMLElement;
+    expect(scrollContainer).toBeTruthy();
+    expect(scrollContainer.className).toContain('relative');
+    expect(scrollContainer.className).toContain('lg:overflow-y-auto');
+    expect(scrollContainer.className).toContain('lg:overscroll-contain');
+    expect(scrollContainer.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
+
     const main = el.querySelector('main#main-content') as HTMLElement;
     expect(main).toBeTruthy();
-    expect(main.className).toContain('relative');
-    expect(main.className).toContain('lg:overflow-y-auto');
-    expect(main.className).toContain('lg:overscroll-contain');
-    expect(main.className).not.toMatch(/(^|\s)overflow-y-auto(\s|$)/);
+    expect(main.parentElement).toBe(scrollContainer);
+    expect(main.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('renders app-site-footer outside main while keeping docs-utility-footer inside main', () => {
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const scrollContainer = el.querySelector(
+      '[data-testid="docs-scroll-container"]',
+    ) as HTMLElement;
+    const main = el.querySelector('main#main-content') as HTMLElement;
+    const siteFooter = el.querySelector('app-site-footer') as HTMLElement;
+    const utilityFooter = el.querySelector(
+      'footer[data-testid="docs-utility-footer"]',
+    ) as HTMLElement;
+
+    expect(scrollContainer).toBeTruthy();
+    expect(main).toBeTruthy();
+    expect(siteFooter).toBeTruthy();
+    expect(utilityFooter).toBeTruthy();
+
+    expect(main.contains(siteFooter)).toBe(false);
+    expect(siteFooter.parentElement).toBe(scrollContainer);
+    expect(main.nextElementSibling).toBe(siteFooter);
+    expect(main.contains(utilityFooter)).toBe(true);
   });
 
   it('renders API Explorer link persistently across package and root routes, stacks cleanly above quick-filter, and syncs package switcher on /docs/api', async () => {

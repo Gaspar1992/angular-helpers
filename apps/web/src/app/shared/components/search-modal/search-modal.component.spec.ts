@@ -1862,7 +1862,161 @@ describe('SearchModalComponent', () => {
     );
     expect(announceSpy).toHaveBeenCalledWith('Se encontró 1 resultado para storage');
 
-    // Zero-results state in Spanish with vector package cards
+    // Localized Spanish kind badges and explicit lang attributes on English vs Spanish results
+    results.set([
+      {
+        type: 'docs',
+        kind: 'function',
+        title: 'injectStorageSignal',
+        subtitle: '@angular-helpers/storage — Signals',
+        description: 'Reactive storage signal primitive',
+        url: '/docs/storage',
+        icon: '💾',
+      },
+      {
+        type: 'docs',
+        kind: 'service',
+        title: 'StorageService',
+        subtitle: '@angular-helpers/storage — Services',
+        description: 'Tiered storage service',
+        url: '/docs/storage/service',
+        icon: '💾',
+      },
+      {
+        type: 'docs',
+        kind: 'method',
+        title: 'getItem()',
+        subtitle: 'StorageService',
+        description: 'Read value from storage',
+        url: '/docs/storage/method',
+        icon: '💾',
+      },
+      {
+        type: 'docs',
+        kind: 'input',
+        title: '[storageKey]',
+        subtitle: 'StorageDirective',
+        description: 'Key input binding',
+        url: '/docs/storage/input',
+        icon: '💾',
+      },
+      {
+        type: 'docs',
+        kind: 'output',
+        title: '(storageChange)',
+        subtitle: 'StorageDirective',
+        description: 'Change output event',
+        url: '/docs/storage/output',
+        icon: '💾',
+      },
+      {
+        type: 'demo',
+        kind: 'demo',
+        title: 'Storage Demo',
+        subtitle: '@angular-helpers/storage',
+        description: 'Interactive storage playground',
+        url: '/demo/storage',
+        icon: '🧪',
+      },
+      {
+        type: 'docs',
+        kind: 'guide',
+        title: 'Storage Guide',
+        subtitle: '@angular-helpers/storage — Guide',
+        description: 'Getting started with storage',
+        url: '/docs/storage/guide',
+        icon: '📘',
+      },
+      {
+        type: 'blog',
+        kind: 'blog',
+        lang: 'es',
+        title: 'Almacenamiento reactivo L1/L2 con Signals',
+        subtitle: 'Blog · 2026-12-30',
+        description: 'Implementa almacenamiento reactivo L1/L2 en Angular',
+        url: '/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence-es',
+        icon: '📄',
+      },
+      {
+        type: 'docs',
+        title: 'Storage',
+        subtitle: 'Package overview',
+        description: 'Worker storage package',
+        url: '/docs/storage/overview',
+        icon: '💾',
+      },
+    ]);
+    fixture.detectChanges();
+
+    const options = Array.from(el.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options.length).toBe(9);
+
+    const badgeLabels = options.map((opt) =>
+      opt.querySelector('span.uppercase')?.textContent?.trim(),
+    );
+    expect(badgeLabels).toEqual([
+      'FUNCIÓN',
+      'SERVICIO',
+      'MÉTODO',
+      'ENTRADA',
+      'SALIDA',
+      'DEMO',
+      'GUÍA',
+      'BLOG',
+      'DOCS',
+    ]);
+
+    // Kind badges inherit dialog lang="es" without a lang override
+    for (const opt of options) {
+      const badge = opt.querySelector('span.uppercase') as HTMLElement;
+      expect(badge.hasAttribute('lang')).toBe(false);
+    }
+
+    // English API result marks title, subtitle, and snippet with lang="en"
+    const englishOption = options[0];
+    const englishHeaderSpans = Array.from(
+      englishOption.querySelectorAll<HTMLElement>(':scope > div > div > span'),
+    );
+    expect(englishHeaderSpans[0].getAttribute('lang')).toBe('en');
+    expect(englishHeaderSpans[1].hasAttribute('lang')).toBe(false);
+    expect(englishHeaderSpans[2].getAttribute('lang')).toBe('en');
+    expect(englishOption.querySelector('p')?.getAttribute('lang')).toBe('en');
+
+    // Spanish blog result marks title, subtitle, and snippet with lang="es"
+    const spanishBlogOption = options[7];
+    const spanishHeaderSpans = Array.from(
+      spanishBlogOption.querySelectorAll<HTMLElement>(':scope > div > div > span'),
+    );
+    expect(spanishHeaderSpans[0].getAttribute('lang')).toBe('es');
+    expect(spanishHeaderSpans[1].hasAttribute('lang')).toBe(false);
+    expect(spanishHeaderSpans[2].getAttribute('lang')).toBe('es');
+    expect(spanishBlogOption.querySelector('p')?.getAttribute('lang')).toBe('es');
+
+    // Navigating back to English restores English kind badges while preserving Spanish blog lang="es"
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+
+    expect(dialog.getAttribute('lang')).toBe('en');
+    const enOptions = Array.from(el.querySelectorAll<HTMLElement>('[role="option"]'));
+    const enBadgeLabels = enOptions.map((opt) =>
+      opt.querySelector('span.uppercase')?.textContent?.trim(),
+    );
+    expect(enBadgeLabels).toEqual([
+      'FUNCTION',
+      'SERVICE',
+      'METHOD',
+      'INPUT',
+      'OUTPUT',
+      'DEMO',
+      'GUIDE',
+      'BLOG',
+      'DOCS',
+    ]);
+    expect(enOptions[0].querySelector('p')?.getAttribute('lang')).toBe('en');
+    expect(enOptions[7].querySelector('p')?.getAttribute('lang')).toBe('es');
+
+    // Switch back to /es for zero-results state in Spanish with vector package cards
+    await router.navigateByUrl('/es');
     announceSpy.mockClear();
     results.set([]);
     query.set('sin-coincidencias');

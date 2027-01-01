@@ -631,4 +631,97 @@ describe('OlTooltipDirective', () => {
       targetElement.remove();
     }
   });
+
+  it('preserves pre-existing aria-describedby tokens across focus, repeated focus, blur, Escape, and destroy', async () => {
+    const targetElement = document.createElement('div');
+    targetElement.setAttribute('tabindex', '0');
+    targetElement.setAttribute('aria-describedby', 'ol-map-hint-1');
+    document.body.appendChild(targetElement);
+
+    const targetHarness = await buildHarness({ targetElement });
+    try {
+      const tooltipEl = targetHarness.stub.viewport.querySelector(
+        '[role="tooltip"]',
+      ) as HTMLElement;
+
+      const feature = new OLFeature(new Point([0, 0]));
+      feature.set('name', 'Salta');
+      (targetHarness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+        (_pixel: any, cb: Function) => {
+          cb(feature);
+        },
+      );
+
+      // Focus appends tooltip.id after existing hintId
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(tooltipEl.style.display).toBe('block');
+      expect(targetElement.getAttribute('aria-describedby')).toBe(`ol-map-hint-1 ${tooltipEl.id}`);
+
+      // Repeated focus while focused does not duplicate tooltip.id
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(`ol-map-hint-1 ${tooltipEl.id}`);
+
+      // Blur removes only tooltip.id and preserves hintId
+      targetElement.dispatchEvent(new FocusEvent('blur'));
+      expect(tooltipEl.style.display).toBe('none');
+      expect(targetElement.getAttribute('aria-describedby')).toBe('ol-map-hint-1');
+
+      // Focus then Escape removes only tooltip.id and preserves hintId
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(`ol-map-hint-1 ${tooltipEl.id}`);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(tooltipEl.style.display).toBe('none');
+      expect(targetElement.getAttribute('aria-describedby')).toBe('ol-map-hint-1');
+
+      // Focus then destroy removes only tooltip.id and preserves hintId
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(`ol-map-hint-1 ${tooltipEl.id}`);
+    } finally {
+      targetHarness.componentRef.destroy();
+      expect(targetElement.getAttribute('aria-describedby')).toBe('ol-map-hint-1');
+      targetHarness.stub.viewport.remove();
+      targetHarness.host.remove();
+      targetElement.remove();
+    }
+  });
+
+  it('preserves multiple external aria-describedby IDs when showing, hiding, or disposing a tooltip', async () => {
+    const targetElement = document.createElement('div');
+    targetElement.setAttribute('tabindex', '0');
+    targetElement.setAttribute('aria-describedby', 'ol-map-hint-1  external-tooltip-99');
+    document.body.appendChild(targetElement);
+
+    const targetHarness = await buildHarness({ targetElement });
+    try {
+      const tooltipEl = targetHarness.stub.viewport.querySelector(
+        '[role="tooltip"]',
+      ) as HTMLElement;
+
+      const feature = new OLFeature(new Point([0, 0]));
+      feature.set('name', 'Neuquén');
+      (targetHarness.stub.map.forEachFeatureAtPixel as any).mockImplementation(
+        (_pixel: any, cb: Function) => {
+          cb(feature);
+        },
+      );
+
+      targetElement.dispatchEvent(new FocusEvent('focus'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(
+        `ol-map-hint-1 external-tooltip-99 ${tooltipEl.id}`,
+      );
+
+      targetElement.dispatchEvent(new FocusEvent('blur'));
+      expect(targetElement.getAttribute('aria-describedby')).toBe(
+        'ol-map-hint-1 external-tooltip-99',
+      );
+    } finally {
+      targetHarness.componentRef.destroy();
+      expect(targetElement.getAttribute('aria-describedby')).toBe(
+        'ol-map-hint-1 external-tooltip-99',
+      );
+      targetHarness.stub.viewport.remove();
+      targetHarness.host.remove();
+      targetElement.remove();
+    }
+  });
 });

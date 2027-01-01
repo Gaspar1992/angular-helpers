@@ -42,6 +42,7 @@ interface BroadcastMessage {
   dbName?: string;
   storeName?: string;
   cacheName?: string;
+  prefix?: string;
 }
 
 interface BroadcastSubscription {
@@ -73,7 +74,11 @@ export class LocalStorageTransport implements StorageTransport {
   private readonly handleBroadcastMessage = (event: MessageEvent): void => {
     const data = event.data as BroadcastMessage | null | undefined;
     if (data?.type === 'clear') {
-      for (const entries of Array.from(this.broadcastListeners.values())) {
+      const keyPrefix = data.prefix ? `${data.prefix}:` : undefined;
+      for (const [listenerKey, entries] of Array.from(this.broadcastListeners.entries())) {
+        if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+          continue;
+        }
         for (const entry of Array.from(entries)) {
           if (entries.has(entry) && this.matchesBroadcastMessage(entry.options, data)) {
             try {
@@ -255,7 +260,11 @@ export class LocalStorageTransport implements StorageTransport {
   private notifyLocalBroadcastClear(mergedOptions: StorageSignalOptions): void {
     const writerOrigin = mergedOptions.origin;
     const message = this.buildClearBroadcastMessage(mergedOptions);
-    for (const entries of Array.from(this.broadcastListeners.values())) {
+    const keyPrefix = message.prefix ? `${message.prefix}:` : undefined;
+    for (const [listenerKey, entries] of Array.from(this.broadcastListeners.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(entries)) {
         if (
           entries.has(entry) &&
@@ -371,12 +380,14 @@ export class LocalStorageTransport implements StorageTransport {
 
   private buildClearBroadcastMessage(mergedOptions: StorageSignalOptions): BroadcastMessage {
     const storageType = mergedOptions.storageType ?? this.storageType;
+    const prefixMeta = mergedOptions.prefix ? { prefix: mergedOptions.prefix } : {};
     if (storageType === 'indexeddb') {
       return {
         type: 'clear',
         storageType,
         dbName: mergedOptions.dbName ?? this.dbName,
         storeName: mergedOptions.storeName ?? this.storeName,
+        ...prefixMeta,
       };
     }
     if (storageType === 'cacheapi') {
@@ -384,9 +395,10 @@ export class LocalStorageTransport implements StorageTransport {
         type: 'clear',
         storageType,
         cacheName: mergedOptions.cacheName ?? this.cacheName,
+        ...prefixMeta,
       };
     }
-    return { type: 'clear', storageType };
+    return { type: 'clear', storageType, ...prefixMeta };
   }
 
   private matchesBroadcastMessage(

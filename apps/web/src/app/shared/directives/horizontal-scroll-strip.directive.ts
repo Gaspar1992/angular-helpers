@@ -5,9 +5,7 @@ import {
   ElementRef,
   PLATFORM_ID,
   afterNextRender,
-  effect,
   inject,
-  input,
   output,
   signal,
   untracked,
@@ -42,9 +40,6 @@ const SCROLL_STEP_VIEWPORT_RATIO = 0.7;
   exportAs: 'appHorizontalScroll',
 })
 export class HorizontalScrollStripDirective {
-  /** Pixel tolerance used when determining overflow and scroll edge boundaries. */
-  readonly tolerance = input<number>(DEFAULT_OVERFLOW_TOLERANCE_PX);
-
   /** Emits the latest overflow/edge state whenever overflow or edge flags change. */
   readonly scrollStateChange = output<HorizontalScrollState>();
 
@@ -89,11 +84,6 @@ export class HorizontalScrollStripDirective {
     afterNextRender(() => {
       this.scheduleRefresh();
     });
-
-    effect(() => {
-      this.tolerance();
-      untracked(() => this.refresh());
-    });
   }
 
   /**
@@ -103,15 +93,12 @@ export class HorizontalScrollStripDirective {
     if (!this.isBrowser) return;
 
     const element = this.el.nativeElement;
-    const tolerance = Math.max(
-      0,
-      untracked(() => this.tolerance()),
-    );
     const { scrollWidth, clientWidth, scrollLeft } = element;
 
-    const overflowing = scrollWidth > clientWidth + tolerance;
-    const canLeft = overflowing && scrollLeft > tolerance;
-    const canRight = overflowing && scrollLeft + clientWidth < scrollWidth - tolerance;
+    const overflowing = scrollWidth > clientWidth + DEFAULT_OVERFLOW_TOLERANCE_PX;
+    const canLeft = overflowing && scrollLeft > DEFAULT_OVERFLOW_TOLERANCE_PX;
+    const canRight =
+      overflowing && scrollLeft + clientWidth < scrollWidth - DEFAULT_OVERFLOW_TOLERANCE_PX;
 
     const changed = untracked(
       () =>

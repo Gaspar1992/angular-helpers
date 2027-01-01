@@ -321,6 +321,11 @@ describe('@angular-helpers/ai ng-add schematic', () => {
       "withProvider('openai', () => createOpenAiCompatibleProvider({ baseUrl: '/api/ai/openai', model: 'gpt-4o-mini' }))",
     ],
     [
+      'openai-responses',
+      'createOpenAiResponsesProvider',
+      "withProvider('openai-responses', () => createOpenAiResponsesProvider({ baseUrl: '/api/ai/openai-responses', model: 'gpt-4o-mini' }))",
+    ],
+    [
       'gemini',
       'createGeminiProvider',
       "withProvider('gemini', () => createGeminiProvider({ baseUrl: '/api/ai/gemini', model: 'gemini-2.5-flash' }))",
@@ -334,6 +339,16 @@ describe('@angular-helpers/ai ng-add schematic', () => {
       'ollama',
       'createOllamaProvider',
       "withProvider('ollama', () => createOllamaProvider({ baseUrl: 'http://localhost:11434', model: 'llama3.2' }))",
+    ],
+    [
+      'vercel-ai',
+      'createVercelAiProvider',
+      "withProvider('vercel-ai', () => createVercelAiProvider({ url: '/api/chat' }))",
+    ],
+    [
+      'adk-proxy',
+      'createAdkProxyProvider',
+      "withProvider('adk-proxy', () => createAdkProxyProvider({ url: '/api/ai/adk' }))",
     ],
   ] as const)(
     'wires built-in %s provider preset via withProvider() without hardcoded API keys',
@@ -509,7 +524,70 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     );
   });
 
-  it('logs updated post-install guidance covering agents, resources, providers, routing, tasks, and testing', async () => {
+  it.each([
+    ['chat-persistence', 'withChatPersistence', 'withChatPersistence()'],
+    ['middleware', 'withMiddleware', 'withMiddleware()'],
+    ['interceptors', 'withAiInterceptors', 'withAiInterceptors()'],
+  ] as const)(
+    'wires %s feature via %s() from @angular-helpers/ai',
+    async (feature, importSymbol, expectedCall) => {
+      const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+      const tree = createWorkspaceTree(true, '^22.0.0');
+
+      const resultTree = await runner.runSchematic(
+        'ng-add',
+        { features: [feature], skipInstall: true },
+        tree,
+      );
+
+      const appConfig = resultTree.readContent('src/app/app.config.ts');
+      expect(appConfig).toContain(
+        `import { provideAi, ${importSymbol} } from '@angular-helpers/ai';`,
+      );
+      expect(appConfig).toContain(`provideAi(${expectedCall})`);
+    },
+  );
+
+  it('wires all ten provideAi() features together on Angular 22 with adk-proxy preset', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
+    const tree = createFullWorkspaceTree('app-config');
+
+    const resultTree = await runner.runSchematic(
+      'ng-add',
+      {
+        features: [
+          'built-in-prompt',
+          'fallback-provider',
+          'provider',
+          'routing-policy',
+          'task-prompt-fallback',
+          'tool-registry',
+          'chat-persistence',
+          'middleware',
+          'interceptors',
+          'webmcp',
+        ],
+        providerPreset: 'adk-proxy',
+        routingPolicy: 'fallback-first',
+        skipInstall: true,
+      },
+      tree,
+    );
+
+    const appConfig = resultTree.readContent('src/app/app.config.ts');
+    expect(appConfig).toContain(
+      "import { createAdkProxyProvider } from '@angular-helpers/ai/providers';",
+    );
+    expect(appConfig).toContain(
+      "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
+    );
+    expect(appConfig).toContain("import { withWebMcpBridge } from '@angular-helpers/ai/webmcp';");
+    expect(appConfig).toContain(
+      "provideAi(withBuiltInPrompt(), withFallbackProvider(() => createFallbackAiProvider()), withProvider('adk-proxy', () => createAdkProxyProvider({ url: '/api/ai/adk' })), withRoutingPolicy('fallback-first'), withTaskPromptFallback(), withToolRegistry(), withChatPersistence(), withMiddleware(), withAiInterceptors(), withWebMcpBridge())",
+    );
+  });
+
+  it('logs updated post-install guidance covering agents, resources, providers, routing, tasks, forms, ADK, and testing', async () => {
     const runner = new SchematicTestRunner('@angular-helpers/ai', collectionPath);
     const tree = createWorkspaceTree(true, '^22.0.0');
     const logs: string[] = [];
@@ -529,7 +607,11 @@ describe('@angular-helpers/ai ng-add schematic', () => {
     expect(combined).toContain('withTaskPromptFallback()');
     expect(combined).toContain('@angular-helpers/ai/providers');
     expect(combined).toContain('@angular-helpers/ai/tasks');
+    expect(combined).toContain('@angular-helpers/ai/forms');
+    expect(combined).toContain('@angular-helpers/ai/adk');
+    expect(combined).toContain('ai-adk-handler');
     expect(combined).toContain('@angular-helpers/ai/testing');
     expect(combined).toContain('provideAiTesting()');
+    expect(combined).toContain('provideAiTasksTesting()');
   });
 });

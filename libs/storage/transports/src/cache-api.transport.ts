@@ -384,9 +384,32 @@ export class CacheApiTransport implements StorageTransport {
     if (this.platform.isServer) return;
 
     const cacheName = options?.cacheName ?? 'ah_cache';
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     try {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
+
+      if (keyPrefix) {
+        const cache = await this.openCache(cacheContext, cacheName);
+        if (typeof cache.keys === 'function') {
+          const requests = await cache.keys();
+          const matchingRequests = requests.filter((req) => {
+            const extracted = this.extractKeyFromCacheUrl(req.url);
+            return extracted !== null && extracted.startsWith(keyPrefix);
+          });
+          await Promise.all(matchingRequests.map((req) => cache.delete(req.url)));
+          const legacyUrlsPromise = this.legacyUrlIndexes.get(cacheContext)?.get(cacheName);
+          if (legacyUrlsPromise) {
+            const legacyUrls = await legacyUrlsPromise;
+            if (legacyUrls) {
+              for (const req of matchingRequests) {
+                legacyUrls.delete(req.url);
+              }
+            }
+          }
+        }
+        return;
+      }
 
       if (typeof cacheContext.delete === 'function') {
         await cacheContext.delete(cacheName);
@@ -410,6 +433,7 @@ export class CacheApiTransport implements StorageTransport {
     if (this.platform.isServer) return [];
 
     const cacheName = options?.cacheName ?? 'ah_cache';
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     try {
       const cacheContext = this.getCaches();
       if (!cacheContext) throw new Error('Cache API is not supported in this environment');
@@ -424,9 +448,12 @@ export class CacheApiTransport implements StorageTransport {
       const result: string[] = [];
       for (const req of requests) {
         const key = this.extractKeyFromCacheUrl(req.url);
-        if (key !== null && !seen.has(key)) {
-          seen.add(key);
-          result.push(key);
+        if (key === null) continue;
+        if (keyPrefix && !key.startsWith(keyPrefix)) continue;
+        const logicalKey = keyPrefix ? key.slice(keyPrefix.length) : key;
+        if (!seen.has(logicalKey)) {
+          seen.add(logicalKey);
+          result.push(logicalKey);
         }
       }
       return result;
@@ -445,9 +472,13 @@ export class CacheApiTransport implements StorageTransport {
     this.assertCapabilities(options);
     if (this.platform.isServer) return [];
 
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const allKeys = await this.keys(options);
     const decoded = await Promise.all(
-      allKeys.map(async (key) => [key, await this.read<T>(key, options)] as const),
+      allKeys.map(async (logicalKey) => {
+        const physicalKey = keyPrefix ? `${keyPrefix}${logicalKey}` : logicalKey;
+        return [logicalKey, await this.read<T>(physicalKey, options)] as const;
+      }),
     );
     const result: Array<[string, T]> = [];
     for (const [key, value] of decoded) {

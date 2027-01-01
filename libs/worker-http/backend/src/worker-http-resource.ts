@@ -2,7 +2,7 @@ import { DestroyRef, Injector, PLATFORM_ID, inject, signal, untracked } from '@a
 import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
-  HttpContext,
+  type HttpContext,
   HttpParams,
   httpResource,
   type HttpResourceOptions,
@@ -18,12 +18,8 @@ import {
 
 import { WorkerHttpBackend } from './worker-http-backend';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
-import {
-  WORKER_HTTP_CONTEXT,
-  WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
-  WORKER_HTTP_TIMEOUT,
-  WORKER_TARGET,
-} from './worker-http-tokens';
+import { mergeWorkerHttpContext } from './worker-http-context-utils';
+import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
 
 /**
  * Request configuration accepted by `workerHttpResource` reactive factories.
@@ -117,72 +113,395 @@ function normalizeRequestParams(
   return normalized;
 }
 
-function buildWorkerContext(
-  baseContext: HttpContext | undefined,
-  requestContext: HttpContext | undefined,
-  worker: string | null | undefined,
-  timeout: number | undefined,
-  baseWorkerContext: Record<string, unknown> | undefined,
-  requestWorkerContext: Record<string, unknown> | undefined,
-  cacheBypass: boolean,
-): { context: HttpContext; injectedCacheBypass: boolean } {
-  const ctx = new HttpContext();
-  let mergedWorkerContext: Record<string, unknown> | undefined;
+type HttpResourceDelegate<TRaw> = <TResult = TRaw>(
+  request: () => HttpResourceRequest | undefined,
+  options?: HttpResourceOptions<TResult, TRaw>,
+) => HttpResourceRef<TResult | undefined>;
 
-  if (baseContext) {
-    for (const token of baseContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = baseContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
+/**
+ * Callable type of `workerHttpResource`, supporting JSON requests as well as
+ * `.text()`, `.blob()`, and `.arrayBuffer()` sub-constructors matching Angular's
+ * `HttpResourceFn`.
+ */
+export interface WorkerHttpResourceFn {
+  /**
+   * Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`
+   * that parses responses as JSON and uses `defaultValue` while idle or loading.
+   */
+  <TResult = unknown>(
+    request: WorkerHttpResourceRequestInput,
+    options: WorkerHttpResourceOptions<TResult, unknown> & {
+      defaultValue: NoInfer<TResult>;
+    },
+  ): HttpResourceRef<TResult>;
+  /**
+   * Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`
+   * that parses responses as JSON.
+   */
+  <TResult = unknown>(
+    request: WorkerHttpResourceRequestInput,
+    options?: WorkerHttpResourceOptions<TResult, unknown>,
+  ): HttpResourceRef<TResult | undefined>;
+
+  /**
+   * Creates a `workerHttpResource` that parses the response as plain text (`string`).
+   */
+  text: {
+    <TResult = string>(
+      request: WorkerHttpResourceRequestInput,
+      options: WorkerHttpResourceOptions<TResult, string> & {
+        defaultValue: NoInfer<TResult>;
+      },
+    ): HttpResourceRef<TResult>;
+    <TResult = string>(
+      request: WorkerHttpResourceRequestInput,
+      options?: WorkerHttpResourceOptions<TResult, string>,
+    ): HttpResourceRef<TResult | undefined>;
+  };
+
+  /**
+   * Creates a `workerHttpResource` that parses the response as a `Blob`.
+   */
+  blob: {
+    <TResult = Blob>(
+      request: WorkerHttpResourceRequestInput,
+      options: WorkerHttpResourceOptions<TResult, Blob> & {
+        defaultValue: NoInfer<TResult>;
+      },
+    ): HttpResourceRef<TResult>;
+    <TResult = Blob>(
+      request: WorkerHttpResourceRequestInput,
+      options?: WorkerHttpResourceOptions<TResult, Blob>,
+    ): HttpResourceRef<TResult | undefined>;
+  };
+
+  /**
+   * Creates a `workerHttpResource` that parses the response as an `ArrayBuffer`.
+   */
+  arrayBuffer: {
+    <TResult = ArrayBuffer>(
+      request: WorkerHttpResourceRequestInput,
+      options: WorkerHttpResourceOptions<TResult, ArrayBuffer> & {
+        defaultValue: NoInfer<TResult>;
+      },
+    ): HttpResourceRef<TResult>;
+    <TResult = ArrayBuffer>(
+      request: WorkerHttpResourceRequestInput,
+      options?: WorkerHttpResourceOptions<TResult, ArrayBuffer>,
+    ): HttpResourceRef<TResult | undefined>;
+  };
+}
+
+function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
+  <TResult = TRaw>(
+    request: WorkerHttpResourceRequestInput,
+    options: WorkerHttpResourceOptions<TResult, TRaw> & {
+      defaultValue: NoInfer<TResult>;
+    },
+  ): HttpResourceRef<TResult>;
+  <TResult = TRaw>(
+    request: WorkerHttpResourceRequestInput,
+    options?: WorkerHttpResourceOptions<TResult, TRaw>,
+  ): HttpResourceRef<TResult | undefined>;
+} {
+  function workerResource<TResult = TRaw>(
+    request: WorkerHttpResourceRequestInput,
+    options: WorkerHttpResourceOptions<TResult, TRaw> & {
+      defaultValue: NoInfer<TResult>;
+    },
+  ): HttpResourceRef<TResult>;
+  function workerResource<TResult = TRaw>(
+    request: WorkerHttpResourceRequestInput,
+    options?: WorkerHttpResourceOptions<TResult, TRaw>,
+  ): HttpResourceRef<TResult | undefined>;
+  function workerResource<TResult = TRaw>(
+    request: WorkerHttpResourceRequestInput,
+    options?: WorkerHttpResourceOptions<TResult, TRaw>,
+  ): HttpResourceRef<TResult | undefined> {
+    const {
+      worker,
+      timeout,
+      context,
+      workerContext,
+      refetchOnInvalidate: optRefetchOnInvalidate,
+      refetchOnWindowFocus: optRefetchOnWindowFocus,
+      refetchOnReconnect: optRefetchOnReconnect,
+      refetchInterval: optRefetchInterval,
+      refetchIntervalInBackground: optRefetchIntervalInBackground,
+      ...resourceOptions
+    } = options ?? {};
+
+    const injector = resourceOptions.injector ?? inject(Injector);
+    const destroyRef = injector.get(DestroyRef);
+    const httpBackend = injector.get(HttpBackend, null, { optional: true });
+    const platformId = injector.get(PLATFORM_ID, null, { optional: true });
+    const defaults = injector.get(WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, null, { optional: true });
+
+    const refetchOnInvalidate = optRefetchOnInvalidate ?? defaults?.refetchOnInvalidate ?? true;
+    const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
+    const refetchOnReconnect = optRefetchOnReconnect ?? defaults?.refetchOnReconnect ?? false;
+    const refetchInterval = optRefetchInterval ?? defaults?.refetchInterval ?? false;
+    const refetchIntervalInBackground =
+      optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
+
+    const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
+    const isServer = platformId !== null && isPlatformServer(platformId);
+
+    const reloadTick = signal(0);
+    let pendingCacheBypass = false;
+    let lastRequestHadCacheBypass = false;
+    let latestRequest: TrackedResourceRequest | null = null;
+    let destroyed = false;
+
+    const requestFactory = (): HttpResourceRequest | undefined => {
+      // Establish reactive dependency so one-shot cacheBypass reloads rebuild the HttpRequest.
+      reloadTick();
+
+      const resolved = typeof request === 'function' ? request() : request;
+      if (resolved === undefined) {
+        pendingCacheBypass = false;
+        lastRequestHadCacheBypass = false;
+        latestRequest = null;
+        return undefined;
+      }
+
+      const useCacheBypass = pendingCacheBypass;
+      pendingCacheBypass = false;
+
+      if (typeof resolved === 'string') {
+        const {
+          context: builtContext,
+          workerContext: mergedWorkerCtx,
+          injectedCacheBypass,
+        } = mergeWorkerHttpContext({
+          baseContext: context,
+          baseWorkerContext: workerContext,
+          worker,
+          timeout,
+          cacheBypass: useCacheBypass,
+        });
+        lastRequestHadCacheBypass = injectedCacheBypass;
+
+        const explicitWorker = builtContext.get(WORKER_TARGET);
+        const effectiveWorker = workerBackend
+          ? workerBackend.resolveWorkerTarget(resolved, explicitWorker)
+          : explicitWorker;
+
+        latestRequest = {
+          rawUrl: resolved,
+          canonicalUrl: buildCanonicalRequestUrl(resolved),
+          worker: effectiveWorker,
+          tags: extractCacheTags(mergedWorkerCtx),
+        };
+
+        return {
+          url: resolved,
+          context: builtContext,
+        };
+      }
+
+      const {
+        worker: reqWorker,
+        timeout: reqTimeout,
+        context: reqContext,
+        workerContext: reqWorkerContext,
+        ...restRequest
+      } = resolved;
+
+      const effectiveWorkerOpt = reqWorker !== undefined ? reqWorker : worker;
+      const effectiveTimeout = reqTimeout !== undefined ? reqTimeout : timeout;
+      const {
+        context: builtContext,
+        workerContext: mergedWorkerCtx,
+        injectedCacheBypass,
+      } = mergeWorkerHttpContext({
+        baseContext: context,
+        requestContext: reqContext,
+        baseWorkerContext: workerContext,
+        requestWorkerContext: reqWorkerContext,
+        worker: effectiveWorkerOpt,
+        timeout: effectiveTimeout,
+        cacheBypass: useCacheBypass,
+      });
+      lastRequestHadCacheBypass = injectedCacheBypass;
+
+      const explicitWorker = builtContext.get(WORKER_TARGET);
+      const effectiveWorker = workerBackend
+        ? workerBackend.resolveWorkerTarget(restRequest.url, explicitWorker)
+        : explicitWorker;
+
+      latestRequest = {
+        rawUrl: restRequest.url,
+        canonicalUrl: buildCanonicalRequestUrl(
+          restRequest.url,
+          normalizeRequestParams(restRequest.params),
+        ),
+        worker: effectiveWorker,
+        tags: extractCacheTags(mergedWorkerCtx),
+      };
+
+      return {
+        ...restRequest,
+        context: builtContext,
+      };
+    };
+
+    const resourceRef = delegate<TResult>(requestFactory, resourceOptions);
+
+    const isResourceActive = (): boolean => {
+      if (destroyed || latestRequest === null) {
+        return false;
+      }
+      if (typeof request === 'function') {
+        return untracked(() => request()) !== undefined;
+      }
+      return true;
+    };
+
+    const originalReload = resourceRef.reload.bind(resourceRef);
+    resourceRef.reload = (): boolean => {
+      if (lastRequestHadCacheBypass) {
+        if (destroyed) {
+          return false;
         }
-      } else {
-        ctx.set(token, baseContext.get(token));
+        const current = typeof request === 'function' ? untracked(() => request()) : request;
+        if (current === undefined) {
+          return false;
+        }
+        pendingCacheBypass = false;
+        reloadTick.update((n) => n + 1);
+        return true;
+      }
+      return originalReload();
+    };
+
+    const triggerCacheBypassReload = (): boolean => {
+      if (!isResourceActive()) {
+        return false;
+      }
+      if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
+        return false;
+      }
+      pendingCacheBypass = true;
+      reloadTick.update((n) => n + 1);
+      return true;
+    };
+
+    const cleanups: Array<() => void> = [];
+
+    if (refetchOnInvalidate && workerBackend) {
+      const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
+        if (!isResourceActive() || latestRequest === null) {
+          return;
+        }
+        if (event.worker !== undefined) {
+          const matchesWorker =
+            event.worker === '*'
+              ? latestRequest.worker === null || latestRequest.worker === '*'
+              : latestRequest.worker === event.worker;
+          if (!matchesWorker) {
+            return;
+          }
+        }
+
+        const compiled = compileCacheInvalidationFilter(event.filter);
+        if (
+          compiled.matches({
+            url: latestRequest.canonicalUrl,
+            rawUrl: latestRequest.rawUrl,
+            tags: latestRequest.tags,
+          })
+        ) {
+          resourceRef.reload();
+        }
+      });
+      cleanups.push(() => sub.unsubscribe());
+    }
+
+    if (!isServer) {
+      const win = typeof window !== 'undefined' ? window : null;
+      const doc = typeof document !== 'undefined' ? document : null;
+
+      if (refetchOnWindowFocus) {
+        let focusRefetchPending = false;
+
+        const triggerFocusReload = (): void => {
+          if (focusRefetchPending) {
+            if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
+              return;
+            }
+            focusRefetchPending = false;
+          }
+          if (triggerCacheBypassReload()) {
+            focusRefetchPending = true;
+          }
+        };
+
+        if (win && typeof win.addEventListener === 'function') {
+          const onFocus = (): void => {
+            triggerFocusReload();
+          };
+          const onBlur = (): void => {
+            focusRefetchPending = false;
+          };
+          win.addEventListener('focus', onFocus);
+          win.addEventListener('blur', onBlur);
+          cleanups.push(() => {
+            win.removeEventListener('focus', onFocus);
+            win.removeEventListener('blur', onBlur);
+          });
+        }
+
+        if (doc && typeof doc.addEventListener === 'function') {
+          const onVisibilityChange = (): void => {
+            if (doc.visibilityState === 'hidden') {
+              focusRefetchPending = false;
+              return;
+            }
+            if (doc.visibilityState === 'visible') {
+              triggerFocusReload();
+            }
+          };
+          doc.addEventListener('visibilitychange', onVisibilityChange);
+          cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibilityChange));
+        }
+      }
+
+      if (refetchOnReconnect && win && typeof win.addEventListener === 'function') {
+        const onOnline = (): void => {
+          triggerCacheBypassReload();
+        };
+        win.addEventListener('online', onOnline);
+        cleanups.push(() => win.removeEventListener('online', onOnline));
+      }
+
+      if (
+        typeof refetchInterval === 'number' &&
+        Number.isFinite(refetchInterval) &&
+        refetchInterval > 0
+      ) {
+        const timerId = setInterval(() => {
+          if (!refetchIntervalInBackground && doc?.visibilityState === 'hidden') {
+            return;
+          }
+          triggerCacheBypassReload();
+        }, refetchInterval);
+        cleanups.push(() => clearInterval(timerId));
       }
     }
-  }
 
-  if (baseWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...baseWorkerContext };
-  }
-
-  if (requestContext) {
-    for (const token of requestContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = requestContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
-        }
-      } else {
-        ctx.set(token, requestContext.get(token));
+    destroyRef.onDestroy(() => {
+      destroyed = true;
+      for (const cleanup of cleanups) {
+        cleanup();
       }
-    }
+      cleanups.length = 0;
+    });
+
+    return resourceRef;
   }
 
-  if (requestWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...requestWorkerContext };
-  }
-
-  const injectedCacheBypass = cacheBypass && mergedWorkerContext?.['cacheBypass'] !== true;
-  if (injectedCacheBypass) {
-    mergedWorkerContext = { ...mergedWorkerContext, cacheBypass: true };
-  }
-
-  if (mergedWorkerContext !== undefined) {
-    ctx.set(WORKER_HTTP_CONTEXT, mergedWorkerContext);
-  }
-
-  if (worker !== undefined) {
-    ctx.set(WORKER_TARGET, worker);
-  } else if (!ctx.has(WORKER_TARGET)) {
-    ctx.set(WORKER_TARGET, null);
-  }
-
-  if (timeout !== undefined) {
-    ctx.set(WORKER_HTTP_TIMEOUT, timeout);
-  }
-
-  return { context: ctx, injectedCacheBypass };
+  return workerResource;
 }
 
 /**
@@ -193,6 +512,10 @@ function buildWorkerContext(
  * supporting automatic refetching on cache invalidation, window focus, network
  * reconnect, and polling intervals.
  *
+ * Data is parsed as JSON by default — use `workerHttpResource.text()`,
+ * `workerHttpResource.blob()`, or `workerHttpResource.arrayBuffer()` for other
+ * response formats.
+ *
  * @example
  * ```typescript
  * readonly users = workerHttpResource<User[]>('/api/users', {
@@ -200,6 +523,11 @@ function buildWorkerContext(
  *   timeout: 5000,
  *   workerContext: { cacheTags: ['users'] },
  *   refetchOnWindowFocus: true,
+ * });
+ *
+ * readonly readme = workerHttpResource.text('/assets/README.md', {
+ *   worker: 'http',
+ *   defaultValue: '',
  * });
  *
  * readonly user = workerHttpResource<User>(
@@ -210,299 +538,11 @@ function buildWorkerContext(
  * );
  * ```
  */
-export function workerHttpResource<TResult = unknown>(
-  request: WorkerHttpResourceRequestInput,
-  options: WorkerHttpResourceOptions<TResult, unknown> & {
-    defaultValue: NoInfer<TResult>;
+export const workerHttpResource: WorkerHttpResourceFn = Object.assign(
+  makeWorkerHttpResource<unknown>(httpResource),
+  {
+    text: makeWorkerHttpResource<string>(httpResource.text),
+    blob: makeWorkerHttpResource<Blob>(httpResource.blob),
+    arrayBuffer: makeWorkerHttpResource<ArrayBuffer>(httpResource.arrayBuffer),
   },
-): HttpResourceRef<TResult>;
-export function workerHttpResource<TResult = unknown>(
-  request: WorkerHttpResourceRequestInput,
-  options?: WorkerHttpResourceOptions<TResult, unknown>,
-): HttpResourceRef<TResult | undefined>;
-export function workerHttpResource<TResult = unknown>(
-  request: WorkerHttpResourceRequestInput,
-  options?: WorkerHttpResourceOptions<TResult, unknown>,
-): HttpResourceRef<TResult | undefined> {
-  const {
-    worker,
-    timeout,
-    context,
-    workerContext,
-    refetchOnInvalidate: optRefetchOnInvalidate,
-    refetchOnWindowFocus: optRefetchOnWindowFocus,
-    refetchOnReconnect: optRefetchOnReconnect,
-    refetchInterval: optRefetchInterval,
-    refetchIntervalInBackground: optRefetchIntervalInBackground,
-    ...resourceOptions
-  } = options ?? {};
-
-  const injector = resourceOptions.injector ?? inject(Injector);
-  const destroyRef = injector.get(DestroyRef);
-  const httpBackend = injector.get(HttpBackend, null, { optional: true });
-  const platformId = injector.get(PLATFORM_ID, null, { optional: true });
-  const defaults = injector.get(WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, null, { optional: true });
-
-  const refetchOnInvalidate = optRefetchOnInvalidate ?? defaults?.refetchOnInvalidate ?? true;
-  const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
-  const refetchOnReconnect = optRefetchOnReconnect ?? defaults?.refetchOnReconnect ?? false;
-  const refetchInterval = optRefetchInterval ?? defaults?.refetchInterval ?? false;
-  const refetchIntervalInBackground =
-    optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
-
-  const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
-  const isServer = platformId !== null && isPlatformServer(platformId);
-
-  const reloadTick = signal(0);
-  let pendingCacheBypass = false;
-  let lastRequestHadCacheBypass = false;
-  let latestRequest: TrackedResourceRequest | null = null;
-  let destroyed = false;
-
-  const requestFactory = (): HttpResourceRequest | undefined => {
-    // Establish reactive dependency so one-shot cacheBypass reloads rebuild the HttpRequest.
-    reloadTick();
-
-    const resolved = typeof request === 'function' ? request() : request;
-    if (resolved === undefined) {
-      pendingCacheBypass = false;
-      lastRequestHadCacheBypass = false;
-      latestRequest = null;
-      return undefined;
-    }
-
-    const useCacheBypass = pendingCacheBypass;
-    pendingCacheBypass = false;
-
-    if (typeof resolved === 'string') {
-      const { context: builtContext, injectedCacheBypass } = buildWorkerContext(
-        context,
-        undefined,
-        worker,
-        timeout,
-        workerContext,
-        undefined,
-        useCacheBypass,
-      );
-      lastRequestHadCacheBypass = injectedCacheBypass;
-
-      const explicitWorker = builtContext.get(WORKER_TARGET);
-      const effectiveWorker = workerBackend
-        ? workerBackend.resolveWorkerTarget(resolved, explicitWorker)
-        : explicitWorker;
-      const mergedWorkerCtx = builtContext.has(WORKER_HTTP_CONTEXT)
-        ? builtContext.get(WORKER_HTTP_CONTEXT)
-        : undefined;
-
-      latestRequest = {
-        rawUrl: resolved,
-        canonicalUrl: buildCanonicalRequestUrl(resolved),
-        worker: effectiveWorker,
-        tags: extractCacheTags(mergedWorkerCtx),
-      };
-
-      return {
-        url: resolved,
-        context: builtContext,
-      };
-    }
-
-    const {
-      worker: reqWorker,
-      timeout: reqTimeout,
-      context: reqContext,
-      workerContext: reqWorkerContext,
-      ...restRequest
-    } = resolved;
-
-    const effectiveWorkerOpt = reqWorker !== undefined ? reqWorker : worker;
-    const effectiveTimeout = reqTimeout !== undefined ? reqTimeout : timeout;
-    const { context: builtContext, injectedCacheBypass } = buildWorkerContext(
-      context,
-      reqContext,
-      effectiveWorkerOpt,
-      effectiveTimeout,
-      workerContext,
-      reqWorkerContext,
-      useCacheBypass,
-    );
-    lastRequestHadCacheBypass = injectedCacheBypass;
-
-    const explicitWorker = builtContext.get(WORKER_TARGET);
-    const effectiveWorker = workerBackend
-      ? workerBackend.resolveWorkerTarget(restRequest.url, explicitWorker)
-      : explicitWorker;
-    const mergedWorkerCtx = builtContext.has(WORKER_HTTP_CONTEXT)
-      ? builtContext.get(WORKER_HTTP_CONTEXT)
-      : undefined;
-
-    latestRequest = {
-      rawUrl: restRequest.url,
-      canonicalUrl: buildCanonicalRequestUrl(
-        restRequest.url,
-        normalizeRequestParams(restRequest.params),
-      ),
-      worker: effectiveWorker,
-      tags: extractCacheTags(mergedWorkerCtx),
-    };
-
-    return {
-      ...restRequest,
-      context: builtContext,
-    };
-  };
-
-  const resourceRef = httpResource<TResult>(requestFactory, resourceOptions);
-
-  const isResourceActive = (): boolean => {
-    if (destroyed || latestRequest === null) {
-      return false;
-    }
-    if (typeof request === 'function') {
-      return untracked(() => request()) !== undefined;
-    }
-    return true;
-  };
-
-  const originalReload = resourceRef.reload.bind(resourceRef);
-  resourceRef.reload = (): boolean => {
-    if (lastRequestHadCacheBypass) {
-      if (destroyed) {
-        return false;
-      }
-      const current = typeof request === 'function' ? untracked(() => request()) : request;
-      if (current === undefined) {
-        return false;
-      }
-      pendingCacheBypass = false;
-      reloadTick.update((n) => n + 1);
-      return true;
-    }
-    return originalReload();
-  };
-
-  const triggerCacheBypassReload = (): boolean => {
-    if (!isResourceActive()) {
-      return false;
-    }
-    if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
-      return false;
-    }
-    pendingCacheBypass = true;
-    reloadTick.update((n) => n + 1);
-    return true;
-  };
-
-  const cleanups: Array<() => void> = [];
-
-  if (refetchOnInvalidate && workerBackend) {
-    const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
-      if (!isResourceActive() || latestRequest === null) {
-        return;
-      }
-      if (event.worker !== undefined) {
-        const matchesWorker =
-          event.worker === '*'
-            ? latestRequest.worker === null || latestRequest.worker === '*'
-            : latestRequest.worker === event.worker;
-        if (!matchesWorker) {
-          return;
-        }
-      }
-
-      const compiled = compileCacheInvalidationFilter(event.filter);
-      if (
-        compiled.matches({
-          url: latestRequest.canonicalUrl,
-          rawUrl: latestRequest.rawUrl,
-          tags: latestRequest.tags,
-        })
-      ) {
-        resourceRef.reload();
-      }
-    });
-    cleanups.push(() => sub.unsubscribe());
-  }
-
-  if (!isServer) {
-    const win = typeof window !== 'undefined' ? window : null;
-    const doc = typeof document !== 'undefined' ? document : null;
-
-    if (refetchOnWindowFocus) {
-      let focusRefetchPending = false;
-
-      const triggerFocusReload = (): void => {
-        if (focusRefetchPending) {
-          if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
-            return;
-          }
-          focusRefetchPending = false;
-        }
-        if (triggerCacheBypassReload()) {
-          focusRefetchPending = true;
-        }
-      };
-
-      if (win && typeof win.addEventListener === 'function') {
-        const onFocus = (): void => {
-          triggerFocusReload();
-        };
-        const onBlur = (): void => {
-          focusRefetchPending = false;
-        };
-        win.addEventListener('focus', onFocus);
-        win.addEventListener('blur', onBlur);
-        cleanups.push(() => {
-          win.removeEventListener('focus', onFocus);
-          win.removeEventListener('blur', onBlur);
-        });
-      }
-
-      if (doc && typeof doc.addEventListener === 'function') {
-        const onVisibilityChange = (): void => {
-          if (doc.visibilityState === 'hidden') {
-            focusRefetchPending = false;
-            return;
-          }
-          if (doc.visibilityState === 'visible') {
-            triggerFocusReload();
-          }
-        };
-        doc.addEventListener('visibilitychange', onVisibilityChange);
-        cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibilityChange));
-      }
-    }
-
-    if (refetchOnReconnect && win && typeof win.addEventListener === 'function') {
-      const onOnline = (): void => {
-        triggerCacheBypassReload();
-      };
-      win.addEventListener('online', onOnline);
-      cleanups.push(() => win.removeEventListener('online', onOnline));
-    }
-
-    if (
-      typeof refetchInterval === 'number' &&
-      Number.isFinite(refetchInterval) &&
-      refetchInterval > 0
-    ) {
-      const timerId = setInterval(() => {
-        if (!refetchIntervalInBackground && doc?.visibilityState === 'hidden') {
-          return;
-        }
-        triggerCacheBypassReload();
-      }, refetchInterval);
-      cleanups.push(() => clearInterval(timerId));
-    }
-  }
-
-  destroyRef.onDestroy(() => {
-    destroyed = true;
-    for (const cleanup of cleanups) {
-      cleanup();
-    }
-    cleanups.length = 0;
-  });
-
-  return resourceRef;
-}
+);

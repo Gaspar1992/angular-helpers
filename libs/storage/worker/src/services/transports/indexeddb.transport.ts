@@ -525,11 +525,21 @@ export class IndexedDBTransport implements StorageTransport {
     });
   }
 
+  private createPrefixKeyRange(prefix: string): IDBKeyRange | undefined {
+    if (typeof IDBKeyRange === 'undefined' || typeof IDBKeyRange.bound !== 'function') {
+      return undefined;
+    }
+    return IDBKeyRange.bound(`${prefix}:`, `${prefix};`, false, true);
+  }
+
   async clear(options?: StorageSignalOptions): Promise<void> {
     if (typeof indexedDB === 'undefined') return;
 
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
+    const prefix = options?.prefix ? options.prefix : undefined;
+    const keyPrefix = prefix ? `${prefix}:` : undefined;
+    const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
     return await this.withStoreTransaction(dbName, storeName, (db) => {
       return new Promise<void>((resolve, reject) => {
@@ -558,6 +568,37 @@ export class IndexedDBTransport implements StorageTransport {
         transaction.onabort = () =>
           fail(transaction.error ?? requestError ?? new Error('IndexedDB transaction aborted'));
 
+        if (keyPrefix) {
+          if (range) {
+            const request = store.delete(range);
+            request.onerror = () => {
+              requestError = request.error;
+            };
+            return;
+          }
+
+          const cursorReq =
+            typeof store.openKeyCursor === 'function' ? store.openKeyCursor() : store.openCursor();
+          cursorReq.onsuccess = () => {
+            const cursor = cursorReq.result;
+            if (!cursor) {
+              return;
+            }
+            const key = String(cursor.key);
+            if (key.startsWith(keyPrefix)) {
+              const delReq = store.delete(cursor.key);
+              delReq.onerror = () => {
+                requestError = delReq.error;
+              };
+            }
+            cursor.continue();
+          };
+          cursorReq.onerror = () => {
+            requestError = cursorReq.error;
+          };
+          return;
+        }
+
         const request = store.clear();
         request.onerror = () => {
           requestError = request.error;
@@ -571,14 +612,17 @@ export class IndexedDBTransport implements StorageTransport {
 
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
+    const prefix = options?.prefix ? options.prefix : undefined;
+    const keyPrefix = prefix ? `${prefix}:` : undefined;
+    const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
-    return await this.withStoreTransaction(dbName, storeName, (db) => {
+    const rawKeys = await this.withStoreTransaction(dbName, storeName, (db) => {
       return new Promise<string[]>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
 
         if (typeof store.getAllKeys === 'function') {
-          const request = store.getAllKeys();
+          const request = range ? store.getAllKeys(range) : store.getAllKeys();
           request.onsuccess = () => resolve((request.result as IDBValidKey[]).map(String));
           request.onerror = () => reject(request.error);
           return;
@@ -586,7 +630,13 @@ export class IndexedDBTransport implements StorageTransport {
 
         const result: string[] = [];
         const request =
-          typeof store.openKeyCursor === 'function' ? store.openKeyCursor() : store.openCursor();
+          typeof store.openKeyCursor === 'function'
+            ? range
+              ? store.openKeyCursor(range)
+              : store.openKeyCursor()
+            : range
+              ? store.openCursor(range)
+              : store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor) {
@@ -599,6 +649,18 @@ export class IndexedDBTransport implements StorageTransport {
         request.onerror = () => reject(request.error);
       });
     });
+
+    if (!keyPrefix) {
+      return rawKeys;
+    }
+
+    const scoped: string[] = [];
+    for (const key of rawKeys) {
+      if (key.startsWith(keyPrefix)) {
+        scoped.push(key.slice(keyPrefix.length));
+      }
+    }
+    return scoped;
   }
 
   async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
@@ -606,28 +668,33 @@ export class IndexedDBTransport implements StorageTransport {
 
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
+    const prefix = options?.prefix ? options.prefix : undefined;
+    const keyPrefix = prefix ? `${prefix}:` : undefined;
+    const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
     const rawValues = await this.withStoreTransaction(dbName, storeName, (db) => {
       return new Promise<string[]>((resolve, reject) => {
         const transaction = db.transaction(storeName, 'readonly');
         const store = transaction.objectStore(storeName);
 
-        if (typeof store.getAll === 'function') {
-          const request = store.getAll();
+        if ((!keyPrefix || range) && typeof store.getAll === 'function') {
+          const request = range ? store.getAll(range) : store.getAll();
           request.onsuccess = () => resolve(request.result as string[]);
           request.onerror = () => reject(request.error);
           return;
         }
 
         const result: string[] = [];
-        const request = store.openCursor();
+        const request = range ? store.openCursor(range) : store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor) {
             resolve(result);
             return;
           }
-          result.push(cursor.value as string);
+          if (!keyPrefix || String(cursor.key).startsWith(keyPrefix)) {
+            result.push(cursor.value as string);
+          }
           cursor.continue();
         };
         request.onerror = () => reject(request.error);
@@ -653,6 +720,9 @@ export class IndexedDBTransport implements StorageTransport {
 
     const dbName = options?.dbName ?? 'ah_db';
     const storeName = options?.storeName ?? 'kv';
+    const prefix = options?.prefix ? options.prefix : undefined;
+    const keyPrefix = prefix ? `${prefix}:` : undefined;
+    const range = prefix ? this.createPrefixKeyRange(prefix) : undefined;
 
     const rawEntries = await this.withStoreTransaction(dbName, storeName, (db) => {
       return new Promise<Array<readonly [string, string]>>((resolve, reject) => {
@@ -678,8 +748,8 @@ export class IndexedDBTransport implements StorageTransport {
             }
           };
 
-          const keysReq = store.getAllKeys();
-          const valuesReq = store.getAll();
+          const keysReq = range ? store.getAllKeys(range) : store.getAllKeys();
+          const valuesReq = range ? store.getAll(range) : store.getAll();
           keysReq.onsuccess = () => {
             keysResult = keysReq.result as IDBValidKey[];
             tryResolve();
@@ -694,7 +764,7 @@ export class IndexedDBTransport implements StorageTransport {
         }
 
         const result: Array<readonly [string, string]> = [];
-        const request = store.openCursor();
+        const request = range ? store.openCursor(range) : store.openCursor();
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor) {
@@ -710,10 +780,13 @@ export class IndexedDBTransport implements StorageTransport {
 
     const decoded: Array<[string, T]> = [];
     for (const [key, raw] of rawEntries) {
+      if (keyPrefix && !key.startsWith(keyPrefix)) {
+        continue;
+      }
       try {
         const value = await this.decodeRawValue<T>(raw, options);
         if (value !== undefined) {
-          decoded.push([key, value]);
+          decoded.push([keyPrefix ? key.slice(keyPrefix.length) : key, value]);
         }
       } catch {
         // Skip undecryptable or corrupted entries

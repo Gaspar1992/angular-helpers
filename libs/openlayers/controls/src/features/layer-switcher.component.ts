@@ -257,6 +257,7 @@ import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
         gap: 6px;
         cursor: pointer;
         font-size: 12px;
+        min-height: 24px;
       }
 
       .ol-layer-switcher__checkbox {
@@ -298,11 +299,92 @@ import { OL_CONTROL_TOKENS } from '../styles/control-tokens';
       }
 
       .ol-layer-switcher__opacity {
+        -webkit-appearance: none;
+        appearance: none;
+        display: block;
         width: 100%;
+        min-height: 24px;
+        height: 24px;
+        margin: 0;
         margin-top: 4px;
+        padding: 0;
+        background: transparent;
         cursor: pointer;
+      }
+
+      .ol-layer-switcher__opacity::-webkit-slider-runnable-track {
         height: 4px;
-        accent-color: ${OL_CONTROL_TOKENS.activeColor};
+        border: none;
+        border-radius: 2px;
+        background: ${OL_CONTROL_TOKENS.sliderTrack};
+      }
+
+      .ol-layer-switcher__opacity::-moz-range-track {
+        height: 4px;
+        border: none;
+        border-radius: 2px;
+        background: ${OL_CONTROL_TOKENS.sliderTrack};
+      }
+
+      .ol-layer-switcher__opacity::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        margin-top: -6px;
+        box-sizing: border-box;
+        border: 2px solid ${OL_CONTROL_TOKENS.focusHalo};
+        border-radius: 50%;
+        background: ${OL_CONTROL_TOKENS.activeColor};
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
+        cursor: pointer;
+        transition:
+          background 0.15s ease,
+          transform 0.15s ease;
+      }
+
+      .ol-layer-switcher__opacity::-webkit-slider-thumb:hover {
+        background: ${OL_CONTROL_TOKENS.focusRing};
+        transform: scale(1.15);
+      }
+
+      .ol-layer-switcher__opacity::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        box-sizing: border-box;
+        border: 2px solid ${OL_CONTROL_TOKENS.focusHalo};
+        border-radius: 50%;
+        background: ${OL_CONTROL_TOKENS.activeColor};
+        box-shadow: ${OL_CONTROL_TOKENS.shadow};
+        cursor: pointer;
+        transition:
+          background 0.15s ease,
+          transform 0.15s ease;
+      }
+
+      .ol-layer-switcher__opacity::-moz-range-thumb:hover {
+        background: ${OL_CONTROL_TOKENS.focusRing};
+        transform: scale(1.15);
+      }
+
+      @media (forced-colors: active) {
+        .ol-layer-switcher__opacity::-webkit-slider-runnable-track {
+          background: CanvasText;
+        }
+
+        .ol-layer-switcher__opacity::-moz-range-track {
+          background: CanvasText;
+        }
+
+        .ol-layer-switcher__opacity::-webkit-slider-thumb {
+          background: Highlight;
+          border: 1px solid ButtonBorder;
+        }
+
+        .ol-layer-switcher__opacity::-moz-range-thumb {
+          background: Highlight;
+          border: 1px solid ButtonBorder;
+        }
       }
     `,
   ],
