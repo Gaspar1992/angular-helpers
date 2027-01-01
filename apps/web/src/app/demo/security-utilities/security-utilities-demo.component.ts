@@ -8,6 +8,7 @@ import { JwtCardComponent } from './cards/jwt-card.component';
 import { RateLimiterUtilitiesCardComponent } from './cards/rate-limiter-utilities-card.component';
 import { SecurityValidatorsCardComponent } from './cards/security-validators-card.component';
 import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-card.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-security-utilities-demo',
@@ -21,6 +22,7 @@ import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-car
     RateLimiterUtilitiesCardComponent,
     CsrfCardComponent,
     SensitiveClipboardCardComponent,
+    ScrollableRegionDirective,
   ],
   host: { class: 'demo-surface' },
   template: `
@@ -65,7 +67,10 @@ import { SensitiveClipboardCardComponent } from './cards/sensitive-clipboard-car
         </div>
 
         @if (logs().length) {
-          <div class="svc-result no-scrollbar max-h-[400px]">
+          <div
+            class="svc-result no-scrollbar max-h-[400px] overflow-y-auto"
+            [appScrollableRegion]="'System event audit log'"
+          >
             <ul class="list-none p-0 m-0 space-y-4">
               @for (log of logs(); track log.id) {
                 <li
