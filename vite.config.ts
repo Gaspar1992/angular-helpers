@@ -177,6 +177,5 @@ export default defineConfig({
     outDir: 'apps/web/public/assets/workers',
     emptyOutDir: true,
     copyPublicDir: false,
-    rollupOptions: {},
   },
 });
