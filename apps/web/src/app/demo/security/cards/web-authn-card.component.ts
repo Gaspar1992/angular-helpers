@@ -17,13 +17,14 @@ import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { SECURITY_SNIPPETS } from '../security.snippets';
 import { SecurityDemoLogService } from '../shared/security-demo-log.service';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 type WebAuthnOperation = 'register' | 'authenticate';
 
 @Component({
   selector: 'app-security-web-authn-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent, DemoStatusBannerComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent, ScrollableRegionDirective],
   host: { class: 'demo-surface block' },
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card">
@@ -121,7 +122,8 @@ type WebAuthnOperation = 'register' | 'authenticate';
           >
             <span class="kv-key block mb-2">WebAuthn Credential</span>
             <pre
-              class="text-xs font-mono text-success overflow-x-auto max-h-48 p-4 bg-base-content/5 rounded-2xl border border-base-content/5 whitespace-pre-wrap break-all"
+              class="text-xs font-mono text-success overflow-x-auto overflow-y-auto max-h-48 p-4 bg-base-content/5 rounded-2xl border border-base-content/5 whitespace-pre-wrap break-all"
+              [appScrollableRegion]="'WebAuthn credential output'"
               >{{ result }}</pre>
           </div>
         }

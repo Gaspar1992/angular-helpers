@@ -110,6 +110,12 @@ describe('EsHomeComponent', () => {
     expect(heroHeader?.textContent).toContain('utilidades de IA');
     expect(heroHeader?.textContent).not.toContain('Ver versión en inglés (EN)');
 
+    const heroLinks = Array.from(heroHeader?.querySelectorAll<HTMLAnchorElement>('a') ?? []).map(
+      (link) => link.getAttribute('href'),
+    );
+    expect(heroLinks).toEqual(['/docs', '/demo']);
+    expect(heroHeader?.querySelector('app-share-actions')).toBeNull();
+
     const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
     expect(cards).toHaveLength(ES_PACKAGES.length);
 

@@ -1,12 +1,13 @@
 import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   createMockAiProvider,
   createMockAiSession,
   type MockAiSession,
 } from '@angular-helpers/ai/testing';
-import type { AiProvider, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
+import type { AiProvider, AiSession, AnyAiToolDescriptor, DeepPartial } from '../models/ai.types';
 import {
   provideAi,
   withBuiltInPrompt,
@@ -928,5 +929,320 @@ describe('injectStructuredObject', () => {
       expect.objectContaining({ message: 'Non-stream failure' }),
     );
     expect(nonStreamFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('isolates repeated submit() calls in default stateless mode with constant 2-message payloads across 50 runs', async () => {
+    const capturedMessageCounts: number[] = [];
+    const capturedByteLengths: number[] = [];
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as { messages: unknown[]; stream?: boolean };
+      capturedMessageCounts.push(parsed.messages.length);
+      capturedByteLengths.push(new TextEncoder().encode(bodyText).byteLength);
+
+      const content = JSON.stringify({
+        title: `Recipe #${capturedMessageCounts.length}`,
+        servings: 2,
+      });
+
+      if (parsed.stream) {
+        const sse =
+          `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n` +
+          `data: ${JSON.stringify({
+            choices: [{ delta: {}, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 },
+          })}\n\n` +
+          `data: [DONE]\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content } }],
+          usage: { prompt_tokens: 30, completion_tokens: 10, total_tokens: 40 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        systemPrompt: 'Extract recipe JSON.',
+      }),
+    );
+
+    for (let i = 1; i <= 50; i += 1) {
+      const result = await structured.submit(`Recipe prompt #${i}`);
+      expect(result).toEqual({ title: `Recipe #${i}`, servings: 2 });
+    }
+
+    expect(capturedMessageCounts).toHaveLength(50);
+    expect(capturedMessageCounts.every((count) => count === 2)).toBe(true);
+    expect(Math.max(...capturedByteLengths)).toBeLessThan(1000);
+    expect(structured.lastTurnUsage?.()).toMatchObject({
+      inputTokens: 30,
+      outputTokens: 10,
+      totalTokens: 40,
+    });
+    expect(structured.cumulativeUsage?.()).toEqual({
+      inputTokens: 1500,
+      outputTokens: 500,
+      totalTokens: 2000,
+      turnCount: 50,
+    });
+
+    structured.clear();
+    expect(structured.lastTurnUsage?.()).toBeNull();
+    expect(structured.cumulativeUsage?.()).toBeNull();
+  });
+
+  it('retains prior turns across submit() calls in sessionMode: stateful and resets on clear()', async () => {
+    const capturedMessageCounts: number[] = [];
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as { messages: unknown[]; stream?: boolean };
+      capturedMessageCounts.push(parsed.messages.length);
+
+      const content = JSON.stringify({
+        title: `Turn ${capturedMessageCounts.length}`,
+        servings: capturedMessageCounts.length,
+      });
+
+      if (parsed.stream) {
+        const sse =
+          `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n` + `data: [DONE]\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        systemPrompt: 'Refine recipe across turns.',
+        sessionMode: 'stateful',
+      }),
+    );
+
+    await structured.submit('Draft pasta');
+    await structured.submit('Make it vegetarian');
+    await structured.submit('Double servings');
+
+    expect(capturedMessageCounts).toEqual([2, 4, 6]);
+
+    structured.clear();
+    await structured.submit('Start fresh');
+    expect(capturedMessageCounts).toEqual([2, 4, 6, 2]);
+  });
+
+  it('clones warmed base session per submit and immediately destroys ephemeral sessions on stop(), supersede, and destroy()', async () => {
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    let releaseDestroyWait!: () => void;
+    const destroyWaitGate = new Promise<void>((resolve) => {
+      releaseDestroyWait = resolve;
+    });
+
+    const cloneDestroys: Array<ReturnType<typeof vi.fn>> = [];
+    const basePromptSpy = vi.fn();
+    const baseDestroySpy = vi.fn();
+    let cloneIndex = 0;
+
+    const baseSession: AiSession = {
+      prompt: basePromptSpy,
+      promptStreaming: basePromptSpy,
+      promptStructured: basePromptSpy,
+      destroy: baseDestroySpy,
+      clone: vi.fn(async () => {
+        cloneIndex += 1;
+        const idx = cloneIndex;
+        const destroy = vi.fn();
+        cloneDestroys.push(destroy);
+        const turnUsage = {
+          inputTokens: idx * 10,
+          outputTokens: idx * 5,
+          totalTokens: idx * 15,
+          durationMs: 12,
+        };
+        return {
+          prompt: vi.fn(),
+          promptStreaming: vi.fn(),
+          promptStructured: vi.fn(),
+          promptStructuredStreaming: vi.fn().mockImplementation(async function* (input: string) {
+            if (input === 'slow-supersede') {
+              yield { title: 'Slow' };
+              await slowGate;
+              yield { title: 'Slow Done', servings: 2 };
+              return;
+            }
+            if (input === 'slow-destroy') {
+              yield { title: 'Destroying' };
+              await destroyWaitGate;
+              yield { title: 'Never', servings: 1 };
+              return;
+            }
+            yield { title: `Fast ${idx}`, servings: idx };
+          }),
+          get lastTurnUsage() {
+            return turnUsage;
+          },
+          get cumulativeUsage() {
+            return {
+              inputTokens: turnUsage.inputTokens,
+              outputTokens: turnUsage.outputTokens,
+              totalTokens: turnUsage.totalTokens,
+              turnCount: 1,
+            };
+          },
+          destroy,
+        };
+      }),
+    };
+
+    const provider = createMockAiProvider({ session: baseSession });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const finishUsageSnapshots: unknown[] = [];
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({
+        schema: RECIPE_SCHEMA,
+        onFinish: () => {
+          finishUsageSnapshots.push({
+            last: structured.lastTurnUsage?.(),
+            cumulative: structured.cumulativeUsage?.(),
+          });
+        },
+      }),
+    );
+
+    // prepare() warms the pristine base session once.
+    await structured.prepare();
+    expect(provider.createSessionCalls).toHaveLength(1);
+
+    // Superseding an in-flight submit immediately destroys ephemeral clone #1.
+    const superseded = structured.submit('slow-supersede');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cloneDestroys).toHaveLength(1);
+    expect(cloneDestroys[0]).not.toHaveBeenCalled();
+
+    const quickResult = await structured.submit('quick');
+    expect(quickResult).toEqual({ title: 'Fast 2', servings: 2 });
+    expect(cloneDestroys).toHaveLength(2);
+    expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+    expect(cloneDestroys[1]).toHaveBeenCalledTimes(1);
+
+    releaseSlow();
+    await expect(superseded).resolves.toBeUndefined();
+    expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+
+    // Usage is preserved after ephemeral clone #2 is destroyed and visible inside onFinish.
+    expect(finishUsageSnapshots).toEqual([
+      {
+        last: { inputTokens: 20, outputTokens: 10, totalTokens: 30, durationMs: 12 },
+        cumulative: { inputTokens: 20, outputTokens: 10, totalTokens: 30, turnCount: 1 },
+      },
+    ]);
+    expect(structured.cumulativeUsage?.()).toEqual({
+      inputTokens: 20,
+      outputTokens: 10,
+      totalTokens: 30,
+      turnCount: 1,
+    });
+
+    // destroy() immediately destroys an active ephemeral clone and the warmed base session.
+    const pendingDestroy = structured.submit('slow-destroy');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(cloneDestroys).toHaveLength(3);
+    expect(cloneDestroys[2]).not.toHaveBeenCalled();
+
+    structured.destroy();
+    expect(cloneDestroys[2]).toHaveBeenCalledTimes(1);
+    expect(baseDestroySpy).toHaveBeenCalledTimes(1);
+    expect(structured.lastTurnUsage?.()).toBeNull();
+    expect(structured.cumulativeUsage?.()).toBeNull();
+
+    releaseDestroyWait();
+    await expect(pendingDestroy).resolves.toBeUndefined();
+    expect(cloneDestroys[2]).toHaveBeenCalledTimes(1);
+    expect(basePromptSpy).not.toHaveBeenCalled();
+    expect(provider.createSessionCalls).toHaveLength(1);
+  });
+
+  it('creates fresh ephemeral sessions per submit when provider omits clone()', async () => {
+    const createdDestroys: Array<ReturnType<typeof vi.fn>> = [];
+    const provider: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: vi.fn(async () => {
+        const id = createdDestroys.length + 1;
+        const destroy = vi.fn();
+        createdDestroys.push(destroy);
+        const history: string[] = [];
+        return {
+          prompt: vi.fn(),
+          promptStreaming: vi.fn(),
+          promptStructured: vi.fn(async (input: string) => {
+            history.push(input);
+            return { title: `s${id}:len=${history.length}`, servings: id } as never;
+          }),
+          destroy,
+        };
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const structured = TestBed.runInInjectionContext(() =>
+      injectStructuredObject({ schema: RECIPE_SCHEMA }),
+    );
+
+    expect(await structured.submit('first')).toEqual({ title: 's1:len=1', servings: 1 });
+    expect(createdDestroys[0]).toHaveBeenCalledTimes(1);
+
+    expect(await structured.submit('second')).toEqual({ title: 's2:len=1', servings: 2 });
+    expect(createdDestroys[1]).toHaveBeenCalledTimes(1);
+    expect(provider.createSession).toHaveBeenCalledTimes(2);
   });
 });

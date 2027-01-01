@@ -6,7 +6,7 @@ import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { provideAiDemo } from '../ai-demo-fallback.provider';
 import { AiStructuredJsonWidgetComponent } from './ai-structured-json-widget.component';
 
-async function flushMicrotasks(count = 4): Promise<void> {
+async function flushMicrotasks(count = 8): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     await Promise.resolve();
   }

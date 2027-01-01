@@ -3,11 +3,12 @@ import { ApiSupportBannerComponent } from '../../shared/api-support-banner.compo
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-media-devices-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, ApiSupportBannerComponent, ScrollableRegionDirective],
   host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
@@ -47,7 +48,10 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
                 No scan results
               </div>
             } @else {
-              <div class="svc-result space-y-2 max-h-48 overflow-y-auto no-scrollbar">
+              <div
+                class="svc-result space-y-2 max-h-48 overflow-y-auto no-scrollbar"
+                [appScrollableRegion]="'Audio input devices'"
+              >
                 @for (d of audioInputs(); track d.deviceId) {
                   <div
                     class="flex items-center gap-3 p-3 rounded-xl bg-base-content/5 border border-base-content/5 animate-in slide-in-from-left-2 duration-300"
@@ -73,7 +77,10 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
                 No scan results
               </div>
             } @else {
-              <div class="svc-result space-y-2 max-h-48 overflow-y-auto no-scrollbar">
+              <div
+                class="svc-result space-y-2 max-h-48 overflow-y-auto no-scrollbar"
+                [appScrollableRegion]="'Video input devices'"
+              >
                 @for (d of videoInputs(); track d.deviceId) {
                   <div
                     class="flex items-center gap-3 p-3 rounded-xl bg-base-content/5 border border-base-content/5 animate-in slide-in-from-right-2 duration-300"

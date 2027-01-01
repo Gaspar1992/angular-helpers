@@ -45,6 +45,7 @@
     "./realtime": "./realtime/src/index.ts",
     "./serializer": "./serializer/src/index.ts",
     "./streams-polyfill": "./streams-polyfill/src/index.ts",
+    "./testing": "./testing/src/index.ts",
     "./transport": "./transport/src/index.ts"
   },
   "publishConfig": {

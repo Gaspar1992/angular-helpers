@@ -818,4 +818,85 @@ describe('WorkerStorageTransport', () => {
     unsubB();
     unsubOther();
   });
+
+  it('should dispatch changeMany worker messages through notifyChangeListeners with namespace filtering, cloning, and error isolation', () => {
+    const receivedA1: Array<{ nested: { v: number } } | undefined> = [];
+    const receivedA2: Array<{ nested: { v: number } } | undefined> = [];
+    const throwingCb = vi.fn(() => {
+      throw new Error('batch listener error');
+    });
+    const receivedB = vi.fn();
+    const otherDbCb = vi.fn();
+
+    const unsubA1 = transport.onChange<{ nested: { v: number } }>(
+      'a',
+      (val) => {
+        if (val) val.nested.v = 999;
+        receivedA1.push(val);
+      },
+      { storageType: 'indexeddb', dbName: 'db1', storeName: 's1' },
+    );
+    const unsubThrow = transport.onChange('a', throwingCb, {
+      storageType: 'indexeddb',
+      dbName: 'db1',
+      storeName: 's1',
+    });
+    const unsubA2 = transport.onChange<{ nested: { v: number } }>(
+      'a',
+      (val) => receivedA2.push(val),
+      { storageType: 'indexeddb', dbName: 'db1', storeName: 's1' },
+    );
+    const unsubB = transport.onChange('b', receivedB, {
+      storageType: 'indexeddb',
+      dbName: 'db1',
+      storeName: 's1',
+    });
+    const unsubOther = transport.onChange('a', otherDbCb, {
+      storageType: 'indexeddb',
+      dbName: 'db2',
+      storeName: 's1',
+    });
+
+    mockWorker.onmessage({
+      data: {
+        type: 'changeMany',
+        changes: [
+          { key: 'a', payload: { nested: { v: 1 } } },
+          { key: 'b', payload: 'hello' },
+        ],
+        storageType: 'indexeddb',
+        dbName: 'db1',
+        storeName: 's1',
+      },
+    } as MessageEvent);
+
+    expect(throwingCb).toHaveBeenCalledTimes(1);
+    expect(receivedA2).toEqual([{ nested: { v: 1 } }]);
+    expect(receivedB).toHaveBeenCalledWith('hello');
+    expect(otherDbCb).not.toHaveBeenCalled();
+
+    // Batch deletion (payload: undefined)
+    mockWorker.onmessage({
+      data: {
+        type: 'changeMany',
+        changes: [
+          { key: 'a', payload: undefined },
+          { key: 'b', payload: undefined },
+        ],
+        storageType: 'indexeddb',
+        dbName: 'db1',
+        storeName: 's1',
+      },
+    } as MessageEvent);
+
+    expect(receivedA2).toEqual([{ nested: { v: 1 } }, undefined]);
+    expect(receivedB).toHaveBeenLastCalledWith(undefined);
+    expect(otherDbCb).not.toHaveBeenCalled();
+
+    unsubA1();
+    unsubThrow();
+    unsubA2();
+    unsubB();
+    unsubOther();
+  });
 });

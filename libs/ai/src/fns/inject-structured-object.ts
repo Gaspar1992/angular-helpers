@@ -1,15 +1,17 @@
 import { assertInInjectionContext, computed, signal } from '@angular/core';
 import type {
+  AiCumulativeUsage,
   AiPromptInput,
   AiSchema,
   AiSession,
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
   AiStructuredObjectStatus,
+  AiTurnUsage,
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
-import { createContextMetrics, invokeLifecycleCallback } from '../utils/ai-chat-helpers';
+import { invokeLifecycleCallback } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
 
@@ -24,6 +26,11 @@ import { createAiSessionController, isAbortError } from '../utils/ai-session-con
  * Streams progressive partial object updates when the active session supports
  * `promptStructuredStreaming`, and falls back seamlessly to `promptStructured` otherwise.
  *
+ * Runs each submission in an isolated session by default (`sessionMode: 'stateless'`)
+ * by cloning a pristine cached base session (or creating a fresh ephemeral session
+ * when the provider omits `clone()`) and destroying it when the submission settles or aborts.
+ * Set `sessionMode: 'stateful'` to opt in to retaining prior turns across submissions.
+ *
  * Sessions are never auto-created in the constructor or an `effect()` so Chrome's
  * user-gesture requirement for `'downloadable'` models is always respected.
  */
@@ -34,14 +41,81 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
   type Output = InferAiSchema<Schema>;
 
+  const sessionMode = options.sessionMode ?? 'stateless';
+
   const object = signal<DeepPartial<Output> | undefined>(options.initialValue);
   const status = signal<AiStructuredObjectStatus>('ready');
   const isLoading = computed(() => status() === 'submitted' || status() === 'streaming');
   const error = signal<unknown>(null);
-  const { lastTurnUsage, cumulativeUsage, syncContextMetrics } = createContextMetrics();
+  const lastTurnUsage = signal<AiTurnUsage | null>(null);
+  const cumulativeUsage = signal<AiCumulativeUsage | null>(null);
 
   let activeAbortController: AbortController | null = null;
   let submitEpoch = 0;
+  const activeEphemeralCleanups = new Set<() => void>();
+
+  function trackEphemeralSession(session: AiSession): () => void {
+    let sessionDestroyed = false;
+    const cleanup = (): void => {
+      if (sessionDestroyed) {
+        return;
+      }
+      sessionDestroyed = true;
+      activeEphemeralCleanups.delete(cleanup);
+      session.destroy();
+    };
+    activeEphemeralCleanups.add(cleanup);
+    return cleanup;
+  }
+
+  function destroyAllEphemeralSessions(): void {
+    for (const cleanup of Array.from(activeEphemeralCleanups)) {
+      cleanup();
+    }
+  }
+
+  function resetUsageMetrics(): void {
+    lastTurnUsage.set(null);
+    cumulativeUsage.set(null);
+  }
+
+  function syncUsageMetrics(session: AiSession): void {
+    if (sessionMode === 'stateful') {
+      lastTurnUsage.set(session.lastTurnUsage ? { ...session.lastTurnUsage } : null);
+      cumulativeUsage.set(session.cumulativeUsage ? { ...session.cumulativeUsage } : null);
+      return;
+    }
+
+    if (session.lastTurnUsage) {
+      lastTurnUsage.set({ ...session.lastTurnUsage });
+    }
+
+    const turnUsage: AiCumulativeUsage | undefined =
+      session.cumulativeUsage ??
+      (session.lastTurnUsage
+        ? {
+            inputTokens: session.lastTurnUsage.inputTokens ?? 0,
+            outputTokens: session.lastTurnUsage.outputTokens ?? 0,
+            totalTokens:
+              session.lastTurnUsage.totalTokens ??
+              (session.lastTurnUsage.inputTokens ?? 0) + (session.lastTurnUsage.outputTokens ?? 0),
+            turnCount: 1,
+          }
+        : undefined);
+
+    if (turnUsage) {
+      cumulativeUsage.update((prev) =>
+        prev
+          ? {
+              inputTokens: prev.inputTokens + turnUsage.inputTokens,
+              outputTokens: prev.outputTokens + turnUsage.outputTokens,
+              totalTokens: prev.totalTokens + turnUsage.totalTokens,
+              turnCount: prev.turnCount + turnUsage.turnCount,
+            }
+          : { ...turnUsage },
+      );
+    }
+  }
 
   function stop(): void {
     submitEpoch += 1;
@@ -58,10 +132,13 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     }
   }
 
-  const controller = createAiSessionController('injectStructuredObject', options, stop);
+  const controller = createAiSessionController('injectStructuredObject', options, () => {
+    stop();
+    destroyAllEphemeralSessions();
+  });
 
   function destroy(): void {
-    syncContextMetrics(null);
+    resetUsageMetrics();
     controller.destroy();
   }
 
@@ -74,10 +151,11 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
   function clear(): void {
     stop();
+    destroyAllEphemeralSessions();
     object.set(undefined);
     error.set(null);
     status.set('ready');
-    syncContextMetrics(null);
+    resetUsageMetrics();
     controller.resetSession();
   }
 
@@ -107,11 +185,46 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     status.set('submitted');
 
     let session: AiSession | null = null;
+    let cleanupEphemeralSession: (() => void) | null = null;
+    let removeAbortListener: (() => void) | null = null;
+    let usageSynced = false;
+
+    const recordTurnUsage = (): void => {
+      if (usageSynced || !session) {
+        return;
+      }
+      if (sessionMode === 'stateless') {
+        if (!isStale()) {
+          usageSynced = true;
+          syncUsageMetrics(session);
+        }
+      } else if (controller.getActiveSession() === session) {
+        usageSynced = true;
+        syncUsageMetrics(session);
+      }
+    };
 
     try {
-      session = await controller.ensureSession();
-      if (isStale()) {
-        return undefined;
+      if (sessionMode === 'stateless') {
+        session = await controller.acquireIsolatedSession(abortController.signal);
+        const cleanup = trackEphemeralSession(session);
+        cleanupEphemeralSession = cleanup;
+        if (isStale()) {
+          cleanup();
+          return undefined;
+        }
+        const onAbort = (): void => {
+          cleanup();
+        };
+        abortController.signal.addEventListener('abort', onAbort, { once: true });
+        removeAbortListener = () => {
+          abortController.signal.removeEventListener('abort', onAbort);
+        };
+      } else {
+        session = await controller.ensureSession();
+        if (isStale()) {
+          return undefined;
+        }
       }
 
       const responseConstraint = resolveJsonSchemaConstraint(options.schema);
@@ -142,6 +255,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
         object.set(validated as DeepPartial<Output>);
         status.set('ready');
+        recordTurnUsage();
         await invokeLifecycleCallback(options.onFinish, {
           object: validated,
           error: undefined,
@@ -164,6 +278,7 @@ export function injectStructuredObject<const Schema extends AiSchema>(
 
       object.set(validated as DeepPartial<Output>);
       status.set('ready');
+      recordTurnUsage();
       await invokeLifecycleCallback(options.onFinish, {
         object: validated,
         error: undefined,
@@ -181,9 +296,9 @@ export function injectStructuredObject<const Schema extends AiSchema>(
       await invokeLifecycleCallback(options.onError, err);
       throw err;
     } finally {
-      if (session && controller.getActiveSession() === session) {
-        syncContextMetrics(session);
-      }
+      recordTurnUsage();
+      removeAbortListener?.();
+      cleanupEphemeralSession?.();
       if (activeAbortController === abortController) {
         activeAbortController = null;
       }
@@ -199,8 +314,8 @@ export function injectStructuredObject<const Schema extends AiSchema>(
     providerKind: controller.providerKind,
     activeProviderId: controller.activeProviderId,
     downloadProgress: controller.downloadProgress,
-    lastTurnUsage,
-    cumulativeUsage,
+    lastTurnUsage: lastTurnUsage.asReadonly(),
+    cumulativeUsage: cumulativeUsage.asReadonly(),
     prepare,
     submit,
     clearError,
