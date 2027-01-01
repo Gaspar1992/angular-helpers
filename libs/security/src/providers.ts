@@ -32,6 +32,7 @@ export {
   provideHibp,
   provideCsrf,
   provideWebAuthn,
+  provideOAuthPkce,
 } from '@angular-helpers/security/auth';
 export { provideRateLimiter, provideSessionIdle } from '@angular-helpers/security/session';
 

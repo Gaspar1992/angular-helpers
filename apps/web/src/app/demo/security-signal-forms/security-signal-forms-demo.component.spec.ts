@@ -180,4 +180,13 @@ describe('SecuritySignalFormsDemoComponent', () => {
     expect(el.querySelector('[data-testid="sf-homepage-error"]')).toBeNull();
     expect(el.querySelector('[data-testid="sf-submit-banner"]')).toBeNull();
   });
+
+  it('exposes WCAG 2.2 SC 1.3.5 autocomplete tokens on personal-data inputs and omits them on freeform bio', () => {
+    const { el } = setup();
+
+    expect(el.querySelector('#sf-email')?.getAttribute('autocomplete')).toBe('email');
+    expect(el.querySelector('#sf-password')?.getAttribute('autocomplete')).toBe('new-password');
+    expect(el.querySelector('#sf-homepage')?.getAttribute('autocomplete')).toBe('url');
+    expect(el.querySelector('#sf-bio')?.getAttribute('autocomplete')).toBeNull();
+  });
 });

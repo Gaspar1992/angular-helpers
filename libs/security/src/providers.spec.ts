@@ -18,8 +18,9 @@ import {
   provideSecureMessage,
   provideWebAuthn,
   provideCsp,
+  provideOAuthPkce,
 } from './providers';
-import { withWebCrypto, withRegexSecurity, withRateLimiter } from './features';
+import { withWebCrypto, withRegexSecurity, withRateLimiter, withOAuthPkce } from './features';
 import { RegexSecurityService, REGEX_SECURITY_DEFAULTS } from '@angular-helpers/security/regex';
 import { RegexAnalyzerService } from '@angular-helpers/security/regex';
 import { RegexWorkerPoolService } from '@angular-helpers/security/regex';
@@ -35,6 +36,7 @@ import { CsrfService, CSRF_CONFIG } from '@angular-helpers/security/auth';
 import { SessionIdleService } from '@angular-helpers/security/session';
 import { SecureMessageService } from '@angular-helpers/security/crypto';
 import { WebAuthnService } from '@angular-helpers/security/auth';
+import { OAuthPkceService, OAUTH_PKCE_CONFIG } from '@angular-helpers/security/auth';
 import { CspService } from '@angular-helpers/security/sanitization';
 
 describe('Security Providers', () => {
@@ -331,6 +333,23 @@ describe('Security Providers', () => {
     it('provideCsp', () => {
       TestBed.configureTestingModule({ providers: [provideCsp()] });
       expect(TestBed.inject(CspService)).toBeTruthy();
+    });
+
+    it('provideOAuthPkce and provideSecurity(withOAuthPkce) with and without config', () => {
+      TestBed.configureTestingModule({
+        providers: [provideSecurity(withOAuthPkce({ storageKeyPrefix: 'pkce_test:' }))],
+      });
+      expect(TestBed.inject(OAuthPkceService)).toBeTruthy();
+      expect(TestBed.inject(WebCryptoService)).toBeTruthy();
+      expect(TestBed.inject(OAUTH_PKCE_CONFIG)).toEqual({ storageKeyPrefix: 'pkce_test:' });
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideOAuthPkce()],
+      });
+      expect(TestBed.inject(OAuthPkceService)).toBeTruthy();
+      expect(TestBed.inject(WebCryptoService)).toBeTruthy();
+      expect(TestBed.inject(OAUTH_PKCE_CONFIG, null)).toBeNull();
     });
   });
 });

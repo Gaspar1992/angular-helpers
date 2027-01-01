@@ -340,8 +340,14 @@ describe('SecurityUtilitiesDemoComponent', () => {
     // 1. Initial breached result
     await hibpCard.checkHibp();
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('BREACHED');
-    expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('42');
+    const hibpResultEl = el.querySelector('[data-testid="hibp-result"]') as HTMLElement;
+    expect(hibpResultEl.textContent).toContain('BREACHED');
+    expect(hibpResultEl.textContent).toContain('42');
+    const incidentLabel = Array.from(hibpResultEl.querySelectorAll('.kv-key')).find(
+      (node) => node.textContent?.trim() === 'Incident Count',
+    ) as HTMLElement | undefined;
+    expect(incidentLabel?.classList.contains('text-error')).toBe(true);
+    expect(incidentLabel?.classList.contains('text-error/60')).toBe(false);
     expect(el.querySelector('[data-testid="hibp-error-banner"]')).toBeNull();
 
     // 2. Fail-open 'network' error clears stale result and does NOT render SAFE
@@ -554,5 +560,18 @@ describe('SecurityUtilitiesDemoComponent', () => {
     fixture.destroy();
     expect(observedSignal?.aborted).toBe(true);
     await pending;
+  });
+
+  it('exposes WCAG 2.2 SC 1.3.5 autocomplete tokens on personal-data inputs and omits them on freeform bio', () => {
+    const { el } = setup();
+
+    expect(el.querySelector('#validators-password')?.getAttribute('autocomplete')).toBe(
+      'new-password',
+    );
+    expect(el.querySelector('#validators-homepage')?.getAttribute('autocomplete')).toBe('url');
+    expect(el.querySelector('#hibp-password-input')?.getAttribute('autocomplete')).toBe(
+      'current-password',
+    );
+    expect(el.querySelector('#validators-bio')?.getAttribute('autocomplete')).toBeNull();
   });
 });
