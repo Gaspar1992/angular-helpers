@@ -2,7 +2,6 @@ import { isPlatformServer } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   PLATFORM_ID,
   computed,
   effect,
@@ -12,9 +11,8 @@ import {
   signal,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
+import { injectClipboardCopy } from '../../../shared/utils/clipboard-copy';
 import {
   CodeHighlighterService,
   createCodeHighlightKey,
@@ -271,17 +269,13 @@ export class CodeBlockComponent {
     return lang.charAt(0).toUpperCase() + lang.slice(1);
   });
 
-  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 2000 });
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly highlighter = inject(CodeHighlighterService);
   private readonly platformId = inject(PLATFORM_ID);
-  protected readonly copyFailed = signal(false);
-  protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
+  protected readonly copyFailed = this.clipboardCopy.copyFailed;
+  protected readonly copied = this.clipboardCopy.copied;
   private readonly asyncHighlight = signal<{ key: string; html: string } | null>(null);
-  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private isDestroyed = false;
 
   private readonly highlightRequest = computed(() => {
     const raw = this.code();
@@ -292,11 +286,6 @@ export class CodeBlockComponent {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.isDestroyed = true;
-      this.clearFailureResetTimer();
-    });
-
     effect((onCleanup) => {
       const { raw, lang, key, syncHtml } = this.highlightRequest();
       if (syncHtml !== null || isPlatformServer(this.platformId)) {
@@ -311,7 +300,7 @@ export class CodeBlockComponent {
       void this.highlighter
         .highlightAsync(raw, lang)
         .then((html) => {
-          if (!cancelled && !this.isDestroyed) {
+          if (!cancelled) {
             this.asyncHighlight.set({ key, html });
           }
         })
@@ -344,36 +333,11 @@ export class CodeBlockComponent {
   });
 
   protected async copy(): Promise<void> {
-    if (!this.clipboard.isSupported()) {
-      return;
-    }
-    const success = await this.clipboard.writeText(this.code());
-    if (this.isDestroyed) {
-      return;
-    }
-    if (success) {
-      this.clearFailureResetTimer();
-      this.copyFailed.set(false);
-      this.liveAnnouncer.announce(`${this.displayLanguage()} code copied to clipboard`);
-      return;
-    }
-    this.showCopyFailure();
-    this.liveAnnouncer.announce(`Failed to copy ${this.displayLanguage()} code to clipboard`);
-  }
-
-  private showCopyFailure(): void {
-    this.clearFailureResetTimer();
-    this.copyFailed.set(true);
-    this.failureResetTimer = setTimeout(() => {
-      this.copyFailed.set(false);
-      this.failureResetTimer = null;
-    }, 2000);
-  }
-
-  private clearFailureResetTimer(): void {
-    if (this.failureResetTimer !== null) {
-      clearTimeout(this.failureResetTimer);
-      this.failureResetTimer = null;
-    }
+    const lang = this.displayLanguage();
+    await this.clipboardCopy.copy({
+      text: this.code(),
+      successAnnouncement: `${lang} code copied to clipboard`,
+      failureAnnouncement: `Failed to copy ${lang} code to clipboard`,
+    });
   }
 }
