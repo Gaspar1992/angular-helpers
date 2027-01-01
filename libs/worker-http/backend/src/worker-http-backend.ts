@@ -3,9 +3,7 @@ import { injectErrorBoundaryReporter } from '@angular-helpers/core';
 import {
   FetchBackend,
   HttpBackend,
-  HttpErrorResponse,
   type HttpEvent,
-  type HttpHeaders,
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
@@ -37,7 +35,6 @@ import {
   WORKER_HTTP_REPORT_TO_BOUNDARY,
 } from './worker-http-tokens';
 import {
-  compileCacheInvalidationFilter,
   composeInterceptors,
   createWorkerCacheRegistry,
   resolveSpec,
@@ -57,14 +54,17 @@ import type {
   WorkerConfig,
   WorkerHttpCacheInvalidationEvent,
 } from './worker-http-backend.types';
-import type {
-  WorkerHttpErrorEvent,
-  WorkerHttpRequestEvent,
-  WorkerHttpResponseEvent,
-  WorkerHttpTelemetry,
-  WorkerHttpTelemetryEventBase,
-  WorkerHttpTransportKind,
-} from './worker-http-telemetry';
+import {
+  createAbortError,
+  createAbortHttpError,
+  createSerializableResponseObserver,
+  createTelemetryEmitter,
+  isBinaryOrFormBody,
+  normalizeHttpError,
+  resolveInterceptorSpecs,
+  sanitizeCacheInvalidationFilter,
+} from './worker-http-runtime-utils';
+import type { WorkerHttpTelemetryEventBase } from './worker-http-telemetry';
 import {
   applySerializableRequest,
   compileWorkerRoutes,
@@ -75,18 +75,6 @@ import {
   toHttpResponse,
   toSerializableRequest,
 } from './worker-request-adapter';
-
-let telemetryRequestCounter = 0;
-function nextTelemetryRequestId(): string {
-  telemetryRequestCounter = (telemetryRequestCounter + 1) >>> 0;
-  return `whttp-${telemetryRequestCounter.toString(36)}`;
-}
-
-function now(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
-}
 
 function utf8ByteLength(value: string, limit = Infinity): number {
   if (limit <= 0) {
@@ -435,68 +423,6 @@ function isJsonBelowThreshold(root: unknown, minPayloadSize: number): boolean {
   return total < minPayloadSize;
 }
 
-function isBinaryOrFormBody(body: unknown): boolean {
-  return (
-    body instanceof Blob ||
-    body instanceof ArrayBuffer ||
-    ArrayBuffer.isView(body) ||
-    body instanceof URLSearchParams ||
-    body instanceof FormData
-  );
-}
-
-function extractHttpHeaders(headers: HttpHeaders): Record<string, string[]> {
-  const result: Record<string, string[]> = {};
-  for (const name of headers.keys()) {
-    result[name.toLowerCase()] = headers.getAll(name) ?? [];
-  }
-  return result;
-}
-
-function createAbortError(signal?: AbortSignal | null): unknown {
-  if (signal?.reason !== undefined) {
-    return signal.reason;
-  }
-  return Object.assign(new Error('The operation was aborted.'), {
-    name: 'WorkerHttpAbortError',
-  });
-}
-
-function createAbortHttpError(
-  req: HttpRequest<unknown>,
-  signal?: AbortSignal | null,
-): HttpErrorResponse {
-  return new HttpErrorResponse({
-    error: createAbortError(signal),
-    status: 0,
-    statusText: 'Request Aborted',
-    url: req.urlWithParams,
-  });
-}
-
-function normalizeHttpError(err: unknown, req: HttpRequest<unknown>): HttpErrorResponse {
-  if (err instanceof HttpErrorResponse) {
-    return err;
-  }
-  const errWithStatus = err as { status?: unknown; statusText?: unknown } | null;
-  const errName = err instanceof Error ? err.name : '';
-  const status = typeof errWithStatus?.status === 'number' ? errWithStatus.status : 0;
-  const statusText =
-    typeof errWithStatus?.statusText === 'string' && errWithStatus.statusText.length > 0
-      ? errWithStatus.statusText
-      : errName === 'WorkerHttpTimeoutError'
-        ? 'Gateway Timeout'
-        : errName === 'WorkerHttpAbortError' || errName === 'AbortError'
-          ? 'Request Aborted'
-          : 'Worker Error';
-  return new HttpErrorResponse({
-    error: err,
-    status,
-    statusText,
-    url: req.urlWithParams,
-  });
-}
-
 // Helper to estimate body size in bytes
 export function getRequestBodySize(body: unknown, serializer?: WorkerSerializer | null): number {
   if (body === null || body === undefined) {
@@ -668,47 +594,6 @@ export function getCompiledCacheInvalidationFilter(
   return compiledInvalidationFilters.get(event);
 }
 
-function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): {
-  readonly sanitized: CacheInvalidationFilter;
-  readonly compiled: CompiledCacheInvalidationFilter;
-} {
-  if (!filter || typeof filter !== 'object') {
-    throw new TypeError('[WorkerHttpBackend] Cache invalidation filter must be a plain object.');
-  }
-
-  for (const [key, value] of Object.entries(filter)) {
-    if (typeof value === 'function' || typeof value === 'symbol') {
-      throw new TypeError(
-        `[WorkerHttpBackend] Cache invalidation filter field "${key}" must be structured-clone safe (received "${typeof value}").`,
-      );
-    }
-    if (value instanceof RegExp) {
-      throw new TypeError(
-        `[WorkerHttpBackend] Cache invalidation filter field "${key}" cannot be a RegExp instance; pass a structured-clone-safe regex source string via "urlPattern" (and optional "urlPatternFlags").`,
-      );
-    }
-  }
-
-  if (filter.tags !== undefined && !Array.isArray(filter.tags)) {
-    throw new TypeError(
-      '[WorkerHttpBackend] Cache invalidation filter field "tags" must be an array of strings.',
-    );
-  }
-
-  const sanitized: CacheInvalidationFilter = {
-    ...(filter.url !== undefined ? { url: filter.url } : {}),
-    ...(filter.urlPrefix !== undefined ? { urlPrefix: filter.urlPrefix } : {}),
-    ...(filter.urlPattern !== undefined ? { urlPattern: filter.urlPattern } : {}),
-    ...(filter.urlPatternFlags !== undefined ? { urlPatternFlags: filter.urlPatternFlags } : {}),
-    ...(filter.tags !== undefined ? { tags: [...filter.tags] } : {}),
-    ...(filter.all !== undefined ? { all: filter.all } : {}),
-  };
-
-  // Validate regex syntax upfront before broadcasting across workers.
-  const compiled = compileCacheInvalidationFilter(sanitized);
-  return { sanitized, compiled };
-}
-
 /**
  * Angular `HttpBackend` replacement that routes HTTP requests to web workers.
  *
@@ -735,6 +620,11 @@ export class WorkerHttpBackend
   private readonly contextSerializers = inject(WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN);
   private readonly fetchBackend = inject(FetchBackend, { optional: true });
   private readonly telemetry = inject(WORKER_HTTP_TELEMETRY_TOKEN);
+  private readonly telemetryEmitter = createTelemetryEmitter({
+    subscribers: this.telemetry,
+    requestIdPrefix: 'whttp',
+    logPrefix: '[WorkerHttpBackend]',
+  });
   private readonly streamsPolyfill = inject(WORKER_HTTP_STREAMS_POLYFILL_TOKEN);
   private readonly minPayloadSize = inject(WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN, { optional: true });
   private readonly destroyRef = inject(DestroyRef, { optional: true });
@@ -855,8 +745,8 @@ export class WorkerHttpBackend
         : serializable.body;
     const payload = body !== serializable.body ? { ...serializable, body } : serializable;
 
-    const base = this.buildEventBase(req, workerId, 'worker');
-    this.emitRequest(base);
+    const base = this.telemetryEmitter.buildEventBase(req, workerId, 'worker');
+    this.telemetryEmitter.emitRequest(base);
 
     const signal = req.context.get(WORKER_HTTP_SIGNAL) ?? undefined;
     const timeout = req.context.get(WORKER_HTTP_TIMEOUT);
@@ -881,12 +771,12 @@ export class WorkerHttpBackend
       }),
       tap((event) => {
         if (event instanceof HttpResponse) {
-          this.emitResponse(base, event.status);
+          this.telemetryEmitter.emitResponse(base, event.status);
         }
       }),
       catchError((err: unknown) => {
         const httpError = normalizeHttpError(err, req);
-        this.emitError(base, httpError);
+        this.telemetryEmitter.emitError(base, httpError);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(httpError);
         }
@@ -976,7 +866,7 @@ export class WorkerHttpBackend
     const existing = this.transports.get(config.id);
     if (existing) return existing;
 
-    const specs = this.resolveSpecsFor(config.id);
+    const specs = resolveInterceptorSpecs(this.interceptorSpecs, config.id);
 
     const transport = createWorkerTransport<
       SerializableRequest,
@@ -1002,17 +892,6 @@ export class WorkerHttpBackend
 
     this.transports.set(config.id, transport);
     return transport;
-  }
-
-  private resolveSpecsFor(workerId: string | null): readonly WorkerInterceptorSpec[] {
-    const wildcard = this.interceptorSpecs['*'] ?? [];
-    if (workerId === null) {
-      return wildcard;
-    }
-    const specific = this.interceptorSpecs[workerId] ?? [];
-    if (wildcard.length === 0) return specific;
-    if (specific.length === 0) return wildcard;
-    return [...wildcard, ...specific];
   }
 
   private getOrCreateFallbackChain(
@@ -1071,10 +950,10 @@ export class WorkerHttpBackend
       return throwError(() => new Error(`[WorkerHttpBackend] ${reason}`));
     }
 
-    const base = this.buildEventBase(req, workerId, 'fallback-fetch');
-    this.emitRequest(base);
+    const base = this.telemetryEmitter.buildEventBase(req, workerId, 'fallback-fetch');
+    this.telemetryEmitter.emitRequest(base);
 
-    const specs = this.resolveSpecsFor(specWorkerId);
+    const specs = resolveInterceptorSpecs(this.interceptorSpecs, specWorkerId);
     const signal = req.context.get(WORKER_HTTP_SIGNAL);
     const timeoutMs = this.resolveFallbackTimeout(req, specWorkerId);
 
@@ -1088,7 +967,7 @@ export class WorkerHttpBackend
       chain = this.getOrCreateFallbackChain(specWorkerId ?? '*', specs);
       serializable = toSerializableRequest(req, this.contextSerializers);
     } catch (err) {
-      this.emitError(base, err);
+      this.telemetryEmitter.emitError(base, err);
       if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
         this.errorReporter(err);
       }
@@ -1117,7 +996,7 @@ export class WorkerHttpBackend
         const active = activeSub;
         activeSub = null;
         active?.unsubscribe();
-        this.emitError(base, error);
+        this.telemetryEmitter.emitError(base, error);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(error);
         }
@@ -1153,51 +1032,17 @@ export class WorkerHttpBackend
         const nextReq = applySerializableRequest(req, serializable, modifiedReq);
 
         return new Promise<SerializableResponse>((resolve, reject) => {
-          let requestSettled = false;
-          const sub = fetchBackend.handle(nextReq).subscribe({
-            next: (event) => {
-              if (settled || subscriber.closed) {
-                return;
-              }
-              if (event instanceof HttpResponse) {
-                requestSettled = true;
-                resolve({
-                  status: event.status,
-                  statusText: event.statusText,
-                  headers: extractHttpHeaders(event.headers),
-                  body: event.body,
-                  url: event.url ?? nextReq.urlWithParams,
-                  ok: event.ok,
-                });
-              } else {
-                subscriber.next(event);
-              }
-            },
-            error: (err: unknown) => {
-              if (requestSettled) return;
-              requestSettled = true;
-              if (err instanceof HttpErrorResponse && err.status > 0) {
-                resolve({
-                  status: err.status,
-                  statusText: err.statusText,
-                  headers: extractHttpHeaders(err.headers),
-                  body: err.error,
-                  url: err.url ?? nextReq.urlWithParams,
-                  ok: false,
-                });
-              } else {
-                reject(err);
-              }
-            },
-            complete: () => {
-              if (!requestSettled) {
-                requestSettled = true;
-                reject(
-                  new Error('[WorkerHttpBackend] Fallback fetch completed without a response'),
-                );
-              }
-            },
-          });
+          const sub = fetchBackend.handle(nextReq).subscribe(
+            createSerializableResponseObserver({
+              nextReq,
+              isCancelled: () => settled || subscriber.closed,
+              onNonTerminalEvent: (event) => subscriber.next(event),
+              emptyResponseErrorMessage:
+                '[WorkerHttpBackend] Fallback fetch completed without a response',
+              resolve,
+              reject,
+            }),
+          );
           activeSub = sub;
         });
       };
@@ -1213,7 +1058,7 @@ export class WorkerHttpBackend
           settled = true;
           cleanup();
           const httpResponse = toHttpResponse(res, req);
-          this.emitResponse(base, httpResponse.status);
+          this.telemetryEmitter.emitResponse(base, httpResponse.status);
           subscriber.next(httpResponse);
           subscriber.complete();
         })
@@ -1244,11 +1089,11 @@ export class WorkerHttpBackend
       return fetchBackend.handle(req).pipe(
         tap((event) => {
           if (event instanceof HttpResponse) {
-            this.emitResponse(base, event.status);
+            this.telemetryEmitter.emitResponse(base, event.status);
           }
         }),
         catchError((err: unknown) => {
-          this.emitError(base, err);
+          this.telemetryEmitter.emitError(base, err);
           if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
             this.errorReporter(err);
           }
@@ -1277,7 +1122,7 @@ export class WorkerHttpBackend
         const active = sub;
         sub = null;
         active?.unsubscribe();
-        this.emitError(base, err);
+        this.telemetryEmitter.emitError(base, err);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(err);
         }
@@ -1305,7 +1150,7 @@ export class WorkerHttpBackend
         next: (event) => {
           if (settled) return;
           if (event instanceof HttpResponse) {
-            this.emitResponse(base, event.status);
+            this.telemetryEmitter.emitResponse(base, event.status);
           }
           subscriber.next(event);
         },
@@ -1332,65 +1177,5 @@ export class WorkerHttpBackend
         active?.unsubscribe();
       };
     });
-  }
-
-  // --- Telemetry ---------------------------------------------------------
-
-  private buildEventBase(
-    req: HttpRequest<unknown>,
-    workerId: string | null,
-    transport: WorkerHttpTransportKind,
-  ): WorkerHttpTelemetryEventBase {
-    return {
-      requestId: nextTelemetryRequestId(),
-      method: req.method,
-      url: req.url,
-      urlWithParams: req.urlWithParams,
-      workerId,
-      transport,
-      timestamp: now(),
-    };
-  }
-
-  private emitRequest(base: WorkerHttpTelemetryEventBase): void {
-    if (this.telemetry.length === 0) return;
-    const event: WorkerHttpRequestEvent = { ...base, kind: 'request' };
-    this.dispatch((sub) => sub.onRequest?.(event));
-  }
-
-  private emitResponse(base: WorkerHttpTelemetryEventBase, status: number): void {
-    if (this.telemetry.length === 0) return;
-    const event: WorkerHttpResponseEvent = {
-      ...base,
-      kind: 'response',
-      status,
-      durationMs: now() - base.timestamp,
-      timestamp: now(),
-    };
-    this.dispatch((sub) => sub.onResponse?.(event));
-  }
-
-  private emitError(base: WorkerHttpTelemetryEventBase, error: unknown): void {
-    if (this.telemetry.length === 0) return;
-    const event: WorkerHttpErrorEvent = {
-      ...base,
-      kind: 'error',
-      error,
-      durationMs: now() - base.timestamp,
-      timestamp: now(),
-    };
-    this.dispatch((sub) => sub.onError?.(event));
-  }
-
-  private dispatch(invoke: (subscriber: WorkerHttpTelemetry) => void): void {
-    for (const subscriber of this.telemetry) {
-      try {
-        invoke(subscriber);
-      } catch (telemetryError) {
-        // A throwing telemetry subscriber must never affect the HTTP request.
-        // oxlint-disable-next-line no-console -- defensive log when user-provided telemetry throws
-        console.error('[WorkerHttpBackend] telemetry subscriber threw:', telemetryError);
-      }
-    }
   }
 }
