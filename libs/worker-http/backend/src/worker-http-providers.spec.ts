@@ -205,16 +205,18 @@ describe('withWorkerResourceDefaults', () => {
         refetchOnReconnect: false,
         refetchInterval: 30_000,
         refetchIntervalInBackground: false,
+        keepPreviousData: false,
       },
     });
   });
 
-  it('supports disabling refetchOnInvalidate and enabling refetchOnReconnect and refetchIntervalInBackground', () => {
+  it('supports disabling refetchOnInvalidate and enabling refetchOnReconnect, refetchIntervalInBackground, and keepPreviousData', () => {
     const feature = withWorkerResourceDefaults({
       refetchOnInvalidate: false,
       refetchOnReconnect: true,
       refetchInterval: false,
       refetchIntervalInBackground: true,
+      keepPreviousData: true,
     });
 
     expect(feature.providers[0]).toEqual({
@@ -225,6 +227,7 @@ describe('withWorkerResourceDefaults', () => {
         refetchOnReconnect: true,
         refetchInterval: false,
         refetchIntervalInBackground: true,
+        keepPreviousData: true,
       },
     });
   });
