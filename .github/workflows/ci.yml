@@ -419,10 +419,13 @@ jobs:
             ${{ runner.os }}-nx-
 
       - name: Build web app (SSR)
-        run: pnpm nx build web --configuration production
+        run: pnpm nx build web --configuration production --stats-json
 
       - name: Verify prerendered SEO and blog CTAs
         run: pnpm run verify:seo
+
+      - name: Verify docs lazy chunk boundaries
+        run: pnpm run verify:docs-chunks
 
       - name: Upload web SSR bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

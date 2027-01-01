@@ -18,7 +18,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/yjs/inject-yjs-undo-manager',
     description:
-      'Creates a reactive Angular adapter for Yjs UndoManager. Exposes canUndo and canRedo read-only Signals to easily bind undo/redo UI buttons in collaborative editors. Automatically tracks local signal and directive edits by default.',
+      'Creates a reactive Angular adapter for Yjs UndoManager. Accepts static Yjs types or reactive YjsUndoReactiveInput (Signal<T> | (() => T)) scopes for seamless room switching, exposes canUndo, canRedo, isPaused, and undoManagerSignal read-only Signals, and provides pause() / resume() batching to merge multi-step mutations into a single undo entry.',
     fnName: 'injectYjsUndoManager',
     apiName: null,
     ssrSupport: 'ssr-safe',

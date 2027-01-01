@@ -203,6 +203,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/browser-web-apis/permission-guard',
+    description:
+      'Functional Angular Router CanActivateFn guard from @angular-helpers/browser-web-apis/router that verifies browser permissions before activating a route. Supports app-wide defaults via providePermissionGuardConfig() and PERMISSION_GUARD_CONFIG, SSR policies (allow, deny, redirect), declarative UrlTree redirects, custom fallbacks, and the backwards-compatible createPermissionGuard alias.',
+    fnName: null,
+    apiName: 'Permission Guard (Router)',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/router',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/browser-web-apis/camera',
     description:
       'Manages camera access via the MediaDevices API. Handles permission checks, stream lifecycle, and photo capture with typed constraints.',

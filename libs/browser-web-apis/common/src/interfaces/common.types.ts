@@ -1,6 +1,6 @@
 // Common types for browser APIs
 
-import { type ElementRef, type Signal } from '@angular/core';
+import type { ElementRef, Signal } from '@angular/core';
 
 export type BrowserApiErrorCode =
   | 'NOT_SUPPORTED'
