@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
+import { validatePackumentReadme } from './package-metadata-checks.mjs';
 
 const DEFAULT_ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_REGISTRY_URL = 'https://registry.npmjs.org';
@@ -628,7 +629,11 @@ export async function fetchPublishedLatestPackages(packages, options = {}) {
         }
       }
 
-      results.set(pkg.name, inspectExtractedPackage(extractedPkgDir));
+      results.set(pkg.name, {
+        ...inspectExtractedPackage(extractedPkgDir),
+        readme: typeof metadata?.readme === 'string' ? metadata.readme : '',
+        readmeFilename: typeof metadata?.readmeFilename === 'string' ? metadata.readmeFilename : '',
+      });
     }),
   );
 
@@ -809,6 +814,27 @@ export async function verifyNpmParity(options = {}) {
         publishedPackages,
       }),
     );
+  }
+
+  // 3. Validate published npm `latest` packument README and required discovery links
+  for (const pkg of workspace.all) {
+    const published = publishedPackages.get(pkg.name);
+    if (!published) {
+      continue;
+    }
+
+    const packumentValidation = validatePackumentReadme(
+      `${published.name}@${published.version}`,
+      published,
+      { requireReadmeFilename: false },
+    );
+    for (const message of packumentValidation.errors) {
+      issues.push({
+        file: `npm:${published.name}@${published.version}`,
+        line: 1,
+        message,
+      });
+    }
   }
 
   return {

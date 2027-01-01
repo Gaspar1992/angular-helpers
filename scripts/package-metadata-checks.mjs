@@ -393,6 +393,44 @@ export function validatePackageReadmeLinks(pkg, repoRoot = process.cwd()) {
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * Validates that an npm registry packument contains a non-empty `readme`,
+ * optionally a non-empty `readmeFilename`, and all `REQUIRED_README_DISCOVERY_URLS`.
+ *
+ * @param {string} pkgName
+ * @param {{ readme?: unknown; readmeFilename?: unknown } | null | undefined} packument
+ * @param {{ requireReadmeFilename?: boolean }} [options]
+ * @returns {{ ok: boolean; errors: string[] }}
+ */
+export function validatePackumentReadme(pkgName, packument, options = {}) {
+  const { requireReadmeFilename = false } = options;
+  const errors = [];
+
+  const readme = typeof packument?.readme === 'string' ? packument.readme : '';
+  const readmeFilename =
+    typeof packument?.readmeFilename === 'string' ? packument.readmeFilename.trim() : '';
+
+  if (requireReadmeFilename && readmeFilename.length === 0) {
+    errors.push(`Published npm packument for ${pkgName} has an empty "readmeFilename" field.`);
+  }
+
+  if (readme.trim().length === 0) {
+    errors.push(`Published npm packument for ${pkgName} has an empty "readme" field.`);
+    return { ok: false, errors };
+  }
+
+  const normalizedTargets = new Set(extractMarkdownLinkTargets(readme).map(normalizeDiscoveryUrl));
+  for (const requiredUrl of REQUIRED_README_DISCOVERY_URLS) {
+    if (!normalizedTargets.has(normalizeDiscoveryUrl(requiredUrl))) {
+      errors.push(
+        `Published npm packument README for ${pkgName} is missing required discovery link "${requiredUrl}".`,
+      );
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
 function extractAngularVersionRanges(text) {
   const ranges = [];
   for (const match of text.matchAll(/Angular\s+(\d+)\s*[–-]\s*(\d+)\b/gi)) {

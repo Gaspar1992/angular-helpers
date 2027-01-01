@@ -19,6 +19,13 @@ import {
   validateMarkdownAgainstPackages,
   verifyNpmParity,
 } from './verify-npm-parity.mjs';
+import { REQUIRED_README_DISCOVERY_URLS } from './package-metadata-checks.mjs';
+
+const VALID_PACKUMENT_README = [
+  '# @angular-helpers',
+  '',
+  ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
+].join('\n');
 
 function makePublishedPackages() {
   return new Map([
@@ -27,6 +34,8 @@ function makePublishedPackages() {
       {
         name: '@angular-helpers/core',
         version: '22.10.0',
+        readme: VALID_PACKUMENT_README,
+        readmeFilename: 'README.md',
         subpaths: new Map([
           ['.', new Set(['signalDebounced', 'injectWindowSize'])],
           ['./state', new Set(['signalState', 'patchState', 'withStorageSync'])],
@@ -39,6 +48,8 @@ function makePublishedPackages() {
       {
         name: '@angular-helpers/ai',
         version: '0.1.0',
+        readme: VALID_PACKUMENT_README,
+        readmeFilename: 'README.md',
         subpaths: new Map([
           ['.', new Set(['injectChat', 'injectLanguageModel'])],
           ['./webmcp', new Set(['exposeSignalAsTool'])],
@@ -420,6 +431,8 @@ describe('verify-npm-parity helpers', () => {
         return new Response(
           JSON.stringify({
             'dist-tags': { latest: '1.2.3' },
+            readme: VALID_PACKUMENT_README,
+            readmeFilename: 'README.md',
             versions: { '1.2.3': { dist: { tarball: tarballUrl } } },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -473,5 +486,67 @@ describe('verify-npm-parity helpers', () => {
       annotation,
       '::warning title=npm latest parity check skipped::Skipping npm latest parity check due to transient registry outage: HTTP 503%0A100%25 failed',
     );
+  });
+
+  it('fails when a published npm latest packument has an empty readme or missing discovery URLs', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-parity-readme-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'libs', 'core'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'libs', 'core', 'package.json'),
+        JSON.stringify({ name: '@angular-helpers/core', version: '22.11.0' }),
+      );
+
+      const emptyReadmePackages = new Map([
+        [
+          '@angular-helpers/core',
+          {
+            name: '@angular-helpers/core',
+            version: '22.10.0',
+            readme: '',
+            readmeFilename: '',
+            subpaths: new Map([['.', new Set(['signalDebounced'])]]),
+            schematics: new Set(),
+          },
+        ],
+      ]);
+
+      const emptyResult = await verifyNpmParity({
+        rootDir: tmpRoot,
+        publishedPackages: emptyReadmePackages,
+      });
+      assert.equal(emptyResult.status, 'failed');
+      assert.equal(emptyResult.issues.length, 1);
+      assert.match(emptyResult.issues[0].message, /empty "readme" field/);
+
+      const missingLinksPackages = new Map([
+        [
+          '@angular-helpers/core',
+          {
+            name: '@angular-helpers/core',
+            version: '22.10.0',
+            readme:
+              '# @angular-helpers/core\n\n[Blog](https://gaspar1992.github.io/angular-helpers/blog)',
+            readmeFilename: 'README.md',
+            subpaths: new Map([['.', new Set(['signalDebounced'])]]),
+            schematics: new Set(),
+          },
+        ],
+      ]);
+
+      const missingLinksResult = await verifyNpmParity({
+        rootDir: tmpRoot,
+        publishedPackages: missingLinksPackages,
+      });
+      assert.equal(missingLinksResult.status, 'failed');
+      assert.equal(missingLinksResult.issues.length, REQUIRED_README_DISCOVERY_URLS.length - 1);
+      assert.ok(
+        missingLinksResult.issues.some((issue) =>
+          issue.message.includes('https://gaspar1992.github.io/angular-helpers/es'),
+        ),
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });
