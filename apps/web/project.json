@@ -92,6 +92,19 @@
         "command": "pnpm exec tsx scripts/generate-docs-source-map.ts"
       }
     },
+    "generate-stackblitz-ai-fallback": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-stackblitz-ai-fallback.ts",
+        "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
+        "{projectRoot}/src/app/demo/ai/ai-demo-fallback.core.ts"
+      ],
+      "outputs": ["{projectRoot}/src/app/demo/shared/stackblitz-ai-fallback.generated.ts"],
+      "options": {
+        "command": "pnpm exec tsx scripts/generate-stackblitz-ai-fallback.ts"
+      }
+    },
     "build-workers": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -130,7 +143,8 @@
         "generate-llms",
         "generate-feeds",
         "generate-api-explorer-meta",
-        "generate-docs-source-map"
+        "generate-docs-source-map",
+        "generate-stackblitz-ai-fallback"
       ],
       "inputs": [
         "production",
@@ -245,7 +259,8 @@
         "ssl-generate",
         "build-workers",
         "generate-api-explorer-meta",
-        "generate-docs-source-map"
+        "generate-docs-source-map",
+        "generate-stackblitz-ai-fallback"
       ],
       "options": {
         "ssl": true,
