@@ -1,4 +1,8 @@
-import type { StorageSignalOptions } from './interfaces/storage-options.types';
+import type {
+  StorageCryptoStrategy,
+  StorageSerializerStrategy,
+  StorageSignalOptions,
+} from './interfaces/storage-options.types';
 import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import type { StorageTransport } from './services/storage-transport';
 import { IndexedDBTransport } from './services/transports/indexeddb.transport';
@@ -15,6 +19,8 @@ export interface StorageWorkerScope {
 
 export interface StorageWorkerHandlerOptions {
   transport?: StorageWorkerTransportLike;
+  crypto?: StorageCryptoStrategy;
+  serializers?: readonly StorageSerializerStrategy[];
   channelName?: string;
   resolveOptions?: (options?: WorkerStorageRequest['options']) => StorageSignalOptions | undefined;
   onWarn?: (message: string, error?: unknown) => void;
@@ -30,10 +36,16 @@ const DEFAULT_DB_NAME = 'ah_db';
 const DEFAULT_STORE_NAME = 'kv';
 const DEFAULT_CACHE_NAME = 'ah_cache';
 
+interface SyncChannelChangeEntry {
+  key: string;
+  payload?: unknown;
+}
+
 interface SyncChannelMessage {
-  type?: 'change' | 'clear';
+  type?: 'change' | 'changeMany' | 'clear';
   key?: string;
   payload?: unknown;
+  changes?: ReadonlyArray<SyncChannelChangeEntry>;
   storageType?: StorageSignalOptions['storageType'];
   dbName?: string;
   storeName?: string;
@@ -117,7 +129,12 @@ function formatWorkerError(error: unknown): string {
 export function createStorageWorkerHandler(
   handlerOptions?: StorageWorkerHandlerOptions,
 ): StorageWorkerHandler {
-  const transport = handlerOptions?.transport ?? new IndexedDBTransport();
+  const transport =
+    handlerOptions?.transport ??
+    new IndexedDBTransport(undefined, {
+      crypto: handlerOptions?.crypto,
+      serializers: handlerOptions?.serializers,
+    });
   const channelName = handlerOptions?.channelName ?? 'ah-storage-sync-channel';
   const resolveOptions = handlerOptions?.resolveOptions;
   const onWarn = handlerOptions?.onWarn ?? noopWarn;
@@ -126,7 +143,8 @@ export function createStorageWorkerHandler(
   const syncChannel = createSyncChannel(channelName);
 
   syncChannel.onmessage = (event: MessageEvent<SyncChannelMessage>) => {
-    const { type, key, payload, storageType, dbName, storeName, cacheName, prefix } = event.data;
+    const { type, key, payload, changes, storageType, dbName, storeName, cacheName, prefix } =
+      event.data;
     const namespaceMeta = {
       ...(storageType !== undefined ? { storageType } : {}),
       ...(dbName !== undefined ? { dbName } : {}),
@@ -140,6 +158,22 @@ export function createStorageWorkerHandler(
         ...namespaceMeta,
         ...(prefix ? { prefix } : {}),
       });
+      return;
+    }
+
+    if (type === 'changeMany' && Array.isArray(changes)) {
+      if (changes.length === 0) {
+        return;
+      }
+      const transferables = detectTransferables(changes);
+      scope.postMessage(
+        {
+          type: 'changeMany',
+          changes,
+          ...namespaceMeta,
+        },
+        transferables,
+      );
       return;
     }
 
@@ -160,6 +194,24 @@ export function createStorageWorkerHandler(
       syncChannel.postMessage({
         key,
         payload,
+        ...resolveSyncNamespace(options),
+      });
+    } catch (err: unknown) {
+      onWarn('[StorageWorker] Multi-tab BroadcastChannel failed to send message:', err);
+    }
+  };
+
+  const broadcastChangeMany = (
+    changes: ReadonlyArray<SyncChannelChangeEntry>,
+    options?: StorageSignalOptions,
+  ): void => {
+    if (changes.length === 0) {
+      return;
+    }
+    try {
+      syncChannel.postMessage({
+        type: 'changeMany',
+        changes,
         ...resolveSyncNamespace(options),
       });
     } catch (err: unknown) {
@@ -245,8 +297,11 @@ export function createStorageWorkerHandler(
             }
           }
           scope.postMessage({ type: 'response', requestId });
-          for (const [entryKey, entryValue] of entries) {
-            broadcastChange(entryKey, entryValue, resolvedOptions);
+          if (entries.length > 0) {
+            broadcastChangeMany(
+              entries.map(([entryKey, entryValue]) => ({ key: entryKey, payload: entryValue })),
+              resolvedOptions,
+            );
           }
           break;
         }
@@ -267,8 +322,12 @@ export function createStorageWorkerHandler(
             }
           }
           scope.postMessage({ type: 'response', requestId });
-          for (const entryKey of requestKeys) {
-            broadcastChange(entryKey, undefined, resolvedOptions);
+          if (requestKeys.length > 0) {
+            const uniqueKeys = Array.from(new Set(requestKeys));
+            broadcastChangeMany(
+              uniqueKeys.map((entryKey) => ({ key: entryKey, payload: undefined })),
+              resolvedOptions,
+            );
           }
           break;
         }
