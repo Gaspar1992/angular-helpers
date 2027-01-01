@@ -167,6 +167,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/transfer-state-signal</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/signal-state</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -183,6 +188,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/with-async-storage-sync</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/with-transfer-state</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -542,6 +552,16 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-focus-trap</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-scroll-lock</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/notification</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -663,6 +683,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/security/csrf</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/security/oauth-pkce</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -933,6 +958,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/yjs/inject-yjs-indexeddb</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/yjs/inject-yjs-broadcast-channel</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

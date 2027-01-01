@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 56 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 58 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -28,7 +28,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (56 Entry Points)
+## Complete Secondary Entry Point Index (58 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -66,6 +66,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/worker-http/realtime` (source: `libs/worker-http/realtime/src/index.ts`)
 - `@angular-helpers/worker-http/serializer` (source: `libs/worker-http/serializer/src/index.ts`)
 - `@angular-helpers/worker-http/streams-polyfill` (source: `libs/worker-http/streams-polyfill/src/index.ts`)
+- `@angular-helpers/worker-http/testing` (source: `libs/worker-http/testing/src/index.ts`)
 - `@angular-helpers/worker-http/transport` (source: `libs/worker-http/transport/src/index.ts`)
 - `@angular-helpers/openlayers/controls` (source: `libs/openlayers/controls/src/index.ts`)
 - `@angular-helpers/openlayers/core` (source: `libs/openlayers/core/src/index.ts`)
@@ -77,6 +78,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/testing/forms` (source: `libs/testing/forms/src/index.ts`)
 - `@angular-helpers/testing/router` (source: `libs/testing/router/src/index.ts`)
 - `@angular-helpers/yjs/awareness` (source: `libs/yjs/awareness/src/index.ts`)
+- `@angular-helpers/yjs/broadcast-channel` (source: `libs/yjs/broadcast-channel/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (source: `libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (source: `libs/yjs/websocket/src/index.ts`)
 - `@angular-helpers/ai/adk` (source: `libs/ai/adk/src/index.ts`)
@@ -333,6 +335,7 @@ export class SafeValidatorComponent {
 - `@angular-helpers/worker-http/realtime` (`libs/worker-http/realtime/src/index.ts`)
 - `@angular-helpers/worker-http/serializer` (`libs/worker-http/serializer/src/index.ts`)
 - `@angular-helpers/worker-http/streams-polyfill` (`libs/worker-http/streams-polyfill/src/index.ts`)
+- `@angular-helpers/worker-http/testing` (`libs/worker-http/testing/src/index.ts`)
 - `@angular-helpers/worker-http/transport` (`libs/worker-http/transport/src/index.ts`)
 
 ### Canonical Usage Example (Angular 22)
@@ -445,6 +448,7 @@ describe('MyComponent', () => {
 ### Secondary Entry Points
 
 - `@angular-helpers/yjs/awareness` (`libs/yjs/awareness/src/index.ts`)
+- `@angular-helpers/yjs/broadcast-channel` (`libs/yjs/broadcast-channel/src/index.ts`)
 - `@angular-helpers/yjs/indexeddb` (`libs/yjs/indexeddb/src/index.ts`)
 - `@angular-helpers/yjs/websocket` (`libs/yjs/websocket/src/index.ts`)
 
