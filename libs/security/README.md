@@ -145,7 +145,9 @@ export class LoginGuardComponent {
 | `@angular-helpers/security/forms`        | **Reactive Forms**    | `SecurityValidators` (`strongPassword`, `safeHtml`, `safeUrl`).                                                                                     |
 | `@angular-helpers/security/signal-forms` | **Signal Forms**      | Native Angular Signal Forms validators including async HIBP checks (requires Angular 21+ and `@angular/forms/signals`).                             |
 
-### OAuth 2.0 PKCE & Origin-Scoped Bearer Token Interceptor
+### OAuth 2.0 PKCE & Origin-Scoped Bearer Token Interceptor (Unreleased)
+
+> **Unreleased:** `OAuthPkceService`, `injectOAuthPkce()`, `withOAuthPkce()`, and `withBearerToken()` are available on `main` and will be included in the next `@angular-helpers/security` release.
 
 Use `OAuthPkceService` / `injectOAuthPkce()` to run RFC 7636 Authorization Code + PKCE (`S256`) flows with ephemeral single-use `sessionStorage` state, and `withBearerToken()` to attach `Authorization: Bearer <token>` only on same-origin or explicitly allowlisted HTTP(S) APIs:
 
