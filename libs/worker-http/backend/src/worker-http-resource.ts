@@ -29,7 +29,7 @@ import {
   extractCacheTags,
 } from '@angular-helpers/worker-http/interceptors';
 
-import { WorkerHttpBackend } from './worker-http-backend';
+import { getCompiledCacheInvalidationFilter, WorkerHttpBackend } from './worker-http-backend';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
 import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
@@ -451,8 +451,25 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     };
 
     const cleanups: Array<() => void> = [];
+    let returnedRef: WorkerHttpResourceRef<TResult | undefined> | undefined;
 
     if (refetchOnInvalidate && workerBackend) {
+      let invalidationReloadScheduled = false;
+
+      const scheduleInvalidationReload = (): void => {
+        if (invalidationReloadScheduled) {
+          return;
+        }
+        invalidationReloadScheduled = true;
+        queueMicrotask(() => {
+          invalidationReloadScheduled = false;
+          if (!isResourceActive()) {
+            return;
+          }
+          (returnedRef ?? resourceRef).reload();
+        });
+      };
+
       const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
         if (!isResourceActive() || latestRequest === null) {
           return;
@@ -467,7 +484,8 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
           }
         }
 
-        const compiled = compileCacheInvalidationFilter(event.filter);
+        const compiled =
+          getCompiledCacheInvalidationFilter(event) ?? compileCacheInvalidationFilter(event.filter);
         if (
           compiled.matches({
             url: latestRequest.canonicalUrl,
@@ -475,10 +493,13 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
             tags: latestRequest.tags,
           })
         ) {
-          resourceRef.reload();
+          scheduleInvalidationReload();
         }
       });
-      cleanups.push(() => sub.unsubscribe());
+      cleanups.push(() => {
+        invalidationReloadScheduled = false;
+        sub.unsubscribe();
+      });
     }
 
     if (!isServer) {
@@ -584,6 +605,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
         },
         'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
       ) as WorkerHttpResourceRef<TResult | undefined>;
+      returnedRef = wrappedNoPlaceholder;
       return wrappedNoPlaceholder;
     }
 
@@ -695,6 +717,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
       'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
     ) as WorkerHttpResourceRef<TResult | undefined>;
 
+    returnedRef = wrappedRef;
     return wrappedRef;
   }
 

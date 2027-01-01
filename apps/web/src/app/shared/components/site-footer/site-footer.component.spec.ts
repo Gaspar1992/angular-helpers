@@ -173,6 +173,9 @@ describe('SiteFooterComponent', () => {
       'Reportar problema',
     ]);
 
+    const blogLink = links.find((a) => a.textContent?.trim() === 'Blog');
+    expect(blogLink?.getAttribute('href')).toBe('/es/blog');
+
     const enLink = links.find((a) => a.textContent?.trim() === 'English');
     expect(enLink?.getAttribute('href')).toBe('/');
     expect(enLink?.getAttribute('hreflang')).toBe('en');
@@ -217,5 +220,76 @@ describe('SiteFooterComponent', () => {
 
     expect(locale.hasSpanishOrigin()).toBe(false);
     expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('routes footer Blog and language links contextually across /blog and bilingual blog posts', async () => {
+    TestBed.configureTestingModule({
+      imports: [SiteFooterComponent],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRouteComponent },
+          { path: 'es', component: DummyRouteComponent },
+          { path: 'es/blog', component: DummyRouteComponent },
+          { path: 'blog', component: DummyRouteComponent },
+          { path: 'blog/:slug', component: DummyRouteComponent },
+        ]),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+    const fixture = TestBed.createComponent(SiteFooterComponent);
+
+    const getNavLink = (label: string) =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('nav a'),
+      ).find((a) => a.textContent?.trim() === label);
+
+    // English blog index -> Blog stays /blog, language switcher targets /es/blog
+    await router.navigateByUrl('/blog');
+    fixture.detectChanges();
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/blog');
+    expect(getNavLink('Español')?.getAttribute('href')).toBe('/es/blog');
+    expect(getNavLink('Español')?.getAttribute('hreflang')).toBe('es');
+
+    // Spanish blog index -> Blog stays /es/blog, language switcher targets /blog
+    await router.navigateByUrl('/es/blog');
+    fixture.detectChanges();
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
+    expect(getNavLink('English')?.getAttribute('href')).toBe('/blog');
+    expect(getNavLink('English')?.getAttribute('hreflang')).toBe('en');
+    expect(getNavLink('English')?.getAttribute('lang')).toBe('en');
+
+    // Legacy Spanish blog query route -> Blog points to /es/blog, language switcher targets /blog
+    await router.navigateByUrl('/blog?lang=es');
+    fixture.detectChanges();
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
+    expect(getNavLink('English')?.getAttribute('href')).toBe('/blog');
+    expect(getNavLink('English')?.getAttribute('hreflang')).toBe('en');
+    expect(getNavLink('English')?.getAttribute('lang')).toBe('en');
+
+    // Bilingual Spanish post -> Blog points to /es/blog, language switcher targets English alternateSlug
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    fixture.detectChanges();
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
+    const enPostLink = getNavLink('English');
+    expect(enPostLink?.getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges');
+    expect(enPostLink?.getAttribute('hreflang')).toBe('en');
+    expect(enPostLink?.getAttribute('lang')).toBe('en');
+    expect(locale.hasSpanishOrigin()).toBe(true);
+
+    // Clicking the English link clears Spanish origin and navigates to the English post
+    enPostLink!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(locale.hasSpanishOrigin()).toBe(false);
+    expect(router.url).toBe('/blog/core-forms-reactive-signal-bridges');
+
+    // On the bilingual English post -> Blog is /blog, language switcher targets Spanish alternateSlug
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/blog');
+    expect(getNavLink('Español')?.getAttribute('href')).toBe(
+      '/blog/core-forms-reactive-signal-bridges-es',
+    );
+    expect(getNavLink('Español')?.getAttribute('hreflang')).toBe('es');
   });
 });

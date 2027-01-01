@@ -232,7 +232,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                   }
                   @for (item of tagLinks(); track item.tag) {
                     <a
-                      [routerLink]="['/blog']"
+                      [routerLink]="blogIndexPath()"
                       [queryParams]="item.queryParams"
                       class="inline-flex items-center min-h-6 rounded-full border border-primary/25 bg-base-200/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-primary no-underline transition-colors hover:border-primary/60 hover:bg-primary/10"
                     >
@@ -778,9 +778,13 @@ export class BlogPostComponent {
 
   readonly copy = computed<BlogPostCopy>(() => BLOG_POST_COPY[this.isSpanishPost() ? 'es' : 'en']);
 
-  readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() =>
-    this.isSpanishPost() ? '/es/blog' : '/blog',
-  );
+  readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() => {
+    const post = this.data();
+    if (post) {
+      return post.meta.lang === 'es' ? '/es/blog' : '/blog';
+    }
+    return this.localeService.blogIndexPath();
+  });
 
   readonly alternatePost = computed<{
     readonly slug: string;

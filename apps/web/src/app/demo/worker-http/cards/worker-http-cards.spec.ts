@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
@@ -47,8 +48,11 @@ import { AesCardComponent } from './aes-card.component';
 import { BackendCardComponent } from './backend-card.component';
 import { HashCardComponent } from './hash-card.component';
 import { HmacCardComponent } from './hmac-card.component';
+import { SerializerComparisonCardComponent } from './serializer-comparison-card.component';
 import { TransportCardComponent } from './transport-card.component';
+import { WorkerVsHttpClientCardComponent } from './worker-vs-httpclient-card.component';
 import { WorkerHttpDemoLogService } from '../shared/log.service';
+import { SERIALIZER_SAMPLES } from '../shared/samples';
 
 describe('Worker HTTP demo cards', () => {
   beforeEach(() => {
@@ -535,6 +539,108 @@ describe('Worker HTTP demo cards', () => {
       failFixture.detectChanges();
       expect(failEl.querySelector('[data-testid="hash-error-banner"]')).toBeNull();
       failFixture.destroy();
+    });
+  });
+
+  describe('SerializerComparisonCardComponent', () => {
+    it('renders an sr-only caption, scoped column headers, and scoped row headers', async () => {
+      const fixture = TestBed.createComponent(SerializerComparisonCardComponent);
+      fixture.detectChanges();
+
+      await fixture.componentInstance.run(SERIALIZER_SAMPLES[0]);
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const table = el.querySelector('table');
+      expect(table).toBeTruthy();
+
+      const caption = table?.firstElementChild;
+      expect(caption?.tagName).toBe('CAPTION');
+      expect(caption?.classList.contains('sr-only')).toBe(true);
+      expect(caption?.textContent?.trim()).toBe('Serializer comparison results');
+
+      const colHeaders = Array.from(table?.querySelectorAll('thead th[scope="col"]') ?? []);
+      expect(colHeaders.map((th) => th.textContent?.trim())).toEqual([
+        'Serializer',
+        'Format',
+        'Bytes',
+        'vs JSON',
+        'Time (ms)',
+        'Note',
+      ]);
+
+      const rows = Array.from(table?.querySelectorAll('tbody tr') ?? []);
+      expect(rows.length).toBeGreaterThan(0);
+
+      const rowHeaders = Array.from(table?.querySelectorAll('tbody th[scope="row"]') ?? []);
+      expect(rowHeaders.length).toBe(rows.length);
+      expect(rowHeaders.map((th) => th.textContent?.trim())).toEqual([
+        'JSON.stringify',
+        'structuredClone',
+        'seroval',
+        'TOON',
+        'auto',
+      ]);
+      for (const rowHeader of rowHeaders) {
+        expect(rowHeader.classList.contains('text-left')).toBe(true);
+      }
+
+      fixture.destroy();
+    });
+  });
+
+  describe('WorkerVsHttpClientCardComponent', () => {
+    it('renders an sr-only caption, scoped column headers, and scoped row headers', async () => {
+      const get = vi.fn(() => of([{ id: 1 }, { id: 2 }]));
+      const execute = vi.fn(() => of({ status: 200, body: [{ id: 1 }, { id: 2 }, { id: 3 }] }));
+      const terminate = vi.fn();
+      transportMocks.createWorkerTransport.mockReturnValue({
+        execute,
+        terminate,
+      } as unknown as WorkerTransport<unknown, unknown>);
+
+      TestBed.overrideProvider(HttpClient, { useValue: { get } });
+
+      const fixture = TestBed.createComponent(WorkerVsHttpClientCardComponent);
+      fixture.detectChanges();
+
+      await fixture.componentInstance.fetch('http-client');
+      await fixture.componentInstance.fetch('worker-http');
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const table = el.querySelector('table');
+      expect(table).toBeTruthy();
+
+      const caption = table?.firstElementChild;
+      expect(caption?.tagName).toBe('CAPTION');
+      expect(caption?.classList.contains('sr-only')).toBe(true);
+      expect(caption?.textContent?.trim()).toBe('Worker vs HttpClient timing results');
+
+      const colHeaders = Array.from(table?.querySelectorAll('thead th[scope="col"]') ?? []);
+      expect(colHeaders.map((th) => th.textContent?.trim())).toEqual([
+        'Transport',
+        'Status',
+        'Items',
+        'Wall time (ms)',
+        'Dropped frames',
+      ]);
+
+      const rows = Array.from(table?.querySelectorAll('tbody tr') ?? []);
+      expect(rows.length).toBe(2);
+
+      const rowHeaders = Array.from(table?.querySelectorAll('tbody th[scope="row"]') ?? []);
+      expect(rowHeaders.length).toBe(2);
+      expect(rowHeaders.map((th) => th.textContent?.trim())).toEqual([
+        'worker-http',
+        'http-client',
+      ]);
+      for (const rowHeader of rowHeaders) {
+        expect(rowHeader.classList.contains('text-left')).toBe(true);
+      }
+
+      fixture.destroy();
+      expect(terminate).toHaveBeenCalledTimes(1);
     });
   });
 });

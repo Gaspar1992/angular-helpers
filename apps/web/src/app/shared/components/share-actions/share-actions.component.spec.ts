@@ -495,4 +495,63 @@ describe('ShareActionsComponent', () => {
     expect(fixture.componentInstance.copyFailed()).toBe(true);
     expect(emitted).toEqual(['linkedin', 'copy']);
   });
+
+  it('renders circular icon-only Share and Copy link controls with preserved aria-label, title, and copied/failed feedback', async () => {
+    const fixture = TestBed.createComponent(ShareActionsComponent);
+    fixture.componentRef.setInput('title', 'AI Demo');
+    fixture.componentRef.setInput('url', '/demo/ai');
+    fixture.componentRef.setInput('subject', 'demo');
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('iconOnly', true);
+    fixture.detectChanges();
+
+    const link = fixture.nativeElement.querySelector(
+      '[data-testid="share-linkedin"]',
+    ) as HTMLAnchorElement;
+    const copyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="share-copy-link"]',
+    ) as HTMLButtonElement;
+
+    expect(link.textContent?.trim()).toBe('');
+    expect(link.getAttribute('aria-label')).toBe('Share on LinkedIn: AI Demo');
+    expect(link.getAttribute('title')).toBe('Share');
+    expect(link.classList.contains('w-8')).toBe(true);
+    expect(link.classList.contains('h-8')).toBe(true);
+    expect(link.classList.contains('rounded-full')).toBe(true);
+
+    expect(copyBtn.textContent?.trim()).toBe('');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy link to this demo');
+    expect(copyBtn.getAttribute('title')).toBe('Copy link');
+    expect(copyBtn.querySelector('[data-testid="share-copy-icon-link"]')).toBeTruthy();
+
+    // Successful copy updates icon, title, aria-label, and LiveAnnouncerService
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(copyBtn.querySelector('[data-testid="share-copy-icon-copied"]')).toBeTruthy();
+    expect(copyBtn.getAttribute('title')).toBe('Copied!');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Link copied! Demo URL copied to clipboard');
+    expect(announceMock).toHaveBeenCalledWith('Demo link copied to clipboard.');
+
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(copyBtn.querySelector('[data-testid="share-copy-icon-link"]')).toBeTruthy();
+    expect(copyBtn.getAttribute('title')).toBe('Copy link');
+
+    // Failed copy shows error icon, title, aria-label, and failure announcement
+    writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(copyBtn.querySelector('[data-testid="share-copy-icon-failed"]')).toBeTruthy();
+    expect(copyBtn.getAttribute('title')).toBe('Copy failed');
+    expect(copyBtn.getAttribute('aria-label')).toBe(
+      'Copy failed. Could not copy link to this demo',
+    );
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy demo link to clipboard.');
+  });
 });

@@ -20,9 +20,11 @@ describe('AppNavComponent', () => {
         provideRouter([
           { path: '', component: AppNavComponent },
           { path: 'es', component: AppNavComponent },
+          { path: 'es/blog', component: AppNavComponent },
           { path: 'docs', component: AppNavComponent },
           { path: 'demo', component: AppNavComponent },
           { path: 'blog', component: AppNavComponent },
+          { path: 'blog/:slug', component: AppNavComponent },
         ]),
         {
           provide: SearchService,
@@ -576,5 +578,84 @@ describe('AppNavComponent', () => {
 
     expect(locale.hasSpanishOrigin()).toBe(false);
     expect(window.sessionStorage.getItem(SPANISH_ORIGIN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('routes desktop and mobile Blog links to /es/blog in Spanish and routes the language switcher contextually on blog routes', async () => {
+    const fixture = TestBed.createComponent(AppNavComponent);
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+
+    const getDesktopBlogLink = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('header nav a') as NodeListOf<HTMLAnchorElement>,
+      ).find((a) => a.textContent?.trim() === 'Blog');
+
+    const getLangLink = () =>
+      fixture.nativeElement.querySelector('[data-testid="nav-language-link"]') as HTMLAnchorElement;
+
+    // On /blog (English) -> Blog is /blog, language switcher points to /es/blog
+    await router.navigateByUrl('/blog');
+    fixture.detectChanges();
+    expect(getDesktopBlogLink()?.getAttribute('href')).toBe('/blog');
+    expect(getLangLink().getAttribute('href')).toBe('/es/blog');
+    expect(getLangLink().getAttribute('hreflang')).toBe('es');
+    expect(getLangLink().getAttribute('lang')).toBe('es');
+    expect(getLangLink().getAttribute('aria-label')).toBe('ES — Ver blog en español');
+
+    // On /es/blog -> Blog is /es/blog and active, language switcher points to /blog
+    await router.navigateByUrl('/es/blog');
+    fixture.detectChanges();
+    expect(getDesktopBlogLink()?.getAttribute('href')).toBe('/es/blog');
+    expect(getDesktopBlogLink()?.getAttribute('aria-current')).toBe('page');
+    expect(getLangLink().getAttribute('href')).toBe('/blog');
+    expect(getLangLink().getAttribute('hreflang')).toBe('en');
+    expect(getLangLink().getAttribute('lang')).toBe('en');
+    expect(getLangLink().getAttribute('aria-label')).toBe('EN — Switch to English blog');
+
+    // On legacy /blog?lang=es -> Blog points to /es/blog, language switcher points to /blog
+    await router.navigateByUrl('/blog?lang=es');
+    fixture.detectChanges();
+    expect(getDesktopBlogLink()?.getAttribute('href')).toBe('/es/blog');
+    expect(getLangLink().getAttribute('href')).toBe('/blog');
+    expect(getLangLink().getAttribute('hreflang')).toBe('en');
+    expect(getLangLink().getAttribute('lang')).toBe('en');
+
+    // Open mobile drawer on /blog?lang=es -> mobile Blog link also points to /es/blog
+    const menuBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label="Abrir menú de navegación"]',
+    ) as HTMLButtonElement;
+    menuBtn.click();
+    fixture.detectChanges();
+    const mobileBlogLink = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        '#mobile-nav-panel nav a',
+      ) as NodeListOf<HTMLAnchorElement>,
+    ).find((a) => a.textContent?.trim() === 'Blog');
+    expect(mobileBlogLink?.getAttribute('href')).toBe('/es/blog');
+
+    // On a bilingual Spanish post -> Blog points to /es/blog and remains active, switcher targets English alternateSlug
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(getDesktopBlogLink()?.getAttribute('href')).toBe('/es/blog');
+    expect(getDesktopBlogLink()?.getAttribute('aria-current')).toBe('page');
+    expect(getLangLink().getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges');
+    expect(getLangLink().getAttribute('hreflang')).toBe('en');
+    expect(getLangLink().getAttribute('lang')).toBe('en');
+    expect(locale.hasSpanishOrigin()).toBe(true);
+
+    // Clicking EN clears Spanish origin and navigates to the English post
+    getLangLink().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(locale.hasSpanishOrigin()).toBe(false);
+    expect(router.url).toBe('/blog/core-forms-reactive-signal-bridges');
+
+    // On the bilingual English post -> Blog is /blog, switcher targets Spanish alternateSlug
+    expect(getDesktopBlogLink()?.getAttribute('href')).toBe('/blog');
+    expect(getLangLink().getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges-es');
+    expect(getLangLink().getAttribute('hreflang')).toBe('es');
+    expect(getLangLink().getAttribute('lang')).toBe('es');
   });
 });

@@ -70,16 +70,17 @@ export type SiteFooterVariant = 'default' | 'compact';
             >{{ locale.messages().footer.demo }}</a
           >
           <a
-            routerLink="/blog"
+            [routerLink]="locale.blogIndexPath()"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
             [class.text-xs]="variant() === 'compact'"
             >{{ locale.messages().footer.blog }}</a
           >
           <a
-            [routerLink]="locale.messages().footer.languagePath"
-            [attr.hreflang]="locale.messages().footer.languageHreflang"
-            [attr.lang]="locale.messages().footer.languageHreflang"
+            [routerLink]="locale.languageSwitchTarget().path"
+            [queryParams]="locale.languageSwitchTarget().queryParams"
+            [attr.hreflang]="locale.languageSwitchTarget().hreflang"
+            [attr.lang]="locale.languageSwitchTarget().hreflang"
             (click)="onLanguageLinkClick()"
             class="inline-flex items-center justify-center min-h-11 min-w-11 px-2 text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary"
             [class.text-sm]="variant() === 'default'"
@@ -149,7 +150,7 @@ export class SiteFooterComponent {
   protected readonly locale = inject(LocaleService);
 
   protected onLanguageLinkClick(): void {
-    if (this.locale.messages().footer.languageHreflang === 'en') {
+    if (this.locale.languageSwitchTarget().hreflang === 'en') {
       this.locale.clearSpanishOrigin();
     }
   }

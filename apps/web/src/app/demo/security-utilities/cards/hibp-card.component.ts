@@ -25,6 +25,7 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
           <input
             id="hibp-password-input"
             type="password"
+            autocomplete="current-password"
             [(ngModel)]="hibpInput"
             placeholder="Check your sensitive data..."
             class="demo-input w-full"
