@@ -31,9 +31,11 @@ import type {
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import {
   type StreamingMessageUpdater,
+  type StreamingTextUpdater,
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  createStreamingTextUpdater,
   invokeLifecycleCallback,
   mergeUniqueCitations,
   resolveInitialPrompts,
@@ -369,6 +371,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
   let activeAbortController: AbortController | null = null;
   let activeStreamUpdater: StreamingMessageUpdater | null = null;
+  let activeReasoningUpdater: StreamingTextUpdater | null = null;
   let activeRunId = 0;
   let hasCleared = false;
   const sessionSyncState: StructuredSessionSyncState = {
@@ -603,6 +606,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   }
 
   function resetStreamingMetadata(): void {
+    if (activeReasoningUpdater) {
+      activeReasoningUpdater.cancel();
+      activeReasoningUpdater = null;
+    }
     streamingReasoning.set('');
     streamingCitations.set([]);
   }
@@ -738,7 +745,6 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     }
 
     const assistantId = generateId();
-    let turnReasoning = '';
     let turnCitations: readonly AiCitation[] = [];
     resetStreamingMetadata();
 
@@ -755,17 +761,24 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     });
     activeStreamUpdater = streamUpdater;
 
+    const reasoningUpdater = createStreamingTextUpdater({
+      target: streamingReasoning,
+      onFirstChunk: () => {
+        if (phase() === 'submitted') {
+          phase.set('streaming');
+        }
+      },
+      canWrite: () => !abortController.signal.aborted && isCurrentRun(),
+    });
+    activeReasoningUpdater = reasoningUpdater;
+
     const promptOptions: AiPromptOptions = {
       signal: abortController.signal,
       onReasoningDelta: (delta) => {
         if (abortController.signal.aborted || !isCurrentRun() || delta.length === 0) {
           return;
         }
-        if (phase() === 'submitted') {
-          phase.set('streaming');
-        }
-        turnReasoning += delta;
-        streamingReasoning.set(turnReasoning);
+        reasoningUpdater.appendDelta(delta);
       },
       onCitation: (citation) => {
         if (abortController.signal.aborted || !isCurrentRun()) {
@@ -791,6 +804,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         return streamUpdater.flush();
       }
 
+      const turnReasoning = reasoningUpdater.getText();
       const finalReasoning =
         turnReasoning.length > 0
           ? turnReasoning
@@ -869,6 +883,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       streamUpdater.cancel();
       if (activeStreamUpdater === streamUpdater) {
         activeStreamUpdater = null;
+      }
+      reasoningUpdater.cancel();
+      if (activeReasoningUpdater === reasoningUpdater) {
+        activeReasoningUpdater = null;
       }
     }
   }
@@ -1325,9 +1343,19 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           streamUpdater.setContent(nextText);
         };
 
-        let stepReasoning = '';
         let stepCitations: readonly AiCitation[] = [];
         resetStreamingMetadata();
+
+        const reasoningUpdater = createStreamingTextUpdater({
+          target: streamingReasoning,
+          onFirstChunk: () => {
+            if (phase() === 'submitted') {
+              phase.set('streaming');
+            }
+          },
+          canWrite: () => !abortController.signal.aborted && isCurrentRun(),
+        });
+        activeReasoningUpdater = reasoningUpdater;
 
         const stepPromptOptions: AiPromptOptions = {
           signal: abortController.signal,
@@ -1335,11 +1363,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             if (abortController.signal.aborted || !isCurrentRun() || delta.length === 0) {
               return;
             }
-            if (phase() === 'submitted') {
-              phase.set('streaming');
-            }
-            stepReasoning += delta;
-            streamingReasoning.set(stepReasoning);
+            reasoningUpdater.appendDelta(delta);
           },
           onCitation: (citation) => {
             if (abortController.signal.aborted || !isCurrentRun()) {
@@ -1357,12 +1381,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           if (abortController.signal.aborted || !isCurrentRun() || reasoningText.length === 0) {
             return;
           }
-          if (phase() === 'submitted') {
-            phase.set('streaming');
-          }
-          if (reasoningText.length > stepReasoning.length) {
-            stepReasoning = reasoningText;
-            streamingReasoning.set(stepReasoning);
+          if (reasoningText.length > reasoningUpdater.getText().length) {
+            reasoningUpdater.setText(reasoningText);
           }
         };
 
@@ -1397,6 +1417,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           if (activeStreamUpdater === streamUpdater) {
             activeStreamUpdater = null;
           }
+          reasoningUpdater.cancel();
+          if (activeReasoningUpdater === reasoningUpdater) {
+            activeReasoningUpdater = null;
+          }
         }
         syncContextMetrics(session);
 
@@ -1413,6 +1437,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         }
 
         const turnResult = executedTurn.result;
+        const stepReasoning = reasoningUpdater.getText();
         const finalReasoning =
           stepReasoning.length > 0
             ? stepReasoning

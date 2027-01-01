@@ -3638,4 +3638,169 @@ describe('injectAiAgent', () => {
     expect(onError).toHaveBeenCalledTimes(1);
     expect(agent.status()).toBe('ready');
   });
+
+  it('coalesces streamingReasoning bursts per animation frame in direct and tool-loop turns and cancels pending frames on stop()', async () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        const id = nextFrameId++;
+        queuedFrames.set(id, cb);
+        return id;
+      });
+    const cancelRafSpy = vi
+      .spyOn(globalThis, 'cancelAnimationFrame')
+      .mockImplementation((id: number) => {
+        queuedFrames.delete(id);
+      });
+
+    const flushAnimationFrames = (): void => {
+      const entries = Array.from(queuedFrames.entries());
+      queuedFrames.clear();
+      for (const [, cb] of entries) {
+        cb(16);
+      }
+    };
+
+    try {
+      // 1. Direct streaming turn coalescing + tail preservation + stop() cancellation
+      let releaseDirectMid!: () => void;
+      const directMidGate = new Promise<void>((resolve) => {
+        releaseDirectMid = resolve;
+      });
+      let releaseDirectAbort!: () => void;
+      const directAbortGate = new Promise<void>((resolve) => {
+        releaseDirectAbort = resolve;
+      });
+
+      let directCall = 0;
+      const directSession = makeMockSession({
+        promptStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+          directCall += 1;
+          if (directCall === 1) {
+            options?.onReasoningDelta?.('Direct-0');
+            for (let i = 1; i <= 30; i += 1) {
+              options?.onReasoningDelta?.(`-${i}`);
+            }
+            yield 'Direct ';
+            await directMidGate;
+            options?.onReasoningDelta?.('-tail');
+            yield 'answer.';
+            return;
+          }
+          options?.onReasoningDelta?.('Stopping');
+          options?.onReasoningDelta?.(' buffered');
+          await directAbortGate;
+        }),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => makeMockProvider('fallback', 'available', directSession)),
+          ),
+        ],
+      });
+
+      const directAgent = TestBed.runInInjectionContext(() => injectAiAgent());
+      const pendingDirect = directAgent.run('Direct burst');
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(directAgent.status()).toBe('streaming');
+      expect(directAgent.streamingReasoning()).toBe('Direct-0');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      flushAnimationFrames();
+      const expectedDirectMid = `Direct-0${Array.from({ length: 30 }, (_, i) => `-${i + 1}`).join('')}`;
+      expect(directAgent.streamingReasoning()).toBe(expectedDirectMid);
+
+      releaseDirectMid();
+      const directReply = await pendingDirect;
+      expect(directReply?.reasoning).toBe(`${expectedDirectMid}-tail`);
+      expect(directAgent.streamingReasoning()).toBe('');
+
+      // Direct turn stop() cancels pending frame and prevents delayed overwrite
+      const pendingAbort = directAgent.run('Abort direct');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(directAgent.streamingReasoning()).toBe('Stopping');
+      const staleCallbacks = Array.from(queuedFrames.values());
+      expect(staleCallbacks.length).toBeGreaterThan(0);
+
+      directAgent.stop();
+      expect(cancelRafSpy).toHaveBeenCalled();
+      expect(directAgent.streamingReasoning()).toBe('');
+      for (const staleCb of staleCallbacks) {
+        staleCb(32);
+      }
+      expect(directAgent.streamingReasoning()).toBe('');
+
+      releaseDirectAbort();
+      await pendingAbort;
+
+      // 2. Tool-loop turn coalescing across onReasoningDelta and onReasoningSnapshot
+      TestBed.resetTestingModule();
+      queuedFrames.clear();
+      rafSpy.mockClear();
+
+      let releaseToolStep!: () => void;
+      const toolStepGate = new Promise<void>((resolve) => {
+        releaseToolStep = resolve;
+      });
+
+      const toolSession = makeMockSession({
+        promptToolTurnStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+          options?.onReasoningDelta?.('Plan 0');
+          for (let i = 1; i <= 25; i += 1) {
+            options?.onReasoningDelta?.(`+${i}`);
+          }
+          // Shorter snapshot must be ignored; longer snapshot should coalesce into the pending frame
+          yield { reasoning: 'short' };
+          const longerSnapshot = `Plan 0${Array.from({ length: 25 }, (_, i) => `+${i + 1}`).join('')}+snap`;
+          yield { reasoning: longerSnapshot };
+          await toolStepGate;
+          options?.onReasoningDelta?.('+final');
+          yield { text: 'Tool-loop answer.' };
+        }),
+      });
+
+      const echoTool = defineAiTool({
+        name: 'echo',
+        description: 'Echo input',
+        execute: () => ({ ok: true }),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withFallbackProvider(() => makeMockProvider('fallback', 'available', toolSession)),
+          ),
+        ],
+      });
+
+      const toolAgent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [echoTool] }));
+      const pendingToolRun = toolAgent.run('Tool burst');
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(toolAgent.status()).toBe('streaming');
+      expect(toolAgent.streamingReasoning()).toBe('Plan 0');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      flushAnimationFrames();
+      const expectedToolMid = `Plan 0${Array.from({ length: 25 }, (_, i) => `+${i + 1}`).join('')}+snap`;
+      expect(toolAgent.streamingReasoning()).toBe(expectedToolMid);
+
+      releaseToolStep();
+      const toolReply = await pendingToolRun;
+      expect(toolReply?.content).toBe('Tool-loop answer.');
+      expect(toolReply?.reasoning).toBe(`${expectedToolMid}+final`);
+      expect(toolAgent.streamingReasoning()).toBe('');
+
+      flushAnimationFrames();
+      expect(toolAgent.streamingReasoning()).toBe('');
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
+  });
 });

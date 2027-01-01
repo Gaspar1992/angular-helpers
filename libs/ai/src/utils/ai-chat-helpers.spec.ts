@@ -5,6 +5,7 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  createStreamingTextUpdater,
   invokeLifecycleCallback,
   replaceMessageById,
   resolveInitialPrompts,
@@ -436,6 +437,157 @@ describe('ai-chat-helpers', () => {
         updater.cancel();
         vi.runAllTimers();
         expect(messages()[0]?.content).toBe('ABC');
+      } finally {
+        Object.defineProperty(globalThis, 'requestAnimationFrame', {
+          value: originalRaf,
+          configurable: true,
+          writable: true,
+        });
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('createStreamingTextUpdater', () => {
+    it('writes the first non-empty delta immediately and coalesces subsequent bursts per animation frame', () => {
+      let scheduledCallback: FrameRequestCallback | null = null;
+      const rafSpy = vi
+        .spyOn(globalThis, 'requestAnimationFrame')
+        .mockImplementation((cb: FrameRequestCallback) => {
+          scheduledCallback = cb;
+          return 101;
+        });
+      const cancelRafSpy = vi
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation(() => undefined);
+
+      const target = signal<string>('');
+      const originalSet = target.set.bind(target);
+      let writeCount = 0;
+      target.set = (value: string) => {
+        writeCount += 1;
+        originalSet(value);
+      };
+
+      const onFirstChunk = vi.fn();
+      const onFlush = vi.fn();
+      const updater = createStreamingTextUpdater({
+        target,
+        onFirstChunk,
+        onFlush,
+      });
+
+      // Empty initial updates are ignored
+      updater.appendDelta('');
+      updater.setText('');
+      expect(onFirstChunk).not.toHaveBeenCalled();
+      expect(writeCount).toBe(0);
+      expect(target()).toBe('');
+
+      // First non-empty delta writes synchronously
+      updater.appendDelta('Thinking');
+      expect(onFirstChunk).toHaveBeenCalledTimes(1);
+      expect(onFlush).toHaveBeenCalledTimes(1);
+      expect(writeCount).toBe(1);
+      expect(target()).toBe('Thinking');
+      expect(updater.getText()).toBe('Thinking');
+
+      // Rapid burst of 50 deltas coalesces into a single scheduled rAF
+      for (let i = 0; i < 50; i += 1) {
+        updater.appendDelta(`-${i}`);
+      }
+      const expectedFullText = `Thinking${Array.from({ length: 50 }, (_, i) => `-${i}`).join('')}`;
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      expect(writeCount).toBe(1);
+      expect(onFlush).toHaveBeenCalledTimes(1);
+      expect(target()).toBe('Thinking');
+      expect(updater.getText()).toBe(expectedFullText);
+
+      // Animation frame fires once and flushes all buffered text
+      expect(scheduledCallback).not.toBeNull();
+      (scheduledCallback as unknown as FrameRequestCallback)(16);
+      expect(writeCount).toBe(2);
+      expect(onFlush).toHaveBeenCalledTimes(2);
+      expect(target()).toBe(expectedFullText);
+      expect(cancelRafSpy).not.toHaveBeenCalled();
+    });
+
+    it('supports setText(), flush(), cancel(), and respects canWrite guards', () => {
+      let scheduledCallback: FrameRequestCallback | null = null;
+      const rafSpy = vi
+        .spyOn(globalThis, 'requestAnimationFrame')
+        .mockImplementation((cb: FrameRequestCallback) => {
+          scheduledCallback = cb;
+          return 202;
+        });
+      const cancelRafSpy = vi
+        .spyOn(globalThis, 'cancelAnimationFrame')
+        .mockImplementation(() => undefined);
+
+      let allowWrite = true;
+      const target = signal<string>('');
+      const updater = createStreamingTextUpdater({
+        target,
+        canWrite: () => allowWrite,
+      });
+
+      updater.setText('Step 1');
+      expect(target()).toBe('Step 1');
+
+      updater.setText('Step 1 -> Step 2');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+      expect(target()).toBe('Step 1');
+
+      const flushed = updater.flush();
+      expect(cancelRafSpy).toHaveBeenCalledWith(202);
+      expect(flushed).toBe('Step 1 -> Step 2');
+      expect(target()).toBe('Step 1 -> Step 2');
+
+      // Cancel drops pending scheduled write
+      updater.appendDelta(' -> Step 3');
+      updater.cancel();
+      expect(cancelRafSpy).toHaveBeenCalledTimes(2);
+      expect(target()).toBe('Step 1 -> Step 2');
+
+      // When canWrite becomes false before a scheduled frame runs, flush does not write
+      updater.appendDelta(' -> Step 4');
+      allowWrite = false;
+      (scheduledCallback as unknown as FrameRequestCallback)(32);
+      expect(target()).toBe('Step 1 -> Step 2');
+
+      // Further deltas while canWrite is false are ignored
+      const textBeforeBlocked = updater.getText();
+      updater.appendDelta(' -> blocked');
+      expect(updater.getText()).toBe(textBeforeBlocked);
+    });
+
+    it('falls back to setTimeout when requestAnimationFrame is unavailable and cancels cleanly', () => {
+      vi.useFakeTimers();
+      const originalRaf = globalThis.requestAnimationFrame;
+      Object.defineProperty(globalThis, 'requestAnimationFrame', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      try {
+        const target = signal<string>('');
+        const updater = createStreamingTextUpdater({ target });
+
+        updater.appendDelta('A');
+        updater.appendDelta('B');
+        updater.appendDelta('C');
+        expect(target()).toBe('A');
+        expect(updater.getText()).toBe('ABC');
+
+        vi.runAllTimers();
+        expect(target()).toBe('ABC');
+
+        // Verify cancel clears any pending timeout
+        updater.appendDelta('D');
+        updater.cancel();
+        vi.runAllTimers();
+        expect(target()).toBe('ABC');
       } finally {
         Object.defineProperty(globalThis, 'requestAnimationFrame', {
           value: originalRaf,
