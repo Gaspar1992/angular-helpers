@@ -28,6 +28,7 @@ import {
   AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
+  AI_SSR_SUPPORT,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
@@ -50,6 +51,7 @@ interface HandleDependencies {
   readonly interceptors?: readonly AiInterceptorFn[] | null;
   readonly injector?: Injector | null;
   readonly middlewares?: readonly AiProviderMiddleware[] | null;
+  readonly ssrEnabled?: boolean;
   readonly initialProvider?: AiRegisteredProvider | null;
   readonly initialSession?: AiSession | null;
   readonly initialAvailability?: AiAvailability;
@@ -110,6 +112,7 @@ function createLanguageModelHandle(deps: HandleDependencies): LanguageModelHandl
     interceptors: deps.interceptors,
     injector: deps.injector,
     middlewares: deps.middlewares,
+    ssrEnabled: deps.ssrEnabled,
     initialProvider: deps.initialProvider,
     initialSession: deps.initialSession,
     initialAvailability: deps.initialAvailability,
@@ -425,5 +428,6 @@ export function injectLanguageModel(options: LanguageModelOptions = {}): Languag
     interceptors: inject(AI_INTERCEPTORS, { optional: true }),
     injector: inject(Injector, { optional: true }),
     middlewares: inject(AI_MIDDLEWARE, { optional: true }),
+    ssrEnabled: inject(AI_SSR_SUPPORT, { optional: true }) ?? false,
   });
 }

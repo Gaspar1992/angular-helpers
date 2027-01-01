@@ -6,8 +6,8 @@ import type { DocsSourceEntry } from '../docs-source-map.generated';
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/security/csrf': {
     sourcePath: 'libs/security/auth/src/services/csrf.service.ts',
-    startLine: 40,
-    endLine: 94,
+    startLine: 45,
+    endLine: 99,
   },
   '/docs/security/hibp': {
     sourcePath: 'libs/security/auth/src/services/hibp.service.ts',
@@ -28,6 +28,16 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/security/auth/src/services/jwt.service.ts',
     startLine: 50,
     endLine: 140,
+  },
+  '/docs/security/oauth-pkce': {
+    sourcePath: 'libs/security/auth/src/services/oauth-pkce.service.ts',
+    startLine: 133,
+    endLine: 466,
+    fnSource: {
+      sourcePath: 'libs/security/auth/src/fns/inject-oauth-pkce.ts',
+      startLine: 48,
+      endLine: 138,
+    },
   },
   '/docs/security/password-strength': {
     sourcePath: 'libs/security/auth/src/services/password-strength.service.ts',

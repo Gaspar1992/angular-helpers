@@ -3,7 +3,6 @@ import {
   computed,
   inject,
   linkedSignal,
-  makeStateKey,
   resource,
   signal,
   TransferState,
@@ -12,6 +11,7 @@ import {
   type ResourceStatus,
   type Signal,
 } from '@angular/core';
+import { ɵreadTransferState, ɵwriteTransferState } from '@angular-helpers/core';
 import {
   applyStorageKeyPrefix,
   encodeForTransport,
@@ -162,21 +162,17 @@ export function storageResource<T, R = void>(
   const transferState = useTransferState ? inject(TransferState, { optional: true }) : null;
 
   const writeTransferState = (resolvedKey: string, value: T | undefined): void => {
-    if (!transferState || !isServer || value === undefined) {
+    if (!isServer) {
       return;
     }
-    try {
-      const serialized = JSON.stringify(value);
-      if (serialized === undefined) {
-        return;
-      }
-      transferState.set(makeStateKey<T>(`${TRANSFER_STATE_PREFIX}${resolvedKey}`), value);
-    } catch (err) {
-      logger.warn(
-        `[storageResource] Skipping TransferState write for non-serializable key: ${resolvedKey}`,
-        err,
-      );
-    }
+    ɵwriteTransferState(transferState, `${TRANSFER_STATE_PREFIX}${resolvedKey}`, value, {
+      onError: (err) => {
+        logger.warn(
+          `[storageResource] Skipping TransferState write for non-serializable key: ${resolvedKey}`,
+          err,
+        );
+      },
+    });
   };
 
   const strategy = options.strategy ?? (options.loader ? 'stale-while-revalidate' : 'cache-first');
@@ -271,14 +267,13 @@ export function storageResource<T, R = void>(
       const resolvedKey = resolvePrefixedKey(currentReq);
 
       if (transferState && isBrowser) {
-        const stateKey = makeStateKey<T>(`${TRANSFER_STATE_PREFIX}${resolvedKey}`);
-        if (transferState.hasKey(stateKey)) {
-          const hydrated = transferState.get<T | undefined>(stateKey, undefined);
-          transferState.remove(stateKey);
-          if (hydrated !== undefined) {
-            persistInBackground(resolvedKey, hydrated, abortSignal);
-            return hydrated;
-          }
+        const hydrated = ɵreadTransferState<T>(
+          transferState,
+          `${TRANSFER_STATE_PREFIX}${resolvedKey}`,
+        );
+        if (hydrated.hit && hydrated.value !== undefined) {
+          persistInBackground(resolvedKey, hydrated.value, abortSignal);
+          return hydrated.value;
         }
       }
 

@@ -781,9 +781,13 @@ export class BlogPostComponent {
 
   readonly copy = computed<BlogPostCopy>(() => BLOG_POST_COPY[this.isSpanishPost() ? 'es' : 'en']);
 
-  readonly blogIndexQueryParams = computed<{ lang: 'es' } | null>(() =>
-    this.isSpanishPost() ? { lang: 'es' } : null,
-  );
+  readonly blogIndexQueryParams = computed<{ readonly lang: 'es' } | null>(() => {
+    const post = this.data();
+    if (post) {
+      return post.meta.lang === 'es' ? { lang: 'es' } : null;
+    }
+    return this.localeService.blogIndexQueryParams();
+  });
 
   readonly alternatePost = computed<{
     readonly slug: string;
@@ -806,15 +810,22 @@ export class BlogPostComponent {
   });
 
   readonly tagLinks = computed<
-    readonly { readonly tag: string; readonly queryParams: { topic: string } | { q: string } }[]
+    readonly {
+      readonly tag: string;
+      readonly queryParams: ({ topic: string } | { q: string }) & { readonly lang?: 'es' };
+    }[]
   >(() => {
     const tags = this.data()?.meta.tags ?? [];
+    const langParams = this.blogIndexQueryParams();
     return tags
       .filter((tag) => Boolean(tag && tag.trim() !== ''))
-      .map((tag) => ({
-        tag,
-        queryParams: getTagFilterQueryParams(tag),
-      }));
+      .map((tag) => {
+        const baseParams = getTagFilterQueryParams(tag);
+        return {
+          tag,
+          queryParams: langParams ? { ...baseParams, ...langParams } : baseParams,
+        };
+      });
   });
 
   readonly tocItems = computed<readonly DocsTocItem[]>(() => {

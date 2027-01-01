@@ -11,7 +11,10 @@ import {
 } from '@angular/common/http';
 import { catchError, map, Observable, Subject, type Subscription, tap, throwError } from 'rxjs';
 
-import { createWorkerTransport } from '@angular-helpers/worker-http/transport';
+import {
+  createWorkerTransport,
+  WorkerHttpTimeoutError,
+} from '@angular-helpers/worker-http/transport';
 import type {
   CacheInvalidationFilter,
   CacheInvalidationResult,
@@ -39,11 +42,13 @@ import {
   createWorkerCacheRegistry,
   resolveSpec,
   runWithCacheRegistry,
+  type CompiledCacheInvalidationFilter,
   type WorkerCacheRegistry,
   type WorkerInterceptorFn,
   type WorkerInterceptorSpec,
 } from '@angular-helpers/worker-http/interceptors';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
+import type { WorkerHttpBackendCapabilities } from './worker-http-backend-capabilities';
 import type {
   CacheInvalidationOptions,
   SerializableProgressEvent,
@@ -651,7 +656,22 @@ interface FallbackChainEntry {
   readonly registry: WorkerCacheRegistry;
 }
 
-function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): CacheInvalidationFilter {
+const compiledInvalidationFilters = new WeakMap<
+  WorkerHttpCacheInvalidationEvent,
+  CompiledCacheInvalidationFilter
+>();
+
+/** @internal */
+export function getCompiledCacheInvalidationFilter(
+  event: WorkerHttpCacheInvalidationEvent,
+): CompiledCacheInvalidationFilter | undefined {
+  return compiledInvalidationFilters.get(event);
+}
+
+function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): {
+  readonly sanitized: CacheInvalidationFilter;
+  readonly compiled: CompiledCacheInvalidationFilter;
+} {
   if (!filter || typeof filter !== 'object') {
     throw new TypeError('[WorkerHttpBackend] Cache invalidation filter must be a plain object.');
   }
@@ -685,8 +705,8 @@ function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): Cache
   };
 
   // Validate regex syntax upfront before broadcasting across workers.
-  compileCacheInvalidationFilter(sanitized);
-  return sanitized;
+  const compiled = compileCacheInvalidationFilter(sanitized);
+  return { sanitized, compiled };
 }
 
 /**
@@ -702,7 +722,10 @@ function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): Cache
  * 5. Deserialize `SerializableResponse` → `HttpResponse`
  */
 @Injectable()
-export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
+export class WorkerHttpBackend
+  extends HttpBackend
+  implements OnDestroy, WorkerHttpBackendCapabilities
+{
   private readonly configs = inject(WORKER_HTTP_CONFIGS_TOKEN);
   private readonly routes = inject(WORKER_HTTP_ROUTES_TOKEN);
   private readonly compiledRoutes = compileWorkerRoutes(this.routes);
@@ -885,7 +908,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     filter: CacheInvalidationFilter,
     options?: CacheInvalidationOptions,
   ): Promise<CacheInvalidationResult> {
-    const sanitized = sanitizeCacheInvalidationFilter(filter);
+    const { sanitized, compiled } = sanitizeCacheInvalidationFilter(filter);
     const tasks: Array<Promise<number>> = [];
     const targetWorker = options?.worker;
 
@@ -917,6 +940,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       ...(targetWorker !== undefined ? { worker: targetWorker } : {}),
       evicted,
     };
+    compiledInvalidationFilters.set(event, compiled);
     this.cacheInvalidationsSubject.next(event);
 
     return { evicted };
@@ -971,6 +995,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       sharedWorkerName: config.name ?? config.id,
       maxInstances: config.maxInstances ?? 1,
       transferDetection: config.transferDetection ?? 'auto',
+      requestTimeout: config.requestTimeout,
       initMessage: { type: 'init-interceptors', specs },
       streamsPolyfill: this.streamsPolyfill,
     });
@@ -1020,6 +1045,22 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     return chain;
   }
 
+  private resolveFallbackTimeout(
+    req: HttpRequest<unknown>,
+    matchedWorkerId: string | null,
+  ): number | null {
+    const requestTimeout = req.context.get(WORKER_HTTP_TIMEOUT);
+    const rawTimeout =
+      requestTimeout !== null
+        ? requestTimeout
+        : matchedWorkerId !== null
+          ? this.configs.find((c) => c.id === matchedWorkerId)?.requestTimeout
+          : undefined;
+    return rawTimeout !== undefined && rawTimeout > 0 && Number.isFinite(rawTimeout)
+      ? rawTimeout
+      : null;
+  }
+
   private handleFallback(
     req: HttpRequest<unknown>,
     workerId: string | null,
@@ -1035,9 +1076,10 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
 
     const specs = this.resolveSpecsFor(specWorkerId);
     const signal = req.context.get(WORKER_HTTP_SIGNAL);
+    const timeoutMs = this.resolveFallbackTimeout(req, specWorkerId);
 
     if (specs.length === 0) {
-      return this.handleDirectFallback(req, base, signal);
+      return this.handleDirectFallback(req, base, signal, timeoutMs);
     }
 
     let chain: WorkerInterceptorFn;
@@ -1056,11 +1098,25 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     const fetchBackend = this.fetchBackend;
 
     return new Observable<HttpEvent<unknown>>((subscriber) => {
-      let aborted = false;
+      let settled = false;
       let activeSub: Subscription | null = null;
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+      const cleanup = (): void => {
+        if (timeoutHandle !== undefined) {
+          clearTimeout(timeoutHandle);
+          timeoutHandle = undefined;
+        }
+        signal?.removeEventListener('abort', onAbort);
+      };
 
       const failWithError = (error: unknown): void => {
-        if (subscriber.closed) return;
+        if (settled || subscriber.closed) return;
+        settled = true;
+        cleanup();
+        const active = activeSub;
+        activeSub = null;
+        active?.unsubscribe();
         this.emitError(base, error);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(error);
@@ -1069,11 +1125,12 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       };
 
       const onAbort = (): void => {
-        if (aborted) return;
-        aborted = true;
-        activeSub?.unsubscribe();
-        activeSub = null;
         failWithError(createAbortHttpError(req, signal));
+      };
+
+      const onTimeout = (): void => {
+        if (timeoutMs === null) return;
+        failWithError(normalizeHttpError(new WorkerHttpTimeoutError(timeoutMs), req));
       };
 
       if (signal) {
@@ -1084,22 +1141,26 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
         signal.addEventListener('abort', onAbort, { once: true });
       }
 
+      if (timeoutMs !== null) {
+        timeoutHandle = setTimeout(onTimeout, timeoutMs);
+      }
+
       const finalNext = (modifiedReq: SerializableRequest): Promise<SerializableResponse> => {
-        if (aborted || subscriber.closed) {
+        if (settled || subscriber.closed) {
           return Promise.reject(createAbortError(signal));
         }
 
         const nextReq = applySerializableRequest(req, serializable, modifiedReq);
 
         return new Promise<SerializableResponse>((resolve, reject) => {
-          let settled = false;
+          let requestSettled = false;
           const sub = fetchBackend.handle(nextReq).subscribe({
             next: (event) => {
-              if (aborted || subscriber.closed) {
+              if (settled || subscriber.closed) {
                 return;
               }
               if (event instanceof HttpResponse) {
-                settled = true;
+                requestSettled = true;
                 resolve({
                   status: event.status,
                   statusText: event.statusText,
@@ -1113,8 +1174,8 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
               }
             },
             error: (err: unknown) => {
-              if (settled) return;
-              settled = true;
+              if (requestSettled) return;
+              requestSettled = true;
               if (err instanceof HttpErrorResponse && err.status > 0) {
                 resolve({
                   status: err.status,
@@ -1129,8 +1190,8 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
               }
             },
             complete: () => {
-              if (!settled) {
-                settled = true;
+              if (!requestSettled) {
+                requestSettled = true;
                 reject(
                   new Error('[WorkerHttpBackend] Fallback fetch completed without a response'),
                 );
@@ -1143,29 +1204,30 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
 
       chain(serializable, finalNext)
         .then((res) => {
-          if (aborted || subscriber.closed) return;
-          signal?.removeEventListener('abort', onAbort);
+          if (settled || subscriber.closed) return;
           const isOk = res.ok ?? (res.status >= 200 && res.status < 300);
           if (!isOk) {
             failWithError(toHttpErrorResponse(res, req));
             return;
           }
+          settled = true;
+          cleanup();
           const httpResponse = toHttpResponse(res, req);
           this.emitResponse(base, httpResponse.status);
           subscriber.next(httpResponse);
           subscriber.complete();
         })
         .catch((err: unknown) => {
-          if (aborted || subscriber.closed) return;
-          signal?.removeEventListener('abort', onAbort);
+          if (settled || subscriber.closed) return;
           failWithError(normalizeHttpError(err, req));
         });
 
       return () => {
-        aborted = true;
-        signal?.removeEventListener('abort', onAbort);
-        activeSub?.unsubscribe();
+        settled = true;
+        cleanup();
+        const active = activeSub;
         activeSub = null;
+        active?.unsubscribe();
       };
     });
   }
@@ -1174,10 +1236,11 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     req: HttpRequest<unknown>,
     base: WorkerHttpTelemetryEventBase,
     signal: AbortSignal | null,
+    timeoutMs: number | null,
   ): Observable<HttpEvent<unknown>> {
     const fetchBackend = this.fetchBackend!;
 
-    if (!signal) {
+    if (!signal && timeoutMs === null) {
       return fetchBackend.handle(req).pipe(
         tap((event) => {
           if (event instanceof HttpResponse) {
@@ -1195,10 +1258,25 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     }
 
     return new Observable<HttpEvent<unknown>>((subscriber) => {
+      let settled = false;
       let sub: Subscription | null = null;
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+
+      const cleanup = (): void => {
+        if (timeoutHandle !== undefined) {
+          clearTimeout(timeoutHandle);
+          timeoutHandle = undefined;
+        }
+        signal?.removeEventListener('abort', onAbort);
+      };
 
       const failWithError = (err: unknown): void => {
-        if (subscriber.closed) return;
+        if (settled || subscriber.closed) return;
+        settled = true;
+        cleanup();
+        const active = sub;
+        sub = null;
+        active?.unsubscribe();
         this.emitError(base, err);
         if (req.context.get(WORKER_HTTP_REPORT_TO_BOUNDARY)) {
           this.errorReporter(err);
@@ -1207,39 +1285,51 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       };
 
       const onAbort = (): void => {
-        sub?.unsubscribe();
-        sub = null;
         failWithError(createAbortHttpError(req, signal));
       };
 
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
+      const onTimeout = (): void => {
+        if (timeoutMs === null) return;
+        failWithError(normalizeHttpError(new WorkerHttpTimeoutError(timeoutMs), req));
+      };
 
-      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
 
       sub = fetchBackend.handle(req).subscribe({
         next: (event) => {
+          if (settled) return;
           if (event instanceof HttpResponse) {
             this.emitResponse(base, event.status);
           }
           subscriber.next(event);
         },
         error: (err: unknown) => {
-          signal.removeEventListener('abort', onAbort);
           failWithError(err);
         },
         complete: () => {
-          signal.removeEventListener('abort', onAbort);
+          if (settled) return;
+          settled = true;
+          cleanup();
           subscriber.complete();
         },
       });
 
+      if (!settled && timeoutMs !== null) {
+        timeoutHandle = setTimeout(onTimeout, timeoutMs);
+      }
+
       return () => {
-        signal.removeEventListener('abort', onAbort);
-        sub?.unsubscribe();
+        settled = true;
+        cleanup();
+        const active = sub;
         sub = null;
+        active?.unsubscribe();
       };
     });
   }

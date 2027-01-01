@@ -66,6 +66,7 @@ describe('layer-builders.util', () => {
   it('builds HeatmapLayer with features, blur, radius, and weight', () => {
     const layer = buildHeatmapLayer({
       id: 'heat-1',
+      type: 'heatmap',
       features: [
         {
           id: 'h1',
@@ -82,6 +83,76 @@ describe('layer-builders.util', () => {
     expect(layer.get('id')).toBe('heat-1');
     expect(layer.getBlur()).toBe(20);
     expect(layer.getRadius()).toBe(10);
+  });
+
+  it('projects initial heatmap features using targetProjection and delegates mutable weight updates', () => {
+    const layer = buildHeatmapLayer(
+      {
+        id: 'heat-proj',
+        type: 'heatmap',
+        features: [
+          {
+            id: 'pt-1',
+            geometry: { type: 'Point', coordinates: [-3.7038, 40.4168] },
+            properties: { intensity: 0.8, weight: 0.25, stringWeight: '0.6' },
+          },
+        ],
+        weight: 'intensity',
+      },
+      'EPSG:4326',
+    );
+
+    const source = layer.getSource()!;
+    const olFeature = source.getFeatureById('pt-1')!;
+    expect(olFeature).toBeTruthy();
+    const geom = olFeature.getGeometry() as Point;
+    expect(geom.getCoordinates()).toEqual([-3.7038, 40.4168]);
+
+    const weightDelegate = (layer as unknown as { weight_: (f: OLFeature) => number }).weight_;
+    expect(typeof weightDelegate).toBe('function');
+    expect(weightDelegate(olFeature)).toBeCloseTo(0.8);
+
+    const setHeatmapWeight = layer.get('set-heatmap-weight') as (
+      next:
+        | string
+        | ((f: {
+            id: string;
+            geometry: { coordinates: number[] };
+            properties?: Record<string, unknown>;
+          }) => number)
+        | undefined,
+    ) => boolean;
+    expect(typeof setHeatmapWeight).toBe('function');
+
+    // No-op when same weight is passed
+    expect(setHeatmapWeight('intensity')).toBe(false);
+
+    // Numeric string property
+    expect(setHeatmapWeight('stringWeight')).toBe(true);
+    expect(weightDelegate(olFeature)).toBeCloseTo(0.6);
+
+    // Missing property falls back to 1
+    expect(setHeatmapWeight('missingProp')).toBe(true);
+    expect(weightDelegate(olFeature)).toBe(1);
+
+    // Typed callback receives wrapper Feature with properties and EPSG:4326 coordinates
+    const seen: Array<{ id: string; coords: number[]; intensity: unknown }> = [];
+    expect(
+      setHeatmapWeight((feature) => {
+        seen.push({
+          id: feature.id,
+          coords: feature.geometry.coordinates as number[],
+          intensity: feature.properties?.['intensity'],
+        });
+        return Number(feature.properties?.['intensity'] ?? 0) * 0.5;
+      }),
+    ).toBe(true);
+    expect(weightDelegate(olFeature)).toBeCloseTo(0.4);
+    expect(seen).toEqual([{ id: 'pt-1', coords: [-3.7038, 40.4168], intensity: 0.8 }]);
+
+    // Resetting to undefined falls back to feature's 'weight' property
+    expect(setHeatmapWeight(undefined)).toBe(true);
+    expect(weightDelegate(olFeature)).toBeCloseTo(0.25);
   });
 
   it('builds TileLayer', () => {
