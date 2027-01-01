@@ -96,4 +96,29 @@ export type {
   WorkerHttpOfflineQueuedResponse,
 } from './worker-http-mutation';
 
-export { toSerializableRequest, toHttpResponse, matchWorkerRoute } from './worker-request-adapter';
+export {
+  toSerializableRequest,
+  toHttpResponse,
+  matchWorkerRoute,
+  applySerializableRequest as ɵapplySerializableRequest,
+  toHttpErrorResponse as ɵtoHttpErrorResponse,
+} from './worker-request-adapter';
+
+export {
+  now as ɵnow,
+  createAbortError as ɵcreateAbortError,
+  createAbortHttpError as ɵcreateAbortHttpError,
+  normalizeHttpError as ɵnormalizeHttpError,
+  extractHttpHeaders as ɵextractHttpHeaders,
+  isBinaryOrFormBody as ɵisBinaryOrFormBody,
+  sanitizeCacheInvalidationFilter as ɵsanitizeCacheInvalidationFilter,
+  resolveInterceptorSpecs as ɵresolveInterceptorSpecs,
+  createSerializableResponseObserver as ɵcreateSerializableResponseObserver,
+  createTelemetryEmitter as ɵcreateTelemetryEmitter,
+} from './worker-http-runtime-utils';
+export type {
+  SanitizedCacheInvalidationFilter as ɵSanitizedCacheInvalidationFilter,
+  SerializableResponseObserverOptions as ɵSerializableResponseObserverOptions,
+  WorkerHttpTelemetryEmitter as ɵWorkerHttpTelemetryEmitter,
+  CreateTelemetryEmitterOptions as ɵCreateTelemetryEmitterOptions,
+} from './worker-http-runtime-utils';
