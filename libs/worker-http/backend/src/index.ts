@@ -19,6 +19,7 @@ export type {
   CacheInvalidationResult,
   WorkerHttpCacheInvalidationEvent,
   WorkerHttpResourceRefetchOptions,
+  WorkerHttpResourceDefaults,
 } from './worker-http-backend.types';
 
 export {
@@ -65,12 +66,13 @@ export { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 export type { WorkerHttpBackendCapabilities } from './worker-http-backend-capabilities';
 
 export { WorkerHttpClient } from './worker-http-client';
-export type { WorkerRequestOptions } from './worker-http-client';
+export type { WorkerRequestOptions, WorkerPrefetchOptions } from './worker-http-client';
 
-export { workerHttpResource } from './worker-http-resource';
+export { workerHttpResource, keepPreviousData } from './worker-http-resource';
 export type {
   WorkerHttpResourceFn,
   WorkerHttpResourceOptions,
+  WorkerHttpResourceRef,
   WorkerHttpResourceRequest,
   WorkerHttpResourceRequestInput,
 } from './worker-http-resource';

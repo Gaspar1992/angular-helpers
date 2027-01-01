@@ -1,4 +1,5 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
   HttpClient,
@@ -68,6 +69,16 @@ export interface WorkerRequestOptions {
     | boolean;
 }
 
+/**
+ * Options accepted by `WorkerHttpClient.prefetch()`.
+ * Supports routing, timeout, cancellation, query parameters, headers, and
+ * context options so prefetched cache keys match `workerHttpResource` URLs.
+ */
+export type WorkerPrefetchOptions = Pick<
+  WorkerRequestOptions,
+  'worker' | 'timeout' | 'signal' | 'params' | 'headers' | 'workerContext' | 'context'
+>;
+
 type AngularRequestOptions = Omit<
   WorkerRequestOptions,
   'worker' | 'signal' | 'timeout' | 'workerContext'
@@ -102,6 +113,7 @@ type AngularRequestOptions = Omit<
 export class WorkerHttpClient {
   private readonly http = inject(HttpClient);
   private readonly backend = inject(HttpBackend, { optional: true });
+  private readonly platformId = inject(PLATFORM_ID, { optional: true });
 
   get(
     url: string,
@@ -699,6 +711,76 @@ export class WorkerHttpClient {
       return this.backend.clearCache(options);
     }
     return Promise.resolve({ evicted: 0 });
+  }
+
+  /**
+   * Warms the worker (or main-thread fallback) cache by dispatching a GET request
+   * through `this.get()`, allowing `cacheInterceptor` and `offlineCacheInterceptor`
+   * to store the response and deduplicate concurrent in-flight requests.
+   *
+   * Network, timeout, and abort errors are swallowed so callers (hover/focus
+   * handlers, effects, and route loaders) never encounter unhandled rejections.
+   * On SSR platforms (`isPlatformServer`), this method is a no-op and resolves
+   * immediately.
+   *
+   * @example
+   * ```typescript
+   * void this.http.prefetch('/api/items', {
+   *   params: { page: 2 },
+   *   worker: 'http',
+   * });
+   * ```
+   */
+  prefetch(url: string, options?: WorkerPrefetchOptions): Promise<void> {
+    if (this.platformId !== null && isPlatformServer(this.platformId)) {
+      return Promise.resolve();
+    }
+    if (options?.signal?.aborted) {
+      return Promise.resolve();
+    }
+
+    const requestOptions: WorkerRequestOptions | undefined = options
+      ? {
+          ...(options.worker !== undefined ? { worker: options.worker } : {}),
+          ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+          ...(options.signal !== undefined ? { signal: options.signal } : {}),
+          ...(options.params !== undefined ? { params: options.params } : {}),
+          ...(options.headers !== undefined ? { headers: options.headers } : {}),
+          ...(options.workerContext !== undefined ? { workerContext: options.workerContext } : {}),
+          ...(options.context !== undefined ? { context: options.context } : {}),
+        }
+      : undefined;
+
+    return new Promise<void>((resolve) => {
+      try {
+        const sub = this.get(url, requestOptions).subscribe({
+          error: () => {
+            resolve();
+          },
+          complete: () => {
+            resolve();
+          },
+        });
+
+        if (options?.signal) {
+          const signal = options.signal;
+          const onAbort = (): void => {
+            sub.unsubscribe();
+            resolve();
+          };
+          if (signal.aborted) {
+            onAbort();
+          } else {
+            signal.addEventListener('abort', onAbort, { once: true });
+            sub.add(() => {
+              signal.removeEventListener('abort', onAbort);
+            });
+          }
+        }
+      } catch {
+        resolve();
+      }
+    });
   }
 
   private withWorker(options?: WorkerRequestOptions): AngularRequestOptions {
