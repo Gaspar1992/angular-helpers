@@ -12,7 +12,6 @@ import type ClusterSource from 'ol/source/Cluster';
 import FeatureFormat from 'ol/format/Feature';
 import type BaseLayer from 'ol/layer/Base';
 import type OLMap from 'ol/Map';
-import { expandUrl } from 'ol/uri';
 import {
   clearFeatureSyncCache,
   getMapViewProjection,
@@ -30,6 +29,12 @@ import type {
   AutoFitOptions,
 } from '../models/layer.types';
 import { buildImageSource, buildTileSource } from '../utils/source-builders.util';
+import {
+  areAttributionsEqual,
+  getCurrentAttributions,
+  hasUrlChanged,
+  normalizeAttributions,
+} from '../utils/tile-source-update.util';
 import { SpiderficationManager } from '../utils/spiderfication.manager';
 import {
   buildClusterSource,
@@ -127,47 +132,6 @@ function getTileSourceType(source: unknown): ConcreteTileSourceType | null {
   if (source instanceof TileWMS) return 'wms';
   if (source instanceof XYZ) return 'xyz';
   return null;
-}
-
-function hasUrlChanged(currentUrls: string[] | null, nextUrl: string | undefined): boolean {
-  if (nextUrl === undefined) return false;
-  const expandedNext = expandUrl(nextUrl);
-  if (!currentUrls || currentUrls.length !== expandedNext.length) return true;
-  for (let i = 0; i < expandedNext.length; i++) {
-    if (currentUrls[i] !== expandedNext[i]) return true;
-  }
-  return false;
-}
-
-function normalizeAttributions(
-  value: string | string[] | null | undefined,
-  isOsm: boolean,
-): string[] | null {
-  if (value === undefined) {
-    return isOsm ? [OSM_ATTRIBUTION] : null;
-  }
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? value : [value];
-}
-
-function getCurrentAttributions(source: OSM | XYZ | TileWMS): string[] | null {
-  const attrFn = source.getAttributions();
-  if (!attrFn) return null;
-  const resolved = attrFn({} as never);
-  if (!resolved) return null;
-  return Array.isArray(resolved) ? resolved : [resolved];
-}
-
-function areAttributionsEqual(current: string[] | null, next: string[] | null): boolean {
-  if (current === null && next === null) return true;
-  if (current === null || next === null) return false;
-  if (current.length !== next.length) return false;
-  for (let i = 0; i < current.length; i++) {
-    if (current[i] !== next[i]) return false;
-  }
-  return true;
 }
 
 export interface LayerInfo {
