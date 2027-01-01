@@ -130,7 +130,14 @@ describe('publish-packages prerelease helpers', () => {
     });
 
     it('publishes from the verified dist directory without appending a tarball path', () => {
+      const tarball = '/workspace/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
       assert.deepEqual(buildNpmPublishArgs('22.13.0', false), [
+        'publish',
+        '--provenance',
+        '--access',
+        'public',
+      ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0', false, tarball), [
         'publish',
         '--provenance',
         '--access',
@@ -144,6 +151,10 @@ describe('publish-packages prerelease helpers', () => {
         '--tag',
         'next',
       ]);
+    });
+
+    it('appends tarballPath when isDryRun is true and tarballPath is provided', () => {
+      const tarball = '/workspace/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
       assert.deepEqual(buildNpmPublishArgs('22.13.0', true, tarball), [
         'publish',
         tarball,
