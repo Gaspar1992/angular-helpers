@@ -1,7 +1,7 @@
 import type { AiProvider } from '@angular-helpers/ai';
 import type { HttpProxyProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { resolveToolInputSchema } from '../tool-utils';
+import { serializeProxyTools } from './driver-utils';
 import { createHttpProxyProvider } from './http-proxy.driver';
 
 /** Configuration for `createAdkProxyProvider()`. */
@@ -117,15 +117,7 @@ export function createAdkProxyProvider(config: AdkProxyProviderConfig): AdkProxy
         ...(sessionId !== undefined ? { sessionId } : {}),
         ...(stateDelta !== undefined ? { stateDelta } : {}),
         ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
-        ...(ctx.tools && ctx.tools.length > 0
-          ? {
-              tools: ctx.tools.map((tool) => ({
-                name: tool.name,
-                description: tool.description,
-                inputSchema: resolveToolInputSchema(tool),
-              })),
-            }
-          : {}),
+        ...(ctx.tools && ctx.tools.length > 0 ? { tools: serializeProxyTools(ctx.tools) } : {}),
       };
     },
   });

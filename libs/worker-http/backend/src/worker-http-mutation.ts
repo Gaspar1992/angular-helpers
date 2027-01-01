@@ -9,7 +9,7 @@ import {
 import {
   HttpBackend,
   HttpClient,
-  HttpContext,
+  type HttpContext,
   type HttpErrorResponse,
   type HttpResponse,
 } from '@angular/common/http';
@@ -26,12 +26,7 @@ import type {
   CacheInvalidationOptions,
 } from './worker-http-backend.types';
 import { WorkerHttpClient, type WorkerRequestOptions } from './worker-http-client';
-import {
-  WORKER_HTTP_CONTEXT,
-  WORKER_HTTP_SIGNAL,
-  WORKER_HTTP_TIMEOUT,
-  WORKER_TARGET,
-} from './worker-http-tokens';
+import { mergeWorkerHttpContext } from './worker-http-context-utils';
 
 /**
  * Shape of a synthetic HTTP 202 response returned by `offlineSyncQueueInterceptor`
@@ -168,71 +163,6 @@ function isOfflineQueuedResponse(response: HttpResponse<unknown>): boolean {
     typeof record['queueId'] === 'string' &&
     record['queueId'].length > 0
   );
-}
-
-function buildMergedContext(
-  baseContext: HttpContext | undefined,
-  requestContext: HttpContext | undefined,
-  baseWorkerContext: Record<string, unknown> | undefined,
-  requestWorkerContext: Record<string, unknown> | undefined,
-  worker: string | null | undefined,
-  timeout: number | undefined,
-  signal: AbortSignal,
-): { context: HttpContext; workerContext: Record<string, unknown> | undefined } {
-  const ctx = new HttpContext();
-  let mergedWorkerContext: Record<string, unknown> | undefined;
-
-  if (baseContext) {
-    for (const token of baseContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = baseContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
-        }
-      } else {
-        ctx.set(token, baseContext.get(token));
-      }
-    }
-  }
-
-  if (baseWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...baseWorkerContext };
-  }
-
-  if (requestContext) {
-    for (const token of requestContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = requestContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
-        }
-      } else {
-        ctx.set(token, requestContext.get(token));
-      }
-    }
-  }
-
-  if (requestWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...requestWorkerContext };
-  }
-
-  if (mergedWorkerContext !== undefined) {
-    ctx.set(WORKER_HTTP_CONTEXT, mergedWorkerContext);
-  }
-
-  if (worker !== undefined) {
-    ctx.set(WORKER_TARGET, worker);
-  } else if (!ctx.has(WORKER_TARGET)) {
-    ctx.set(WORKER_TARGET, null);
-  }
-
-  if (timeout !== undefined) {
-    ctx.set(WORKER_HTTP_TIMEOUT, timeout);
-  }
-
-  ctx.set(WORKER_HTTP_SIGNAL, signal);
-
-  return { context: ctx, workerContext: mergedWorkerContext };
 }
 
 function observableResponseToPromise<T>(
@@ -393,15 +323,15 @@ export function workerHttpMutation<
 
       const effectiveWorker = reqWorker !== undefined ? reqWorker : options?.worker;
       const effectiveTimeout = reqTimeout !== undefined ? reqTimeout : options?.timeout;
-      const { context: builtContext, workerContext: mergedWorkerContext } = buildMergedContext(
-        options?.context,
-        reqContext,
-        options?.workerContext,
-        reqWorkerContext,
-        effectiveWorker,
-        effectiveTimeout,
-        abortSignal,
-      );
+      const { context: builtContext, workerContext: mergedWorkerContext } = mergeWorkerHttpContext({
+        baseContext: options?.context,
+        requestContext: reqContext,
+        baseWorkerContext: options?.workerContext,
+        requestWorkerContext: reqWorkerContext,
+        worker: effectiveWorker,
+        timeout: effectiveTimeout,
+        signal: abortSignal,
+      });
 
       let response$: Observable<HttpResponse<TResult>>;
       if (workerHttpClient) {

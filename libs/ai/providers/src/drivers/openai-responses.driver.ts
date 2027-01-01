@@ -4,10 +4,7 @@ import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiWireUsage, OpenAiResponsesProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { buildWireUsage, isPlainRecord } from './driver-utils';
 
 function serializeResponsesChatMessages(
   chatMessages: readonly AiChatMessage[],
@@ -67,23 +64,15 @@ function parseResponsesUsage(
     return undefined;
   }
 
-  const inputTokens =
-    typeof rawUsage['input_tokens'] === 'number' ? rawUsage['input_tokens'] : undefined;
-  const outputTokens =
-    typeof rawUsage['output_tokens'] === 'number' ? rawUsage['output_tokens'] : undefined;
-  const totalTokens =
-    typeof rawUsage['total_tokens'] === 'number' ? rawUsage['total_tokens'] : undefined;
-
-  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined) {
-    return undefined;
-  }
-
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : {}),
-    ...(outputTokens !== undefined ? { outputTokens } : {}),
-    ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
-    ...(contextWindow !== undefined ? { contextWindow } : {}),
-  };
+  return buildWireUsage({
+    inputTokens:
+      typeof rawUsage['input_tokens'] === 'number' ? rawUsage['input_tokens'] : undefined,
+    outputTokens:
+      typeof rawUsage['output_tokens'] === 'number' ? rawUsage['output_tokens'] : undefined,
+    contextUsage:
+      typeof rawUsage['total_tokens'] === 'number' ? rawUsage['total_tokens'] : undefined,
+    contextWindow,
+  });
 }
 
 function parseFunctionCallItem(item: unknown): AiToolCall | null {
