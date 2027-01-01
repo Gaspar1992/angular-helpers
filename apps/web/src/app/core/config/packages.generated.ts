@@ -125,8 +125,21 @@ export const GENERATED_METADATA = {
       'WebUsbService',
     ],
   },
+  documentedApiCounts: {
+    core: 36,
+    'browser-web-apis': 70,
+    security: 13,
+    'worker-http': 10,
+    storage: 8,
+    openlayers: 23,
+    yjs: 7,
+    ai: 36,
+    testing: 10,
+    schematics: 3,
+  },
 } as const;
 
 // Convenience exports
 export const SERVICE_COUNT = GENERATED_METADATA.browserWebApis.serviceCount;
 export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
+export const DOCUMENTED_API_COUNTS = GENERATED_METADATA.documentedApiCounts;
