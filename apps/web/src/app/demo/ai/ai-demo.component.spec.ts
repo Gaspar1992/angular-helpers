@@ -420,4 +420,38 @@ describe('AiDemoComponent', () => {
 
     fixture.destroy();
   });
+
+  it('renders all 7 capability suites inside a compact single-row scrollable tab strip', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>(
+      '[data-testid="ai-demo-tab-strip"] nav[role="tablist"]',
+    );
+    expect(tablist).toBeTruthy();
+    expect(tablist?.classList.contains('flex-nowrap')).toBe(true);
+    expect(tablist?.classList.contains('tab-strip-list--wrap')).toBe(false);
+
+    const tabs = Array.from(tablist!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs).toHaveLength(7);
+    expect(tabs.map((tab) => tab.id)).toEqual([
+      'ai-tab-chat',
+      'ai-tab-agent',
+      'ai-tab-tasks',
+      'ai-tab-resources',
+      'ai-tab-forms',
+      'ai-tab-persistence',
+      'ai-tab-telemetry',
+    ]);
+
+    fixture.destroy();
+  });
 });
