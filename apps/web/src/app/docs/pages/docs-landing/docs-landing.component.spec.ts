@@ -205,7 +205,7 @@ describe('DocsLandingComponent', () => {
     );
   });
 
-  it('reactively filters to 8 packages and 113 APIs without Yjs CRDT or Testing under Angular v21', () => {
+  it('reactively filters to all 10 packages and 130 APIs including Yjs CRDT and Testing under Angular v21', () => {
     const versionService = TestBed.inject(DocsVersionService);
     versionService.setVersion(AngularVersion.v21);
     fixture.detectChanges();
@@ -214,19 +214,19 @@ describe('DocsLandingComponent', () => {
     const explorerLink = el.querySelector(
       '[data-testid="docs-landing-api-explorer-link"]',
     ) as HTMLAnchorElement | null;
-    expect(explorerLink?.textContent).toContain('Explore API Catalog (113 APIs)');
+    expect(explorerLink?.textContent).toContain('Explore API Catalog (130 APIs)');
 
     const cards = Array.from(el.querySelectorAll('article'));
-    expect(cards.length).toBe(8);
+    expect(cards.length).toBe(10);
 
     const titles = cards.map((card) => card.querySelector('h3')?.textContent?.trim());
-    expect(titles).not.toContain('Yjs CRDT');
-    expect(titles).not.toContain('Testing Utilities');
+    expect(titles).toContain('Yjs CRDT');
+    expect(titles).toContain('Testing Utilities');
 
     const markdownService = TestBed.inject(DocsMarkdownService);
     const md = markdownService.toMarkdown('https://example.com/docs?v=21');
-    expect(md).not.toContain('@angular-helpers/yjs');
-    expect(md).not.toContain('@angular-helpers/testing');
+    expect(md).toContain('@angular-helpers/yjs');
+    expect(md).toContain('@angular-helpers/testing');
   });
 
   it('scopes API Explorer CTA and package card links to ?v= only and strips route-local query params', async () => {

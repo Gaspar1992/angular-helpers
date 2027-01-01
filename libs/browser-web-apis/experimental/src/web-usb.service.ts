@@ -1,10 +1,10 @@
 import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
-import {
-  type UsbDeviceFilterDef,
-  type UsbDeviceRef,
-  type NavigatorWithExperimentalApis,
+import type {
+  UsbDeviceFilterDef,
+  UsbDeviceRef,
+  NavigatorWithExperimentalApis,
 } from './experimental-apis.types';
 
 export type { UsbDeviceFilterDef, UsbDeviceRef };

@@ -7,7 +7,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { type Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 import type { DeviceSensorBaseService } from '../services/base/device-sensor-base.service';
 import type { DeviceSensorConfig } from '../utils/device-orientation.utils';
 

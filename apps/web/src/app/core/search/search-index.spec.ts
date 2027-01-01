@@ -3,9 +3,12 @@ import {
   buildSearchIndex,
   DEFAULT_SEARCH_LIMIT,
   searchIndex,
+  searchIndexWithMeta,
   splitHighlightSegments,
   SUGGESTED_SEARCH_QUERIES,
 } from './search-index';
+import { AngularVersion } from '../../docs/models/angular-version.model';
+import { getExcludedNavRoutesForVersion } from '../../docs/config/docs-nav.data';
 
 describe('search-index', () => {
   const index = buildSearchIndex();
@@ -432,5 +435,77 @@ describe('search-index', () => {
 
     expect(spanishPost?.result.lang).toBe('es');
     expect(englishPost?.result.lang).toBeUndefined();
+  });
+
+  it('filters by category and package before slicing for broad queries (signal, inject, ai, map)', () => {
+    const signalDemos = searchIndex(index, 'signal', { category: 'demos' });
+    expect(signalDemos.length).toBeGreaterThan(0);
+    expect(signalDemos.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
+    expect(signalDemos.every((r) => r.category === 'demos')).toBe(true);
+
+    const signalGuides = searchIndex(index, 'signal', { category: 'guides' });
+    expect(signalGuides.length).toBeGreaterThan(0);
+    expect(signalGuides.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
+    expect(signalGuides.every((r) => r.category === 'guides')).toBe(true);
+
+    const injectGuides = searchIndex(index, 'inject', { category: 'guides' });
+    expect(injectGuides.length).toBeGreaterThan(0);
+    expect(injectGuides.every((r) => r.category === 'guides')).toBe(true);
+
+    const aiDemos = searchIndex(index, 'ai', { category: 'demos' });
+    expect(aiDemos.length).toBeGreaterThan(0);
+    expect(aiDemos.every((r) => r.category === 'demos')).toBe(true);
+
+    const mapOpenlayers = searchIndex(index, 'map', { packageId: 'openlayers' });
+    expect(mapOpenlayers.length).toBeGreaterThan(0);
+    expect(mapOpenlayers.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
+    expect(
+      mapOpenlayers.every(
+        (r) =>
+          r.packageId === 'openlayers' ||
+          r.url.startsWith('/docs/openlayers') ||
+          r.url.startsWith('/demo/openlayers'),
+      ),
+    ).toBe(true);
+
+    // Package filtering resolves /demo/browser-apis to browser-web-apis
+    const browserApiDemos = searchIndex(index, 'battery', {
+      category: 'demos',
+      packageId: 'browser-web-apis',
+    });
+    expect(browserApiDemos.length).toBeGreaterThan(0);
+    expect(browserApiDemos.some((r) => r.url === '/demo/browser-apis')).toBe(true);
+  });
+
+  it('applies Angular v21 exclusion before slicing to modal limit (20) and suggestion limit (4)', () => {
+    const excludedV21 = getExcludedNavRoutesForVersion(AngularVersion.v21);
+
+    const v21SignalModal = searchIndex(index, 'signal', { version: AngularVersion.v21 });
+    expect(v21SignalModal.length).toBe(DEFAULT_SEARCH_LIMIT);
+    expect(v21SignalModal.every((r) => !excludedV21.has(r.url))).toBe(true);
+
+    const v21SignalSuggestions = searchIndex(index, 'signal', {
+      version: AngularVersion.v21,
+      limit: 4,
+    });
+    expect(v21SignalSuggestions.length).toBe(4);
+    expect(v21SignalSuggestions.every((r) => !excludedV21.has(r.url))).toBe(true);
+  });
+
+  it('returns accurate version-filtered unfilteredCount even when active category and package filters yield zero matches', () => {
+    const allV22 = searchIndexWithMeta(index, 'signal', { version: AngularVersion.v22 });
+    const allV21 = searchIndexWithMeta(index, 'signal', { version: AngularVersion.v21 });
+    expect(allV22.unfilteredCount).toBeGreaterThan(DEFAULT_SEARCH_LIMIT);
+    expect(allV21.unfilteredCount).toBeGreaterThan(DEFAULT_SEARCH_LIMIT);
+    expect(allV21.unfilteredCount).toBeLessThan(allV22.unfilteredCount);
+
+    // Zero overlapping matches under an impossible combination still reports the full unfilteredCount
+    const zeroOverlap = searchIndexWithMeta(index, 'injectBattery', {
+      category: 'demos',
+      packageId: 'security',
+      version: AngularVersion.v22,
+    });
+    expect(zeroOverlap.results).toEqual([]);
+    expect(zeroOverlap.unfilteredCount).toBeGreaterThan(0);
   });
 });

@@ -1,4 +1,4 @@
-import { SERVICE_COUNT, INJECT_FN_COUNT } from './packages.generated';
+import { DOCUMENTED_API_COUNTS, INJECT_FN_COUNT, SERVICE_COUNT } from './packages.generated';
 import { formatInstallCommand } from './release-channel';
 
 export interface PackageInfo {
@@ -41,7 +41,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: [`${SERVICE_COUNT} services`, 'Signals'],
     promise: 'lightweight',
-    serviceCount: SERVICE_COUNT,
+    serviceCount: DOCUMENTED_API_COUNTS['browser-web-apis'],
   },
   {
     icon: '🛡️',
@@ -66,6 +66,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['ReDoS Prevention', 'Crypto'],
     promise: 'robust',
+    serviceCount: DOCUMENTED_API_COUNTS.security,
   },
   {
     icon: '🚀',
@@ -88,6 +89,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['Web Workers', 'Performance'],
     promise: 'performance',
+    serviceCount: DOCUMENTED_API_COUNTS['worker-http'],
   },
   {
     icon: '💾',
@@ -111,7 +113,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['Offline First', 'AES-GCM'],
     promise: 'performance',
-    serviceCount: 5,
+    serviceCount: DOCUMENTED_API_COUNTS.storage,
   },
   {
     icon: '🗺️',
@@ -135,7 +137,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['GIS', 'Maps'],
     promise: 'lightweight',
-    serviceCount: 24,
+    serviceCount: DOCUMENTED_API_COUNTS.openlayers,
   },
   {
     icon: '🔄',
@@ -158,7 +160,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: 'NEW',
     tags: ['CRDT', 'Signals'],
     promise: 'performance',
-    serviceCount: 6,
+    serviceCount: DOCUMENTED_API_COUNTS.yjs,
   },
   {
     icon: '✨',
@@ -183,7 +185,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: 'NEW',
     tags: ['Prompt API', 'WebMCP', 'Signals'],
     promise: 'lightweight',
-    serviceCount: 36,
+    serviceCount: DOCUMENTED_API_COUNTS.ai,
   },
   {
     icon: '⚡',
@@ -207,20 +209,21 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['Workers', 'Platform', 'Signals'],
     promise: 'lightweight',
-    serviceCount: 33,
+    serviceCount: DOCUMENTED_API_COUNTS.core,
   },
   {
     icon: '🧪',
     name: 'testing',
     title: 'Testing Utilities',
     npmPackage: '@angular-helpers/testing',
-    tagline: 'Mocks, fakes, and test harnesses for workers and browser APIs.',
+    tagline:
+      'Zoneless component rendering, accessible DOM queries, mocks, and headless browser helpers.',
     description:
-      'First-class testing helpers to mock Web Workers, fake browser APIs, and assert on Signal state streams without spinning up real threads.',
+      'Testing Library-style component and DOM testing utilities for modern Angular: zoneless render(), accessible queries (screen, within, userEvent, waitFor), MockComponent, MockPipe, provideMockHttp, signal testing helpers, and headless browser mocks (mockWebCrypto, createMockStorage).',
     highlights: [
-      'Mock worker pool and off-thread RPC fakes',
-      'In-memory WebCrypto and Storage test harnesses',
-      'Signal state emission assertion utilities',
+      'Zoneless render() with typed inputs/outputs & accessible queries (screen, within, userEvent, waitFor)',
+      'MockComponent, MockPipe, provideMockService, and provideMockHttp() testing harnesses',
+      'Signal testing helpers & headless browser mocks (mockWebCrypto, createMockStorage)',
       'Zero test-runner friction (Vitest & Jest ready)',
     ],
     highlightsLabel: 'Testing helpers',
@@ -228,9 +231,9 @@ export const PACKAGES: readonly PackageInfo[] = [
     docsLink: '/docs/testing',
     demoLink: '/demo/testing',
     badge: null,
-    tags: ['Testing', 'Vitest', 'Mocks'],
+    tags: ['Testing', 'Vitest', 'Zoneless'],
     promise: 'robust',
-    serviceCount: 9,
+    serviceCount: DOCUMENTED_API_COUNTS.testing,
   },
   {
     icon: '🛠️',
@@ -239,7 +242,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     npmPackage: '@angular-helpers/schematics',
     tagline: 'One-command ng-add onboarding, Browser API services, and zoneless signal stores.',
     description:
-      'Angular CLI schematics for Angular 22+ applications. Wire @angular-helpers/browser-web-apis into app.config.ts with ng add, or scaffold typed standalone Browser Web API wrapper services and zoneless signal stores with matching unit tests.',
+      'Angular CLI schematics for Angular 20–22 applications. Wire @angular-helpers/browser-web-apis into app.config.ts with ng add, or scaffold typed standalone Browser Web API wrapper services and zoneless signal stores with matching unit tests.',
     highlights: [
       'ng-add: Install @angular-helpers/browser-web-apis & wire provideBrowserWebApis()',
       'api-service: Scaffold typed standalone Browser Web API wrapper services + specs',
@@ -252,7 +255,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['Angular CLI', 'Generators', 'Signals'],
     promise: 'robust',
-    serviceCount: 3,
+    serviceCount: DOCUMENTED_API_COUNTS.schematics,
   },
 ];
 

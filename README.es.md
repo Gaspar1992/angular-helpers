@@ -35,7 +35,7 @@
 
 ### Puntos de entrada secundarios por dominio
 
-Para un tree-shaking óptimo, `@angular-helpers/browser-web-apis` y `@angular-helpers/security` también exponen 14 puntos de entrada secundarios organizados por dominio:
+Para un tree-shaking óptimo, `@angular-helpers/browser-web-apis` y `@angular-helpers/security` también exponen 16 puntos de entrada secundarios organizados por dominio:
 
 | Punto de entrada                                                                 | Propósito                                                                                                | Docs                                                                                             |
 | :------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |

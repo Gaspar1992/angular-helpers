@@ -60,6 +60,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/yjs/inject-yjs-broadcast-channel',
+    description:
+      'Synchronizes a Y.Doc across same-origin browser tabs over the native BroadcastChannel API with zero external runtime dependencies. Supports static or reactive Signal inputs, bidirectional state-vector handshake on connect, echo-loop prevention, and SSR-safe fallback.',
+    fnName: 'injectYjsBroadcastChannel',
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/yjs/broadcast-channel',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/yjs/yjs-text-directive',
     description:
       'Angular directive that binds a Y.Text CRDT instance to an <input> or <textarea> element. Automatically synchronizes collaborative edits bidirectionally and retains cursor and selection position across concurrent remote changes.',

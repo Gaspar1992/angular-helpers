@@ -15,37 +15,92 @@ export async function getOverviewConfig(
       const { CORE_SERVICES: coreServices } = isV21
         ? await import('../data/v21/core.data')
         : await import('../data/v22/core.data');
+      const platformItems = coreServices.filter((s) => s.category === 'platform');
+      const signalItems = coreServices.filter((s) => s.category === 'signals');
+      const stateItems = coreServices.filter((s) => s.category === 'state');
+      const formsItems = coreServices.filter((s) => s.category === 'forms');
+      const routerItems = coreServices.filter((s) => s.category === 'router');
+      const rxjsInteropItems = coreServices.filter((s) => s.category === 'rxjs-interop');
+      const workerItems = coreServices.filter((s) => s.category === 'workers');
+      const groups = [
+        {
+          label: 'Platform & DI',
+          icon: '🖥️',
+          filterId: 'platform',
+          items: platformItems,
+        },
+        {
+          label: 'Signal Primitives',
+          icon: '⚡',
+          filterId: 'signals',
+          items: signalItems,
+        },
+        {
+          label: 'Signal State (@angular-helpers/core/state)',
+          icon: '🧠',
+          filterId: 'state',
+          items: stateItems,
+        },
+        {
+          label: 'Reactive Forms (@angular-helpers/core/forms)',
+          icon: '📝',
+          filterId: 'forms',
+          items: formsItems,
+        },
+        {
+          label: 'Router Signals (@angular-helpers/core/router)',
+          icon: '🧭',
+          filterId: 'router',
+          items: routerItems,
+        },
+        {
+          label: 'RxJS Interop (@angular-helpers/core/rxjs-interop)',
+          icon: '🔁',
+          filterId: 'rxjs-interop',
+          items: rxjsInteropItems,
+        },
+        {
+          label: 'Workers & Transferables',
+          icon: '⚙️',
+          filterId: 'workers',
+          items: workerItems,
+        },
+      ].filter((group) => group.items.length > 0);
+      const entryPointFilters = [
+        { id: 'all', label: 'All', count: coreServices.length },
+        ...(platformItems.length > 0
+          ? [{ id: 'platform', label: 'Platform & DI', count: platformItems.length }]
+          : []),
+        ...(signalItems.length > 0
+          ? [{ id: 'signals', label: 'Signals', count: signalItems.length }]
+          : []),
+        ...(stateItems.length > 0
+          ? [{ id: 'state', label: 'State (/state)', count: stateItems.length }]
+          : []),
+        ...(formsItems.length > 0
+          ? [{ id: 'forms', label: 'Forms (/forms)', count: formsItems.length }]
+          : []),
+        ...(routerItems.length > 0
+          ? [{ id: 'router', label: 'Router (/router)', count: routerItems.length }]
+          : []),
+        ...(rxjsInteropItems.length > 0
+          ? [{ id: 'rxjs-interop', label: 'RxJS (/rxjs-interop)', count: rxjsInteropItems.length }]
+          : []),
+        ...(workerItems.length > 0
+          ? [{ id: 'workers', label: 'Workers', count: workerItems.length }]
+          : []),
+      ];
       return {
         packageName: 'core',
         npmPackage: '@angular-helpers/core',
-        lead: 'Shared primitives used across all Angular Helpers packages — reactive signal operators, lightweight signal state, platform detection, Transferable helpers, and Worker pooling.',
+        lead: 'Shared primitives used across all Angular Helpers packages — reactive signal operators, lightweight signal state, Reactive Forms and Router signal bridges, optional RxJS interop, platform detection, Transferable helpers, and Worker pooling.',
+        entryPointFilters: entryPointFilters.length > 1 ? entryPointFilters : undefined,
         providerExample: `import { debouncedSignal, injectPlatform, injectWorkerPool } from '@angular-helpers/core';
 import { signalState, patchState, withStorageSync } from '@angular-helpers/core/state';
 
 // No provider setup required — all utilities are standalone functions.
 // pnpm add @angular-helpers/core`,
-        serviceGroups: [
-          {
-            label: 'Platform & DI',
-            icon: '🖥️',
-            items: coreServices.filter((s) => s.category === 'platform'),
-          },
-          {
-            label: 'Signal Primitives',
-            icon: '⚡',
-            items: coreServices.filter((s) => s.category === 'signals'),
-          },
-          {
-            label: 'Signal State (@angular-helpers/core/state)',
-            icon: '🧠',
-            items: coreServices.filter((s) => s.category === 'state'),
-          },
-          {
-            label: 'Workers & Transferables',
-            icon: '⚙️',
-            items: coreServices.filter((s) => s.category === 'workers'),
-          },
-        ].filter((group) => group.items.length > 0),
+        serviceGroups: groups,
       };
     }
     case 'browser-web-apis': {
