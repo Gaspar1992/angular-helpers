@@ -18,7 +18,7 @@ import {
   type MutationSignal,
   type MutationSignalOptions,
 } from '@angular-helpers/core';
-import type { Observable, Subscription } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type {
@@ -27,6 +27,7 @@ import type {
 } from './worker-http-backend.types';
 import { WorkerHttpClient, type WorkerRequestOptions } from './worker-http-client';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
+import { observableFirstToPromise } from './worker-http-resource-utils';
 
 /**
  * Shape of a synthetic HTTP 202 response returned by `offlineSyncQueueInterceptor`
@@ -165,48 +166,14 @@ function isOfflineQueuedResponse(response: HttpResponse<unknown>): boolean {
   );
 }
 
-function observableResponseToPromise<T>(
+async function observableResponseToPromise<T>(
   source: Observable<HttpResponse<T>>,
   abortSignal: AbortSignal,
 ): Promise<HttpResponse<T> | undefined> {
-  if (abortSignal.aborted) {
-    return Promise.resolve(undefined);
-  }
-
-  return new Promise<HttpResponse<T> | undefined>((resolve, reject) => {
-    let settled = false;
-    let subscription: Subscription | null = null;
-
-    const finish = (cb: () => void): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      abortSignal.removeEventListener('abort', onAbort);
-      const activeSub = subscription;
-      subscription = null;
-      activeSub?.unsubscribe();
-      cb();
-    };
-
-    const onAbort = (): void => {
-      finish(() => resolve(undefined));
-    };
-
-    abortSignal.addEventListener('abort', onAbort, { once: true });
-
-    const sub = source.subscribe({
-      next: (response) => finish(() => resolve(response)),
-      error: (err: unknown) => finish(() => reject(err)),
-      complete: () => finish(() => resolve(undefined)),
-    });
-
-    if (settled) {
-      sub.unsubscribe();
-    } else {
-      subscription = sub;
-    }
+  const result = await observableFirstToPromise(source, abortSignal, {
+    ignoreErrorWhenAborted: false,
   });
+  return result.aborted ? undefined : result.value;
 }
 
 function isPureTagOnlyFilter(filter: CacheInvalidationFilter): boolean {
