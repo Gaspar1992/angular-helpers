@@ -2,6 +2,7 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { Title, Meta } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { PACKAGES } from '../config/packages.data';
+import type { AppLocale } from './locale.service';
 
 export {
   getPackageSpotlightImage,
@@ -170,12 +171,15 @@ export class SeoService {
     }
   }
 
-  setNotFound(path?: string): void {
+  setNotFound(path?: string, locale: AppLocale = 'en'): void {
+    const isSpanish = locale === 'es';
     this.updateMetadata({
-      title: 'Not Found',
-      description:
-        'The requested page could not be found. Search the Angular Helpers documentation or browse a valid section.',
+      title: isSpanish ? 'Página no encontrada' : 'Not Found',
+      description: isSpanish
+        ? 'No se pudo encontrar la página solicitada. Busca en la documentación de Angular Helpers o explora una sección válida.'
+        : 'The requested page could not be found. Search the Angular Helpers documentation or browse a valid section.',
       url: path ?? this.router?.url ?? '/404',
+      locale: isSpanish ? 'es_ES' : this.defaultLocale,
       robots: 'noindex, nofollow',
     });
   }

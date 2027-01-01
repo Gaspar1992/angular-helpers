@@ -2,7 +2,7 @@ import { DOCUMENT, ElementRef, inject, isSignal, NgZone, PLATFORM_ID } from '@an
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 import { type EventListenerCleanup, injectEventListener } from './inject-event-listener';
 
 /**

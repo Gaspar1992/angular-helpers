@@ -256,4 +256,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/openlayers/interactions',
     symbolKind: 'component',
   },
+  {
+    route: '/docs/openlayers/on-map-ready',
+    description:
+      'Tree-shakeable lifecycle helper from @angular-helpers/openlayers/core that runs a callback once after the next render when the OpenLayers Map instance becomes available, and guarantees cleanup via DestroyRef.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/openlayers/core',
+    symbolKind: 'function',
+  },
 ];
