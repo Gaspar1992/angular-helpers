@@ -69,10 +69,10 @@ runs:
       shell: bash
       run: echo "dir=$(pnpm store path | tail -n 1)" >> "$GITHUB_OUTPUT"
 
-    - name: Cache workspace node_modules
+    - name: Restore workspace node_modules cache
       id: node-modules-cache
       if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           node_modules
@@ -91,10 +91,21 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
 
-    - name: Cache Playwright browsers
+    - name: Save workspace node_modules cache
+      if: inputs.install-deps == 'true' && inputs.node-modules-cache == 'true' && steps.node-modules-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          node_modules
+          apps/*/node_modules
+          libs/*/node_modules
+          ${{ steps.pnpm-store.outputs.dir }}/links
+        key: ${{ runner.os }}-node-modules-v2-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+
+    - name: Restore Playwright browsers cache
       id: playwright-cache
       if: inputs.playwright-cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ inputs.playwright-cache-key }}-${{ hashFiles('pnpm-lock.yaml') }}

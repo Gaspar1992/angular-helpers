@@ -77,6 +77,14 @@ export type {
   WorkerHttpResourceRequestInput,
 } from './worker-http-resource';
 
+export { workerHttpInfiniteResource } from './worker-http-infinite-resource';
+export type {
+  WorkerHttpInfiniteResourceOptions,
+  WorkerHttpInfiniteResourceRef,
+  WorkerHttpInfiniteResourceRequestFactory,
+  WorkerHttpInfiniteResourceStatus,
+} from './worker-http-infinite-resource';
+
 export { workerHttpMutation } from './worker-http-mutation';
 export type {
   WorkerHttpMutation,

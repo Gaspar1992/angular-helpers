@@ -613,23 +613,35 @@ describe('BlogComponent', () => {
     ).length;
     expect(el.querySelectorAll('article').length).toBe(expectedEsCoreCount);
 
-    // Combine with search query that matches nothing, then clear all filters
+    // Combine with search query that matches nothing, then clear search/topic filters while keeping ES active
     const input = el.querySelector<HTMLInputElement>('#blog-article-search')!;
     input.value = 'xyznomatch';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
     expect(el.querySelectorAll('article').length).toBe(0);
+    expect(el.textContent).toContain(`para explorar los ${expectedEsCount} artículos`);
     const clearBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
       (btn) => btn.textContent?.trim() === 'Limpiar filtros',
     );
     clearBtn?.click();
     fixture.detectChanges();
 
-    expect(el.querySelectorAll('article').length).toBe(BLOG_POSTS.length);
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
     expect(
-      el.querySelector<HTMLButtonElement>('button[data-lang="all"]')?.getAttribute('aria-pressed'),
+      el.querySelector<HTMLButtonElement>('button[data-lang="es"]')?.getAttribute('aria-pressed'),
     ).toBe('true');
+    expect(announceMock).toHaveBeenCalledWith(
+      `Filtros limpiados. Mostrando los ${expectedEsCount} artículos.`,
+    );
+
+    // Explicit language switching via segmented control still returns to all articles
+    const allLangBtn = el.querySelector<HTMLButtonElement>('button[data-lang="all"]');
+    allLangBtn?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('article').length).toBe(BLOG_POSTS.length);
+    expect(allLangBtn?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('sets lang="es" on Spanish post card titles and excerpts while keeping English cards unannotated', () => {
@@ -1216,15 +1228,20 @@ describe('BlogComponent', () => {
     expect(doc.documentElement.getAttribute('lang')).toBe('en');
     expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
 
-    // Switch back to ES, trigger empty state, and clear filters -> restores English locale
+    // Switch back to ES, trigger empty state, and clear filters -> preserves Spanish locale and lang=es URL
     esBtn?.click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    expect(router.url).toBe('/blog?lang=es');
 
     const input = el.querySelector<HTMLInputElement>('#blog-article-search')!;
     input.value = 'xyznomatch123';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toContain('lang=es');
+    expect(router.url).toContain('q=xyznomatch123');
 
     const clearBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
       (btn) => btn.textContent?.trim() === 'Limpiar filtros',
@@ -1233,6 +1250,19 @@ describe('BlogComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(router.url).toBe('/blog?lang=es');
+    expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+
+    // Explicitly switching back to All languages restores English locale
+    const allLangBtn = el.querySelector<HTMLButtonElement>('button[data-lang="all"]');
+    allLangBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/blog');
     expect(doc.documentElement.getAttribute('lang')).toBe('en');
     expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
   });
