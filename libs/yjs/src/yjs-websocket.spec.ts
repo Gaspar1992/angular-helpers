@@ -697,7 +697,7 @@ describe('injectYjsWebsocket', () => {
 
       // Switch room before room-a's token resolves
       roomName.set('room-b');
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(resolvers).toHaveLength(2);
 
       // Resolve stale room-a token — must NOT open a socket or overwrite room-b params
@@ -933,7 +933,7 @@ describe('injectYjsWebsocket', () => {
       );
       const teardownWait = switchRef.whenSynced();
       roomName.set(null);
-      TestBed.flushEffects();
+      TestBed.tick();
       await expect(teardownWait).rejects.toThrow('torn down');
       await expect(switchRef.whenSynced()).rejects.toThrow('paused');
 
@@ -1002,7 +1002,7 @@ describe('injectYjsWebsocket', () => {
       expect(() => recoverRef.connect()).not.toThrow();
 
       roomName.set('recover-room');
-      TestBed.flushEffects();
+      TestBed.tick();
       recoverRef.provider!.emit('connection-close', [
         { code: 4401, reason: 'Unauthorized' } as CloseEvent,
         recoverRef.provider!,

@@ -966,7 +966,7 @@ describe('aiResource', () => {
         }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(runSpy).toHaveBeenCalledTimes(1);
       await Promise.all(pendingTaskPromises);
 
@@ -1068,7 +1068,7 @@ describe('aiResource', () => {
         }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.all(pendingTaskPromises);
 
       expect(serverSession.promptStructured).toHaveBeenCalledTimes(1);
@@ -1164,7 +1164,7 @@ describe('aiResource', () => {
         }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.all(pendingTaskPromises);
 
       expect(resource.availability()).toBe('unavailable');
@@ -1200,7 +1200,7 @@ describe('aiResource', () => {
         }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.all(perHandleTasks);
       expect(optInResource.value()).toBe('Per-handle SSR');
       expect(optInResource.status()).toBe('resolved');
@@ -1244,7 +1244,7 @@ describe('aiResource', () => {
           }),
         );
 
-        TestBed.flushEffects();
+        TestBed.tick();
         await vi.advanceTimersByTimeAsync(250);
         await Promise.all(pendingTaskPromises);
 
@@ -1297,7 +1297,7 @@ describe('aiResource', () => {
         }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
       await Promise.all(pendingTaskPromises);
 
       expect(resource.status()).toBe('resolved');
