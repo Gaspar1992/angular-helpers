@@ -519,14 +519,14 @@ describe('verify-npm-parity helpers', () => {
       assert.equal(emptyResult.issues.length, 1);
       assert.match(emptyResult.issues[0].message, /empty "readme" field/);
 
+      const [presentDiscoveryUrl, ...expectedMissingUrls] = REQUIRED_README_DISCOVERY_URLS;
       const missingLinksPackages = new Map([
         [
           '@angular-helpers/core',
           {
             name: '@angular-helpers/core',
             version: '22.10.0',
-            readme:
-              '# @angular-helpers/core\n\n[Blog](https://gaspar1992.github.io/angular-helpers/blog)',
+            readme: `# @angular-helpers/core\n\n[Blog](${presentDiscoveryUrl})`,
             readmeFilename: 'README.md',
             subpaths: new Map([['.', new Set(['signalDebounced'])]]),
             schematics: new Set(),
@@ -539,10 +539,11 @@ describe('verify-npm-parity helpers', () => {
         publishedPackages: missingLinksPackages,
       });
       assert.equal(missingLinksResult.status, 'failed');
-      assert.equal(missingLinksResult.issues.length, REQUIRED_README_DISCOVERY_URLS.length - 1);
-      assert.ok(
-        missingLinksResult.issues.some((issue) =>
-          issue.message.includes('https://gaspar1992.github.io/angular-helpers/es'),
+      assert.deepEqual(
+        missingLinksResult.issues.map((issue) => issue.message),
+        expectedMissingUrls.map(
+          (url) =>
+            `Published npm packument README for @angular-helpers/core@22.10.0 is missing required discovery link "${url}".`,
         ),
       );
     } finally {
