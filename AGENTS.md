@@ -77,7 +77,7 @@ When multiple concurrent `apps/web` or `apps/web-e2e` UI polish/accessibility ta
 Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
 
 ```bash
-# 1. Static checks, script parity, and schematics (CI runs these in static-and-packages)
+# 1. Static checks, script parity, dependency audit, and schematics (CI runs these in static-and-packages)
 pnpm run format:check
 pnpm run lint
 pnpm exec knip
@@ -114,6 +114,10 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
+- **CI job scoping (`changes` gate) and merged audit**: `pnpm run audit:deps` runs inside `static-and-packages` (there is no standalone `dependency-audit` job). On `push` to `main`, `.github/workflows/ci.yml` sets all gate outputs to `true` and runs the complete suite (including `cross-browser-smoke`). On `pull_request`, `static-and-packages`, `unit-tests`, `unit-tests-merge`, and both aggregators (`Lint, format and unit tests` and `Browser tests (chromium)`) always run, while the `changes` job (`scripts/detect-ci-changes.mjs`) scopes optional jobs:
+  - Shared root config changes (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json`, `tsconfig*.json`, `vitest.config.ts`, `.nvmrc`, `.github/workflows/ci.yml`, `.github/actions/setup/**`, or `scripts/**`) set `run_full=true` and run all PR jobs.
+  - Otherwise, `build-packages`, `validate-packages`, and `angular-lts-compat` run when `pnpm nx show projects --affected` includes any `@angular-helpers/*` library (`run_packages=true`); `build-web` and `browser-tests-shard` run when `apps/web/**`, `apps/web-e2e/**`, or `vite.config.ts` change (`run_web=true`); `docs-consistency` runs when `docs/**`, `apps/web/src/app/docs/**`, `apps/web/src/app/demo/**`, `libs/*/README.md`, `libs/*/package.json`, or `scripts/verify-*` change (`run_docs=true`).
+  - Both aggregator jobs fail if `changes` fails or if any gated upstream job is unexpectedly skipped when its gate output is `true`. Locally, run the full command sequence above (or the subset matching your changes) before opening a PR.
 - `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, library `libs/**/*.ts` OnPush enforcement, and Web Worker `no-restricted-imports` globs against secondary entry points) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation and release guardrails in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`, `if: github.ref == 'refs/heads/main'` on `jobs.publish`, `workflow_dispatch.inputs.dry_run.default: true`, and `persist-credentials: false` on `actions/checkout`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
 - To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.

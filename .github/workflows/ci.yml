@@ -24,27 +24,53 @@ env:
 permissions: {}
 
 jobs:
-  dependency-audit:
-    name: Dependency vulnerability audit
-    needs: static-and-packages
+  changes:
+    name: Detect changed scopes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      run_packages: ${{ steps.detect.outputs.run_packages }}
+      run_web: ${{ steps.detect.outputs.run_web }}
+      run_docs: ${{ steps.detect.outputs.run_docs }}
+      run_full: ${{ steps.detect.outputs.run_full }}
     steps:
       - name: Checkout repository
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Setup workspace
+        if: github.event_name == 'pull_request'
         uses: ./.github/actions/setup
         with:
           node-modules-cache: 'true'
 
-      - name: Run dependency vulnerability audit
-        run: pnpm run audit:deps
+      - name: Compute CI job gates
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            {
+              echo "run_full=true"
+              echo "run_packages=true"
+              echo "run_web=true"
+              echo "run_docs=true"
+            } >> "$GITHUB_OUTPUT"
+            echo "Non-PR event ($EVENT_NAME): enabling all CI jobs."
+            exit 0
+          fi
+          node scripts/detect-ci-changes.mjs
 
   build-packages:
     name: Build publishable packages
+    needs: changes
+    if: needs.changes.outputs.run_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -136,6 +162,9 @@ jobs:
       - name: Verify workspace package CI parity
         run: pnpm run test:scripts
 
+      - name: Run dependency vulnerability audit
+        run: pnpm run audit:deps
+
       - name: Build schematics
         run: pnpm nx build @angular-helpers/schematics
 
@@ -146,7 +175,8 @@ jobs:
 
   validate-packages:
     name: Validate package metadata and APF exports
-    needs: build-packages
+    needs: [changes, build-packages]
+    if: needs.changes.outputs.run_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -252,7 +282,7 @@ jobs:
 
   lint-and-unit:
     name: Lint, format and unit tests
-    needs: [static-and-packages, validate-packages, unit-tests-merge]
+    needs: [changes, static-and-packages, validate-packages, unit-tests-merge]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -262,18 +292,39 @@ jobs:
       - name: Verify upstream static, package, and unit jobs succeeded
         if: always()
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_PACKAGES: ${{ needs.changes.outputs.run_packages }}
           STATIC_RESULT: ${{ needs.static-and-packages.result }}
           PACKAGES_RESULT: ${{ needs.validate-packages.result }}
           UNIT_MERGE_RESULT: ${{ needs.unit-tests-merge.result }}
         run: |
-          if [ "$STATIC_RESULT" != "success" ] || [ "$PACKAGES_RESULT" != "success" ] || [ "$UNIT_MERGE_RESULT" != "success" ]; then
-            echo "Upstream failure: static-and-packages=$STATIC_RESULT, validate-packages=$PACKAGES_RESULT, unit-tests-merge=$UNIT_MERGE_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "Upstream failure: changes=$CHANGES_RESULT"
+            exit 1
+          fi
+          if [ "$STATIC_RESULT" != "success" ] || [ "$UNIT_MERGE_RESULT" != "success" ]; then
+            echo "Upstream failure: static-and-packages=$STATIC_RESULT, unit-tests-merge=$UNIT_MERGE_RESULT"
+            exit 1
+          fi
+          if [ "$RUN_PACKAGES" = "true" ]; then
+            if [ "$PACKAGES_RESULT" != "success" ]; then
+              echo "Upstream failure: validate-packages=$PACKAGES_RESULT (run_packages=$RUN_PACKAGES)"
+              exit 1
+            fi
+          elif [ "$RUN_PACKAGES" = "false" ]; then
+            if [ "$PACKAGES_RESULT" != "skipped" ]; then
+              echo "Unexpected upstream state: validate-packages=$PACKAGES_RESULT (run_packages=$RUN_PACKAGES)"
+              exit 1
+            fi
+          else
+            echo "Invalid gate output: run_packages=$RUN_PACKAGES"
             exit 1
           fi
 
   angular-lts-compat:
     name: Angular ${{ matrix.angular }} LTS compatibility
-    needs: build-packages
+    needs: [changes, build-packages]
+    if: needs.changes.outputs.run_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -302,7 +353,8 @@ jobs:
 
   docs-consistency:
     name: Documentation consistency
-    needs: static-and-packages
+    needs: [changes, static-and-packages]
+    if: needs.changes.outputs.run_docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -341,6 +393,8 @@ jobs:
 
   build-web:
     name: Build web app (SSR)
+    needs: changes
+    if: needs.changes.outputs.run_web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -380,7 +434,8 @@ jobs:
 
   browser-tests-shard:
     name: Browser tests (chromium, shard ${{ matrix.shard }}/4)
-    needs: build-web
+    needs: [changes, build-web]
+    if: needs.changes.outputs.run_web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -445,7 +500,7 @@ jobs:
 
   browser-tests:
     name: Browser tests (chromium)
-    needs: [build-web, browser-tests-shard]
+    needs: [changes, build-web, browser-tests-shard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -485,11 +540,27 @@ jobs:
       - name: Verify browser build and shard jobs succeeded
         if: always()
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_WEB: ${{ needs.changes.outputs.run_web }}
           BUILD_RESULT: ${{ needs.build-web.result }}
           SHARD_RESULT: ${{ needs.browser-tests-shard.result }}
         run: |
-          if [ "$BUILD_RESULT" != "success" ] || [ "$SHARD_RESULT" != "success" ]; then
-            echo "Upstream failure: build-web=$BUILD_RESULT, browser-tests-shard=$SHARD_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "Upstream failure: changes=$CHANGES_RESULT"
+            exit 1
+          fi
+          if [ "$RUN_WEB" = "true" ]; then
+            if [ "$BUILD_RESULT" != "success" ] || [ "$SHARD_RESULT" != "success" ]; then
+              echo "Upstream failure: build-web=$BUILD_RESULT, browser-tests-shard=$SHARD_RESULT (run_web=$RUN_WEB)"
+              exit 1
+            fi
+          elif [ "$RUN_WEB" = "false" ]; then
+            if [ "$BUILD_RESULT" != "skipped" ] || [ "$SHARD_RESULT" != "skipped" ]; then
+              echo "Unexpected upstream state: build-web=$BUILD_RESULT, browser-tests-shard=$SHARD_RESULT (run_web=$RUN_WEB)"
+              exit 1
+            fi
+          else
+            echo "Invalid gate output: run_web=$RUN_WEB"
             exit 1
           fi
 
