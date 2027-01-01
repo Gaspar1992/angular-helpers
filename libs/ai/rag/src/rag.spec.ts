@@ -285,6 +285,167 @@ describe('@angular-helpers/ai/rag', () => {
       await serverStore.clear();
       expect(await serverStore.count()).toBe(0);
     });
+
+    it('updates cached norms across upsert overwrites and IndexedDB hydration', async () => {
+      const { factory } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store1 = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-norm-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store1.upsert({ id: 'doc-1', content: 'v1', vector: [3, 4] });
+      let res = await store1.query([3, 4], { topK: 1 });
+      expect(res[0].score).toBeCloseTo(1, 12);
+
+      // Overwrite existing document with a different non-unit vector and verify cached norm updates
+      await store1.upsert({ id: 'doc-1', content: 'v2', vector: [0, 5] });
+      expect((await store1.get('doc-1'))?.content).toBe('v2');
+      res = await store1.query([3, 4], { topK: 1 });
+      expect(res[0].score).toBeCloseTo(cosineSimilarity([3, 4], [0, 5]), 12);
+
+      // Hydrate into a fresh store and verify cached norm matches cosineSimilarity on non-unit vectors
+      const store2 = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-norm-db', storeName: 'vecs', platformId: 'browser' },
+      });
+      await store2.hydrate();
+      const hydratedRes = await store2.query([6, 8], { topK: 1 });
+      expect(hydratedRes).toHaveLength(1);
+      expect(hydratedRes[0].document.id).toBe('doc-1');
+      expect(hydratedRes[0].score).toBeCloseTo(cosineSimilarity([6, 8], [0, 5]), 12);
+    });
+
+    it('handles zero-magnitude vectors, empty vectors, and dimension mismatch RangeError', async () => {
+      const store = createInMemoryVectorStore<{ group?: string }>();
+      await store.upsert([
+        { id: 'zero-doc', content: 'zero', vector: [0, 0], metadata: { group: 'a' } },
+        { id: 'unit-doc', content: 'unit', vector: [1, 0], metadata: { group: 'a' } },
+      ]);
+
+      const zeroQueryRes = await store.query([0, 0], { topK: 5 });
+      expect(zeroQueryRes.map((r) => [r.document.id, r.score])).toEqual([
+        ['unit-doc', 0],
+        ['zero-doc', 0],
+      ]);
+
+      const unitQueryRes = await store.query([1, 0], { topK: 5 });
+      expect(unitQueryRes.map((r) => [r.document.id, r.score])).toEqual([
+        ['unit-doc', 1],
+        ['zero-doc', 0],
+      ]);
+
+      // Zero-magnitude query against mismatched dimensions must still throw RangeError
+      await expect(store.query([0, 0, 0])).rejects.toThrow(RangeError);
+
+      // Zero-magnitude stored doc with mismatched dimensions must throw when filter-matched
+      await store.upsert({
+        id: 'wrong-dim-zero',
+        content: 'wrong dim',
+        vector: [0, 0, 0],
+        metadata: { group: 'b' },
+      });
+      await expect(store.query([1, 0])).rejects.toThrow(RangeError);
+      // Excluded by filter -> should not throw
+      const filteredRes = await store.query([1, 0], { filter: { group: 'a' } });
+      expect(filteredRes).toHaveLength(2);
+
+      // Empty vectors return score 0
+      const emptyStore = createInMemoryVectorStore();
+      await emptyStore.upsert({ id: 'empty-1', content: 'empty', vector: [] });
+      const emptyRes = await emptyStore.query([], { topK: 1 });
+      expect(emptyRes).toHaveLength(1);
+      expect(emptyRes[0].score).toBe(0);
+    });
+
+    it('preserves object metadata filter edge cases for empty and undefined-valued filters', async () => {
+      const store = createInMemoryVectorStore<{ category?: string; tag?: string }>();
+      await store.upsert([
+        { id: 'no-meta', content: 'none', vector: [1, 0] },
+        { id: 'empty-meta', content: 'empty', vector: [1, 0], metadata: {} },
+        {
+          id: 'docs-meta',
+          content: 'docs',
+          vector: [1, 0],
+          metadata: { category: 'docs', tag: 'v1' },
+        },
+      ]);
+
+      // Empty object filter matches all documents, including those without metadata
+      const emptyFilterRes = await store.query([1, 0], { filter: {}, topK: 5 });
+      expect(emptyFilterRes.map((r) => r.document.id)).toEqual([
+        'docs-meta',
+        'empty-meta',
+        'no-meta',
+      ]);
+
+      // Filter with only undefined-valued keys excludes documents with undefined metadata
+      const undefOnlyFilterRes = await store.query([1, 0], {
+        filter: { category: undefined },
+        topK: 5,
+      });
+      expect(undefOnlyFilterRes.map((r) => r.document.id)).toEqual(['docs-meta', 'empty-meta']);
+
+      // Filter with defined and undefined keys matches defined keys and ignores undefined keys
+      const mixedFilterRes = await store.query([1, 0], {
+        filter: { category: 'docs', tag: undefined },
+        topK: 5,
+      });
+      expect(mixedFilterRes.map((r) => r.document.id)).toEqual(['docs-meta']);
+    });
+
+    it('preserves deterministic localeCompare tie-breaking for small and large bounded topK', async () => {
+      const store = createInMemoryVectorStore();
+      const docs = [];
+      for (let i = 0; i < 120; i += 1) {
+        // Create bands of tied scores and distinct scores in non-sorted insertion order
+        const angle = (i % 15) * 0.1;
+        const id = `doc-${String((i * 37) % 120).padStart(3, '0')}`;
+        docs.push({
+          id,
+          content: `Doc ${id}`,
+          vector: [Math.cos(angle), Math.sin(angle)],
+        });
+      }
+      await store.upsert(docs);
+
+      const queryVec = [1, 0];
+      const reference = docs
+        .map((document) => ({ document, score: cosineSimilarity(queryVec, document.vector) }))
+        .sort((a, b) =>
+          b.score !== a.score ? b.score - a.score : a.document.id.localeCompare(b.document.id),
+        );
+
+      // Small topK (insertion-sorted path)
+      const smallRes = await store.query(queryVec, { topK: 5 });
+      expect(smallRes.map((r) => r.document.id)).toEqual(
+        reference.slice(0, 5).map((r) => r.document.id),
+      );
+      for (let i = 0; i < smallRes.length; i += 1) {
+        expect(smallRes[i].score).toBeCloseTo(reference[i].score, 12);
+      }
+
+      // Large topK > 64 (min-heap path)
+      const largeRes = await store.query(queryVec, { topK: 75 });
+      expect(largeRes.map((r) => r.document.id)).toEqual(
+        reference.slice(0, 75).map((r) => r.document.id),
+      );
+      for (let i = 0; i < largeRes.length; i += 1) {
+        expect(largeRes[i].score).toBeCloseTo(reference[i].score, 12);
+      }
+
+      // Boundary topK values
+      expect(await store.query(queryVec, { topK: 0 })).toEqual([]);
+      expect(await store.query(queryVec, { topK: -5 })).toEqual([]);
+      expect(await store.query(queryVec, { topK: Number.NaN })).toEqual([]);
+      expect(await store.query(queryVec, { topK: Number.NEGATIVE_INFINITY })).toEqual([]);
+      expect(await store.query(queryVec, { topK: 0.5 })).toEqual([]);
+      expect((await store.query(queryVec, { topK: 2.9 })).length).toBe(2);
+      expect((await store.query(queryVec, { topK: Number.POSITIVE_INFINITY })).length).toBe(120);
+    });
   });
 
   describe('injectEmbedding & withEmbeddingProvider', () => {
