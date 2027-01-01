@@ -81,8 +81,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/select-interaction': {
     sourcePath: 'libs/openlayers/interactions/src/features/select-interaction.component.ts',
-    startLine: 18,
-    endLine: 70,
+    startLine: 23,
+    endLine: 84,
   },
   '/docs/openlayers/tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/tile-layer.component.ts',

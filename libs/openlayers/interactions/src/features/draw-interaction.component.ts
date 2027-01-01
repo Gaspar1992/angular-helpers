@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   effect,
   inject,
   input,
+  untracked,
 } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
@@ -21,7 +21,6 @@ import type { AccessibleInteractionConfig, DrawConfig } from '../models/interact
 })
 export class OlDrawInteractionComponent {
   private interactionService = inject(OlInteractionService);
-  private destroyRef = inject(DestroyRef);
 
   id = input.required<string>();
   type = input.required<DrawConfig['type']>();
@@ -43,22 +42,31 @@ export class OlDrawInteractionComponent {
   drawEnd = outputFromObservable(this.drawEndFiltered$);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
+      const id = this.id();
       if (this.active()) {
-        this.interactionService.enableDraw(this.id(), {
+        const config: DrawConfig = {
           type: this.type(),
           source: this.source(),
           freehand: this.freehand(),
           snapTolerance: this.snapTolerance(),
           accessibility: this.accessibility(),
+        };
+        const handle = untracked(() => this.interactionService.enableDraw(id, config));
+        onCleanup(() => {
+          untracked(() => {
+            if (handle?.cleanup) {
+              handle.cleanup();
+            } else {
+              this.interactionService.disableInteraction(id);
+            }
+          });
         });
       } else {
-        this.interactionService.disableInteraction(this.id());
+        untracked(() => {
+          this.interactionService.disableInteraction(id);
+        });
       }
-    });
-
-    this.destroyRef.onDestroy(() => {
-      this.interactionService.disableInteraction(this.id());
     });
   }
 }
