@@ -62,7 +62,7 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
     AiTelemetryWidgetComponent,
   ],
   template: `
-    <div class="demo-page space-y-6">
+    <div class="demo-page space-y-5">
       <app-demo-hero
         icon="✦"
         eyebrow="@angular-helpers/ai"
@@ -82,6 +82,8 @@ const VALID_AI_TABS: readonly AiDemoTab[] = [
         ariaLabel="AI playground capability suites"
         tabIdPrefix="ai-tab-"
         panelIdPrefix="ai-panel-"
+        [compact]="true"
+        [scrollable]="true"
         (tabChange)="setTab($event)"
         data-testid="ai-demo-tab-strip"
       />

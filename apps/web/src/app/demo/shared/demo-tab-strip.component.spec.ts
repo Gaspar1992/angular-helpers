@@ -40,6 +40,8 @@ function mockHorizontalScrollMetrics(
       ariaLabel="Demo sections"
       tabIdPrefix="demo-tab-"
       panelIdPrefix="demo-panel-"
+      [compact]="compact()"
+      [scrollable]="scrollable()"
       (tabChange)="onTabChange($event)"
     />
   `,
@@ -47,6 +49,8 @@ function mockHorizontalScrollMetrics(
 class DemoTabStripHostComponent {
   readonly tabs = TEST_TABS;
   readonly activeTab = signal<TestTabId>('alpha');
+  readonly compact = signal(false);
+  readonly scrollable = signal(false);
   readonly changes: TestTabId[] = [];
 
   onTabChange(tab: TestTabId): void {
@@ -372,5 +376,54 @@ describe('DemoTabStripComponent', () => {
 
     expect(fixture.componentInstance.activeTab()).toBe('alpha');
     expect(alphaScrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+  });
+
+  it('omits wrapping class when scrollable is enabled and toggles edge fade classes across scroll positions', async () => {
+    const flushFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const fixture = TestBed.createComponent(DemoTabStripHostComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tablist = host.querySelector<HTMLElement>('nav[role="tablist"]')!;
+
+    // Default (scrollable=false): wrap helper class is applied
+    expect(tablist.classList.contains('tab-strip-list--wrap')).toBe(true);
+
+    // Enable scrollable=true and compact=true: stays single-row nowrap
+    fixture.componentInstance.scrollable.set(true);
+    fixture.componentInstance.compact.set(true);
+    fixture.detectChanges();
+    expect(tablist.classList.contains('tab-strip-list--wrap')).toBe(false);
+    expect(tablist.classList.contains('flex-nowrap')).toBe(true);
+
+    // Start boundary: fade-right only
+    mockHorizontalScrollMetrics(tablist, { clientWidth: 280, scrollWidth: 640, scrollLeft: 0 });
+    tablist.dispatchEvent(new Event('scroll'));
+    await flushFrame();
+    fixture.detectChanges();
+
+    expect(tablist.classList.contains('tab-strip-scroll--fade-right')).toBe(true);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-left')).toBe(false);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-both')).toBe(false);
+
+    // Mid-scroll: fade-both
+    tablist.scrollLeft = 140;
+    tablist.dispatchEvent(new Event('scroll'));
+    await flushFrame();
+    fixture.detectChanges();
+
+    expect(tablist.classList.contains('tab-strip-scroll--fade-right')).toBe(false);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-left')).toBe(false);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-both')).toBe(true);
+
+    // End boundary: fade-left only
+    tablist.scrollLeft = 360;
+    tablist.dispatchEvent(new Event('scroll'));
+    await flushFrame();
+    fixture.detectChanges();
+
+    expect(tablist.classList.contains('tab-strip-scroll--fade-right')).toBe(false);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-left')).toBe(true);
+    expect(tablist.classList.contains('tab-strip-scroll--fade-both')).toBe(false);
   });
 });
