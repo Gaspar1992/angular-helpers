@@ -16,6 +16,7 @@
     "realtime/**/*",
     "serializer/**/*",
     "streams-polyfill/**/*",
+    "testing/**/*",
     "transport/**/*"
   ],
   "exclude": ["**/*.spec.ts", "dist", "schematics"]

@@ -68,6 +68,13 @@ describe('DocsHeadingAnchorComponent', () => {
     expect(anchor).not.toBeNull();
     expect(anchor.getAttribute('aria-label')).toBe('Copy link to Methods');
     expect(anchor.getAttribute('href')).toContain('#methods');
+    expect(anchor.classList.contains('text-primary')).toBe(true);
+    expect(anchor.classList.contains('text-primary/70')).toBe(false);
+    expect(anchor.classList.contains('hover:bg-primary/10')).toBe(true);
+    expect(anchor.classList.contains('focus-visible:outline-primary')).toBe(true);
+
+    const glyph = anchor.querySelector('span[aria-hidden="true"]');
+    expect(glyph?.textContent?.trim()).toBe('#');
   });
 
   it('copies the full permalink, announces to screen readers, and shows transient Copied badge', async () => {

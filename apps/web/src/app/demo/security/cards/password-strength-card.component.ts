@@ -46,6 +46,7 @@ interface PasswordStatusBanner {
             <input
               id="sec-password-strength-input"
               type="text"
+              autocomplete="new-password"
               [(ngModel)]="passwordInput"
               placeholder="Enter password to analyze..."
               class="demo-input w-full font-mono text-xl shadow-2xl"

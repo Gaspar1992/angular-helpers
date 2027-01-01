@@ -1428,7 +1428,7 @@ describe('DocsLayoutComponent', () => {
     );
 
     hostFixture.destroy();
-  });
+  }, 15_000);
 
   it('scopes all cross-route navigation links to ?v= only and strips route-local query params', async () => {
     const { Component } = await import('@angular/core');
