@@ -488,13 +488,13 @@ describe('verify-npm-parity helpers', () => {
     );
   });
 
-  it('fails when a published npm latest packument has an empty readme or missing discovery URLs', async () => {
+  it('fails when a published npm latest packument matching the workspace version has an empty readme or missing discovery URLs', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-parity-readme-'));
     try {
       fs.mkdirSync(path.join(tmpRoot, 'libs', 'core'), { recursive: true });
       fs.writeFileSync(
         path.join(tmpRoot, 'libs', 'core', 'package.json'),
-        JSON.stringify({ name: '@angular-helpers/core', version: '22.11.0' }),
+        JSON.stringify({ name: '@angular-helpers/core', version: '22.10.0' }),
       );
 
       const emptyReadmePackages = new Map([
@@ -517,6 +517,7 @@ describe('verify-npm-parity helpers', () => {
       });
       assert.equal(emptyResult.status, 'failed');
       assert.equal(emptyResult.issues.length, 1);
+      assert.equal(emptyResult.warnings.length, 0);
       assert.match(emptyResult.issues[0].message, /empty "readme" field/);
 
       const [presentDiscoveryUrl, ...expectedMissingUrls] = REQUIRED_README_DISCOVERY_URLS;
@@ -539,6 +540,7 @@ describe('verify-npm-parity helpers', () => {
         publishedPackages: missingLinksPackages,
       });
       assert.equal(missingLinksResult.status, 'failed');
+      assert.equal(missingLinksResult.warnings.length, 0);
       assert.deepEqual(
         missingLinksResult.issues.map((issue) => issue.message),
         expectedMissingUrls.map(
@@ -546,6 +548,62 @@ describe('verify-npm-parity helpers', () => {
             `Published npm packument README for @angular-helpers/core@22.10.0 is missing required discovery link "${url}".`,
         ),
       );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('warns without failing when an older published latest packument has an empty readme and the workspace version is pending release', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-parity-readme-pending-'));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, 'libs', 'core'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'libs', 'core', 'package.json'),
+        JSON.stringify({ name: '@angular-helpers/core', version: '22.11.0' }),
+      );
+      fs.mkdirSync(path.join(tmpRoot, 'libs', 'ai'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpRoot, 'libs', 'ai', 'package.json'),
+        JSON.stringify({ name: '@angular-helpers/ai', version: '22.0.0-next.2' }),
+      );
+
+      const staleLatestPackages = new Map([
+        [
+          '@angular-helpers/core',
+          {
+            name: '@angular-helpers/core',
+            version: '22.10.0',
+            readme: '',
+            readmeFilename: '',
+            subpaths: new Map([['.', new Set(['signalDebounced'])]]),
+            schematics: new Set(),
+          },
+        ],
+        [
+          '@angular-helpers/ai',
+          {
+            name: '@angular-helpers/ai',
+            version: '0.1.0',
+            readme: '',
+            readmeFilename: '',
+            subpaths: new Map([['.', new Set(['injectChat'])]]),
+            schematics: new Set(),
+          },
+        ],
+      ]);
+
+      const result = await verifyNpmParity({
+        rootDir: tmpRoot,
+        publishedPackages: staleLatestPackages,
+      });
+      assert.equal(result.status, 'passed');
+      assert.equal(result.issues.length, 0);
+      assert.equal(result.warnings.length, 2);
+      assert.match(
+        result.warnings[0].message,
+        /pending release: workspace version is 22\.0\.0-next\.2/,
+      );
+      assert.match(result.warnings[1].message, /pending release: workspace version is 22\.11\.0/);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

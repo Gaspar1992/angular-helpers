@@ -755,6 +755,7 @@ export async function verifyNpmParity(options = {}) {
           skippedNonStableBlogPosts: 0,
           checkedReadmes: 0,
           issues: [],
+          warnings: [],
         };
       }
       throw err;
@@ -762,6 +763,7 @@ export async function verifyNpmParity(options = {}) {
   }
 
   const issues = [];
+  const warnings = [];
   let checkedBlogPosts = 0;
   let skippedNonStableBlogPosts = 0;
   let checkedReadmes = 0;
@@ -816,7 +818,11 @@ export async function verifyNpmParity(options = {}) {
     );
   }
 
-  // 3. Validate published npm `latest` packument README and required discovery links
+  // 3. Validate published npm `latest` packument README and required discovery links.
+  //    Enforce as a hard error when the published `latest` version matches the workspace
+  //    package version. When the workspace version differs (for example, a PR bumping
+  //    versions to fix an immutable older release or a package still on the `next` channel),
+  //    record a non-blocking warning so release-fix PRs are not deadlocked.
   for (const pkg of workspace.all) {
     const published = publishedPackages.get(pkg.name);
     if (!published) {
@@ -828,12 +834,21 @@ export async function verifyNpmParity(options = {}) {
       published,
       { requireReadmeFilename: false },
     );
+    const isCurrentWorkspaceVersion = pkg.version === published.version;
     for (const message of packumentValidation.errors) {
-      issues.push({
+      const entry = {
         file: `npm:${published.name}@${published.version}`,
         line: 1,
         message,
-      });
+      };
+      if (isCurrentWorkspaceVersion) {
+        issues.push(entry);
+      } else {
+        warnings.push({
+          ...entry,
+          message: `${message} (pending release: workspace version is ${pkg.version ?? 'unknown'})`,
+        });
+      }
     }
   }
 
@@ -843,6 +858,7 @@ export async function verifyNpmParity(options = {}) {
     skippedNonStableBlogPosts,
     checkedReadmes,
     issues,
+    warnings,
   };
 }
 
@@ -865,6 +881,15 @@ async function main() {
   console.log(
     `   Checked ${result.checkedBlogPosts} stable blog posts (skipped ${result.skippedNonStableBlogPosts} next/experimental) and ${result.checkedReadmes} package READMEs.`,
   );
+
+  if (result.warnings.length > 0) {
+    console.warn(
+      `\n⚠️  Found ${result.warnings.length} non-blocking npm latest packument warning(s):\n`,
+    );
+    for (const warning of result.warnings) {
+      console.warn(`⚠️  ${warning.file}:${warning.line} — ${warning.message}`);
+    }
+  }
 
   if (result.issues.length > 0) {
     console.error(`\n❌ Found ${result.issues.length} npm latest parity error(s):\n`);
