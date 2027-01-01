@@ -756,4 +756,353 @@ test.describe('Keyboard & Focus Foundation (WCAG 2.2 A / AA)', () => {
       await expect(chatContainer).not.toHaveAttribute('aria-label', /.*/);
     }
   });
+
+  async function assertKeyboardScrollableRegion(
+    page: import('@playwright/test').Page,
+    container: import('@playwright/test').Locator,
+    expectedLabel: string,
+    previousFocusable: import('@playwright/test').Locator,
+  ): Promise<void> {
+    await expect(container).toBeVisible();
+    await expect
+      .poll(() => container.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
+      .toBe(true);
+    await expect(container).toHaveAttribute('tabindex', '0');
+    await expect(container).toHaveAttribute('role', 'region');
+    await expect(container).toHaveAttribute('aria-label', expectedLabel);
+
+    // Tab from the preceding interactive control into the overflowing pane
+    await previousFocusable.focus();
+    await page.keyboard.press('Tab');
+    await expect(container).toBeFocused();
+
+    const focusStyles = await container.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        matchesFocusVisible: el.matches(':focus-visible'),
+        outlineStyle: computed.outlineStyle,
+        outlineWidth: parseFloat(computed.outlineWidth),
+      };
+    });
+    expect(focusStyles.matchesFocusVisible, `focus-visible on "${expectedLabel}"`).toBe(true);
+    expect(focusStyles.outlineStyle, `outlineStyle on "${expectedLabel}"`).not.toBe('none');
+    expect(focusStyles.outlineWidth, `outlineWidth on "${expectedLabel}"`).toBeGreaterThanOrEqual(
+      2,
+    );
+
+    const waitForScrollSettle = async (): Promise<number> => {
+      let prev = await container.evaluate((el) => el.scrollTop);
+      let stableChecks = 0;
+      for (let i = 0; i < 25; i++) {
+        await page.waitForTimeout(80);
+        const next = await container.evaluate((el) => el.scrollTop);
+        if (next === prev) {
+          stableChecks++;
+          if (stableChecks >= 2) {
+            return next;
+          }
+        } else {
+          stableChecks = 0;
+          prev = next;
+        }
+      }
+      return prev;
+    };
+
+    // Reset to top, then verify ArrowDown, PageDown, ArrowUp, and PageUp keyboard scrolling
+    await container.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBe(0);
+
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const afterArrowDown = await waitForScrollSettle();
+
+    await page.keyboard.press('PageDown');
+    await expect
+      .poll(() => container.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(afterArrowDown);
+    const afterPageDown = await waitForScrollSettle();
+
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBeLessThan(afterPageDown);
+    const afterArrowUp = await waitForScrollSettle();
+
+    await page.keyboard.press('PageUp');
+    await expect.poll(() => container.evaluate((el) => el.scrollTop)).toBeLessThan(afterArrowUp);
+  }
+
+  test('overflowing security demo logs and WebAuthn output are keyboard-focusable and scrollable', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const longPayload = new Uint8Array(640).fill(65).buffer;
+      const mockCredential = {
+        id: 'cred-' + 'x'.repeat(120),
+        rawId: longPayload,
+        type: 'public-key',
+        authenticatorAttachment: 'platform',
+        response: {
+          clientDataJSON: longPayload,
+          attestationObject: longPayload,
+          getTransports: () => ['internal', 'hybrid'],
+        },
+        getClientExtensionResults: () => ({}),
+      };
+      class MockPublicKeyCredential {
+        static isUserVerifyingPlatformAuthenticatorAvailable(): Promise<boolean> {
+          return Promise.resolve(true);
+        }
+      }
+      Object.defineProperty(window, 'PublicKeyCredential', {
+        configurable: true,
+        value: MockPublicKeyCredential,
+      });
+      Object.defineProperty(navigator, 'credentials', {
+        configurable: true,
+        value: {
+          create: () => Promise.resolve(mockCredential),
+          get: () => Promise.resolve(mockCredential),
+        },
+      });
+    });
+
+    await page.goto('/demo/security');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const registerBtn = page.locator('[data-testid="webauthn-register-btn"]');
+    const authBtn = page.locator('[data-testid="webauthn-authenticate-btn"]');
+    await registerBtn.click();
+
+    const webAuthnPre = page.locator('[data-testid="webauthn-result"] pre');
+    await assertKeyboardScrollableRegion(page, webAuthnPre, 'WebAuthn credential output', authBtn);
+
+    // Initially short Security Activity Log should omit tabindex, role, and aria-label
+    const logContainer = page.locator('section .svc-result.overflow-y-auto').last();
+    await expect(logContainer).toBeVisible();
+    const initialOverflow = await logContainer.evaluate(
+      (el) => el.scrollHeight > el.clientHeight + 1,
+    );
+    if (!initialOverflow) {
+      await expect(logContainer).not.toHaveAttribute('tabindex', /.*/);
+      await expect(logContainer).not.toHaveAttribute('role', /.*/);
+      await expect(logContainer).not.toHaveAttribute('aria-label', /.*/);
+    }
+
+    // Trigger additional WebAuthn registrations so the Security Activity Log overflows max-h-[500px]
+    for (let i = 0; i < 6; i++) {
+      await registerBtn.click();
+      await expect(registerBtn).toBeEnabled();
+    }
+
+    const clearHistoryBtn = page.getByRole('button', { name: 'Clear History' });
+    await assertKeyboardScrollableRegion(
+      page,
+      logContainer,
+      'Security activity log',
+      clearHistoryBtn,
+    );
+  });
+
+  test('overflowing security-utilities audit log is keyboard-focusable and scrollable', async ({
+    page,
+  }) => {
+    await page.goto('/demo/security-utilities');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const generateBtn = page.locator('[data-testid="csrf-generate"]');
+    await generateBtn.click();
+
+    const auditLog = page.locator('[data-testid="log-card"] .svc-result');
+    await expect(auditLog).toBeVisible();
+    await expect(auditLog).not.toHaveAttribute('tabindex', /.*/);
+    await expect(auditLog).not.toHaveAttribute('role', /.*/);
+    await expect(auditLog).not.toHaveAttribute('aria-label', /.*/);
+
+    for (let i = 0; i < 12; i++) {
+      await generateBtn.click();
+    }
+
+    const wipeLogsBtn = page.locator('[data-testid="log-clear"]');
+    await assertKeyboardScrollableRegion(page, auditLog, 'System event audit log', wipeLogsBtn);
+  });
+
+  test('overflowing worker-http response payload and activity log are keyboard-focusable and scrollable', async ({
+    page,
+  }) => {
+    const largePayload = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [
+        `field_${index + 1}`,
+        `Worker HTTP serialized payload entry ${index + 1}`,
+      ]),
+    );
+
+    await page.route('https://jsonplaceholder.typicode.com/users/1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(largePayload),
+      });
+    });
+    await page.route('https://jsonplaceholder.typicode.com/todos/1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 1, title: 'Sample todo', completed: false }),
+      });
+    });
+
+    await page.goto('/demo/worker-http');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const getUsersBtn = page.getByRole('button', { name: 'GET /users/1' });
+    await getUsersBtn.click();
+
+    const responsePane = page.locator('app-worker-http-backend-card .mono-block.overflow-auto');
+    await assertKeyboardScrollableRegion(
+      page,
+      responsePane,
+      'Worker HTTP response payload',
+      getUsersBtn,
+    );
+
+    // Populate the Worker HTTP Activity Log until it overflows max-h-80
+    const getTodosBtn = page.getByRole('button', { name: 'GET /todos/1' });
+    for (let i = 0; i < 9; i++) {
+      await (i % 2 === 0 ? getTodosBtn : getUsersBtn).click();
+      await expect(getUsersBtn).toBeEnabled({ timeout: 15_000 });
+    }
+
+    const activityLog = page.locator('section[aria-label="Activity log"] .max-h-80');
+    const clearLogsBtn = page.getByRole('button', { name: 'Clear Logs' });
+    await assertKeyboardScrollableRegion(
+      page,
+      activityLog,
+      'Worker HTTP activity log',
+      clearLogsBtn,
+    );
+  });
+
+  test('overflowing browser-apis media device lists, broadcast channel, and SSE logs are keyboard-focusable and scrollable', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const makeDevices = (kind: 'audioinput' | 'videoinput', prefix: string) =>
+        Array.from({ length: 10 }, (_, idx) => ({
+          deviceId: `${kind}-${idx + 1}`,
+          groupId: `group-${idx + 1}`,
+          kind,
+          label: `${prefix} Device ${idx + 1}`,
+          toJSON: () => ({}),
+        }));
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          enumerateDevices: () =>
+            Promise.resolve([
+              ...makeDevices('audioinput', 'Studio Microphone'),
+              ...makeDevices('videoinput', '4K Camera'),
+            ]),
+        },
+      });
+
+      const win = window as unknown as {
+        __emitSseMessage?: (data: string) => void;
+      };
+      class MockEventSource extends EventTarget {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: Event) => void) | null = null;
+        onopen: ((event: Event) => void) | null = null;
+        readyState = 1;
+        readonly url: string;
+        constructor(url: string) {
+          super();
+          this.url = url;
+          win.__emitSseMessage = (data: string) => {
+            const evt = new MessageEvent('message', { data });
+            this.onmessage?.(evt);
+            this.dispatchEvent(evt);
+          };
+        }
+        close(): void {
+          this.readyState = 2;
+        }
+      }
+      Object.defineProperty(window, 'EventSource', {
+        configurable: true,
+        writable: true,
+        value: MockEventSource,
+      });
+    });
+
+    await page.goto('/demo/browser-apis');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    // Media tab: Audio input devices & Video input devices
+    await page.locator('#tab-media').click();
+    const scanDevicesBtn = page.getByRole('button', { name: 'Scan Devices' });
+    await expect(scanDevicesBtn).toBeVisible();
+    await scanDevicesBtn.click();
+
+    const mediaLists = page.locator('app-media-devices-demo .svc-result.max-h-48');
+    await expect(mediaLists).toHaveCount(2);
+    const audioList = mediaLists.nth(0);
+    const videoList = mediaLists.nth(1);
+
+    await assertKeyboardScrollableRegion(page, audioList, 'Audio input devices', scanDevicesBtn);
+    await assertKeyboardScrollableRegion(page, videoList, 'Video input devices', audioList);
+
+    // Realtime tab: Broadcast Channel & Server-Sent Events
+    await page.locator('#tab-realtime').click();
+    const broadcastClearBtn = page
+      .locator('app-broadcast-channel-demo')
+      .getByRole('button', { name: 'Clear' });
+    await expect(broadcastClearBtn).toBeVisible();
+
+    await page.evaluate(async () => {
+      const sender = new BroadcastChannel('demo-channel');
+      for (let i = 1; i <= 10; i++) {
+        sender.postMessage(`Broadcast payload message #${i}`);
+        await new Promise((resolve) => setTimeout(resolve, 4));
+      }
+      sender.close();
+    });
+
+    const broadcastLog = page.locator('app-broadcast-channel-demo .svc-result.max-h-48');
+    await assertKeyboardScrollableRegion(
+      page,
+      broadcastLog,
+      'Broadcast Channel inbound messages',
+      broadcastClearBtn,
+    );
+
+    const sseCard = page.locator('app-server-sent-events-demo');
+    const sseInput = sseCard.locator('#sse-endpoint-url');
+    await sseInput.fill('https://example.test/events');
+    const connectBtn = sseCard.getByRole('button', { name: 'Connect to Stream' });
+    const disconnectBtn = sseCard.getByRole('button', { name: 'Disconnect' });
+    await connectBtn.click();
+
+    await page.evaluate(async () => {
+      const win = window as unknown as { __emitSseMessage?: (data: string) => void };
+      for (let i = 1; i <= 10; i++) {
+        win.__emitSseMessage?.(`Server-Sent Event payload #${i}`);
+        await new Promise((resolve) => setTimeout(resolve, 4));
+      }
+    });
+
+    const sseLog = page.locator('app-server-sent-events-demo .svc-result.max-h-48');
+    await assertKeyboardScrollableRegion(
+      page,
+      sseLog,
+      'Server-Sent Events inbound log',
+      disconnectBtn,
+    );
+  });
 });

@@ -48,6 +48,11 @@ export {
   type StorageSyncRef,
 } from './with-storage-sync';
 export {
+  withTransferState,
+  type TransferStateRef,
+  type TransferStateSyncOptions,
+} from './with-transfer-state';
+export {
   addEntities,
   addEntity,
   entityConfig,

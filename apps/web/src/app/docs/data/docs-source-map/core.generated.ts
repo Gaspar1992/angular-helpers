@@ -46,8 +46,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/derived-async': {
     sourcePath: 'libs/core/src/fns/derived-async.ts',
-    startLine: 78,
-    endLine: 237,
+    startLine: 145,
+    endLine: 344,
   },
   '/docs/core/explicit-effect': {
     sourcePath: 'libs/core/src/fns/explicit-effect.ts',
@@ -136,8 +136,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/rx-derived-async': {
     sourcePath: 'libs/core/rxjs-interop/src/rx-derived-async.ts',
-    startLine: 104,
-    endLine: 284,
+    startLine: 137,
+    endLine: 359,
   },
   '/docs/core/rx-method': {
     sourcePath: 'libs/core/rxjs-interop/src/rx-method.ts',
@@ -174,6 +174,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 25,
     endLine: 144,
   },
+  '/docs/core/transfer-state-signal': {
+    sourcePath: 'libs/core/src/fns/transfer-state-signal.ts',
+    startLine: 171,
+    endLine: 216,
+  },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
     startLine: 505,
@@ -183,6 +188,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
     startLine: 459,
     endLine: 477,
+  },
+  '/docs/core/with-transfer-state': {
+    sourcePath: 'libs/core/state/src/with-transfer-state.ts',
+    startLine: 102,
+    endLine: 219,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',

@@ -1,5 +1,34 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { IndexedDBTransport } from '@angular-helpers/storage/worker';
+import { provideStorage, withCrypto, withIndexedDB, withToon } from '@angular-helpers/storage';
+import {
+  decrypt,
+  deserializeData,
+  encrypt,
+  IndexedDBTransport,
+  serializeData,
+  type StorageCryptoStrategy,
+  type StorageSerializer,
+  type StorageSerializerStrategy,
+  type TransportStrategyOptions,
+} from '@angular-helpers/storage/worker';
+import {
+  SECURE_STORAGE_PASSPHRASE,
+  STORAGE_CRYPTO,
+  STORAGE_SERIALIZERS,
+  STORAGE_TRANSPORT,
+} from './storage.tokens';
+
+const testStrategies: TransportStrategyOptions = {
+  crypto: { encrypt, decrypt },
+  serializers: [
+    {
+      name: 'toon',
+      serialize: <T>(data: T) => serializeData(data, true),
+      deserialize: <T>(text: string) => deserializeData<T>(text, true),
+    },
+  ],
+};
 
 interface MockDatabaseState {
   version: number;
@@ -185,11 +214,12 @@ describe('IndexedDBTransport', () => {
     };
 
     vi.stubGlobal('indexedDB', mockIndexedDB);
-    transport = new IndexedDBTransport(passphrase);
+    transport = new IndexedDBTransport(passphrase, testStrategies);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
   });
 
   describe('Connection & Caching', () => {
@@ -399,7 +429,7 @@ describe('IndexedDBTransport', () => {
     });
 
     it('should throw on missing passphrase when encryption is requested on write and return undefined on read', async () => {
-      const noSecretTransport = new IndexedDBTransport(); // No passphrase
+      const noSecretTransport = new IndexedDBTransport(undefined, testStrategies); // No passphrase
       await expect(noSecretTransport.write('enc_key', { a: 1 }, { encrypt: true })).rejects.toThrow(
         'Encryption passphrase not provided',
       );
@@ -995,7 +1025,7 @@ describe('IndexedDBTransport', () => {
 
     it('should serialize and encrypt writeMany payloads before opening the transaction and decrypt readMany/values/entries after', async () => {
       const { storeMap, txModes } = createTransactionalIndexedDB();
-      const batchTransport = new IndexedDBTransport(passphrase);
+      const batchTransport = new IndexedDBTransport(passphrase, testStrategies);
       const opts = { encrypt: true, serializer: 'toon' as const };
 
       await batchTransport.writeMany(
@@ -1052,6 +1082,354 @@ describe('IndexedDBTransport', () => {
         ['c2', { n: 2 }],
       ]);
       expect(txModes).toEqual(['readwrite', 'readonly', 'readonly', 'readonly']);
+    });
+  });
+
+  describe('Pluggable Serializers and Crypto Strategies', () => {
+    const richSerializer: StorageSerializerStrategy = {
+      name: 'rich-types',
+      serialize<T>(data: T): string {
+        return JSON.stringify(
+          data,
+          function (this: Record<string, unknown>, key: string, value: unknown) {
+            const raw = key ? this[key] : value;
+            if (raw instanceof Date) {
+              return { __type: 'Date', value: raw.toISOString() };
+            }
+            if (value instanceof Map) {
+              return { __type: 'Map', entries: Array.from(value.entries()) };
+            }
+            if (value instanceof Set) {
+              return { __type: 'Set', values: Array.from(value.values()) };
+            }
+            if (typeof value === 'bigint') {
+              return { __type: 'BigInt', value: value.toString() };
+            }
+            return value;
+          },
+        );
+      },
+      deserialize<T>(text: string): T {
+        return JSON.parse(text, (_key, value: unknown) => {
+          if (typeof value === 'object' && value !== null && '__type' in value) {
+            const tagged = value as {
+              __type: string;
+              entries?: unknown[];
+              values?: unknown[];
+              value?: string;
+            };
+            if (tagged.__type === 'Map') {
+              return new Map(tagged.entries as Array<[unknown, unknown]>);
+            }
+            if (tagged.__type === 'Set') {
+              return new Set(tagged.values);
+            }
+            if (tagged.__type === 'BigInt' && typeof tagged.value === 'string') {
+              return BigInt(tagged.value);
+            }
+            if (tagged.__type === 'Date' && typeof tagged.value === 'string') {
+              return new Date(tagged.value);
+            }
+          }
+          return value;
+        }) as T;
+      },
+    };
+
+    const asyncRichSerializer: StorageSerializerStrategy = {
+      name: 'async-rich',
+      async serialize<T>(data: T): Promise<string> {
+        await Promise.resolve();
+        return richSerializer.serialize(data);
+      },
+      async deserialize<T>(text: string): Promise<T> {
+        await Promise.resolve();
+        return richSerializer.deserialize<T>(text);
+      },
+    };
+
+    const customCrypto: StorageCryptoStrategy = {
+      encrypt: vi.fn(async (text: string, key: string) => `enc(${key}):${text}`),
+      decrypt: vi.fn(async (encoded: string, key: string) => {
+        const prefix = `enc(${key}):`;
+        if (!encoded.startsWith(prefix)) {
+          throw new Error('Decryption failed: invalid key');
+        }
+        return encoded.slice(prefix.length);
+      }),
+    };
+
+    beforeEach(() => {
+      vi.mocked(customCrypto.encrypt).mockClear();
+      vi.mocked(customCrypto.decrypt).mockClear();
+    });
+
+    it('should round-trip rich types (Map, Set, Date, BigInt) with a sync custom serializer', async () => {
+      const customTransport = new IndexedDBTransport(undefined, {
+        serializers: [richSerializer],
+      });
+      const richValue = {
+        createdAt: new Date('2026-05-01T12:00:00.000Z'),
+        map: new Map([['k', 42]]),
+        tags: new Set(['alpha', 'beta']),
+        total: 9007199254740993n,
+      };
+
+      await customTransport.write('rich-key', richValue, { serializer: 'rich-types' });
+      const result = await customTransport.read<typeof richValue>('rich-key', {
+        serializer: 'rich-types',
+      });
+
+      expect(result).toBeDefined();
+      expect(result!.createdAt).toBeInstanceOf(Date);
+      expect(result!.createdAt.toISOString()).toBe('2026-05-01T12:00:00.000Z');
+      expect(result!.map).toBeInstanceOf(Map);
+      expect(result!.map.get('k')).toBe(42);
+      expect(result!.tags).toBeInstanceOf(Set);
+      expect(Array.from(result!.tags)).toEqual(['alpha', 'beta']);
+      expect(result!.total).toBe(9007199254740993n);
+    });
+
+    it('should round-trip rich types with an async custom serializer', async () => {
+      const customTransport = new IndexedDBTransport(undefined, {
+        serializers: [asyncRichSerializer],
+      });
+      const richValue = {
+        set: new Set([1, 2, 3]),
+        count: 12345678901234567890n,
+      };
+
+      await customTransport.write('async-rich-key', richValue, { serializer: 'async-rich' });
+      const result = await customTransport.read<typeof richValue>('async-rich-key', {
+        serializer: 'async-rich',
+      });
+
+      expect(result).toBeDefined();
+      expect(result!.set).toBeInstanceOf(Set);
+      expect(Array.from(result!.set)).toEqual([1, 2, 3]);
+      expect(result!.count).toBe(12345678901234567890n);
+    });
+
+    it('should support inline StorageSerializer objects without registering a named strategy', async () => {
+      const plainTransport = new IndexedDBTransport();
+      const inlineSerializer: StorageSerializer<Set<string>> = {
+        write: (value) => JSON.stringify(Array.from(value)),
+        read: (raw) => new Set(JSON.parse(raw) as string[]),
+      };
+
+      await plainTransport.write('inline-key', new Set(['x', 'y']), {
+        serializer: inlineSerializer,
+      });
+      const result = await plainTransport.read<Set<string>>('inline-key', {
+        serializer: inlineSerializer,
+      });
+
+      expect(result).toBeInstanceOf(Set);
+      expect(Array.from(result!)).toEqual(['x', 'y']);
+    });
+
+    it('should use custom crypto strategy for encrypt and decrypt', async () => {
+      const customTransport = new IndexedDBTransport('custom-secret', {
+        crypto: customCrypto,
+        serializers: [richSerializer],
+      });
+
+      await customTransport.write(
+        'secret-rich',
+        { id: 7n, label: 'top-secret' },
+        { encrypt: true, serializer: 'rich-types' },
+      );
+
+      const rawStored = databases.get('ah_db')?.data.get('kv')?.get('secret-rich');
+      expect(typeof rawStored).toBe('string');
+      expect(rawStored as string).toMatch(/^enc\(custom-secret\):/);
+      expect(customCrypto.encrypt).toHaveBeenCalledTimes(1);
+
+      const result = await customTransport.read<{ id: bigint; label: string }>('secret-rich', {
+        encrypt: true,
+        serializer: 'rich-types',
+      });
+      expect(customCrypto.decrypt).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ id: 7n, label: 'top-secret' });
+    });
+
+    it('should throw clear errors when crypto or named serializer strategies are missing', async () => {
+      const bareTransport = new IndexedDBTransport('some-passphrase');
+
+      await expect(bareTransport.write('k', { a: 1 }, { encrypt: true })).rejects.toThrow(
+        /withCrypto\(\)/,
+      );
+      await expect(bareTransport.read('k', { encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+      await expect(bareTransport.writeMany([['k', { a: 1 }]], { encrypt: true })).rejects.toThrow(
+        /withCrypto\(\)/,
+      );
+      await expect(bareTransport.readMany(['k'], { encrypt: true })).rejects.toThrow(
+        /withCrypto\(\)/,
+      );
+      await expect(bareTransport.values({ encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+      await expect(bareTransport.entries({ encrypt: true })).rejects.toThrow(/withCrypto\(\)/);
+
+      await expect(bareTransport.write('k', { a: 1 }, { serializer: 'toon' })).rejects.toThrow(
+        /withToon\(\)/,
+      );
+      await expect(bareTransport.read('k', { serializer: 'toon' })).rejects.toThrow(/withToon\(\)/);
+
+      await expect(bareTransport.write('k', { a: 1 }, { serializer: 'superjson' })).rejects.toThrow(
+        /Serializer "superjson" is not registered in STORAGE_SERIALIZERS/,
+      );
+      await expect(bareTransport.read('k', { serializer: 'superjson' })).rejects.toThrow(
+        /Serializer "superjson" is not registered in STORAGE_SERIALIZERS/,
+      );
+      await expect(bareTransport.readMany(['k'], { serializer: 'superjson' })).rejects.toThrow(
+        /Serializer "superjson" is not registered in STORAGE_SERIALIZERS/,
+      );
+      await expect(bareTransport.values({ serializer: 'superjson' })).rejects.toThrow(
+        /Serializer "superjson" is not registered in STORAGE_SERIALIZERS/,
+      );
+      await expect(bareTransport.entries({ serializer: 'superjson' })).rejects.toThrow(
+        /Serializer "superjson" is not registered in STORAGE_SERIALIZERS/,
+      );
+    });
+
+    it('should forward STORAGE_CRYPTO and STORAGE_SERIALIZERS via withIndexedDB() DI wiring', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideStorage(withIndexedDB()),
+          { provide: SECURE_STORAGE_PASSPHRASE, useValue: 'di-custom-passphrase' },
+          { provide: STORAGE_CRYPTO, useValue: customCrypto },
+          { provide: STORAGE_SERIALIZERS, multi: true, useValue: richSerializer },
+        ],
+      });
+
+      const router = TestBed.inject(STORAGE_TRANSPORT);
+      const value = {
+        when: new Date('2026-06-15T00:00:00.000Z'),
+        entries: new Map([['role', 'admin']]),
+      };
+
+      await router.write('di-key', value, {
+        storageType: 'indexeddb',
+        encrypt: true,
+        serializer: 'rich-types',
+      });
+
+      expect(customCrypto.encrypt).toHaveBeenCalledWith(expect.any(String), 'di-custom-passphrase');
+      const storedRaw = databases.get('ah_db')?.data.get('kv')?.get('di-key');
+      expect(typeof storedRaw).toBe('string');
+      expect(storedRaw as string).toMatch(/^enc\(di-custom-passphrase\):/);
+
+      const roundTripped = await router.read<typeof value>('di-key', {
+        storageType: 'indexeddb',
+        encrypt: true,
+        serializer: 'rich-types',
+      });
+      expect(customCrypto.decrypt).toHaveBeenCalledTimes(1);
+      expect(roundTripped).toBeDefined();
+      expect(roundTripped!.when).toBeInstanceOf(Date);
+      expect(roundTripped!.when.toISOString()).toBe('2026-06-15T00:00:00.000Z');
+      expect(roundTripped!.entries).toBeInstanceOf(Map);
+      expect(roundTripped!.entries.get('role')).toBe('admin');
+    });
+
+    it('should work with provideStorage(withIndexedDB(), withCrypto(...), withToon())', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideStorage(withIndexedDB(), withCrypto('di-aes-passphrase'), withToon())],
+      });
+
+      const router = TestBed.inject(STORAGE_TRANSPORT);
+      await router.write(
+        'di-toon-enc',
+        { user: 'Ada', scores: [10, 20] },
+        { storageType: 'indexeddb', encrypt: true, serializer: 'toon' },
+      );
+
+      const storedRaw = databases.get('ah_db')?.data.get('kv')?.get('di-toon-enc');
+      expect(typeof storedRaw).toBe('string');
+      expect(storedRaw).not.toContain('Ada');
+
+      const result = await router.read<{ user: string; scores: number[] }>('di-toon-enc', {
+        storageType: 'indexeddb',
+        encrypt: true,
+        serializer: 'toon',
+      });
+      expect(result).toEqual({ user: 'Ada', scores: [10, 20] });
+    });
+
+    it('should gracefully handle per-entry decryption/deserialization failures in readMany, values, and entries', async () => {
+      const customTransport = new IndexedDBTransport('good-key', {
+        crypto: customCrypto,
+        serializers: [richSerializer],
+      });
+
+      const storeMap = new Map<string, string>([
+        ['valid', 'enc(good-key):{"ok":true}'],
+        ['bad-cipher', 'enc(wrong-key):{"ok":false}'],
+        ['bad-json', 'enc(good-key):not-valid-json{'],
+      ]);
+      const dbHandle: any = {
+        version: 1,
+        objectStoreNames: { contains: vi.fn(() => true) },
+        transaction: vi.fn(() => {
+          const store = {
+            get: vi.fn((key: string) => {
+              const req: any = {
+                result: storeMap.get(key),
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+            getAll: vi.fn(() => {
+              const req: any = {
+                result: Array.from(storeMap.values()),
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+            getAllKeys: vi.fn(() => {
+              const req: any = {
+                result: Array.from(storeMap.keys()),
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+          };
+          return { objectStore: vi.fn().mockReturnValue(store) };
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: dbHandle,
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      const opts = { encrypt: true, serializer: 'rich-types' };
+      expect(await customTransport.readMany(['valid', 'bad-cipher', 'bad-json'], opts)).toEqual([
+        { ok: true },
+        undefined,
+        undefined,
+      ]);
+      expect(await customTransport.values(opts)).toEqual([{ ok: true }]);
+      expect(await customTransport.entries(opts)).toEqual([['valid', { ok: true }]]);
     });
   });
 });

@@ -2,9 +2,11 @@ import {
   computed,
   createEnvironmentInjector,
   EnvironmentInjector,
+  makeStateKey,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
+  TransferState,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -308,5 +310,140 @@ describe('derivedAsync', () => {
     expect(state.status()).toBe('idle');
     expect(state.isLoading()).toBe(false);
     expect(state.error()).toBeUndefined();
+  });
+
+  describe('TransferState SSR hydration', () => {
+    it('should execute and serialize resolved values into TransferState on the server when configured', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync(async () => ({ user: 'Ada', score: 99 }), {
+          transferState: 'derived:user',
+        }),
+      );
+
+      TestBed.tick();
+      await flushMicrotasks();
+
+      expect(state.status()).toBe('resolved');
+      expect(state.value()).toEqual({ user: 'Ada', score: 99 });
+
+      const stateKey = makeStateKey<{ user: string; score: number }>('derived:user');
+      expect(transferState.hasKey(stateKey)).toBe(true);
+      expect(transferState.get(stateKey, null)).toEqual({ user: 'Ada', score: 99 });
+    });
+
+    it('should hydrate synchronously in the browser as resolved without re-running computation, and re-run on reactive key change', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<string>('derived:item-1');
+      transferState.set(stateKey, 'ssr-item-1');
+
+      const itemId = signal(1);
+      const computation = vi.fn(
+        async ({ previousValue }: { previousValue: string | undefined }) => {
+          return `client-item-${itemId()}-prev:${previousValue ?? 'none'}`;
+        },
+      );
+
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync(computation, {
+          transferState: () => `derived:item-${itemId()}`,
+        }),
+      );
+
+      // Immediately resolved before any tick
+      expect(state.status()).toBe('resolved');
+      expect(state.isLoading()).toBe(false);
+      expect(state.value()).toBe('ssr-item-1');
+      expect(transferState.hasKey(stateKey)).toBe(false);
+
+      // First effect tick skips duplicate fetch while tracking itemId
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(computation).not.toHaveBeenCalled();
+      expect(state.value()).toBe('ssr-item-1');
+      expect(state.status()).toBe('resolved');
+
+      // Changing tracked dependency triggers fresh fetch with hydrated previousValue
+      itemId.set(2);
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(computation).toHaveBeenCalledTimes(1);
+      expect(state.value()).toBe('client-item-2-prev:ssr-item-1');
+      expect(state.status()).toBe('resolved');
+    });
+
+    it('should support custom codecs and fall back cleanly when TransferState is absent or misses', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      transferState.set(makeStateKey<string>('derived:date'), '2026-03-04T00:00:00.000Z');
+
+      const computation = vi.fn(async () => new Date(0));
+      const state = TestBed.runInInjectionContext(() =>
+        derivedAsync(computation, {
+          transferState: {
+            key: 'derived:date',
+            deserialize: (raw) => new Date(raw as string),
+            removeOnRead: false,
+          },
+        }),
+      );
+
+      TestBed.tick();
+      expect(computation).not.toHaveBeenCalled();
+      expect(state.value()).toBeInstanceOf(Date);
+      expect(state.value()?.toISOString()).toBe('2026-03-04T00:00:00.000Z');
+      expect(transferState.hasKey(makeStateKey('derived:date'))).toBe(true);
+
+      // Missing TransferState provider falls back to running computation normally
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          { provide: TransferState, useValue: null },
+        ],
+      });
+
+      const fallbackComputation = vi.fn(async () => 'fetched-live');
+      const fallbackState = TestBed.runInInjectionContext(() =>
+        derivedAsync(fallbackComputation, { transferState: 'derived:missing' }),
+      );
+
+      TestBed.tick();
+      await flushMicrotasks();
+      expect(fallbackComputation).toHaveBeenCalledTimes(1);
+      expect(fallbackState.value()).toBe('fetched-live');
+      expect(fallbackState.status()).toBe('resolved');
+
+      // Server synchronous value with custom serialize and reactive key in options object
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+      const serverTs = TestBed.inject(TransferState);
+      const syncState = TestBed.runInInjectionContext(() =>
+        derivedAsync(() => new Date('2026-05-06T00:00:00.000Z'), {
+          transferState: {
+            key: () => 'derived:sync-date',
+            serialize: (d) => d.toISOString(),
+          },
+        }),
+      );
+      TestBed.tick();
+      expect(syncState.status()).toBe('resolved');
+      expect(serverTs.get(makeStateKey<string>('derived:sync-date'), '')).toBe(
+        '2026-05-06T00:00:00.000Z',
+      );
+    });
   });
 });

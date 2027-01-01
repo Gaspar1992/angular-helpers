@@ -28,9 +28,13 @@
 
 ## Interactive Demos, Blog & Feeds
 
-- [Interactive Demos](https://gaspar1992.github.io/angular-helpers/demo): Live interactive playgrounds for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, Core, Testing, and Schematics.
+- [Spanish Hub (`/es`)](https://gaspar1992.github.io/angular-helpers/es): Spanish-language overview of all 10 packages, Angular 20–22 compatibility, and `ng add` onboarding.
+- [Interactive Demos](https://gaspar1992.github.io/angular-helpers/demo): Live interactive playgrounds for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, AI, Core, Testing, and Schematics.
 - [Engineering Blog](https://gaspar1992.github.io/angular-helpers/blog): Release notes, architecture deep-dives, migration guides, and Angular 20-22 LTS spotlights.
-- [RSS Feed](https://gaspar1992.github.io/angular-helpers/rss.xml): Subscribe to new @angular-helpers articles and release announcements.
+- [RSS Feed (English)](https://gaspar1992.github.io/angular-helpers/rss.xml): Subscribe to new @angular-helpers articles and release announcements in English.
+- [RSS Feed (Español)](https://gaspar1992.github.io/angular-helpers/rss-es.xml): Subscribe to new @angular-helpers articles and release announcements in Spanish.
+- [JSON Feed (English)](https://gaspar1992.github.io/angular-helpers/feed.json): JSON Feed 1.1 stream of English @angular-helpers articles.
+- [JSON Feed (Español)](https://gaspar1992.github.io/angular-helpers/feed-es.json): JSON Feed 1.1 stream of Spanish @angular-helpers articles.
 
 ## Technical Specifications & Documentation
 

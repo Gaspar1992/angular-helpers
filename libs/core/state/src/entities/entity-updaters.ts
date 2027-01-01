@@ -60,6 +60,122 @@ function sortIds<Entity>(
   return [...ids].sort((a, b) => sortComparer(entityMap[a], entityMap[b]));
 }
 
+function findIdIndex(ids: readonly EntityId[], id: EntityId): number {
+  const directIndex = ids.indexOf(id);
+  if (directIndex !== -1) {
+    return directIndex;
+  }
+  const key = toEntityKey(id);
+  for (let i = 0; i < ids.length; i++) {
+    if (toEntityKey(ids[i]) === key) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function insertIdSorted<Entity>(
+  ids: readonly EntityId[],
+  id: EntityId,
+  entity: Entity,
+  entityMap: EntityMap<Entity>,
+  sortComparer: SortComparer<Entity>,
+): EntityId[] {
+  let low = 0;
+  let high = ids.length;
+
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sortComparer(entityMap[ids[mid]], entity) <= 0) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+
+  const nextIds = ids.slice();
+  nextIds.push(id);
+  for (let i = ids.length; i > low; i--) {
+    nextIds[i] = nextIds[i - 1];
+  }
+  nextIds[low] = id;
+  return nextIds;
+}
+
+function moveIdInArray(
+  ids: EntityId[],
+  fromIndex: number,
+  toIndex: number,
+  mutateInPlace: boolean,
+): EntityId[] {
+  const nextIds = mutateInPlace ? ids : ids.slice();
+  const movedId = nextIds[fromIndex];
+  if (toIndex < fromIndex) {
+    for (let i = fromIndex; i > toIndex; i--) {
+      nextIds[i] = nextIds[i - 1];
+    }
+  } else {
+    for (let i = fromIndex; i < toIndex; i++) {
+      nextIds[i] = nextIds[i + 1];
+    }
+  }
+  nextIds[toIndex] = movedId;
+  return nextIds;
+}
+
+function repositionIdSorted<Entity>(
+  ids: EntityId[],
+  id: EntityId,
+  entityMap: EntityMap<Entity>,
+  sortComparer: SortComparer<Entity>,
+  mutateInPlace = false,
+): EntityId[] {
+  const length = ids.length;
+  if (length <= 1) {
+    return ids;
+  }
+
+  const currentIndex = findIdIndex(ids, id);
+  if (currentIndex === -1) {
+    return ids;
+  }
+
+  const updatedEntity = entityMap[ids[currentIndex]];
+
+  if (currentIndex > 0 && sortComparer(entityMap[ids[currentIndex - 1]], updatedEntity) > 0) {
+    let low = 0;
+    let high = currentIndex - 1;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (sortComparer(entityMap[ids[mid]], updatedEntity) <= 0) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return moveIdInArray(ids, currentIndex, low, mutateInPlace);
+  }
+
+  if (
+    currentIndex < length - 1 &&
+    sortComparer(updatedEntity, entityMap[ids[currentIndex + 1]]) > 0
+  ) {
+    let low = currentIndex + 2;
+    let high = length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (sortComparer(entityMap[ids[mid]], updatedEntity) < 0) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return moveIdInArray(ids, currentIndex, low - 1, mutateInPlace);
+  }
+
+  return ids;
+}
+
 function toEntityPatch<Entity>(
   draft: EntityMutationDraft<Entity>,
   entityMapKey: string,
@@ -221,6 +337,10 @@ function replaceIdInList(ids: EntityId[], previousId: EntityId, nextId: EntityId
 /**
  * Adds a single entity if its ID does not already exist in the collection.
  * Returns a no-op patch when the ID is already present.
+ *
+ * When `sortComparer` is provided, inserts incrementally in O(log N) comparisons
+ * assuming `ids` is already sorted by the active `sortComparer`. Callers switching
+ * comparators should re-sort the collection with `setAllEntities`.
  */
 export function addEntity<Entity extends EntityWithId>(
   entity: Entity,
@@ -268,10 +388,9 @@ export function addEntity<Entity, Collection extends string>(
     }
 
     const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
-    const nextIds = [...ids, id];
-    if (sortComparer) {
-      nextIds.sort((a, b) => sortComparer(nextEntityMap[a], nextEntityMap[b]));
-    }
+    const nextIds = sortComparer
+      ? insertIdSorted(ids, id, entity, nextEntityMap, sortComparer)
+      : [...ids, id];
 
     return {
       [entityMapKey]: nextEntityMap,
@@ -367,6 +486,10 @@ export function addEntities<Entity, Collection extends string>(
  * Preserves the `ids` array reference when replacing an existing entity (unless
  * `sortComparer` changes its order) and returns a no-op patch when the existing
  * reference is `Object.is`-equal.
+ *
+ * When `sortComparer` is provided, inserts and repositions incrementally assuming
+ * `ids` is already sorted by the active `sortComparer`. Callers switching
+ * comparators should re-sort the collection with `setAllEntities`.
  */
 export function setEntity<Entity extends EntityWithId>(
   entity: Entity,
@@ -415,11 +538,11 @@ export function setEntity<Entity, Collection extends string>(
       }
       const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
       if (sortComparer) {
-        const sortedIds = sortIds(ids, nextEntityMap, sortComparer);
-        if (!areIdsEqual(ids, sortedIds)) {
+        const nextIds = repositionIdSorted(ids, id, nextEntityMap, sortComparer);
+        if (nextIds !== ids) {
           return {
             [entityMapKey]: nextEntityMap,
-            [idsKey]: sortedIds,
+            [idsKey]: nextIds,
           };
         }
       }
@@ -429,10 +552,9 @@ export function setEntity<Entity, Collection extends string>(
     }
 
     const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
-    const nextIds = [...ids, id];
-    if (sortComparer) {
-      nextIds.sort((a, b) => sortComparer(nextEntityMap[a], nextEntityMap[b]));
-    }
+    const nextIds = sortComparer
+      ? insertIdSorted(ids, id, entity, nextEntityMap, sortComparer)
+      : [...ids, id];
 
     return {
       [entityMapKey]: nextEntityMap,
@@ -529,6 +651,10 @@ export function setAllEntities<Entity, Collection extends string>(
  * Partially updates a single existing entity by ID using a partial object or updater function.
  * Returns a no-op patch when the ID is missing or no property value changes.
  * Preserves the `ids` array reference unless the entity's ID or sorted order changes.
+ *
+ * When `sortComparer` is provided, checks immediate neighbors and repositions incrementally
+ * assuming `ids` is already sorted by the active `sortComparer`. Callers switching
+ * comparators should re-sort the collection with `setAllEntities`.
  */
 export function updateEntity<Entity extends object>(
   update: EntityUpdate<Entity>,
@@ -557,9 +683,46 @@ export function updateEntity<Entity extends object, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const draft = createMutationDraft(entityMap, ids);
-    applyEntityUpdate(draft, update.id, update.changes, customSelectId);
-    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
+    const id = update.id;
+    if (!hasOwn(entityMap, id)) {
+      return {};
+    }
+
+    const current = entityMap[id];
+    const changes = typeof update.changes === 'function' ? update.changes(current) : update.changes;
+    if (!changes || !hasEntityChanges(current, changes)) {
+      return {};
+    }
+
+    const updated = { ...current, ...changes };
+    const nextId = resolveUpdatedId(updated, id, customSelectId);
+    const nextEntityMap: EntityMap<Entity> = { ...entityMap };
+    let nextIds = ids;
+
+    if (Object.is(nextId, id)) {
+      nextEntityMap[id] = updated;
+    } else {
+      if (toEntityKey(nextId) !== toEntityKey(id)) {
+        delete nextEntityMap[id];
+      }
+      nextEntityMap[nextId] = updated;
+      nextIds = replaceIdInList(ids, id, nextId);
+    }
+
+    if (sortComparer) {
+      nextIds = repositionIdSorted(nextIds, nextId, nextEntityMap, sortComparer, nextIds !== ids);
+    }
+
+    if (nextIds !== ids) {
+      return {
+        [entityMapKey]: nextEntityMap,
+        [idsKey]: nextIds,
+      };
+    }
+
+    return {
+      [entityMapKey]: nextEntityMap,
+    };
   };
 }
 
@@ -624,6 +787,10 @@ export function updateEntities<Entity extends object, Collection extends string>
  * Preserves unspecified properties on existing records, preserves `ids` reference on updates
  * when order does not change, and returns a no-op patch when an existing entity already matches
  * all incoming fields.
+ *
+ * When `sortComparer` is provided, inserts and repositions incrementally assuming
+ * `ids` is already sorted by the active `sortComparer`. Callers switching
+ * comparators should re-sort the collection with `setAllEntities`.
  */
 export function upsertEntity<Entity extends EntityWithId>(
   entity: Entity,
@@ -664,9 +831,40 @@ export function upsertEntity<Entity extends object, Collection extends string>(
 
   return (state: object) => {
     const { entityMap, ids } = readEntitySlice<Entity>(state, entityMapKey, idsKey);
-    const draft = createMutationDraft(entityMap, ids);
-    applyEntityUpsert(draft, entity, selectId);
-    return toEntityPatch(draft, entityMapKey, idsKey, sortComparer);
+    const id = selectId(entity);
+
+    if (hasOwn(entityMap, id)) {
+      const existing = entityMap[id];
+      if (Object.is(existing, entity) || !hasEntityChanges(existing, entity)) {
+        return {};
+      }
+      const nextEntityMap: EntityMap<Entity> = {
+        ...entityMap,
+        [id]: { ...existing, ...entity },
+      };
+      if (sortComparer) {
+        const nextIds = repositionIdSorted(ids, id, nextEntityMap, sortComparer);
+        if (nextIds !== ids) {
+          return {
+            [entityMapKey]: nextEntityMap,
+            [idsKey]: nextIds,
+          };
+        }
+      }
+      return {
+        [entityMapKey]: nextEntityMap,
+      };
+    }
+
+    const nextEntityMap: EntityMap<Entity> = { ...entityMap, [id]: entity };
+    const nextIds = sortComparer
+      ? insertIdSorted(ids, id, entity, nextEntityMap, sortComparer)
+      : [...ids, id];
+
+    return {
+      [entityMapKey]: nextEntityMap,
+      [idsKey]: nextIds,
+    };
   };
 }
 

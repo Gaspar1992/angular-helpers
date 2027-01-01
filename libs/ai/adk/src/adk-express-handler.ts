@@ -3,18 +3,85 @@ import type {
   Response as ExpressResponse,
   RequestHandler,
 } from 'express';
+import {
+  AdkRequestValidationError,
+  parseContentLengthHeader,
+  resolveMaxBodyBytes,
+} from './adk-request-validation';
 import { createAdkWebHandler } from './adk-web-handler';
 import type { AdkHandlerConfig } from './adk.types';
 
-async function readRawRequestBody(req: ExpressRequest): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+function readRawRequestBody(req: ExpressRequest, maxBodyBytes: number): Promise<string> {
+  const contentLength = parseContentLengthHeader(req.headers['content-length']);
+  if (contentLength !== undefined && contentLength > maxBodyBytes) {
+    return Promise.reject(
+      new AdkRequestValidationError(
+        `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+        413,
+      ),
+    );
   }
-  return Buffer.concat(chunks).toString('utf8');
+
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+
+    const cleanup = (): void => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('aborted', onAborted);
+    };
+
+    const onData = (chunk: unknown): void => {
+      const buf =
+        typeof chunk === 'string'
+          ? Buffer.from(chunk, 'utf8')
+          : Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(chunk as Uint8Array);
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxBodyBytes) {
+        cleanup();
+        req.pause?.();
+        reject(
+          new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          ),
+        );
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = (): void => {
+      cleanup();
+      resolve(Buffer.concat(chunks, totalBytes).toString('utf8'));
+    };
+
+    const onError = (error: unknown): void => {
+      cleanup();
+      reject(error);
+    };
+
+    const onAborted = (): void => {
+      cleanup();
+      reject(new Error('Request aborted.'));
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('aborted', onAborted);
+  });
 }
 
-async function toWebRequest(req: ExpressRequest, signal: AbortSignal): Promise<Request> {
+async function toWebRequest(
+  req: ExpressRequest,
+  signal: AbortSignal,
+  maxBodyBytes: number,
+): Promise<Request> {
   const protocol = req.protocol || 'http';
   const host = req.get('host') || 'localhost';
   const url = `${protocol}://${host}${req.originalUrl || req.url}`;
@@ -35,12 +102,39 @@ async function toWebRequest(req: ExpressRequest, signal: AbortSignal): Promise<R
 
   if (method !== 'GET' && method !== 'HEAD') {
     if (req.body !== undefined) {
-      body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+      if (Buffer.isBuffer(req.body)) {
+        if (req.body.byteLength > maxBodyBytes) {
+          throw new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          );
+        }
+        body = req.body.toString('utf8');
+      } else if (req.body instanceof Uint8Array) {
+        if (req.body.byteLength > maxBodyBytes) {
+          throw new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          );
+        }
+        body = Buffer.from(req.body.buffer, req.body.byteOffset, req.body.byteLength).toString(
+          'utf8',
+        );
+      } else {
+        body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+        if (Buffer.byteLength(body, 'utf8') > maxBodyBytes) {
+          throw new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          );
+        }
+      }
+      headers.delete('content-length');
       if (!headers.has('content-type')) {
         headers.set('content-type', 'application/json; charset=utf-8');
       }
     } else {
-      body = await readRawRequestBody(req);
+      body = await readRawRequestBody(req, maxBodyBytes);
     }
   }
 
@@ -59,6 +153,7 @@ async function toWebRequest(req: ExpressRequest, signal: AbortSignal): Promise<R
  * and aborts the underlying ADK runner execution when the client disconnects.
  */
 export function createAdkExpressHandler(config: AdkHandlerConfig): RequestHandler {
+  const maxBodyBytes = resolveMaxBodyBytes(config.maxBodyBytes);
   const webHandler = createAdkWebHandler(config);
 
   return (req: ExpressRequest, res: ExpressResponse, next) => {
@@ -80,7 +175,7 @@ export function createAdkExpressHandler(config: AdkHandlerConfig): RequestHandle
 
     void (async () => {
       try {
-        const webReq = await toWebRequest(req, abortController.signal);
+        const webReq = await toWebRequest(req, abortController.signal, maxBodyBytes);
         const webRes = await webHandler(webReq);
 
         if (abortController.signal.aborted || res.writableEnded) {
@@ -122,6 +217,17 @@ export function createAdkExpressHandler(config: AdkHandlerConfig): RequestHandle
         }
       } catch (error: unknown) {
         if (!abortController.signal.aborted && !res.headersSent) {
+          if (error instanceof AdkRequestValidationError) {
+            res.status(error.status);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            if (error.status === 413) {
+              res.setHeader('Connection', 'close');
+            }
+            res.flushHeaders?.();
+            res.write(JSON.stringify({ error: error.message }));
+            res.end();
+            return;
+          }
           next(error);
         }
       } finally {

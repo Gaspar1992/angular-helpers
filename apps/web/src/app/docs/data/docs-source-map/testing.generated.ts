@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/testing/render': {
     sourcePath: 'libs/testing/src/render.ts',
-    startLine: 721,
-    endLine: 897,
+    startLine: 785,
+    endLine: 1047,
   },
   '/docs/testing/render-with-router': {
     sourcePath: 'libs/testing/router/src/render-with-router.ts',

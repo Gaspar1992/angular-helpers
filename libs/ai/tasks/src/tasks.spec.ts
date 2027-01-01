@@ -23,6 +23,7 @@ import {
   withMiddleware,
   withProvider,
   withRoutingPolicy,
+  withSsrSupport,
 } from '@angular-helpers/ai';
 import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import {
@@ -177,6 +178,111 @@ describe('@angular-helpers/ai/tasks', () => {
       expect(fallbackProvider.availability).not.toHaveBeenCalled();
 
       await expect(summarizer.summarize('hello')).rejects.toThrow(/unavailable/);
+    });
+
+    it('skips native browser task APIs on SSR and resolves remote prompt fallback when withSsrSupport() is enabled', async () => {
+      const nativeAvailabilitySpy = vi.fn().mockResolvedValue('available');
+      g.Summarizer = { availability: nativeAvailabilitySpy, create: vi.fn() };
+
+      const builtInPrompt = createMockAiProvider({ kind: 'built-in', promptResult: 'built-in' });
+      const remoteFallback = createMockAiProvider({
+        kind: 'fallback',
+        promptResult: 'SSR remote summary',
+      });
+
+      configureTestBed([
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideAi(
+          withProvider('built-in-local', () => builtInPrompt),
+          withProvider('remote-cloud', () => remoteFallback),
+          withTaskPromptFallback(),
+          withSsrSupport(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+
+      expect(nativeAvailabilitySpy).not.toHaveBeenCalled();
+      expect(builtInPrompt.availability).not.toHaveBeenCalled();
+      expect(summarizer.availability()).toBe('available');
+      expect(summarizer.providerKind()).toBe('fallback');
+      expect(summarizer.activeProviderId?.()).toBe('remote-cloud');
+
+      const result = await summarizer.summarize('Long article content');
+      expect(result).toBe('SSR remote summary');
+      expect(summarizer.text()).toBe('SSR remote summary');
+    });
+
+    it('resolves custom non-built-in DI task adapters on SSR with per-handle ssr: true and respects ssr: false override', async () => {
+      const nativeAvailabilitySpy = vi.fn().mockResolvedValue('available');
+      g.Summarizer = { availability: nativeAvailabilitySpy, create: vi.fn() };
+
+      const customAdapter: AiSummarizerAdapter = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue({
+          summarize: vi.fn().mockResolvedValue('Custom SSR summary'),
+          destroy: vi.fn(),
+        }),
+      };
+
+      configureTestBed([
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: AI_SUMMARIZER_ADAPTER, useValue: customAdapter },
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer({ ssr: true }));
+      await flushMicrotasks();
+
+      expect(nativeAvailabilitySpy).not.toHaveBeenCalled();
+      expect(summarizer.availability()).toBe('available');
+      expect(summarizer.providerKind()).toBe('fallback');
+      await expect(summarizer.summarize('text')).resolves.toBe('Custom SSR summary');
+
+      // Per-handle ssr: false opts out even when withSsrSupport() is globally provided.
+      const customAdapter2: AiSummarizerAdapter = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn(),
+      };
+      configureTestBed([
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: AI_SUMMARIZER_ADAPTER, useValue: customAdapter2 },
+        provideAi(withSsrSupport()),
+      ]);
+
+      const optOut = TestBed.runInInjectionContext(() => injectSummarizer({ ssr: false }));
+      await flushMicrotasks();
+      expect(optOut.availability()).toBe('unavailable');
+      expect(customAdapter2.availability).not.toHaveBeenCalled();
+    });
+
+    it('keeps built-in custom adapters and built-in prompt providers unavailable on SSR even with withSsrSupport()', async () => {
+      const builtInCustomAdapter: AiSummarizerAdapter = {
+        kind: 'built-in',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn(),
+      };
+      const builtInPrompt = createMockAiProvider({ kind: 'built-in' });
+
+      configureTestBed([
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: AI_SUMMARIZER_ADAPTER, useValue: builtInCustomAdapter },
+        provideAi(
+          withProvider('local-built-in', () => builtInPrompt),
+          withTaskPromptFallback(),
+          withSsrSupport(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+
+      expect(summarizer.availability()).toBe('unavailable');
+      expect(summarizer.providerKind()).toBe('none');
+      expect(builtInCustomAdapter.availability).not.toHaveBeenCalled();
+      expect(builtInPrompt.availability).not.toHaveBeenCalled();
     });
   });
 

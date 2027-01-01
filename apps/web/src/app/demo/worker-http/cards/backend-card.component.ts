@@ -10,11 +10,12 @@ import { extractErrorMessage } from '../../shared/demo-async-action';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoStatusBannerComponent } from '../../shared/demo-status-banner.component';
 import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-worker-http-backend-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DemoCardComponent, DemoStatusBannerComponent],
+  imports: [DemoCardComponent, DemoStatusBannerComponent, ScrollableRegionDirective],
   template: `
     <app-demo-card [demo]="demo" cardClass="svc-card col-span-full">
       <ng-container demo-badges>
@@ -61,7 +62,10 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
               (dismiss)="dismissError()"
             />
           } @else if (result()) {
-            <div class="mono-block overflow-auto max-h-60 mt-auto">
+            <div
+              class="mono-block overflow-auto max-h-60 mt-auto"
+              [appScrollableRegion]="'Worker HTTP response payload'"
+            >
               <div
                 class="text-success font-black mb-2 flex justify-between items-center text-[9px] uppercase tracking-widest"
               >

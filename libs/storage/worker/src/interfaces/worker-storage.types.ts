@@ -26,10 +26,11 @@ export interface WorkerStorageRequest {
 }
 
 export interface WorkerStorageResponse {
-  type: 'response' | 'change' | 'clear' | 'error';
+  type: 'response' | 'change' | 'changeMany' | 'clear' | 'error';
   requestId?: string;
   key?: string;
   payload?: any;
+  changes?: ReadonlyArray<{ key: string; payload?: any }>;
   error?: string;
   storageType?: StorageSignalOptions['storageType'];
   dbName?: string;

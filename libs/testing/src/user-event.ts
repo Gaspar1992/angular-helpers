@@ -68,8 +68,32 @@ export interface UserEvent {
   paste(clipboardData?: DataTransfer | string): Promise<void>;
 }
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]), details > summary';
+function isFocusableCandidate(el: Element): boolean {
+  switch (el.tagName) {
+    case 'A':
+      if (el.hasAttribute('href')) {
+        return true;
+      }
+      break;
+    case 'BUTTON':
+    case 'SELECT':
+    case 'TEXTAREA':
+      return true;
+    case 'INPUT':
+      if (el.getAttribute('type')?.toLowerCase() !== 'hidden') {
+        return true;
+      }
+      break;
+    case 'SUMMARY':
+      if (el.parentElement?.tagName === 'DETAILS') {
+        return true;
+      }
+      break;
+  }
+
+  const tabIndexAttr = el.getAttribute('tabindex');
+  return tabIndexAttr !== null && tabIndexAttr !== '-1';
+}
 
 interface KeyDescriptor {
   key: string;
@@ -143,19 +167,58 @@ function isDisabledControl(el: Element): boolean {
   return false;
 }
 
-function isHiddenForTab(el: HTMLElement): boolean {
+function isElementSelfHidden(el: HTMLElement): boolean {
+  if (
+    el.hasAttribute('hidden') ||
+    el.style.display === 'none' ||
+    el.style.visibility === 'hidden'
+  ) {
+    return true;
+  }
+
+  if (el.style.display && el.style.visibility) {
+    return false;
+  }
+
+  const computed = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
+  const display = el.style.display || computed?.display;
+  const visibility = el.style.visibility || computed?.visibility;
+  return display === 'none' || visibility === 'hidden';
+}
+
+function isHiddenForTab(el: HTMLElement, cache?: Map<HTMLElement, boolean>): boolean {
+  const visited: HTMLElement[] = [];
   let current: HTMLElement | null = el;
+
   while (current) {
-    if (current.hasAttribute('hidden')) {
+    const cached = cache?.get(current);
+    if (cached !== undefined) {
+      if (cache) {
+        for (const node of visited) {
+          cache.set(node, cached);
+        }
+      }
+      return cached;
+    }
+
+    if (isElementSelfHidden(current)) {
+      if (cache) {
+        cache.set(current, true);
+        for (const node of visited) {
+          cache.set(node, true);
+        }
+      }
       return true;
     }
-    const computed = current.ownerDocument?.defaultView?.getComputedStyle?.(current);
-    const display = current.style.display || computed?.display;
-    const visibility = current.style.visibility || computed?.visibility;
-    if (display === 'none' || visibility === 'hidden') {
-      return true;
-    }
+
+    visited.push(current);
     current = current.parentElement;
+  }
+
+  if (cache) {
+    for (const node of visited) {
+      cache.set(node, false);
+    }
   }
   return false;
 }
@@ -370,20 +433,31 @@ function tokenizeKeyboardInput(text: string): KeyToken[] {
 }
 
 function getFocusableElements(root: Element): HTMLElement[] {
-  const candidates = Array.from(root.querySelectorAll<HTMLElement>('*')).filter(
-    (el) => el.matches(FOCUSABLE_SELECTOR) && !isDisabledControl(el) && !isHiddenForTab(el),
-  );
-
+  const doc = root.ownerDocument ?? document;
+  const showElement = typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_ELEMENT : 1;
+  const walker = doc.createTreeWalker(root, showElement);
+  const visibilityCache = new Map<HTMLElement, boolean>();
   const positive: Array<{ el: HTMLElement; tabIndex: number; order: number }> = [];
   const normal: HTMLElement[] = [];
 
-  candidates.forEach((el, order) => {
-    if (el.tabIndex > 0) {
-      positive.push({ el, tabIndex: el.tabIndex, order });
-    } else {
-      normal.push(el);
+  let order = 0;
+  let current = walker.nextNode();
+  while (current) {
+    const el = current as HTMLElement;
+    if (
+      isFocusableCandidate(el) &&
+      !isDisabledControl(el) &&
+      !isHiddenForTab(el, visibilityCache)
+    ) {
+      if (el.tabIndex > 0) {
+        positive.push({ el, tabIndex: el.tabIndex, order });
+      } else {
+        normal.push(el);
+      }
+      order += 1;
     }
-  });
+    current = walker.nextNode();
+  }
 
   positive.sort((a, b) => a.tabIndex - b.tabIndex || a.order - b.order);
   return [...positive.map((item) => item.el), ...normal];
@@ -939,7 +1013,6 @@ export function createUserEvent(
     const doc = fixture?.nativeElement?.ownerDocument ?? document;
     const container: Element =
       options?.focusTrap ?? (fixture?.nativeElement as Element) ?? doc.body;
-    const focusables = getFocusableElements(container);
     const active = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
     const modifiers = getModifierFlags();
     const shiftKey = Boolean(options?.shift || modifiers.shiftKey);
@@ -956,18 +1029,21 @@ export function createUserEvent(
     keyTarget.dispatchEvent(keyDown);
 
     let nextTarget: HTMLElement | null = active;
-    if (!keyDown.defaultPrevented && focusables.length > 0) {
-      const currentIndex = active ? focusables.indexOf(active) : -1;
-      if (shiftKey) {
-        nextTarget =
-          currentIndex <= 0 ? focusables[focusables.length - 1] : focusables[currentIndex - 1];
-      } else {
-        nextTarget =
-          currentIndex === -1 || currentIndex === focusables.length - 1
-            ? focusables[0]
-            : focusables[currentIndex + 1];
+    if (!keyDown.defaultPrevented) {
+      const focusables = getFocusableElements(container);
+      if (focusables.length > 0) {
+        const currentIndex = active ? focusables.indexOf(active) : -1;
+        if (shiftKey) {
+          nextTarget =
+            currentIndex <= 0 ? focusables[focusables.length - 1] : focusables[currentIndex - 1];
+        } else {
+          nextTarget =
+            currentIndex === -1 || currentIndex === focusables.length - 1
+              ? focusables[0]
+              : focusables[currentIndex + 1];
+        }
+        focusElement(nextTarget);
       }
-      focusElement(nextTarget);
     }
 
     (nextTarget ?? keyTarget).dispatchEvent(

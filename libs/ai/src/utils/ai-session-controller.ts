@@ -20,6 +20,7 @@ import {
   AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
+  AI_SSR_SUPPORT,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { applyDiAiInterceptors } from './ai-interceptors';
@@ -48,6 +49,7 @@ export interface AiSessionControllerDeps {
   readonly interceptors?: readonly AiInterceptorFn[] | null;
   readonly injector?: Injector | null;
   readonly middlewares?: readonly AiProviderMiddleware[] | null;
+  readonly ssrEnabled?: boolean;
   readonly onDestroyCallback?: () => void;
   readonly onSessionCreated?: (session: AiSession) => void;
   readonly initialProvider?: AiRegisteredProvider | null;
@@ -67,6 +69,7 @@ export interface AiSessionController {
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  resolveProvider(): Promise<ResolvedAiProviderCandidate | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
   hasPendingSession(): boolean;
   abortPendingSession(): void;
@@ -144,6 +147,8 @@ export function createAiSessionControllerFromDeps(
   let destroyed = false;
 
   const isBrowser = isPlatformBrowser(platformId);
+  const ssrEnabled = options.ssr ?? deps.ssrEnabled ?? false;
+  const canExecute = isBrowser || ssrEnabled;
   const availabilityOpts = buildAvailabilityOptions(options);
   const rawProviders = collectRegisteredAiProviders(
     builtInProvider,
@@ -151,13 +156,17 @@ export function createAiSessionControllerFromDeps(
     registeredProviders,
   );
   const resolvedInterceptors = resolveDiAiInterceptors(interceptors, middlewares);
-  const allProviders: readonly AiRegisteredProvider[] =
+  const wrappedProviders: readonly AiRegisteredProvider[] =
     resolvedInterceptors.length > 0
       ? rawProviders.map((entry) => ({
           id: entry.id,
           provider: applyDiAiInterceptors(entry.provider, resolvedInterceptors, injector, entry.id),
         }))
       : rawProviders;
+  // Built-in browser Prompt API providers are never eligible on non-browser (SSR) platforms.
+  const allProviders: readonly AiRegisteredProvider[] = isBrowser
+    ? wrappedProviders
+    : wrappedProviders.filter((entry) => entry.provider.kind !== 'built-in');
   const isReadyFirst = isReadyFirstRouting(options, routingPolicy);
   const probeManager = createAiProviderProbeManager({
     availabilityOptions: availabilityOpts,
@@ -170,10 +179,11 @@ export function createAiSessionControllerFromDeps(
       return Promise.resolve(null);
     }
 
-    if (!isBrowser) {
+    if (!canExecute) {
       availability.set('unavailable');
       providerKind.set('none');
       activeProviderId.set(null);
+      activeProvider = null;
       return Promise.resolve(null);
     }
 
@@ -365,7 +375,7 @@ export function createAiSessionControllerFromDeps(
     activeProvider = null;
     downloadProgress.set(null);
 
-    if (isBrowser && !destroyed) {
+    if (canExecute && !destroyed) {
       void resolveProvider().catch(() => undefined);
     }
   }
@@ -427,7 +437,7 @@ export function createAiSessionControllerFromDeps(
     activeProvider = null;
   }
 
-  if (isBrowser && !deps.initialSession) {
+  if (canExecute && !deps.initialSession) {
     void resolveProvider().catch(() => undefined);
   }
 
@@ -521,6 +531,7 @@ export function createAiSessionControllerFromDeps(
     providerKind: providerKind.asReadonly(),
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
+    resolveProvider,
     ensureSession,
     hasPendingSession: () => pendingSession !== null || sessionAbortController !== null,
     abortPendingSession,
@@ -558,6 +569,7 @@ export function createAiSessionController(
     interceptors: inject(AI_INTERCEPTORS, { optional: true }),
     injector: inject(Injector, { optional: true }),
     middlewares: inject(AI_MIDDLEWARE, { optional: true }),
+    ssrEnabled: inject(AI_SSR_SUPPORT, { optional: true }) ?? false,
     onDestroyCallback,
   });
 }
