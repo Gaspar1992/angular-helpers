@@ -810,6 +810,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'injectYjsBroadcastChannel',
+            route: '/docs/yjs/inject-yjs-broadcast-channel',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'YjsDocService',
             route: '/docs/yjs/yjs-provider',
             since: AngularVersion.v22,

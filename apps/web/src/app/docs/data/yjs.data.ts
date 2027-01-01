@@ -481,6 +481,84 @@ export class DbDemoComponent {
 }`,
   },
   {
+    id: 'inject-yjs-broadcast-channel',
+    name: 'injectYjsBroadcastChannel',
+    symbolKind: 'function',
+    description:
+      'Synchronizes a Y.Doc across same-origin browser tabs over the native BroadcastChannel API with zero external runtime dependencies. Supports static or reactive Signal inputs, bidirectional state-vector handshake on connect, echo-loop prevention, and SSR-safe fallback.',
+    scope: 'provided',
+    importPath: '@angular-helpers/yjs/broadcast-channel',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers with BroadcastChannel support',
+    category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-yjs-indexeddb', 'inject-yjs-websocket', 'yjs-provider'],
+    notes: [
+      'Zero external runtime dependencies: relies solely on yjs and the native browser BroadcastChannel API.',
+      'Accepts static values or reactive Signals/getters for channelName and doc, cleanly tearing down and reopening channels on change.',
+      'Tags remote Y.applyUpdate calls with YJS_BROADCAST_CHANNEL_ORIGIN (or a custom options.origin) to prevent echo loops.',
+      'Performs a lightweight state-vector handshake (sync-request / sync-response) on connect and via requestSync() so newly opened tabs converge immediately.',
+      'Exposes isConnected(), lastSyncTime(), error() readonly Signals, isSupported, and connect() / disconnect() / requestSync() lifecycle methods.',
+      'SSR-safe: returns an inert ref with isSupported: false when running on the server or when BroadcastChannel is unavailable.',
+    ],
+    methods: [],
+    fnVersion: {
+      name: 'injectYjsBroadcastChannel',
+      importPath: '@angular-helpers/yjs/broadcast-channel',
+      returnType: 'YjsBroadcastChannelRef',
+      description:
+        'Synchronizes a Y.Doc across same-origin tabs via BroadcastChannel and returns reactive connection, sync timestamp, and error signals.',
+      fields: [
+        {
+          name: 'channelName',
+          type: 'YjsBroadcastChannelReactiveInput<string | null | undefined>',
+          description: 'BroadcastChannel name, or a reactive Signal/getter.',
+        },
+        {
+          name: 'doc?',
+          type: 'YjsBroadcastChannelReactiveInput<Y.Doc | null | undefined>',
+          description:
+            'Optional target Y.Doc instance or reactive Signal/getter. Defaults to YJS_DOC or YjsDocService.doc.',
+        },
+        {
+          name: 'options?',
+          type: 'YjsBroadcastChannelOptions',
+          description:
+            'Optional configuration for connect (default true), syncOnConnect (default true), and origin.',
+        },
+      ],
+      example: `import { Component, inject, signal } from '@angular/core';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { YjsDocService } from '@angular-helpers/yjs';
+
+@Component({
+  selector: 'app-cross-tab-sync',
+  template: \`
+    <div>Connected: {{ sync.isConnected() }}</div>
+    <div>Last sync: {{ sync.lastSyncTime() }}</div>
+    <button (click)="sync.requestSync()">Sync now</button>
+  \`
+})
+export class CrossTabSyncComponent {
+  private yjs = inject(YjsDocService);
+  protected readonly channel = signal('my-app-doc');
+  protected readonly sync = injectYjsBroadcastChannel(this.channel, this.yjs.doc);
+}`,
+    },
+    example: `import { Component, inject } from '@angular/core';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { YjsDocService } from '@angular-helpers/yjs';
+
+@Component({
+  selector: 'app-broadcast-demo',
+  template: \`<div>Cross-tab sync: {{ sync.isConnected() }}</div>\`
+})
+export class BroadcastDemoComponent {
+  private yjs = inject(YjsDocService);
+  protected readonly sync = injectYjsBroadcastChannel('doc-channel', this.yjs.doc);
+}`,
+  },
+  {
     id: 'yjs-text-directive',
     name: 'YjsTextDirective',
     symbolKind: 'directive',
