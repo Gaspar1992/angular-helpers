@@ -182,7 +182,7 @@ describe('injectPackageInstallCopy', () => {
     expect(installCopy.copiedKey()).toBeNull();
   });
 
-  it('guards clipboard.isSupported() only when defined', async () => {
+  it('routes unsupported clipboard through failedKey and failureAnnouncement when isSupported() is false', async () => {
     vi.mocked(injectClipboard).mockReturnValue({
       isSupported: signal(false).asReadonly(),
       writeText: writeTextMock,
@@ -194,12 +194,19 @@ describe('injectPackageInstallCopy', () => {
     const ok = await installCopy.copy({
       key: '@angular-helpers/core',
       npmPackage: '@angular-helpers/core',
+      failureAnnouncement: (pm) => `Failed to copy ${pm} command`,
     });
 
     expect(ok).toBe(false);
     expect(writeTextMock).not.toHaveBeenCalled();
     expect(installCopy.copiedKey()).toBeNull();
+    expect(installCopy.failedKey()).toBe('@angular-helpers/core');
+    expect(installCopy.copyFailed()).toBe(true);
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy pnpm command');
+
+    vi.advanceTimersByTime(1800);
     expect(installCopy.failedKey()).toBeNull();
+    expect(installCopy.copyFailed()).toBe(false);
   });
 
   it('clears pending timers on destroy and ignores late-resolving writeText promises', async () => {

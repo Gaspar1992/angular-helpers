@@ -281,7 +281,7 @@ describe('HomeComponent', () => {
     }
   });
 
-  it('does not set copied state or announce when injectClipboard().writeText() fails', async () => {
+  it('shows failure state and announces failure when injectClipboard().writeText() fails', async () => {
     writeTextMock.mockResolvedValue(false);
 
     const fixture = TestBed.createComponent(HomeComponent);
@@ -295,8 +295,9 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
 
     expect(writeTextMock).toHaveBeenCalledWith('pnpm add @angular-helpers/browser-web-apis');
-    expect(announceMock).not.toHaveBeenCalled();
-    expect(copyBtn.getAttribute('aria-label')).toBe('Copy install command');
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy pnpm install command to clipboard');
+    expect(copyBtn.getAttribute('aria-label')).toBe('Copy failed for install command');
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
   });
 
   it('renders the UI Thread to Web Worker diagram only on the worker-http Bento card', async () => {

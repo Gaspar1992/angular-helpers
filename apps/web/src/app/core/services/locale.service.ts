@@ -57,9 +57,12 @@ export interface LocaleMessages {
     readonly commandRegionLabel: (pkg: string) => string;
     readonly copyLabel: string;
     readonly copiedLabel: string;
+    readonly copyFailedLabel: string;
     readonly copyAriaLabel: string;
     readonly copiedAriaLabel: string;
+    readonly copyFailedAriaLabel: string;
     readonly copiedAnnouncement: (pm: string) => string;
+    readonly copyFailedAnnouncement: (pm: string) => string;
     readonly prereleaseBadgeLabel: string;
     readonly unpublishedBadgeLabel: string;
   };
@@ -185,9 +188,12 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       commandRegionLabel: (pkg) => `Install command for ${pkg}`,
       copyLabel: 'Copy',
       copiedLabel: 'Copied',
+      copyFailedLabel: 'Copy failed',
       copyAriaLabel: 'Copy install command',
       copiedAriaLabel: 'Copied install command',
+      copyFailedAriaLabel: 'Copy failed for install command',
       copiedAnnouncement: (pm) => `${pm} install command copied to clipboard`,
+      copyFailedAnnouncement: (pm) => `Failed to copy ${pm} install command to clipboard`,
       prereleaseBadgeLabel: 'Prerelease (@next)',
       unpublishedBadgeLabel: 'Coming in next release',
     },
@@ -315,9 +321,13 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       commandRegionLabel: (pkg) => `Comando de instalación para ${pkg}`,
       copyLabel: 'Copiar',
       copiedLabel: 'Copiado',
+      copyFailedLabel: 'Error al copiar',
       copyAriaLabel: 'Copiar comando de instalación',
       copiedAriaLabel: 'Comando de instalación copiado',
+      copyFailedAriaLabel: 'No se pudo copiar el comando de instalación',
       copiedAnnouncement: (pm) => `Comando de instalación de ${pm} copiado al portapapeles`,
+      copyFailedAnnouncement: (pm) =>
+        `No se pudo copiar el comando de instalación de ${pm} al portapapeles`,
       prereleaseBadgeLabel: 'Prelanzamiento (@next)',
       unpublishedBadgeLabel: 'Disponible en la próxima versión',
     },

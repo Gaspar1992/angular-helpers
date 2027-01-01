@@ -1,15 +1,8 @@
 import { isPlatformBrowser } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  PLATFORM_ID,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, PLATFORM_ID, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
+import { WINDOW } from '@angular-helpers/browser-web-apis';
+import { injectClipboardCopy } from '../../../shared/utils/clipboard-copy';
 
 @Component({
   selector: 'app-docs-heading-anchor',
@@ -37,9 +30,22 @@ import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/
       >
         Copied
       </span>
+    } @else if (copyFailed()) {
+      <span
+        data-testid="heading-permalink-copy-failed"
+        class="order-last inline-flex items-center px-2 py-0.5 rounded-full bg-error/15 text-error border border-error/35 font-mono text-[11px] font-semibold leading-tight select-none shrink-0"
+      >
+        Copy failed
+      </span>
     }
     <span class="sr-only" role="status" aria-live="polite">
-      {{ copied() ? 'Link to ' + label() + ' copied to clipboard' : '' }}
+      {{
+        copied()
+          ? 'Link to ' + label() + ' copied to clipboard'
+          : copyFailed()
+            ? 'Failed to copy link to ' + label() + ' to clipboard'
+            : ''
+      }}
     </span>
   `,
 })
@@ -49,20 +55,10 @@ export class DocsHeadingAnchorComponent {
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly window = inject(WINDOW);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 1800 });
 
-  protected readonly copied = signal(false);
-  private resetTimer: ReturnType<typeof setTimeout> | null = null;
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      if (this.resetTimer) {
-        clearTimeout(this.resetTimer);
-      }
-    });
-  }
+  protected readonly copied = this.clipboardCopy.copied;
+  protected readonly copyFailed = this.clipboardCopy.copyFailed;
 
   protected async copyPermalink(event: Event): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) {
@@ -78,17 +74,10 @@ export class DocsHeadingAnchorComponent {
       ? `${loc.origin}${loc.pathname}${loc.search}#${encodedFragment}`
       : `#${encodedFragment}`;
 
-    const success = await this.clipboard.writeText(url);
-    if (success) {
-      this.copied.set(true);
-      this.liveAnnouncer.announce(`Link to ${this.label()} copied to clipboard`);
-      if (this.resetTimer) {
-        clearTimeout(this.resetTimer);
-      }
-      this.resetTimer = setTimeout(() => {
-        this.copied.set(false);
-        this.resetTimer = null;
-      }, 1800);
-    }
+    await this.clipboardCopy.copy({
+      text: url,
+      successAnnouncement: `Link to ${this.label()} copied to clipboard`,
+      failureAnnouncement: `Failed to copy link to ${this.label()} to clipboard`,
+    });
   }
 }
