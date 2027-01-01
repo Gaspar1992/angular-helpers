@@ -28,7 +28,7 @@ import {
   type SelectorMatcherOptions,
 } from './queries';
 import { createUserEvent, type UserEvent, type UserEventOptions } from './user-event';
-import { type WaitForOptions } from './wait-for';
+import type { WaitForOptions } from './wait-for';
 
 export type UnwrapSignalInput<V> =
   V extends InputSignalWithTransform<infer _T, infer TTransform>

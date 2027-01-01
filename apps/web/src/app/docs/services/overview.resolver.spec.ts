@@ -231,4 +231,14 @@ describe('overviewResolver', () => {
     expect(v21.serviceGroups.map((g) => g.filterId)).toEqual(['platform', 'workers']);
     expect(v21.entryPointFilters?.map((f) => f.id)).toEqual(['all', 'platform', 'workers']);
   });
+
+  it('resolves non-empty service groups for testing and yjs overviews in Angular v21', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+
+    const testingV21 = await getOverviewConfig('testing', 'v21');
+    expect(testingV21.serviceGroups.flatMap((g) => g.items).length).toBeGreaterThan(0);
+
+    const yjsV21 = await getOverviewConfig('yjs', 'v21');
+    expect(yjsV21.serviceGroups.flatMap((g) => g.items).length).toBeGreaterThan(0);
+  });
 });

@@ -1,4 +1,4 @@
-import { type EnvironmentProviders } from '@angular/core';
+import type { EnvironmentProviders } from '@angular/core';
 import {
   provideAi,
   withBuiltInPrompt,
