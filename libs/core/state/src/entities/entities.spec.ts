@@ -1087,5 +1087,288 @@ describe('entity state and updaters', () => {
       patchState(state, updateEntity({ id: 'p-exp', changes: { price: 15 } }, productsConfig));
       expect(state.productsIds()).toEqual(['p-free', 'p-exp', 'p-std']);
     });
+
+    it('invokes sortComparer at most twice and preserves ids reference on non-sort single-entity updates', () => {
+      let comparisons = 0;
+      const countedByTitle: SortComparer<Task> = (a, b) => {
+        comparisons++;
+        return a.title.localeCompare(b.title, 'en', { numeric: true });
+      };
+      const sortedConfig = entityConfig({ sortComparer: countedByTitle });
+      const state = signalState(initialEntityState(sortedConfig));
+
+      // Single-element collection requires 0 comparisons on non-sort update
+      patchState(state, addEntity({ id: 'solo', title: 'Item 001', done: false }, sortedConfig));
+      const soloIdsBefore = state.ids();
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 'solo', changes: { done: true } }, sortedConfig));
+      expect(comparisons).toBe(0);
+      expect(state.ids()).toBe(soloIdsBefore);
+
+      // Populate 100 sorted entities
+      const initialTasks: Task[] = Array.from({ length: 100 }, (_, i) => ({
+        id: `t-${i}`,
+        title: `Item ${String(i * 2).padStart(4, '0')}`,
+        done: false,
+      }));
+      patchState(state, setAllEntities(initialTasks, sortedConfig));
+
+      // Middle updateEntity (non-sort)
+      const idsBeforeMid = state.ids();
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 't-50', changes: { done: true } }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toBe(idsBeforeMid);
+
+      // Index 0 updateEntity (non-sort) — only right neighbor checked
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 't-0', changes: { done: true } }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(1);
+      expect(state.ids()).toBe(idsBeforeMid);
+
+      // Index N - 1 updateEntity (non-sort) — only left neighbor checked
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 't-99', changes: { done: true } }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(1);
+      expect(state.ids()).toBe(idsBeforeMid);
+
+      // setEntity on existing item (non-sort)
+      comparisons = 0;
+      patchState(state, setEntity({ id: 't-25', title: 'Item 0050', done: true }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toBe(idsBeforeMid);
+
+      // upsertEntity on existing item (non-sort)
+      comparisons = 0;
+      patchState(state, upsertEntity({ id: 't-75', title: 'Item 0150', done: true }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toBe(idsBeforeMid);
+    });
+
+    it('inserts new entities in O(log N) comparisons matching Array.prototype.sort order', () => {
+      const numericComparer: SortComparer<Product> = (a, b) => a.price - b.price;
+      let comparisons = 0;
+      const countedComparer: SortComparer<Product> = (a, b) => {
+        comparisons++;
+        return numericComparer(a, b);
+      };
+      const productsConfig = entityConfig({
+        selectId: (product: Product) => product.sku,
+        sortComparer: countedComparer,
+      });
+      const state = signalState(initialEntityState(productsConfig));
+
+      const initialProducts: Product[] = Array.from({ length: 100 }, (_, i) => ({
+        sku: `p-${i}`,
+        name: `Product ${i}`,
+        price: (i + 1) * 10,
+      }));
+      patchState(state, setAllEntities(initialProducts, productsConfig));
+
+      const assertSortedMatchesFullSort = () => {
+        const map = state.entityMap();
+        const expected = [...state.ids()].sort((a, b) => numericComparer(map[a], map[b]));
+        expect(state.ids()).toEqual(expected);
+      };
+
+      // addEntity into middle
+      let sizeBefore = state.ids().length;
+      comparisons = 0;
+      patchState(state, addEntity({ sku: 'p-mid', name: 'Mid', price: 505 }, productsConfig));
+      expect(comparisons).toBeLessThanOrEqual(Math.ceil(Math.log2(sizeBefore + 1)) + 1);
+      assertSortedMatchesFullSort();
+
+      // setEntity inserting at index 0
+      sizeBefore = state.ids().length;
+      comparisons = 0;
+      patchState(state, setEntity({ sku: 'p-first', name: 'First', price: 1 }, productsConfig));
+      expect(comparisons).toBeLessThanOrEqual(Math.ceil(Math.log2(sizeBefore + 1)) + 1);
+      expect(state.ids()[0]).toBe('p-first');
+      assertSortedMatchesFullSort();
+
+      // upsertEntity inserting at index N
+      sizeBefore = state.ids().length;
+      comparisons = 0;
+      patchState(
+        state,
+        upsertEntity({ sku: 'p-last', name: 'Last', price: 99999 }, productsConfig),
+      );
+      expect(comparisons).toBeLessThanOrEqual(Math.ceil(Math.log2(sizeBefore + 1)) + 1);
+      expect(state.ids()[state.ids().length - 1]).toBe('p-last');
+      assertSortedMatchesFullSort();
+    });
+
+    it('repositions entities accurately on sort-key changes including index 0 and N - 1 boundaries', () => {
+      const numericComparer: SortComparer<Product> = (a, b) => a.price - b.price;
+      let comparisons = 0;
+      const countedComparer: SortComparer<Product> = (a, b) => {
+        comparisons++;
+        return numericComparer(a, b);
+      };
+      const productsConfig = entityConfig({
+        selectId: (product: Product) => product.sku,
+        sortComparer: countedComparer,
+      });
+      const state = signalState(initialEntityState(productsConfig));
+
+      const initialProducts: Product[] = Array.from({ length: 100 }, (_, i) => ({
+        sku: `p-${i}`,
+        name: `Product ${i}`,
+        price: (i + 1) * 10,
+      }));
+      patchState(state, setAllEntities(initialProducts, productsConfig));
+
+      const maxMoveComparisons = Math.ceil(Math.log2(101)) + 2;
+
+      // Move last element to index 0 via updateEntity
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 'p-99', changes: { price: 1 } }, productsConfig));
+      expect(comparisons).toBeLessThanOrEqual(maxMoveComparisons);
+      expect(state.ids()[0]).toBe('p-99');
+
+      // Move index 0 element to index N - 1 via setEntity
+      comparisons = 0;
+      patchState(
+        state,
+        setEntity({ sku: 'p-99', name: 'Product 99', price: 50000 }, productsConfig),
+      );
+      expect(comparisons).toBeLessThanOrEqual(maxMoveComparisons);
+      expect(state.ids()[state.ids().length - 1]).toBe('p-99');
+
+      // Move element left into middle via upsertEntity
+      comparisons = 0;
+      patchState(
+        state,
+        upsertEntity({ sku: 'p-99', name: 'Product 99', price: 255 }, productsConfig),
+      );
+      expect(comparisons).toBeLessThanOrEqual(maxMoveComparisons);
+      expect(state.ids().indexOf('p-99')).toBe(25);
+
+      // Move element right into middle via updateEntity
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 'p-99', changes: { price: 755 } }, productsConfig));
+      expect(comparisons).toBeLessThanOrEqual(maxMoveComparisons);
+      expect(state.ids().indexOf('p-99')).toBe(75);
+
+      const map = state.entityMap();
+      const expected = [...state.ids()].sort((a, b) => numericComparer(map[a], map[b]));
+      expect(state.ids()).toEqual(expected);
+    });
+
+    it('preserves tie-breaking stability on equal-key inserts, non-sort updates, and moves', () => {
+      let comparisons = 0;
+      const byPrice: SortComparer<Product> = (a, b) => {
+        comparisons++;
+        return a.price - b.price;
+      };
+      const productsConfig = entityConfig({
+        selectId: (product: Product) => product.sku,
+        sortComparer: byPrice,
+      });
+      const state = signalState(initialEntityState(productsConfig));
+
+      patchState(
+        state,
+        setAllEntities(
+          [
+            { sku: 'a', name: 'A', price: 10 },
+            { sku: 'b1', name: 'B1', price: 20 },
+            { sku: 'b2', name: 'B2', price: 20 },
+            { sku: 'c', name: 'C', price: 30 },
+          ],
+          productsConfig,
+        ),
+      );
+
+      // Newly inserted equal-key items land after existing equal-key items
+      patchState(state, addEntity({ sku: 'b3', name: 'B3', price: 20 }, productsConfig));
+      expect(state.ids()).toEqual(['a', 'b1', 'b2', 'b3', 'c']);
+
+      patchState(state, setEntity({ sku: 'b4', name: 'B4', price: 20 }, productsConfig));
+      expect(state.ids()).toEqual(['a', 'b1', 'b2', 'b3', 'b4', 'c']);
+
+      patchState(state, upsertEntity({ sku: 'b5', name: 'B5', price: 20 }, productsConfig));
+      expect(state.ids()).toEqual(['a', 'b1', 'b2', 'b3', 'b4', 'b5', 'c']);
+
+      // Non-sort update on equal-key item does not move it and preserves ids reference
+      const idsBefore = state.ids();
+      comparisons = 0;
+      patchState(
+        state,
+        updateEntity({ id: 'b2', changes: { name: 'B2-updated' } }, productsConfig),
+      );
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toBe(idsBefore);
+
+      // Moving an item from right into an equal-key group places it after existing equal keys (matching Array.prototype.sort)
+      patchState(state, addEntity({ sku: 'd', name: 'D', price: 40 }, productsConfig));
+      patchState(state, updateEntity({ id: 'd', changes: { price: 20 } }, productsConfig));
+      expect(state.ids()).toEqual(['a', 'b1', 'b2', 'b3', 'b4', 'b5', 'd', 'c']);
+
+      // Moving an item from left into an equal-key group places it before existing equal keys (matching Array.prototype.sort)
+      patchState(state, addEntity({ sku: 'z', name: 'Z', price: 1 }, productsConfig));
+      patchState(state, updateEntity({ id: 'z', changes: { price: 20 } }, productsConfig));
+      expect(state.ids()).toEqual(['a', 'z', 'b1', 'b2', 'b3', 'b4', 'b5', 'd', 'c']);
+    });
+
+    it('handles ID renames, mixed-type ID lookups, and collisions in sorted updateEntity', () => {
+      interface MixedTask {
+        id: EntityId;
+        title: string;
+        done: boolean;
+      }
+
+      let comparisons = 0;
+      const byMixedTitle: SortComparer<MixedTask> = (a, b) => {
+        comparisons++;
+        return a.title.localeCompare(b.title);
+      };
+      const sortedConfig = entityConfig({ sortComparer: byMixedTitle });
+      const state = signalState<EntityState<MixedTask>>(initialEntityState(sortedConfig));
+
+      patchState(
+        state,
+        setAllEntities(
+          [
+            { id: 1, title: 'Alpha', done: false },
+            { id: 2, title: 'Bravo', done: false },
+            { id: 3, title: 'Charlie', done: false },
+            { id: 4, title: 'Delta', done: false },
+          ],
+          sortedConfig,
+        ),
+      );
+
+      // Mixed-type string lookup without ID or sort-key change preserves ids reference
+      const idsBefore = state.ids();
+      comparisons = 0;
+      patchState(state, updateEntity({ id: '2', changes: { done: true } }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toBe(idsBefore);
+
+      // ID rename without sort-key change keeps sorted position with <= 2 comparisons
+      comparisons = 0;
+      patchState(state, updateEntity({ id: 2, changes: { id: 'two' } }, sortedConfig));
+      expect(comparisons).toBeLessThanOrEqual(2);
+      expect(state.ids()).toEqual([1, 'two', 3, 4]);
+      expect(state.entityMap()[2]).toBeUndefined();
+      expect(state.entityMap()['two'].title).toBe('Bravo');
+
+      // ID rename with sort-key change moves to index 0
+      patchState(
+        state,
+        updateEntity({ id: 4, changes: { id: 40, title: 'Aardvark' } }, sortedConfig),
+      );
+      expect(state.ids()).toEqual([40, 1, 'two', 3]);
+
+      // ID rename colliding with existing ID deduplicates and repositions
+      patchState(
+        state,
+        updateEntity({ id: 40, changes: { id: '1', title: 'Zulu' } }, sortedConfig),
+      );
+      expect(state.ids()).toEqual(['two', 3, '1']);
+      expect(state.entityMap()[40]).toBeUndefined();
+      expect(state.entityMap()['1'].title).toBe('Zulu');
+    });
   });
 });

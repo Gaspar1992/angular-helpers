@@ -3,6 +3,28 @@ export interface StorageSerializer<T> {
   write(value: T): string;
 }
 
+/**
+ * Strategy interface for AES-GCM encryption/decryption injected via `withCrypto()`.
+ */
+export interface StorageCryptoStrategy {
+  encrypt(text: string, passphrase: string): Promise<string>;
+  decrypt(encoded: string, passphrase: string): Promise<string>;
+}
+
+/**
+ * Strategy interface for pluggable serializers (e.g. TOON injected via `withToon()`).
+ */
+export interface StorageSerializerStrategy {
+  readonly name: string;
+  serialize<T>(data: T): Promise<string> | string;
+  deserialize<T>(text: string): Promise<T> | T;
+}
+
+export interface TransportStrategyOptions {
+  crypto?: StorageCryptoStrategy;
+  serializers?: readonly StorageSerializerStrategy[];
+}
+
 export type StorageSerializerOption<T = any> =
   | 'json'
   | 'toon'

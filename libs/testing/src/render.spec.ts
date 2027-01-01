@@ -1,16 +1,22 @@
 import {
   Component,
+  Directive,
   EventEmitter,
+  InjectionToken,
   Input,
   Output,
+  Pipe,
   afterNextRender,
   effect,
+  inject,
   input,
   output,
   signal,
   type OnInit,
+  type PipeTransform,
 } from '@angular/core';
-import { render } from './render';
+import { DeferBlockBehavior, DeferBlockState } from '@angular/core/testing';
+import { render, type RenderTemplateOptions } from './render';
 import { vi } from 'vitest';
 
 @Component({
@@ -854,6 +860,392 @@ describe('render', () => {
         'template-overridden-child',
       );
       expect(templateResult.getByText('Host Slot')).toBeTruthy();
+    });
+  });
+
+  describe('@defer controls', () => {
+    @Component({
+      selector: 'app-deferred-panel',
+      template: '<span data-testid="deferred-loaded">Loaded {{ label() }}</span>',
+    })
+    class DeferredPanelComponent {
+      readonly label = input('panel');
+    }
+
+    @Component({
+      selector: 'app-single-defer-host',
+      imports: [DeferredPanelComponent],
+      template: `
+        @defer {
+          <app-deferred-panel [label]="label()" />
+        } @placeholder {
+          <span data-testid="defer-placeholder">Placeholder</span>
+        } @loading {
+          <span data-testid="defer-loading">Loading...</span>
+        } @error {
+          <span data-testid="defer-error">Failed to load</span>
+        }
+      `,
+    })
+    class SingleDeferHostComponent {
+      readonly label = input('widget');
+    }
+
+    @Component({
+      selector: 'app-immediate-defer-host',
+      imports: [DeferredPanelComponent],
+      template: `
+        @defer (on immediate) {
+          <app-deferred-panel [label]="label()" />
+        } @placeholder {
+          <span data-testid="defer-placeholder">Placeholder</span>
+        }
+      `,
+    })
+    class ImmediateDeferHostComponent {
+      readonly label = input('widget');
+    }
+
+    @Component({
+      selector: 'app-multi-defer-host',
+      imports: [DeferredPanelComponent],
+      template: `
+        <section data-testid="first-block">
+          @defer (on immediate) {
+            <app-deferred-panel label="first" />
+          } @placeholder {
+            <span>First placeholder</span>
+          } @loading {
+            <span>First loading</span>
+          } @error {
+            <span>First error</span>
+          }
+        </section>
+        <section data-testid="second-block">
+          @defer (on immediate) {
+            <app-deferred-panel label="second" />
+          } @placeholder {
+            <span>Second placeholder</span>
+          } @loading {
+            <span>Second loading</span>
+          } @error {
+            <span>Second error</span>
+          }
+        </section>
+      `,
+    })
+    class MultiDeferHostComponent {}
+
+    it('supports DeferBlockBehavior.Manual and destructured renderDeferBlock() across placeholder, loading, complete, and error states', async () => {
+      const { getByTestId, queryByTestId, renderDeferBlock } = await render(
+        SingleDeferHostComponent,
+        {
+          inputs: { label: 'chart' },
+          deferBlockBehavior: DeferBlockBehavior.Manual,
+        },
+      );
+
+      expect(getByTestId('defer-placeholder').textContent).toBe('Placeholder');
+      expect(queryByTestId('deferred-loaded')).toBeNull();
+
+      await renderDeferBlock(DeferBlockState.Placeholder);
+      expect(getByTestId('defer-placeholder').textContent).toBe('Placeholder');
+
+      await renderDeferBlock(DeferBlockState.Loading);
+      expect(getByTestId('defer-loading').textContent).toBe('Loading...');
+      expect(queryByTestId('defer-placeholder')).toBeNull();
+
+      await renderDeferBlock(DeferBlockState.Complete);
+      expect(getByTestId('deferred-loaded').textContent).toBe('Loaded chart');
+    });
+
+    it('supports destructured renderDeferBlock() transitioning to Error state', async () => {
+      const { getByTestId, renderDeferBlock } = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+      });
+
+      expect(getByTestId('defer-placeholder').textContent).toBe('Placeholder');
+
+      await renderDeferBlock(DeferBlockState.Error);
+      expect(getByTestId('defer-error').textContent).toBe('Failed to load');
+    });
+
+    it('supports DeferBlockBehavior.Playthrough mode', async () => {
+      const { getByTestId, queryByTestId } = await render(ImmediateDeferHostComponent, {
+        inputs: { label: 'auto' },
+        deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      });
+
+      expect(getByTestId('deferred-loaded').textContent).toBe('Loaded auto');
+      expect(queryByTestId('defer-placeholder')).toBeNull();
+    });
+
+    it('applies initial deferBlockStates for a single @defer block in Complete state', async () => {
+      const completeResult = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Complete,
+      });
+      expect(completeResult.getByTestId('deferred-loaded').textContent).toBe('Loaded widget');
+    });
+
+    it('applies initial deferBlockStates for a single @defer block in Error state', async () => {
+      const errorResult = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Error,
+      });
+      expect(errorResult.getByTestId('defer-error').textContent).toBe('Failed to load');
+    });
+
+    it('applies initial deferBlockStates for a single @defer block in Placeholder (0) state', async () => {
+      const placeholderResult = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Placeholder,
+      });
+      expect(placeholderResult.getByTestId('defer-placeholder').textContent).toBe('Placeholder');
+    });
+
+    it('applies ordered deferBlockStates for multiple @defer blocks and supports targeting deferBlockIndex', async () => {
+      const { getByTestId, renderDeferBlock } = await render(MultiDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: [DeferBlockState.Complete, DeferBlockState.Loading],
+      });
+
+      expect(getByTestId('first-block').textContent).toContain('Loaded first');
+      expect(getByTestId('second-block').textContent).toContain('Second loading');
+
+      await renderDeferBlock(DeferBlockState.Error, 0);
+      await renderDeferBlock(DeferBlockState.Complete, 1);
+
+      expect(getByTestId('first-block').textContent).toContain('First error');
+      expect(getByTestId('second-block').textContent).toContain('Loaded second');
+    });
+
+    it('supports deferBlockBehavior Manual and deferBlockStates on component host-template rendering', async () => {
+      const manualResult = await render(SingleDeferHostComponent, {
+        template: '<div class="wrapper"><app-single-defer-host [label]="hostLabel" /></div>',
+        hostProperties: { hostLabel: 'wrapped' },
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Complete,
+      });
+
+      expect(manualResult.getByTestId('deferred-loaded').textContent).toBe('Loaded wrapped');
+    });
+
+    it('supports deferBlockBehavior Playthrough on component host-template rendering', async () => {
+      const playthroughResult = await render(ImmediateDeferHostComponent, {
+        template: '<app-immediate-defer-host />',
+        inputs: { label: 'playthrough-wrapped' },
+        deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      });
+
+      expect(playthroughResult.getByTestId('deferred-loaded').textContent).toBe(
+        'Loaded playthrough-wrapped',
+      );
+    });
+
+    it('skips initial deferBlockStates when detectInitialChanges is false', async () => {
+      const skipped = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Complete,
+        detectInitialChanges: false,
+      });
+
+      expect(skipped.queryByTestId('deferred-loaded')).toBeNull();
+    });
+
+    it('handles empty deferBlockStates array as a no-op', async () => {
+      const emptyStates = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: [],
+      });
+
+      expect(emptyStates.getByTestId('defer-placeholder').textContent).toBe('Placeholder');
+    });
+
+    it('throws a clear error when renderDeferBlock() is called on a component with no @defer blocks', async () => {
+      const noDeferResult = await render(TestComponent);
+      await expect(noDeferResult.renderDeferBlock(DeferBlockState.Complete)).rejects.toThrow(
+        /index 0.*0/i,
+      );
+    });
+
+    it('throws a clear error naming requested index and available count for out-of-range renderDeferBlock() indices', async () => {
+      const singleDeferResult = await render(SingleDeferHostComponent, {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+      });
+      await expect(singleDeferResult.renderDeferBlock(DeferBlockState.Complete, 2)).rejects.toThrow(
+        /index 2.*1/i,
+      );
+      await expect(
+        singleDeferResult.renderDeferBlock(DeferBlockState.Complete, -1),
+      ).rejects.toThrow(/index -1.*1/i);
+    });
+
+    it('throws a clear error when initial deferBlockStates exceeds available @defer blocks', async () => {
+      await expect(
+        render(SingleDeferHostComponent, {
+          deferBlockBehavior: DeferBlockBehavior.Manual,
+          deferBlockStates: [DeferBlockState.Complete, DeferBlockState.Complete],
+        }),
+      ).rejects.toThrow(/index 1.*1/i);
+    });
+  });
+
+  describe('template-first render(template, options)', () => {
+    const HIGHLIGHT_PREFIX = new InjectionToken<string>('HIGHLIGHT_PREFIX');
+
+    @Directive({
+      selector: '[appHighlight]',
+      host: {
+        '[style.backgroundColor]': 'color()',
+        '[attr.data-highlight-label]': 'formattedLabel()',
+      },
+    })
+    class HighlightDirective {
+      private readonly prefix = inject(HIGHLIGHT_PREFIX, { optional: true }) ?? 'color';
+      readonly color = input('yellow');
+      protected formattedLabel(): string {
+        return `${this.prefix}:${this.color()}`;
+      }
+    }
+
+    @Pipe({
+      name: 'exclaim',
+    })
+    class ExclaimPipe implements PipeTransform {
+      private readonly suffix = inject(HIGHLIGHT_PREFIX, { optional: true }) ?? '!';
+      transform(value: string, count = 1): string {
+        return `${value}${this.suffix.repeat(count)}`;
+      }
+    }
+
+    it('renders a standalone directive with hostProperties, providers, and rerender()', async () => {
+      const result = await render(
+        '<div data-testid="target" appHighlight [color]="color">{{ text }}</div>',
+        {
+          imports: [HighlightDirective],
+          providers: [{ provide: HIGHLIGHT_PREFIX, useValue: 'bg' }],
+          hostProperties: { color: 'red', text: 'Highlighted' },
+        },
+      );
+
+      const target = result.getByTestId('target');
+      expect(target.textContent).toBe('Highlighted');
+      expect(target.style.backgroundColor).toBe('red');
+      expect(target.getAttribute('data-highlight-label')).toBe('bg:red');
+      expect(result.component.color).toBe('red');
+
+      await result.rerender({ color: 'blue', text: 'Updated' });
+
+      expect(target.textContent).toBe('Updated');
+      expect(target.style.backgroundColor).toBe('blue');
+      expect(target.getAttribute('data-highlight-label')).toBe('bg:blue');
+      expect(result.component.color).toBe('blue');
+    });
+
+    it('renders a standalone pipe with hostProperties, providers, and rerender()', async () => {
+      interface PipeHost {
+        message: string;
+        times: number;
+      }
+
+      const result = await render<PipeHost>(
+        '<p data-testid="output">{{ message | exclaim: times }}</p>',
+        {
+          imports: [ExclaimPipe],
+          providers: [{ provide: HIGHLIGHT_PREFIX, useValue: '!' }],
+          hostProperties: { message: 'Hello', times: 2 },
+        },
+      );
+
+      expect(result.getByTestId('output').textContent).toBe('Hello!!');
+      expect(result.component.message).toBe('Hello');
+
+      await result.rerender({ message: 'Angular', times: 3 });
+
+      expect(result.getByTestId('output').textContent).toBe('Angular!!!');
+    });
+
+    it('supports Manual @defer controls and deferBlockStates in template-first rendering', async () => {
+      const options: RenderTemplateOptions = {
+        deferBlockBehavior: DeferBlockBehavior.Manual,
+        deferBlockStates: DeferBlockState.Loading,
+      };
+
+      const { getByTestId, renderDeferBlock } = await render(
+        `
+        @defer (on immediate) {
+          <span data-testid="tpl-complete">Done</span>
+        } @placeholder {
+          <span data-testid="tpl-placeholder">Idle</span>
+        } @loading {
+          <span data-testid="tpl-loading">Working</span>
+        }
+        `,
+        options,
+      );
+
+      expect(getByTestId('tpl-loading').textContent).toBe('Working');
+
+      await renderDeferBlock(DeferBlockState.Complete);
+      expect(getByTestId('tpl-complete').textContent).toBe('Done');
+    });
+
+    it('supports Playthrough @defer behavior in template-first rendering', async () => {
+      const playthrough = await render(
+        `
+        @defer (on immediate) {
+          <span data-testid="tpl-auto">Auto Loaded</span>
+        } @placeholder {
+          <span>Idle</span>
+        }
+        `,
+        {
+          deferBlockBehavior: DeferBlockBehavior.Playthrough,
+        },
+      );
+
+      expect(playthrough.getByTestId('tpl-auto').textContent).toBe('Auto Loaded');
+    });
+
+    it('supports childComponentOverrides in template-first rendering', async () => {
+      const TOKEN = new InjectionToken<string>('TPL_CHILD_TOKEN');
+
+      @Component({
+        selector: 'app-tpl-child',
+        providers: [{ provide: TOKEN, useValue: 'original' }],
+        template: '<span data-testid="tpl-child">{{ token }}</span>',
+      })
+      class TemplateChildComponent {
+        readonly token = inject(TOKEN);
+      }
+
+      const overridden = await render('<app-tpl-child />', {
+        imports: [TemplateChildComponent],
+        childComponentOverrides: [
+          {
+            component: TemplateChildComponent,
+            override: {
+              set: {
+                providers: [{ provide: TOKEN, useValue: 'overridden' }],
+              },
+            },
+          },
+        ],
+      });
+
+      expect(overridden.getByTestId('tpl-child').textContent).toBe('overridden');
+    });
+
+    it('supports detectInitialChanges: false in template-first rendering', async () => {
+      const deferredInit = await render('<p data-testid="lazy">{{ value }}</p>', {
+        hostProperties: { value: 'after-detect' },
+        detectInitialChanges: false,
+      });
+
+      expect(deferredInit.getByTestId('lazy').textContent).toBe('');
+      deferredInit.fixture.detectChanges();
+      expect(deferredInit.getByTestId('lazy').textContent).toBe('after-detect');
     });
   });
 });
