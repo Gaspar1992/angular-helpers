@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiPromptContentPart,
   AiPromptMessage,
@@ -320,6 +321,145 @@ function mapGeminiFinishReason(raw: unknown, hasToolCalls: boolean): AiFinishRea
   }
 }
 
+function extractGeminiCitations(candidate: Record<string, unknown> | undefined): AiCitation[] {
+  if (!candidate) {
+    return [];
+  }
+
+  const citations: AiCitation[] = [];
+
+  const groundingMeta = candidate['groundingMetadata'] as Record<string, unknown> | undefined;
+  if (groundingMeta && typeof groundingMeta === 'object' && !Array.isArray(groundingMeta)) {
+    const rawChunks = Array.isArray(groundingMeta['groundingChunks'])
+      ? groundingMeta['groundingChunks']
+      : [];
+    const chunkCitations = new Map<number, AiCitation>();
+
+    for (let i = 0; i < rawChunks.length; i += 1) {
+      const chunk = rawChunks[i] as Record<string, unknown> | undefined;
+      if (!chunk || typeof chunk !== 'object') {
+        continue;
+      }
+      const web = chunk['web'] as Record<string, unknown> | undefined;
+      const retrieved = chunk['retrievedContext'] as Record<string, unknown> | undefined;
+      const source = web ?? retrieved;
+      if (!source || typeof source !== 'object') {
+        continue;
+      }
+      const url =
+        typeof source['uri'] === 'string' && source['uri'].length > 0 ? source['uri'] : undefined;
+      const title =
+        typeof source['title'] === 'string' && source['title'].length > 0
+          ? source['title']
+          : undefined;
+      const snippet =
+        typeof source['text'] === 'string' && source['text'].length > 0
+          ? source['text']
+          : undefined;
+      if (url !== undefined || title !== undefined || snippet !== undefined) {
+        chunkCitations.set(i, {
+          id: `grounding-${i}`,
+          ...(title !== undefined ? { title } : {}),
+          ...(url !== undefined ? { url } : {}),
+          ...(snippet !== undefined ? { snippet } : {}),
+          metadata: { source: web ? 'web' : 'retrievedContext', chunkIndex: i },
+        });
+      }
+    }
+
+    const referencedChunkIndices = new Set<number>();
+    const rawSupports = Array.isArray(groundingMeta['groundingSupports'])
+      ? groundingMeta['groundingSupports']
+      : [];
+    for (const rawSupport of rawSupports) {
+      const support = rawSupport as Record<string, unknown> | undefined;
+      if (!support || typeof support !== 'object') {
+        continue;
+      }
+      const segment = support['segment'] as Record<string, unknown> | undefined;
+      const startIndex =
+        typeof segment?.['startIndex'] === 'number' ? segment['startIndex'] : undefined;
+      const endIndex = typeof segment?.['endIndex'] === 'number' ? segment['endIndex'] : undefined;
+      const segmentText =
+        typeof segment?.['text'] === 'string' && segment['text'].length > 0
+          ? segment['text']
+          : undefined;
+      const indices = Array.isArray(support['groundingChunkIndices'])
+        ? support['groundingChunkIndices']
+        : [];
+      for (const idx of indices) {
+        if (typeof idx !== 'number') {
+          continue;
+        }
+        const base = chunkCitations.get(idx);
+        if (!base) {
+          continue;
+        }
+        referencedChunkIndices.add(idx);
+        citations.push({
+          ...base,
+          ...(base.snippet === undefined && segmentText !== undefined
+            ? { snippet: segmentText }
+            : {}),
+          ...(startIndex !== undefined ? { startIndex } : {}),
+          ...(endIndex !== undefined ? { endIndex } : {}),
+        });
+      }
+    }
+
+    for (const [idx, base] of chunkCitations.entries()) {
+      if (!referencedChunkIndices.has(idx)) {
+        citations.push(base);
+      }
+    }
+  }
+
+  const citationMeta = candidate['citationMetadata'] as Record<string, unknown> | undefined;
+  if (citationMeta && typeof citationMeta === 'object' && !Array.isArray(citationMeta)) {
+    const rawSources = Array.isArray(citationMeta['citationSources'])
+      ? citationMeta['citationSources']
+      : Array.isArray(citationMeta['citations'])
+        ? citationMeta['citations']
+        : [];
+    for (const rawSource of rawSources) {
+      const src = rawSource as Record<string, unknown> | undefined;
+      if (!src || typeof src !== 'object') {
+        continue;
+      }
+      const url =
+        typeof src['uri'] === 'string' && src['uri'].length > 0
+          ? src['uri']
+          : typeof src['url'] === 'string' && src['url'].length > 0
+            ? src['url']
+            : undefined;
+      const title =
+        typeof src['title'] === 'string' && src['title'].length > 0 ? src['title'] : undefined;
+      const startIndex = typeof src['startIndex'] === 'number' ? src['startIndex'] : undefined;
+      const endIndex = typeof src['endIndex'] === 'number' ? src['endIndex'] : undefined;
+      const license =
+        typeof src['license'] === 'string' && src['license'].length > 0
+          ? src['license']
+          : undefined;
+      if (
+        url !== undefined ||
+        title !== undefined ||
+        startIndex !== undefined ||
+        endIndex !== undefined
+      ) {
+        citations.push({
+          ...(title !== undefined ? { title } : {}),
+          ...(url !== undefined ? { url } : {}),
+          ...(startIndex !== undefined ? { startIndex } : {}),
+          ...(endIndex !== undefined ? { endIndex } : {}),
+          ...(license !== undefined ? { metadata: { license } } : {}),
+        });
+      }
+    }
+  }
+
+  return citations;
+}
+
 /**
  * Protocol driver for Google Gemini native REST API (`:generateContent` / `:streamGenerateContent?alt=sse`).
  */
@@ -443,11 +583,16 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
     const parts = Array.isArray(content?.['parts']) ? content['parts'] : [];
 
     let text = '';
+    let reasoning = '';
     const toolCalls: AiToolCall[] = [];
     for (const part of parts) {
       const p = part as Record<string, unknown> | undefined;
       if (typeof p?.['text'] === 'string') {
-        text += p['text'];
+        if (p['thought'] === true) {
+          reasoning += p['text'];
+        } else {
+          text += p['text'];
+        }
       }
       const fnCall = p?.['functionCall'] as Record<string, unknown> | undefined;
       if (typeof fnCall?.['name'] === 'string') {
@@ -458,6 +603,8 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
         });
       }
     }
+
+    const citations = extractGeminiCitations(firstCandidate);
 
     const finishReason = mapGeminiFinishReason(
       firstCandidate?.['finishReason'],
@@ -482,7 +629,15 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
       deriveContextUsageFromTotal: true,
     });
 
-    return buildWireChunk(text.length > 0 ? text : undefined, toolCalls, usage, finishReason);
+    return buildWireChunk(
+      text.length > 0 ? text : undefined,
+      toolCalls,
+      usage,
+      finishReason,
+      [],
+      reasoning.length > 0 ? reasoning : undefined,
+      citations,
+    );
   },
 });
 

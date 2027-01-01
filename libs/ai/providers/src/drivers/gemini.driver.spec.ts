@@ -290,4 +290,155 @@ describe('geminiWireDriver', () => {
       },
     ]);
   });
+
+  it('routes Gemini thought parts to reasoning without polluting visible text or structured JSON', async () => {
+    const chunk = geminiWireDriver.parseFrame(
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: 'Let me think step by step. ' },
+                { text: 'Final answer.' },
+              ],
+            },
+          },
+        ],
+      },
+      { model: 'gemini-2.5-flash' },
+    );
+
+    expect(chunk).toEqual({
+      text: 'Final answer.',
+      reasoning: 'Let me think step by step. ',
+    });
+
+    const thoughtOnlyChunk = geminiWireDriver.parseFrame(
+      {
+        candidates: [
+          {
+            content: {
+              parts: [{ thought: true, text: 'Only reasoning here.' }],
+            },
+          },
+        ],
+      },
+      { model: 'gemini-2.5-flash' },
+    );
+
+    expect(thoughtOnlyChunk).toEqual({
+      reasoning: 'Only reasoning here.',
+    });
+    expect(thoughtOnlyChunk?.text).toBeUndefined();
+
+    // Structured output with thought parts enabled must parse JSON cleanly without corruption
+    let call = 0;
+    const mockFetch = vi.fn(async () => {
+      call += 1;
+      if (call === 1) {
+        return makeJsonResponse({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'Planning JSON fields...' },
+                  { text: '{"answer":"clean-json"}' },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      return makeStreamResponse([
+        'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Drafting..."}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"{\\"answer\\":\\""}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"streamed\\"}"}]}}]}\n\n',
+      ]);
+    });
+
+    const provider = createGeminiProvider({
+      model: 'gemini-2.5-flash',
+      apiKey: 'gem-key',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const reasoningDeltas: string[] = [];
+    const structured = await session.promptStructured<{ answer: string }>(
+      'Return JSON',
+      standardAnswerSchema,
+      { onReasoningDelta: (delta) => reasoningDeltas.push(delta) },
+    );
+    expect(structured).toEqual({ answer: 'clean-json' });
+    expect(reasoningDeltas).toEqual(['Planning JSON fields...']);
+    expect(session.lastTurnReasoning).toBe('Planning JSON fields...');
+
+    const streamReasoning: string[] = [];
+    const snapshots: Array<{ answer?: string }> = [];
+    for await (const snap of session.promptStructuredStreaming!<{ answer: string }>(
+      'Stream JSON',
+      standardAnswerSchema,
+      { onReasoningDelta: (delta) => streamReasoning.push(delta) },
+    )) {
+      snapshots.push(snap);
+    }
+    expect(snapshots[snapshots.length - 1]).toEqual({ answer: 'streamed' });
+    expect(streamReasoning).toEqual(['Drafting...']);
+    expect(session.lastTurnReasoning).toBe('Drafting...');
+  });
+
+  it('extracts Gemini groundingMetadata and citationMetadata into chunk citations', async () => {
+    const parsed = geminiWireDriver.parseFrame(
+      {
+        candidates: [
+          {
+            content: { parts: [{ text: 'Angular signals are reactive.' }] },
+            groundingMetadata: {
+              groundingChunks: [
+                { web: { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' } },
+              ],
+              groundingSupports: [
+                {
+                  segment: { startIndex: 0, endIndex: 29, text: 'Angular signals are reactive.' },
+                  groundingChunkIndices: [0],
+                },
+              ],
+            },
+            citationMetadata: {
+              citationSources: [
+                {
+                  uri: 'https://angular.dev/overview',
+                  title: 'Angular Overview',
+                  startIndex: 0,
+                  endIndex: 15,
+                  license: 'MIT',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { model: 'gemini-2.5-flash' },
+    );
+
+    expect(parsed?.text).toBe('Angular signals are reactive.');
+    expect(parsed?.citations).toEqual([
+      {
+        id: 'grounding-0',
+        url: 'https://angular.dev/guide/signals',
+        title: 'Angular Signals',
+        snippet: 'Angular signals are reactive.',
+        startIndex: 0,
+        endIndex: 29,
+        metadata: { chunkIndex: 0, source: 'web' },
+      },
+      {
+        url: 'https://angular.dev/overview',
+        title: 'Angular Overview',
+        startIndex: 0,
+        endIndex: 15,
+        metadata: { license: 'MIT' },
+      },
+    ]);
+  });
 });

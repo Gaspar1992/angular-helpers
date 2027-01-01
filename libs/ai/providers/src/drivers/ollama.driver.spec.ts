@@ -367,4 +367,24 @@ describe('ollamaWireDriver', () => {
       },
     ]);
   });
+
+  it('parses Ollama message.thinking and citations into wire chunks', () => {
+    expect(
+      ollamaWireDriver.parseFrame(
+        {
+          message: {
+            role: 'assistant',
+            thinking: 'Reasoning locally... ',
+            content: 'Local answer.',
+            citations: [{ title: 'Local KB', url: 'https://kb.local/doc' }],
+          },
+        },
+        { model: 'qwen3' },
+      ),
+    ).toEqual({
+      text: 'Local answer.',
+      reasoning: 'Reasoning locally... ',
+      citations: [{ title: 'Local KB', url: 'https://kb.local/doc' }],
+    });
+  });
 });

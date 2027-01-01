@@ -91,3 +91,11 @@ export {
   type ScrollLockOptions,
   type ScrollLockRef,
 } from './fns/inject-scroll-lock';
+export {
+  injectViewTransition,
+  type ViewTransitionOptions,
+  type ViewTransitionStartOptions,
+  type ViewTransitionUpdateCallback,
+  type ViewTransitionHandle,
+  type ViewTransitionRef,
+} from './fns/inject-view-transition';

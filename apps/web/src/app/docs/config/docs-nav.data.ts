@@ -532,6 +532,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'injectViewTransition',
+            route: '/docs/browser-web-apis/inject-view-transition',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {

@@ -1,6 +1,7 @@
 import type {
   AiAvailability,
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiModalityType,
   AiPromptMessage,
@@ -55,6 +56,8 @@ export interface AiWireToolResult {
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
 export interface AiWireChunk {
   readonly text?: string;
+  readonly reasoning?: string;
+  readonly citations?: readonly AiCitation[];
   readonly toolCalls?: readonly AiToolCall[];
   readonly toolCallDeltas?: readonly AiWireToolCallDelta[];
   readonly toolResults?: readonly AiWireToolResult[];

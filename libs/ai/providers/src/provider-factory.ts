@@ -3,6 +3,7 @@ import type {
   AiAvailability,
   AiAvailabilityOptions,
   AiChatMessage,
+  AiCitation,
   AiCumulativeUsage,
   AiFinishReason,
   AiPromptInput,
@@ -42,6 +43,7 @@ import {
   normalizeDriverToolCalls,
   resolveJsonSchemaConstraint,
 } from './tool-utils';
+import { getCitationDedupKey } from './drivers/driver-utils';
 
 function createStreamWatchdog(
   stream: boolean,
@@ -102,6 +104,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
   let currentOutputTokens: number | undefined;
   let currentTotalTokens: number | undefined;
   let currentFinishReason: AiFinishReason | undefined;
+  let lastTurnReasoning: string | undefined;
+  let lastTurnCitations: readonly AiCitation[] | undefined;
   let lastTurnUsage: AiTurnUsage | undefined;
   let cumulativeInputTokens = 0;
   let cumulativeOutputTokens = 0;
@@ -241,6 +245,11 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         (stream ? driver.streamFormat : 'json');
 
       let accumulated = '';
+      let turnReasoning = '';
+      const turnCitations: AiCitation[] = [];
+      const seenCitationKeys = new Set<string>();
+      lastTurnReasoning = undefined;
+      lastTurnCitations = undefined;
       const parseAndMergeFrame = createTurnUsageMerger();
       for await (const frame of parseWireStream(
         response,
@@ -261,6 +270,22 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         }
         if (parsed.error) {
           throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
+        }
+        if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
+          turnReasoning += parsed.reasoning;
+          lastTurnReasoning = turnReasoning;
+          promptOptions?.onReasoningDelta?.(parsed.reasoning);
+        }
+        if (parsed.citations && parsed.citations.length > 0) {
+          for (const citation of parsed.citations) {
+            const key = getCitationDedupKey(citation);
+            if (!seenCitationKeys.has(key)) {
+              seenCitationKeys.add(key);
+              turnCitations.push(citation);
+              lastTurnCitations = turnCitations.slice();
+              promptOptions?.onCitation?.(citation);
+            }
+          }
         }
         let chunkText = parsed.text ?? '';
         if (
@@ -424,6 +449,11 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         (stream ? driver.streamFormat : 'json');
 
       let text = '';
+      let turnReasoning = '';
+      const turnCitations: AiCitation[] = [];
+      const seenCitationKeys = new Set<string>();
+      lastTurnReasoning = undefined;
+      lastTurnCitations = undefined;
       let yieldedText = false;
       const toolCalls: AiToolCall[] = [];
       const deltaAccumulator = createToolCallAccumulator();
@@ -449,6 +479,22 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         if (parsed.error) {
           throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
         }
+        if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
+          turnReasoning += parsed.reasoning;
+          lastTurnReasoning = turnReasoning;
+          options?.onReasoningDelta?.(parsed.reasoning);
+        }
+        if (parsed.citations && parsed.citations.length > 0) {
+          for (const citation of parsed.citations) {
+            const key = getCitationDedupKey(citation);
+            if (!seenCitationKeys.has(key)) {
+              seenCitationKeys.add(key);
+              turnCitations.push(citation);
+              lastTurnCitations = turnCitations.slice();
+              options?.onCitation?.(citation);
+            }
+          }
+        }
         if (parsed.toolCalls && parsed.toolCalls.length > 0) {
           if (firstTokenMs === undefined) {
             firstTokenMs = Math.max(0, nowMs() - turnStartMs);
@@ -470,7 +516,11 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           text += parsed.text;
           if (stream) {
             yieldedText = true;
-            yield { text };
+            yield {
+              text,
+              ...(turnReasoning.length > 0 ? { reasoning: turnReasoning } : {}),
+              ...(turnCitations.length > 0 ? { citations: turnCitations.slice() } : {}),
+            };
           }
         }
       }
@@ -493,9 +543,17 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       const finalResult: AiAgentTurnResult = {
         ...(text.length > 0 ? { text } : {}),
         ...(toolCalls.length > 0 ? { toolCalls } : {}),
+        ...(turnReasoning.length > 0 ? { reasoning: turnReasoning } : {}),
+        ...(turnCitations.length > 0 ? { citations: turnCitations.slice() } : {}),
       };
 
-      if (!stream || toolCalls.length > 0 || !yieldedText) {
+      if (
+        !stream ||
+        toolCalls.length > 0 ||
+        !yieldedText ||
+        turnReasoning.length > 0 ||
+        turnCitations.length > 0
+      ) {
         yield finalResult;
       }
     } finally {
@@ -543,6 +601,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
     },
     get finishReason() {
       return currentFinishReason;
+    },
+    get lastTurnReasoning() {
+      return lastTurnReasoning;
+    },
+    get lastTurnCitations() {
+      return lastTurnCitations;
     },
     prompt,
     promptStreaming,

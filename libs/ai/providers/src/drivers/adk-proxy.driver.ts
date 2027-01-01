@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiPromptContentPart,
   AiPromptMessage,
   AiProvider,
@@ -29,6 +30,8 @@ import {
   buildWireUsage,
   isPlainRecord,
   mapPlainPromptMessages,
+  normalizeCitationList,
+  normalizeGenericCitation,
   serializeProxyTools,
 } from './driver-utils';
 
@@ -425,8 +428,29 @@ export const adkProxyWireDriver = defineAiProviderDriver<AdkProxyProviderConfig>
 
     const error = isPlainRecord(frame) ? parseAdkError(frame['error']) : undefined;
 
+    let reasoning: string | undefined;
+    let citations: AiCitation[] = [];
+    if (isPlainRecord(frame)) {
+      const rawThought = frame['thought'];
+      const rawReasoning = frame['reasoning'];
+      if (typeof rawThought === 'string' && rawThought.length > 0) {
+        reasoning = rawThought;
+      } else if (typeof rawReasoning === 'string' && rawReasoning.length > 0) {
+        reasoning = rawReasoning;
+      }
+      citations = normalizeCitationList(frame['citations']);
+      if (citations.length === 0 && 'citation' in frame) {
+        const single = normalizeGenericCitation(frame['citation']);
+        if (single) {
+          citations = [single];
+        }
+      }
+    }
+
     if (
       text === undefined &&
+      reasoning === undefined &&
+      citations.length === 0 &&
       toolCalls.length === 0 &&
       toolResults.length === 0 &&
       usage === undefined &&
@@ -437,6 +461,8 @@ export const adkProxyWireDriver = defineAiProviderDriver<AdkProxyProviderConfig>
 
     return {
       ...(text !== undefined ? { text } : {}),
+      ...(reasoning !== undefined ? { reasoning } : {}),
+      ...(citations.length > 0 ? { citations } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
       ...(toolResults.length > 0 ? { toolResults } : {}),
       ...(usage !== undefined ? { usage } : {}),

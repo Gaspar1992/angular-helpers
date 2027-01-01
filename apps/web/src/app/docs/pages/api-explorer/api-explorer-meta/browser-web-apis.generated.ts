@@ -807,4 +807,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
+  {
+    route: '/docs/browser-web-apis/inject-view-transition',
+    description:
+      'SSR-safe, motion-accessible signal primitive wrapping document.startViewTransition() with Angular ApplicationRef.tick() render coordination, automatic prefers-reduced-motion: reduce bypass (WCAG 2.2 SC 2.3.3), CSS View Transitions Level 2 types support with safe Level 1 fallback, and automatic DestroyRef cleanup.',
+    fnName: 'injectViewTransition',
+    apiName: 'injectViewTransition',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
 ];

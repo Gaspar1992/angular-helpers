@@ -26,8 +26,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/browser-capability': {
     sourcePath: 'libs/browser-web-apis/common/src/services/browser-capability.service.ts',
-    startLine: 107,
-    endLine: 270,
+    startLine: 110,
+    endLine: 283,
   },
   '/docs/browser-web-apis/camera': {
     sourcePath: 'libs/browser-web-apis/media/src/services/camera.service.ts',
@@ -233,6 +233,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',
     startLine: 63,
     endLine: 176,
+  },
+  '/docs/browser-web-apis/inject-view-transition': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-view-transition.ts',
+    startLine: 132,
+    endLine: 252,
   },
   '/docs/browser-web-apis/inject-window-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-window-scroll.ts',

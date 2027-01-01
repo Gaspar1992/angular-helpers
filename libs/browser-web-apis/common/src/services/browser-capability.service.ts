@@ -1,4 +1,5 @@
-import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { DOCUMENT, Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { NAVIGATOR, WINDOW } from '@angular-helpers/core';
 
 export type BrowserCapabilityId =
@@ -46,7 +47,8 @@ export type BrowserCapabilityId =
   | 'compressionStreams'
   | 'speechRecognition'
   | 'deviceOrientation'
-  | 'deviceMotion';
+  | 'deviceMotion'
+  | 'viewTransitions';
 
 const BROWSER_CAPABILITIES = [
   { id: 'permissions', label: 'Permissions API', requiresSecureContext: false },
@@ -94,6 +96,7 @@ const BROWSER_CAPABILITIES = [
   { id: 'speechRecognition', label: 'Speech Recognition API', requiresSecureContext: false },
   { id: 'deviceOrientation', label: 'Device Orientation API', requiresSecureContext: true },
   { id: 'deviceMotion', label: 'Device Motion API', requiresSecureContext: true },
+  { id: 'viewTransitions', label: 'View Transitions API', requiresSecureContext: false },
 ] as const satisfies ReadonlyArray<{
   id: BrowserCapabilityId;
   label: string;
@@ -110,6 +113,7 @@ export class BrowserCapabilityService {
   private readonly injectedNavigator = inject(NAVIGATOR);
   private readonly initialWindowNavigator = this.window?.navigator;
   private readonly document = inject(DOCUMENT);
+  private readonly platformId = inject(PLATFORM_ID);
 
   private get navigator(): Navigator {
     if (this.injectedNavigator !== this.initialWindowNavigator) {
@@ -234,6 +238,15 @@ export class BrowserCapabilityService {
         return Boolean(win && 'DeviceOrientationEvent' in win);
       case 'deviceMotion':
         return Boolean(win && 'DeviceMotionEvent' in win);
+      case 'viewTransitions':
+        return (
+          isPlatformBrowser(this.platformId) &&
+          Boolean(
+            doc &&
+            typeof (doc as Document & { startViewTransition?: unknown }).startViewTransition ===
+              'function',
+          )
+        );
       default:
         return false;
     }

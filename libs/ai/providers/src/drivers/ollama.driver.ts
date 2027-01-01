@@ -1,6 +1,7 @@
 import type {
   AiAvailability,
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiPromptContentPart,
   AiPromptMessage,
@@ -25,7 +26,12 @@ import {
   resolveJsonSchemaConstraint,
   serializeFunctionTools,
 } from '../tool-utils';
-import { buildWireChunk, buildWireUsage, mapPlainPromptMessages } from './driver-utils';
+import {
+  buildWireChunk,
+  buildWireUsage,
+  mapPlainPromptMessages,
+  normalizeCitationList,
+} from './driver-utils';
 
 function serializeOllamaWireParts(content: string | readonly AiWireContentPart[]): {
   readonly content: string;
@@ -291,6 +297,14 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
 
     const message = frame['message'] as Record<string, unknown> | undefined;
     const text = typeof message?.['content'] === 'string' ? message['content'] : undefined;
+    const reasoning =
+      typeof message?.['thinking'] === 'string' && message['thinking'].length > 0
+        ? message['thinking']
+        : undefined;
+    const citations: AiCitation[] = [
+      ...normalizeCitationList(message?.['citations']),
+      ...normalizeCitationList(frame['citations']),
+    ];
     const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
     const finishReason = mapOllamaFinishReason(frame['done_reason'], toolCalls.length > 0);
 
@@ -304,7 +318,7 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
       emitWhenOnlyContextWindow: true,
     });
 
-    return buildWireChunk(text, toolCalls, usage, finishReason);
+    return buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
   },
   async checkAvailability(config, signal): Promise<AiAvailability> {
     if (!config.probeAvailability) {
