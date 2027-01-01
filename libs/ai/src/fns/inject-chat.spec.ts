@@ -1744,7 +1744,7 @@ describe('injectChat', () => {
         persistence: { onError: onPersistenceError },
       }),
     );
-    TestBed.flushEffects();
+    TestBed.tick();
     await Promise.resolve();
 
     const imported: readonly AiChatMessage[] = [
@@ -1771,7 +1771,7 @@ describe('injectChat', () => {
       { id: 'stale-1', role: 'user', content: 'Stale write', createdAt: new Date() },
     ]);
     threadId.set('thread-b');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     pendingSaveRejectors[0]?.(new Error('Stale save failed'));
     await Promise.resolve();
@@ -1782,7 +1782,7 @@ describe('injectChat', () => {
 
     // Switching back to thread-a restores the persisted history
     threadId.set('thread-a');
-    TestBed.flushEffects();
+    TestBed.tick();
     await vi.waitFor(() => {
       expect(chat.messages().map((m) => m.id)).toEqual(['imp-1', 'imp-2']);
     });

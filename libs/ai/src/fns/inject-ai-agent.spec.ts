@@ -3403,7 +3403,7 @@ describe('injectAiAgent', () => {
         persistence: { onError: onPersistenceError },
       }),
     );
-    TestBed.flushEffects();
+    TestBed.tick();
     await Promise.resolve();
 
     agent.setMessages([
@@ -3428,7 +3428,7 @@ describe('injectAiAgent', () => {
       { id: 'stale', role: 'user', content: 'Stale agent write', createdAt: new Date() },
     ]);
     threadId.set('agent-t2');
-    TestBed.flushEffects();
+    TestBed.tick();
 
     pendingRejectors[0]?.(new Error('Stale agent save failed'));
     await Promise.resolve();
@@ -3439,7 +3439,7 @@ describe('injectAiAgent', () => {
 
     // Switching back restores persisted history
     threadId.set('agent-t1');
-    TestBed.flushEffects();
+    TestBed.tick();
     await vi.waitFor(() => {
       expect(agent.messages().map((m) => m.id)).toEqual(['u1', 'a1']);
     });

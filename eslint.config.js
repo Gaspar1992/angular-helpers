@@ -216,6 +216,22 @@ export default [
     },
   },
   {
+    files: ['**/*.spec.ts', '**/*.test.ts'],
+    languageOptions: {
+      parser: tsparser,
+    },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.type="MemberExpression"][callee.computed=false][callee.object.name="TestBed"][callee.property.name="flushEffects"]',
+          message: 'Use `TestBed.tick()` instead of the deprecated `TestBed.flushEffects()`.',
+        },
+      ],
+    },
+  },
+  {
     files: [
       'libs/*/src/worker/**/*.ts',
       'libs/*/src/workers/**/*.ts',
