@@ -6,8 +6,8 @@ import type { DocsSourceEntry } from '../docs-source-map.generated';
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/adk-ssr': {
     sourcePath: 'libs/ai/adk/src/adk-web-handler.ts',
-    startLine: 71,
-    endLine: 251,
+    startLine: 120,
+    endLine: 333,
   },
   '/docs/ai/ai-forms': {
     sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 568,
-    endLine: 660,
+    startLine: 577,
+    endLine: 669,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
