@@ -239,7 +239,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     npmPackage: '@angular-helpers/schematics',
     tagline: 'One-command ng-add onboarding, Browser API services, and zoneless signal stores.',
     description:
-      'Angular CLI schematics for Angular 22+ applications. Wire @angular-helpers/browser-web-apis into app.config.ts with ng add, or scaffold typed standalone Browser Web API wrapper services and zoneless signal stores with matching unit tests.',
+      'Angular CLI schematics for Angular 20–22 applications. Wire @angular-helpers/browser-web-apis into app.config.ts with ng add, or scaffold typed standalone Browser Web API wrapper services and zoneless signal stores with matching unit tests.',
     highlights: [
       'ng-add: Install @angular-helpers/browser-web-apis & wire provideBrowserWebApis()',
       'api-service: Scaffold typed standalone Browser Web API wrapper services + specs',

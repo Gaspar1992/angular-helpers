@@ -185,4 +185,14 @@ describe('overviewResolver', () => {
     expect(cfg.releaseChannel).toBe('next');
     expect(cfg.compatibilityChips).toContain('Prerelease (@next)');
   });
+
+  it('resolves non-empty service groups for testing and yjs overviews in Angular v21', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+
+    const testingV21 = await getOverviewConfig('testing', 'v21');
+    expect(testingV21.serviceGroups.flatMap((g) => g.items).length).toBeGreaterThan(0);
+
+    const yjsV21 = await getOverviewConfig('yjs', 'v21');
+    expect(yjsV21.serviceGroups.flatMap((g) => g.items).length).toBeGreaterThan(0);
+  });
 });
