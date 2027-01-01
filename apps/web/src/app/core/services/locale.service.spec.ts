@@ -63,6 +63,8 @@ describe('LocaleService', () => {
     expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
       'No results for "xyz"',
     );
+    expect(service.messages().notFound.heading).toBe('Page not found');
+    expect(service.messages().notFound.homeCta).toBe('Back to Home');
   });
 
   it('switches to Spanish locale and dictionary on /es and records Spanish origin in sessionStorage', async () => {
@@ -103,6 +105,8 @@ describe('LocaleService', () => {
     expect(service.messages().searchModal.noResultsAnnouncement('xyz')).toBe(
       'Sin resultados para "xyz"',
     );
+    expect(service.messages().notFound.heading).toBe('Página no encontrada');
+    expect(service.messages().notFound.homeCta).toBe('Volver al inicio');
 
     // Navigating from /es to /docs switches locale back to en while preserving Spanish origin
     await router.navigateByUrl('/docs/security');

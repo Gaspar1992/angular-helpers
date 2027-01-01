@@ -819,12 +819,17 @@ describe('BlogComponent', () => {
       // At start edge: both arrows are mounted, left is aria-disabled, left fade is hidden
       const leftArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="left"]')!;
       const rightArrow = el.querySelector<HTMLButtonElement>('[data-scroll-arrow="right"]')!;
+      const trackWrapper = strip.parentElement!;
+      const outerRow = trackWrapper.parentElement!;
+
       expect(leftArrow).not.toBeNull();
       expect(leftArrow.getAttribute('aria-label')).toBe('Scroll topics left');
       expect(leftArrow.getAttribute('aria-disabled')).toBe('true');
       expect(leftArrow.disabled).toBe(false);
       expect(leftArrow.className).toContain('min-w-11');
       expect(leftArrow.className).toContain('min-h-11');
+      expect(leftArrow.className).toContain('shrink-0');
+      expect(leftArrow.className).not.toContain('absolute');
       expect(el.querySelector('[data-scroll-fade="left"]')).toBeNull();
 
       expect(rightArrow).not.toBeNull();
@@ -833,8 +838,16 @@ describe('BlogComponent', () => {
       expect(rightArrow.disabled).toBe(false);
       expect(rightArrow.className).toContain('min-w-11');
       expect(rightArrow.className).toContain('min-h-11');
+      expect(rightArrow.className).toContain('shrink-0');
       expect(rightArrow.className).toContain('sm:hidden');
+      expect(rightArrow.className).not.toContain('absolute');
       expect(el.querySelector('[data-scroll-fade="right"]')).not.toBeNull();
+
+      // Both scroll arrows sit outside the #topicChipStrip wrapper in left-track-right DOM order
+      expect(trackWrapper.contains(leftArrow)).toBe(false);
+      expect(trackWrapper.contains(rightArrow)).toBe(false);
+      expect(Array.from(outerRow.children)).toEqual([leftArrow, trackWrapper, rightArrow]);
+      expect(trackWrapper.contains(el.querySelector('[data-scroll-fade="right"]'))).toBe(true);
 
       // Clicking aria-disabled left arrow is guarded and keeps focus
       leftArrow.focus();
