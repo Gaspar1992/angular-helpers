@@ -21,8 +21,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/storage/local-transport': {
     sourcePath: 'libs/storage/transports/src/local.transport.ts',
-    startLine: 66,
-    endLine: 769,
+    startLine: 67,
+    endLine: 766,
   },
   '/docs/storage/offline-sync': {
     sourcePath: 'libs/storage/offline-sync/src/offline-sync.service.ts',
@@ -36,8 +36,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/storage/storage-transport': {
     sourcePath: 'libs/storage/src/fns/create-storage-namespace.ts',
-    startLine: 90,
-    endLine: 235,
+    startLine: 119,
+    endLine: 264,
   },
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
