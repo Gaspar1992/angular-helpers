@@ -61,11 +61,10 @@ describe('DocsApiTableComponent', () => {
     const fixture = TestBed.createComponent(DocsApiTableComponent);
     fixture.componentRef.setInput('columns', columns);
     fixture.componentRef.setInput('rows', rows);
-    fixture.componentRef.setInput('ariaLabel', 'Methods table');
     fixture.detectChanges();
 
     const region = fixture.nativeElement.querySelector('[role="region"]') as HTMLElement;
-    expect(region.getAttribute('aria-label')).toBe('Methods table');
+    expect(region.getAttribute('aria-label')).toBe('API reference');
     expect(region.classList.contains('no-scrollbar')).toBe(false);
 
     const headers = fixture.nativeElement.querySelectorAll('th');
