@@ -6,7 +6,7 @@ export const GENERATED_METADATA = {
   nextVersion: null,
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 65,
+    injectFnCount: 66,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -106,6 +106,7 @@ export const GENERATED_METADATA = {
       'injectStorageManager',
       'injectUserMedia',
       'injectVibration',
+      'injectViewTransition',
       'injectWakeLock',
       'injectWebLocks',
       'injectWebShare',
@@ -129,7 +130,7 @@ export const GENERATED_METADATA = {
   },
   documentedApiCounts: {
     core: 38,
-    'browser-web-apis': 73,
+    'browser-web-apis': 74,
     security: 16,
     'worker-http': 10,
     storage: 8,

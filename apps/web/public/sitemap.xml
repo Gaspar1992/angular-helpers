@@ -562,6 +562,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-view-transition</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/notification</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
