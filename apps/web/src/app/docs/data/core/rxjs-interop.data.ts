@@ -11,7 +11,7 @@ export const CORE_RXJS_INTEROP_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'rxjs-interop',
     ssrSupport: 'ssr-safe',
     related: ['signal-method', 'rx-mutation-signal', 'rx-derived-async'],
     notes: [
@@ -73,7 +73,7 @@ export class RxMethodDemoComponent {
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'rxjs-interop',
     ssrSupport: 'ssr-safe',
     related: ['mutation-signal', 'rx-method', 'rx-derived-async'],
     notes: [
@@ -126,7 +126,7 @@ export class SaveProfileComponent {
     importPath: '@angular-helpers/core/rxjs-interop',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'rxjs-interop',
     ssrSupport: 'ssr-safe',
     related: ['derived-async', 'rx-method', 'rx-mutation-signal'],
     notes: [

@@ -833,7 +833,7 @@ describe('DocsLayoutComponent', () => {
 
     const copyMdLabel = topbar.querySelector('button[title="Copy page as Markdown"] span');
     expect(copyMdLabel?.classList.contains('md:sr-only')).toBe(true);
-    expect(copyMdLabel?.classList.contains('lg:not-sr-only')).toBe(true);
+    expect(copyMdLabel?.classList.contains('xl:not-sr-only')).toBe(true);
 
     // Sidebar toggle uses distinct labeled Pages button with sidebar-panel icon
     const pagesBtn = Array.from(topbar.querySelectorAll('button')).find(
@@ -1880,5 +1880,63 @@ describe('DocsLayoutComponent', () => {
         footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub')),
       ).toBeUndefined();
     }
+  });
+
+  it('uses fluid breadcrumbs with tooltips and compact below-xl labels for Copy MD and Vitals in the topbar', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(
+      new NavigationEnd(
+        1,
+        '/docs/browser-web-apis/geolocation',
+        '/docs/browser-web-apis/geolocation',
+      ),
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
+    expect(breadcrumb).toBeTruthy();
+
+    const packageCrumb = breadcrumb.querySelectorAll('a')[1] as HTMLAnchorElement;
+    expect(packageCrumb).toBeTruthy();
+    expect(packageCrumb.textContent?.trim()).toBe('Browser Web APIs');
+    expect(packageCrumb.getAttribute('title')).toBe('Browser Web APIs');
+    expect(packageCrumb.classList.contains('min-w-0')).toBe(true);
+    expect(packageCrumb.classList.contains('shrink')).toBe(true);
+    expect(packageCrumb.classList.contains('shrink-0')).toBe(false);
+
+    const currentCrumb = breadcrumb.querySelector('[aria-current="page"]') as HTMLSpanElement;
+    expect(currentCrumb).toBeTruthy();
+    expect(currentCrumb.textContent?.trim()).toBe('Geolocation');
+    expect(currentCrumb.getAttribute('title')).toBe('Geolocation');
+    expect(currentCrumb.classList.contains('min-w-0')).toBe(true);
+    expect(currentCrumb.classList.contains('flex-1')).toBe(true);
+    expect(currentCrumb.className).not.toContain('min-w-[60px]');
+    expect(currentCrumb.className).not.toContain('lg:max-w-[160px]');
+
+    const topbar = el.querySelector('[aria-label="Documentation controls"]') as HTMLElement;
+    const copyMdBtn = topbar.querySelector(
+      'button[title="Copy page as Markdown"]',
+    ) as HTMLButtonElement;
+    expect(copyMdBtn).toBeTruthy();
+    expect(copyMdBtn.classList.contains('md:px-2.5')).toBe(true);
+    expect(copyMdBtn.classList.contains('xl:px-3.5')).toBe(true);
+    expect(copyMdBtn.classList.contains('lg:px-3.5')).toBe(false);
+
+    const copyMdLabel = copyMdBtn.querySelector('span') as HTMLSpanElement;
+    expect(copyMdLabel.classList.contains('md:sr-only')).toBe(true);
+    expect(copyMdLabel.classList.contains('xl:not-sr-only')).toBe(true);
+    expect(copyMdLabel.classList.contains('lg:not-sr-only')).toBe(false);
+
+    const vitalsToggle = topbar.querySelector(
+      'app-vitals-panel button.vitals-toggle',
+    ) as HTMLButtonElement;
+    expect(vitalsToggle).toBeTruthy();
+    expect(vitalsToggle.getAttribute('title')).toBe('Core Web Vitals');
+    const vitalsLabel = vitalsToggle.querySelector('.vitals-toggle-label') as HTMLSpanElement;
+    expect(vitalsLabel.classList.contains('vitals-toggle-label-xl')).toBe(true);
+    expect(vitalsLabel.textContent?.trim()).toBe('Vitals');
   });
 });

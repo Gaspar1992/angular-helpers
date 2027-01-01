@@ -2038,4 +2038,76 @@ describe('SearchModalComponent', () => {
       el.querySelectorAll('[data-testid="search-modal-package-card"] app-package-icon svg').length,
     ).toBe(10);
   });
+
+  it('displays accurate otherFiltersHint from SearchService.unfilteredCount when filtered results are empty and resets filters cleanly', () => {
+    const category = signal<'all' | 'functions' | 'services' | 'methods' | 'guides' | 'demos'>(
+      'all',
+    );
+    const packageId = signal<string>('all');
+    const unfilteredCount = signal<number>(37);
+    const filteredMockResults = signal<SearchResult[]>([]);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [SearchModalComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: SearchService,
+          useValue: {
+            isOpen: signal(true),
+            query: signal('signal'),
+            category,
+            packageId,
+            searching: signal(false),
+            settledQuery: signal('signal'),
+            results: filteredMockResults,
+            unfilteredCount,
+            close: closeSpy,
+          },
+        },
+        {
+          provide: LiveAnnouncerService,
+          useValue: {
+            announce: announceSpy,
+            clear: vi.fn(),
+          },
+        },
+        {
+          provide: DocsHistoryService,
+          useValue: {
+            historyItems: signal([]),
+            clearHistory: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    fixture.detectChanges();
+    const comp = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Select a category + package combination that yields 0 matches in the worker
+    comp.selectCategory('demos');
+    comp.selectPackage('security');
+    fixture.detectChanges();
+
+    expect(category()).toBe('demos');
+    expect(packageId()).toBe('security');
+    expect(el.textContent).toContain('37 results exist with other filters.');
+
+    const showAllBtn = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Show all results',
+    ) as HTMLButtonElement | undefined;
+    expect(showAllBtn).toBeTruthy();
+
+    showAllBtn?.click();
+    fixture.detectChanges();
+
+    expect(comp.selectedCategory()).toBe('all');
+    expect(comp.selectedPackage()).toBe('all');
+    expect(category()).toBe('all');
+    expect(packageId()).toBe('all');
+  });
 });

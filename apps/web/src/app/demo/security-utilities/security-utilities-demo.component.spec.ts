@@ -340,8 +340,14 @@ describe('SecurityUtilitiesDemoComponent', () => {
     // 1. Initial breached result
     await hibpCard.checkHibp();
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('BREACHED');
-    expect(el.querySelector('[data-testid="hibp-result"]')?.textContent).toContain('42');
+    const hibpResultEl = el.querySelector('[data-testid="hibp-result"]') as HTMLElement;
+    expect(hibpResultEl.textContent).toContain('BREACHED');
+    expect(hibpResultEl.textContent).toContain('42');
+    const incidentLabel = Array.from(hibpResultEl.querySelectorAll('.kv-key')).find(
+      (node) => node.textContent?.trim() === 'Incident Count',
+    ) as HTMLElement | undefined;
+    expect(incidentLabel?.classList.contains('text-error')).toBe(true);
+    expect(incidentLabel?.classList.contains('text-error/60')).toBe(false);
     expect(el.querySelector('[data-testid="hibp-error-banner"]')).toBeNull();
 
     // 2. Fail-open 'network' error clears stale result and does NOT render SAFE
