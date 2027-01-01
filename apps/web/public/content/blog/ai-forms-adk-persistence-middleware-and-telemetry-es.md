@@ -210,9 +210,13 @@ const runner = new InMemoryRunner({
   }),
 });
 
+declare function verifySessionToken(authHeader: string | null): Promise<string>;
+
 export const adkHandler = createAdkExpressHandler({
   runner,
-  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+  // Verifica un token firmado o cookie de sesión en el servidor; nunca confíes en
+  // cabeceras sin verificar ni en un ID anónimo compartido para sesiones con estado.
+  resolveUserId: (req) => verifySessionToken(req.headers.get('authorization')),
 });
 ```
 

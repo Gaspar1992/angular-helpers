@@ -1,6 +1,7 @@
 import type { DemoCardConfig } from '../shared/demo-card.component';
 
 const PKG = '@angular-helpers/ai';
+const RAG_PKG = '@angular-helpers/ai/rag';
 const TASKS_PKG = '@angular-helpers/ai/tasks';
 
 const AI_DEMO_PROVIDERS = [
@@ -55,6 +56,25 @@ const AI_PERSISTENCE_DEMO_PROVIDERS = [
     ],
     expression:
       'provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withChatPersistence())',
+  },
+] as const;
+
+const AI_RAG_DEMO_PROVIDERS = [
+  {
+    importFrom: PKG,
+    imports: ['provideAi', 'withBuiltInPrompt', 'withFallbackProvider', 'withSsrSupport'],
+    extraImports: [
+      {
+        importFrom: RAG_PKG,
+        imports: ['withEmbeddingProvider'],
+      },
+      {
+        importFrom: './app/ai-demo-fallback.provider',
+        imports: ['createDemoFallbackProvider', 'createDemoEmbeddingProvider'],
+      },
+    ],
+    expression:
+      'provideAi(withBuiltInPrompt(), withFallbackProvider(createDemoFallbackProvider), withEmbeddingProvider(createDemoEmbeddingProvider), withSsrSupport({ timeoutMs: 8000 }))',
   },
 ] as const;
 
@@ -485,5 +505,46 @@ export class AppComponent {
 }`,
     htmlCode: `<button type="button" (click)="run()">Run Instrumented Prompt</button>
 <pre>{{ model.text() }}</pre>`,
+  },
+  rag: {
+    id: 'ai-rag-retrieval',
+    title: 'RAG Retrieval & SSR Diagnostics',
+    icon: '🔎',
+    description:
+      'Chunk text deterministically with chunkText(), index vectors in createInMemoryVectorStore(), query via injectRagRetriever(), and inspect withSsrSupport() tokens.',
+    packageName: PKG,
+    docsRoute: '/docs/ai',
+    sourcePath: 'libs/ai/rag/src/fns/inject-rag-retriever.ts',
+    providers: AI_RAG_DEMO_PROVIDERS,
+    tsCode: `import { Component, inject, signal } from '@angular/core';
+import { AI_SSR_SUPPORT } from '@angular-helpers/ai';
+import { chunkText, createInMemoryVectorStore, injectRagRetriever } from '@angular-helpers/ai/rag';
+
+@Component({
+  selector: 'app-demo',
+  templateUrl: './app.component.html',
+})
+export class AppComponent {
+  readonly ssrEnabled = inject(AI_SSR_SUPPORT);
+  readonly query = signal('SSR hydration with TransferState');
+  readonly store = createInMemoryVectorStore<{ topic: string }>();
+  readonly retriever = injectRagRetriever({ store: this.store, topK: 3 });
+
+  async indexAndSearch(): Promise<void> {
+    const chunks = chunkText(
+      'withSsrSupport() enables Angular SSR PendingTasks and TransferState hydration for aiResource() and injectRagRetriever().',
+      { chunkSize: 120, overlap: 20 },
+    );
+    await this.retriever.indexText('ssr-guide', chunks.map((c) => c.content).join(' '), {
+      metadata: { topic: 'SSR' },
+    });
+    await this.retriever.retrieve(this.query());
+  }
+}`,
+    htmlCode: `<p>SSR Support: {{ ssrEnabled }}</p>
+<button type="button" (click)="indexAndSearch()">Index &amp; Retrieve</button>
+@for (match of retriever.results(); track match.document.id) {
+  <p>[{{ match.score.toFixed(2) }}] {{ match.document.content }}</p>
+}`,
   },
 } satisfies Record<string, DemoCardConfig>;

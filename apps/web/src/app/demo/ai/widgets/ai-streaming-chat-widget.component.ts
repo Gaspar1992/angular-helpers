@@ -76,6 +76,17 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
       '• Reactive by default: `input()` and `input.required()` expose read-only signals that automatically notify `computed()` and `effect()` when parent bindings change.',
       '• Zero lifecycle boilerplate: Eliminate `ngOnChanges` hooks with built-in `transform` and `alias` options directly on the signal declaration.',
     ].join('\n'),
+    reasoning:
+      'Analyzing Angular signal inputs: focusing on reactive graph propagation via computed()/effect() and replacing ngOnChanges with inline transform/alias options.',
+    citations: [
+      {
+        id: 'docs-angular-signals',
+        title: 'Angular Signal Inputs & Reactivity',
+        url: '/docs/ai/inject-chat',
+        snippet:
+          'Signal-first primitives compose naturally with input(), computed(), and effect().',
+      },
+    ],
     createdAt: new Date('2026-01-01T00:00:01.000Z'),
   },
 ];
@@ -272,11 +283,64 @@ const INITIAL_CHAT_MESSAGES: readonly AiChatMessage[] = [
                         ></span>
                         <span>{{ assistantLabel() }}</span>
                       </div>
+                      @let reasoningText =
+                        item.message.reasoning ||
+                        (isBusy() && $last ? chat.streamingReasoning() : '');
+                      @if (reasoningText) {
+                        <details
+                          class="rounded-lg border border-base-content/10 bg-base-100/70 px-3 py-1.5 text-xs"
+                          data-testid="ai-chat-reasoning"
+                        >
+                          <summary
+                            class="cursor-pointer font-semibold text-base-content/75 select-none"
+                          >
+                            Reasoning trace
+                          </summary>
+                          <p
+                            class="mt-1.5 whitespace-pre-wrap text-base-content/75 leading-relaxed m-0"
+                            data-testid="ai-chat-reasoning-text"
+                          >
+                            {{ reasoningText }}
+                          </p>
+                        </details>
+                      }
                       <div
                         class="ai-markdown leading-relaxed text-base-content/90"
                         data-testid="ai-chat-assistant-markdown"
                         [innerHTML]="item.html"
                       ></div>
+                      @let citationList =
+                        item.message.citations?.length
+                          ? item.message.citations
+                          : isBusy() && $last
+                            ? chat.streamingCitations()
+                            : [];
+                      @if (citationList.length > 0) {
+                        <div
+                          class="pt-2 border-t border-base-content/10 space-y-1"
+                          data-testid="ai-chat-citations"
+                        >
+                          <div class="text-[11px] font-semibold text-base-content/70">Sources</div>
+                          <ul
+                            aria-label="Source citations"
+                            class="list-none p-0 m-0 flex flex-wrap gap-1.5"
+                          >
+                            @for (
+                              citation of citationList;
+                              track citation.id ?? citation.title ?? $index
+                            ) {
+                              <li
+                                class="inline-flex items-center gap-1 rounded-md border border-base-content/15 bg-base-100/80 px-2 py-0.5 text-[11px] text-base-content/85"
+                                data-testid="ai-chat-citation-item"
+                              >
+                                <span class="font-medium">
+                                  {{ citation.title ?? citation.url ?? 'Source' }}
+                                </span>
+                              </li>
+                            }
+                          </ul>
+                        </div>
+                      }
                     </div>
                   </li>
                 }
@@ -506,7 +570,13 @@ export class AiStreamingChatWidgetComponent {
       return messages.map((message) => {
         const kind = message.role === 'user' ? 'user' : 'assistant';
         const cached = prevById.get(message.id);
-        if (cached && cached.kind === kind && cached.content === message.content) {
+        if (
+          cached &&
+          cached.kind === kind &&
+          cached.content === message.content &&
+          cached.message.reasoning === message.reasoning &&
+          cached.message.citations === message.citations
+        ) {
           return cached;
         }
 

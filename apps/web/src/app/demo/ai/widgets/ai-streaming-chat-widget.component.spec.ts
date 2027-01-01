@@ -5,6 +5,7 @@ import { marked } from 'marked';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiTestingController, provideAiTesting } from '@angular-helpers/ai/testing';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
+import { provideAiDemo } from '../ai-demo-fallback.provider';
 import { AiStreamingChatWidgetComponent } from './ai-streaming-chat-widget.component';
 
 async function flushMicrotasks(count = 4): Promise<void> {
@@ -678,6 +679,38 @@ describe('AiStreamingChatWidgetComponent', () => {
     expect(container.getAttribute('aria-label')).toBeNull();
 
     controller.verify();
+    fixture.destroy();
+  });
+
+  it('renders reasoning trace and source citations emitted by the simulated fallback provider', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiStreamingChatWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiStreamingChatWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-send-btn"]')!;
+
+    input.value = 'How does provideAi() fallback work?';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    sendBtn.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const reasoningEls = host.querySelectorAll('[data-testid="ai-chat-reasoning"]');
+      const citationItems = host.querySelectorAll('[data-testid="ai-chat-citation-item"]');
+      expect(reasoningEls.length).toBeGreaterThanOrEqual(2);
+      expect(citationItems.length).toBeGreaterThanOrEqual(2);
+      const lastReasoning = reasoningEls[reasoningEls.length - 1]?.textContent ?? '';
+      expect(lastReasoning).toContain('provideAi()');
+    });
+
     fixture.destroy();
   });
 });

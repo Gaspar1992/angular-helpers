@@ -4,22 +4,34 @@ import {
   withBuiltInPrompt,
   withChatPersistence,
   withFallbackProvider,
+  withSsrSupport,
   withToolRegistry,
 } from '@angular-helpers/ai';
+import { withEmbeddingProvider } from '@angular-helpers/ai/rag';
 import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';
 import {
+  createDemoEmbeddingProvider,
   createDemoFallbackProvider,
   createSimulatedAiProvider,
+  createSimulatedEmbeddingProvider,
   type SimulatedAiProviderOptions,
+  type SimulatedEmbeddingProviderOptions,
 } from './ai-demo-fallback.core';
 
-export { createSimulatedAiProvider, type SimulatedAiProviderOptions };
+export {
+  createDemoEmbeddingProvider,
+  createSimulatedAiProvider,
+  createSimulatedEmbeddingProvider,
+  type SimulatedAiProviderOptions,
+  type SimulatedEmbeddingProviderOptions,
+};
 
 /**
  * Configures `@angular-helpers/ai` for interactive demos with browser-native
  * Prompt API detection (`withBuiltInPrompt()`), task prompt fallback
- * (`withTaskPromptFallback()`), and the deterministic simulated fallback
- * provider (`withFallbackProvider()`).
+ * (`withTaskPromptFallback()`), deterministic simulated embeddings
+ * (`withEmbeddingProvider()`), SSR support diagnostics (`withSsrSupport()`),
+ * and the deterministic simulated fallback provider (`withFallbackProvider()`).
  */
 export function provideAiDemo(options?: SimulatedAiProviderOptions): EnvironmentProviders {
   return provideAi(
@@ -27,6 +39,8 @@ export function provideAiDemo(options?: SimulatedAiProviderOptions): Environment
     withFallbackProvider(() =>
       options ? createSimulatedAiProvider(options) : createDemoFallbackProvider(),
     ),
+    withEmbeddingProvider(() => createDemoEmbeddingProvider()),
+    withSsrSupport({ timeoutMs: 8_000 }),
     withToolRegistry(),
     withTaskPromptFallback(),
     withChatPersistence(),

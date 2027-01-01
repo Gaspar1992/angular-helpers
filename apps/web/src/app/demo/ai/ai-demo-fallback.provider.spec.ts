@@ -1,8 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { defineAiTool, injectAiAgent } from '@angular-helpers/ai';
+import { type AiCitation, defineAiTool, injectAiAgent } from '@angular-helpers/ai';
 import { injectLanguageDetector, injectSummarizer } from '@angular-helpers/ai/tasks';
-import { createSimulatedAiProvider, provideAiDemo } from './ai-demo-fallback.provider';
+import {
+  createSimulatedAiProvider,
+  createSimulatedEmbeddingProvider,
+  provideAiDemo,
+} from './ai-demo-fallback.provider';
 
 describe('createSimulatedAiProvider', () => {
   it('reports fallback kind and available status deterministically', async () => {
@@ -344,5 +348,43 @@ describe('createSimulatedAiProvider', () => {
     );
     expect(summaryText).toContain('First sentence about signals.');
     expect(summarizer.error()).toBeNull();
+  });
+
+  it('emits deterministic onReasoningDelta and onCitation callbacks during promptStreaming()', async () => {
+    const provider = createSimulatedAiProvider({ tokenDelayMs: 0, structuredDelayMs: 0 });
+    const session = await provider.createSession({});
+    const reasoningDeltas: string[] = [];
+    const citations: AiCitation[] = [];
+    let streamed = '';
+
+    for await (const chunk of session.promptStreaming('How does provideAi() fallback work?', {
+      onReasoningDelta: (delta) => reasoningDeltas.push(delta),
+      onCitation: (citation) => citations.push(citation),
+    })) {
+      streamed += chunk;
+    }
+
+    expect(streamed).toContain('provideAi');
+    expect(reasoningDeltas.join('')).toContain('provideAi()');
+    expect(citations.length).toBeGreaterThan(0);
+    expect(citations[0]?.title).toContain('provideAi()');
+    session.destroy();
+  });
+
+  it('produces deterministic normalized vectors from createSimulatedEmbeddingProvider()', async () => {
+    const embedder = createSimulatedEmbeddingProvider({ dimensions: 32, delayMs: 0 });
+    const single = await embedder.embed('Angular SSR TransferState hydration');
+    expect(single.dimensions).toBe(32);
+    expect(single.vector).toBeInstanceOf(Float32Array);
+    expect(single.vector.length).toBe(32);
+
+    const batch = await embedder.embedBatch(
+      ['Angular SSR TransferState hydration', 'IndexedDB chat threads'],
+      { outputFormat: 'number-array' },
+    );
+    expect(batch.vectors).toHaveLength(2);
+    expect(batch.results).toHaveLength(2);
+    expect(Array.isArray(batch.vectors[0])).toBe(true);
+    expect(batch.vectors[0]).toEqual(Array.from(single.vector));
   });
 });
