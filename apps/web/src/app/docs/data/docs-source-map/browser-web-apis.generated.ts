@@ -141,8 +141,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-display-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-display-media.ts',
-    startLine: 46,
-    endLine: 161,
+    startLine: 39,
+    endLine: 91,
   },
   '/docs/browser-web-apis/inject-document-title': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-document-title.ts',
@@ -231,8 +231,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-user-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',
-    startLine: 63,
-    endLine: 176,
+    startLine: 46,
+    endLine: 99,
   },
   '/docs/browser-web-apis/inject-view-transition': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-view-transition.ts',
