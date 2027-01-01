@@ -155,7 +155,22 @@ export const myProvider = createAiProvider(myDriver, {
         signature:
           'createOpenAiCompatibleProvider(config: OpenAiCompatibleProviderConfig): AiProvider',
         description:
-          'SSE `/v1/chat/completions` adapter for OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, and Ollama `/v1`.',
+          'SSE `/v1/chat/completions` adapter for OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, and Ollama `/v1`. For Azure OpenAI deployments, use `createAzureOpenAiProvider()`.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createAzureOpenAiProvider',
+        signature: 'createAzureOpenAiProvider(config: AzureOpenAiProviderConfig): AiProvider',
+        description:
+          'Native Azure OpenAI Service adapter using `/openai/deployments/{deployment}/chat/completions`, `api-version` query parameter, `api-key` header (or bearer/custom auth), SSE streaming, tool calls, and structured outputs.',
+        returns: 'AiProvider',
+      },
+      {
+        name: 'createAwsBedrockConverseProvider',
+        signature:
+          'createAwsBedrockConverseProvider(config: AwsBedrockConverseProviderConfig): AiProvider',
+        description:
+          'Native AWS Bedrock Converse & ConverseStream adapter supporting JSON and binary AWS EventStream responses, tool use, and injectable `signRequest` callbacks for SigV4 or BFF proxy authentication.',
         returns: 'AiProvider',
       },
       {
@@ -213,6 +228,19 @@ export const myProvider = createAiProvider(myDriver, {
         signature: 'openAiWireDriver: AiWireDriver<OpenAiCompatibleProviderConfig>',
         description: 'OpenAI-compatible `/v1/chat/completions` SSE wire driver.',
         returns: 'AiWireDriver<OpenAiCompatibleProviderConfig>',
+      },
+      {
+        name: 'azureOpenAiWireDriver',
+        signature: 'azureOpenAiWireDriver: AiWireDriver<AzureOpenAiProviderConfig>',
+        description: 'Azure OpenAI deployment-path SSE wire driver.',
+        returns: 'AiWireDriver<AzureOpenAiProviderConfig>',
+      },
+      {
+        name: 'awsBedrockConverseWireDriver',
+        signature: 'awsBedrockConverseWireDriver: AiWireDriver<AwsBedrockConverseProviderConfig>',
+        description:
+          'AWS Bedrock Converse & ConverseStream binary EventStream wire driver with injectable request signing.',
+        returns: 'AiWireDriver<AwsBedrockConverseProviderConfig>',
       },
       {
         name: 'openAiResponsesWireDriver',
@@ -282,6 +310,13 @@ export const myProvider = createAiProvider(myDriver, {
         description:
           'Creates an `AiEmbeddingProvider` targeting a backend-for-frontend (BFF) HTTP proxy embedding endpoint with optional `mapRequest` and `parseResponse` hooks.',
         returns: 'AiEmbeddingProvider',
+      },
+      {
+        name: 'createWebGpuProvider',
+        signature: 'createWebGpuProvider(config: WebGpuProviderConfig): AiProvider',
+        description:
+          'Tree-shakeable WebGPU browser inference provider exported from `@angular-helpers/ai/webgpu`, dynamically loading `@mlc-ai/web-llm` or `@huggingface/transformers` with `availability()`, download progress monitoring, abort handling, and streaming.',
+        returns: 'AiProvider',
       },
     ],
     example: `import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';

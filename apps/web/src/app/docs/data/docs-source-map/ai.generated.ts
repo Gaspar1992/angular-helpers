@@ -41,8 +41,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/builtin-ai-providers': {
     sourcePath: 'libs/ai/providers/src/drivers/openai.driver.ts',
-    startLine: 405,
-    endLine: 407,
+    startLine: 436,
+    endLine: 438,
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
@@ -83,6 +83,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/ai/src/fns/inject-language-model.ts',
     startLine: 416,
     endLine: 433,
+  },
+  '/docs/ai/inject-proofreader': {
+    sourcePath: 'libs/ai/tasks/src/fns/inject-proofreader.ts',
+    startLine: 115,
+    endLine: 155,
   },
   '/docs/ai/inject-rewriter': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-rewriter.ts',
@@ -171,8 +176,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/with-task-prompt-fallback': {
     sourcePath: 'libs/ai/tasks/src/tasks.providers.ts',
-    startLine: 47,
-    endLine: 57,
+    startLine: 53,
+    endLine: 63,
   },
   '/docs/ai/with-tool-registry': {
     sourcePath: 'libs/ai/src/providers/ai.providers.ts',

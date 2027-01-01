@@ -953,6 +953,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             route: '/docs/ai/inject-rewriter',
             hasFn: true,
           },
+          {
+            label: 'injectProofreader',
+            route: '/docs/ai/inject-proofreader',
+            hasFn: true,
+          },
         ],
       },
       {

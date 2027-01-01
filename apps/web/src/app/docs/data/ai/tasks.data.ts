@@ -19,7 +19,7 @@ export const AI_TASKS_SERVICES: ServiceDoc[] = [
         name: 'withTaskPromptFallback',
         signature: 'withTaskPromptFallback(): AiFeature',
         description:
-          'Provides `AI_TASK_PROMPT_FALLBACK` set to `true` for `provideAi()`. Individual task handles can still opt out via `{ fallback: "none" }` or supply custom adapters via `AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, or `AI_REWRITER_ADAPTER`.',
+          'Provides `AI_TASK_PROMPT_FALLBACK` set to `true` for `provideAi()`. Individual task handles can still opt out via `{ fallback: "none" }` or supply custom adapters via `AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, `AI_REWRITER_ADAPTER`, or `AI_PROOFREADER_ADAPTER`.',
         returns: 'AiFeature',
       },
     ],
@@ -47,7 +47,7 @@ export const appConfig: ApplicationConfig = {
     requiresSecureContext: false,
     notes: [
       'Prompt fallback is opt-in by default so applications never incur silent cloud token costs.',
-      'Custom per-task DI tokens (`AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, `AI_REWRITER_ADAPTER`) take precedence over prompt fallback.',
+      'Custom per-task DI tokens (`AI_SUMMARIZER_ADAPTER`, `AI_TRANSLATOR_ADAPTER`, `AI_LANGUAGE_DETECTOR_ADAPTER`, `AI_WRITER_ADAPTER`, `AI_REWRITER_ADAPTER`, `AI_PROOFREADER_ADAPTER`) take precedence over prompt fallback.',
     ],
     guides: [
       {
@@ -452,6 +452,57 @@ export class ToneRewriterComponent {
     requiresSecureContext: true,
     notes: [
       'Supports `tone`, `format`, `length`, and `sharedContext` options plus per-call `{ context }`.',
+      'SSR-safe and cleans up sessions automatically via `DestroyRef`.',
+    ],
+  },
+  {
+    id: 'inject-proofreader',
+    name: 'injectProofreader',
+    symbolKind: 'function',
+    apiName: 'window.Proofreader',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Proofreader API (`window.Proofreader` / `globalThis.ai.proofreader`) with custom DI adapter (`AI_PROOFREADER_ADAPTER`) and opt-in `AiProvider` prompt fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/ai/tasks',
+    releaseChannel: 'next',
+    category: 'ai-tasks',
+    ssrSupport: 'ssr-noop',
+    related: ['with-task-prompt-fallback', 'provide-ai', 'inject-rewriter', 'inject-writer'],
+    methods: [
+      {
+        name: 'injectProofreader',
+        signature: 'injectProofreader(options?: AiProofreaderOptions): AiProofreaderHandle',
+        description:
+          'Returns a reactive handle exposing `availability`, `providerKind`, `downloadProgress`, `isGenerating`, `result`, `correctedText`, `corrections`, and `error` signals plus `prepare()`, `proofread()`, `abort()`, `reset()`, and `destroy()`.',
+        returns: 'AiProofreaderHandle',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectProofreader } from '@angular-helpers/ai/tasks';
+
+@Component({
+  selector: 'app-draft-proofreader',
+  template: \`
+    <button (click)="check()" [disabled]="proofreader.isGenerating()">Proofread</button>
+    @if (proofreader.correctedText()) {
+      <p>{{ proofreader.correctedText() }}</p>
+    }
+  \`,
+})
+export class DraftProofreaderComponent {
+  readonly proofreader = injectProofreader({
+    expectedInputLanguages: ['en'],
+    fallback: 'prompt',
+  });
+
+  async check(): Promise<void> {
+    await this.proofreader.proofread('This are a draft with a speling error.');
+  }
+}`,
+    browserSupport: 'Chrome (window.Proofreader) or any browser via opt-in fallback',
+    requiresSecureContext: true,
+    notes: [
+      'Returns structured `correctedInput` and character-range `corrections` signals.',
       'SSR-safe and cleans up sessions automatically via `DestroyRef`.',
     ],
   },

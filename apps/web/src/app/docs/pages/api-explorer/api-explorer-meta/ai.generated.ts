@@ -247,6 +247,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/ai/inject-proofreader',
+    description:
+      'Signal-first, SSR-safe handle for the W3C Proofreader API (window.Proofreader / globalThis.ai.proofreader) with custom DI adapter (AI_PROOFREADER_ADAPTER) and opt-in AiProvider prompt fallback.',
+    fnName: null,
+    apiName: 'window.Proofreader',
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/ai/tasks',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/ai/provide-ai-tools',
     description:
       'Provides a list of AI tools tied to the lifecycle of the associated Injector, registering them in AiToolRegistry and exposing them via Angular 22 provideExperimentalWebMcpTools().',

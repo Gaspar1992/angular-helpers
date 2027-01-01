@@ -136,7 +136,7 @@ export const GENERATED_METADATA = {
     storage: 8,
     openlayers: 24,
     yjs: 8,
-    ai: 36,
+    ai: 37,
     testing: 10,
     schematics: 3,
   },

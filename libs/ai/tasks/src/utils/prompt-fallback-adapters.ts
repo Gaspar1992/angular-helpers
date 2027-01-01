@@ -9,6 +9,11 @@ import type {
   AiLanguageDetectorAdapter,
   AiLanguageDetectorOptions,
   AiLanguageDetectorSession,
+  AiProofreadCorrection,
+  AiProofreaderAdapter,
+  AiProofreaderOptions,
+  AiProofreaderSession,
+  AiProofreadResult,
   AiRewriterAdapter,
   AiRewriterOptions,
   AiRewriterSession,
@@ -466,4 +471,122 @@ export function createPromptRewriterAdapter(provider: AiProvider): AiRewriterAda
         sharedContext: options.sharedContext,
       }),
   });
+}
+
+const PROOFREAD_SCHEMA = {
+  type: 'object',
+  properties: {
+    correctedInput: { type: 'string' },
+    corrections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          startIndex: { type: 'number' },
+          endIndex: { type: 'number' },
+          correction: { type: 'string' },
+          type: { type: 'string' },
+          explanation: { type: 'string' },
+        },
+        required: ['startIndex', 'endIndex', 'correction'],
+      },
+    },
+  },
+  required: ['correctedInput', 'corrections'],
+} as const;
+
+interface StructuredProofreadResponse {
+  readonly correctedInput?: unknown;
+  readonly corrections?: unknown;
+}
+
+/** Creates an opt-in `AiProvider` structured-prompt fallback adapter for `injectProofreader()`. */
+export function createPromptProofreaderAdapter(provider: AiProvider): AiProofreaderAdapter {
+  return {
+    kind: provider.kind,
+    availability: (options, signal) => probePromptAvailability(provider, options, signal),
+    async createSession(
+      options: AiProofreaderOptions,
+      signal?: AbortSignal,
+      onDownloadProgress?: (percent: number) => void,
+    ): Promise<AiProofreaderSession> {
+      const hints: string[] = [
+        'Proofread the user text for grammar, spelling, punctuation, capitalization, and missing-word errors.',
+        'Return JSON matching the schema with "correctedInput" and an array of "corrections" containing character offsets ("startIndex", "endIndex") and replacement "correction".',
+      ];
+      if (options.expectedInputLanguages && options.expectedInputLanguages.length > 0) {
+        hints.push(`Expected input language(s): ${options.expectedInputLanguages.join(', ')}.`);
+      }
+      if (options.includeCorrectionTypes) {
+        hints.push(
+          'Include a "type" field for each correction (e.g. spelling, grammar, punctuation, capitalization, preposition, missing-words).',
+        );
+      }
+      if (options.includeCorrectionExplanations) {
+        const langSuffix = options.correctionExplanationLanguage
+          ? ` in language ${options.correctionExplanationLanguage}`
+          : '';
+        hints.push(`Include a concise "explanation" field for each correction${langSuffix}.`);
+      }
+
+      const session = await createIsolatedPromptSession(
+        provider,
+        hints.join(' '),
+        options.model,
+        signal,
+        onDownloadProgress,
+      );
+
+      return {
+        async proofread(
+          input: string,
+          callOptions?: { readonly signal?: AbortSignal },
+        ): Promise<AiProofreadResult> {
+          const response = await session.promptStructured<StructuredProofreadResponse>(
+            input,
+            PROOFREAD_SCHEMA,
+            callOptions?.signal,
+          );
+
+          const correctedInput =
+            typeof response?.correctedInput === 'string' ? response.correctedInput : input;
+          const rawCorrections = Array.isArray(response?.corrections) ? response.corrections : [];
+          const corrections: AiProofreadCorrection[] = [];
+
+          for (const rawItem of rawCorrections) {
+            if (typeof rawItem !== 'object' || rawItem === null || Array.isArray(rawItem)) {
+              continue;
+            }
+            const rec = rawItem as Record<string, unknown>;
+            const startIndex = rec['startIndex'];
+            const endIndex = rec['endIndex'];
+            const correction = rec['correction'];
+            if (
+              typeof startIndex !== 'number' ||
+              !Number.isFinite(startIndex) ||
+              typeof endIndex !== 'number' ||
+              !Number.isFinite(endIndex) ||
+              typeof correction !== 'string'
+            ) {
+              continue;
+            }
+            corrections.push({
+              startIndex: Math.max(0, Math.floor(startIndex)),
+              endIndex: Math.max(0, Math.floor(endIndex)),
+              correction,
+              ...(typeof rec['type'] === 'string' && rec['type'].length > 0
+                ? { type: rec['type'] }
+                : {}),
+              ...(typeof rec['explanation'] === 'string' && rec['explanation'].length > 0
+                ? { explanation: rec['explanation'] }
+                : {}),
+            });
+          }
+
+          return { correctedInput, corrections };
+        },
+        destroy: () => session.destroy(),
+      };
+    },
+  };
 }

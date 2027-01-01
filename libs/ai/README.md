@@ -11,12 +11,13 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 
 ### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.2`)
 
-- `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
+- `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives including `injectProofreader()` with opt-in prompt fallback)
 - `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness with `provideAiTesting()` and `AiTestingController`)
-- `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, BFF HTTP proxy, and ADK proxy wire drivers)
+- `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Azure OpenAI, AWS Bedrock Converse, Gemini, Anthropic, Ollama, BFF HTTP proxy, and ADK proxy wire drivers)
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
 - `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
 - `@angular-helpers/ai/rag`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable RAG & embeddings — vector math, deterministic chunking, in-memory/IndexedDB vector store, `withEmbeddingProvider()`, `injectEmbedding()`, `injectRagRetriever()`, and `createRagRetrievalTool()`)
+- `@angular-helpers/ai/webgpu`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable local WebGPU inference via optional `@mlc-ai/web-llm` or `@huggingface/transformers` peers — `createWebGpuProvider()` with `availability()`, download progress, abort handling, and streaming `AiSession`)
 
 ## Installation
 

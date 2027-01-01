@@ -24,6 +24,11 @@ export {
   type AiWireToolResult,
   type AiWireUsage,
   type AnthropicProviderConfig,
+  type AwsBedrockConverseProviderConfig,
+  type AwsBedrockRequestSigner,
+  type AwsBedrockSignedRequest,
+  type AwsBedrockSignRequestInput,
+  type AzureOpenAiProviderConfig,
   type GeminiProviderConfig,
   type HttpProxyProviderConfig,
   type OllamaProviderConfig,
@@ -45,6 +50,11 @@ export {
 export { resolveAiSampling, type AiResolvedSampling } from './sampling';
 
 export { createOpenAiCompatibleProvider, openAiWireDriver } from './drivers/openai.driver';
+export { createAzureOpenAiProvider, azureOpenAiWireDriver } from './drivers/azure-openai.driver';
+export {
+  createAwsBedrockConverseProvider,
+  awsBedrockConverseWireDriver,
+} from './drivers/aws-bedrock-converse.driver';
 export {
   createOpenAiResponsesProvider,
   openAiResponsesWireDriver,

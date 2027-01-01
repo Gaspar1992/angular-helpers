@@ -14,7 +14,14 @@ import type {
 } from '@angular-helpers/ai';
 
 /** Wire streaming transport format supported by `parseWireStream()` and `AiWireDriver`. */
-export type AiStreamFormat = 'sse' | 'sse-events' | 'ndjson' | 'json' | 'text' | 'vercel-data';
+export type AiStreamFormat =
+  | 'sse'
+  | 'sse-events'
+  | 'ndjson'
+  | 'json'
+  | 'text'
+  | 'vercel-data'
+  | 'aws-eventstream';
 
 /** Serialized HTTP request produced by an `AiWireDriver.buildRequest()` call. */
 export interface AiWireRequest {
@@ -219,9 +226,85 @@ export interface AiBaseHttpProviderConfig {
   readonly availabilityTimeoutMs?: number;
 }
 
-/** Configuration for OpenAI-compatible `/v1/chat/completions` endpoints (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, Ollama `/v1`). */
+/**
+ * Configuration for OpenAI-compatible `/v1/chat/completions` endpoints
+ * (OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Ollama `/v1`).
+ * For Azure OpenAI deployments (`api-key` header and `api-version` query parameter),
+ * use `createAzureOpenAiProvider()` instead.
+ */
 export interface OpenAiCompatibleProviderConfig extends AiBaseHttpProviderConfig {
   readonly model: string;
+}
+
+/**
+ * Configuration for Azure OpenAI Chat Completions deployments
+ * (`/openai/deployments/{deployment}/chat/completions?api-version=...`).
+ */
+export interface AzureOpenAiProviderConfig extends AiBaseHttpProviderConfig {
+  /**
+   * Azure OpenAI resource endpoint URL (e.g. `https://my-resource.openai.azure.com`).
+   * Alternatively, provide `baseUrl` (for example a BFF proxy URL).
+   */
+  readonly endpoint?: string;
+  /** Azure OpenAI deployment name (interpolated into `/openai/deployments/{deployment}`). */
+  readonly deployment: string;
+  /**
+   * Azure OpenAI REST API version query parameter (`api-version`).
+   * Default: `'2024-10-21'`.
+   */
+  readonly apiVersion?: string;
+}
+
+/** Request payload passed to an `AwsBedrockRequestSigner` callback before dispatch. */
+export interface AwsBedrockSignRequestInput {
+  readonly url: string;
+  readonly method: 'POST' | 'GET';
+  readonly headers: Record<string, string>;
+  readonly body: string;
+  readonly region?: string;
+  readonly service: 'bedrock';
+}
+
+/** Signed request overrides returned by an `AwsBedrockRequestSigner` callback. */
+export interface AwsBedrockSignedRequest {
+  readonly url?: string;
+  readonly headers: Record<string, string>;
+}
+
+/**
+ * Injectable request signer callback for AWS Bedrock Converse (e.g. SigV4 signing using
+ * short-lived Cognito/STS credentials or custom BFF proxy auth headers).
+ * May return either `{ url?, headers }` or a plain headers map.
+ */
+export type AwsBedrockRequestSigner = (
+  input: AwsBedrockSignRequestInput,
+) =>
+  | AwsBedrockSignedRequest
+  | Record<string, string>
+  | Promise<AwsBedrockSignedRequest | Record<string, string>>;
+
+/**
+ * Configuration for AWS Bedrock Converse and ConverseStream endpoints
+ * (`/model/{modelId}/converse` and `/model/{modelId}/converse-stream`).
+ *
+ * Never embed static AWS credentials in browser bundles: provide either a `baseUrl`
+ * pointing to your backend proxy or a short-lived `signRequest` callback.
+ */
+export interface AwsBedrockConverseProviderConfig extends AiBaseHttpProviderConfig {
+  /** Bedrock model ID or inference profile ARN (e.g. `anthropic.claude-3-5-sonnet-20241022-v2:0`). */
+  readonly model: string;
+  /** AWS region (e.g. `us-east-1`). Required when `baseUrl` is not provided. */
+  readonly region?: string;
+  /** Injectable request signer callback for SigV4 or custom proxy authentication. */
+  readonly signRequest?: AwsBedrockRequestSigner;
+  /** Optional maximum output tokens forwarded as `inferenceConfig.maxTokens`. */
+  readonly maxTokens?: number;
+  /** Optional stop sequences forwarded as `inferenceConfig.stopSequences`. */
+  readonly stopSequences?: readonly string[];
+  /** Optional Bedrock guardrail configuration forwarded as `guardrailConfig`. */
+  readonly guardrailConfig?: Record<string, unknown>;
+  /** Optional model-specific fields forwarded as `additionalModelRequestFields`. */
+  readonly additionalModelRequestFields?: Record<string, unknown>;
 }
 
 /** Configuration for the OpenAI Responses API (`/v1/responses`). */
