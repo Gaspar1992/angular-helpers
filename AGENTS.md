@@ -114,7 +114,7 @@ pnpm nx e2e web-e2e --configuration ci
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
-- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, library `libs/**/*.ts` OnPush enforcement, and Web Worker `no-restricted-imports` globs against secondary entry points) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation and release guardrails in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`, `if: github.ref == 'refs/heads/main'` on `jobs.publish`, `workflow_dispatch.inputs.dry_run.default: true`, and `persist-credentials: false` on `actions/checkout`).
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, library `libs/**/*.ts` OnPush enforcement, and Web Worker `no-restricted-imports` globs against secondary entry points) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, and enforces `publish` job isolation and release guardrails in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`, `if: github.ref == 'refs/heads/main'` and `environment.name: npm-release` on `jobs.publish`, `workflow_dispatch.inputs.dry_run.default: true`, and `persist-credentials: false` on `actions/checkout`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
 - To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint` (including `@angular-eslint/prefer-on-push-component-change-detection` across `apps/web/src/app/**/*.ts` and `libs/**/*.ts`, plus explicit `changeDetection: ChangeDetectionStrategy.OnPush` on all non-test, non-benchmark publishable library components under `libs/**/*.ts`), `pnpm run lint:scripts` (`eslint --max-warnings=0 scripts tools`), and `pnpm run lint:tokens`.
@@ -123,6 +123,38 @@ Prerequisites and notes:
 - `test:browser ci` accepts optional Playwright flags such as `--shard=1/4`, `--workers=4`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/4 --workers=4` after `pnpm nx build web --configuration production`; CI defaults to `workers: 4` per shard in `apps/web-e2e/playwright.config.ts`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache (including `web:build-workers` and its worker verification) so `web-e2e` reuses the cached production build without rebuilding twice.
 - Accessibility E2E specs are organized into topic-focused files under `apps/web-e2e/src/specs/a11y/` (`axe-routes.spec.ts`, `interactive-widgets.spec.ts`, `keyboard-focus.spec.ts`, `control-border-contrast.spec.ts`, `gradient-contrast.spec.ts`, `dual-theme-contrast.spec.ts`, sharing helpers in `a11y-helpers.ts`) so Playwright distributes tests evenly across shards; add new accessibility checks to the matching spec file rather than a single monolithic file.
 - Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox` followed by `pnpm nx e2e web-e2e --configuration cross`.
+
+## Release Environment (`npm-release`) Bootstrap & Audit
+
+The `npm-release` GitHub Environment backs npm OIDC Trusted Publishing in `.github/workflows/release.yml` (`jobs.publish`). To enforce a platform-level `main`-only boundary matching `github-pages` (without adding required reviewers so automated `push` releases on `main` stay fast), maintainers with repository admin permissions can apply and audit the policy with `gh api`:
+
+```bash
+# Idempotent bootstrap: enable custom branch policies and restrict npm-release to "main"
+gh api --method PUT repos/Gaspar1992/angular-helpers/environments/npm-release \
+  --input - <<'EOF'
+{
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+EOF
+
+if ! gh api repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+  --jq '.branch_policies[] | select(.name == "main" and .type == "branch") | .id' | grep -q .; then
+  gh api --method POST repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+    -f name=main -f type=branch
+fi
+```
+
+```bash
+# Read-only audit: verify protection_rules contains branch_policy, custom_branch_policies is true,
+# and deployment-branch-policies returns exactly one policy ({ "name": "main", "type": "branch" })
+gh api repos/Gaspar1992/angular-helpers/environments/npm-release \
+  --jq '{name, protection_rules, deployment_branch_policy}'
+gh api repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+  --jq '{total_count, branch_policies: [.branch_policies[] | {name, type}]}'
+```
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->
