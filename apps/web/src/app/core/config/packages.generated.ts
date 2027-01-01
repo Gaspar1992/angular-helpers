@@ -2,8 +2,8 @@
 // Do not edit manually - run: pnpm run generate:metadata
 
 export const GENERATED_METADATA = {
-  version: '22.13.0',
-  nextVersion: '22.14.0-next.2',
+  version: '22.14.0',
+  nextVersion: null,
   browserWebApis: {
     serviceCount: 47,
     injectFnCount: 63,
@@ -125,8 +125,21 @@ export const GENERATED_METADATA = {
       'WebUsbService',
     ],
   },
+  documentedApiCounts: {
+    core: 36,
+    'browser-web-apis': 71,
+    security: 15,
+    'worker-http': 10,
+    storage: 8,
+    openlayers: 24,
+    yjs: 7,
+    ai: 36,
+    testing: 10,
+    schematics: 3,
+  },
 } as const;
 
 // Convenience exports
 export const SERVICE_COUNT = GENERATED_METADATA.browserWebApis.serviceCount;
 export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
+export const DOCUMENTED_API_COUNTS = GENERATED_METADATA.documentedApiCounts;

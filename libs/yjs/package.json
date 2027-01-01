@@ -1,6 +1,6 @@
 {
   "name": "@angular-helpers/yjs",
-  "version": "22.6.0-next.2",
+  "version": "22.6.0",
   "description": "Reactive Angular Signal adapters and helpers for Yjs CRDT real-time collaboration",
   "schematics": "./schematics/collection.json",
   "ng-update": {
@@ -15,6 +15,7 @@
     "collaboration",
     "realtime",
     "awareness",
+    "broadcast-channel",
     "indexeddb",
     "websocket"
   ],
@@ -33,6 +34,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./awareness": "./awareness/src/index.ts",
+    "./broadcast-channel": "./broadcast-channel/src/index.ts",
     "./indexeddb": "./indexeddb/src/index.ts",
     "./websocket": "./websocket/src/index.ts"
   },
