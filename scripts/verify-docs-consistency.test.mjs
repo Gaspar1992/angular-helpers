@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   checkBilingualBlogCoverage,
+  checkBlogFrontmatterParity,
   checkLibraryExportCoverage,
   checkTypeMemberCoverage,
 } from './lib/docs-consistency-coverage.ts';
@@ -248,6 +249,65 @@ describe('checkBilingualBlogCoverage', () => {
     assert.match(result.issues[1].message, /cannot reference itself/);
     assert.match(result.issues[2].message, /same language/);
     assert.match(result.issues[3].message, /does not reciprocate/);
+  });
+});
+
+describe('checkBlogFrontmatterParity', () => {
+  it('passes when frontmatter title, channel, and lang match BLOG_POSTS metadata', () => {
+    const issues = checkBlogFrontmatterParity({
+      fileName: 'worker-http-cancellation.md',
+      relPath: 'apps/web/public/content/blog/worker-http-cancellation.md',
+      frontmatter: {
+        title: 'worker-http v21.1: per-request cancellation with AbortSignal and typed timeouts',
+        channel: 'stable',
+        lang: undefined,
+      },
+      postMeta: {
+        title: 'worker-http v21.1: per-request cancellation with AbortSignal and typed timeouts',
+      },
+    });
+
+    assert.deepEqual(issues, []);
+  });
+
+  it('fails when frontmatter title is missing or differs from BLOG_POSTS title', () => {
+    const missingIssues = checkBlogFrontmatterParity({
+      fileName: 'missing-title.md',
+      relPath: 'apps/web/public/content/blog/missing-title.md',
+      frontmatter: {
+        title: undefined,
+        channel: 'stable',
+        lang: 'en',
+      },
+      postMeta: {
+        title: 'Expected Title',
+      },
+    });
+
+    assert.equal(missingIssues.length, 1);
+    assert.match(missingIssues[0].message, /missing a frontmatter title/);
+    assert.equal(missingIssues[0].file, 'apps/web/public/content/blog/missing-title.md');
+
+    const mismatchIssues = checkBlogFrontmatterParity({
+      fileName: 'drifted-title.md',
+      relPath: 'apps/web/public/content/blog/drifted-title.md',
+      frontmatter: {
+        title: 'Frontmatter Title',
+        channel: 'experimental',
+        lang: 'es',
+      },
+      postMeta: {
+        title: 'Posts Data Title',
+        channel: 'stable',
+        lang: 'en',
+      },
+    });
+
+    assert.equal(mismatchIssues.length, 3);
+    assert.match(mismatchIssues[0].message, /frontmatter title "Frontmatter Title"/);
+    assert.match(mismatchIssues[0].message, /BLOG_POSTS title "Posts Data Title"/);
+    assert.match(mismatchIssues[1].message, /frontmatter channel "experimental"/);
+    assert.match(mismatchIssues[2].message, /frontmatter lang "es"/);
   });
 });
 

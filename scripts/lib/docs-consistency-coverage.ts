@@ -323,3 +323,59 @@ export function checkBilingualBlogCoverage(
     issues,
   };
 }
+
+export interface BlogFrontmatterParityInput {
+  fileName: string;
+  relPath: string;
+  frontmatter: {
+    title?: string;
+    channel: 'stable' | 'next' | 'experimental';
+    lang?: 'en' | 'es';
+  };
+  postMeta: {
+    title: string;
+    channel?: 'stable' | 'next' | 'experimental';
+    lang?: 'en' | 'es';
+  };
+}
+
+/**
+ * Verifies that a blog markdown file's frontmatter `title`, `channel`, and `lang`
+ * match its corresponding `BLOG_POSTS` entry so `<title>`, `og:title`, feeds, and
+ * `BlogPosting` JSON-LD stay synchronized.
+ */
+export function checkBlogFrontmatterParity(input: BlogFrontmatterParityInput): DocsCoverageIssue[] {
+  const { fileName, relPath, frontmatter, postMeta } = input;
+  const issues: DocsCoverageIssue[] = [];
+
+  if (!frontmatter.title) {
+    issues.push({
+      message: `Blog post "${fileName}" is missing a frontmatter title`,
+      file: relPath,
+    });
+  } else if (frontmatter.title !== postMeta.title) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter title "${frontmatter.title}" does not match BLOG_POSTS title "${postMeta.title}"`,
+      file: relPath,
+    });
+  }
+
+  const expectedChannel = postMeta.channel ?? 'stable';
+  if (frontmatter.channel !== expectedChannel) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter channel "${frontmatter.channel}" does not match BLOG_POSTS channel "${expectedChannel}"`,
+      file: relPath,
+    });
+  }
+
+  const fmLang = frontmatter.lang ?? 'en';
+  const metaLang = postMeta.lang ?? 'en';
+  if (fmLang !== metaLang) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter lang "${fmLang}" does not match BLOG_POSTS lang "${metaLang}"`,
+      file: relPath,
+    });
+  }
+
+  return issues;
+}
