@@ -1149,7 +1149,7 @@ describe('injectYjsAwareness', () => {
         // Switch to room B
         roomName.set('room-b');
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         const awarenessB = ws.providerSignal()!.awareness;
         expect(awarenessB).not.toBe(awarenessA);
@@ -1213,7 +1213,7 @@ describe('injectYjsAwareness', () => {
         const setLocalASpy = vi.spyOn(awarenessA, 'setLocalState');
 
         activeAwareness.set(awarenessB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         expect(setLocalASpy).not.toHaveBeenCalledWith(null);
         expect(awarenessA.getLocalState()).toEqual({ name: 'Persistent' });
@@ -1266,7 +1266,7 @@ describe('injectYjsAwareness', () => {
 
         // Switch to awarenessB before timers fire
         activeAwareness.set(awarenessB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         // Only clearOnDestroy (null) should have been called on awarenessA
         expect(setLocalASpy).toHaveBeenCalledTimes(1);
@@ -1320,13 +1320,13 @@ describe('injectYjsAwareness', () => {
 
         // Transition null -> awarenessA
         activeAwareness.set(awarenessA);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(awarenessA.getLocalState()).toEqual({ name: 'Alice', color: '#00ff00' });
         expect(pres.users()).toHaveLength(1);
 
         // Transition awarenessA -> undefined
         activeAwareness.set(undefined);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(awarenessA.getLocalState()).toBeNull();
         expect(pres.users()).toEqual([]);
         expect(pres.remoteUsers()).toEqual([]);
@@ -1334,7 +1334,7 @@ describe('injectYjsAwareness', () => {
 
         // Transition undefined -> awarenessB
         activeAwareness.set(awarenessB);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(awarenessB.getLocalState()).toEqual({ name: 'Alice', color: '#00ff00' });
         expect(pres.users()).toHaveLength(1);
         expect(pres.users()[0].clientID).toBe(awarenessB.clientID);
@@ -1357,7 +1357,7 @@ describe('injectYjsAwareness', () => {
         injectYjsAwareness<{ name: string }>(getter, { name: 'SSR Reactive' }),
       );
 
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(getter).not.toHaveBeenCalled();
       expect(pres.localState()).toEqual({ name: 'SSR Reactive' });
