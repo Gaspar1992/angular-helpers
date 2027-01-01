@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TestBed } from '@angular/core/testing';
+import type { EnvironmentProviders, Provider, Type, WritableSignal } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   provideBrowserWebApis,
   withIntersectionObserver,
@@ -11,12 +12,36 @@ import {
   withResizeObserver,
   withScreenOrientation,
 } from '@angular-helpers/browser-web-apis';
+import {
+  provideSecurity,
+  withCsrf,
+  withHibp,
+  withInputSanitizer,
+  withJwt,
+  withPasswordStrength,
+  withRateLimiter,
+  withRegexSecurity,
+  withSecureStorage,
+  withSensitiveClipboard,
+  withWebAuthn,
+  withWebCrypto,
+} from '@angular-helpers/security';
 import { WebTransportDemoComponent } from './web-transport/web-transport-demo.component';
 import { PageVisibilityDemoComponent } from './page-visibility/page-visibility-demo.component';
 import { ResizeObserverDemoComponent } from './resize-observer/resize-observer-demo.component';
 import { NetworkInformationDemoComponent } from './network-information/network-information-demo.component';
 import { IntersectionObserverDemoComponent } from './intersection-observer/intersection-observer-demo.component';
 import { ScreenOrientationDemoComponent } from './screen-orientation/screen-orientation-demo.component';
+import { SecurityDemoComponent } from '../security/security-demo.component';
+import { SecurityDemoLogService } from '../security/shared/security-demo-log.service';
+import { WebAuthnCardComponent } from '../security/cards/web-authn-card.component';
+import { SecurityUtilitiesDemoComponent } from '../security-utilities/security-utilities-demo.component';
+import { WorkerHttpDemoComponent } from '../worker-http/worker-http-demo.component';
+import { WorkerHttpDemoLogService } from '../worker-http/shared/log.service';
+import { BackendCardComponent } from '../worker-http/cards/backend-card.component';
+import { BroadcastChannelDemoComponent } from './broadcast-channel/broadcast-channel-demo.component';
+import { MediaDevicesDemoComponent } from './media-devices/media-devices-demo.component';
+import { ServerSentEventsDemoComponent } from './server-sent-events/server-sent-events-demo.component';
 
 const readDemoFile = (relativePath: string): string =>
   readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
@@ -210,5 +235,299 @@ describe('Demo views WCAG 2.2 Level A accessibility', () => {
     const yjsSrc = readDemoFile('../yjs/widgets/yjs-awareness-widget.component.ts');
     expect(yjsSrc).toContain(`[attr.aria-label]="'Disconnect ' + user.state.name"`);
     expect(yjsSrc).toContain('<span aria-hidden="true">✕</span>');
+  });
+
+  interface ScrollablePaneCheck {
+    readonly selector: string;
+    readonly expectedLabel: string;
+    readonly index?: number;
+  }
+
+  function expectScrollableRegionPanes<T>(options: {
+    readonly component: Type<T>;
+    readonly providers?: readonly (Provider | EnvironmentProviders)[];
+    readonly setup: (fixture: ComponentFixture<T>) => void;
+    readonly panes: readonly ScrollablePaneCheck[];
+  }): void {
+    const observedCallbacks = new Map<Element, ResizeObserverCallback>();
+    const originalResizeObserver = globalThis.ResizeObserver;
+
+    class MockResizeObserver {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        observedCallbacks.set(target, this.cb);
+      }
+      unobserve(target: Element): void {
+        observedCallbacks.delete(target);
+      }
+      disconnect(): void {
+        // Handled per-test cleanup
+      }
+    }
+
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideRouter([]), ...(options.providers ?? [])],
+      });
+      const fixture = TestBed.createComponent(options.component);
+      options.setup(fixture);
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const paneEntries = options.panes.map((pane) => {
+        const matches = Array.from(host.querySelectorAll<HTMLElement>(pane.selector));
+        const el = matches[pane.index ?? 0];
+        expect(el, `Expected element matching "${pane.selector}"`).toBeTruthy();
+
+        const hasVerticalScrollClass =
+          el.classList.contains('overflow-y-auto') || el.classList.contains('overflow-auto');
+        expect(
+          hasVerticalScrollClass,
+          `Expected "${pane.expectedLabel}" container to declare overflow-y-auto or overflow-auto`,
+        ).toBe(true);
+
+        let scrollHeight = 120;
+        Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 });
+        Object.defineProperty(el, 'scrollHeight', {
+          configurable: true,
+          get: () => scrollHeight,
+        });
+        Object.defineProperty(el, 'clientWidth', { configurable: true, value: 400 });
+        Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 400 });
+        el.style.overflowY = 'auto';
+        el.style.overflowX = 'hidden';
+
+        const notifyResize = () => {
+          const cb = observedCallbacks.get(el);
+          expect(
+            cb,
+            `Expected ScrollableRegionDirective to observe "${pane.expectedLabel}"`,
+          ).toBeDefined();
+          cb?.([], {} as ResizeObserver);
+          fixture.detectChanges();
+        };
+
+        return {
+          pane,
+          el,
+          setScrollHeight: (value: number) => {
+            scrollHeight = value;
+          },
+          notifyResize,
+        };
+      });
+
+      // Non-overflowing panes must omit tabindex, role, and aria-label
+      for (const entry of paneEntries) {
+        entry.setScrollHeight(120);
+        entry.notifyResize();
+        expect(entry.el.getAttribute('tabindex')).toBeNull();
+        expect(entry.el.getAttribute('role')).toBeNull();
+        expect(entry.el.getAttribute('aria-label')).toBeNull();
+      }
+
+      // Overflowing panes expose tabindex="0", role="region", and unique expected aria-label
+      for (const entry of paneEntries) {
+        entry.setScrollHeight(600);
+        entry.notifyResize();
+      }
+      for (const entry of paneEntries) {
+        expect(entry.el.getAttribute('tabindex')).toBe('0');
+        expect(entry.el.getAttribute('role')).toBe('region');
+        expect(entry.el.getAttribute('aria-label')).toBe(entry.pane.expectedLabel);
+      }
+
+      // Returning below overflow threshold removes tabindex, role, and aria-label
+      for (const entry of paneEntries) {
+        entry.setScrollHeight(120);
+        entry.notifyResize();
+        expect(entry.el.getAttribute('tabindex')).toBeNull();
+        expect(entry.el.getAttribute('role')).toBeNull();
+        expect(entry.el.getAttribute('aria-label')).toBeNull();
+      }
+
+      fixture.destroy();
+    } finally {
+      vi.stubGlobal('ResizeObserver', originalResizeObserver);
+    }
+  }
+
+  it('applies ScrollableRegionDirective to SecurityDemoComponent activity log', () => {
+    expectScrollableRegionPanes({
+      component: SecurityDemoComponent,
+      providers: [
+        provideSecurity(
+          withRegexSecurity(),
+          withWebCrypto(),
+          withSecureStorage(),
+          withInputSanitizer(),
+          withPasswordStrength(),
+          withRateLimiter(),
+          withWebAuthn(),
+        ),
+      ],
+      setup: (fixture) => {
+        const logService = fixture.debugElement.injector.get(SecurityDemoLogService);
+        logService.log('WebCrypto', 'Generated AES-GCM key', 'success');
+      },
+      panes: [
+        {
+          selector: '.svc-result.overflow-y-auto',
+          expectedLabel: 'Security activity log',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective and overflow-y-auto to WebAuthnCardComponent credential output', () => {
+    expectScrollableRegionPanes({
+      component: WebAuthnCardComponent,
+      providers: [provideSecurity(withWebAuthn())],
+      setup: (fixture) => {
+        fixture.componentInstance.webAuthnResult.set(
+          JSON.stringify({ id: 'cred-1', type: 'public-key' }, null, 2),
+        );
+      },
+      panes: [
+        {
+          selector: '[data-testid="webauthn-result"] pre',
+          expectedLabel: 'WebAuthn credential output',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective and overflow-y-auto to SecurityUtilitiesDemoComponent audit log', () => {
+    expectScrollableRegionPanes({
+      component: SecurityUtilitiesDemoComponent,
+      providers: [
+        provideSecurity(
+          withJwt(),
+          withHibp(),
+          withRateLimiter(),
+          withCsrf(),
+          withSensitiveClipboard(),
+        ),
+      ],
+      setup: (fixture) => {
+        const logService = fixture.debugElement.injector.get(SecurityDemoLogService);
+        logService.log('CSRF', 'Rotated anti-CSRF token', 'info');
+      },
+      panes: [
+        {
+          selector: '[data-testid="log-card"] .svc-result',
+          expectedLabel: 'System event audit log',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective to WorkerHttpDemoComponent activity log', () => {
+    expectScrollableRegionPanes({
+      component: WorkerHttpDemoComponent,
+      setup: (fixture) => {
+        const logService = fixture.debugElement.injector.get(WorkerHttpDemoLogService);
+        logService.log('Backend', 'GET /todos/1 -> 200 in 12ms', 'success');
+      },
+      panes: [
+        {
+          selector: 'section[aria-label="Activity log"] .max-h-80.overflow-y-auto',
+          expectedLabel: 'Worker HTTP activity log',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective to BackendCardComponent response payload', () => {
+    expectScrollableRegionPanes({
+      component: BackendCardComponent,
+      providers: [WorkerHttpDemoLogService],
+      setup: (fixture) => {
+        (fixture.componentInstance as unknown as { result: WritableSignal<string> }).result.set(
+          JSON.stringify({ id: 1, title: 'Worker response' }, null, 2),
+        );
+      },
+      panes: [
+        {
+          selector: '.mono-block.overflow-auto',
+          expectedLabel: 'Worker HTTP response payload',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective to BroadcastChannelDemoComponent message log', () => {
+    expectScrollableRegionPanes({
+      component: BroadcastChannelDemoComponent,
+      setup: (fixture) => {
+        fixture.componentInstance.messages.set([
+          { id: 1, text: 'Cross-tab sync event', time: '12:00:00' },
+        ]);
+      },
+      panes: [
+        {
+          selector: '.svc-result.max-h-48.overflow-y-auto',
+          expectedLabel: 'Broadcast Channel inbound messages',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective with unique labels to both MediaDevicesDemoComponent lists', () => {
+    expectScrollableRegionPanes({
+      component: MediaDevicesDemoComponent,
+      setup: (fixture) => {
+        fixture.componentInstance.audioInputs.set([
+          {
+            deviceId: 'mic-1',
+            groupId: 'g-1',
+            kind: 'audioinput',
+            label: 'USB Microphone',
+            toJSON: () => ({}),
+          },
+        ]);
+        fixture.componentInstance.videoInputs.set([
+          {
+            deviceId: 'cam-1',
+            groupId: 'g-2',
+            kind: 'videoinput',
+            label: 'HD Webcam',
+            toJSON: () => ({}),
+          },
+        ]);
+      },
+      panes: [
+        {
+          selector: '.svc-result.max-h-48.overflow-y-auto',
+          index: 0,
+          expectedLabel: 'Audio input devices',
+        },
+        {
+          selector: '.svc-result.max-h-48.overflow-y-auto',
+          index: 1,
+          expectedLabel: 'Video input devices',
+        },
+      ],
+    });
+  });
+
+  it('applies ScrollableRegionDirective to ServerSentEventsDemoComponent inbound log', () => {
+    expectScrollableRegionPanes({
+      component: ServerSentEventsDemoComponent,
+      setup: (fixture) => {
+        fixture.componentInstance.messages.set([
+          { id: 1, text: 'Server push payload', time: '12:00:01' },
+        ]);
+      },
+      panes: [
+        {
+          selector: '.svc-result.max-h-48.overflow-y-auto',
+          expectedLabel: 'Server-Sent Events inbound log',
+        },
+      ],
+    });
   });
 });
