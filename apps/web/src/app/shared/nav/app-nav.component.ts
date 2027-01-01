@@ -39,6 +39,18 @@ function formatReleaseTag(version: string): string {
   return `v${major}.${minor}.${patch}${suffix}`;
 }
 
+interface NavigatorWithUserAgentData extends Navigator {
+  readonly userAgentData?: {
+    readonly platform?: string;
+  };
+}
+
+function isMacPlatform(): boolean {
+  const nav = navigator as NavigatorWithUserAgentData;
+  const platform = nav.userAgentData?.platform || nav.userAgent || '';
+  return /mac/i.test(platform);
+}
+
 @Component({
   selector: 'app-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -371,8 +383,7 @@ export class AppNavComponent {
   private readonly mobileMenuClose = viewChild<ElementRef<HTMLButtonElement>>('mobileMenuClose');
   private readonly desktopThemeSwitcher = viewChild<ThemeSwitcherComponent>('desktopThemeSwitcher');
 
-  protected readonly isMac =
-    isPlatformBrowser(this.platformId) && /mac/i.test(navigator.platform ?? '');
+  protected readonly isMac = isPlatformBrowser(this.platformId) && isMacPlatform();
   protected readonly githubUrl = GITHUB_REPO_URL;
   protected readonly releasesUrl = GITHUB_RELEASES_URL;
   protected readonly releaseLabel = formatReleaseTag(GENERATED_METADATA.version);
