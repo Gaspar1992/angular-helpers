@@ -224,7 +224,11 @@ export function wrapAiSessionWithInterceptors(
       if (index >= interceptors.length) {
         providerInvoked = true;
         shortCircuitUsage = undefined;
-        return toAsyncIterable(() => terminal(currentRequest), currentRequest.signal);
+        if (currentRequest.signal?.aborted) {
+          return toAsyncIterable(() => terminal(currentRequest), currentRequest.signal);
+        }
+        const stream = terminal(currentRequest);
+        return toAsyncIterable(() => stream, currentRequest.signal);
       }
 
       const interceptor = interceptors[index];
