@@ -81,7 +81,7 @@ describe('AI demo route isolation and deferred tab bundle guardrails', () => {
 
     for (const tab of ['agent', 'tasks', 'resources'] as const) {
       const deferPattern = new RegExp(
-        `@case\\s*\\('${tab}'\\)[\\s\\S]*?@defer\\s*\\(when\\s+activeTab\\(\\)\\s*===\\s*'${tab}'\\)[\\s\\S]*?@loading[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"[\\s\\S]*?@placeholder[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"`,
+        `@if\\s*\\(mountedTabs\\(\\)\\.has\\('${tab}'\\)\\)[\\s\\S]*?@defer\\s*\\(when\\s+activeTab\\(\\)\\s*===\\s*'${tab}'\\)[\\s\\S]*?@loading[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"[\\s\\S]*?@placeholder[\\s\\S]*?role="status"[\\s\\S]*?aria-live="polite"`,
       );
       expect(componentSource).toMatch(deferPattern);
     }
