@@ -642,6 +642,21 @@ function verifyRssFeedFile({ filePath, label, targetLang, expectedPosts, postsBy
   }
 
   const xml = fs.readFileSync(filePath, 'utf8');
+  const expectedChannelLink = targetLang === 'es' ? `${BASE_URL}/es/blog` : `${BASE_URL}/blog`;
+  const channelLinkMatch = xml.match(/<channel>[\s\S]*?<link>([^<]+)<\/link>/i);
+  if (!channelLinkMatch || channelLinkMatch[1].trim() !== expectedChannelLink) {
+    fail(
+      `[${label}] channel <link> is "${channelLinkMatch?.[1]?.trim() ?? 'missing'}", expected "${expectedChannelLink}"`,
+    );
+  }
+
+  const channelImageLinkMatch = xml.match(/<image>[\s\S]*?<link>([^<]+)<\/link>/i);
+  if (!channelImageLinkMatch || channelImageLinkMatch[1].trim() !== expectedChannelLink) {
+    fail(
+      `[${label}] channel <image><link> is "${channelImageLinkMatch?.[1]?.trim() ?? 'missing'}", expected "${expectedChannelLink}"`,
+    );
+  }
+
   const expectedChannelImage = targetLang === 'es' ? EXPECTED_OG_IMAGE_ES : EXPECTED_OG_IMAGE;
   const channelImageMatch = xml.match(/<image>\s*<url>([^<]+)<\/url>/i);
   if (!channelImageMatch || channelImageMatch[1].trim() !== expectedChannelImage) {
@@ -723,7 +738,7 @@ function verifyJsonFeedFile({
 
   const expectedFeedUrl =
     targetLang === 'es' ? `${BASE_URL}/feed-es.json` : `${BASE_URL}/feed.json`;
-  const expectedHomeUrl = targetLang === 'es' ? `${BASE_URL}/blog?lang=es` : `${BASE_URL}/blog`;
+  const expectedHomeUrl = targetLang === 'es' ? `${BASE_URL}/es/blog` : `${BASE_URL}/blog`;
   if (parsed.feed_url !== expectedFeedUrl) {
     fail(`[${label}] feed_url is "${parsed.feed_url}", expected "${expectedFeedUrl}"`);
   }
@@ -865,6 +880,11 @@ function runVerification() {
       es: `${BASE_URL}/es`,
       'x-default': BASE_URL,
     };
+    const blogHreflangs = {
+      en: `${BASE_URL}/blog`,
+      es: `${BASE_URL}/es/blog`,
+      'x-default': `${BASE_URL}/blog`,
+    };
 
     const genericRoutes = [
       [
@@ -882,8 +902,22 @@ function runVerification() {
           expectedImage: ES_IMAGE_SPEC,
         },
       ],
+      [
+        '/es/blog',
+        path.join(browserDir, 'es', 'blog', 'index.html'),
+        {
+          expectedLang: 'es',
+          expectedLocale: 'es_ES',
+          expectedHreflangs: blogHreflangs,
+          expectedImage: ES_IMAGE_SPEC,
+        },
+      ],
       ['/docs', path.join(browserDir, 'docs', 'index.html'), { expectedLang: 'en' }],
-      ['/blog', path.join(browserDir, 'blog', 'index.html'), { expectedLang: 'en' }],
+      [
+        '/blog',
+        path.join(browserDir, 'blog', 'index.html'),
+        { expectedLang: 'en', expectedLocale: 'en_US', expectedHreflangs: blogHreflangs },
+      ],
       ['/demo', path.join(browserDir, 'demo', 'index.html'), { expectedLang: 'en' }],
     ];
 

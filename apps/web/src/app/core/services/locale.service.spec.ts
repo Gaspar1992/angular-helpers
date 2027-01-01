@@ -20,6 +20,7 @@ describe('LocaleService', () => {
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'es', component: DummyRouteComponent },
+          { path: 'es/blog', component: DummyRouteComponent },
           { path: 'docs', component: DummyRouteComponent },
           { path: 'docs/:pkg', component: DummyRouteComponent },
           { path: 'demo', component: DummyRouteComponent },
@@ -154,6 +155,10 @@ describe('LocaleService', () => {
     );
     expect(service.messages().footer.license).toBe('Licencia MIT');
 
+    await router.navigateByUrl('/es/blog');
+    expect(service.locale()).toBe('es');
+    expect(service.isSpanish()).toBe(true);
+
     await router.navigateByUrl('/blog?lang=es');
     expect(service.locale()).toBe('es');
     expect(service.isSpanish()).toBe(true);
@@ -227,26 +232,29 @@ describe('LocaleService', () => {
     expect(service.hasSpanishOrigin()).toBe(false);
   });
 
-  it('exposes blogIndexQueryParams for Spanish routes and null for English routes', async () => {
+  it('exposes blogIndexPath as /es/blog for Spanish routes and /blog for English routes', async () => {
     const router = TestBed.inject(Router);
     const service = TestBed.inject(LocaleService);
 
-    expect(service.blogIndexQueryParams()).toBeNull();
+    expect(service.blogIndexPath()).toBe('/blog');
 
     await router.navigateByUrl('/es');
-    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+    expect(service.blogIndexPath()).toBe('/es/blog');
+
+    await router.navigateByUrl('/es/blog');
+    expect(service.blogIndexPath()).toBe('/es/blog');
 
     await router.navigateByUrl('/blog?lang=es');
-    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+    expect(service.blogIndexPath()).toBe('/es/blog');
 
     await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
-    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+    expect(service.blogIndexPath()).toBe('/es/blog');
 
     await router.navigateByUrl('/blog');
-    expect(service.blogIndexQueryParams()).toBeNull();
+    expect(service.blogIndexPath()).toBe('/blog');
 
     await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges');
-    expect(service.blogIndexQueryParams()).toBeNull();
+    expect(service.blogIndexPath()).toBe('/blog');
   });
 
   it('computes route-aware languageSwitchTarget for bilingual posts, blog index, and non-blog routes', async () => {
@@ -267,12 +275,18 @@ describe('LocaleService', () => {
     await router.navigateByUrl('/es');
     expectTarget({ path: '/', queryParams: null, hreflang: 'en' });
 
-    // Blog index maps between /blog and /blog?lang=es
+    // Blog index maps between /blog and /es/blog (including legacy /blog?lang=es)
     await router.navigateByUrl('/blog');
-    expectTarget({ path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' });
+    expectTarget({ path: '/es/blog', queryParams: null, hreflang: 'es' });
 
     await router.navigateByUrl('/blog?lang=en');
-    expectTarget({ path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' });
+    expectTarget({ path: '/es/blog', queryParams: null, hreflang: 'es' });
+
+    await router.navigateByUrl('/es/blog');
+    expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
+
+    await router.navigateByUrl('/es/blog?topic=signals');
+    expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
 
     await router.navigateByUrl('/blog?lang=es');
     expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
