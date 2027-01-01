@@ -59,6 +59,39 @@ To prevent mid-sprint `pnpm-lock.yaml` merge conflicts between automated depende
 - **No priority distortion**: Do not alter the priority values or schedules of origin loops that generate the underlying tasks.
 - **Single CI verification pass**: Run all local CI checks from [`AGENTS.md`](../AGENTS.md#local-ci-verification) once for the combined block before opening the PR.
 
+## Anti-Piggybacking Rule (No Collateral `main` Fixes)
+
+Contributors and automated coding agents **must not** piggyback unrelated `main` branch fixes onto feature, bugfix, or UI pull requests. Bundling identical collateral workarounds across concurrent branches inflates cross-PR file overlap, defeats CI path scoping in `scripts/detect-ci-changes.mjs`, and causes repetitive merge conflicts.
+
+Common collateral edits that must be kept out of unrelated PRs include:
+
+- **Flaky test workarounds** outside the PR's target package (for example, `libs/ai/testing/src/ai-testing.spec.ts`).
+- **Unrelated lint or import cleanups** in untouched libraries or secondary entry points (for example, `libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts` or `libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts`).
+- **Generated package metadata** (`apps/web/src/app/core/config/packages.generated.ts`) when the PR does not intentionally modify `libs/*/package.json` or metadata generators.
+- **Release or workspace script diffs** (`scripts/publish-packages.mjs`, `scripts/publish-packages.test.mjs`) on `apps/web/**` or `libs/**` pull requests.
+
+When you encounter a pre-existing failure or lint error on `main`:
+
+1. **Rebase first**: Pull the latest `origin/main` and rebase your branch to pick up fixes that have already merged.
+2. **Open a single dedicated fix PR**: If the issue still reproduces on `main`, isolate the fix into its own minimal PR rather than duplicating it across feature branches.
+3. **Strip collateral files before merge**: If a branch already contains unrelated files, revert them with `git checkout origin/main -- <path>` before requesting review.
+
+## Automated CI PR Hygiene & Overlap Check
+
+The `pr-hygiene` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `node scripts/check-pr-hygiene.mjs` on every `pull_request` targeting `main` with read-only permissions (`contents: read` and `pull-requests: read`). It reuses `classifyPath`, `evaluateTask`, `groupPrBlocks`, and `formatPlanAsMarkdown` from `scripts/group-pr-blocks.mjs` to inspect:
+
+1. **Cross-domain scope drift**: Mixing `apps/web/**` with `scripts/**`, `libs/**`, or shared root configuration, mixing `libs/**` with `scripts/**`, or spanning unrelated library packages or multiple primary UI surfaces.
+2. **Known high-churn collateral paths**: Touching files such as `packages.generated.ts`, `scripts/publish-packages.mjs`, `libs/ai/testing/src/ai-testing.spec.ts`, `inject-focus-trap.ts`, or `inject-scroll-lock.ts` outside their primary scope.
+3. **Cross-PR file overlaps & lockfile-freeze sequencing**: Comparing the PR's changed files against other open pull requests targeting `main` and rendering the recommended `mergeAfter` wave order.
+4. **Unbatched `apps/web` micro-PR waves**: Flagging small `apps/web` PRs under 200 LOC that share a UI surface with another open micro-PR and printing the `scripts/group-pr-blocks.mjs` consolidation plan in the GitHub Step Summary.
+
+### Resolving CI Hygiene Warnings
+
+- **Advisory mode (default)**: `PR_HYGIENE_STRICT` defaults to `'false'` in `.github/workflows/ci.yml`, so findings emit `::warning::` annotations and a formatted Markdown report in `GITHUB_STEP_SUMMARY` while exiting `0`. Legitimate cross-cutting refactors and urgent hotfixes are never blocked.
+- **To resolve a collateral or scope drift warning**: Revert unrelated files (`git checkout origin/main -- <path>`), rebase onto `main`, or split unrelated domain edits into a separate PR.
+- **To resolve a cross-PR overlap or micro-PR wave warning**: Consolidate concurrent `< 200 LOC` PRs on the same UI surface using `node scripts/group-pr-blocks.mjs`, or merge overlapping PRs sequentially according to the `mergeAfter` wave order in the Step Summary.
+- **Opt-in strict enforcement**: Maintainers can switch `PR_HYGIENE_STRICT: 'true'` in `.github/workflows/ci.yml` (or run `node scripts/check-pr-hygiene.mjs --fail-on-drift` locally) to make scope drift, collateral paths, direct file overlaps, and lockfile-freeze conflicts fail the job with exit code `1`.
+
 ## Using `scripts/group-pr-blocks.mjs`
 
 Prepare a JSON manifest containing an array of candidate tasks (or `{ "tasks": [...] }`) with `id`, `paths`, and `estimatedLoc`:
