@@ -81,7 +81,7 @@ describe('WidgetErrorFallbackComponent', () => {
     expect(code.textContent?.trim()).toBe('TypeError: raw internal failure');
   });
 
-  it('supports explicit title and fallbackTitle for unknown errors', () => {
+  it('uses fallbackTitle for unknown errors and mapped title for known errors', () => {
     const fixture = TestBed.createComponent(WidgetErrorFallbackComponent);
     fixture.componentRef.setInput('error', new Error('obscure crash'));
     fixture.componentRef.setInput('fallbackTitle', 'Unable to load demo');
@@ -90,9 +90,9 @@ describe('WidgetErrorFallbackComponent', () => {
     const heading = fixture.nativeElement.querySelector('h3') as HTMLElement;
     expect(heading.textContent?.trim()).toBe('Unable to load demo');
 
-    fixture.componentRef.setInput('title', 'Explicit Title Override');
+    fixture.componentRef.setInput('error', new TypeError('known type failure'));
     fixture.detectChanges();
-    expect(heading.textContent?.trim()).toBe('Explicit Title Override');
+    expect(heading.textContent?.trim()).toBe('Unexpected widget state');
   });
 
   it('emits retry and homeClick events when controls are clicked', () => {
@@ -108,6 +108,7 @@ describe('WidgetErrorFallbackComponent', () => {
     fixture.componentInstance.homeClick.subscribe(homeSpy);
 
     const retryBtn = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(retryBtn.textContent?.trim()).toBe('Retry');
     retryBtn.click();
     expect(retrySpy).toHaveBeenCalledTimes(1);
 
