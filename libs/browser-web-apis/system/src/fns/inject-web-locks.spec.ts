@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { createEnvironmentInjector, EnvironmentInjector, PLATFORM_ID } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NAVIGATOR } from '@angular-helpers/core';
-import { injectWebLocks } from './inject-web-locks';
+import { injectWebLocks, type WebLockHandle } from './inject-web-locks';
 
 describe('injectWebLocks', () => {
   afterEach(() => {
@@ -109,5 +109,100 @@ describe('injectWebLocks', () => {
     await expect(locks.query()).rejects.toThrow(/not supported/);
 
     child.destroy();
+  });
+
+  it('should skip callback and activeLocks updates when ifAvailable lock is unavailable (null)', async () => {
+    const requestMock = vi.fn(
+      async (
+        _name: string,
+        optsOrCb: unknown,
+        maybeCb?: (lock: WebLockHandle | null) => Promise<unknown> | unknown,
+      ) => {
+        const cb =
+          typeof optsOrCb === 'function'
+            ? (optsOrCb as (lock: WebLockHandle | null) => Promise<unknown> | unknown)
+            : maybeCb!;
+        return cb(null);
+      },
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NAVIGATOR, useValue: { locks: { request: requestMock, query: vi.fn() } } },
+      ],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const locks = injectWebLocks();
+      const callback = vi.fn(() => 'should-not-run');
+
+      const result: string | null = await locks.acquire('busy-lock', callback, {
+        ifAvailable: true,
+      });
+
+      expect(result).toBeNull();
+      expect(callback).not.toHaveBeenCalled();
+      expect(locks.activeLocks()).toEqual([]);
+      expect(locks.error()).toBeNull();
+      expect(requestMock).toHaveBeenCalledWith(
+        'busy-lock',
+        { ifAvailable: true },
+        expect.any(Function),
+      );
+    });
+  });
+
+  it('should forward granted WebLockHandle and handle null/undefined callback results', async () => {
+    const requestMock = vi.fn(
+      async (
+        name: string,
+        optsOrCb: unknown,
+        maybeCb?: (lock: WebLockHandle | null) => Promise<unknown> | unknown,
+      ) => {
+        const opts =
+          typeof optsOrCb === 'function' ? {} : (optsOrCb as { mode?: 'exclusive' | 'shared' });
+        const cb =
+          typeof optsOrCb === 'function'
+            ? (optsOrCb as (lock: WebLockHandle | null) => Promise<unknown> | unknown)
+            : maybeCb!;
+        return cb({ name, mode: opts.mode ?? 'exclusive' });
+      },
+    );
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NAVIGATOR, useValue: { locks: { request: requestMock, query: vi.fn() } } },
+      ],
+    });
+
+    await TestBed.runInInjectionContext(async () => {
+      const locks = injectWebLocks();
+
+      const received = await locks.acquire(
+        'shared-resource',
+        (lock: WebLockHandle) => ({ name: lock.name, mode: lock.mode }),
+        { mode: 'shared', ifAvailable: true },
+      );
+      expect(received).toEqual({ name: 'shared-resource', mode: 'shared' });
+      expect(locks.activeLocks()).toEqual([]);
+
+      const syncNull = await locks.acquire('sync-null', () => null);
+      expect(syncNull).toBeNull();
+      expect(locks.activeLocks()).toEqual([]);
+
+      const asyncNull = await locks.acquire('async-null', async () => null);
+      expect(asyncNull).toBeNull();
+      expect(locks.activeLocks()).toEqual([]);
+
+      const syncUndef = await locks.acquire('sync-undef', () => undefined);
+      expect(syncUndef).toBeUndefined();
+      expect(locks.activeLocks()).toEqual([]);
+
+      const asyncUndef = await locks.acquire('async-undef', async () => undefined);
+      expect(asyncUndef).toBeUndefined();
+      expect(locks.activeLocks()).toEqual([]);
+    });
   });
 });

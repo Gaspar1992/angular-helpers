@@ -61,24 +61,17 @@ describe('docs-nav.data versioning', () => {
     expect(allLabels).toContain('Realtime Clients');
   });
 
-  it('should return 8 libraries and 113 total items with zero yjs, testing, or webmcp routes for v21', () => {
+  it('should return all 10 libraries and 130 total items including yjs and testing while excluding webmcp routes for v21', () => {
     const libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const ids = libraries.map((lib) => lib.id);
     const allItems = libraries.flatMap((lib) => lib.sections.flatMap((section) => section.items));
 
-    expect(libraries.length).toBe(8);
+    expect(libraries.length).toBe(10);
     expect(ids).toContain('ai');
-    expect(ids).not.toContain('yjs');
-    expect(ids).not.toContain('testing');
-    expect(allItems.length).toBe(113);
-    expect(
-      allItems.some(
-        (item) =>
-          item.route.startsWith('/docs/yjs') ||
-          item.route.startsWith('/docs/testing') ||
-          item.route === '/docs/ai/expose-signal-as-tool',
-      ),
-    ).toBe(false);
+    expect(ids).toContain('yjs');
+    expect(ids).toContain('testing');
+    expect(allItems.length).toBe(130);
+    expect(allItems.some((item) => item.route === '/docs/ai/expose-signal-as-tool')).toBe(false);
   });
 
   it('should preserve all 10 libraries and all nav items for v22', () => {
@@ -100,7 +93,7 @@ describe('docs-nav.data versioning', () => {
     expect(getExcludedNavRoutesForVersion(AngularVersion.v22).size).toBe(0);
   });
 
-  it('should exclude v22-only library overview routes and excluded item routes for v21 while keeping v21-compatible overview routes', () => {
+  it('should exclude v22-only item routes for v21 while keeping all 10 v21-compatible overview routes', () => {
     const excluded = getExcludedNavRoutesForVersion(AngularVersion.v21);
     const v21Libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const v21OverviewRoutes = [
@@ -110,14 +103,17 @@ describe('docs-nav.data versioning', () => {
       '/docs/worker-http',
       '/docs/storage',
       '/docs/openlayers',
+      '/docs/yjs',
       '/docs/ai',
+      '/docs/testing',
       '/docs/schematics',
     ];
 
-    expect(excluded.has('/docs/yjs')).toBe(true);
-    expect(excluded.has('/docs/testing')).toBe(true);
+    expect(excluded.has('/docs/yjs')).toBe(false);
+    expect(excluded.has('/docs/testing')).toBe(false);
     expect(excluded.has('/docs/core/debounced-signal')).toBe(true);
     expect(excluded.has('/docs/browser-web-apis/web-bluetooth')).toBe(true);
+    expect(excluded.has('/docs/ai/expose-signal-as-tool')).toBe(true);
 
     for (const route of v21OverviewRoutes) {
       expect(excluded.has(route)).toBe(false);
