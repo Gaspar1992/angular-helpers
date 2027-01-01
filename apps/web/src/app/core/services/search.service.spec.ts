@@ -476,8 +476,22 @@ describe('SearchService', () => {
     expect(suggestions.map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
   });
 
-  it('re-queries immediately when switching between v21 and v22 to hide and restore v22-only routes', async () => {
+  it('re-queries immediately when switching between v21 and v22 to hide v22-only routes while keeping /docs/yjs and /docs/testing', async () => {
     const v22Results = [
+      {
+        type: 'docs' as const,
+        title: 'exposeSignalAsTool',
+        description: 'WebMCP tool bridging',
+        url: '/docs/ai/expose-signal-as-tool',
+        icon: '🔌',
+      },
+      {
+        type: 'docs' as const,
+        title: 'debouncedSignal',
+        description: 'Debounced signal operator',
+        url: '/docs/core/debounced-signal',
+        icon: '⚡',
+      },
       {
         type: 'docs' as const,
         title: 'Yjs CRDT',
@@ -531,17 +545,29 @@ describe('SearchService', () => {
     await new Promise((resolve) => setTimeout(resolve, 170));
 
     await vi.waitFor(() => {
-      expect(service.results().map((r) => r.url)).toEqual(['/docs/core', '/docs/storage']);
+      expect(service.results().map((r) => r.url)).toEqual([
+        '/docs/yjs',
+        '/docs/testing',
+        '/docs/core',
+        '/docs/storage',
+      ]);
     });
 
     const v21Suggestions = await service.searchSuggestions('docs');
-    expect(v21Suggestions.map((r) => r.url)).toEqual(['/docs/core', '/docs/storage']);
+    expect(v21Suggestions.map((r) => r.url)).toEqual([
+      '/docs/yjs',
+      '/docs/testing',
+      '/docs/core',
+      '/docs/storage',
+    ]);
 
-    // Switching back to v22 immediately re-queries and restores /docs/yjs and /docs/testing
+    // Switching back to v22 immediately re-queries and restores v22-only routes
     versionService.setVersion(AngularVersion.v22);
     TestBed.tick();
     await vi.waitFor(() => {
       expect(service.results().map((r) => r.url)).toEqual([
+        '/docs/ai/expose-signal-as-tool',
+        '/docs/core/debounced-signal',
         '/docs/yjs',
         '/docs/testing',
         '/docs/core',
@@ -551,6 +577,8 @@ describe('SearchService', () => {
 
     const v22Suggestions = await service.searchSuggestions('docs');
     expect(v22Suggestions.map((r) => r.url)).toEqual([
+      '/docs/ai/expose-signal-as-tool',
+      '/docs/core/debounced-signal',
       '/docs/yjs',
       '/docs/testing',
       '/docs/core',
@@ -558,7 +586,7 @@ describe('SearchService', () => {
     ]);
   });
 
-  it('excludes /docs/yjs and /docs/testing from real search index queries in v21 and includes them in v22', async () => {
+  it('includes /docs/yjs and /docs/testing in real search index queries in v21 and v22 while excluding v22-only routes in v21', async () => {
     const { AngularVersion, DocsVersionService } =
       await import('../../docs/services/docs-version.service');
 
@@ -576,10 +604,15 @@ describe('SearchService', () => {
     const service = TestBed.inject(SearchService);
 
     const v21YjsSuggestions = await service.searchSuggestions('yjs', 10);
-    expect(v21YjsSuggestions.some((r) => r.url.startsWith('/docs/yjs'))).toBe(false);
+    expect(v21YjsSuggestions.some((r) => r.url === '/docs/yjs')).toBe(true);
 
     const v21TestingSuggestions = await service.searchSuggestions('testing', 10);
-    expect(v21TestingSuggestions.some((r) => r.url.startsWith('/docs/testing'))).toBe(false);
+    expect(v21TestingSuggestions.some((r) => r.url === '/docs/testing')).toBe(true);
+
+    const v21WebMcpSuggestions = await service.searchSuggestions('exposeSignalAsTool', 10);
+    expect(v21WebMcpSuggestions.some((r) => r.url === '/docs/ai/expose-signal-as-tool')).toBe(
+      false,
+    );
 
     versionService.setVersion(AngularVersion.v22);
 
@@ -588,6 +621,9 @@ describe('SearchService', () => {
 
     const v22TestingSuggestions = await service.searchSuggestions('testing', 10);
     expect(v22TestingSuggestions.some((r) => r.url === '/docs/testing')).toBe(true);
+
+    const v22WebMcpSuggestions = await service.searchSuggestions('exposeSignalAsTool', 10);
+    expect(v22WebMcpSuggestions.some((r) => r.url === '/docs/ai/expose-signal-as-tool')).toBe(true);
   });
 
   it('should set searching immediately before debounce and update settledQuery on completion', async () => {
