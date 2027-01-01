@@ -444,4 +444,81 @@ describe('InMemoryStorageTransport', () => {
     unsub1();
     unsub2();
   });
+
+  it('should execute entries(), writeMany(), and deleteMany() concurrently while preserving duplicate-key write order', async () => {
+    let encryptInFlight = 0;
+    let maxEncryptInFlight = 0;
+    let decryptInFlight = 0;
+    let maxDecryptInFlight = 0;
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => {
+        encryptInFlight++;
+        maxEncryptInFlight = Math.max(maxEncryptInFlight, encryptInFlight);
+        // Make first write for duplicate key slower than second write
+        const delayMs = plain.includes('"v":1') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        encryptInFlight--;
+        return `enc:${plain}`;
+      }),
+      decrypt: vi.fn(async (raw: string) => {
+        decryptInFlight++;
+        maxDecryptInFlight = Math.max(maxDecryptInFlight, decryptInFlight);
+        // Make the first stored key ('k2') resolve slowest to verify order preservation
+        const delayMs = raw.includes('"v":20') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        decryptInFlight--;
+        if (!raw.startsWith('enc:')) {
+          throw new Error('corrupt');
+        }
+        return raw.slice(4);
+      }),
+    };
+
+    const mem = new InMemoryStorageTransport('secret', undefined, { crypto: asyncCrypto });
+
+    await mem.writeMany(
+      [
+        ['dup', { v: 1 }],
+        ['k2', { v: 20 }],
+        ['k3', { v: 30 }],
+        ['dup', { v: 2 }],
+      ],
+      { encrypt: true },
+    );
+
+    // Three distinct keys should run concurrently while 'dup' serializes v:1 before v:2
+    expect(maxEncryptInFlight).toBe(3);
+    expect(await mem.read('dup', { encrypt: true })).toEqual({ v: 2 });
+
+    // Inject a corrupted entry to verify entries() skips it while preserving store key order
+    const expectedOrder = await mem.keys();
+    mem.getInternalMap().set('bad', 'not-encrypted');
+
+    decryptInFlight = 0;
+    maxDecryptInFlight = 0;
+    const entries = await mem.entries<{ v: number }>({ encrypt: true });
+    expect(entries.map(([k]) => k)).toEqual(expectedOrder);
+    expect(Object.fromEntries(entries)).toEqual({
+      dup: { v: 2 },
+      k2: { v: 20 },
+      k3: { v: 30 },
+    });
+    expect(maxDecryptInFlight).toBe(4);
+
+    // Verify deleteMany() dispatches deletes concurrently
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const origDelete = mem.delete.bind(mem);
+    vi.spyOn(mem, 'delete').mockImplementation(async (key, opts) => {
+      deleteInFlight++;
+      maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      deleteInFlight--;
+      return origDelete(key, opts);
+    });
+
+    await mem.deleteMany(['dup', 'k2', 'k3']);
+    expect(maxDeleteInFlight).toBe(3);
+    expect(await mem.keys()).toEqual(['bad']);
+  });
 });

@@ -776,4 +776,93 @@ describe('createStorageWorkerHandler', () => {
 
     handler.dispose();
   });
+
+  it('executes fallback readMany, writeMany, and deleteMany concurrently while serializing duplicate-key writes', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+
+    const store = new Map<string, unknown>();
+    let readInFlight = 0;
+    let maxReadInFlight = 0;
+    let writeInFlight = 0;
+    let maxWriteInFlight = 0;
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const dupWriteOrder: unknown[] = [];
+
+    const transport: StorageWorkerTransportLike = {
+      read: vi.fn(async <T>(key: string) => {
+        readInFlight++;
+        maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+        const delayMs = key === 'k1' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        readInFlight--;
+        return store.get(key) as T | undefined;
+      }),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        writeInFlight++;
+        maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+        const delayMs = key === 'dup' && data === 'first' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        writeInFlight--;
+        if (key === 'dup') {
+          dupWriteOrder.push(data);
+        }
+        store.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        deleteInFlight++;
+        maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        deleteInFlight--;
+        store.delete(key);
+      }),
+    };
+
+    const handler = createStorageWorkerHandler({ transport, scope });
+
+    await handler.handleMessage({
+      data: {
+        type: 'writeMany',
+        requestId: 'r-wm',
+        payload: [
+          ['dup', 'first'],
+          ['k1', 1],
+          ['k2', 2],
+          ['dup', 'second'],
+        ],
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(maxWriteInFlight).toBe(3);
+    expect(dupWriteOrder).toEqual(['first', 'second']);
+    expect(store.get('dup')).toBe('second');
+
+    await handler.handleMessage({
+      data: {
+        type: 'readMany',
+        requestId: 'r-rm',
+        keys: ['k1', 'k2', 'dup', 'missing'],
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(maxReadInFlight).toBe(4);
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'response',
+      requestId: 'r-rm',
+      payload: [1, 2, 'second', undefined],
+    });
+
+    await handler.handleMessage({
+      data: {
+        type: 'deleteMany',
+        requestId: 'r-dm',
+        keys: ['k1', 'k2', 'dup'],
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(maxDeleteInFlight).toBe(3);
+    expect(store.size).toBe(0);
+
+    handler.dispose();
+  });
 });

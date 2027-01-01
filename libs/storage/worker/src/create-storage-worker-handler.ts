@@ -122,6 +122,35 @@ function formatWorkerError(error: unknown): string {
   return 'Unknown Web Worker runtime error';
 }
 
+async function runKeyedBatch<Item>(
+  items: readonly Item[],
+  getKey: (item: Item) => string,
+  task: (item: Item) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+
+  const grouped = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = getKey(item);
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(key, bucket);
+    }
+    bucket.push(item);
+  }
+
+  await Promise.all(
+    Array.from(grouped.values(), async (bucket) => {
+      for (const item of bucket) {
+        await task(item);
+      }
+    }),
+  );
+}
+
 /**
  * Creates a framework-agnostic Web Worker message handler for storage RPC operations
  * and cross-tab BroadcastChannel synchronization.
@@ -266,15 +295,11 @@ export function createStorageWorkerHandler(
         case 'readMany': {
           const requestKeys =
             keys ?? (Array.isArray(payload) ? (payload as readonly string[]) : []);
-          let result: Array<unknown>;
-          if (transport.readMany) {
-            result = await transport.readMany(requestKeys, resolvedOptions);
-          } else {
-            result = [];
-            for (const entryKey of requestKeys) {
-              result.push(await transport.read(entryKey, resolvedOptions));
-            }
-          }
+          const result = transport.readMany
+            ? await transport.readMany(requestKeys, resolvedOptions)
+            : await Promise.all(
+                requestKeys.map((entryKey) => transport.read(entryKey, resolvedOptions)),
+              );
           const transferables = detectTransferables(result);
           scope.postMessage({ type: 'response', requestId, payload: result }, transferables);
           break;
@@ -292,9 +317,11 @@ export function createStorageWorkerHandler(
           if (transport.writeMany) {
             await transport.writeMany(entries, resolvedOptions);
           } else {
-            for (const [entryKey, entryValue] of entries) {
-              await transport.write(entryKey, entryValue, resolvedOptions);
-            }
+            await runKeyedBatch(
+              entries,
+              ([entryKey]) => entryKey,
+              ([entryKey, entryValue]) => transport.write(entryKey, entryValue, resolvedOptions),
+            );
           }
           scope.postMessage({ type: 'response', requestId });
           if (entries.length > 0) {
@@ -317,9 +344,9 @@ export function createStorageWorkerHandler(
           if (transport.deleteMany) {
             await transport.deleteMany(requestKeys, resolvedOptions);
           } else {
-            for (const entryKey of requestKeys) {
-              await transport.delete(entryKey, resolvedOptions);
-            }
+            await Promise.all(
+              requestKeys.map((entryKey) => transport.delete(entryKey, resolvedOptions)),
+            );
           }
           scope.postMessage({ type: 'response', requestId });
           if (requestKeys.length > 0) {

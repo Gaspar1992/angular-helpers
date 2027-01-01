@@ -802,15 +802,21 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const decoded: T[] = [];
-    for (const raw of rawValues) {
-      try {
-        const value = await this.decodeRawValue<T>(raw, options);
-        if (value !== undefined) {
-          decoded.push(value);
+    const decodedValues = await Promise.all(
+      rawValues.map(async (raw) => {
+        try {
+          return await this.decodeRawValue<T>(raw, options);
+        } catch {
+          // Skip undecryptable or corrupted entries
+          return undefined;
         }
-      } catch {
-        // Skip undecryptable or corrupted entries
+      }),
+    );
+
+    const decoded: T[] = [];
+    for (const value of decodedValues) {
+      if (value !== undefined) {
+        decoded.push(value);
       }
     }
     return decoded;
@@ -880,18 +886,28 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const decoded: Array<[string, T]> = [];
-    for (const [key, raw] of rawEntries) {
-      if (keyPrefix && !key.startsWith(keyPrefix)) {
-        continue;
-      }
-      try {
-        const value = await this.decodeRawValue<T>(raw, options);
-        if (value !== undefined) {
-          decoded.push([keyPrefix ? key.slice(keyPrefix.length) : key, value]);
+    const scopedEntries = keyPrefix
+      ? rawEntries.filter(([key]) => key.startsWith(keyPrefix))
+      : rawEntries;
+
+    const decodedEntries = await Promise.all(
+      scopedEntries.map(async ([key, raw]) => {
+        try {
+          const value = await this.decodeRawValue<T>(raw, options);
+          if (value !== undefined) {
+            return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as [string, T];
+          }
+        } catch {
+          // Skip undecryptable or corrupted entries
         }
-      } catch {
-        // Skip undecryptable or corrupted entries
+        return undefined;
+      }),
+    );
+
+    const decoded: Array<[string, T]> = [];
+    for (const entry of decodedEntries) {
+      if (entry !== undefined) {
+        decoded.push(entry);
       }
     }
     return decoded;
