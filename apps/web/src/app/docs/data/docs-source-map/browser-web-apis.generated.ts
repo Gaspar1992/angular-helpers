@@ -169,6 +169,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 112,
     endLine: 259,
   },
+  '/docs/browser-web-apis/inject-focus-trap': {
+    sourcePath: 'libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts',
+    startLine: 247,
+    endLine: 415,
+  },
   '/docs/browser-web-apis/inject-infinite-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',
     startLine: 130,
@@ -218,6 +223,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
     startLine: 339,
     endLine: 757,
+  },
+  '/docs/browser-web-apis/inject-scroll-lock': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts',
+    startLine: 77,
+    endLine: 188,
   },
   '/docs/browser-web-apis/inject-user-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',

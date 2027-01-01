@@ -9,6 +9,7 @@ import { SecureStorageCardComponent } from './cards/secure-storage-card.componen
 import { WebAuthnCardComponent } from './cards/web-authn-card.component';
 import { WebCryptoCardComponent } from './cards/web-crypto-card.component';
 import { SecurityDemoLogService } from './shared/security-demo-log.service';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-security-demo',
@@ -23,6 +24,7 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
     PasswordStrengthCardComponent,
     RateLimiterCardComponent,
     WebAuthnCardComponent,
+    ScrollableRegionDirective,
   ],
   host: { class: 'demo-surface' },
   template: `
@@ -77,7 +79,10 @@ import { SecurityDemoLogService } from './shared/security-demo-log.service';
             </p>
           </div>
         } @else {
-          <div class="svc-result space-y-4 max-h-[500px] overflow-y-auto no-scrollbar pt-8">
+          <div
+            class="svc-result space-y-4 max-h-[500px] overflow-y-auto no-scrollbar pt-8"
+            [appScrollableRegion]="'Security activity log'"
+          >
             @for (log of logs(); track log.id) {
               <div
                 class="flex items-center gap-5 p-5 rounded-2xl text-sm transition-all hover:bg-base-content/5 group border border-transparent hover:border-base-content/5"

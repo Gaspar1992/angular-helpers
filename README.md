@@ -140,7 +140,7 @@ angular-helpers/
 | `pnpm test:ci`             | Run full Vitest suite across libraries and `apps/web`                        |
 | `pnpm build:packages:prod` | Build all publishable packages in production mode (`@angular/build:library`) |
 | `pnpm lint:packages`       | Validate package exports and TypeScript types (`publint` + `attw`)           |
-| `pnpm nx build web`        | Build `apps/web` with SSR + 151 prerendered routes                           |
+| `pnpm nx build web`        | Build `apps/web` with SSR and static prerendering                            |
 | `pnpm nx serve web`        | Start local docs & demo dev server                                           |
 | `pnpm format:check`        | Verify formatting with `oxfmt`                                               |
 
@@ -150,7 +150,8 @@ angular-helpers/
 
 - 📚 **[Internal Docs Index](docs/README.md)** — SSR/SSG architecture, worker deployment, and SDDs.
 - 📝 **[Changelog](CHANGELOG.md)** — Recent `22.x` releases and DX/UX modernization history.
-- 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** & **[RSS Feed](https://gaspar1992.github.io/angular-helpers/rss.xml)** — Release deep dives and Angular 22+ architecture notes.
+- 🇪🇸 **[Spanish Hub (`/es`)](https://gaspar1992.github.io/angular-helpers/es)** — Spanish overview of all 10 packages, Angular 20–22 compatibility, and `ng add` commands.
+- 📰 **[Blog](https://gaspar1992.github.io/angular-helpers/blog)** · **[RSS (EN)](https://gaspar1992.github.io/angular-helpers/rss.xml)** · **[RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml)** · **[JSON Feed (EN)](https://gaspar1992.github.io/angular-helpers/feed.json)** · **[JSON Feed (ES)](https://gaspar1992.github.io/angular-helpers/feed-es.json)** — Release deep dives and Angular 22+ architecture notes.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — LLM-friendly full documentation index.
 
 ## License
