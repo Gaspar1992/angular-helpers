@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 @Component({
   selector: 'app-external-link-icon',
@@ -16,7 +16,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       fill="none"
       stroke="currentColor"
       aria-hidden="true"
-      [class]="svgClass()"
+      class="shrink-0"
     >
       <path
         d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
@@ -29,10 +29,4 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 })
 export class ExternalLinkIconComponent {
   readonly size = input<number | string>(12);
-  readonly iconClass = input<string>('');
-
-  protected readonly svgClass = computed(() => {
-    const extra = this.iconClass().trim();
-    return extra ? `shrink-0 ${extra}` : 'shrink-0';
-  });
 }

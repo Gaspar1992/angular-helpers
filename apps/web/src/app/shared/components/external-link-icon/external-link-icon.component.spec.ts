@@ -27,20 +27,18 @@ describe('ExternalLinkIconComponent', () => {
     expect(svg?.getAttribute('height')).toBe('12');
   });
 
-  it('applies custom size and iconClass inputs', () => {
+  it('applies custom size input while preserving shrink-0 class', () => {
     TestBed.configureTestingModule({
       imports: [ExternalLinkIconComponent],
     });
 
     const fixture = TestBed.createComponent(ExternalLinkIconComponent);
     fixture.componentRef.setInput('size', 14);
-    fixture.componentRef.setInput('iconClass', 'opacity-75');
     fixture.detectChanges();
 
     const svg = (fixture.nativeElement as HTMLElement).querySelector('svg');
     expect(svg?.getAttribute('width')).toBe('14');
     expect(svg?.getAttribute('height')).toBe('14');
     expect(svg?.getAttribute('class')).toContain('shrink-0');
-    expect(svg?.getAttribute('class')).toContain('opacity-75');
   });
 });

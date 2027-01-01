@@ -84,7 +84,6 @@ export interface OverviewConfig {
           <app-docs-page-header
             [title]="config().npmPackage"
             badge="npm"
-            badgeVariant="npm"
             [badgeHref]="npmUrl()"
             [badgeAriaLabel]="
               'npm — view ' + config().npmPackage + ' on npmjs.com (opens in a new tab)'
