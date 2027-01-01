@@ -258,6 +258,7 @@ export default defineConfig({
       '@angular-helpers/yjs/websocket': here('./libs/yjs/websocket/src/index.ts'),
       '@angular-helpers/yjs/indexeddb': here('./libs/yjs/indexeddb/src/index.ts'),
       '@angular-helpers/yjs/awareness': here('./libs/yjs/awareness/src/index.ts'),
+      '@angular-helpers/yjs/transfer-state': here('./libs/yjs/transfer-state/src/index.ts'),
       '@angular-helpers/yjs': here('./libs/yjs/src/index.ts'),
       '@angular-helpers/ai/providers': here('./libs/ai/providers/src/index.ts'),
       '@angular-helpers/ai/tasks': here('./libs/ai/tasks/src/index.ts'),
