@@ -22,24 +22,64 @@ import {
   withEmbeddingProvider,
 } from './index';
 
-function createFakeIndexedDbFactory(): {
+interface FakeIndexedDbControl {
+  failOpenOnce?: DOMException | null;
+  blockOpenOnce?: boolean;
+  throwOnOpenOnce?: Error | null;
+}
+
+function createFakeIndexedDbFactory(control: FakeIndexedDbControl = {}): {
   factory: IDBFactory;
   stores: Map<string, Map<string, unknown>>;
+  getOpenCount: () => number;
+  getCloseCount: () => number;
+  triggerVersionChange: () => void;
+  triggerClose: () => void;
 } {
   const stores = new Map<string, Map<string, unknown>>();
+  let openCount = 0;
+  let closeCount = 0;
+  let activeDb: {
+    onversionchange: (() => void) | null;
+    onclose: (() => void) | null;
+    close: () => void;
+  } | null = null;
 
   const factory = {
     open(dbName: string) {
+      openCount += 1;
+
+      if (control.throwOnOpenOnce) {
+        const err = control.throwOnOpenOnce;
+        control.throwOnOpenOnce = null;
+        throw err;
+      }
+
       const request = {
         result: null as unknown,
         error: null as DOMException | null,
         onupgradeneeded: null as (() => void) | null,
         onsuccess: null as (() => void) | null,
         onerror: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
       };
 
       queueMicrotask(() => {
+        if (control.blockOpenOnce) {
+          control.blockOpenOnce = false;
+          request.onblocked?.();
+          return;
+        }
+        if (control.failOpenOnce) {
+          request.error = control.failOpenOnce;
+          control.failOpenOnce = null;
+          request.onerror?.();
+          return;
+        }
+
         const db = {
+          onversionchange: null as (() => void) | null,
+          onclose: null as (() => void) | null,
           objectStoreNames: {
             contains: (name: string) => stores.has(`${dbName}:${name}`),
           },
@@ -86,9 +126,13 @@ function createFakeIndexedDbFactory(): {
             });
             return tx;
           },
-          close: () => {},
+          close: () => {
+            closeCount += 1;
+            db.onclose?.();
+          },
         };
 
+        activeDb = db;
         request.result = db;
         request.onupgradeneeded?.();
         request.onsuccess?.();
@@ -98,7 +142,18 @@ function createFakeIndexedDbFactory(): {
     },
   } as unknown as IDBFactory;
 
-  return { factory, stores };
+  return {
+    factory,
+    stores,
+    getOpenCount: () => openCount,
+    getCloseCount: () => closeCount,
+    triggerVersionChange: () => {
+      activeDb?.onversionchange?.();
+    },
+    triggerClose: () => {
+      activeDb?.onclose?.();
+    },
+  };
 }
 
 describe('@angular-helpers/ai/rag', () => {
@@ -264,6 +319,133 @@ describe('@angular-helpers/ai/rag', () => {
         persistence: { dbName: 'rag-test-db', storeName: 'vecs', platformId: 'browser' },
       });
       expect(await store3.count()).toBe(0);
+    });
+
+    it('reuses a single IndexedDB handle across sequential hydrate, upsert, delete, and clear calls', async () => {
+      const { factory, getOpenCount, getCloseCount } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-reuse-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store.hydrate();
+      await store.upsert({ id: 'd1', content: 'First', vector: new Float32Array([1, 0]) });
+      await store.upsert({ id: 'd2', content: 'Second', vector: new Float32Array([0, 1]) });
+      await store.delete('d1');
+      await store.clear();
+
+      expect(getOpenCount()).toBe(1);
+      expect(getCloseCount()).toBe(0);
+    });
+
+    it('persists vectors natively as Float32Array and hydrates legacy number[] records', async () => {
+      const { factory, stores } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store1 = createInMemoryVectorStore<{ kind: string }>({
+        persistence: { dbName: 'rag-f32-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store1.upsert([
+        {
+          id: 'from-f32',
+          content: 'Native float32',
+          vector: new Float32Array([0.6, 0.8]),
+          metadata: { kind: 'f32' },
+        },
+        {
+          id: 'from-array',
+          content: 'Converted number array',
+          vector: [1, 0],
+          metadata: { kind: 'arr' },
+        },
+      ]);
+
+      const rawStore = stores.get('rag-f32-db:vecs')!;
+      const persistedF32 = rawStore.get('from-f32') as { vector: unknown };
+      const persistedArr = rawStore.get('from-array') as { vector: unknown };
+      expect(persistedF32.vector).toBeInstanceOf(Float32Array);
+      expect(persistedArr.vector).toBeInstanceOf(Float32Array);
+      expect(Array.from(persistedArr.vector as Float32Array)).toEqual([1, 0]);
+
+      // Inject a legacy number[] record directly into IndexedDB storage
+      rawStore.set('legacy-1', {
+        id: 'legacy-1',
+        content: 'Legacy record',
+        vector: [0, 1],
+        metadata: { kind: 'legacy' },
+      });
+
+      const store2 = createInMemoryVectorStore<{ kind: string }>({
+        persistence: { dbName: 'rag-f32-db', storeName: 'vecs', platformId: 'browser' },
+      });
+      await store2.hydrate();
+
+      const hydratedF32 = await store2.get('from-f32');
+      const hydratedLegacy = await store2.get('legacy-1');
+      expect(hydratedF32?.vector).toBe(persistedF32.vector);
+      expect(hydratedLegacy?.vector).toBeInstanceOf(Float32Array);
+      expect(Array.from(hydratedLegacy!.vector as Float32Array)).toEqual([0, 1]);
+
+      const legacyMatches = await store2.query([0, 1], { topK: 1 });
+      expect(legacyMatches[0].document.id).toBe('legacy-1');
+      expect(legacyMatches[0].score).toBeCloseTo(1, 5);
+    });
+
+    it('recovers and reopens IndexedDB after onversionchange, onclose, onerror, onblocked, and sync open throws', async () => {
+      const control: FakeIndexedDbControl = {};
+      const { factory, getOpenCount, getCloseCount, triggerVersionChange, triggerClose } =
+        createFakeIndexedDbFactory(control);
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-lifecycle-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      // 1. Synchronous open() throw resets dbPromise so next call succeeds
+      control.throwOnOpenOnce = new Error('Sync open error');
+      await expect(store.hydrate()).rejects.toThrow('Sync open error');
+      expect(getOpenCount()).toBe(1);
+
+      // 2. Async onerror resets dbPromise so next call succeeds
+      control.failOpenOnce = new DOMException('Async open error', 'UnknownError');
+      await expect(store.hydrate()).rejects.toThrow('Async open error');
+      expect(getOpenCount()).toBe(2);
+
+      // 3. Async onblocked resets dbPromise so next call succeeds
+      control.blockOpenOnce = true;
+      await expect(store.hydrate()).rejects.toThrow(/blocked/);
+      expect(getOpenCount()).toBe(3);
+
+      // 4. Subsequent open succeeds and caches the handle
+      await store.upsert({ id: 'doc-1', content: 'One', vector: [1, 0] });
+      expect(getOpenCount()).toBe(4);
+      expect(getCloseCount()).toBe(0);
+
+      // 5. onversionchange closes handle and clears cache -> next op reopens
+      triggerVersionChange();
+      expect(getCloseCount()).toBe(1);
+      await store.upsert({ id: 'doc-2', content: 'Two', vector: [0, 1] });
+      expect(getOpenCount()).toBe(5);
+
+      // 6. Unexpected onclose clears cache -> next op reopens
+      triggerClose();
+      await store.delete('doc-1');
+      expect(getOpenCount()).toBe(6);
+      expect(await store.count()).toBe(1);
     });
 
     it('degrades IndexedDB persistence safely to no-op on SSR (!isPlatformBrowser)', async () => {

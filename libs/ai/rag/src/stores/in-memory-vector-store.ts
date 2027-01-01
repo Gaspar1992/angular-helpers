@@ -19,7 +19,7 @@ const TOP_K_HEAP_THRESHOLD = 64;
 interface PersistedVectorRecord<TMetadata extends Record<string, unknown>> {
   readonly id: string;
   readonly content: string;
-  readonly vector: number[];
+  readonly vector: Float32Array | number[];
   readonly metadata?: TMetadata;
 }
 
@@ -42,20 +42,6 @@ function canUseIndexedDb(persistence?: InMemoryVectorStorePersistenceOptions): b
     return false;
   }
   return typeof globalThis.indexedDB !== 'undefined' && globalThis.indexedDB !== null;
-}
-
-function openVectorDb(dbName: string, storeName: string): Promise<IDBDatabase> {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = globalThis.indexedDB.open(dbName, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(storeName)) {
-        db.createObjectStore(storeName, { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB store.'));
-  });
 }
 
 function runIdbTransaction<T>(
@@ -263,17 +249,67 @@ export function createInMemoryVectorStore<
 
   let hydrated = false;
   let hydrationPromise: Promise<void> | null = null;
+  let dbPromise: Promise<IDBDatabase> | null = null;
+
+  function getDb(): Promise<IDBDatabase> {
+    if (dbPromise) {
+      return dbPromise;
+    }
+
+    let request: IDBOpenDBRequest;
+    try {
+      request = globalThis.indexedDB.open(dbName, 1);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    const pending = new Promise<IDBDatabase>((resolve, reject) => {
+      const invalidate = (): void => {
+        if (dbPromise === pending) {
+          dbPromise = null;
+        }
+      };
+
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName, { keyPath: 'id' });
+        }
+      };
+
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          invalidate();
+        };
+        db.onclose = () => {
+          invalidate();
+        };
+        resolve(db);
+      };
+
+      request.onerror = () => {
+        invalidate();
+        reject(request.error ?? new Error('Failed to open IndexedDB store.'));
+      };
+
+      request.onblocked = () => {
+        invalidate();
+        reject(new Error(`IndexedDB database "${dbName}" open request was blocked.`));
+      };
+    });
+
+    dbPromise = pending;
+    return pending;
+  }
 
   async function withDb<T>(operation: (db: IDBDatabase) => Promise<T>): Promise<T | undefined> {
     if (!canUseIndexedDb(persistence)) {
       return undefined;
     }
-    const db = await openVectorDb(dbName, storeName);
-    try {
-      return await operation(db);
-    } finally {
-      db.close();
-    }
+    const db = await getDb();
+    return operation(db);
   }
 
   async function hydrate(): Promise<void> {
@@ -294,7 +330,10 @@ export function createInMemoryVectorStore<
         if (records) {
           for (const record of records) {
             if (!docs.has(record.id)) {
-              const storedVector = new Float32Array(record.vector);
+              const storedVector =
+                record.vector instanceof Float32Array
+                  ? record.vector
+                  : new Float32Array(record.vector);
               docs.set(record.id, {
                 document: {
                   id: record.id,
@@ -350,7 +389,8 @@ export function createInMemoryVectorStore<
               const record: PersistedVectorRecord<TMetadata> = {
                 id: doc.id,
                 content: doc.content,
-                vector: Array.from(doc.vector),
+                vector:
+                  doc.vector instanceof Float32Array ? doc.vector : new Float32Array(doc.vector),
                 ...(doc.metadata !== undefined ? { metadata: doc.metadata } : {}),
               };
               store.put(record);
