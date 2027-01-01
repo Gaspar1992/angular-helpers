@@ -20,6 +20,9 @@ export type PackageInstallCommandVariant = 'card' | 'button';
         [class.text-success]="copied()"
         [class.border-success/40]="copied()"
         [class.bg-success/10]="copied()"
+        [class.text-error]="copyFailed()"
+        [class.border-error/40]="copyFailed()"
+        [class.bg-error/10]="copyFailed()"
         [attr.title]="command()"
         (click)="copy()"
       >
@@ -44,6 +47,18 @@ export type PackageInstallCommandVariant = 'card' | 'button';
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
             </svg>
             <span>{{ copiedLabel() }}</span>
+          } @else if (copyFailed()) {
+            <svg
+              aria-hidden="true"
+              class="w-3.5 h-3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span>{{ copyFailedLabel() }}</span>
           } @else {
             <svg
               aria-hidden="true"
@@ -76,10 +91,13 @@ export type PackageInstallCommandVariant = 'card' | 'button';
           [attr.data-testid]="buttonTestId()"
           class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg border border-border-control bg-base-content/5 hover:border-primary hover:bg-base-content/10 text-xs font-bold text-base-content/85 hover:text-base-content shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
+          [class.text-error]="copyFailed()"
+          [class.border-error/40]="copyFailed()"
+          [class.bg-error/10]="copyFailed()"
           [attr.aria-label]="ariaLabel()"
           (click)="copy()"
         >
-          {{ copied() ? copiedLabel() : copyLabel() }}
+          {{ copied() ? copiedLabel() : copyFailed() ? copyFailedLabel() : copyLabel() }}
         </button>
       </div>
     }
@@ -99,20 +117,35 @@ export class PackageInstallCommandComponent {
   private readonly installCopy = injectPackageInstallCopy({
     resetMs: this.resetMs,
     analyticsSource: this.analyticsSource,
+    legacy: true,
   });
 
   protected readonly copied = this.installCopy.copied;
+  protected readonly copyFailed = this.installCopy.copyFailed;
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.npmPackage()));
   protected readonly copyLabel = computed(() => (this.locale() === 'es' ? 'Copiar' : 'Copy'));
   protected readonly copiedLabel = computed(() => (this.locale() === 'es' ? 'Copiado' : 'Copied!'));
+  protected readonly copyFailedLabel = computed(() =>
+    this.locale() === 'es' ? 'Error al copiar' : 'Copy failed',
+  );
   protected readonly ariaLabel = computed(() => {
     const pkg = this.npmPackage();
     if (this.locale() === 'es') {
-      return this.copied()
-        ? `Comando de instalación copiado para ${pkg}`
-        : `Copiar comando de instalación para ${pkg}`;
+      if (this.copied()) {
+        return `Comando de instalación copiado para ${pkg}`;
+      }
+      if (this.copyFailed()) {
+        return `No se pudo copiar el comando de instalación para ${pkg}`;
+      }
+      return `Copiar comando de instalación para ${pkg}`;
     }
-    return this.copied() ? `Install command copied for ${pkg}` : `Copy install command for ${pkg}`;
+    if (this.copied()) {
+      return `Install command copied for ${pkg}`;
+    }
+    if (this.copyFailed()) {
+      return `Copy failed for ${pkg} install command`;
+    }
+    return `Copy install command for ${pkg}`;
   });
 
   constructor() {
@@ -134,6 +167,10 @@ export class PackageInstallCommandComponent {
         isSpanish
           ? `Comando de instalación de ${pm} copiado al portapapeles`
           : `Install command for ${label} copied to clipboard`,
+      failureAnnouncement: (pm) =>
+        isSpanish
+          ? `No se pudo copiar el comando de instalación de ${pm} al portapapeles`
+          : `Failed to copy install command for ${label} to clipboard`,
     });
   }
 }

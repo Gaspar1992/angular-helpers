@@ -1,4 +1,5 @@
-import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DestroyRef, PLATFORM_ID, computed, inject, signal, type Signal } from '@angular/core';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 
 const DEFAULT_RESET_MS = 2000;
@@ -34,6 +35,7 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
   const clipboard = options.legacy ? injectClipboard({ legacy: true }) : injectClipboard();
   const liveAnnouncer = inject(LiveAnnouncerService);
   const destroyRef = inject(DestroyRef);
+  const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   const copiedKey = signal<string | null>(null);
   const failedKey = signal<string | null>(null);
@@ -91,10 +93,7 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
   });
 
   const copy = async (request: ClipboardCopyRequest): Promise<boolean> => {
-    if (isDestroyed) {
-      return false;
-    }
-    if (typeof clipboard.isSupported === 'function' && !clipboard.isSupported()) {
+    if (!isBrowser || isDestroyed) {
       return false;
     }
 
@@ -102,10 +101,12 @@ export function injectClipboardCopy(options: ClipboardCopyOptions = {}): Clipboa
     pendingRequestId.set(requestId);
 
     let ok = false;
-    try {
-      ok = await clipboard.writeText(request.text);
-    } catch {
-      ok = false;
+    if (typeof clipboard.isSupported !== 'function' || clipboard.isSupported()) {
+      try {
+        ok = await clipboard.writeText(request.text);
+      } catch {
+        ok = false;
+      }
     }
 
     if (pendingRequestId() === requestId) {

@@ -136,4 +136,63 @@ describe('PackageInstallCommandComponent', () => {
     expect(button?.textContent).not.toContain('Copied!');
     expect(code?.textContent?.trim()).toBe('yarn add @angular-helpers/worker-http');
   });
+
+  it('enables legacy clipboard fallback and displays localized failure feedback when copy fails or throws', async () => {
+    writeTextMock.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('Denied'));
+
+    const cardFixture = TestBed.createComponent(PackageInstallCommandComponent);
+    cardFixture.componentRef.setInput('npmPackage', '@angular-helpers/browser-web-apis');
+    cardFixture.componentRef.setInput('variant', 'card');
+    cardFixture.componentRef.setInput('locale', 'es');
+    cardFixture.detectChanges();
+
+    expect(injectClipboard).toHaveBeenCalledWith({ legacy: true });
+
+    const cardBtn = cardFixture.nativeElement.querySelector(
+      '[data-testid="package-copy-btn"]',
+    ) as HTMLButtonElement;
+    cardBtn.click();
+    await Promise.resolve();
+    cardFixture.detectChanges();
+
+    expect(cardBtn.textContent?.trim()).toBe('Error al copiar');
+    expect(cardBtn.classList.contains('text-error')).toBe(true);
+    expect(cardBtn.getAttribute('aria-label')).toBe(
+      'No se pudo copiar el comando de instalación para @angular-helpers/browser-web-apis',
+    );
+    expect(announceMock).toHaveBeenCalledWith(
+      'No se pudo copiar el comando de instalación de pnpm al portapapeles',
+    );
+
+    vi.advanceTimersByTime(1800);
+    cardFixture.detectChanges();
+    expect(cardBtn.textContent?.trim()).toBe('Copiar');
+    expect(cardBtn.classList.contains('text-error')).toBe(false);
+
+    const buttonFixture = TestBed.createComponent(PackageInstallCommandComponent);
+    buttonFixture.componentRef.setInput('npmPackage', '@angular-helpers/worker-http');
+    buttonFixture.componentRef.setInput('packageLabel', 'Worker HTTP');
+    buttonFixture.componentRef.setInput('variant', 'button');
+    buttonFixture.componentRef.setInput('locale', 'en');
+    buttonFixture.detectChanges();
+
+    const buttonEl = buttonFixture.nativeElement.querySelector(
+      '[data-testid="package-copy-btn"]',
+    ) as HTMLButtonElement;
+    buttonEl.click();
+    await Promise.resolve();
+    buttonFixture.detectChanges();
+
+    expect(buttonEl.textContent).toContain('Copy failed');
+    expect(buttonEl.classList.contains('text-error')).toBe(true);
+    expect(announceMock).toHaveBeenCalledWith(
+      'Failed to copy install command for Worker HTTP to clipboard',
+    );
+
+    // Switching package manager clears failure state immediately
+    TestBed.inject(PackageManagerService).setPackageManager('npm');
+    buttonFixture.detectChanges();
+    expect(buttonEl.textContent).not.toContain('Copy failed');
+    expect(buttonEl.classList.contains('text-error')).toBe(false);
+  });
 });
