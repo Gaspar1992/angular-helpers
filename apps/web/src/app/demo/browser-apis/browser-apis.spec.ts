@@ -287,21 +287,6 @@ describe('BrowserApisComponent', () => {
     expect(tablistObserver!.disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('safely skips scroll buttons and tablist observer setup in embedded mode', () => {
-    const fixture = TestBed.createComponent(BrowserApisComponent);
-    fixture.componentRef.setInput('embedded', true);
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('nav[role="tablist"]')).toBeNull();
-    expect(host.querySelector('[data-testid="tab-scroll-left"]')).toBeNull();
-    expect(host.querySelector('[data-testid="tab-scroll-right"]')).toBeNull();
-
-    fixture.componentInstance.setTab('media');
-    fixture.detectChanges();
-    expect(host.querySelector('#panel-media')).toBeTruthy();
-  });
-
   it('renders the dynamic 21 native Web APIs hero subtitle and activates tab + focus target from ?tab=media&service=camera', () => {
     queryParamMap$.next(convertToParamMap({ tab: 'media', service: 'camera' }));
 

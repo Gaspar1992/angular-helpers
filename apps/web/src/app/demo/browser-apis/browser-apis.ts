@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BROWSER_WEB_API_DEMO_COUNT } from '../../docs/services/docs-demo-registry';
 import { PageVisibilityDemoComponent } from '../services/page-visibility/page-visibility-demo.component';
@@ -61,30 +61,28 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
   ],
   host: { class: 'demo-surface' },
   template: `
-    <div [class.demo-page]="!embedded()" [class.demo-embedded]="embedded()">
-      @if (!embedded()) {
-        <app-demo-hero
-          icon="🌐"
-          eyebrow="@angular-helpers/browser-web-apis"
-          title="Browser Web APIs"
-          [subtitle]="heroSubtitle"
-          [tags]="[
-            { label: 'Angular 22+', tone: 'primary' },
-            { label: 'Signals', tone: 'secondary' },
-            { label: 'OnPush', tone: 'accent' },
-          ]"
-        />
+    <div class="demo-page">
+      <app-demo-hero
+        icon="🌐"
+        eyebrow="@angular-helpers/browser-web-apis"
+        title="Browser Web APIs"
+        [subtitle]="heroSubtitle"
+        [tags]="[
+          { label: 'Angular 22+', tone: 'primary' },
+          { label: 'Signals', tone: 'secondary' },
+          { label: 'OnPush', tone: 'accent' },
+        ]"
+      />
 
-        <app-demo-tab-strip
-          [tabs]="tabs"
-          [activeTab]="activeTab()"
-          ariaLabel="Demo sections"
-          tabIdPrefix="tab-"
-          panelIdPrefix="panel-"
-          [centered]="true"
-          (tabChange)="setTab($event)"
-        />
-      }
+      <app-demo-tab-strip
+        [tabs]="tabs"
+        [activeTab]="activeTab()"
+        ariaLabel="Demo sections"
+        tabIdPrefix="tab-"
+        panelIdPrefix="panel-"
+        [centered]="true"
+        (tabChange)="setTab($event)"
+      />
 
       <div class="demo-tab-content min-h-[600px]">
         @if (activeTab() === 'observers') {
@@ -433,30 +431,19 @@ export type DemoTab = 'observers' | 'media' | 'system' | 'storage' | 'realtime' 
         }
       </div>
 
-      @if (!embedded()) {
-        <footer class="mt-8 pt-6 border-t border-base-content/5 flex justify-center">
-          <a
-            routerLink="/demo/security"
-            class="btn btn-ghost font-black text-primary flex items-center gap-3 group text-sm tracking-tighter"
-          >
-            Explore Security Engine Demos
-            <span class="transition-transform group-hover:translate-x-2 text-2xl">→</span>
-          </a>
-        </footer>
-      }
+      <footer class="mt-8 pt-6 border-t border-base-content/5 flex justify-center">
+        <a
+          routerLink="/demo/security"
+          class="btn btn-ghost font-black text-primary flex items-center gap-3 group text-sm tracking-tighter"
+        >
+          Explore Security Engine Demos
+          <span class="transition-transform group-hover:translate-x-2 text-2xl">→</span>
+        </a>
+      </footer>
     </div>
   `,
 })
 export class BrowserApisComponent {
-  /**
-   * Hides the standalone demo hero and footer when embedded inside another view.
-   *
-   * Note: `BrowserApisComponent` is routed inside `DemoLayoutComponent`, which renders
-   * `DemoStylesComponent` to load the shared `.demo-surface` stylesheet once. Any embedded
-   * usage outside `/demo` must also render `DemoStylesComponent` (`<app-demo-styles />`).
-   */
-  readonly embedded = input<boolean>(false);
-
   private readonly deepLink = inject(DemoDeepLinkService);
 
   protected readonly heroSubtitle = `Interactive demonstrations of ${BROWSER_WEB_API_DEMO_COUNT} native Web APIs powered by Angular signals.`;
@@ -479,7 +466,6 @@ export class BrowserApisComponent {
       onTabSelect: (tab) => {
         this.activeTab.set(tab as DemoTab);
       },
-      enabled: () => !this.embedded(),
     });
   }
 

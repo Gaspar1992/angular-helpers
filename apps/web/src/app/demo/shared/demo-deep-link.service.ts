@@ -24,7 +24,6 @@ export interface DemoDeepLinkOptions {
   readonly section: DocsDemoSection;
   readonly validTabs?: readonly string[];
   readonly onTabSelect?: (tab: string) => void;
-  readonly enabled?: () => boolean;
 }
 
 const DEFER_OBSERVE_TIMEOUT_MS = 5000;
@@ -57,10 +56,6 @@ export class DemoDeepLinkService {
     combineLatest([queryParamMap$, fragment$])
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe(([params, rawFragment]) => {
-        if (options.enabled && !options.enabled()) {
-          return;
-        }
-
         const tabParam = params?.get('tab')?.trim() || null;
         const serviceParam = params?.get('service')?.trim() || null;
         const fragment = rawFragment?.trim() || null;
