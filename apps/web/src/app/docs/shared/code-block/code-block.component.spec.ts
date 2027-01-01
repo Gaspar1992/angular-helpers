@@ -202,15 +202,23 @@ describe('CodeBlockComponent', () => {
       configurable: true,
     });
     const fixture = createFixture('browser');
+    fixture.componentRef.setInput('language', 'ts');
     fixture.detectChanges();
 
+    const copyBtn = fixture.nativeElement.querySelector('.copy-btn') as HTMLButtonElement;
     const cmp = fixture.componentInstance as any;
     await cmp.copy();
     fixture.detectChanges();
     expect(cmp.copied()).toBe(false);
     expect(cmp.copyFailed()).toBe(true);
+    expect(copyBtn.classList.contains('copy-failed')).toBe(true);
+    expect(copyBtn.textContent?.trim()).toBe('Copy failed');
 
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(60);
+    const liveEl = document.querySelector('[data-live-announcer]');
+    expect(liveEl?.textContent).toBe('Failed to copy TypeScript code to clipboard');
+
+    vi.advanceTimersByTime(1940);
     fixture.detectChanges();
     expect(cmp.copyFailed()).toBe(false);
   });

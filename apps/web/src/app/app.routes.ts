@@ -12,6 +12,12 @@ export const routes: Routes = [
     title: 'Angular Helpers en Español',
   },
   {
+    path: 'es/blog',
+    loadComponent: () => import('./blog/blog.component').then((m) => m.BlogComponent),
+    data: { defaultLang: 'es' },
+    title: 'Blog — Artículos Técnicos e Ingeniería — Angular Helpers',
+  },
+  {
     path: 'demo',
     loadChildren: () => import('./demo/demo.routes').then((m) => m.DEMO_ROUTES),
   },

@@ -220,21 +220,58 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });
 
-  it('guards against unsupported clipboards and post-destroy async clipboard writes', async () => {
+  it('falls back to legacy execCommand when navigator.clipboard is unavailable, shows failure feedback when both fail, and guards post-destroy writes', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       value: undefined,
       configurable: true,
     });
 
-    const unsupportedFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
-    unsupportedFixture.componentRef.setInput('pkg', '@angular-helpers/core');
-    unsupportedFixture.detectChanges();
-    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    const originalExecCommand = document.execCommand;
+    const execCommandMock = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+      writable: true,
+    });
 
-    const unsupportedOk = await unsupportedFixture.componentInstance.copy();
-    expect(unsupportedOk).toBe(false);
-    expect(announceMock).not.toHaveBeenCalled();
-    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    try {
+      const legacyFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+      legacyFixture.componentRef.setInput('pkg', '@angular-helpers/core');
+      legacyFixture.detectChanges();
+
+      const legacyOk = await legacyFixture.componentInstance.copy();
+      legacyFixture.detectChanges();
+      expect(legacyOk).toBe(true);
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(announceMock).toHaveBeenCalledWith('pnpm install command copied to clipboard');
+
+      announceMock.mockClear();
+
+      // When both navigator.clipboard and execCommand fail, show Copy failed state and announce failure
+      const failedOk = await legacyFixture.componentInstance.copy();
+      legacyFixture.detectChanges();
+      expect(failedOk).toBe(false);
+      const copyBtn = legacyFixture.nativeElement.querySelector(
+        'button[aria-label="Copy failed for install command"]',
+      ) as HTMLButtonElement | null;
+      expect(copyBtn).toBeTruthy();
+      expect(copyBtn?.textContent?.trim()).toBe('Copy failed');
+      expect(copyBtn?.classList.contains('text-error')).toBe(true);
+      expect(announceMock).toHaveBeenCalledWith('Failed to copy pnpm install command to clipboard');
+
+      vi.advanceTimersByTime(1800);
+      legacyFixture.detectChanges();
+      expect(copyBtn?.textContent?.trim()).toBe('Copy');
+      expect(copyBtn?.classList.contains('text-error')).toBe(false);
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    announceMock.mockClear();
 
     // Destroy during pending writeText suppresses announcements and timers
     let resolveWrite!: () => void;

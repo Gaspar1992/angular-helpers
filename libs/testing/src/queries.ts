@@ -463,13 +463,18 @@ function resolveFindOptions<TOptions extends MatcherOptions>(
   };
 }
 
+const DEFAULT_NORMALIZER = getDefaultNormalizer();
+
 function makeNormalizer(options?: MatcherOptions): NormalizerFn {
   if (options?.normalizer) {
     return options.normalizer;
   }
+  if (options?.trim === undefined && options?.collapseWhitespace === undefined) {
+    return DEFAULT_NORMALIZER;
+  }
   return getDefaultNormalizer({
-    trim: options?.trim,
-    collapseWhitespace: options?.collapseWhitespace,
+    trim: options.trim,
+    collapseWhitespace: options.collapseWhitespace,
   });
 }
 
@@ -510,9 +515,51 @@ function resolveIgnoreSelector(ignore?: string | boolean): string | null {
   return defaultIgnore ? defaultIgnore : null;
 }
 
+function matchesIgnoreSelector(el: Element, ignoreSelector: string | null): boolean {
+  if (!ignoreSelector) {
+    return false;
+  }
+  if (ignoreSelector === DEFAULT_CONFIG.defaultIgnore) {
+    return el.localName === 'script' || el.localName === 'style';
+  }
+  return el.matches(ignoreSelector);
+}
+
+function getDirectTextContent(el: Element): string {
+  let directText = '';
+  let hasTextNode = false;
+  const childNodes = el.childNodes;
+  for (let i = 0; i < childNodes.length; i++) {
+    const node = childNodes[i];
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (hasTextNode) {
+        directText += ' ';
+      }
+      directText += node.textContent ?? '';
+      hasTextNode = true;
+    }
+  }
+  return directText;
+}
+
+function buildContainerIdIndex(container: Element): Map<string, HTMLElement> {
+  const index = new Map<string, HTMLElement>();
+  const elementsWithId = container.querySelectorAll<HTMLElement>('[id]');
+  for (let i = 0; i < elementsWithId.length; i++) {
+    const el = elementsWithId[i];
+    const id = el.id;
+    if (id && !index.has(id)) {
+      index.set(id, el);
+    }
+  }
+  return index;
+}
+
 function getLabelTextExcludingControls(label: Element): string {
   const parts: string[] = [];
-  for (const child of Array.from(label.childNodes)) {
+  const childNodes = label.childNodes;
+  for (let i = 0; i < childNodes.length; i++) {
+    const child = childNodes[i];
     if (child.nodeType === Node.TEXT_NODE) {
       const text = (child.textContent ?? '').trim();
       if (text) {
@@ -1183,28 +1230,57 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- Text queries ---
 
-  const queryAllByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+  const findTextMatches = (
+    text: Matcher,
+    options: SelectorMatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
     const selector = options?.selector ?? '*';
     const ignoreSelector = resolveIgnoreSelector(options?.ignore);
-    const all = Array.from(container.querySelectorAll<HTMLElement>(selector));
-    return all.filter((el) => {
-      if (ignoreSelector && el.matches(ignoreSelector)) {
-        return false;
+    const matchedElements: HTMLElement[] = [];
+
+    if (selector === '*' && container.ownerDocument) {
+      const walker = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_ELEMENT);
+      let current = walker.nextNode() as HTMLElement | null;
+      while (current !== null) {
+        if (!matchesIgnoreSelector(current, ignoreSelector)) {
+          const content =
+            current.children.length > 0 ? getDirectTextContent(current) : current.textContent;
+          if (matches(content, current, text, options)) {
+            matchedElements.push(current);
+            if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+              break;
+            }
+          }
+        }
+        current = walker.nextNode() as HTMLElement | null;
       }
-      if (el.children.length > 0) {
-        const directText = Array.from(el.childNodes)
-          .filter((n) => n.nodeType === Node.TEXT_NODE)
-          .map((n) => n.textContent ?? '')
-          .join(' ');
-        return matches(directText, el, text, options);
+      return matchedElements;
+    }
+
+    const candidates = container.querySelectorAll<HTMLElement>(selector);
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (matchesIgnoreSelector(el, ignoreSelector)) {
+        continue;
       }
-      return matches(el.textContent, el, text, options);
-    });
+      const content = el.children.length > 0 ? getDirectTextContent(el) : el.textContent;
+      if (matches(content, el, text, options)) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
+      }
+    }
+    return matchedElements;
   };
+
+  const queryAllByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] =>
+    findTextMatches(text, options);
 
   const queryByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByText(text, options),
+      findTextMatches(text, options, 2),
       () => `Found multiple elements with text: ${String(text)}`,
     );
 
@@ -1341,54 +1417,88 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- LabelText queries ---
 
-  const queryAllByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+  const findLabelTextMatches = (
+    text: Matcher,
+    options: SelectorMatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
     const selector = options?.selector ?? '*';
     const ignoreSelector = resolveIgnoreSelector(options?.ignore);
-    const matchedElements = new Set<HTMLElement>();
+    const matchedSet = new Set<HTMLElement>();
+    const matchedElements: HTMLElement[] = [];
 
-    for (const el of Array.from(container.querySelectorAll<HTMLElement>('[aria-label]'))) {
-      if (ignoreSelector && el.matches(ignoreSelector)) {
+    const addMatch = (el: HTMLElement): boolean => {
+      if (matchedSet.has(el)) {
+        return false;
+      }
+      if (matchesIgnoreSelector(el, ignoreSelector)) {
+        return false;
+      }
+      if (selector !== '*' && !el.matches(selector)) {
+        return false;
+      }
+      matchedSet.add(el);
+      matchedElements.push(el);
+      return maxMatches !== undefined && matchedElements.length >= maxMatches;
+    };
+
+    const ariaLabeled = container.querySelectorAll<HTMLElement>('[aria-label]');
+    for (let i = 0; i < ariaLabeled.length; i++) {
+      const el = ariaLabeled[i];
+      if (matchesIgnoreSelector(el, ignoreSelector)) {
         continue;
       }
       if (matches(el.getAttribute('aria-label'), el, text, options)) {
-        matchedElements.add(el);
+        if (addMatch(el)) {
+          return matchedElements;
+        }
       }
     }
 
-    const labels = Array.from(container.querySelectorAll<HTMLLabelElement>('label'));
-    for (const label of labels) {
-      if (ignoreSelector && label.matches(ignoreSelector)) {
+    const labels = container.querySelectorAll<HTMLLabelElement>('label');
+    let idIndex: Map<string, HTMLElement> | null = null;
+
+    for (let i = 0; i < labels.length; i++) {
+      const label = labels[i];
+      if (matchesIgnoreSelector(label, ignoreSelector)) {
         continue;
       }
-      const labelText = label.querySelector('input, textarea, select')
-        ? getLabelTextExcludingControls(label)
-        : label.textContent;
-      if (!matches(labelText, label, text, options)) continue;
+      const nestedControl =
+        label.children.length > 0
+          ? label.querySelector<HTMLElement>('input, textarea, select')
+          : null;
+      const labelText = nestedControl ? getLabelTextExcludingControls(label) : label.textContent;
+      if (!matches(labelText, label, text, options)) {
+        continue;
+      }
       if (label.htmlFor) {
-        const escapedId = escapeCssIdentifier(label.htmlFor);
-        const target = container.querySelector<HTMLElement>(`#${escapedId}`);
+        if (idIndex === null) {
+          idIndex = buildContainerIdIndex(container);
+        }
+        const target = idIndex.get(label.htmlFor);
         if (target) {
-          matchedElements.add(target);
+          if (addMatch(target)) {
+            return matchedElements;
+          }
           continue;
         }
       }
-      const nested = label.querySelector<HTMLElement>('input, textarea, select');
-      if (nested) {
-        matchedElements.add(nested);
+      if (nestedControl) {
+        if (addMatch(nestedControl)) {
+          return matchedElements;
+        }
       }
     }
 
-    return Array.from(matchedElements).filter((el) => {
-      if (ignoreSelector && el.matches(ignoreSelector)) {
-        return false;
-      }
-      return selector === '*' || el.matches(selector);
-    });
+    return matchedElements;
   };
+
+  const queryAllByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] =>
+    findLabelTextMatches(text, options);
 
   const queryByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByLabelText(text, options),
+      findLabelTextMatches(text, options, 2),
       () => `Found multiple form controls with label: ${String(text)}`,
     );
 
@@ -1439,17 +1549,33 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- TestId queries ---
 
-  const queryAllByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement[] => {
+  const findTestIdMatches = (
+    testId: Matcher,
+    options: MatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
     const attr = config.testIdAttribute;
     const escapedAttr = escapeCssIdentifier(attr);
-    return Array.from(container.querySelectorAll<HTMLElement>(`[${escapedAttr}]`)).filter((el) =>
-      matches(el.getAttribute(attr), el, testId, options),
-    );
+    const candidates = container.querySelectorAll<HTMLElement>(`[${escapedAttr}]`);
+    const matchedElements: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (matches(el.getAttribute(attr), el, testId, options)) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
+      }
+    }
+    return matchedElements;
   };
+
+  const queryAllByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement[] =>
+    findTestIdMatches(testId, options);
 
   const queryByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByTestId(testId, options),
+      findTestIdMatches(testId, options, 2),
       () => `Found multiple elements with ${config.testIdAttribute}: ${String(testId)}`,
     );
 
@@ -1503,14 +1629,31 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- PlaceholderText queries ---
 
+  const findPlaceholderTextMatches = (
+    text: Matcher,
+    options: MatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
+    const candidates = container.querySelectorAll<HTMLElement>('[placeholder]');
+    const matchedElements: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (matches(el.getAttribute('placeholder'), el, text, options)) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
+      }
+    }
+    return matchedElements;
+  };
+
   const queryAllByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
-    Array.from(container.querySelectorAll<HTMLElement>('[placeholder]')).filter((el) =>
-      matches(el.getAttribute('placeholder'), el, text, options),
-    );
+    findPlaceholderTextMatches(text, options);
 
   const queryByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByPlaceholderText(text, options),
+      findPlaceholderTextMatches(text, options, 2),
       () => `Found multiple elements with placeholder text: ${String(text)}`,
     );
 
@@ -1564,30 +1707,49 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- DisplayValue queries ---
 
-  const queryAllByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement[] =>
-    Array.from(container.querySelectorAll<HTMLElement>('input, textarea, select')).filter((el) => {
+  const findDisplayValueMatches = (
+    value: Matcher,
+    options: MatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
+    const candidates = container.querySelectorAll<HTMLElement>('input, textarea, select');
+    const matchedElements: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      let isMatch = false;
       if (el.tagName === 'INPUT') {
         const input = el as HTMLInputElement;
-        if (input.type === 'checkbox' || input.type === 'radio') {
-          return false;
+        if (input.type !== 'checkbox' && input.type !== 'radio') {
+          isMatch = matches(input.value, el, value, options);
         }
-        return matches(input.value, el, value, options);
+      } else if (el.tagName === 'TEXTAREA') {
+        isMatch = matches((el as HTMLTextAreaElement).value, el, value, options);
+      } else if (el.tagName === 'SELECT') {
+        const selectOptions = (el as HTMLSelectElement).options;
+        for (let j = 0; j < selectOptions.length; j++) {
+          const option = selectOptions[j];
+          if (option.selected && matches(option.textContent, el, value, options)) {
+            isMatch = true;
+            break;
+          }
+        }
       }
-      if (el.tagName === 'TEXTAREA') {
-        return matches((el as HTMLTextAreaElement).value, el, value, options);
+      if (isMatch) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
       }
-      if (el.tagName === 'SELECT') {
-        const select = el as HTMLSelectElement;
-        return Array.from(select.options).some(
-          (option) => option.selected && matches(option.textContent, el, value, options),
-        );
-      }
-      return false;
-    });
+    }
+    return matchedElements;
+  };
+
+  const queryAllByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement[] =>
+    findDisplayValueMatches(value, options);
 
   const queryByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByDisplayValue(value, options),
+      findDisplayValueMatches(value, options, 2),
       () => `Found multiple elements with display value: ${String(value)}`,
     );
 
@@ -1641,20 +1803,37 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- AltText queries ---
 
-  const queryAllByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
-    Array.from(container.querySelectorAll<HTMLElement>('[alt]')).filter((el) => {
+  const findAltTextMatches = (
+    text: Matcher,
+    options: MatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
+    const candidates = container.querySelectorAll<HTMLElement>('[alt]');
+    const matchedElements: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
       const tag = el.tagName;
       const isAltEligible =
         tag === 'IMG' ||
         tag === 'AREA' ||
         (tag === 'INPUT' && (el as HTMLInputElement).type === 'image') ||
         tag.includes('-');
-      return isAltEligible && matches(el.getAttribute('alt'), el, text, options);
-    });
+      if (isAltEligible && matches(el.getAttribute('alt'), el, text, options)) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
+      }
+    }
+    return matchedElements;
+  };
+
+  const queryAllByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
+    findAltTextMatches(text, options);
 
   const queryByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByAltText(text, options),
+      findAltTextMatches(text, options, 2),
       () => `Found multiple elements with alt text: ${String(text)}`,
     );
 
@@ -1705,20 +1884,37 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- Title queries ---
 
-  const queryAllByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
-    Array.from(container.querySelectorAll<HTMLElement>('[title], svg title')).filter((el) => {
+  const findTitleMatches = (
+    text: Matcher,
+    options: MatcherOptions | undefined,
+    maxMatches?: number,
+  ): HTMLElement[] => {
+    const candidates = container.querySelectorAll<HTMLElement>('[title], svg title');
+    const matchedElements: HTMLElement[] = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      let isMatch = false;
       if (el.hasAttribute('title') && matches(el.getAttribute('title'), el, text, options)) {
-        return true;
+        isMatch = true;
+      } else if (el.tagName.toLowerCase() === 'title' && el.closest('svg') !== null) {
+        isMatch = matches(el.textContent, el, text, options);
       }
-      if (el.tagName.toLowerCase() === 'title' && el.closest('svg') !== null) {
-        return matches(el.textContent, el, text, options);
+      if (isMatch) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
+          break;
+        }
       }
-      return false;
-    });
+    }
+    return matchedElements;
+  };
+
+  const queryAllByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
+    findTitleMatches(text, options);
 
   const queryByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
     selectSingle(
-      queryAllByTitle(text, options),
+      findTitleMatches(text, options, 2),
       () => `Found multiple elements with title: ${String(text)}`,
     );
 
