@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   InjectionToken,
   computed,
   inject,
@@ -9,9 +8,8 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { CodeBlockComponent } from '../../../docs/shared/code-block/code-block.component';
+import { injectClipboardCopy } from '../../../shared/utils/clipboard-copy';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { SCHEMATICS_SNIPPETS } from '../schematics.snippets';
 
@@ -290,12 +288,8 @@ function toPascalCase(dasherized: string): string {
   `,
 })
 export class SchematicsRunnerWidgetComponent {
-  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 1800 });
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 1800 });
   private readonly injectedSchematic = inject(SCHEMATIC_INITIAL_KIND, { optional: true });
-  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private isDestroyed = false;
 
   readonly schematic = input<SchematicKind | undefined>(undefined);
 
@@ -333,15 +327,8 @@ export class SchematicsRunnerWidgetComponent {
       return Math.min(Math.max(0, previous.value), next.fileCount - 1);
     },
   });
-  protected readonly copyFailed = signal(false);
-  protected readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.isDestroyed = true;
-      this.clearFailureResetTimer();
-    });
-  }
+  protected readonly copyFailed = this.clipboardCopy.copyFailed;
+  protected readonly copied = this.clipboardCopy.copied;
 
   // ng-add options
   protected readonly ngAddProject = signal('');
@@ -534,38 +521,10 @@ describe('${className}', () => {
   });
 
   protected copyCliCommand(): void {
-    if (!this.clipboard.isSupported()) {
-      return;
-    }
-    const cmd = this.cliCommand();
-    void this.clipboard.writeText(cmd).then((ok) => {
-      if (this.isDestroyed) {
-        return;
-      }
-      if (ok) {
-        this.clearFailureResetTimer();
-        this.copyFailed.set(false);
-        this.liveAnnouncer.announce('Angular CLI schematic command copied to clipboard');
-        return;
-      }
-      this.showCopyFailure();
-      this.liveAnnouncer.announce('Failed to copy Angular CLI schematic command to clipboard');
+    void this.clipboardCopy.copy({
+      text: this.cliCommand(),
+      successAnnouncement: 'Angular CLI schematic command copied to clipboard',
+      failureAnnouncement: 'Failed to copy Angular CLI schematic command to clipboard',
     });
-  }
-
-  private showCopyFailure(): void {
-    this.clearFailureResetTimer();
-    this.copyFailed.set(true);
-    this.failureResetTimer = setTimeout(() => {
-      this.copyFailed.set(false);
-      this.failureResetTimer = null;
-    }, 1800);
-  }
-
-  private clearFailureResetTimer(): void {
-    if (this.failureResetTimer !== null) {
-      clearTimeout(this.failureResetTimer);
-      this.failureResetTimer = null;
-    }
   }
 }
