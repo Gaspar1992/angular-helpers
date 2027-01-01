@@ -109,7 +109,6 @@ function getRequiredLibraryDocs(packageId: string): readonly ServiceDoc[] {
 const CORE_SERVICES = getRequiredLibraryDocs('core');
 const BROWSER_WEB_APIS_SERVICES = getRequiredLibraryDocs('browser-web-apis');
 const STORAGE_SERVICES = getRequiredLibraryDocs('storage');
-const AI_SERVICES = getRequiredLibraryDocs('ai');
 
 /**
  * Optional allowlist of private or intentionally undocumented workspace libraries under `libs/`.
@@ -587,18 +586,14 @@ console.log('🔍 Checking documentation consistency...\n');
 // 1. Check package metadata
 console.log('📦 Checking package metadata...');
 const browserPackage = PACKAGES.find((p) => p.name === 'browser-web-apis');
-assert(
-  browserPackage?.serviceCount === SERVICE_COUNT,
-  `browser-web-apis serviceCount should be ${SERVICE_COUNT}, got ${browserPackage?.serviceCount ?? 'undefined'}`,
-  'apps/web/src/app/core/config/packages.data.ts',
-);
-
-const aiPackage = PACKAGES.find((p) => p.name === 'ai');
-assert(
-  aiPackage?.serviceCount === AI_SERVICES.length,
-  `ai serviceCount should be ${AI_SERVICES.length}, got ${aiPackage?.serviceCount ?? 'undefined'}`,
-  'apps/web/src/app/core/config/packages.data.ts',
-);
+for (const dataset of PACKAGE_DOC_DATASETS) {
+  const pkg = PACKAGES.find((p) => p.name === dataset.packageId);
+  assert(
+    pkg?.serviceCount === dataset.docs.length,
+    `${dataset.packageId} serviceCount should be ${dataset.docs.length}, got ${pkg?.serviceCount ?? 'undefined'}`,
+    'apps/web/src/app/core/config/packages.data.ts',
+  );
+}
 
 const signalStats = HOME_STATS.find((s) => s.label === 'Signal primitives');
 assert(
@@ -1416,6 +1411,7 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
       readonly injectFunctions: readonly string[];
       readonly experimentalServices: readonly string[];
     };
+    readonly documentedApiCounts?: Readonly<Record<string, number>>;
   }
 
   const generatedPkgMod = (await import(pathToFileURL(PACKAGE_METADATA_OUTPUT_PATH).href)) as {
@@ -1492,6 +1488,30 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
       actualMetadata.browserWebApis.experimentalServices,
       expectedMetadata.experimentalServices,
     );
+
+    if (!actualMetadata.documentedApiCounts) {
+      assert(
+        false,
+        `${PACKAGE_METADATA_REL_PATH} must export GENERATED_METADATA.documentedApiCounts. Run "pnpm run generate:metadata".`,
+        PACKAGE_METADATA_REL_PATH,
+      );
+    } else {
+      for (const [pkgId, expectedCount] of Object.entries(expectedMetadata.documentedApiCounts)) {
+        const actualCount = actualMetadata.documentedApiCounts[pkgId];
+        assert(
+          actualCount === expectedCount,
+          `GENERATED_METADATA.documentedApiCounts["${pkgId}"] is ${actualCount ?? 'undefined'}, expected ${expectedCount}. Run "pnpm run generate:metadata".`,
+          PACKAGE_METADATA_REL_PATH,
+        );
+      }
+      for (const pkgId of Object.keys(actualMetadata.documentedApiCounts)) {
+        assert(
+          pkgId in expectedMetadata.documentedApiCounts,
+          `GENERATED_METADATA.documentedApiCounts has unexpected key "${pkgId}". Run "pnpm run generate:metadata".`,
+          PACKAGE_METADATA_REL_PATH,
+        );
+      }
+    }
   }
 }
 
