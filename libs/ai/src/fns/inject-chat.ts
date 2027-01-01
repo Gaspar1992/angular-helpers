@@ -103,10 +103,12 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
   });
 
   function setMessages(next: AiChatMessagesUpdater): void {
-    persistence.invalidatePendingLoads();
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     persistence.clearError();
     const resolved = typeof next === 'function' ? next(messages()) : next;
     hydrateMessages(resolved);
+    void persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
   }
 
   function destroy(): void {
