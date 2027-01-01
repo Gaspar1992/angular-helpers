@@ -442,9 +442,17 @@ describe('CodeBlockComponent', () => {
 
     const codeEl = fixture.nativeElement.querySelector('code') as HTMLElement;
     expect(codeEl.classList.contains('has-line-formatting')).toBe(true);
-    expect(codeEl.querySelectorAll('.code-line')).toHaveLength(3);
+    const initialLines = codeEl.querySelectorAll('.code-line');
+    expect(initialLines).toHaveLength(3);
+    expect(initialLines[0].tagName).toBe('SPAN');
+    expect(initialLines[1].tagName).toBe('MARK');
+    expect(initialLines[2].tagName).toBe('MARK');
     expect(codeEl.querySelectorAll('.code-line-number')).toHaveLength(3);
-    expect(codeEl.querySelectorAll('.code-line-highlighted')).toHaveLength(2);
+    expect(codeEl.querySelectorAll('mark.code-line-highlighted')).toHaveLength(2);
+    expect(codeEl.querySelectorAll('mark.code-line-highlighted .sr-only')).toHaveLength(2);
+    expect(codeEl.querySelector('mark.code-line-highlighted .sr-only')?.textContent).toBe(
+      'Highlighted line: ',
+    );
     expect(codeEl.querySelector('.code-line-number')?.getAttribute('aria-hidden')).toBe('true');
 
     resolveLoader({ highlightCodeSync });
@@ -455,7 +463,8 @@ describe('CodeBlockComponent', () => {
 
     expect(codeEl.innerHTML).toContain('hljs-keyword');
     expect(codeEl.querySelectorAll('.code-line')).toHaveLength(3);
-    expect(codeEl.querySelectorAll('.code-line-highlighted')).toHaveLength(2);
+    expect(codeEl.querySelectorAll('mark.code-line-highlighted')).toHaveLength(2);
+    expect(codeEl.querySelectorAll('mark.code-line-highlighted .sr-only')).toHaveLength(2);
 
     const cmp = fixture.componentInstance as any;
     await cmp.copy();

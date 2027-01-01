@@ -53,6 +53,7 @@ const ALLOWED_TAGS = new Set([
   'i',
   'img',
   'li',
+  'mark',
   'ol',
   'p',
   'pre',

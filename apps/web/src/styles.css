@@ -10,6 +10,7 @@
 }
 
 @import './styles/theme.css';
+@import './styles/code-lines.css' layer(components);
 
 /* ─── TAILWIND v4 CONTENT SCANNING ───────────────────── */
 @source "../src/**/*.{html,ts}";
