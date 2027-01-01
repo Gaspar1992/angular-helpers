@@ -135,6 +135,82 @@ function parseOpenAiEmbeddingVectors(
   return indexed.map((item) => item.vector);
 }
 
+interface BatchEmbeddingBodyContext<TModel extends string | undefined> {
+  readonly inputs: readonly string[];
+  readonly isSingle: boolean;
+  readonly model: TModel;
+  readonly dimensions: number | undefined;
+  readonly options: AiEmbeddingOptions | undefined;
+}
+
+interface BatchEmbeddingProviderDefinition<TConfig extends AiBaseEmbeddingProviderConfig> {
+  readonly id: string;
+  readonly providerLabel: string;
+  readonly url: string;
+  readonly config: TConfig;
+  readonly buildBody: (context: BatchEmbeddingBodyContext<TConfig['model']>) => unknown;
+  readonly parseResponse: (payload: Record<string, unknown>) => HttpProxyEmbeddingParsedResponse;
+}
+
+function createBatchEmbeddingProvider<TConfig extends AiBaseEmbeddingProviderConfig>(
+  definition: BatchEmbeddingProviderDefinition<TConfig>,
+): AiEmbeddingProvider {
+  const { id, providerLabel, url, config, buildBody, parseResponse } = definition;
+
+  async function requestEmbeddings(
+    inputs: readonly string[],
+    isSingle: boolean,
+    options?: AiEmbeddingOptions,
+  ): Promise<AiEmbeddingBatchResult> {
+    throwIfAborted(options?.signal);
+    const model = (options?.model ?? config.model) as TConfig['model'];
+    const normalize = resolveNormalize(config, options);
+    const outputFormat = resolveOutputFormat(config, options);
+
+    if (inputs.length === 0) {
+      return buildBatchResult([], normalize, outputFormat, model);
+    }
+
+    const dimensions = options?.dimensions ?? config.dimensions;
+    const body = buildBody({ inputs, isSingle, model, dimensions, options });
+
+    const payload = await fetchEmbeddingJson(
+      {
+        url,
+        method: 'POST',
+        headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
+        body,
+      },
+      config,
+      options,
+    );
+
+    const parsed = parseResponse(payload);
+    return buildBatchResult(
+      parsed.vectors,
+      normalize,
+      outputFormat,
+      parsed.model ?? model,
+      parsed.usage,
+    );
+  }
+
+  return {
+    id,
+    ...(config.model !== undefined ? { model: config.model } : {}),
+    async embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
+      const batch = await requestEmbeddings([input], true, options);
+      return buildSingleResultFromBatch(batch, providerLabel);
+    },
+    async embedBatch(
+      inputs: readonly string[],
+      options?: AiEmbeddingOptions,
+    ): Promise<AiEmbeddingBatchResult> {
+      return requestEmbeddings(inputs, false, options);
+    },
+  };
+}
+
 /**
  * Creates an `AiEmbeddingProvider` targeting OpenAI-compatible `/v1/embeddings` endpoints
  * (OpenAI, OpenRouter, Azure OpenAI, vLLM, LM Studio, Ollama `/v1`, or a BFF proxy).
@@ -144,59 +220,27 @@ export function createOpenAiEmbeddingProvider(
 ): AiEmbeddingProvider {
   const baseUrl = trimTrailingSlash(config.baseUrl ?? 'https://api.openai.com/v1');
 
-  async function requestEmbeddings(
-    input: string | readonly string[],
-    options?: AiEmbeddingOptions,
-  ): Promise<AiEmbeddingBatchResult> {
-    throwIfAborted(options?.signal);
-    const model = options?.model ?? config.model;
-    const normalize = resolveNormalize(config, options);
-    const outputFormat = resolveOutputFormat(config, options);
-
-    if (Array.isArray(input) && input.length === 0) {
-      return buildBatchResult([], normalize, outputFormat, model);
-    }
-
-    const dimensions = options?.dimensions ?? config.dimensions;
-    const body: Record<string, unknown> = {
+  return createBatchEmbeddingProvider({
+    id: 'openai-compatible-embedding',
+    providerLabel: 'createOpenAiEmbeddingProvider',
+    url: `${baseUrl}/embeddings`,
+    config,
+    buildBody: ({ inputs, isSingle, model, dimensions }) => ({
       model,
-      input,
+      input: isSingle ? inputs[0] : inputs,
       ...(dimensions !== undefined ? { dimensions } : {}),
       ...(config.encodingFormat !== undefined ? { encoding_format: config.encodingFormat } : {}),
-    };
-
-    const payload = await fetchEmbeddingJson(
-      {
-        url: `${baseUrl}/embeddings`,
-        method: 'POST',
-        headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
-        body,
-      },
-      config,
-      options,
-    );
-
-    const rawVectors = parseOpenAiEmbeddingVectors(payload);
-    const responseModel = typeof payload['model'] === 'string' ? payload['model'] : model;
-    const usage = parseOpenAiUsage(payload['usage']);
-
-    return buildBatchResult(rawVectors, normalize, outputFormat, responseModel, usage);
-  }
-
-  return {
-    id: 'openai-compatible-embedding',
-    model: config.model,
-    async embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
-      const batch = await requestEmbeddings(input, options);
-      return buildSingleResultFromBatch(batch, 'createOpenAiEmbeddingProvider');
+    }),
+    parseResponse: (payload) => {
+      const model = typeof payload['model'] === 'string' ? payload['model'] : undefined;
+      const usage = parseOpenAiUsage(payload['usage']);
+      return {
+        vectors: parseOpenAiEmbeddingVectors(payload),
+        ...(model !== undefined ? { model } : {}),
+        ...(usage !== undefined ? { usage } : {}),
+      };
     },
-    async embedBatch(
-      inputs: readonly string[],
-      options?: AiEmbeddingOptions,
-    ): Promise<AiEmbeddingBatchResult> {
-      return requestEmbeddings(inputs, options);
-    },
-  };
+  });
 }
 
 function normalizeGeminiModelName(model: string): string {
@@ -225,6 +269,37 @@ export function createGeminiEmbeddingProvider(
     config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta',
   );
 
+  function prepareCall(options?: AiEmbeddingOptions): {
+    readonly modelName: string;
+    readonly normalize: boolean;
+    readonly outputFormat: AiEmbeddingOutputFormat;
+  } {
+    throwIfAborted(options?.signal);
+    return {
+      modelName: normalizeGeminiModelName(options?.model ?? config.model),
+      normalize: resolveNormalize(config, options),
+      outputFormat: resolveOutputFormat(config, options),
+    };
+  }
+
+  function postGeminiEmbedding(
+    modelName: string,
+    endpoint: ':embedContent' | ':batchEmbedContents',
+    body: Record<string, unknown>,
+    options?: AiEmbeddingOptions,
+  ): Promise<Record<string, unknown>> {
+    return fetchEmbeddingJson(
+      {
+        url: `${baseUrl}/models/${encodeURIComponent(modelName)}${endpoint}`,
+        method: 'POST',
+        headers: config.apiKey ? { 'x-goog-api-key': config.apiKey } : undefined,
+        body,
+      },
+      config,
+      options,
+    );
+  }
+
   function buildGeminiEmbedRequestBody(
     text: string,
     modelName: string,
@@ -246,19 +321,11 @@ export function createGeminiEmbeddingProvider(
     id: 'gemini-embedding',
     model: config.model,
     async embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
-      throwIfAborted(options?.signal);
-      const modelName = normalizeGeminiModelName(options?.model ?? config.model);
-      const normalize = resolveNormalize(config, options);
-      const outputFormat = resolveOutputFormat(config, options);
-
-      const payload = await fetchEmbeddingJson(
-        {
-          url: `${baseUrl}/models/${encodeURIComponent(modelName)}:embedContent`,
-          method: 'POST',
-          headers: config.apiKey ? { 'x-goog-api-key': config.apiKey } : undefined,
-          body: buildGeminiEmbedRequestBody(input, modelName, options),
-        },
-        config,
+      const { modelName, normalize, outputFormat } = prepareCall(options);
+      const payload = await postGeminiEmbedding(
+        modelName,
+        ':embedContent',
+        buildGeminiEmbedRequestBody(input, modelName, options),
         options,
       );
 
@@ -271,25 +338,17 @@ export function createGeminiEmbeddingProvider(
       inputs: readonly string[],
       options?: AiEmbeddingOptions,
     ): Promise<AiEmbeddingBatchResult> {
-      throwIfAborted(options?.signal);
-      const modelName = normalizeGeminiModelName(options?.model ?? config.model);
-      const normalize = resolveNormalize(config, options);
-      const outputFormat = resolveOutputFormat(config, options);
-
+      const { modelName, normalize, outputFormat } = prepareCall(options);
       if (inputs.length === 0) {
         return buildBatchResult([], normalize, outputFormat, modelName);
       }
 
-      const payload = await fetchEmbeddingJson(
+      const payload = await postGeminiEmbedding(
+        modelName,
+        ':batchEmbedContents',
         {
-          url: `${baseUrl}/models/${encodeURIComponent(modelName)}:batchEmbedContents`,
-          method: 'POST',
-          headers: config.apiKey ? { 'x-goog-api-key': config.apiKey } : undefined,
-          body: {
-            requests: inputs.map((text) => buildGeminiEmbedRequestBody(text, modelName, options)),
-          },
+          requests: inputs.map((text) => buildGeminiEmbedRequestBody(text, modelName, options)),
         },
-        config,
         options,
       );
 
@@ -314,112 +373,73 @@ export function createOllamaEmbeddingProvider(
 ): AiEmbeddingProvider {
   const baseUrl = trimTrailingSlash(config.baseUrl ?? 'http://localhost:11434');
 
-  async function requestOllamaEmbeddings(
-    input: string | readonly string[],
-    options?: AiEmbeddingOptions,
-  ): Promise<AiEmbeddingBatchResult> {
-    throwIfAborted(options?.signal);
-    const model = options?.model ?? config.model;
-    const normalize = resolveNormalize(config, options);
-    const outputFormat = resolveOutputFormat(config, options);
-
-    if (Array.isArray(input) && input.length === 0) {
-      return buildBatchResult([], normalize, outputFormat, model);
-    }
-
-    const dimensions = options?.dimensions ?? config.dimensions;
-    const body: Record<string, unknown> = {
+  return createBatchEmbeddingProvider({
+    id: 'ollama-embedding',
+    providerLabel: 'createOllamaEmbeddingProvider',
+    url: `${baseUrl}/api/embed`,
+    config,
+    buildBody: ({ inputs, isSingle, model, dimensions }) => ({
       model,
-      input,
+      input: isSingle ? inputs[0] : inputs,
       ...(config.truncate !== undefined ? { truncate: config.truncate } : {}),
       ...(config.keepAlive !== undefined ? { keep_alive: config.keepAlive } : {}),
       ...(dimensions !== undefined ? { dimensions } : {}),
-    };
+    }),
+    parseResponse: (payload) => {
+      const rawEmbeddings = payload['embeddings'];
+      if (!Array.isArray(rawEmbeddings) || !rawEmbeddings.every(isNumericVector)) {
+        throw new Error('Ollama /api/embed response is missing a valid "embeddings" matrix.');
+      }
 
-    const payload = await fetchEmbeddingJson(
-      {
-        url: `${baseUrl}/api/embed`,
-        method: 'POST',
-        headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
-        body,
-      },
-      config,
-      options,
-    );
+      const model = typeof payload['model'] === 'string' ? payload['model'] : undefined;
+      const promptEvalCount =
+        typeof payload['prompt_eval_count'] === 'number' ? payload['prompt_eval_count'] : undefined;
+      const usage: AiEmbeddingUsage | undefined =
+        promptEvalCount !== undefined
+          ? { inputTokens: promptEvalCount, totalTokens: promptEvalCount }
+          : undefined;
 
-    const rawEmbeddings = payload['embeddings'];
-    if (!Array.isArray(rawEmbeddings) || !rawEmbeddings.every(isNumericVector)) {
-      throw new Error('Ollama /api/embed response is missing a valid "embeddings" matrix.');
-    }
+      return {
+        vectors: rawEmbeddings,
+        ...(model !== undefined ? { model } : {}),
+        ...(usage !== undefined ? { usage } : {}),
+      };
+    },
+  });
+}
 
-    const responseModel = typeof payload['model'] === 'string' ? payload['model'] : model;
-    const promptEvalCount =
-      typeof payload['prompt_eval_count'] === 'number' ? payload['prompt_eval_count'] : undefined;
-    const usage: AiEmbeddingUsage | undefined =
-      promptEvalCount !== undefined
-        ? { inputTokens: promptEvalCount, totalTokens: promptEvalCount }
-        : undefined;
-
-    return buildBatchResult(rawEmbeddings, normalize, outputFormat, responseModel, usage);
+function extractDefaultProxyVectors(
+  payload: Record<string, unknown>,
+): readonly (readonly number[])[] {
+  if (Array.isArray(payload['embeddings']) && payload['embeddings'].every(isNumericVector)) {
+    return payload['embeddings'] as readonly (readonly number[])[];
   }
-
-  return {
-    id: 'ollama-embedding',
-    model: config.model,
-    async embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
-      const batch = await requestOllamaEmbeddings(input, options);
-      return buildSingleResultFromBatch(batch, 'createOllamaEmbeddingProvider');
-    },
-    async embedBatch(
-      inputs: readonly string[],
-      options?: AiEmbeddingOptions,
-    ): Promise<AiEmbeddingBatchResult> {
-      return requestOllamaEmbeddings(inputs, options);
-    },
-  };
+  if (Array.isArray(payload['vectors']) && payload['vectors'].every(isNumericVector)) {
+    return payload['vectors'] as readonly (readonly number[])[];
+  }
+  if (isNumericVector(payload['embedding'])) {
+    return [payload['embedding']];
+  }
+  if (Array.isArray(payload['data'])) {
+    return parseOpenAiEmbeddingVectors(payload);
+  }
+  throw new Error(
+    'HTTP proxy embedding response must contain "embeddings", "vectors", "embedding", or OpenAI-style "data".',
+  );
 }
 
 function parseDefaultProxyEmbeddingResponse(
   payload: Record<string, unknown>,
 ): HttpProxyEmbeddingParsedResponse {
+  const vectors = extractDefaultProxyVectors(payload);
   const model = typeof payload['model'] === 'string' ? payload['model'] : undefined;
   const usage = parseOpenAiUsage(payload['usage']);
 
-  if (Array.isArray(payload['embeddings']) && payload['embeddings'].every(isNumericVector)) {
-    return {
-      vectors: payload['embeddings'] as readonly (readonly number[])[],
-      ...(model !== undefined ? { model } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
-  }
-
-  if (Array.isArray(payload['vectors']) && payload['vectors'].every(isNumericVector)) {
-    return {
-      vectors: payload['vectors'] as readonly (readonly number[])[],
-      ...(model !== undefined ? { model } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
-  }
-
-  if (isNumericVector(payload['embedding'])) {
-    return {
-      vectors: [payload['embedding']],
-      ...(model !== undefined ? { model } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
-  }
-
-  if (Array.isArray(payload['data'])) {
-    return {
-      vectors: parseOpenAiEmbeddingVectors(payload),
-      ...(model !== undefined ? { model } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
-  }
-
-  throw new Error(
-    'HTTP proxy embedding response must contain "embeddings", "vectors", "embedding", or OpenAI-style "data".',
-  );
+  return {
+    vectors,
+    ...(model !== undefined ? { model } : {}),
+    ...(usage !== undefined ? { usage } : {}),
+  };
 }
 
 /**
@@ -428,66 +448,23 @@ function parseDefaultProxyEmbeddingResponse(
 export function createHttpProxyEmbeddingProvider(
   config: HttpProxyEmbeddingProviderConfig,
 ): AiEmbeddingProvider {
-  async function requestProxyEmbeddings(
-    inputs: readonly string[],
-    isSingle: boolean,
-    options?: AiEmbeddingOptions,
-  ): Promise<AiEmbeddingBatchResult> {
-    throwIfAborted(options?.signal);
-    const model = options?.model ?? config.model;
-    const normalize = resolveNormalize(config, options);
-    const outputFormat = resolveOutputFormat(config, options);
-
-    if (inputs.length === 0) {
-      return buildBatchResult([], normalize, outputFormat, model);
-    }
-
-    const dimensions = options?.dimensions ?? config.dimensions;
-    const body = config.mapRequest
-      ? config.mapRequest(inputs, options, config)
-      : {
-          ...(model !== undefined ? { model } : {}),
-          input: isSingle ? inputs[0] : inputs,
-          ...(dimensions !== undefined ? { dimensions } : {}),
-          ...(options?.taskType !== undefined ? { taskType: options.taskType } : {}),
-        };
-
-    const payload = await fetchEmbeddingJson(
-      {
-        url: config.url,
-        method: 'POST',
-        headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : undefined,
-        body,
-      },
-      config,
-      options,
-    );
-
-    const parsed = config.parseResponse
-      ? config.parseResponse(payload)
-      : parseDefaultProxyEmbeddingResponse(payload);
-
-    return buildBatchResult(
-      parsed.vectors,
-      normalize,
-      outputFormat,
-      parsed.model ?? model,
-      parsed.usage,
-    );
-  }
-
-  return {
+  return createBatchEmbeddingProvider({
     id: 'http-proxy-embedding',
-    ...(config.model !== undefined ? { model: config.model } : {}),
-    async embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult> {
-      const batch = await requestProxyEmbeddings([input], true, options);
-      return buildSingleResultFromBatch(batch, 'createHttpProxyEmbeddingProvider');
-    },
-    async embedBatch(
-      inputs: readonly string[],
-      options?: AiEmbeddingOptions,
-    ): Promise<AiEmbeddingBatchResult> {
-      return requestProxyEmbeddings(inputs, false, options);
-    },
-  };
+    providerLabel: 'createHttpProxyEmbeddingProvider',
+    url: config.url,
+    config,
+    buildBody: ({ inputs, isSingle, model, dimensions, options }) =>
+      config.mapRequest
+        ? config.mapRequest(inputs, options, config)
+        : {
+            ...(model !== undefined ? { model } : {}),
+            input: isSingle ? inputs[0] : inputs,
+            ...(dimensions !== undefined ? { dimensions } : {}),
+            ...(options?.taskType !== undefined ? { taskType: options.taskType } : {}),
+          },
+    parseResponse: (payload) =>
+      config.parseResponse
+        ? config.parseResponse(payload)
+        : parseDefaultProxyEmbeddingResponse(payload),
+  });
 }

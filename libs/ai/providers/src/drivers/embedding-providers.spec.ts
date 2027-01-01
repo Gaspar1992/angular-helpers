@@ -105,6 +105,31 @@ describe('embedding providers', () => {
       });
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
+
+    it('omits Authorization header without apiKey and still sends requests for embed("")', async () => {
+      const seenHeaders: Array<Record<string, string>> = [];
+      const seenBodies: Array<Record<string, unknown>> = [];
+
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push((init?.headers as Record<string, string>) ?? {});
+        seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return makeJsonResponse({
+          model: 'text-embedding-3-small',
+          data: [{ index: 0, embedding: [1, 2] }],
+        });
+      });
+
+      const provider = createOpenAiEmbeddingProvider({
+        model: 'text-embedding-3-small',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const result = await provider.embed('');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(seenHeaders[0]['Authorization']).toBeUndefined();
+      expect(seenBodies[0]).toEqual({ model: 'text-embedding-3-small', input: '' });
+      expect(Array.from(result.vector)).toEqual([1, 2]);
+    });
   });
 
   describe('createGeminiEmbeddingProvider', () => {
@@ -251,6 +276,33 @@ describe('embedding providers', () => {
         name: 'AbortError',
       });
     });
+
+    it('short-circuits empty batches without calling fetch and omits Authorization without apiKey', async () => {
+      const seenHeaders: Array<Record<string, string>> = [];
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push((init?.headers as Record<string, string>) ?? {});
+        return makeJsonResponse({
+          model: 'nomic-embed-text',
+          embeddings: [[0.5, 0.5]],
+        });
+      });
+
+      const provider = createOllamaEmbeddingProvider({
+        model: 'nomic-embed-text',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      const empty = await provider.embedBatch([]);
+      expect(empty.vectors).toEqual([]);
+      expect(empty.results).toEqual([]);
+      expect(empty.model).toBe('nomic-embed-text');
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      const single = await provider.embed('');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(seenHeaders[0]['Authorization']).toBeUndefined();
+      expect(Array.from(single.vector)).toEqual([0.5, 0.5]);
+    });
   });
 
   describe('createHttpProxyEmbeddingProvider', () => {
@@ -344,6 +396,104 @@ describe('embedding providers', () => {
       await Promise.resolve();
       controller.abort();
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('short-circuits empty batches, omits Authorization and model when undefined, and parses all four default shapes', async () => {
+      const seenHeaders: Array<Record<string, string>> = [];
+      const responses: Array<Record<string, unknown>> = [
+        {
+          embeddings: [
+            [1, 0],
+            [0, 1],
+          ],
+          model: 'shape-embeddings',
+          usage: { inputTokens: 2, totalTokens: 2 },
+        },
+        {
+          vectors: [
+            [2, 0],
+            [0, 2],
+          ],
+          model: 'shape-vectors',
+          usage: { prompt_tokens: 3, total_tokens: 3 },
+        },
+        {
+          embedding: [3, 4],
+          model: 'shape-embedding',
+          usage: { inputTokens: 1, totalTokens: 1 },
+        },
+        {
+          data: [
+            { index: 1, embedding: [0, 5] },
+            { index: 0, embedding: [5, 0] },
+          ],
+          model: 'shape-data',
+          usage: { prompt_tokens: 4, total_tokens: 4 },
+        },
+        { unexpected: true },
+      ];
+
+      let callIndex = 0;
+      const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push((init?.headers as Record<string, string>) ?? {});
+        const payload = responses[callIndex];
+        callIndex += 1;
+        return makeJsonResponse(payload);
+      });
+
+      const provider = createHttpProxyEmbeddingProvider({
+        url: '/api/ai/embed',
+        fetch: mockFetch as typeof fetch,
+      });
+
+      expect('model' in provider).toBe(false);
+
+      const empty = await provider.embedBatch([]);
+      expect(empty.vectors).toEqual([]);
+      expect(empty.results).toEqual([]);
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      const embeddingsShape = await provider.embedBatch(['a', 'b'], {
+        outputFormat: 'number-array',
+      });
+      expect(embeddingsShape.vectors).toEqual([
+        [1, 0],
+        [0, 1],
+      ]);
+      expect(embeddingsShape.model).toBe('shape-embeddings');
+      expect(embeddingsShape.usage).toEqual({ inputTokens: 2, totalTokens: 2 });
+
+      const vectorsShape = await provider.embedBatch(['a', 'b'], { outputFormat: 'number-array' });
+      expect(vectorsShape.vectors).toEqual([
+        [2, 0],
+        [0, 2],
+      ]);
+      expect(vectorsShape.model).toBe('shape-vectors');
+      expect(vectorsShape.usage).toEqual({ inputTokens: 3, totalTokens: 3 });
+
+      const embeddingShape = await provider.embed('', { outputFormat: 'number-array' });
+      expect(embeddingShape.vector).toEqual([3, 4]);
+      expect(embeddingShape.model).toBe('shape-embedding');
+      expect(embeddingShape.usage).toEqual({ inputTokens: 1, totalTokens: 1 });
+
+      const dataShape = await provider.embedBatch(['first', 'second'], {
+        outputFormat: 'number-array',
+      });
+      expect(dataShape.vectors).toEqual([
+        [5, 0],
+        [0, 5],
+      ]);
+      expect(dataShape.model).toBe('shape-data');
+      expect(dataShape.usage).toEqual({ inputTokens: 4, totalTokens: 4 });
+
+      await expect(provider.embed('bad')).rejects.toThrow(
+        'HTTP proxy embedding response must contain "embeddings", "vectors", "embedding", or OpenAI-style "data".',
+      );
+
+      expect(mockFetch).toHaveBeenCalledTimes(5);
+      for (const headers of seenHeaders) {
+        expect(headers['Authorization']).toBeUndefined();
+      }
     });
   });
 
