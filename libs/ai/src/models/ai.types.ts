@@ -885,11 +885,13 @@ export interface AiStructuredObjectHandle<T> {
   readonly status: Signal<AiStructuredObjectStatus>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
+  readonly availabilitySettled?: Signal<boolean>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
   readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
+  whenAvailabilitySettled?(): Promise<void>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
   clearError(): void;
