@@ -1,4 +1,4 @@
-import { Component, PLATFORM_ID, signal, viewChild } from '@angular/core';
+import { Component, PLATFORM_ID, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -32,7 +32,6 @@ function mockHorizontalScrollMetrics(
       #stripEl
       appHorizontalScroll
       #strip="appHorizontalScroll"
-      [tolerance]="tolerance()"
       (scrollStateChange)="onStateChange($event)"
     >
       <button #itemBtn type="button">Item 1</button>
@@ -40,7 +39,6 @@ function mockHorizontalScrollMetrics(
   `,
 })
 class TestHostComponent {
-  readonly tolerance = signal(1);
   readonly stateHistory: HorizontalScrollState[] = [];
   readonly directive = viewChild.required<HorizontalScrollStripDirective>('strip');
 
@@ -65,7 +63,7 @@ describe('HorizontalScrollStripDirective', () => {
     vi.restoreAllMocks();
   });
 
-  it('computes overflow and edge states using default 1px tolerance and respects custom tolerance', () => {
+  it('computes overflow and edge states using default 1px tolerance', () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     let nextRafId = 0;
     globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -119,17 +117,6 @@ describe('HorizontalScrollStripDirective', () => {
     flushRaf();
     expect(directive.canScrollLeft()).toBe(true);
     expect(directive.canScrollRight()).toBe(false);
-
-    // Custom tolerance override
-    stripEl.scrollLeft = 4;
-    fixture.componentInstance.tolerance.set(4);
-    fixture.detectChanges();
-    expect(directive.canScrollLeft()).toBe(false);
-    expect(directive.canScrollRight()).toBe(true);
-
-    stripEl.scrollLeft = 5;
-    directive.refresh();
-    expect(directive.canScrollLeft()).toBe(true);
   });
 
   it('emits scrollStateChange only when overflow or edge flags transition', () => {
@@ -153,19 +140,6 @@ describe('HorizontalScrollStripDirective', () => {
     directive.refresh();
     directive.refresh();
     expect(fixture.componentInstance.stateHistory).toHaveLength(1);
-
-    // Changing tolerance without flipping any flag -> 0 additional emissions
-    fixture.componentInstance.tolerance.set(5);
-    fixture.detectChanges();
-    expect(fixture.componentInstance.stateHistory).toHaveLength(1);
-
-    // Changing tolerance so scrollLeft <= tolerance flips canScrollLeft -> emits once
-    stripEl.scrollLeft = 4;
-    directive.refresh();
-    expect(fixture.componentInstance.stateHistory).toEqual([
-      { hasOverflow: true, canScrollLeft: true, canScrollRight: true },
-      { hasOverflow: true, canScrollLeft: false, canScrollRight: true },
-    ]);
   });
 
   it('coalesces 10 consecutive mid-scroll events into at most 1 geometry read and 0 emissions when flags are unchanged', () => {

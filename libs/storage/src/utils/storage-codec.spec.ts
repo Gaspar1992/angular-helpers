@@ -35,6 +35,7 @@ describe('storage-codec TTL envelope & migrations', () => {
       expect(transportOpts).toEqual({
         storageType: 'indexeddb',
         serializer: 'json',
+        prefix: 'app',
         dbName: 'my-db',
       });
       expect('ttl' in transportOpts).toBe(false);
@@ -43,7 +44,7 @@ describe('storage-codec TTL envelope & migrations', () => {
       expect(() => structuredClone(transportOpts)).not.toThrow();
     });
 
-    it('should forward origin through toTransportOptions while remaining structuredClone-safe', () => {
+    it('should forward origin and prefix through toTransportOptions while remaining structuredClone-safe', () => {
       const transportOpts = toTransportOptions({
         storageType: 'local',
         prefix: 'app',
@@ -52,6 +53,7 @@ describe('storage-codec TTL envelope & migrations', () => {
 
       expect(transportOpts).toEqual({
         storageType: 'local',
+        prefix: 'app',
         origin: 'entity-store:1',
       });
       expect(() => structuredClone(transportOpts)).not.toThrow();

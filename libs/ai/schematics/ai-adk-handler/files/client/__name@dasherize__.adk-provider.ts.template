@@ -1,0 +1,23 @@
+import {
+  createAdkProxyProvider,
+  type AdkProxyProviderConfig,
+  type AdkProxyProviderHandle,
+} from '@angular-helpers/ai/providers';
+
+export type <%= classify(name) %>AdkProviderOptions = Partial<AdkProxyProviderConfig>;
+
+/**
+ * Browser-safe `AiProvider` client adapter paired with the `<%= dasherize(name) %>` ADK server handler.
+ *
+ * Keeps server-only ADK and Node.js dependencies out of browser bundles.
+ * Register in `provideAi(...)` via:
+ * `withProvider('<%= dasherize(name) %>', () => create<%= classify(name) %>AdkProvider())`
+ */
+export function create<%= classify(name) %>AdkProvider(
+  options: <%= classify(name) %>AdkProviderOptions = {},
+): AdkProxyProviderHandle {
+  return createAdkProxyProvider({
+    url: '<%= route %>',
+    ...options,
+  });
+}

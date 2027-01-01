@@ -8,6 +8,7 @@ export type HighlightLinesInput =
 export interface FormatCodeLinesOptions {
   readonly showLineNumbers?: boolean;
   readonly highlightLines?: HighlightLinesInput;
+  readonly highlightLabel?: string;
 }
 
 export interface CodeFenceMetadata {
@@ -19,6 +20,16 @@ export interface CodeFenceMetadata {
 const MAX_RANGE_SPAN = 10_000;
 const SPAN_TAG_REGEX = /<\/?span\b[^>]*>/gi;
 const VALID_LANGUAGE_REGEX = /^[a-z0-9_-]+$/i;
+const DEFAULT_HIGHLIGHT_LABEL = 'Highlighted line: ';
+
+function escapeLabelHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /**
  * Parses a line-highlight specification (such as `"1,3-5"`, `"{1,3-5}"`, or `[1, 3, 4, 5]`)
@@ -135,8 +146,9 @@ export function parseCodeFenceInfo(info?: string): CodeFenceMetadata {
 }
 
 /**
- * Wraps highlighted (or escaped) HTML lines in presentation-safe `<span>` elements with
- * optional line-number gutters and focus-line highlight classes.
+ * Wraps highlighted (or escaped) HTML lines in presentation-safe `<span>` elements (or semantic
+ * `<mark>` elements with visually hidden status prefixes for highlighted lines) with optional
+ * line-number gutters.
  *
  * Returns `html` unchanged when neither line numbers nor highlighted lines are enabled.
  * Balances multi-line `<span>` tags (such as `highlight.js` comments or template strings)
@@ -153,6 +165,10 @@ export function formatCodeLines(html: string, options: FormatCodeLinesOptions = 
   if (html.length === 0) {
     return '';
   }
+
+  const rawLabel = options.highlightLabel;
+  const resolvedLabel = rawLabel && rawLabel.trim().length > 0 ? rawLabel : DEFAULT_HIGHLIGHT_LABEL;
+  const escapedHighlightLabel = escapeLabelHtml(resolvedLabel);
 
   const normalized = html.replace(/\r?\n$/, '');
   const rawLines = normalized.split(/\r?\n/);
@@ -175,12 +191,15 @@ export function formatCodeLines(html: string, options: FormatCodeLinesOptions = 
       const lineHtml = `${prefix}${rawLine}${suffix}`;
       const lineNumber = index + 1;
       const isHighlighted = highlightedLines.has(lineNumber);
-      const lineClass = isHighlighted ? 'code-line code-line-highlighted' : 'code-line';
       const gutter = showLineNumbers
         ? `<span class="code-line-number" role="presentation" aria-hidden="true">${lineNumber}</span>`
         : '';
 
-      return `<span class="${lineClass}">${gutter}<span class="code-line-content">${lineHtml}</span></span>`;
+      if (isHighlighted) {
+        return `<mark class="code-line code-line-highlighted">${gutter}<span class="sr-only">${escapedHighlightLabel}</span><span class="code-line-content">${lineHtml}</span></mark>`;
+      }
+
+      return `<span class="code-line">${gutter}<span class="code-line-content">${lineHtml}</span></span>`;
     })
     .join('');
 }

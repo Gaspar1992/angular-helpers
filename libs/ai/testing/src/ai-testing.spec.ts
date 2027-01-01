@@ -1,8 +1,12 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
+  AI_CHAT_PERSISTENCE,
+  AI_FALLBACK_PROVIDER,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
+  createAiTelemetryMiddleware,
   defineAiTool,
   injectAiAgent,
   injectChat,
@@ -10,6 +14,10 @@ import {
   injectStructuredObject,
   provideAi,
   withFallbackProvider,
+  withMiddleware,
+  type AiChatMessage,
+  type AiTelemetryFinishEvent,
+  type AiTelemetryStartEvent,
 } from '@angular-helpers/ai';
 import {
   injectLanguageDetector,
@@ -22,13 +30,16 @@ import {
   AiTestingController,
   createMockAiProvider,
   createMockAiSession,
+  createMockChatPersistenceAdapter,
   createMockLanguageDetectorAdapter,
   createMockRewriterAdapter,
   createMockSummarizerAdapter,
   createMockTranslatorAdapter,
   createMockWriterAdapter,
+  provideAiChatPersistenceTesting,
   provideAiTasksTesting,
   provideAiTesting,
+  type MockChatPersistenceAdapter,
 } from './index';
 
 const RECIPE_SCHEMA = {
@@ -1286,6 +1297,425 @@ describe('@angular-helpers/ai/testing', () => {
 
       expect(await pending).toBe('Signals simplify Angular reactivity.');
       expect(summarizer.text()).toBe('Signals simplify Angular reactivity.');
+      controller.verify();
+    });
+  });
+
+  describe('usage, finishReason, provider metadata, and options forwarding', () => {
+    it('preserves all usage and finishReason fields in createMockAiSession() and id/model in createMockAiProvider()', () => {
+      const lastTurnUsage = {
+        inputTokens: 120,
+        outputTokens: 45,
+        totalTokens: 165,
+        durationMs: 310,
+        timeToFirstTokenMs: 42,
+      };
+      const cumulativeUsage = {
+        inputTokens: 240,
+        outputTokens: 90,
+        totalTokens: 330,
+        turnCount: 2,
+      };
+
+      const session = createMockAiSession({
+        contextUsage: 330,
+        contextWindow: 4096,
+        lastTurnUsage,
+        cumulativeUsage,
+        inputTokens: 120,
+        outputTokens: 45,
+        totalTokens: 165,
+        finishReason: 'stop',
+      });
+
+      expect(session.contextUsage).toBe(330);
+      expect(session.contextWindow).toBe(4096);
+      expect(session.lastTurnUsage).toEqual(lastTurnUsage);
+      expect(session.cumulativeUsage).toEqual(cumulativeUsage);
+      expect(session.inputTokens).toBe(120);
+      expect(session.outputTokens).toBe(45);
+      expect(session.totalTokens).toBe(165);
+      expect(session.finishReason).toBe('stop');
+
+      // Ensure zero values are also preserved rather than dropped as falsy
+      const zeroSession = createMockAiSession({
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        finishReason: 'length',
+      });
+      expect(zeroSession.inputTokens).toBe(0);
+      expect(zeroSession.outputTokens).toBe(0);
+      expect(zeroSession.totalTokens).toBe(0);
+      expect(zeroSession.finishReason).toBe('length');
+
+      const provider = createMockAiProvider({
+        id: 'openai',
+        model: 'gpt-4o-mini',
+        kind: 'fallback',
+        session,
+      });
+      expect(provider.id).toBe('openai');
+      expect(provider.model).toBe('gpt-4o-mini');
+    });
+
+    it('exposes provider id and model on testing providers in single- and multi-provider modes', () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ model: 'gemini-2.5-flash' })],
+      });
+
+      const singleProvider = TestBed.inject(AI_FALLBACK_PROVIDER);
+      expect(singleProvider.id).toBe('fallback');
+      expect(singleProvider.model).toBe('gemini-2.5-flash');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({
+            model: 'default-model',
+            providers: [{ id: 'primary', model: 'gpt-4o' }, { id: 'secondary' }],
+          }),
+        ],
+      });
+
+      const registered = TestBed.inject(AI_PROVIDERS);
+      expect(registered[0]?.provider.id).toBe('primary');
+      expect(registered[0]?.provider.model).toBe('gpt-4o');
+      expect(registered[1]?.provider.id).toBe('secondary');
+      expect(registered[1]?.provider.model).toBe('default-model');
+    });
+
+    it('forwards sessionOptions and full AiPromptOptions onto AiTestRequest including cloned sessions', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ model: 'claude-test' })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const provider = TestBed.inject(AI_FALLBACK_PROVIDER);
+
+      const session = await provider.createSession({
+        systemPrompt: 'You are a terse assistant.',
+        temperature: 0.25,
+        topK: 16,
+      });
+
+      const abortController = new AbortController();
+      const promptOptions = { signal: abortController.signal };
+
+      const p1 = session.prompt('First prompt', promptOptions);
+      const req1 = controller.expectOne('First prompt');
+      expect(req1.sessionOptions).toEqual({
+        systemPrompt: 'You are a terse assistant.',
+        temperature: 0.25,
+        topK: 16,
+      });
+      expect(req1.options).toBe(promptOptions);
+      expect(req1.signal).toBe(abortController.signal);
+      req1.flush('ok');
+      expect(await p1).toBe('ok');
+
+      const cloned = await session.clone!();
+      const p2 = cloned.prompt('Cloned prompt');
+      const req2 = controller.expectOne('Cloned prompt');
+      expect(req2.sessionOptions).toEqual({
+        systemPrompt: 'You are a terse assistant.',
+        temperature: 0.25,
+        topK: 16,
+      });
+      req2.flush('cloned-ok');
+      expect(await p2).toBe('cloned-ok');
+
+      controller.verify();
+    });
+
+    it('updates session usage, cumulativeUsage, and finishReason via flush(), flushStructured(), flushToolTurn(), and complete()', async () => {
+      TestBed.configureTestingModule({
+        providers: [provideAiTesting({ contextWindow: 8192 })],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const provider = TestBed.inject(AI_FALLBACK_PROVIDER);
+      const session = await provider.createSession({});
+
+      // 1. prompt() with shorthand tokens
+      const p1 = session.prompt('Turn 1');
+      controller.expectOne('Turn 1').flush('Reply 1', {
+        inputTokens: 10,
+        outputTokens: 20,
+        finishReason: 'stop',
+        contextUsage: 30,
+      });
+      await p1;
+
+      expect(session.inputTokens).toBe(10);
+      expect(session.outputTokens).toBe(20);
+      expect(session.totalTokens).toBe(30);
+      expect(session.finishReason).toBe('stop');
+      expect(session.contextUsage).toBe(30);
+      expect(session.lastTurnUsage).toEqual({
+        inputTokens: 10,
+        outputTokens: 20,
+        totalTokens: 30,
+      });
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 10,
+        outputTokens: 20,
+        totalTokens: 30,
+        turnCount: 1,
+      });
+
+      // 2. promptStreaming() with complete(metadata)
+      const stream = session.promptStreaming('Turn 2');
+      const req2 = controller.expectOne('Turn 2');
+      req2.emitChunk('chunk-1');
+      req2.complete({
+        usage: { inputTokens: 15, outputTokens: 25, totalTokens: 40, durationMs: 120 },
+        finishReason: 'length',
+        contextUsage: 70,
+      });
+      const chunks: string[] = [];
+      for await (const chunk of stream) {
+        chunks.push(chunk);
+      }
+      expect(chunks).toEqual(['chunk-1']);
+      expect(session.inputTokens).toBe(15);
+      expect(session.outputTokens).toBe(25);
+      expect(session.totalTokens).toBe(40);
+      expect(session.finishReason).toBe('length');
+      expect(session.lastTurnUsage).toEqual({
+        inputTokens: 15,
+        outputTokens: 25,
+        totalTokens: 40,
+        durationMs: 120,
+      });
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 25,
+        outputTokens: 45,
+        totalTokens: 70,
+        turnCount: 2,
+      });
+
+      // 3. promptStructured() with flushStructured(value, metadata)
+      const p3 = session.promptStructured<{ title: string }>('Turn 3', RECIPE_SCHEMA);
+      controller
+        .expectOne('Turn 3')
+        .flushStructured(
+          { title: 'Pasta' },
+          { inputTokens: 5, outputTokens: 10, finishReason: 'stop' },
+        );
+      expect(await p3).toEqual({ title: 'Pasta' });
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 30,
+        outputTokens: 55,
+        totalTokens: 85,
+        turnCount: 3,
+      });
+
+      // 4. promptToolTurn() with flushToolTurn(result, metadata)
+      const p4 = session.promptToolTurn!({
+        messages: [{ role: 'user', content: 'Turn 4' }],
+        tools: [],
+      });
+      controller
+        .expectOne('Turn 4')
+        .flushToolTurn(
+          { text: 'Tool done' },
+          { inputTokens: 8, outputTokens: 12, finishReason: 'tool-calls' },
+        );
+      expect(await p4).toEqual({ text: 'Tool done' });
+      expect(session.finishReason).toBe('tool-calls');
+      expect(session.cumulativeUsage).toEqual({
+        inputTokens: 38,
+        outputTokens: 67,
+        totalTokens: 105,
+        turnCount: 4,
+      });
+
+      controller.verify();
+    });
+
+    it('surfaces provider model, token usage, and finishReason to createAiTelemetryMiddleware() and injectChat()', async () => {
+      const startEvents: AiTelemetryStartEvent[] = [];
+      const finishEvents: AiTelemetryFinishEvent[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting({ model: 'gemini-2.5-flash', contextWindow: 8192 }),
+          provideAi(
+            withMiddleware(
+              createAiTelemetryMiddleware({
+                onStart: (event) => startEvents.push(event),
+                onFinish: (event) => finishEvents.push(event),
+              }),
+            ),
+          ),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const chat = TestBed.runInInjectionContext(() =>
+        injectChat({
+          systemPrompt: 'Answer in one sentence.',
+          samplingMode: { temperature: 0.4, topK: 16 },
+        }),
+      );
+      await flushMicrotasks();
+
+      const pending = chat.sendMessage('Explain signals');
+      await flushMicrotasks();
+
+      const req = controller.expectOne({ method: 'promptStreaming', input: 'Explain signals' });
+      expect(req.sessionOptions?.systemPrompt).toBe('Answer in one sentence.');
+      expect(req.sessionOptions?.samplingMode).toEqual({ temperature: 0.4, topK: 16 });
+
+      req.emitChunk('Signals are reactive primitives.');
+      req.complete({
+        inputTokens: 42,
+        outputTokens: 18,
+        finishReason: 'stop',
+        contextUsage: 60,
+      });
+
+      const reply = await pending;
+      expect(reply?.content).toBe('Signals are reactive primitives.');
+
+      expect(startEvents).toHaveLength(1);
+      expect(startEvents[0]?.model).toBe('gemini-2.5-flash');
+      expect(startEvents[0]?.attributes['gen_ai.request.model']).toBe('gemini-2.5-flash');
+
+      expect(finishEvents).toHaveLength(1);
+      expect(finishEvents[0]?.model).toBe('gemini-2.5-flash');
+      expect(finishEvents[0]?.inputTokens).toBe(42);
+      expect(finishEvents[0]?.outputTokens).toBe(18);
+      expect(finishEvents[0]?.totalTokens).toBe(60);
+      expect(finishEvents[0]?.finishReason).toBe('stop');
+      expect(finishEvents[0]?.attributes['gen_ai.usage.input_tokens']).toBe(42);
+      expect(finishEvents[0]?.attributes['gen_ai.usage.output_tokens']).toBe(18);
+      expect(finishEvents[0]?.attributes['gen_ai.response.finish_reasons']).toEqual(['stop']);
+
+      expect(chat.lastTurnUsage?.()).toEqual({
+        inputTokens: 42,
+        outputTokens: 18,
+        totalTokens: 60,
+      });
+      expect(chat.cumulativeUsage?.()).toEqual({
+        inputTokens: 42,
+        outputTokens: 18,
+        totalTokens: 60,
+        turnCount: 1,
+      });
+
+      controller.verify();
+    });
+  });
+
+  describe('createMockChatPersistenceAdapter() & provideAiChatPersistenceTesting()', () => {
+    it('supports load, save, delete, listThreads, snapshots, call inspection, and error injection', async () => {
+      const initialMessage: AiChatMessage = {
+        id: 'm-1',
+        role: 'user',
+        content: 'Saved earlier',
+        timestamp: 1000,
+      };
+      const adapter = createMockChatPersistenceAdapter({
+        initialThreads: { 'thread-1': [initialMessage] },
+      });
+
+      expect(await adapter.listThreads()).toEqual(['thread-1']);
+      const loaded = await adapter.load('thread-1');
+      expect(loaded).toEqual([initialMessage]);
+      expect(adapter.loadCalls).toEqual(['thread-1']);
+
+      const updated: AiChatMessage[] = [
+        initialMessage,
+        { id: 'm-2', role: 'assistant', content: 'Welcome back', timestamp: 2000 },
+      ];
+      await adapter.save('thread-1', updated);
+      expect(adapter.saveCalls).toHaveLength(1);
+      expect(adapter.saveCalls[0]?.threadId).toBe('thread-1');
+      expect(adapter.getThread('thread-1')).toEqual(updated);
+      expect(adapter.snapshot()).toEqual({ 'thread-1': updated });
+
+      await adapter.delete('thread-1');
+      expect(adapter.deleteCalls).toEqual(['thread-1']);
+      expect(await adapter.load('thread-1')).toBeNull();
+      expect(adapter.calls.map((c) => c.method)).toEqual([
+        'listThreads',
+        'load',
+        'save',
+        'delete',
+        'load',
+      ]);
+
+      adapter.setLoadError('Load failed');
+      await expect(adapter.load('thread-1')).rejects.toThrow('Load failed');
+      adapter.setLoadError(null);
+
+      adapter.setSaveError(new Error('Quota exceeded'));
+      await expect(adapter.save('thread-2', updated)).rejects.toThrow('Quota exceeded');
+      adapter.setSaveError(null);
+
+      adapter.setDeleteError('Delete denied');
+      await expect(adapter.delete('thread-2')).rejects.toThrow('Delete denied');
+      adapter.setDeleteError(null);
+
+      adapter.setThread('thread-3', [initialMessage]);
+      expect(adapter.getThread('thread-3')).toEqual([initialMessage]);
+      adapter.clear(true);
+      expect(adapter.getThread('thread-3')).toBeNull();
+      expect(adapter.calls).toEqual([]);
+    });
+
+    it('hydrates and saves injectChat() threads in TestBed via provideAiChatPersistenceTesting()', async () => {
+      const seededHistory: AiChatMessage[] = [
+        { id: 'seed-1', role: 'user', content: 'Hi before reload', timestamp: 100 },
+        { id: 'seed-2', role: 'assistant', content: 'Hello before reload', timestamp: 200 },
+      ];
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAiTesting(),
+          provideAiChatPersistenceTesting({
+            initialThreads: { 'thread-a': seededHistory },
+          }),
+        ],
+      });
+
+      const controller = TestBed.inject(AiTestingController);
+      const persistence = TestBed.inject(AI_CHAT_PERSISTENCE) as MockChatPersistenceAdapter;
+      const threadId = signal('thread-a');
+
+      const chat = TestBed.runInInjectionContext(() =>
+        injectChat({
+          threadId,
+          persistence: {},
+        }),
+      );
+      TestBed.tick();
+      await flushMicrotasks(8);
+
+      expect(persistence.loadCalls).toEqual(['thread-a']);
+      expect(chat.messages().map((m) => m.content)).toEqual([
+        'Hi before reload',
+        'Hello before reload',
+      ]);
+
+      const pending = chat.sendMessage('Follow-up question');
+      await flushMicrotasks();
+
+      controller.expectOne('Follow-up question').flush('Follow-up answer');
+      await pending;
+      await flushMicrotasks();
+
+      expect(persistence.saveCalls.length).toBeGreaterThanOrEqual(1);
+      const latestSaved = persistence.getThread('thread-a');
+      expect(latestSaved?.map((m) => m.content)).toEqual([
+        'Hi before reload',
+        'Hello before reload',
+        'Follow-up question',
+        'Follow-up answer',
+      ]);
+
       controller.verify();
     });
   });

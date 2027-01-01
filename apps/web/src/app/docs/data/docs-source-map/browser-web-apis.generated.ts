@@ -144,6 +144,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 37,
     endLine: 95,
   },
+  '/docs/browser-web-apis/inject-drop-zone': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-drop-zone.ts',
+    startLine: 101,
+    endLine: 279,
+  },
   '/docs/browser-web-apis/inject-element-bounding': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-element-bounding.ts',
     startLine: 94,
@@ -153,6 +158,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-event-listener.ts',
     startLine: 57,
     endLine: 192,
+  },
+  '/docs/browser-web-apis/inject-file-dialog': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-file-dialog.ts',
+    startLine: 112,
+    endLine: 259,
   },
   '/docs/browser-web-apis/inject-infinite-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',

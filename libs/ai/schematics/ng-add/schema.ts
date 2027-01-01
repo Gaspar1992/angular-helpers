@@ -1,3 +1,5 @@
+import type { BuiltInProviderPreset } from '../provider-presets';
+
 export type AiFeatureOption =
   | 'built-in-prompt'
   | 'tool-registry'
@@ -5,15 +7,12 @@ export type AiFeatureOption =
   | 'provider'
   | 'routing-policy'
   | 'task-prompt-fallback'
+  | 'chat-persistence'
+  | 'middleware'
+  | 'interceptors'
   | 'webmcp';
 
-export type AiProviderPresetOption =
-  | 'none'
-  | 'http-proxy'
-  | 'openai'
-  | 'gemini'
-  | 'anthropic'
-  | 'ollama';
+export type AiProviderPresetOption = 'none' | BuiltInProviderPreset;
 
 export type AiRoutingPolicyOption = 'built-in-first' | 'ready-first' | 'fallback-first';
 

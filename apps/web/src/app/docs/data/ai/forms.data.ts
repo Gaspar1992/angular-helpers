@@ -7,7 +7,7 @@ export const AI_FORMS_SERVICES: ServiceDoc[] = [
     apiName: '@angular-helpers/ai/forms',
     symbolKind: 'utility',
     description:
-      'Optional secondary entry point (`@angular-helpers/ai/forms`) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: `injectAiFormAutofill` for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; `injectAiFieldCompletion` for debounced abortable inline suggestions; and `createAiAsyncValidator` for debounced semantic validation.',
+      'Optional secondary entry point (`@angular-helpers/ai/forms`) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: `injectAiFormAutofill` for streaming dirty-protected autofill with staged preview, `FormArray` factories, selective apply, revert snapshots, and schema error mapping; `injectAiFieldCompletion` for debounced abortable inline suggestions; and `createAiAsyncValidator` / `createAiSignalFormValidator` for debounced semantic validation.',
     scope: 'injection-context',
     importPath: '@angular-helpers/ai/forms',
     releaseChannel: 'next',
@@ -20,7 +20,7 @@ export const AI_FORMS_SERVICES: ServiceDoc[] = [
         signature:
           'injectAiFormAutofill<const Schema extends AiSchema, TForm extends AiFormTarget<InferAiSchema<Schema>>>(options: AiFormAutofillOptions<Schema, TForm>): AiFormAutofillHandle<InferAiSchema<Schema>>',
         description:
-          'Streams `DeepPartial<T>` previews on top of `injectStructuredObject()` into a Reactive `FormGroup` or Signal Form target with `preserveDirty: true` by default, staged preview, selective `apply()`, one-step `revert()` snapshots, and path-indexed `AiSchemaValidationError` mapping.',
+          'Streams `DeepPartial<T>` previews on top of `injectStructuredObject()` into a Reactive `FormGroup` or Signal Form target with `preserveDirty: true` by default, optional `arrayItemFactories` for `FormArray` resizing, staged preview, selective `apply()`, one-step `revert()` snapshots, and path-indexed `AiSchemaValidationError` mapping.',
         returns: 'AiFormAutofillHandle<InferAiSchema<Schema>>',
       },
       {
@@ -36,15 +36,23 @@ export const AI_FORMS_SERVICES: ServiceDoc[] = [
         signature:
           'createAiAsyncValidator<T = unknown>(options: AiAsyncValidatorOptions<T>): AsyncValidatorFn',
         description:
-          'Creates a debounced, abortable Angular `AsyncValidatorFn` that evaluates semantic criteria and returns standard Angular `ValidationErrors` when invalid.',
+          'Creates a debounced, abortable Angular `AsyncValidatorFn` that waits for initial provider availability probes within `availabilityTimeoutMs`, evaluates semantic criteria, and returns standard Angular `ValidationErrors` when invalid.',
         returns: 'AsyncValidatorFn',
+      },
+      {
+        name: 'createAiSignalFormValidator',
+        signature:
+          'createAiSignalFormValidator<T = unknown>(options: AiSignalFormAsyncValidatorOptions<T>): AiSignalFormAsyncValidatorFn<T>',
+        description:
+          'Creates a debounced, abortable semantic AI async validator for Angular Signal Forms (accepting an `AiSignalFormField`, `FieldContext`-compatible object, or plain `Signal`) without statically importing `@angular/forms/signals`, resolving to an `AiSignalFormValidationError` when invalid or `null` when valid.',
+        returns: 'AiSignalFormAsyncValidatorFn<T>',
       },
       {
         name: 'applyAiSchemaErrorsToForm',
         signature:
           'applyAiSchemaErrorsToForm<T>(target: AiFormTarget<T>, error: AiSchemaValidationError, errorKey?: string): { readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>; readonly clear: () => void }',
         description:
-          'Maps `AiSchemaValidationError` issues onto matching Angular Reactive Form controls by field path without clobbering unrelated control errors.',
+          'Maps `AiSchemaValidationError` issues onto matching Angular Reactive Form controls or structurally typed Signal Form fields by path without clobbering unrelated control errors.',
         returns:
           '{ readonly fieldErrors: Readonly<Record<string, readonly AiSchemaValidationIssue[]>>; readonly clear: () => void }',
       },

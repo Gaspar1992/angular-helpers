@@ -21,8 +21,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/yjs/inject-yjs-websocket': {
     sourcePath: 'libs/yjs/websocket/src/index.ts',
-    startLine: 85,
-    endLine: 379,
+    startLine: 166,
+    endLine: 816,
   },
   '/docs/yjs/yjs-provider': {
     sourcePath: 'libs/yjs/src/yjs-provider.service.ts',

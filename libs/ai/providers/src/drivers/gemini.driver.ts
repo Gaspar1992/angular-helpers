@@ -26,7 +26,7 @@ import type {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireChunk } from './driver-utils';
+import { buildWireChunk, buildWireUsage } from './driver-utils';
 
 interface GeminiContentEntry {
   readonly role: 'user' | 'model';
@@ -465,30 +465,22 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
     );
 
     const usageMeta = frame['usageMetadata'] as Record<string, unknown> | undefined;
-    const inputTokens =
-      typeof usageMeta?.['promptTokenCount'] === 'number'
-        ? usageMeta['promptTokenCount']
-        : undefined;
-    const outputTokens =
-      typeof usageMeta?.['candidatesTokenCount'] === 'number'
-        ? usageMeta['candidatesTokenCount']
-        : undefined;
-    const totalTokens =
-      typeof usageMeta?.['totalTokenCount'] === 'number'
-        ? usageMeta['totalTokenCount']
-        : inputTokens !== undefined || outputTokens !== undefined
-          ? (inputTokens ?? 0) + (outputTokens ?? 0)
-          : undefined;
-
-    const usage =
-      inputTokens !== undefined || outputTokens !== undefined || totalTokens !== undefined
-        ? {
-            ...(inputTokens !== undefined ? { inputTokens } : {}),
-            ...(outputTokens !== undefined ? { outputTokens } : {}),
-            ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
-            ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
-          }
-        : undefined;
+    const usage = buildWireUsage({
+      inputTokens:
+        typeof usageMeta?.['promptTokenCount'] === 'number'
+          ? usageMeta['promptTokenCount']
+          : undefined,
+      outputTokens:
+        typeof usageMeta?.['candidatesTokenCount'] === 'number'
+          ? usageMeta['candidatesTokenCount']
+          : undefined,
+      contextUsage:
+        typeof usageMeta?.['totalTokenCount'] === 'number'
+          ? usageMeta['totalTokenCount']
+          : undefined,
+      contextWindow: config.contextWindow,
+      deriveContextUsageFromTotal: true,
+    });
 
     return buildWireChunk(text.length > 0 ? text : undefined, toolCalls, usage, finishReason);
   },

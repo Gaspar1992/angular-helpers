@@ -4,12 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 import {
   NON_TS_DOC_LIBRARIES,
   assertSnippetLibraryCoverage,
   checkSnippetLibraryCoverage,
 } from './lib/snippet-coverage.ts';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
+
+const { PACKAGE_DOC_DATASETS } = await tsImport('./lib/docs-datasets.ts', import.meta.url);
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERIFY_SNIPPETS_PATH = path.join(REPO_ROOT, 'scripts', 'verify-snippets.ts');
@@ -36,74 +39,6 @@ function writeManifest(rootDir, slug, manifest) {
   const manifestPath = path.join(rootDir, 'libs', slug, 'package.json');
   fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
-}
-
-/**
- * Extracts top-level keys from a `const <CONST_NAME>: ... = { ... };` object literal
- * in `scripts/verify-snippets.ts`.
- */
-function parseObjectLiteralKeys(source, constName) {
-  const startMatch = new RegExp(`const\\s+${constName}\\b[^=]*=\\s*\\{`).exec(source);
-  assert.ok(startMatch, `Expected ${constName} object literal in scripts/verify-snippets.ts`);
-
-  const keys = [];
-  let i = startMatch.index + startMatch[0].length;
-  let depth = 1;
-  let quote = null;
-
-  while (i < source.length && depth > 0) {
-    const ch = source[i];
-    const prev = source[i - 1];
-
-    if (quote) {
-      if (ch === quote && prev !== '\\') {
-        quote = null;
-      }
-      i++;
-      continue;
-    }
-
-    if (ch === '/' && source[i + 1] === '/') {
-      const nl = source.indexOf('\n', i);
-      i = nl === -1 ? source.length : nl + 1;
-      continue;
-    }
-
-    if (ch === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
-      continue;
-    }
-
-    if (ch === '{') {
-      depth++;
-      i++;
-      continue;
-    }
-
-    if (ch === '}') {
-      depth--;
-      i++;
-      continue;
-    }
-
-    if (depth === 1) {
-      const rest = source.slice(i);
-      const keyMatch = /^(?:(['"])([a-z0-9-]+)\1|([a-zA-Z0-9_$]+))\s*:/.exec(rest);
-      if (keyMatch) {
-        keys.push(keyMatch[2] ?? keyMatch[3]);
-        i += keyMatch[0].length;
-        continue;
-      }
-    }
-
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch;
-    }
-    i++;
-  }
-
-  return keys;
 }
 
 /**
@@ -147,12 +82,20 @@ afterEach(() => {
 });
 
 describe('verify-snippets opt-out discovery and workspace library parity', () => {
-  it('registers every publishable library under libs/ in TS_DOC_DATASETS or NON_TS_DOC_LIBRARIES', () => {
-    const source = fs.readFileSync(VERIFY_SNIPPETS_PATH, 'utf8');
-    const tsDocLibraries = parseObjectLiteralKeys(source, 'TS_DOC_DATASETS');
-    const nonTsDocLibraries = parseObjectLiteralKeys(source, 'NON_TS_DOC_DATASETS');
+  it('registers every publishable library under libs/ in PACKAGE_DOC_DATASETS and partitions TS vs NON_TS_DOC_LIBRARIES', () => {
+    const tsDocLibraries = PACKAGE_DOC_DATASETS.filter(
+      ({ packageId }) => !Object.hasOwn(NON_TS_DOC_LIBRARIES, packageId),
+    ).map(({ packageId }) => packageId);
+    const nonTsDocLibraries = PACKAGE_DOC_DATASETS.filter(({ packageId }) =>
+      Object.hasOwn(NON_TS_DOC_LIBRARIES, packageId),
+    ).map(({ packageId }) => packageId);
 
+    const testingDataset = PACKAGE_DOC_DATASETS.find(({ packageId }) => packageId === 'testing');
     assert.ok(tsDocLibraries.includes('testing'), 'Expected testing docs dataset to be registered');
+    assert.ok(
+      testingDataset && testingDataset.docs.length > 0,
+      'Expected testing docs dataset to contain documented entries',
+    );
     assert.deepEqual(nonTsDocLibraries, Object.keys(NON_TS_DOC_LIBRARIES));
 
     const result = assertSnippetLibraryCoverage(REPO_ROOT, tsDocLibraries, NON_TS_DOC_LIBRARIES);
@@ -168,7 +111,7 @@ describe('verify-snippets opt-out discovery and workspace library parity', () =>
     );
   });
 
-  it('uses DEMO_REGISTRY and TESTING_SERVICES without static per-snippet allowlists and preserves strict ngc flags', () => {
+  it('uses DEMO_REGISTRY and shared PACKAGE_DOC_DATASETS without static per-snippet allowlists and preserves strict ngc flags', () => {
     const source = fs.readFileSync(VERIFY_SNIPPETS_PATH, 'utf8');
 
     assert.match(
@@ -177,7 +120,14 @@ describe('verify-snippets opt-out discovery and workspace library parity', () =>
     );
     assert.match(
       source,
-      /import\s*\{\s*TESTING_SERVICES\s*\}\s*from\s*'\.\.\/apps\/web\/src\/app\/docs\/data\/testing\.data'/,
+      /import\s*\{\s*PACKAGE_DOC_DATASETS\s*\}\s*from\s*'\.\/lib\/docs-datasets\.ts'/,
+    );
+    const testingDataset = PACKAGE_DOC_DATASETS.find(({ packageId }) => packageId === 'testing');
+    assert.ok(
+      testingDataset &&
+        testingDataset.docs.length > 0 &&
+        !Object.hasOwn(NON_TS_DOC_LIBRARIES, 'testing'),
+      'Expected testing docs dataset to be covered by PACKAGE_DOC_DATASETS for ngc compilation',
     );
     assert.doesNotMatch(source, /COVERED_BROWSER_API_SNIPPET_IDS/);
     assert.doesNotMatch(source, /COVERED_DOC_EXAMPLES/);

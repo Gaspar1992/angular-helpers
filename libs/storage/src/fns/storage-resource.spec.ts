@@ -1046,6 +1046,7 @@ describe('storageResource', () => {
         expect(mockTransport.read).toHaveBeenCalledWith('sr:prefs', {
           serializer: 'json',
           storageType: 'local',
+          prefix: 'sr',
         });
         expect(res.value()).toEqual({ theme: 'dark', fontSize: 14 });
 
@@ -1059,6 +1060,7 @@ describe('storageResource', () => {
         expect(mockTransport.delete).toHaveBeenCalledWith('sr:prefs', {
           serializer: 'json',
           storageType: 'local',
+          prefix: 'sr',
         });
         expect(res.value()).toEqual({ theme: 'light', fontSize: 14 });
 

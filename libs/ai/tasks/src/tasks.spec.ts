@@ -1,13 +1,26 @@
-import { PLATFORM_ID, type EnvironmentProviders, type Provider } from '@angular/core';
+import {
+  Injectable,
+  PLATFORM_ID,
+  type EnvironmentProviders,
+  type Provider,
+  inject,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   type AiAvailability,
+  type AiInterceptorFn,
+  type AiInterceptorRequest,
   type AiProvider,
   type AiSession,
   type AiSessionOptions,
+  type AiTelemetryFinishEvent,
+  type AiTelemetryStartEvent,
+  createAiTelemetryMiddleware,
   provideAi,
+  withAiInterceptors,
   withBuiltInPrompt,
   withFallbackProvider,
+  withMiddleware,
   withProvider,
   withRoutingPolicy,
 } from '@angular-helpers/ai';
@@ -1878,5 +1891,127 @@ describe('@angular-helpers/ai/tasks', () => {
         summarizer.destroy();
       },
     );
+
+    it('runs withAiInterceptors() inside injection context with providerId and fallback provider.model during task prompt fallback', async () => {
+      @Injectable({ providedIn: 'root' })
+      class TaskInterceptorAuditService {
+        readonly entries: string[] = [];
+      }
+
+      const seenRequests: AiInterceptorRequest[] = [];
+      const redactor: AiInterceptorFn = (req, next) => {
+        const audit = inject(TaskInterceptorAuditService);
+        audit.entries.push(`${req.operation}:${req.providerId ?? 'none'}:${req.model ?? 'none'}`);
+        seenRequests.push(req);
+        const sanitized =
+          typeof req.input === 'string'
+            ? req.input.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED]')
+            : req.input;
+        return next({ ...req, input: sanitized });
+      };
+
+      const providerInputs: string[] = [];
+      const mockProvider: AiProvider = {
+        ...createMockAiProvider({
+          promptResult: 'summary-ok',
+        }),
+        id: 'cloud-fallback',
+        model: 'gpt-4o-mini',
+        createSession: vi.fn().mockImplementation(async () => ({
+          prompt: vi.fn().mockImplementation(async (input: unknown) => {
+            providerInputs.push(String(input));
+            return `summary:${String(input)}`;
+          }),
+          promptStreaming: vi.fn().mockImplementation(function* () {
+            yield 'stream-chunk';
+          }),
+          promptStructured: vi.fn().mockResolvedValue({}),
+          destroy: vi.fn(),
+        })),
+      };
+
+      configureTestBed([
+        provideAi(
+          withProvider('cloud-fallback', () => mockProvider),
+          withAiInterceptors(redactor),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const audit = TestBed.inject(TaskInterceptorAuditService);
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+
+      const result = await summarizer.summarize('Patient SSN 123-45-6789');
+      expect(result).toBe('summary:Patient SSN [REDACTED]');
+      expect(providerInputs).toEqual(['Patient SSN [REDACTED]']);
+      expect(audit.entries).toEqual(['prompt:cloud-fallback:gpt-4o-mini']);
+      expect(seenRequests).toHaveLength(1);
+      expect(seenRequests[0].providerId).toBe('cloud-fallback');
+      expect(seenRequests[0].model).toBe('gpt-4o-mini');
+
+      summarizer.destroy();
+    });
+
+    it('lets outer telemetry middleware observe inner interceptor short-circuits during task prompt fallback', async () => {
+      const starts: AiTelemetryStartEvent[] = [];
+      const finishes: AiTelemetryFinishEvent[] = [];
+      const promptSpy = vi.fn().mockResolvedValue('should-not-run');
+
+      const mockProvider: AiProvider = {
+        kind: 'fallback',
+        id: 'openai',
+        model: 'gpt-4.1-mini',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue({
+          prompt: promptSpy,
+          promptStreaming: vi.fn(),
+          promptStructured: vi.fn(),
+          destroy: vi.fn(),
+        }),
+      };
+
+      const telemetryMw = createAiTelemetryMiddleware({
+        onStart: (e) => starts.push(e),
+        onFinish: (e) => finishes.push(e),
+      });
+
+      const cacheInterceptor: AiInterceptorFn = (req, next) => {
+        if (req.operation === 'prompt') {
+          return Promise.resolve('cached-task-summary');
+        }
+        return next(req);
+      };
+
+      configureTestBed([
+        provideAi(
+          withProvider('openai', () => mockProvider),
+          withMiddleware(telemetryMw),
+          withAiInterceptors(cacheInterceptor),
+          withTaskPromptFallback(),
+        ),
+      ]);
+
+      const summarizer = TestBed.runInInjectionContext(() => injectSummarizer());
+      await flushMicrotasks();
+
+      await expect(summarizer.summarize('some text')).resolves.toBe('cached-task-summary');
+      expect(promptSpy).not.toHaveBeenCalled();
+      expect(starts).toHaveLength(1);
+      expect(starts[0]).toMatchObject({
+        operation: 'prompt',
+        providerId: 'openai',
+        model: 'gpt-4.1-mini',
+      });
+      expect(finishes).toHaveLength(1);
+      expect(finishes[0]).toMatchObject({
+        operation: 'prompt',
+        providerId: 'openai',
+        model: 'gpt-4.1-mini',
+        aborted: false,
+      });
+
+      summarizer.destroy();
+    });
   });
 });

@@ -51,8 +51,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/history-signal': {
     sourcePath: 'libs/core/src/fns/history-signal.ts',
-    startLine: 63,
-    endLine: 175,
+    startLine: 94,
+    endLine: 301,
   },
   '/docs/core/inject-error-boundary-reporter': {
     sourcePath: 'libs/core/src/fns/inject-error-boundary-reporter.ts',

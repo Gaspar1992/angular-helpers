@@ -27,7 +27,7 @@ import {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireChunk } from './driver-utils';
+import { buildWireChunk, buildWireUsage } from './driver-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 
@@ -506,19 +506,13 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     const usageRaw = (frame['usage'] ?? messageObj?.['usage']) as
       | Record<string, unknown>
       | undefined;
-    const inputTokens =
-      typeof usageRaw?.['input_tokens'] === 'number' ? usageRaw['input_tokens'] : undefined;
-    const outputTokens =
-      typeof usageRaw?.['output_tokens'] === 'number' ? usageRaw['output_tokens'] : undefined;
-
-    const usage =
-      inputTokens !== undefined || outputTokens !== undefined
-        ? {
-            ...(inputTokens !== undefined ? { inputTokens } : {}),
-            ...(outputTokens !== undefined ? { outputTokens } : {}),
-            ...(config.contextWindow !== undefined ? { contextWindow: config.contextWindow } : {}),
-          }
-        : undefined;
+    const usage = buildWireUsage({
+      inputTokens:
+        typeof usageRaw?.['input_tokens'] === 'number' ? usageRaw['input_tokens'] : undefined,
+      outputTokens:
+        typeof usageRaw?.['output_tokens'] === 'number' ? usageRaw['output_tokens'] : undefined,
+      contextWindow: config.contextWindow,
+    });
 
     return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
   },

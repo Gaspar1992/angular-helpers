@@ -260,8 +260,15 @@ export class DefaultStorageTransport implements StorageTransport {
     this.notifyLocalDelete(key, storage, options?.origin);
   }
 
-  private notifyLocalClear(storage: Storage, writerOrigin: string | undefined): void {
-    for (const callbacks of Array.from(this.storageListeners.values())) {
+  private notifyLocalClear(
+    storage: Storage,
+    writerOrigin: string | undefined,
+    keyPrefix?: string,
+  ): void {
+    for (const [listenerKey, callbacks] of Array.from(this.storageListeners.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(callbacks)) {
         if (
           callbacks.has(entry) &&
@@ -361,15 +368,29 @@ export class DefaultStorageTransport implements StorageTransport {
       return;
     }
 
-    storage.clear();
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
+    if (keyPrefix) {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key !== null && key.startsWith(keyPrefix)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        storage.removeItem(key);
+      }
+    } else {
+      storage.clear();
+    }
     await Promise.resolve();
-    this.notifyLocalClear(storage, options?.origin);
+    this.notifyLocalClear(storage, options?.origin, keyPrefix);
   }
 
   async keys(options?: StorageSignalOptions): Promise<string[]> {
     const storageType = this.assertSupported(options);
     if (storageType === 'memory' || !this.platform.isBrowser) {
-      return this.inMemory.keys();
+      return this.inMemory.keys(options);
     }
 
     const storage = this.getWebStorage(storageType);
@@ -377,10 +398,16 @@ export class DefaultStorageTransport implements StorageTransport {
       return [];
     }
 
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const result: string[] = [];
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (key !== null) {
+      if (key === null) continue;
+      if (keyPrefix) {
+        if (key.startsWith(keyPrefix)) {
+          result.push(key.slice(keyPrefix.length));
+        }
+      } else {
         result.push(key);
       }
     }
@@ -403,14 +430,16 @@ export class DefaultStorageTransport implements StorageTransport {
       return [];
     }
 
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const result: Array<[string, T]> = [];
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
       if (key === null) continue;
+      if (keyPrefix && !key.startsWith(keyPrefix)) continue;
       const raw = storage.getItem(key);
       if (raw === null) continue;
       try {
-        result.push([key, JSON.parse(raw) as T]);
+        result.push([keyPrefix ? key.slice(keyPrefix.length) : key, JSON.parse(raw) as T]);
       } catch (err) {
         this.logger.error(`[DefaultStorageTransport] Error reading key:`, key, err);
       }

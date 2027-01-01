@@ -64,6 +64,7 @@ export function injectAiFormAutofill<
     preserveDirty: _preserveDirty,
     mode: _mode,
     validationErrorKey: _validationErrorKey,
+    arrayItemFactories,
     ...structuredOptions
   } = options;
 
@@ -128,6 +129,7 @@ export function injectAiFormAutofill<
             captureSnapshotIfNeeded(false);
             const result = patchFormTarget(form, currentPreview, {
               preserveDirty: defaultPreserveDirty,
+              arrayItemFactories,
             });
             if (result.appliedFields.length > 0) {
               canRevert.set(true);
@@ -165,6 +167,7 @@ export function injectAiFormAutofill<
         captureSnapshotIfNeeded(false);
         const applyRes = patchFormTarget(form, result, {
           preserveDirty: defaultPreserveDirty,
+          arrayItemFactories,
         });
         if (applyRes.appliedFields.length > 0) {
           canRevert.set(true);
@@ -200,6 +203,7 @@ export function injectAiFormAutofill<
     const result = patchFormTarget(form, currentPreview, {
       preserveDirty,
       fields: normalized.fields,
+      arrayItemFactories,
     });
 
     if (result.appliedFields.length > 0) {
@@ -216,7 +220,7 @@ export function injectAiFormAutofill<
     if (!hasRevertSnapshot) {
       return false;
     }
-    restoreFormSnapshot(form, revertSnapshot);
+    restoreFormSnapshot(form, revertSnapshot, arrayItemFactories);
     revertSnapshot = undefined;
     hasRevertSnapshot = false;
     canRevert.set(false);

@@ -19,16 +19,16 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 
 ## Installation
 
-Install with Angular CLI schematics:
+Install the `@next` preview (`22.0.0-next.2`, including all seven entry points and schematic options) with Angular CLI schematics:
 
 ```bash
-ng add @angular-helpers/ai
+ng add @angular-helpers/ai@next
 ```
 
 Select the tree-shakable features, built-in provider preset, and routing policy you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
 
 ```bash
-ng add @angular-helpers/ai \
+ng add @angular-helpers/ai@next \
   --features=built-in-prompt,provider,routing-policy,task-prompt-fallback,tool-registry \
   --provider-preset=http-proxy \
   --routing-policy=ready-first
