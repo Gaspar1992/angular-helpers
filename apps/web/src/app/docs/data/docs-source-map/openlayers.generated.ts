@@ -86,8 +86,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/tile-layer.component.ts',
-    startLine: 16,
-    endLine: 102,
+    startLine: 6,
+    endLine: 37,
   },
   '/docs/openlayers/time-service': {
     sourcePath: 'libs/openlayers/core/src/services/time.service.ts',
