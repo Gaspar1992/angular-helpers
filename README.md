@@ -34,7 +34,7 @@
 
 ### Domain Secondary Entry Points
 
-For optimal tree-shaking, `@angular-helpers/browser-web-apis` and `@angular-helpers/security` also expose 14 domain-focused secondary entry points:
+For optimal tree-shaking, `@angular-helpers/browser-web-apis` and `@angular-helpers/security` also expose 16 domain-focused secondary entry points:
 
 | Entry Point                                                                      | Purpose                                                                                                   | Docs                                                                                             |
 | :------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |

@@ -37,6 +37,44 @@ export interface SearchResult {
   lang?: 'en' | 'es';
 }
 
+export interface SearchResponse {
+  results: SearchResult[];
+  unfilteredCount: number;
+}
+
+export function resolveSearchPackageId(
+  res: SearchResult,
+  knownPackageIds: ReadonlySet<string>,
+): string | null {
+  if (res.packageId) {
+    return res.packageId;
+  }
+  const path = (res.url ?? '').split(/[?#]/)[0];
+  if (path.startsWith('/docs/')) {
+    const seg = path.slice('/docs/'.length).split('/')[0];
+    return knownPackageIds.has(seg) ? seg : null;
+  }
+  if (path.startsWith('/demo/')) {
+    const seg = path.slice('/demo/'.length).split('/')[0];
+    if (seg === 'browser-apis') return 'browser-web-apis';
+    return knownPackageIds.has(seg) ? seg : null;
+  }
+  return null;
+}
+
+export function resolveSearchCategory(res: SearchResult): Exclude<SearchFilterCategory, 'all'> {
+  if (res.category) {
+    return res.category;
+  }
+  if (res.type === 'demo') {
+    return 'demos';
+  }
+  if (res.type === 'blog') {
+    return 'guides';
+  }
+  return 'services';
+}
+
 export interface HighlightSegment {
   text: string;
   highlighted: boolean;
