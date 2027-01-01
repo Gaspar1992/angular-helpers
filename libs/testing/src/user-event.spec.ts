@@ -1177,4 +1177,201 @@ describe('createUserEvent and RenderResult.user', () => {
       expect(component.dblClicks()).toBe(1);
     });
   });
+
+  describe('Tab focus discovery optimizations', () => {
+    it('preserves exact document order across mixed focusable element types and skips non-focusables', async () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <a id="a-no-href">Not a link</a>
+        <a id="a-href" href="#section">Link</a>
+        <input id="hidden-lower" type="hidden" value="x" />
+        <input id="hidden-upper" type="HIDDEN" value="y" />
+        <input id="text-input" type="text" />
+        <div id="tab-neg" tabindex="-1">Negative tabindex</div>
+        <div id="tab-zero" tabindex="0">Zero tabindex</div>
+        <select id="select-el"><option value="1">One</option></select>
+        <div id="orphan-wrapper"><summary id="orphan-summary">Orphan summary</summary></div>
+        <details id="details-el"><summary id="details-summary">Details summary</summary></details>
+        <textarea id="textarea-el"></textarea>
+        <button id="btn-el" type="button">Button</button>
+      `;
+      document.body.appendChild(container);
+      try {
+        const user = createUserEvent();
+        const visited: string[] = [];
+        for (let i = 0; i < 7; i++) {
+          await user.tab({ focusTrap: container });
+          visited.push((document.activeElement as HTMLElement).id);
+        }
+        expect(visited).toEqual([
+          'a-href',
+          'text-input',
+          'tab-zero',
+          'select-el',
+          'details-summary',
+          'textarea-el',
+          'btn-el',
+        ]);
+      } finally {
+        container.remove();
+      }
+    });
+
+    it('orders positive tabindex values ascending with document-order tie-breaking before normal focusables', async () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <button id="normal-1" type="button">Normal 1</button>
+        <button id="pos-2-first" type="button" tabindex="2">Pos 2 First</button>
+        <a id="pos-1" href="#one" tabindex="1">Pos 1</a>
+        <input id="pos-2-second" type="text" tabindex="2" />
+        <div id="normal-2" tabindex="0">Normal 2</div>
+      `;
+      document.body.appendChild(container);
+      try {
+        const user = createUserEvent();
+        const visited: string[] = [];
+        for (let i = 0; i < 5; i++) {
+          await user.tab({ focusTrap: container });
+          visited.push((document.activeElement as HTMLElement).id);
+        }
+        expect(visited).toEqual(['pos-1', 'pos-2-first', 'pos-2-second', 'normal-1', 'normal-2']);
+      } finally {
+        container.remove();
+      }
+    });
+
+    it('respects hidden, inline, and CSS-computed visibility on ancestors (including above focusTrap) without stale caching across presses', async () => {
+      const style = document.createElement('style');
+      style.textContent = `
+        .css-display-none { display: none; }
+        .css-visibility-hidden { visibility: hidden; }
+      `;
+      document.head.appendChild(style);
+
+      const outer = document.createElement('div');
+      outer.innerHTML = `
+        <div id="trap">
+          <button id="visible-1" type="button">Visible 1</button>
+          <div hidden><button id="in-hidden-attr" type="button">Hidden attr</button></div>
+          <div style="display: none"><button id="in-inline-none" type="button">Inline none</button></div>
+          <div style="visibility: hidden"><button id="in-inline-vis" type="button">Inline vis</button></div>
+          <div class="css-display-none"><button id="in-css-none" type="button">CSS none</button></div>
+          <div class="css-visibility-hidden"><button id="in-css-vis" type="button">CSS vis</button></div>
+          <div id="dynamic-wrapper" class="css-display-none">
+            <button id="dynamic-btn" type="button">Dynamic</button>
+          </div>
+          <button id="visible-2" type="button">Visible 2</button>
+        </div>
+      `;
+      document.body.appendChild(outer);
+      try {
+        const user = createUserEvent();
+        const trap = outer.querySelector('#trap')!;
+        const dynamicWrapper = outer.querySelector('#dynamic-wrapper')!;
+
+        await user.tab({ focusTrap: trap });
+        expect((document.activeElement as HTMLElement).id).toBe('visible-1');
+
+        await user.tab({ focusTrap: trap });
+        expect((document.activeElement as HTMLElement).id).toBe('visible-2');
+
+        // Reveal dynamic wrapper between Tab presses to verify cache is per-call, never stale
+        dynamicWrapper.classList.remove('css-display-none');
+        await user.tab({ shift: true, focusTrap: trap });
+        expect((document.activeElement as HTMLElement).id).toBe('dynamic-btn');
+
+        // Hide ancestor above focusTrap: no descendant should receive focus
+        outer.setAttribute('hidden', '');
+        const previousActive = document.activeElement as HTMLElement;
+        await user.tab({ focusTrap: trap });
+        expect(document.activeElement).toBe(previousActive);
+      } finally {
+        outer.remove();
+        style.remove();
+      }
+    });
+
+    it('respects disabled fieldsets while keeping controls inside the first legend focusable via Tab', async () => {
+      const container = document.createElement('div');
+      container.innerHTML = `
+        <button id="before" type="button">Before</button>
+        <fieldset disabled>
+          <legend><button id="first-legend-btn" type="button">First Legend</button></legend>
+          <legend><button id="second-legend-btn" type="button">Second Legend</button></legend>
+          <input id="fieldset-input" type="text" />
+          <button id="fieldset-btn" type="button">Disabled Fieldset Button</button>
+        </fieldset>
+        <button id="after" type="button">After</button>
+      `;
+      document.body.appendChild(container);
+      try {
+        const user = createUserEvent();
+        const visited: string[] = [];
+        for (let i = 0; i < 3; i++) {
+          await user.tab({ focusTrap: container });
+          visited.push((document.activeElement as HTMLElement).id);
+        }
+        expect(visited).toEqual(['before', 'first-legend-btn', 'after']);
+      } finally {
+        container.remove();
+      }
+    });
+
+    it('makes zero getComputedStyle calls when Tab keydown calls preventDefault() and memoizes shared ancestors otherwise', async () => {
+      const container = document.createElement('div');
+      const sharedParent = document.createElement('div');
+      const wrapper = document.createElement('div');
+      sharedParent.appendChild(wrapper);
+      for (let i = 0; i < 10; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `memo-btn-${i}`;
+        btn.textContent = `Btn ${i}`;
+        wrapper.appendChild(btn);
+      }
+      container.appendChild(sharedParent);
+      document.body.appendChild(container);
+
+      const gcsSpy = vi.spyOn(window, 'getComputedStyle');
+      try {
+        const user = createUserEvent();
+        const firstBtn = container.querySelector<HTMLButtonElement>('#memo-btn-0')!;
+        const secondBtn = container.querySelector<HTMLButtonElement>('#memo-btn-1')!;
+        firstBtn.focus();
+
+        // Prevented Tab keydown must skip DOM focus discovery completely
+        const keyupEvents: string[] = [];
+        const preventTab = (e: KeyboardEvent): void => {
+          if (e.key === 'Tab') {
+            e.preventDefault();
+          }
+        };
+        const recordKeyup = (e: KeyboardEvent): void => {
+          keyupEvents.push(e.key);
+        };
+        firstBtn.addEventListener('keydown', preventTab);
+        firstBtn.addEventListener('keyup', recordKeyup);
+
+        gcsSpy.mockClear();
+        await user.tab({ focusTrap: container });
+        expect(gcsSpy).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(firstBtn);
+        expect(keyupEvents).toEqual(['Tab']);
+
+        // Unprevented Tab keydown computes style for each shared ancestor at most once
+        firstBtn.removeEventListener('keydown', preventTab);
+        gcsSpy.mockClear();
+        await user.tab({ focusTrap: container });
+        expect(document.activeElement).toBe(secondBtn);
+
+        const sharedParentCalls = gcsSpy.mock.calls.filter(([el]) => el === sharedParent).length;
+        const wrapperCalls = gcsSpy.mock.calls.filter(([el]) => el === wrapper).length;
+        expect(sharedParentCalls).toBe(1);
+        expect(wrapperCalls).toBe(1);
+      } finally {
+        gcsSpy.mockRestore();
+        container.remove();
+      }
+    });
+  });
 });
