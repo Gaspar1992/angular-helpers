@@ -632,6 +632,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'PasswordStrengthService', route: '/docs/security/password-strength' },
           { label: 'HibpService', route: '/docs/security/hibp' },
           { label: 'CsrfService', route: '/docs/security/csrf' },
+          {
+            label: 'OAuthPkceService',
+            route: '/docs/security/oauth-pkce',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           { label: 'RateLimiterService', route: '/docs/security/rate-limiter' },
           {
             label: 'SessionIdleService',

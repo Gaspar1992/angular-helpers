@@ -97,6 +97,7 @@ const SECURITY_PROVIDERS: Readonly<Record<string, readonly DemoProviderConfig[]>
     securityFeatureProvider('withCsrf'),
     singleProvider('@angular/common/http', 'provideHttpClient'),
   ],
+  'oauth-pkce': [securityFeatureProvider('withOAuthPkce')],
   'rate-limiter': [securityFeatureProvider('withRateLimiter')],
   'sensitive-clipboard': [securityFeatureProvider('withSensitiveClipboard')],
   'session-idle': [securityFeatureProvider('withSessionIdle')],
