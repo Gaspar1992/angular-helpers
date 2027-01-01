@@ -9,18 +9,39 @@ import { AiDiagnosticsWidgetComponent } from './widgets/ai-diagnostics-widget.co
 import { AiAgentWidgetComponent } from './widgets/ai-agent-widget.component';
 import { AiTasksSuiteWidgetComponent } from './widgets/ai-tasks-suite-widget.component';
 import { AiResourcesRoutingWidgetComponent } from './widgets/ai-resources-routing-widget.component';
+import { AiFormsWidgetComponent } from './widgets/ai-forms-widget.component';
+import { AiPersistenceChatWidgetComponent } from './widgets/ai-persistence-chat-widget.component';
+import { AiTelemetryWidgetComponent } from './widgets/ai-telemetry-widget.component';
 import { AiPlaygroundStateService } from './ai-playground-state.service';
 
-export type AiDemoTab = 'chat' | 'agent' | 'tasks' | 'resources';
+export type AiDemoTab =
+  | 'chat'
+  | 'agent'
+  | 'tasks'
+  | 'resources'
+  | 'forms'
+  | 'persistence'
+  | 'telemetry';
 
 const AI_DEMO_TABS: readonly DemoTabItem<AiDemoTab>[] = [
   { id: 'chat', icon: '💬', label: 'Chat & Structured' },
   { id: 'agent', icon: '🤖', label: 'Agent & Tools' },
   { id: 'tasks', icon: '🧰', label: 'Tasks Suite' },
   { id: 'resources', icon: '🔀', label: 'Resources & Routing' },
+  { id: 'forms', icon: '📝', label: 'Forms & Validation' },
+  { id: 'persistence', icon: '💾', label: 'Persistence & Edit' },
+  { id: 'telemetry', icon: '📡', label: 'Telemetry & Middleware' },
 ];
 
-const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resources'];
+const VALID_AI_TABS: readonly AiDemoTab[] = [
+  'chat',
+  'agent',
+  'tasks',
+  'resources',
+  'forms',
+  'persistence',
+  'telemetry',
+];
 
 @Component({
   selector: 'app-ai-demo',
@@ -36,6 +57,9 @@ const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resource
     AiAgentWidgetComponent,
     AiTasksSuiteWidgetComponent,
     AiResourcesRoutingWidgetComponent,
+    AiFormsWidgetComponent,
+    AiPersistenceChatWidgetComponent,
+    AiTelemetryWidgetComponent,
   ],
   template: `
     <div class="demo-page space-y-6">
@@ -232,6 +256,120 @@ const VALID_AI_TABS: readonly AiDemoTab[] = ['chat', 'agent', 'tasks', 'resource
               aria-live="polite"
             >
               Loading Resources &amp; Routing playground…
+            </div>
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('forms')) {
+        <section
+          id="ai-panel-forms"
+          role="tabpanel"
+          aria-labelledby="ai-tab-forms"
+          [hidden]="activeTab() !== 'forms'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-forms"
+        >
+          @defer (on immediate) {
+            @boundary {
+              <app-ai-forms-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="AI Forms Primitives"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Preparing AI Forms playground…
+            </div>
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading AI Forms primitives…
+            </div>
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('persistence')) {
+        <section
+          id="ai-panel-persistence"
+          role="tabpanel"
+          aria-labelledby="ai-tab-persistence"
+          [hidden]="activeTab() !== 'persistence'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-persistence"
+        >
+          @defer (on immediate) {
+            @boundary {
+              <app-ai-persistence-chat-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Chat Persistence & Message Editing"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Preparing Chat Persistence playground…
+            </div>
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading Chat Persistence widget…
+            </div>
+          }
+        </section>
+      }
+
+      @if (mountedTabs().has('telemetry')) {
+        <section
+          id="ai-panel-telemetry"
+          role="tabpanel"
+          aria-labelledby="ai-tab-telemetry"
+          [hidden]="activeTab() !== 'telemetry'"
+          class="min-w-0"
+          data-testid="ai-tab-panel-telemetry"
+        >
+          @defer (on immediate) {
+            @boundary {
+              <app-ai-telemetry-widget />
+            } @error (let err) {
+              <app-widget-error-fallback
+                [error]="err"
+                widgetName="Telemetry & Middleware Inspector"
+                [compact]="true"
+                (retry)="$reset()"
+              />
+            }
+          } @placeholder {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Preparing Telemetry &amp; Middleware Inspector…
+            </div>
+          } @loading (minimum 100ms) {
+            <div
+              class="rounded-2xl border border-base-content/10 bg-base-200/40 p-8 text-center text-xs text-base-content/70"
+              role="status"
+            >
+              Loading Telemetry Inspector…
             </div>
           }
         </section>

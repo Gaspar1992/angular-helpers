@@ -7,7 +7,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/provide-ai',
     description:
-      'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withProvider, withRoutingPolicy, withToolRegistry, withWebMcpBridge).',
+      'Configures @angular-helpers/ai at the application or route environment level using composable with*() feature providers (withBuiltInPrompt, withFallbackProvider, withProvider, withRoutingPolicy, withToolRegistry, withMiddleware, withAiInterceptors, withChatPersistence, withWebMcpBridge), plus wrapAiProvider() and createAiTelemetryMiddleware() for cross-cutting observability.',
     fnName: null,
     apiName: 'LanguageModel / Prompt API',
     ssrSupport: 'ssr-safe',

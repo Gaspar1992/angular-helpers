@@ -66,7 +66,7 @@ export const AI_FORMS_SERVICES: ServiceDoc[] = [
       },
     ],
     example: `import { Component } from '@angular/core';
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
   createAiAsyncValidator,
   injectAiFieldCompletion,
@@ -84,7 +84,69 @@ const PROFILE_SCHEMA = {
 
 @Component({
   selector: 'app-ai-profile-form',
-  template: '',
+  imports: [ReactiveFormsModule],
+  template: \`
+    <form [formGroup]="form" aria-label="AI-assisted profile form">
+      <div>
+        <label for="profile-name">Full Name</label>
+        <input id="profile-name" type="text" formControlName="name" placeholder="Elena Vance" />
+      </div>
+
+      <div>
+        <label for="profile-bio">Professional Bio</label>
+        <textarea
+          id="profile-bio"
+          rows="3"
+          formControlName="bio"
+          aria-describedby="profile-bio-status"
+          placeholder="Describe your Angular experience..."
+        ></textarea>
+
+        <div id="profile-bio-status" aria-live="polite">
+          @if (form.controls.bio.pending) {
+            <p role="status">Validating bio semantics…</p>
+          } @else if (bioSemanticError(); as reason) {
+            <p role="alert">{{ reason }}</p>
+          }
+        </div>
+
+        @if (bioCompletion.hasSuggestion()) {
+          <div role="status" aria-live="polite">
+            <p>Suggestion: {{ bioCompletion.suggestion() }}</p>
+            <button type="button" (click)="bioCompletion.accept()">Accept suggestion</button>
+            <button type="button" (click)="bioCompletion.dismiss()">Dismiss</button>
+          </div>
+        }
+      </div>
+
+      <div>
+        <button
+          type="button"
+          (click)="autofillProfile()"
+          [disabled]="autofill.isLoading()"
+        >
+          {{ autofill.isLoading() ? 'Streaming preview…' : 'Autofill from notes' }}
+        </button>
+
+        @if (autofill.hasPreview()) {
+          <button type="button" (click)="autofill.apply()">Apply preview</button>
+          <button type="button" (click)="autofill.discard()">Discard</button>
+        }
+
+        @if (autofill.canRevert()) {
+          <button type="button" (click)="autofill.revert()">Revert</button>
+        }
+      </div>
+
+      @if (autofill.preview(); as staged) {
+        <section aria-live="polite">
+          <h3>Staged Autofill Preview</h3>
+          <p><strong>Name:</strong> {{ staged.name }}</p>
+          <p><strong>Bio:</strong> {{ staged.bio }}</p>
+        </section>
+      }
+    </form>
+  \`,
 })
 export class AiProfileFormComponent {
   readonly form = new FormGroup({
@@ -108,6 +170,17 @@ export class AiProfileFormComponent {
     control: this.form.controls.bio,
     buildPrompt: (val) => \`Suggest a concise continuation for this bio: \${val}\`,
   });
+
+  bioSemanticError(): string | null {
+    const err = this.form.controls.bio.errors?.['aiSemantic'] as { reason?: string } | undefined;
+    return err?.reason ?? null;
+  }
+
+  async autofillProfile(): Promise<void> {
+    await this.autofill.autofill(
+      'Staff Angular engineer Elena Vance specializing in zoneless signals and on-device AI.',
+    );
+  }
 }`,
     browserSupport: 'Angular 20–22 with @angular/forms (optional peer dependency)',
     requiresSecureContext: false,
@@ -115,6 +188,128 @@ export class AiProfileFormComponent {
       '`@angular/forms` is declared as an optional peer dependency so consumers of `@angular-helpers/ai` without Angular Forms incur zero bundle overhead.',
       'Preserves Chrome user-gesture rules by never auto-downloading models inside constructors or effects.',
       'Dirty-field protection (`preserveDirty: true`) is enabled by default in `injectAiFormAutofill()`.',
+    ],
+    guides: [
+      {
+        title: 'Dirty-Protected Autofill, Inline Completion & Semantic Validation',
+        description:
+          'Combine `injectAiFormAutofill()`, `injectAiFieldCompletion()`, and `createAiAsyncValidator()` in a single Reactive Form with staged previews, selective field apply, one-step revert snapshots, and accessible validation feedback.',
+        files: [
+          {
+            name: 'speaker-profile-form.component.ts',
+            language: 'ts',
+            content: `import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  createAiAsyncValidator,
+  injectAiFieldCompletion,
+  injectAiFormAutofill,
+} from '@angular-helpers/ai/forms';
+
+const SPEAKER_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    bio: { type: 'string' },
+  },
+  required: ['name', 'bio'],
+} as const;
+
+@Component({
+  selector: 'app-speaker-profile-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule],
+  templateUrl: './speaker-profile-form.component.html',
+})
+export class SpeakerProfileFormComponent {
+  readonly notes = signal(
+    'Maya Chen — Principal Angular architect focused on zoneless change detection and accessible design systems.',
+  );
+
+  readonly form = new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    bio: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required],
+      asyncValidators: [
+        createAiAsyncValidator({
+          criteria: 'Must be a concise professional bio without phone numbers or private emails.',
+          debounceMs: 350,
+        }),
+      ],
+    }),
+  });
+
+  readonly autofill = injectAiFormAutofill({
+    form: this.form,
+    schema: SPEAKER_SCHEMA,
+    preserveDirty: true,
+    mode: 'preview',
+  });
+
+  readonly bioCompletion = injectAiFieldCompletion({
+    control: this.form.controls.bio,
+    applyMode: 'append',
+    buildPrompt: (value) => \`Suggest a concise continuation for this bio: \${value}\`,
+  });
+
+  semanticReason(): string | null {
+    const err = this.form.controls.bio.errors?.['aiSemantic'] as { reason?: string } | undefined;
+    return err?.reason ?? null;
+  }
+
+  async generatePreview(): Promise<void> {
+    await this.autofill.autofill(this.notes());
+  }
+}`,
+          },
+          {
+            name: 'speaker-profile-form.component.html',
+            language: 'html',
+            content: `<form [formGroup]="form" aria-label="Speaker profile">
+  <label for="speaker-name">Name</label>
+  <input id="speaker-name" type="text" formControlName="name" />
+
+  <label for="speaker-bio">Bio</label>
+  <textarea
+    id="speaker-bio"
+    rows="3"
+    formControlName="bio"
+    aria-describedby="speaker-bio-feedback"
+  ></textarea>
+
+  <div id="speaker-bio-feedback" aria-live="polite">
+    @if (form.controls.bio.pending) {
+      <p role="status">Checking bio semantics…</p>
+    } @else if (semanticReason(); as reason) {
+      <p role="alert">{{ reason }}</p>
+    }
+  </div>
+
+  @if (bioCompletion.hasSuggestion()) {
+    <div role="status" aria-live="polite">
+      <p>{{ bioCompletion.suggestion() }}</p>
+      <button type="button" (click)="bioCompletion.accept()">Accept</button>
+      <button type="button" (click)="bioCompletion.dismiss()">Dismiss</button>
+    </div>
+  }
+
+  <div>
+    <button type="button" (click)="generatePreview()" [disabled]="autofill.isLoading()">
+      Generate Autofill Preview
+    </button>
+    @if (autofill.hasPreview()) {
+      <button type="button" (click)="autofill.apply()">Apply Non-Dirty Fields</button>
+      <button type="button" (click)="autofill.discard()">Discard Preview</button>
+    }
+    @if (autofill.canRevert()) {
+      <button type="button" (click)="autofill.revert()">Revert Last Apply</button>
+    }
+  </div>
+</form>`,
+          },
+        ],
+      },
     ],
   },
 ];

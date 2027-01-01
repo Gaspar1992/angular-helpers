@@ -98,6 +98,20 @@ export class XComponent { readonly detector = injectLanguageDetector(); }`;
     });
   });
 
+  it('emits withChatPersistence() whenever tsCode uses threadId or persistence helpers', () => {
+    const chatDoc = AI_SERVICES.find((service) => service.id === 'inject-chat');
+    expect(chatDoc).toBeDefined();
+    const persistedSnippet = `import { Component } from '@angular/core';
+import { injectChat } from '@angular-helpers/ai';
+@Component({ selector: 'app-x', template: '' })
+export class XComponent { readonly chat = injectChat({ threadId: 'persisted-thread' }); }`;
+
+    const providers = resolveDocStackBlitzProviders(chatDoc!, 'service', persistedSnippet);
+    expect(providers).toHaveLength(1);
+    expect(providers[0].imports).toContain('withChatPersistence');
+    expect(providers[0].expression).toContain('withChatPersistence()');
+  });
+
   it('does not inject package providers for helper-scope AI docs or components with local providers', () => {
     const helperDoc = AI_SERVICES.find((service) => service.id === 'define-ai-tool');
     expect(helperDoc).toBeDefined();

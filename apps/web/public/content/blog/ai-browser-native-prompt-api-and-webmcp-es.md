@@ -10,7 +10,7 @@ excerpt: 'Integra la Prompt API nativa de Chrome con proveedores en streaming in
 
 # IA nativa en el navegador, chat en streaming, agentes, tareas y WebMCP en Angular: `@angular-helpers/ai`
 
-> **Vista previa experimental:** Este artículo cubre APIs experimentales del navegador (la Prompt API `window.LanguageModel` de Chrome, las APIs de tareas W3C Built-in AI y WebMCP en Angular 22). Instala `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) para las APIs base de `.` y `./webmcp`, o `@angular-helpers/ai@next` (`22.0.0-next.2`) para usar proveedores integrados en streaming (`@angular-helpers/ai/providers`), enrutamiento multi-proveedor, `injectAiAgent()`, `aiResource()`, tareas W3C (`@angular-helpers/ai/tasks`) y `provideAiTesting()` (`@angular-helpers/ai/testing`).
+> **Vista previa experimental:** Este artículo cubre APIs experimentales del navegador (la Prompt API `window.LanguageModel` de Chrome, las APIs de tareas W3C Built-in AI y WebMCP en Angular 22). Instala `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) para las APIs base de `.` y `./webmcp`, o `@angular-helpers/ai@next` (`22.0.0-next.2`) para usar proveedores integrados en streaming (`@angular-helpers/ai/providers`), enrutamiento multi-proveedor, `injectAiAgent()`, `aiResource()`, tareas W3C (`@angular-helpers/ai/tasks`), `@angular-helpers/ai/forms`, `@angular-helpers/ai/adk`, middleware/telemetría y `provideAiTesting()` (`@angular-helpers/ai/testing`).
 
 Integrar flujos de IA en una aplicación Angular suele obligar a elegir entre acoplar los componentes a un SDK concreto en la nube o escribir comprobaciones frágiles para la Prompt API nativa de Chrome (`window.LanguageModel`). Además, el prerenderizado SSR, la detección de cambios zoneless, la cancelación de streams y las pruebas unitarias añaden mucho código repetitivo.
 
@@ -374,4 +374,5 @@ controller.verify();
 ## Siguientes pasos
 
 - Explora la referencia completa y las guías multi-archivo en la [documentación de `@angular-helpers/ai`](/docs/ai) (incluyendo [withFallbackProvider](/docs/ai/with-fallback-provider), [injectChat](/docs/ai/inject-chat), [injectStructuredObject](/docs/ai/inject-structured-object), [injectLanguageModel](/docs/ai/inject-language-model) y [withWebMcpBridge](/docs/ai/with-web-mcp-bridge)).
-- Prueba el chat en streaming, la extracción estructurada y las herramientas WebMCP en el [playground interactivo de IA](https://gaspar1992.github.io/angular-helpers/demo/ai).
+- Lee la guía complementaria sobre `@angular-helpers/ai/forms`, Google ADK SSR (`@angular-helpers/ai/adk`), persistencia de chat, `editMessage()`, middleware y telemetría: [Formularios con IA, Google ADK, persistencia, middleware y telemetría en `@angular-helpers/ai`](/blog/ai-forms-adk-persistence-middleware-and-telemetry-es).
+- Prueba el chat en streaming, la extracción estructurada, los formularios con IA, la persistencia y la telemetría en el [playground interactivo de IA](https://gaspar1992.github.io/angular-helpers/demo/ai).

@@ -732,6 +732,17 @@ const loadAiResourcesRoutingWidget: DemoLoader = async () => {
   };
 };
 
+const loadAiFormsWidget: DemoLoader = async () => {
+  const [{ AiFormsWidgetComponent }, { provideAiDemo }] = await Promise.all([
+    import('../../demo/ai/widgets/ai-forms-widget.component'),
+    import('../../demo/ai/ai-demo-fallback.provider'),
+  ]);
+  return {
+    component: AiFormsWidgetComponent,
+    providers: [provideAiDemo()],
+  };
+};
+
 const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'inject-chat': loadAiStreamingChatWidget,
   'inject-structured-object': loadAiStructuredJsonWidget,
@@ -749,6 +760,7 @@ const AI_DEMO_LOADERS: Partial<Readonly<Record<string, DemoLoader>>> = {
   'inject-writer': loadAiTasksSuiteWidget,
   'inject-rewriter': loadAiTasksSuiteWidget,
   'ai-resource': loadAiResourcesRoutingWidget,
+  'ai-forms': loadAiFormsWidget,
 };
 
 const SECTION_DEMO_LOADER_MAPS: Readonly<

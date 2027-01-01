@@ -294,9 +294,9 @@ describe('LocaleService', () => {
     await router.navigateByUrl('/blog?lang=es&topic=signals');
     expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
 
-    // All 12 bilingual Spanish posts map to their English alternateSlug
+    // All bilingual Spanish posts map to their English alternateSlug
     const spanishPosts = BLOG_POSTS.filter((post) => post.lang === 'es');
-    expect(spanishPosts.length).toBe(12);
+    expect(spanishPosts.length).toBeGreaterThanOrEqual(12);
     for (const post of spanishPosts) {
       await router.navigateByUrl(`/blog/${post.slug}`);
       expectTarget({

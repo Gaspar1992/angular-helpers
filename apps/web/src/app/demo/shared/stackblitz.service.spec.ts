@@ -468,9 +468,9 @@ export class AiToolDemoComponent {}`,
     );
   });
 
-  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 6 /demo/ai snippets', () => {
+  it('wires provideAi with built-in prompt, tool registry, and fallback provider for all 9 /demo/ai snippets', () => {
     const snippets = Object.values(AI_SNIPPETS);
-    expect(snippets).toHaveLength(6);
+    expect(snippets).toHaveLength(9);
 
     for (const snippet of snippets) {
       expect(validateRunnableComponentSnippet(snippet.tsCode)).toEqual({
@@ -489,17 +489,27 @@ export class AiToolDemoComponent {}`,
 
       const mainTs = payload.files['src/main.ts'];
       expect(mainTs).toContain(
-        "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
-      );
-      expect(mainTs).toContain(
         "import { createDemoFallbackProvider } from './app/ai-demo-fallback.provider';",
       );
       if (snippet.id === 'ai-tasks-suite') {
         expect(mainTs).toContain(
+          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+        );
+        expect(mainTs).toContain(
           "import { withTaskPromptFallback } from '@angular-helpers/ai/tasks';",
         );
         expect(mainTs).toContain('withTaskPromptFallback()');
+      } else if (snippet.id === 'ai-persistence-chat') {
+        expect(mainTs).toContain(
+          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider, withChatPersistence } from '@angular-helpers/ai';",
+        );
+        expect(mainTs).toContain(
+          'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider), withChatPersistence())]',
+        );
       } else {
+        expect(mainTs).toContain(
+          "import { provideAi, withBuiltInPrompt, withToolRegistry, withFallbackProvider } from '@angular-helpers/ai';",
+        );
         expect(mainTs).toContain(
           'providers: [provideAi(withBuiltInPrompt(), withToolRegistry(), withFallbackProvider(createDemoFallbackProvider))]',
         );
@@ -648,6 +658,45 @@ export class AiToolDemoComponent {}`,
     }>('Hola equipo, las señales de Angular son geniales.', langSchema);
     expect(langResult.detections[0]?.detectedLanguage).toBe('es');
     expect(langResult.detections[0]?.confidence).toBeGreaterThan(0.8);
+
+    const validationSchema = {
+      type: 'object',
+      properties: {
+        valid: { type: 'boolean' },
+        reason: { type: 'string' },
+      },
+      required: ['valid'],
+    } as const;
+
+    const invalidBio = await session.promptStructured<{ valid: boolean; reason: string }>(
+      'Criteria: No phone numbers.\nValue: Call me at 555-867-5309 for Angular consulting.\nRespond with JSON.',
+      validationSchema,
+    );
+    expect(invalidBio.valid).toBe(false);
+    expect(invalidBio.reason).toContain('phone');
+
+    const validBio = await session.promptStructured<{ valid: boolean; reason: string }>(
+      'Criteria: Professional bio.\nValue: Senior Angular engineer building accessible zoneless apps.\nRespond with JSON.',
+      validationSchema,
+    );
+    expect(validBio.valid).toBe(true);
+    expect(validBio.reason.length).toBeGreaterThan(0);
+
+    const profileSchema = {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        bio: { type: 'string' },
+      },
+      required: ['name', 'bio'],
+    } as const;
+
+    const profile = await session.promptStructured<{ name: string; bio: string }>(
+      'Elena Vance — Staff Angular engineer specializing in signals.',
+      profileSchema,
+    );
+    expect(profile.name).toBe('Elena Vance');
+    expect(profile.bio).toContain('Angular');
 
     session.destroy();
   });

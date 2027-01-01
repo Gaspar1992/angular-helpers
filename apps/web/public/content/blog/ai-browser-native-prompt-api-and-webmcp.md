@@ -9,7 +9,7 @@ excerpt: 'Adopt on-device Chrome Prompt API with built-in streaming providers, m
 
 # Browser-Native AI, Streaming Chat, Agents, Tasks, and WebMCP in Angular: `@angular-helpers/ai`
 
-> **Experimental preview:** This article covers browser-experimental APIs (Chrome's built-in `window.LanguageModel` Prompt API, W3C Built-in AI Tasks, and Angular 22 WebMCP). Install `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) for the core `.` and `./webmcp` APIs, or `@angular-helpers/ai@next` (`22.0.0-next.2`) to use built-in streaming providers (`@angular-helpers/ai/providers`), multi-provider routing, `injectAiAgent()`, `aiResource()`, W3C tasks (`@angular-helpers/ai/tasks`), and `provideAiTesting()` (`@angular-helpers/ai/testing`).
+> **Experimental preview:** This article covers browser-experimental APIs (Chrome's built-in `window.LanguageModel` Prompt API, W3C Built-in AI Tasks, and Angular 22 WebMCP). Install `@angular-helpers/ai@0.1.0` (`ng add @angular-helpers/ai`) for the core `.` and `./webmcp` APIs, or `@angular-helpers/ai@next` (`22.0.0-next.2`) to use built-in streaming providers (`@angular-helpers/ai/providers`), multi-provider routing, `injectAiAgent()`, `aiResource()`, W3C tasks (`@angular-helpers/ai/tasks`), `@angular-helpers/ai/forms`, `@angular-helpers/ai/adk`, middleware/telemetry, and `provideAiTesting()` (`@angular-helpers/ai/testing`).
 
 Adding AI workflows to an Angular application usually forces a choice between tightly coupling components to a single cloud SDK or writing fragile browser capability checks for Chrome's built-in Prompt API (`window.LanguageModel`). Meanwhile, SSR prerendering, zoneless change detection, abort handling, and unit testing quickly turn into boilerplate.
 
@@ -373,4 +373,5 @@ controller.verify();
 ## Explore More
 
 - Browse the full API reference and multi-file guides in the [AI package documentation](/docs/ai) (including [withFallbackProvider](/docs/ai/with-fallback-provider), [injectChat](/docs/ai/inject-chat), [injectStructuredObject](/docs/ai/inject-structured-object), [injectLanguageModel](/docs/ai/inject-language-model), and [withWebMcpBridge](/docs/ai/with-web-mcp-bridge)).
-- Try streaming chat, structured extraction, and WebMCP tool inspection in the [live AI playground](https://gaspar1992.github.io/angular-helpers/demo/ai).
+- Read the companion guide covering `@angular-helpers/ai/forms`, Google ADK SSR (`@angular-helpers/ai/adk`), chat persistence, `editMessage()`, middleware, and telemetry: [AI Forms, Google ADK, Persistence, Middleware & Telemetry in `@angular-helpers/ai`](/blog/ai-forms-adk-persistence-middleware-and-telemetry).
+- Try streaming chat, structured extraction, AI forms, persistence, and telemetry in the [live AI playground](https://gaspar1992.github.io/angular-helpers/demo/ai).

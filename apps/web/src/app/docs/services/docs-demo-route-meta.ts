@@ -200,6 +200,11 @@ const AI_DEMO_META: Partial<Readonly<Record<string, DocsDemoRouteMeta>>> = {
     demoTab: 'resources',
     anchorId: 'ai-resources-routing',
   },
+  'ai-forms': {
+    demoRoute: '/demo/ai',
+    demoTab: 'forms',
+    anchorId: 'ai-forms-autofill',
+  },
 };
 
 export function resolveDemoRouteMeta(

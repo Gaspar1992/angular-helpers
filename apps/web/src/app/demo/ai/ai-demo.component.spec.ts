@@ -168,6 +168,50 @@ describe('AiDemoComponent', () => {
     fixture.destroy();
   });
 
+  it('lazy-loads forms, persistence, and telemetry tabs on demand via @defer', async () => {
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-ai-forms-widget')).toBeNull();
+    expect(host.querySelector('app-ai-persistence-chat-widget')).toBeNull();
+    expect(host.querySelector('app-ai-telemetry-widget')).toBeNull();
+
+    // Forms tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-forms')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-forms-widget')).toBeTruthy();
+    });
+
+    // Persistence tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-persistence')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-persistence-chat-widget')).toBeTruthy();
+    });
+
+    // Telemetry tab
+    host.querySelector<HTMLButtonElement>('#ai-tab-telemetry')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('app-ai-telemetry-widget')).toBeTruthy();
+    });
+
+    fixture.destroy();
+  });
+
   it('renders accessible placeholder and loading status blocks before deferred tab widgets complete', async () => {
     TestBed.configureTestingModule({
       deferBlockBehavior: DeferBlockBehavior.Manual,

@@ -140,9 +140,9 @@ export class AiSummarizerComponent {
 }
 ```
 
-### `injectChat`
+### `injectChat`, Persistence & Message Editing
 
-Multi-turn streaming chat with message history, status signals, and context window metrics (`contextUsage`, `contextWindow`, and `contextUtilization` in `@angular-helpers/ai@next`):
+Multi-turn streaming chat with message history, status signals, context window metrics (`contextUsage`, `contextWindow`, and `contextUtilization`), thread persistence (`withChatPersistence()` + `threadId`), history branching via `editMessage()`, and non-destructive error dismissal via `clearError()` (`@angular-helpers/ai@next`):
 
 ```typescript
 import { Component } from '@angular/core';
@@ -151,9 +151,18 @@ import { injectChat } from '@angular-helpers/ai';
 @Component({
   selector: 'app-ai-chat',
   template: `
+    @if (chat.error()) {
+      <p role="alert">
+        Request failed.
+        <button type="button" (click)="chat.clearError()">Dismiss</button>
+      </p>
+    }
     @for (msg of chat.messages(); track msg.id) {
       <p>
         <strong>{{ msg.role }}:</strong> {{ msg.content }}
+        @if (msg.role === 'user') {
+          <button type="button" (click)="revise(msg.id)">Edit &amp; branch</button>
+        }
       </p>
     }
     <button type="button" (click)="send()" [disabled]="chat.status() === 'streaming'">Send</button>
@@ -161,13 +170,62 @@ import { injectChat } from '@angular-helpers/ai';
 })
 export class AiChatComponent {
   readonly chat = injectChat({
+    threadId: 'angular-architecture-thread',
     systemPrompt: 'You are a concise Angular assistant.',
   });
 
   async send(): Promise<void> {
     await this.chat.sendMessage('Explain Angular signals in one sentence.');
   }
+
+  async revise(messageId: string): Promise<void> {
+    await this.chat.editMessage(messageId, 'Compare Angular signals and RxJS in two bullets.');
+  }
 }
+```
+
+Enable automatic Web Storage persistence across reloads with `withChatPersistence()` inside `provideAi()`, or supply a custom `AiChatPersistenceAdapter` (e.g. IndexedDB or a backend API). `injectStructuredObject()` also exposes `clearError()` to reset recoverable error state without wiping `object()`.
+
+### Middleware, Interceptors & Telemetry (`@next`)
+
+Compose cross-cutting guardrails, prompt transformations, and OpenTelemetry GenAI observability (`gen_ai.*` attributes) with zero external runtime dependencies using `withMiddleware()`, `withAiInterceptors()`, `wrapAiProvider()`, and `createAiTelemetryMiddleware()`:
+
+```typescript
+import type { ApplicationConfig } from '@angular/core';
+import {
+  createAiTelemetryMiddleware,
+  provideAi,
+  withAiInterceptors,
+  withBuiltInPrompt,
+  withChatPersistence,
+  withMiddleware,
+  withProvider,
+  wrapAiProvider,
+} from '@angular-helpers/ai';
+import { createHttpProxyProvider } from '@angular-helpers/ai/providers';
+
+const telemetry = createAiTelemetryMiddleware({
+  onStart: (event) => console.debug('[ai:start]', event.operation, event.attributes),
+  onFinish: (event) =>
+    console.info('[ai:finish]', event.operation, `${event.durationMs}ms`, event.totalTokens),
+  onError: (event) => console.error('[ai:error]', event.operation, event.error),
+});
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideAi(
+      withBuiltInPrompt(),
+      withProvider('bff', () =>
+        wrapAiProvider(createHttpProxyProvider({ url: '/api/ai' }), [telemetry], {
+          providerId: 'bff',
+        }),
+      ),
+      withMiddleware(telemetry),
+      withAiInterceptors(async (request, next) => next(request)),
+      withChatPersistence({ keyPrefix: 'app:ai-chat:' }),
+    ),
+  ],
+};
 ```
 
 ### `injectStructuredObject` & Standard Schema Validation
@@ -489,10 +547,12 @@ Zero-dependency, tree-shakable secondary entry point built on an Abstract Factor
 
 - `createAiProvider(driver, config)` & `defineAiProviderDriver(driver)` — build custom wire protocol providers while inheriting multi-turn history, streaming (`sse`, `ndjson`, `json`, `text`), abort rollback, partial JSON parsing, token usage tracking, HTTP errors, and SSR safety.
 - `createOpenAiCompatibleProvider` (`openAiWireDriver`) — OpenAI, OpenRouter, Groq, LM Studio, vLLM, Mistral, Azure OpenAI, and Ollama `/v1`.
+- `createOpenAiResponsesProvider` (`openAiResponsesWireDriver`) — OpenAI Responses API (`/v1/responses`) with `instructions`, `previousResponseId`, `store`, and event-typed SSE streaming.
 - `createGeminiProvider` (`geminiWireDriver`) — Google Gemini native REST (`:streamGenerateContent?alt=sse`).
 - `createAnthropicProvider` (`anthropicWireDriver`) — Anthropic Messages API (`/v1/messages`).
 - `createOllamaProvider` (`ollamaWireDriver`) — local Ollama native `/api/chat` NDJSON with optional `/api/tags` availability probe.
 - `createHttpProxyProvider` (`httpProxyWireDriver`) — generic BFF proxy adapter (recommended for production browser apps).
+- `createVercelAiProvider` (`vercelAiWireDriver`) — Vercel AI SDK BFF adapter supporting v5 UI Message Stream and v4 Data Stream protocols.
 - `createAdkProxyProvider` — client-safe BFF proxy adapter with ergonomic `sessionId` management for `@angular-helpers/ai/adk` SSR endpoints.
 
 ## Google ADK SSR Integration (`@angular-helpers/ai/adk` — `@next`)
@@ -639,7 +699,7 @@ Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@an
 
 ```typescript
 import { Component } from '@angular/core';
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import {
   createAiAsyncValidator,
   injectAiFieldCompletion,
@@ -657,7 +717,34 @@ const PROFILE_SCHEMA = {
 
 @Component({
   selector: 'app-profile-form',
-  template: '',
+  imports: [ReactiveFormsModule],
+  template: `
+    <form [formGroup]="form" aria-label="AI-assisted profile form">
+      <label for="profile-name">Full Name</label>
+      <input id="profile-name" type="text" formControlName="name" />
+
+      <label for="profile-bio">Bio</label>
+      <textarea id="profile-bio" rows="3" formControlName="bio"></textarea>
+
+      @if (bioSemanticError(); as reason) {
+        <p role="alert">{{ reason }}</p>
+      }
+      @if (bioCompletion.hasSuggestion()) {
+        <p>{{ bioCompletion.suggestion() }}</p>
+        <button type="button" (click)="bioCompletion.accept()">Accept</button>
+        <button type="button" (click)="bioCompletion.dismiss()">Dismiss</button>
+      }
+
+      <button type="button" (click)="autofillProfile()">Autofill</button>
+      @if (autofill.hasPreview()) {
+        <button type="button" (click)="autofill.apply()">Apply</button>
+        <button type="button" (click)="autofill.discard()">Discard</button>
+      }
+      @if (autofill.canRevert()) {
+        <button type="button" (click)="autofill.revert()">Revert</button>
+      }
+    </form>
+  `,
 })
 export class ProfileFormComponent {
   readonly form = new FormGroup({
@@ -681,6 +768,15 @@ export class ProfileFormComponent {
     control: this.form.controls.bio,
     buildPrompt: (val) => `Suggest a concise continuation for this bio: ${val}`,
   });
+
+  bioSemanticError(): string | null {
+    const err = this.form.controls.bio.errors?.['aiSemantic'] as { reason?: string } | undefined;
+    return err?.reason ?? null;
+  }
+
+  async autofillProfile(): Promise<void> {
+    await this.autofill.autofill('Elena Vance — Staff Angular engineer specializing in signals.');
+  }
 }
 ```
 

@@ -2,6 +2,7 @@ import type { EnvironmentProviders } from '@angular/core';
 import {
   provideAi,
   withBuiltInPrompt,
+  withChatPersistence,
   withFallbackProvider,
   withToolRegistry,
 } from '@angular-helpers/ai';
@@ -28,5 +29,6 @@ export function provideAiDemo(options?: SimulatedAiProviderOptions): Environment
     ),
     withToolRegistry(),
     withTaskPromptFallback(),
+    withChatPersistence(),
   );
 }
