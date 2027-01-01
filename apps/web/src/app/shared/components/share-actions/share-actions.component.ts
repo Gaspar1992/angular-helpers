@@ -1,19 +1,9 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
-import { injectClipboard } from '@angular-helpers/browser-web-apis/clipboard';
 import { AnalyticsService } from '../../../core/services/analytics.service';
+import { injectClipboardCopy } from '../../utils/clipboard-copy';
 import { ExternalLinkIconComponent } from '../external-link-icon/external-link-icon.component';
 
 const SITE_BASE_URL = 'https://gaspar1992.github.io/angular-helpers';
@@ -112,16 +102,12 @@ export class ShareActionsComponent {
   readonly locale = input<'en' | 'es'>('en');
   readonly actionCompleted = output<'linkedin' | 'copy'>();
 
-  private readonly clipboard = injectClipboard({ legacy: true, copiedDuring: 2000 });
-  readonly copyFailed = signal(false);
-  readonly copied = computed(() => this.clipboard.copied() && !this.copyFailed());
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
+  readonly copyFailed = this.clipboardCopy.copyFailed;
+  readonly copied = this.clipboardCopy.copied;
 
   private readonly router = inject(Router, { optional: true });
   private readonly analytics = inject(AnalyticsService);
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
-  private failureResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private isDestroyed = false;
 
   private readonly routerUrl = this.router?.events
     ? toSignal(
@@ -237,13 +223,6 @@ export class ShareActionsComponent {
     return `btn btn-sm bg-base-200 border ${tone} hover:border-primary hover:text-primary font-bold`;
   });
 
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.isDestroyed = true;
-      this.clearFailureResetTimer();
-    });
-  }
-
   protected onLinkedInShareClick(): void {
     const props: Record<string, string> = {
       channel: 'linkedin',
@@ -261,54 +240,30 @@ export class ShareActionsComponent {
 
   copyLink(): void {
     const targetUrl = this.canonicalUrl();
-    if (!targetUrl || !this.clipboard.isSupported()) return;
+    if (!targetUrl) return;
 
-    void this.clipboard.writeText(targetUrl).then((ok) => {
-      if (this.isDestroyed) return;
-      const subj = this.subject().trim() || 'page';
-      if (ok) {
-        this.clearFailureResetTimer();
-        this.copyFailed.set(false);
+    const subj = this.subject().trim() || 'page';
+    const isSpanish = this.locale() === 'es';
+    const esSubj = subj === 'page' ? 'página' : subj;
+    const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
+
+    void this.clipboardCopy.copy({
+      text: targetUrl,
+      successAnnouncement: isSpanish
+        ? `Enlace de ${esSubj} copiado al portapapeles.`
+        : `${capitalized} link copied to clipboard.`,
+      failureAnnouncement: isSpanish
+        ? `Error al copiar el enlace de ${esSubj} al portapapeles.`
+        : `Failed to copy ${subj} link to clipboard.`,
+      onSuccess: () => {
         this.analytics.trackEvent('share_copy_link', {
           channel: 'copy_link',
           title: this.title(),
           subject: subj,
           url: targetUrl,
         });
-        if (this.locale() === 'es') {
-          const esSubj = subj === 'page' ? 'página' : subj;
-          this.liveAnnouncer.announce(`Enlace de ${esSubj} copiado al portapapeles.`);
-        } else {
-          const capitalized = subj.charAt(0).toUpperCase() + subj.slice(1);
-          this.liveAnnouncer.announce(`${capitalized} link copied to clipboard.`);
-        }
         this.actionCompleted.emit('copy');
-        return;
-      }
-
-      this.showCopyFailure();
-      if (this.locale() === 'es') {
-        const esSubj = subj === 'page' ? 'página' : subj;
-        this.liveAnnouncer.announce(`Error al copiar el enlace de ${esSubj} al portapapeles.`);
-      } else {
-        this.liveAnnouncer.announce(`Failed to copy ${subj} link to clipboard.`);
-      }
+      },
     });
-  }
-
-  private showCopyFailure(): void {
-    this.clearFailureResetTimer();
-    this.copyFailed.set(true);
-    this.failureResetTimer = setTimeout(() => {
-      this.copyFailed.set(false);
-      this.failureResetTimer = null;
-    }, 2000);
-  }
-
-  private clearFailureResetTimer(): void {
-    if (this.failureResetTimer !== null) {
-      clearTimeout(this.failureResetTimer);
-      this.failureResetTimer = null;
-    }
   }
 }

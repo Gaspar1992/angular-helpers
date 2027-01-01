@@ -24,8 +24,13 @@ import type {
   HttpProxyProviderConfig,
 } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { mapPlainPromptMessages } from './driver-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint } from '../tool-utils';
+import {
+  buildWireUsage,
+  isPlainRecord,
+  mapPlainPromptMessages,
+  serializeProxyTools,
+} from './driver-utils';
 
 /** Configuration for `createAdkProxyProvider()`. */
 export interface AdkProxyProviderConfig extends Omit<
@@ -82,10 +87,6 @@ function generateSessionId(): string {
   }
   fallbackCounter += 1;
   return `adk-session-${Date.now().toString(36)}-${fallbackCounter}`;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function serializeAdkWireParts(parts: readonly AiWireContentPart[]): Record<string, unknown>[] {
@@ -187,15 +188,7 @@ function assembleAdkRequest(
     ...(ctx.responseConstraint
       ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
       : {}),
-    ...(ctx.tools && ctx.tools.length > 0
-      ? {
-          tools: ctx.tools.map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            inputSchema: resolveToolInputSchema(tool),
-          })),
-        }
-      : {}),
+    ...(ctx.tools && ctx.tools.length > 0 ? { tools: serializeProxyTools(ctx.tools) } : {}),
   };
 
   return {
@@ -213,30 +206,17 @@ function parseAdkUsage(
   if (!isPlainRecord(rawUsage)) {
     return undefined;
   }
-  const inputTokens =
-    typeof rawUsage['inputTokens'] === 'number' ? rawUsage['inputTokens'] : undefined;
-  const outputTokens =
-    typeof rawUsage['outputTokens'] === 'number' ? rawUsage['outputTokens'] : undefined;
-  const contextUsage =
-    typeof rawUsage['contextUsage'] === 'number' ? rawUsage['contextUsage'] : undefined;
-  const frameWindow =
-    typeof rawUsage['contextWindow'] === 'number' ? rawUsage['contextWindow'] : contextWindow;
 
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    contextUsage === undefined &&
-    frameWindow === undefined
-  ) {
-    return undefined;
-  }
-
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : {}),
-    ...(outputTokens !== undefined ? { outputTokens } : {}),
-    ...(contextUsage !== undefined ? { contextUsage } : {}),
-    ...(frameWindow !== undefined ? { contextWindow: frameWindow } : {}),
-  };
+  return buildWireUsage({
+    inputTokens: typeof rawUsage['inputTokens'] === 'number' ? rawUsage['inputTokens'] : undefined,
+    outputTokens:
+      typeof rawUsage['outputTokens'] === 'number' ? rawUsage['outputTokens'] : undefined,
+    contextUsage:
+      typeof rawUsage['contextUsage'] === 'number' ? rawUsage['contextUsage'] : undefined,
+    contextWindow:
+      typeof rawUsage['contextWindow'] === 'number' ? rawUsage['contextWindow'] : contextWindow,
+    emitWhenOnlyContextWindow: true,
+  });
 }
 
 function parseAdkToolCalls(rawToolCalls: unknown): AiToolCall[] {
