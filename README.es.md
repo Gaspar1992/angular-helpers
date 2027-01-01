@@ -8,7 +8,7 @@
 [![Hub en Español](https://img.shields.io/badge/espa%C3%B1ol-hub%20%2Fes-0EA5E9)](https://gaspar1992.github.io/angular-helpers/es)
 [![Docs](https://img.shields.io/badge/docs-live-blue)](https://gaspar1992.github.io/angular-helpers/docs)
 [![Demos](https://img.shields.io/badge/demos-interactive-violet)](https://gaspar1992.github.io/angular-helpers/demo)
-[![Blog](https://img.shields.io/badge/blog-articles-indigo)](https://gaspar1992.github.io/angular-helpers/blog)
+[![Blog](https://img.shields.io/badge/blog-articles-indigo)](https://gaspar1992.github.io/angular-helpers/blog?lang=es)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Gaspar%20Rodriguez-0A66C2)](https://www.linkedin.com/in/grodriguez1992)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 

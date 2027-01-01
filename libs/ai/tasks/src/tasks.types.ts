@@ -28,6 +28,12 @@ export interface AiTaskBaseOptions {
    * Per-handle routing policy overriding the global `withRoutingPolicy()` during prompt fallback.
    */
   readonly routingPolicy?: AiRoutingPolicy;
+  /**
+   * Opts this task handle into or out of server-side (SSR) execution for custom and remote
+   * prompt-fallback adapters. Defaults to the DI-configured `AI_SSR_SUPPORT` token (`false`).
+   * Native browser task APIs and `'built-in'` providers always remain `'unavailable'` on SSR.
+   */
+  readonly ssr?: boolean;
 }
 
 /** Per-invocation options for context-aware task methods. */

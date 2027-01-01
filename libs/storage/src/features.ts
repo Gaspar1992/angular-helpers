@@ -73,9 +73,11 @@ export function withIndexedDB(): StorageFeature<'indexeddb'> {
         multi: true,
         useFactory: () => {
           const passphrase = inject(SECURE_STORAGE_PASSPHRASE, { optional: true }) ?? undefined;
+          const crypto = inject(STORAGE_CRYPTO, { optional: true }) ?? undefined;
+          const serializers = inject(STORAGE_SERIALIZERS, { optional: true }) ?? undefined;
           return {
             types: ['indexeddb'] as const,
-            transport: new IndexedDBTransport(passphrase),
+            transport: new IndexedDBTransport(passphrase, { crypto, serializers }),
           };
         },
       },

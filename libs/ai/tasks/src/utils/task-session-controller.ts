@@ -12,6 +12,7 @@ import {
   AI_FALLBACK_PROVIDER,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
+  AI_SSR_SUPPORT,
   type AiAvailability,
   type AiProvider,
   type AiProviderKind,
@@ -110,6 +111,7 @@ export function createAiTaskController<
   const fallbackPromptProvider = inject(AI_FALLBACK_PROVIDER, { optional: true });
   const registeredPromptProviders = inject(AI_PROVIDERS, { optional: true });
   const globalRoutingPolicy = inject(AI_ROUTING_POLICY, { optional: true });
+  const globalSsrSupport = inject(AI_SSR_SUPPORT, { optional: true }) ?? false;
 
   const availability = signal<AiAvailability>('unavailable');
   const providerKind = signal<AiProviderKind>('none');
@@ -128,12 +130,18 @@ export function createAiTaskController<
   let destroyed = false;
 
   const isBrowser = isPlatformBrowser(platformId);
+  const ssrEnabled = options.ssr ?? globalSsrSupport;
+  const canExecute = isBrowser || ssrEnabled;
   const promptFallbackAllowed = isPromptFallbackEnabled(options, globalPromptFallback);
-  const allPromptProviders = collectRegisteredAiProviders(
+  const rawPromptProviders = collectRegisteredAiProviders(
     builtInPromptProvider,
     fallbackPromptProvider,
     registeredPromptProviders,
   );
+  // Built-in browser Prompt API providers are never eligible on non-browser (SSR) platforms.
+  const allPromptProviders = isBrowser
+    ? rawPromptProviders
+    : rawPromptProviders.filter((entry) => entry.provider.kind !== 'built-in');
   const isReadyFirst = isReadyFirstRouting(options, globalRoutingPolicy);
   const probeManager = createAiProviderProbeManager({
     availabilityOptions: options.model !== undefined ? { model: options.model } : undefined,
@@ -150,10 +158,11 @@ export function createAiTaskController<
       return Promise.resolve(null);
     }
 
-    if (!isBrowser) {
+    if (!canExecute) {
       availability.set('unavailable');
       providerKind.set('none');
       activeProviderId.set(null);
+      activeAdapter = null;
       return Promise.resolve(null);
     }
 
@@ -167,26 +176,28 @@ export function createAiTaskController<
 
     const probe = (async (): Promise<ResolvedAdapter<Options, Session> | null> => {
       if (options.provider === undefined) {
-        // 1. Native W3C Built-in AI task API
-        const nativeStatus = await nativeAdapter.availability(options, probeSignal);
-        if (isStale() || probeSignal.aborted) {
-          return null;
-        }
-        if (nativeStatus !== 'unavailable') {
-          const resolved: ResolvedAdapter<Options, Session> = {
-            adapter: nativeAdapter,
-            kind: 'built-in',
-            providerId: null,
-          };
-          availability.set(nativeStatus);
-          providerKind.set('built-in');
-          activeProviderId.set(null);
-          activeAdapter = resolved;
-          return resolved;
+        // 1. Native W3C Built-in AI task API (browser-only; always skipped on SSR)
+        if (isBrowser) {
+          const nativeStatus = await nativeAdapter.availability(options, probeSignal);
+          if (isStale() || probeSignal.aborted) {
+            return null;
+          }
+          if (nativeStatus !== 'unavailable') {
+            const resolved: ResolvedAdapter<Options, Session> = {
+              adapter: nativeAdapter,
+              kind: 'built-in',
+              providerId: null,
+            };
+            availability.set(nativeStatus);
+            providerKind.set('built-in');
+            activeProviderId.set(null);
+            activeAdapter = resolved;
+            return resolved;
+          }
         }
 
-        // 2. Custom per-task DI adapter token (no prompt fallback required)
-        if (customAdapter) {
+        // 2. Custom per-task DI adapter token (no prompt fallback required; skip built-in on SSR)
+        if (customAdapter && (isBrowser || customAdapter.kind !== 'built-in')) {
           const customStatus = await customAdapter.availability(options, probeSignal);
           if (isStale() || probeSignal.aborted) {
             return null;
@@ -509,7 +520,7 @@ export function createAiTaskController<
   }
 
   // Probe availability passively without creating a session (preserves user-gesture gate).
-  if (isBrowser) {
+  if (canExecute) {
     void resolveAdapter().catch(() => undefined);
   }
 

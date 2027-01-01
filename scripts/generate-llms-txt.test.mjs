@@ -213,4 +213,22 @@ describe('generate-llms-txt', () => {
     const aiSection = fullTxt.slice(aiSectionStart);
     assert.equal(aiSection.includes('### Canonical Usage Example (Angular 22)'), false);
   });
+
+  it('includes Spanish hub (/es), bilingual RSS feeds, and JSON feeds in both llms.txt and llms-full.txt', () => {
+    const llmsTxt = generateLlmsTxt(REPO_ROOT);
+    const llmsFullTxt = generateLlmsFullTxt(REPO_ROOT);
+
+    const expectedDiscoveryUrls = [
+      'https://gaspar1992.github.io/angular-helpers/es',
+      'https://gaspar1992.github.io/angular-helpers/rss.xml',
+      'https://gaspar1992.github.io/angular-helpers/rss-es.xml',
+      'https://gaspar1992.github.io/angular-helpers/feed.json',
+      'https://gaspar1992.github.io/angular-helpers/feed-es.json',
+    ];
+
+    for (const url of expectedDiscoveryUrls) {
+      assert.ok(llmsTxt.includes(url), `Expected llms.txt to include ${url}`);
+      assert.ok(llmsFullTxt.includes(url), `Expected llms-full.txt to include ${url}`);
+    }
+  });
 });

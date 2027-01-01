@@ -2,15 +2,20 @@ import { isPlatformBrowser } from '@angular/common';
 import {
   type EffectRef,
   PLATFORM_ID,
+  PendingTasks,
+  type StateKey,
+  TransferState,
   assertInInjectionContext,
   computed,
   effect,
   inject,
+  makeStateKey,
   signal,
   untracked,
 } from '@angular/core';
 import type {
   AiPromptInput,
+  AiPromptMessage,
   AiResourceHandle,
   AiResourceOptions,
   AiResourceSchemaOptions,
@@ -21,11 +26,127 @@ import type {
   DeepPartial,
   InferAiSchema,
 } from '../models/ai.types';
+import { AI_SSR_SUPPORT, AI_SSR_TIMEOUT_MS } from '../providers/ai.providers';
 import { createContextMetrics } from '../utils/ai-chat-helpers';
 import { resolveJsonSchemaConstraint, validateAiSchema } from '../utils/ai-schema';
 import { createAiSessionController, isAbortError } from '../utils/ai-session-controller';
+import { promptInputToText } from '../utils/prompt-input';
 
 const NO_REQUEST = Symbol('AI_RESOURCE_NO_REQUEST');
+const DEFAULT_SSR_TIMEOUT_MS = 10_000;
+const TRANSFER_KEY_PREFIX = '@angular-helpers/ai:resource:';
+
+interface AiResourceTransferPayload {
+  readonly value: unknown;
+  readonly status: 'resolved';
+}
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function fingerprintPromptInput(input: AiPromptInput): string {
+  if (typeof input === 'string') {
+    return `s:${input}`;
+  }
+  if (Array.isArray(input)) {
+    return `a:${input.map((msg) => `${msg.role}:${promptInputToText(msg)}`).join('\u001e')}`;
+  }
+  const message = input as AiPromptMessage;
+  return `m:${message.role}:${promptInputToText(message)}`;
+}
+
+function resolveTransferStateKey<Schema extends AiSchema>(
+  options: AiResourceOptions<Schema>,
+  req: AiPromptInput,
+): StateKey<AiResourceTransferPayload> {
+  if (options.transferKey !== undefined && options.transferKey.length > 0) {
+    return makeStateKey<AiResourceTransferPayload>(options.transferKey);
+  }
+
+  const canonical = [
+    options.provider ?? '',
+    options.model ?? '',
+    options.systemPrompt ?? '',
+    options.schema !== undefined ? 'schema' : 'text',
+    fingerprintPromptInput(req),
+  ].join('\u001f');
+  return makeStateKey<AiResourceTransferPayload>(`${TRANSFER_KEY_PREFIX}${fnv1aHex(canonical)}`);
+}
+
+function isPlainJsonSerializable(value: unknown, seen = new Set<object>()): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+    return true;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+  if (typeof value !== 'object') {
+    return false;
+  }
+  if (seen.has(value)) {
+    return false;
+  }
+
+  if (Array.isArray(value)) {
+    seen.add(value);
+    for (const item of value) {
+      if (!isPlainJsonSerializable(item, seen)) {
+        seen.delete(value);
+        return false;
+      }
+    }
+    seen.delete(value);
+    return true;
+  }
+
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) {
+    return false;
+  }
+
+  seen.add(value);
+  for (const propValue of Object.values(value)) {
+    if (propValue !== undefined && !isPlainJsonSerializable(propValue, seen)) {
+      seen.delete(value);
+      return false;
+    }
+  }
+  seen.delete(value);
+  return true;
+}
+
+function isTransferPayload(value: unknown): value is AiResourceTransferPayload {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'status' in value &&
+    (value as { status?: unknown }).status === 'resolved' &&
+    'value' in value &&
+    (value as { value?: unknown }).value !== undefined
+  );
+}
+
+function writeTransferState<Schema extends AiSchema>(
+  transferState: TransferState,
+  options: AiResourceOptions<Schema>,
+  req: AiPromptInput,
+  result: unknown,
+): void {
+  if (!isPlainJsonSerializable(result)) {
+    return;
+  }
+  const key = resolveTransferStateKey(options, req);
+  transferState.set(key, {
+    value: result,
+    status: 'resolved',
+  });
+}
 
 /**
  * Declarative, signal-driven AI resource primitive backed by either the browser's
@@ -55,6 +176,13 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
   const platformId = inject(PLATFORM_ID);
   const isBrowser = isPlatformBrowser(platformId);
+  const globalSsrSupport = inject(AI_SSR_SUPPORT, { optional: true }) ?? false;
+  const globalSsrTimeoutMs = inject(AI_SSR_TIMEOUT_MS, { optional: true });
+  const transferState = inject(TransferState, { optional: true });
+  const pendingTasks = inject(PendingTasks, { optional: true });
+  const ssrEnabled = options.ssr ?? globalSsrSupport;
+  const effectiveSsrTimeoutMs =
+    options.ssrTimeoutMs ?? globalSsrTimeoutMs ?? DEFAULT_SSR_TIMEOUT_MS;
   const sessionMode = options.sessionMode ?? 'stateless';
 
   const value = signal<unknown>(undefined);
@@ -67,8 +195,29 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
   let activeAbortController: AbortController | null = null;
   let lastTriggeredRequest: AiPromptInput | typeof NO_REQUEST = NO_REQUEST;
+  let hydratedInitialFingerprint: string | null = null;
   let effectRef: EffectRef | null = null;
   const activeEphemeralCleanups = new Set<() => void>();
+
+  // Hydrate synchronously from TransferState before the initial effect() runs to prevent
+  // loading flashes, layout shifts, and duplicate initial LLM provider calls on the browser.
+  if (isBrowser && transferState) {
+    const initialRequest = untracked(() => options.request());
+    if (initialRequest !== undefined) {
+      const transferKey = resolveTransferStateKey(options, initialRequest);
+      if (transferState.hasKey(transferKey)) {
+        const transferred = transferState.get(transferKey, null);
+        transferState.remove(transferKey);
+        if (isTransferPayload(transferred)) {
+          value.set(transferred.value);
+          partialValue.set(transferred.value as DeepPartial<unknown>);
+          status.set('resolved');
+          lastTriggeredRequest = initialRequest;
+          hydratedInitialFingerprint = fingerprintPromptInput(initialRequest);
+        }
+      }
+    }
+  }
 
   function trackEphemeralSession(session: AiSession): () => void {
     let sessionDestroyed = false;
@@ -127,6 +276,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
   function clear(): void {
     stop();
     lastTriggeredRequest = NO_REQUEST;
+    hydratedInitialFingerprint = null;
     value.set(undefined);
     partialValue.set(undefined);
     error.set(null);
@@ -160,7 +310,8 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     error.set(null);
     status.set('loading');
 
-    const shouldStream = options.stream !== false;
+    // Force non-streaming execution during SSR so complete output is serialized to TransferState.
+    const shouldStream = isBrowser && options.stream !== false;
     const schema = options.schema;
     let cleanupEphemeralSession: (() => void) | null = null;
     let removeAbortListener: (() => void) | null = null;
@@ -308,6 +459,7 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
     }
 
     prepared.set(true);
+    hydratedInitialFingerprint = null;
     lastTriggeredRequest = req;
     const abortController = new AbortController();
     return await executeRequest(req, abortController);
@@ -315,16 +467,16 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
 
   effectRef = effect((onCleanup) => {
     const req = options.request();
-    const avail = controller.availability();
     const isPrepared = prepared();
 
-    if (!isBrowser || controller.isDestroyed()) {
+    if ((!isBrowser && !ssrEnabled) || controller.isDestroyed()) {
       return;
     }
 
     if (req === undefined) {
       untracked(() => {
         lastTriggeredRequest = NO_REQUEST;
+        hydratedInitialFingerprint = null;
         if (activeAbortController) {
           activeAbortController.abort();
           activeAbortController = null;
@@ -337,19 +489,101 @@ export function aiResource<const Schema extends AiSchema = AiSchema>(
       return;
     }
 
+    if (options.autoPrepare === false && !isPrepared) {
+      return;
+    }
+
+    if (!isBrowser) {
+      if (Object.is(req, lastTriggeredRequest)) {
+        return;
+      }
+
+      lastTriggeredRequest = req;
+      const abortController = new AbortController();
+
+      onCleanup(() => {
+        abortController.abort();
+        if (activeAbortController === abortController) {
+          activeAbortController = null;
+        }
+      });
+
+      const runSsrTask = async (): Promise<void> => {
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        const timeoutPromise =
+          effectiveSsrTimeoutMs > 0
+            ? new Promise<'timeout'>((resolve) => {
+                timeoutId = setTimeout(() => {
+                  abortController.abort();
+                  resolve('timeout');
+                }, effectiveSsrTimeoutMs);
+              })
+            : null;
+
+        const workPromise = untracked(async (): Promise<void> => {
+          const resolved = await controller.resolveProvider();
+          if (
+            controller.isDestroyed() ||
+            abortController.signal.aborted ||
+            !resolved ||
+            resolved.status !== 'available'
+          ) {
+            if (Object.is(lastTriggeredRequest, req)) {
+              lastTriggeredRequest = NO_REQUEST;
+            }
+            return;
+          }
+
+          const result = await executeRequest(req, abortController);
+          if (
+            !controller.isDestroyed() &&
+            !abortController.signal.aborted &&
+            status() === 'resolved' &&
+            result !== undefined &&
+            transferState
+          ) {
+            writeTransferState(transferState, options, req, result);
+          }
+        }).catch(() => undefined);
+
+        try {
+          if (timeoutPromise) {
+            await Promise.race([workPromise, timeoutPromise]);
+          } else {
+            await workPromise;
+          }
+        } finally {
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+          }
+        }
+      };
+
+      if (pendingTasks) {
+        pendingTasks.run(runSsrTask);
+      } else {
+        void runSsrTask();
+      }
+      return;
+    }
+
+    const avail = controller.availability();
+
     // Preserve Chrome's user-gesture requirement: never auto-download when 'downloadable'.
     if (avail !== 'available') {
       return;
     }
 
-    if (options.autoPrepare === false && !isPrepared) {
+    if (
+      Object.is(req, lastTriggeredRequest) ||
+      (hydratedInitialFingerprint !== null &&
+        fingerprintPromptInput(req) === hydratedInitialFingerprint)
+    ) {
+      lastTriggeredRequest = req;
       return;
     }
 
-    if (Object.is(req, lastTriggeredRequest)) {
-      return;
-    }
-
+    hydratedInitialFingerprint = null;
     lastTriggeredRequest = req;
     const abortController = new AbortController();
 

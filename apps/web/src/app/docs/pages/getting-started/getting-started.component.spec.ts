@@ -218,8 +218,8 @@ describe('GettingStartedComponent', () => {
     );
 
     const v22ApisGrid = el.querySelector<HTMLElement>('[data-testid="v22-apis-grid"]');
-    expect(v22ApisGrid?.textContent).toContain('Yjs CRDT');
     expect(v22ApisGrid?.textContent).toContain('injectYjsBroadcastChannel');
+    expect(v22ApisGrid?.textContent).not.toContain('YjsDocService');
     expect(v22ApisGrid?.textContent).not.toContain('Testing');
 
     const migrationLink = noteEl()?.querySelector<HTMLAnchorElement>('a');
