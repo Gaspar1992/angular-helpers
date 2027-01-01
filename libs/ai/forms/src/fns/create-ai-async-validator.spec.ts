@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
 import { provideAi, withFallbackProvider } from '@angular-helpers/ai';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
 import type { AiSignalFormField } from '../forms.types';
 import { createAiAsyncValidator, createAiSignalFormValidator } from './create-ai-async-validator';
@@ -464,5 +465,59 @@ describe('createAiSignalFormValidator', () => {
       }),
     );
     expect(await failOpenValidator(new FormControl('hello'))).toBeNull();
+  });
+
+  it('keeps single-request message count and payload size constant across 50 repeated validations', async () => {
+    const capturedMessageCounts: number[] = [];
+    const capturedByteLengths: number[] = [];
+
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const parsed = JSON.parse(bodyText) as { messages: unknown[]; stream?: boolean };
+      capturedMessageCounts.push(parsed.messages.length);
+      capturedByteLengths.push(new TextEncoder().encode(bodyText).byteLength);
+
+      const content = JSON.stringify({ valid: true, reason: 'Looks good.' });
+      if (parsed.stream) {
+        const sse =
+          `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n` + `data: [DONE]\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const provider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => provider))],
+    });
+
+    const validator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator<string>({
+        criteria: 'Must be a concise, professional product summary.',
+        systemPrompt: 'You are a strict semantic form validator.',
+        debounceMs: 0,
+      }),
+    );
+
+    for (let i = 1; i <= 50; i += 1) {
+      expect(await validator(new FormControl(`Product summary edit #${i}`))).toBeNull();
+    }
+
+    expect(capturedMessageCounts).toHaveLength(50);
+    expect(capturedMessageCounts.every((count) => count === 2)).toBe(true);
+    expect(Math.max(...capturedByteLengths)).toBeLessThan(1000);
   });
 });
