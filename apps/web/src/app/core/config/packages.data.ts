@@ -135,7 +135,7 @@ export const PACKAGES: readonly PackageInfo[] = [
     badge: null,
     tags: ['GIS', 'Maps'],
     promise: 'lightweight',
-    serviceCount: 23,
+    serviceCount: 24,
   },
   {
     icon: '🔄',
