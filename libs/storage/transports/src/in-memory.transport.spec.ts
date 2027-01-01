@@ -445,110 +445,80 @@ describe('InMemoryStorageTransport', () => {
     unsub2();
   });
 
-  it('should execute writeMany(), deleteMany(), and entries() concurrently across distinct keys while preserving duplicate-key last-write-wins order', async () => {
-    let serializeInFlight = 0;
-    let maxSerializeInFlight = 0;
-    const serializePending: Array<{ data: unknown; resolve: (value: string) => void }> = [];
+  it('should execute entries(), writeMany(), and deleteMany() concurrently while preserving duplicate-key write order', async () => {
+    let encryptInFlight = 0;
+    let maxEncryptInFlight = 0;
+    let decryptInFlight = 0;
+    let maxDecryptInFlight = 0;
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => {
+        encryptInFlight++;
+        maxEncryptInFlight = Math.max(maxEncryptInFlight, encryptInFlight);
+        // Make first write for duplicate key slower than second write
+        const delayMs = plain.includes('"v":1') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        encryptInFlight--;
+        return `enc:${plain}`;
+      }),
+      decrypt: vi.fn(async (raw: string) => {
+        decryptInFlight++;
+        maxDecryptInFlight = Math.max(maxDecryptInFlight, decryptInFlight);
+        // Make the first stored key ('k2') resolve slowest to verify order preservation
+        const delayMs = raw.includes('"v":20') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        decryptInFlight--;
+        if (!raw.startsWith('enc:')) {
+          throw new Error('corrupt');
+        }
+        return raw.slice(4);
+      }),
+    };
 
-    let deserializeInFlight = 0;
-    let maxDeserializeInFlight = 0;
-    const deserializePending: Array<{ text: string; resolve: (value: unknown) => void }> = [];
+    const mem = new InMemoryStorageTransport('secret', undefined, { crypto: asyncCrypto });
 
-    const asyncTransport = new InMemoryStorageTransport(undefined, undefined, {
-      serializers: [
-        {
-          name: 'deferred',
-          serialize: (data) =>
-            new Promise<string>((resolve) => {
-              serializeInFlight++;
-              maxSerializeInFlight = Math.max(maxSerializeInFlight, serializeInFlight);
-              serializePending.push({
-                data,
-                resolve: (value) => {
-                  serializeInFlight--;
-                  resolve(value);
-                },
-              });
-            }),
-          deserialize: <T>(text: string) =>
-            new Promise<T>((resolve) => {
-              deserializeInFlight++;
-              maxDeserializeInFlight = Math.max(maxDeserializeInFlight, deserializeInFlight);
-              deserializePending.push({
-                text,
-                resolve: (value) => {
-                  deserializeInFlight--;
-                  resolve(value as T);
-                },
-              });
-            }),
-        },
-      ],
-    });
-
-    // 1. writeMany(): distinct keys serialize concurrently; duplicate keys strictly serialize
-    const writePromise = asyncTransport.writeMany(
+    await mem.writeMany(
       [
-        ['dup', 'first'],
-        ['other', 'only'],
-        ['dup', 'second'],
+        ['dup', { v: 1 }],
+        ['k2', { v: 20 }],
+        ['k3', { v: 30 }],
+        ['dup', { v: 2 }],
       ],
-      { serializer: 'deferred' },
+      { encrypt: true },
     );
 
-    await vi.waitFor(() => expect(serializePending).toHaveLength(2));
-    expect(maxSerializeInFlight).toBe(2);
-    expect(serializePending.map((item) => item.data)).toEqual(['first', 'only']);
+    // Three distinct keys should run concurrently while 'dup' serializes v:1 before v:2
+    expect(maxEncryptInFlight).toBe(3);
+    expect(await mem.read('dup', { encrypt: true })).toEqual({ v: 2 });
 
-    // Finish 'other' first; second 'dup' must still wait for first 'dup'
-    serializePending[1].resolve(JSON.stringify('only'));
-    await Promise.resolve();
-    expect(serializePending).toHaveLength(2);
+    // Inject a corrupted entry to verify entries() skips it while preserving store key order
+    const expectedOrder = await mem.keys();
+    mem.getInternalMap().set('bad', 'not-encrypted');
 
-    // Finish first 'dup'; second 'dup' now starts
-    serializePending[0].resolve(JSON.stringify('first'));
-    await vi.waitFor(() => expect(serializePending).toHaveLength(3));
-    expect(serializePending[2].data).toBe('second');
-    serializePending[2].resolve(JSON.stringify('second'));
+    decryptInFlight = 0;
+    maxDecryptInFlight = 0;
+    const entries = await mem.entries<{ v: number }>({ encrypt: true });
+    expect(entries.map(([k]) => k)).toEqual(expectedOrder);
+    expect(Object.fromEntries(entries)).toEqual({
+      dup: { v: 2 },
+      k2: { v: 20 },
+      k3: { v: 30 },
+    });
+    expect(maxDecryptInFlight).toBe(4);
 
-    await writePromise;
-    expect(asyncTransport.getInternalMap().get('dup')).toBe(JSON.stringify('second'));
-    expect(asyncTransport.getInternalMap().get('other')).toBe(JSON.stringify('only'));
-
-    // 2. entries(): decodes concurrently while preserving insertion order
-    const entriesPromise = asyncTransport.entries<string>({ serializer: 'deferred' });
-    await vi.waitFor(() => expect(deserializePending).toHaveLength(2));
-    expect(maxDeserializeInFlight).toBe(2);
-
-    deserializePending[1].resolve(JSON.parse(deserializePending[1].text));
-    deserializePending[0].resolve(JSON.parse(deserializePending[0].text));
-    expect(await entriesPromise).toEqual([
-      ['other', 'only'],
-      ['dup', 'second'],
-    ]);
-
-    // 3. deleteMany(): dispatches deletes concurrently
+    // Verify deleteMany() dispatches deletes concurrently
     let deleteInFlight = 0;
     let maxDeleteInFlight = 0;
-    const deleteResolvers: Array<() => void> = [];
-    const originalDelete = asyncTransport.delete.bind(asyncTransport);
-    vi.spyOn(asyncTransport, 'delete').mockImplementation(
-      (key, opts) =>
-        new Promise<void>((resolve) => {
-          deleteInFlight++;
-          maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
-          deleteResolvers.push(() => {
-            deleteInFlight--;
-            void originalDelete(key, opts).then(resolve);
-          });
-        }),
-    );
+    const origDelete = mem.delete.bind(mem);
+    vi.spyOn(mem, 'delete').mockImplementation(async (key, opts) => {
+      deleteInFlight++;
+      maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      deleteInFlight--;
+      return origDelete(key, opts);
+    });
 
-    const deletePromise = asyncTransport.deleteMany(['other', 'dup']);
-    await vi.waitFor(() => expect(deleteResolvers).toHaveLength(2));
-    expect(maxDeleteInFlight).toBe(2);
-    deleteResolvers.forEach((resolve) => resolve());
-    await deletePromise;
-    expect(await asyncTransport.keys()).toEqual([]);
+    await mem.deleteMany(['dup', 'k2', 'k3']);
+    expect(maxDeleteInFlight).toBe(3);
+    expect(await mem.keys()).toEqual(['bad']);
   });
 });

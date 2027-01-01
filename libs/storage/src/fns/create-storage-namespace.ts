@@ -5,35 +5,6 @@ import { applyStorageKeyPrefix } from '../utils/storage-codec';
 
 export type StorageNamespaceOptions<T = unknown> = Omit<StorageSignalOptions<T>, 'prefix'>;
 
-async function runKeyedBatch<T>(
-  items: readonly T[],
-  getKey: (item: T) => string,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-
-  const grouped = new Map<string, T[]>();
-  for (const item of items) {
-    const key = getKey(item);
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = [];
-      grouped.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-
-  await Promise.all(
-    Array.from(grouped.values(), async (bucket) => {
-      for (const item of bucket) {
-        await worker(item);
-      }
-    }),
-  );
-}
-
 /**
  * Isolated, prefix-scoped storage handle wrapping a `StorageTransport`.
  * Every CRUD, batch, clear, enumeration, and change-listener operation is automatically
@@ -110,6 +81,35 @@ function stripInjectorOption<T>(
   }
   const { injector: _injector, ...rest } = options;
   return rest;
+}
+
+async function runKeyedBatch<Item>(
+  items: readonly Item[],
+  getKey: (item: Item) => string,
+  task: (item: Item) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+
+  const grouped = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = getKey(item);
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(key, bucket);
+    }
+    bucket.push(item);
+  }
+
+  await Promise.all(
+    Array.from(grouped.values(), async (bucket) => {
+      for (const item of bucket) {
+        await task(item);
+      }
+    }),
+  );
 }
 
 /**

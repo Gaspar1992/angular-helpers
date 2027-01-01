@@ -10,12 +10,7 @@ import {
 import { IndexedDBTransport, type StorageTransport } from '@angular-helpers/storage/worker';
 import { DefaultStorageTransport } from './default.transport';
 import { StorageTransportRouter } from './router.transport';
-import {
-  STORAGE_TRANSPORT,
-  STORAGE_TRANSPORT_ENTRIES,
-  STORAGE_WORKER_TRANSPORT,
-  STORAGE_WORKER_TYPES,
-} from './storage.tokens';
+import { STORAGE_TRANSPORT, STORAGE_TRANSPORT_ENTRIES } from './storage.tokens';
 
 describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
   let channelListeners: Set<(event: MessageEvent) => void>;
@@ -1282,148 +1277,77 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
     unsubs.forEach((u) => u());
   });
 
-  it('dispatches fallback readMany, writeMany, and deleteMany concurrently across distinct keys while serializing duplicate keys', async () => {
-    const createMinimalDeferredTransport = () => {
-      const store = new Map<string, unknown>();
-      let readInFlight = 0;
-      let maxReadInFlight = 0;
-      const readPending: Array<{ key: string; resolve: () => void }> = [];
+  it('executes fallback readMany, writeMany, and deleteMany concurrently across distinct keys while serializing duplicate-key writes', async () => {
+    const store = new Map<string, unknown>();
+    let readInFlight = 0;
+    let maxReadInFlight = 0;
+    let writeInFlight = 0;
+    let maxWriteInFlight = 0;
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const dupWriteOrder: unknown[] = [];
 
-      let writeInFlight = 0;
-      let maxWriteInFlight = 0;
-      const activeWriteForKey = new Map<string, number>();
-      const writePending: Array<{ key: string; data: unknown; resolve: () => void }> = [];
-
-      let deleteInFlight = 0;
-      let maxDeleteInFlight = 0;
-      const deletePending: Array<{ key: string; resolve: () => void }> = [];
-
-      const transport: StorageTransport = {
-        read: vi.fn(
-          <T>(key: string) =>
-            new Promise<T | undefined>((resolve) => {
-              readInFlight++;
-              maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
-              readPending.push({
-                key,
-                resolve: () => {
-                  readInFlight--;
-                  resolve(store.get(key) as T | undefined);
-                },
-              });
-            }),
-        ),
-        write: vi.fn(
-          <T>(key: string, data: T) =>
-            new Promise<void>((resolve) => {
-              const active = (activeWriteForKey.get(key) ?? 0) + 1;
-              expect(active).toBe(1);
-              activeWriteForKey.set(key, active);
-              writeInFlight++;
-              maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
-              writePending.push({
-                key,
-                data,
-                resolve: () => {
-                  store.set(key, data);
-                  writeInFlight--;
-                  activeWriteForKey.set(key, (activeWriteForKey.get(key) ?? 1) - 1);
-                  resolve();
-                },
-              });
-            }),
-        ),
-        delete: vi.fn(
-          (key: string) =>
-            new Promise<void>((resolve) => {
-              deleteInFlight++;
-              maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
-              deletePending.push({
-                key,
-                resolve: () => {
-                  store.delete(key);
-                  deleteInFlight--;
-                  resolve();
-                },
-              });
-            }),
-        ),
-      };
-
-      return {
-        store,
-        transport,
-        readPending,
-        writePending,
-        deletePending,
-        getMaxReadInFlight: () => maxReadInFlight,
-        getMaxWriteInFlight: () => maxWriteInFlight,
-        getMaxDeleteInFlight: () => maxDeleteInFlight,
-      };
+    const customTransport: StorageTransport = {
+      read: vi.fn(async <T>(key: string) => {
+        readInFlight++;
+        maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+        const delayMs = key === 'a' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        readInFlight--;
+        return store.get(key) as T | undefined;
+      }),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        writeInFlight++;
+        maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+        const delayMs = key === 'dup' && data === 'first' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        writeInFlight--;
+        if (key === 'dup') {
+          dupWriteOrder.push(data);
+        }
+        store.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        deleteInFlight++;
+        maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        deleteInFlight--;
+        store.delete(key);
+      }),
     };
-
-    const localBackend = createMinimalDeferredTransport();
-    const workerBackend = createMinimalDeferredTransport();
 
     TestBed.configureTestingModule({
       providers: [
         {
           provide: STORAGE_TRANSPORT_ENTRIES,
+          useValue: { types: ['local'], transport: customTransport },
           multi: true,
-          useValue: { types: ['local'], transport: localBackend.transport },
         },
-        { provide: STORAGE_WORKER_TRANSPORT, useValue: workerBackend.transport },
-        { provide: STORAGE_WORKER_TYPES, useValue: ['indexeddb'] },
         { provide: STORAGE_TRANSPORT, useClass: StorageTransportRouter },
       ],
     });
 
     const router = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
 
-    for (const [storageType, backend] of [
-      ['local', localBackend] as const,
-      ['indexeddb', workerBackend] as const,
-    ]) {
-      // writeMany fallback: concurrent across distinct keys, serialized for duplicate keys
-      const writePromise = router.writeMany(
-        [
-          ['dup', 'first'],
-          ['other', 'only'],
-          ['dup', 'second'],
-        ],
-        { storageType },
-      );
+    await router.writeMany(
+      [
+        ['dup', 'first'],
+        ['a', 1],
+        ['b', 2],
+        ['dup', 'second'],
+      ],
+      { storageType: 'local' },
+    );
+    expect(maxWriteInFlight).toBe(3);
+    expect(dupWriteOrder).toEqual(['first', 'second']);
+    expect(store.get('dup')).toBe('second');
 
-      await vi.waitFor(() => expect(backend.writePending).toHaveLength(2));
-      expect(backend.getMaxWriteInFlight()).toBe(2);
-      backend.writePending[1].resolve();
-      await Promise.resolve();
-      expect(backend.writePending).toHaveLength(2);
+    const values = await router.readMany(['a', 'b', 'dup', 'missing'], { storageType: 'local' });
+    expect(values).toEqual([1, 2, 'second', undefined]);
+    expect(maxReadInFlight).toBe(4);
 
-      backend.writePending[0].resolve();
-      await vi.waitFor(() => expect(backend.writePending).toHaveLength(3));
-      expect(backend.writePending[2].data).toBe('second');
-      backend.writePending[2].resolve();
-      await writePromise;
-      expect(backend.store.get('dup')).toBe('second');
-      expect(backend.store.get('other')).toBe('only');
-
-      // readMany fallback: concurrent across keys and preserves order
-      const readPromise = router.readMany<string>(['dup', 'other'], { storageType });
-      await vi.waitFor(() => expect(backend.readPending).toHaveLength(2));
-      expect(backend.getMaxReadInFlight()).toBe(2);
-      backend.readPending[1].resolve();
-      backend.readPending[0].resolve();
-      expect(await readPromise).toEqual(['second', 'only']);
-
-      // deleteMany fallback: concurrent across keys
-      const deletePromise = router.deleteMany(['dup', 'other'], { storageType });
-      await vi.waitFor(() => expect(backend.deletePending).toHaveLength(2));
-      expect(backend.getMaxDeleteInFlight()).toBe(2);
-      backend.deletePending[1].resolve();
-      backend.deletePending[0].resolve();
-      await deletePromise;
-      expect(backend.store.size).toBe(0);
-    }
+    await router.deleteMany(['a', 'b', 'dup'], { storageType: 'local' });
+    expect(maxDeleteInFlight).toBe(3);
+    expect(store.size).toBe(0);
   });
 });

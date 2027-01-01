@@ -727,120 +727,97 @@ describe('WebStorageTransport', () => {
     });
   });
 
-  it('should read entries() concurrently with Promise.all and preserve order while skipping undecryptable entries', async () => {
+  it('should read entries() concurrently while preserving order and skipping corrupted items', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => `enc:${plain}`),
+      decrypt: vi.fn(async (raw: string) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const delayMs = raw.includes('"id":1') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight--;
+        if (!raw.startsWith('enc:')) {
+          throw new Error('corrupt');
+        }
+        return raw.slice(4);
+      }),
+    };
+
     await TestBed.runInInjectionContext(async () => {
-      let inFlight = 0;
-      let maxInFlight = 0;
-      const pending = new Map<
-        string,
-        { resolve: (value: string) => void; reject: (err: Error) => void }
-      >();
+      const transport = new WebStorageTransport('secret', undefined, { crypto: asyncCrypto });
+      localStore['ns:k1'] = 'enc:{"id":1}';
+      localStore['ns:bad'] = 'corrupt';
+      localStore['ns:k2'] = 'enc:{"id":2}';
+      localStore['ns:k3'] = 'enc:{"id":3}';
 
-      const transport = new WebStorageTransport('secret-pw', undefined, {
-        crypto: {
-          encrypt: vi.fn(async (text: string) => `enc:${text}`),
-          decrypt: vi.fn(
-            (encoded: string) =>
-              new Promise<string>((resolve, reject) => {
-                inFlight++;
-                maxInFlight = Math.max(maxInFlight, inFlight);
-                pending.set(encoded, {
-                  resolve: (value) => {
-                    inFlight--;
-                    resolve(value);
-                  },
-                  reject: (err) => {
-                    inFlight--;
-                    reject(err);
-                  },
-                });
-              }),
-          ),
-        },
-      });
-
-      mockLocalStorage.setItem('e1', 'enc:e1');
-      mockLocalStorage.setItem('e2', 'enc:bad');
-      mockLocalStorage.setItem('e3', 'enc:e3');
-
-      const entriesPromise = transport.entries<{ n: number }>({ encrypt: true });
-      await vi.waitFor(() => expect(pending.size).toBe(3));
-      expect(maxInFlight).toBe(3);
-
-      pending.get('enc:e3')!.resolve(JSON.stringify({ n: 3 }));
-      pending.get('enc:bad')!.reject(new Error('bad ciphertext'));
-      pending.get('enc:e1')!.resolve(JSON.stringify({ n: 1 }));
-
-      expect(await entriesPromise).toEqual([
-        ['e1', { n: 1 }],
-        ['e3', { n: 3 }],
+      const entries = await transport.entries<{ id: number }>({ encrypt: true, prefix: 'ns' });
+      expect(entries).toEqual([
+        ['k1', { id: 1 }],
+        ['k2', { id: 2 }],
+        ['k3', { id: 3 }],
       ]);
+      expect(maxInFlight).toBe(4);
     });
   });
 
-  it('should run writeMany() notifyLocalWrite concurrently across distinct keys while serializing duplicate keys', async () => {
-    await TestBed.runInInjectionContext(async () => {
-      const transport = new WebStorageTransport();
-      let inFlight = 0;
-      let maxInFlight = 0;
-      const activeForKey = new Map<string, number>();
-      const seenPerKey = new Map<string, string[]>();
-      const pending: Array<{ key: string; plainText: string; resolve: () => void }> = [];
+  it('should run writeMany() local notifications concurrently across distinct keys while serializing duplicate keys', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const asyncSerializer = {
+      name: 'async-ser',
+      serialize: vi.fn((data: unknown) => JSON.stringify(data)),
+      deserialize: vi.fn(async (text: string) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const parsed = JSON.parse(text) as { step: string };
+        // Give the first duplicate write a longer delay than the second
+        const delayMs = parsed.step === 'dup-1' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight--;
+        return parsed;
+      }),
+    };
 
-      vi.spyOn(transport as any, 'notifyLocalWrite').mockImplementation(
-        (key: unknown, _storage: unknown, plainText: unknown) =>
-          new Promise<void>((resolve) => {
-            const k = String(key);
-            const pt = String(plainText);
-            const currentForKey = (activeForKey.get(k) ?? 0) + 1;
-            expect(currentForKey).toBe(1);
-            activeForKey.set(k, currentForKey);
-            inFlight++;
-            maxInFlight = Math.max(maxInFlight, inFlight);
-            const list = seenPerKey.get(k) ?? [];
-            list.push(pt);
-            seenPerKey.set(k, list);
-            pending.push({
-              key: k,
-              plainText: pt,
-              resolve: () => {
-                inFlight--;
-                activeForKey.set(k, (activeForKey.get(k) ?? 1) - 1);
-                resolve();
-              },
-            });
-          }),
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport(undefined, undefined, {
+        serializers: [asyncSerializer],
+      });
+      const dupEvents: Array<{ step: string }> = [];
+      const otherEvents: Array<{ step: string }> = [];
+
+      const unsubDup = transport.onChange<{ step: string }>(
+        'dup',
+        (val) => {
+          if (val) dupEvents.push(val);
+        },
+        { serializer: 'async-ser' },
+      );
+      const unsubOther = transport.onChange<{ step: string }>(
+        'other',
+        (val) => {
+          if (val) otherEvents.push(val);
+        },
+        { serializer: 'async-ser' },
       );
 
-      const writePromise = transport.writeMany([
-        ['dup', 'first'],
-        ['other', 'only'],
-        ['dup', 'second'],
-      ]);
+      await transport.writeMany(
+        [
+          ['dup', { step: 'dup-1' }],
+          ['other', { step: 'other-1' }],
+          ['dup', { step: 'dup-2' }],
+        ],
+        { serializer: 'async-ser' },
+      );
 
-      await vi.waitFor(() => expect(pending).toHaveLength(2));
       expect(maxInFlight).toBe(2);
-      expect(pending.map((item) => [item.key, item.plainText])).toEqual([
-        ['dup', '"first"'],
-        ['other', '"only"'],
-      ]);
+      expect(dupEvents).toEqual([{ step: 'dup-1' }, { step: 'dup-2' }]);
+      expect(otherEvents).toEqual([{ step: 'other-1' }]);
+      expect(await transport.read('dup', { serializer: 'async-ser' })).toEqual({ step: 'dup-2' });
 
-      // Resolve 'other' first; second 'dup' notification must still wait for first 'dup'
-      pending[1].resolve();
-      await Promise.resolve();
-      expect(pending).toHaveLength(2);
-
-      // Resolving first 'dup' unlocks second 'dup'
-      pending[0].resolve();
-      await vi.waitFor(() => expect(pending).toHaveLength(3));
-      expect(pending[2].key).toBe('dup');
-      expect(pending[2].plainText).toBe('"second"');
-      pending[2].resolve();
-
-      await writePromise;
-      expect(seenPerKey.get('dup')).toEqual(['"first"', '"second"']);
-      expect(await transport.read('dup')).toBe('second');
-      expect(await transport.read('other')).toBe('only');
+      unsubDup();
+      unsubOther();
     });
   });
 });

@@ -2,7 +2,7 @@ import { inject, type ProviderToken } from '@angular/core';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
-import { runKeyedBatch } from './keyed-batch';
+import { runKeyedBatch } from './run-keyed-batch';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -659,9 +659,9 @@ export class WebStorageTransport implements StorageTransport {
       }),
     );
     const result: Array<[string, T]> = [];
-    for (const [logicalKey, value] of decoded) {
+    for (const [key, value] of decoded) {
       if (value !== undefined) {
-        result.push([logicalKey, value]);
+        result.push([key, value]);
       }
     }
     return result;

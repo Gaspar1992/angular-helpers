@@ -36,35 +36,6 @@ const DEFAULT_DB_NAME = 'ah_db';
 const DEFAULT_STORE_NAME = 'kv';
 const DEFAULT_CACHE_NAME = 'ah_cache';
 
-async function runKeyedBatch<T>(
-  items: readonly T[],
-  getKey: (item: T) => string,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-
-  const grouped = new Map<string, T[]>();
-  for (const item of items) {
-    const key = getKey(item);
-    let bucket = grouped.get(key);
-    if (!bucket) {
-      bucket = [];
-      grouped.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-
-  await Promise.all(
-    Array.from(grouped.values(), async (bucket) => {
-      for (const item of bucket) {
-        await worker(item);
-      }
-    }),
-  );
-}
-
 interface SyncChannelChangeEntry {
   key: string;
   payload?: unknown;
@@ -149,6 +120,35 @@ function formatWorkerError(error: unknown): string {
     return error;
   }
   return 'Unknown Web Worker runtime error';
+}
+
+async function runKeyedBatch<Item>(
+  items: readonly Item[],
+  getKey: (item: Item) => string,
+  task: (item: Item) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+
+  const grouped = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = getKey(item);
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(key, bucket);
+    }
+    bucket.push(item);
+  }
+
+  await Promise.all(
+    Array.from(grouped.values(), async (bucket) => {
+      for (const item of bucket) {
+        await task(item);
+      }
+    }),
+  );
 }
 
 /**

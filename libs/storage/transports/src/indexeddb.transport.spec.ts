@@ -1432,15 +1432,17 @@ describe('IndexedDBTransport', () => {
       expect(await customTransport.entries(opts)).toEqual([['valid', { ok: true }]]);
     });
 
-    it('should decode values() and entries() concurrently with Promise.all, preserving order and skipping corrupted entries', async () => {
+    it('should decode values() and entries() concurrently with Promise.all while preserving order and skipping corrupted entries', async () => {
       const storeMap = new Map<string, string>([
-        ['k1', 'enc:k1'],
-        ['k2', 'enc:corrupt'],
-        ['k3', 'enc:k3'],
-        ['k4', 'enc:k4'],
+        ['ns:k1', 'enc:{"id":1}'],
+        ['ns:bad', 'corrupt'],
+        ['ns:k2', 'enc:{"id":2}'],
+        ['ns:k3', 'enc:{"id":3}'],
+        ['other:k4', 'enc:{"id":4}'],
       ]);
       const dbHandle: any = {
-        objectStoreNames: { contains: vi.fn().mockReturnValue(true) },
+        version: 1,
+        objectStoreNames: { contains: vi.fn(() => true) },
         transaction: vi.fn(() => {
           const store: any = {
             getAll: vi.fn(() => {
@@ -1484,67 +1486,43 @@ describe('IndexedDBTransport', () => {
         }),
       });
 
-      const createDeferredDecryptCrypto = () => {
-        let inFlight = 0;
-        let maxInFlight = 0;
-        const pending = new Map<
-          string,
-          { resolve: (value: string) => void; reject: (err: Error) => void }
-        >();
-        const crypto: StorageCryptoStrategy = {
-          encrypt: vi.fn(async (text: string) => text),
-          decrypt: vi.fn(
-            (encoded: string) =>
-              new Promise<string>((resolve, reject) => {
-                inFlight++;
-                maxInFlight = Math.max(maxInFlight, inFlight);
-                pending.set(encoded, {
-                  resolve: (value) => {
-                    inFlight--;
-                    resolve(value);
-                  },
-                  reject: (err) => {
-                    inFlight--;
-                    reject(err);
-                  },
-                });
-              }),
-          ),
-        };
-        return { crypto, pending, getMaxInFlight: () => maxInFlight };
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const concurrentCrypto = {
+        encrypt: vi.fn(async (plain: string) => `enc:${plain}`),
+        decrypt: vi.fn(async (raw: string) => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          // Invert delays so later items resolve faster than earlier items
+          const delayMs = raw.includes('"id":1') ? 20 : 5;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          inFlight--;
+          if (!raw.startsWith('enc:')) {
+            throw new Error('corrupted ciphertext');
+          }
+          return raw.slice(4);
+        }),
       };
 
-      // Verify values() decodes concurrently
-      const valuesState = createDeferredDecryptCrypto();
-      const valuesTransport = new IndexedDBTransport('secret-pw', { crypto: valuesState.crypto });
-      const valuesPromise = valuesTransport.values<{ id: string }>({ encrypt: true });
-      await vi.waitFor(() => expect(valuesState.pending.size).toBe(4));
-      expect(valuesState.getMaxInFlight()).toBe(4);
+      const concurrentTransport = new IndexedDBTransport('secret', { crypto: concurrentCrypto });
 
-      valuesState.pending.get('enc:k4')!.resolve(JSON.stringify({ id: 'fourth' }));
-      valuesState.pending.get('enc:corrupt')!.reject(new Error('corrupt ciphertext'));
-      valuesState.pending.get('enc:k3')!.resolve(JSON.stringify({ id: 'third' }));
-      valuesState.pending.get('enc:k1')!.resolve(JSON.stringify({ id: 'first' }));
+      const values = await concurrentTransport.values<{ id: number }>({ encrypt: true });
+      expect(values).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+      expect(maxInFlight).toBe(5);
 
-      expect(await valuesPromise).toEqual([{ id: 'first' }, { id: 'third' }, { id: 'fourth' }]);
-
-      // Verify entries() decodes concurrently
-      const entriesState = createDeferredDecryptCrypto();
-      const entriesTransport = new IndexedDBTransport('secret-pw', { crypto: entriesState.crypto });
-      const entriesPromise = entriesTransport.entries<{ id: string }>({ encrypt: true });
-      await vi.waitFor(() => expect(entriesState.pending.size).toBe(4));
-      expect(entriesState.getMaxInFlight()).toBe(4);
-
-      entriesState.pending.get('enc:k4')!.resolve(JSON.stringify({ id: 'fourth' }));
-      entriesState.pending.get('enc:corrupt')!.reject(new Error('corrupt ciphertext'));
-      entriesState.pending.get('enc:k3')!.resolve(JSON.stringify({ id: 'third' }));
-      entriesState.pending.get('enc:k1')!.resolve(JSON.stringify({ id: 'first' }));
-
-      expect(await entriesPromise).toEqual([
-        ['k1', { id: 'first' }],
-        ['k3', { id: 'third' }],
-        ['k4', { id: 'fourth' }],
+      inFlight = 0;
+      maxInFlight = 0;
+      const entries = await concurrentTransport.entries<{ id: number }>({
+        encrypt: true,
+        prefix: 'ns',
+      });
+      expect(entries).toEqual([
+        ['k1', { id: 1 }],
+        ['k2', { id: 2 }],
+        ['k3', { id: 3 }],
       ]);
+      // Only the 4 prefix-matching entries should be decoded concurrently
+      expect(maxInFlight).toBe(4);
     });
   });
 });

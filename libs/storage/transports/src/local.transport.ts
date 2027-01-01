@@ -23,7 +23,7 @@ import { CacheApiTransport } from './cache-api.transport';
 import { WorkerStorageTransport } from './worker.transport';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { cloneStorageValue } from './clone-storage-value';
-import { runKeyedBatch } from './keyed-batch';
+import { runKeyedBatch } from './run-keyed-batch';
 
 const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
   name: 'toon',

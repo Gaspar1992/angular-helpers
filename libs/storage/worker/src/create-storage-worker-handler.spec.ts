@@ -777,138 +777,90 @@ describe('createStorageWorkerHandler', () => {
     handler.dispose();
   });
 
-  it('dispatches fallback readMany, writeMany, and deleteMany concurrently across distinct keys while serializing duplicate keys', async () => {
+  it('executes fallback readMany, writeMany, and deleteMany concurrently while serializing duplicate-key writes', async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
 
     const store = new Map<string, unknown>();
     let readInFlight = 0;
     let maxReadInFlight = 0;
-    const readPending: Array<{ key: string; resolve: () => void }> = [];
-
     let writeInFlight = 0;
     let maxWriteInFlight = 0;
-    const activeWriteForKey = new Map<string, number>();
-    const writePending: Array<{ key: string; data: unknown; resolve: () => void }> = [];
-
     let deleteInFlight = 0;
     let maxDeleteInFlight = 0;
-    const deletePending: Array<{ key: string; resolve: () => void }> = [];
+    const dupWriteOrder: unknown[] = [];
 
-    const minimalTransport: StorageWorkerTransportLike = {
-      read: vi.fn(
-        <T>(key: string) =>
-          new Promise<T | undefined>((resolve) => {
-            readInFlight++;
-            maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
-            readPending.push({
-              key,
-              resolve: () => {
-                readInFlight--;
-                resolve(store.get(key) as T | undefined);
-              },
-            });
-          }),
-      ),
-      write: vi.fn(
-        <T>(key: string, data: T) =>
-          new Promise<void>((resolve) => {
-            const active = (activeWriteForKey.get(key) ?? 0) + 1;
-            expect(active).toBe(1);
-            activeWriteForKey.set(key, active);
-            writeInFlight++;
-            maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
-            writePending.push({
-              key,
-              data,
-              resolve: () => {
-                store.set(key, data);
-                writeInFlight--;
-                activeWriteForKey.set(key, (activeWriteForKey.get(key) ?? 1) - 1);
-                resolve();
-              },
-            });
-          }),
-      ),
-      delete: vi.fn(
-        (key: string) =>
-          new Promise<void>((resolve) => {
-            deleteInFlight++;
-            maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
-            deletePending.push({
-              key,
-              resolve: () => {
-                store.delete(key);
-                deleteInFlight--;
-                resolve();
-              },
-            });
-          }),
-      ),
+    const transport: StorageWorkerTransportLike = {
+      read: vi.fn(async <T>(key: string) => {
+        readInFlight++;
+        maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+        const delayMs = key === 'k1' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        readInFlight--;
+        return store.get(key) as T | undefined;
+      }),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        writeInFlight++;
+        maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+        const delayMs = key === 'dup' && data === 'first' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        writeInFlight--;
+        if (key === 'dup') {
+          dupWriteOrder.push(data);
+        }
+        store.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        deleteInFlight++;
+        maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        deleteInFlight--;
+        store.delete(key);
+      }),
     };
 
-    const handler = createStorageWorkerHandler({ transport: minimalTransport, scope });
+    const handler = createStorageWorkerHandler({ transport, scope });
 
-    // writeMany fallback
-    const writePromise = handler.handleMessage({
+    await handler.handleMessage({
       data: {
         type: 'writeMany',
-        requestId: 'r-wm-concurrent',
+        requestId: 'r-wm',
         payload: [
           ['dup', 'first'],
-          ['other', 'only'],
+          ['k1', 1],
+          ['k2', 2],
           ['dup', 'second'],
         ],
       },
     } as MessageEvent<WorkerStorageRequest>);
 
-    await vi.waitFor(() => expect(writePending).toHaveLength(2));
-    expect(maxWriteInFlight).toBe(2);
-    writePending[1].resolve();
-    await Promise.resolve();
-    expect(writePending).toHaveLength(2);
-
-    writePending[0].resolve();
-    await vi.waitFor(() => expect(writePending).toHaveLength(3));
-    expect(writePending[2].data).toBe('second');
-    writePending[2].resolve();
-    await writePromise;
+    expect(maxWriteInFlight).toBe(3);
+    expect(dupWriteOrder).toEqual(['first', 'second']);
     expect(store.get('dup')).toBe('second');
-    expect(store.get('other')).toBe('only');
 
-    // readMany fallback
-    const readPromise = handler.handleMessage({
+    await handler.handleMessage({
       data: {
         type: 'readMany',
-        requestId: 'r-rm-concurrent',
-        keys: ['dup', 'other'],
+        requestId: 'r-rm',
+        keys: ['k1', 'k2', 'dup', 'missing'],
       },
     } as MessageEvent<WorkerStorageRequest>);
 
-    await vi.waitFor(() => expect(readPending).toHaveLength(2));
-    expect(maxReadInFlight).toBe(2);
-    readPending[1].resolve();
-    readPending[0].resolve();
-    await readPromise;
+    expect(maxReadInFlight).toBe(4);
     expect(posted[posted.length - 1]?.message).toEqual({
       type: 'response',
-      requestId: 'r-rm-concurrent',
-      payload: ['second', 'only'],
+      requestId: 'r-rm',
+      payload: [1, 2, 'second', undefined],
     });
 
-    // deleteMany fallback
-    const deletePromise = handler.handleMessage({
+    await handler.handleMessage({
       data: {
         type: 'deleteMany',
-        requestId: 'r-dm-concurrent',
-        keys: ['dup', 'other'],
+        requestId: 'r-dm',
+        keys: ['k1', 'k2', 'dup'],
       },
     } as MessageEvent<WorkerStorageRequest>);
 
-    await vi.waitFor(() => expect(deletePending).toHaveLength(2));
-    expect(maxDeleteInFlight).toBe(2);
-    deletePending[1].resolve();
-    deletePending[0].resolve();
-    await deletePromise;
+    expect(maxDeleteInFlight).toBe(3);
     expect(store.size).toBe(0);
 
     handler.dispose();

@@ -1,17 +1,17 @@
 /**
- * Runs an async worker across a batch of items concurrently for distinct keys,
- * while strictly serializing items that share the same key in their original batch order.
+ * Runs async tasks concurrently across distinct keys while preserving strict
+ * sequential execution order for items sharing the same key.
  */
-export async function runKeyedBatch<T>(
-  items: readonly T[],
-  getKey: (item: T) => string,
-  worker: (item: T) => Promise<void>,
+export async function runKeyedBatch<Item>(
+  items: readonly Item[],
+  getKey: (item: Item) => string,
+  task: (item: Item) => Promise<void>,
 ): Promise<void> {
   if (items.length === 0) {
     return;
   }
 
-  const grouped = new Map<string, T[]>();
+  const grouped = new Map<string, Item[]>();
   for (const item of items) {
     const key = getKey(item);
     let bucket = grouped.get(key);
@@ -25,7 +25,7 @@ export async function runKeyedBatch<T>(
   await Promise.all(
     Array.from(grouped.values(), async (bucket) => {
       for (const item of bucket) {
-        await worker(item);
+        await task(item);
       }
     }),
   );

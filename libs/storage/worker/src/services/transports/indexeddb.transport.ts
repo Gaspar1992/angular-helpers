@@ -802,7 +802,7 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const settled = await Promise.all(
+    const decodedValues = await Promise.all(
       rawValues.map(async (raw) => {
         try {
           return await this.decodeRawValue<T>(raw, options);
@@ -814,7 +814,7 @@ export class IndexedDBTransport implements StorageTransport {
     );
 
     const decoded: T[] = [];
-    for (const value of settled) {
+    for (const value of decodedValues) {
       if (value !== undefined) {
         decoded.push(value);
       }
@@ -886,27 +886,26 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const matchingEntries = keyPrefix
+    const scopedEntries = keyPrefix
       ? rawEntries.filter(([key]) => key.startsWith(keyPrefix))
       : rawEntries;
 
-    const settled = await Promise.all(
-      matchingEntries.map(async ([key, raw]) => {
+    const decodedEntries = await Promise.all(
+      scopedEntries.map(async ([key, raw]) => {
         try {
           const value = await this.decodeRawValue<T>(raw, options);
-          if (value === undefined) {
-            return undefined;
+          if (value !== undefined) {
+            return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as [string, T];
           }
-          return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as [string, T];
         } catch {
           // Skip undecryptable or corrupted entries
-          return undefined;
         }
+        return undefined;
       }),
     );
 
     const decoded: Array<[string, T]> = [];
-    for (const entry of settled) {
+    for (const entry of decodedEntries) {
       if (entry !== undefined) {
         decoded.push(entry);
       }

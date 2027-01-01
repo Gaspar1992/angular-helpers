@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
-import { runKeyedBatch } from './keyed-batch';
+import { runKeyedBatch } from './run-keyed-batch';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -292,16 +292,19 @@ export class InMemoryStorageTransport implements StorageTransport {
       : Array.from(this.store.keys());
 
     const decoded = await Promise.all(
-      matchingKeys.map(async (key) => {
-        const value = await this.read<T>(key, options);
-        return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as const;
-      }),
+      matchingKeys.map(
+        async (key) =>
+          [
+            keyPrefix ? key.slice(keyPrefix.length) : key,
+            await this.read<T>(key, options),
+          ] as const,
+      ),
     );
 
     const result: Array<[string, T]> = [];
-    for (const [logicalKey, value] of decoded) {
+    for (const [key, value] of decoded) {
       if (value !== undefined) {
-        result.push([logicalKey, value]);
+        result.push([key, value]);
       }
     }
     return result;

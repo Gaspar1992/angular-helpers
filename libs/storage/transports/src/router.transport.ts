@@ -3,7 +3,7 @@ import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
-import { runKeyedBatch } from './keyed-batch';
+import { runKeyedBatch } from './run-keyed-batch';
 import {
   findSerializer,
   isPlaceholderPassphrase,
