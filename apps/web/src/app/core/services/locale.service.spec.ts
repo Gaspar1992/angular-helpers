@@ -294,6 +294,19 @@ describe('LocaleService', () => {
     await router.navigateByUrl('/blog?lang=es&topic=signals');
     expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
 
+    // Before blog locale metadata is registered, -es slugs still resolve Spanish locale and fall back to /
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    expect(service.locale()).toBe('es');
+    expectTarget({ path: '/', queryParams: null, hreflang: 'en' });
+
+    // Registering BLOG_POSTS reactively updates languageSwitchTarget for the current bilingual post
+    service.registerBlogLocaleMetadata(BLOG_POSTS);
+    expectTarget({
+      path: '/blog/core-forms-reactive-signal-bridges',
+      queryParams: null,
+      hreflang: 'en',
+    });
+
     // All bilingual Spanish posts map to their English alternateSlug
     const spanishPosts = BLOG_POSTS.filter((post) => post.lang === 'es');
     expect(spanishPosts.length).toBeGreaterThanOrEqual(12);
@@ -319,5 +332,49 @@ describe('LocaleService', () => {
     expect(unpairedEnPost).toBeDefined();
     await router.navigateByUrl(`/blog/${unpairedEnPost!.slug}`);
     expectTarget({ path: '/es', queryParams: null, hreflang: 'es' });
+  });
+
+  it('reactively detects registered Spanish slugs without -es suffix and ignores duplicate or empty entries', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/blog/guia-signals-angular');
+    expect(service.locale()).toBe('en');
+    expect(service.hasSpanishOrigin()).toBe(false);
+
+    service.registerBlogLocaleMetadata([]);
+    service.registerBlogLocaleMetadata([{ slug: '   ', lang: 'es' }]);
+    expect(service.locale()).toBe('en');
+
+    service.registerBlogLocaleMetadata([
+      {
+        slug: 'guia-signals-angular',
+        lang: 'es',
+        alternateSlug: 'angular-signals-guide',
+      },
+    ]);
+    expect(service.locale()).toBe('es');
+    expect(service.isSpanish()).toBe(true);
+    expect(service.blogIndexPath()).toBe('/es/blog');
+    expect(service.hasSpanishOrigin()).toBe(true);
+    expect(service.languageSwitchTarget()).toEqual({
+      path: '/blog/angular-signals-guide',
+      queryParams: null,
+      hreflang: 'en',
+    });
+
+    // Re-registering identical metadata is a no-op
+    service.registerBlogLocaleMetadata([
+      {
+        slug: 'guia-signals-angular',
+        lang: 'es',
+        alternateSlug: 'angular-signals-guide',
+      },
+    ]);
+    expect(service.languageSwitchTarget()).toEqual({
+      path: '/blog/angular-signals-guide',
+      queryParams: null,
+      hreflang: 'en',
+    });
   });
 });

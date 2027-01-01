@@ -246,28 +246,54 @@ function readScrollMetrics(target: ScrollResolvedTarget): ScrollMetrics {
   };
 }
 
+interface LayoutOrientation {
+  readonly isRtl: boolean;
+  readonly isRowReverse: boolean;
+  readonly isColumnReverse: boolean;
+}
+
+const DEFAULT_LAYOUT_ORIENTATION: LayoutOrientation = {
+  isRtl: false,
+  isRowReverse: false,
+  isColumnReverse: false,
+};
+
+function resolveLayoutOrientation(
+  styleElement: Element | null,
+  win: Window | null,
+): LayoutOrientation {
+  if (!styleElement || !win || typeof win.getComputedStyle !== 'function') {
+    return DEFAULT_LAYOUT_ORIENTATION;
+  }
+
+  try {
+    const style = win.getComputedStyle(styleElement);
+    const isRtl = style.direction === 'rtl';
+    const isFlex = style.display === 'flex' || style.display === 'inline-flex';
+    if (isFlex) {
+      return {
+        isRtl,
+        isRowReverse: style.flexDirection === 'row-reverse',
+        isColumnReverse: style.flexDirection === 'column-reverse',
+      };
+    }
+    return {
+      isRtl,
+      isRowReverse: false,
+      isColumnReverse: false,
+    };
+  } catch {
+    // Ignore getComputedStyle failures in restricted environments.
+    return DEFAULT_LAYOUT_ORIENTATION;
+  }
+}
+
 function computeArrivedState(
   metrics: ScrollMetrics,
   offset: ScrollOffset,
-  win: Window | null,
+  orientation: LayoutOrientation,
 ): ScrollEdges {
-  let isRtl = false;
-  let isRowReverse = false;
-  let isColumnReverse = false;
-
-  if (metrics.styleElement && win && typeof win.getComputedStyle === 'function') {
-    try {
-      const style = win.getComputedStyle(metrics.styleElement);
-      isRtl = style.direction === 'rtl';
-      const isFlex = style.display === 'flex' || style.display === 'inline-flex';
-      if (isFlex) {
-        isRowReverse = style.flexDirection === 'row-reverse';
-        isColumnReverse = style.flexDirection === 'column-reverse';
-      }
-    } catch {
-      // Ignore getComputedStyle failures in restricted environments.
-    }
-  }
+  const { isRtl, isRowReverse, isColumnReverse } = orientation;
 
   const offsetTop = offset.top ?? 0;
   const offsetBottom = offset.bottom ?? 0;
@@ -366,6 +392,13 @@ export function injectScroll(target: ScrollTargetInput, options?: ScrollOptions)
     let lastArrivedState: ScrollEdges = DEFAULT_ARRIVED_STATE;
     let lastDirections: ScrollEdges = ZERO_DIRECTIONS;
     let lastIsScrolling = false;
+    let cachedStyleElement: Element | null = null;
+    let cachedLayoutOrientation: LayoutOrientation | null = null;
+
+    const clearLayoutOrientationCache = (): void => {
+      cachedStyleElement = null;
+      cachedLayoutOrientation = null;
+    };
 
     const runOutside = (fn: () => void): void => {
       if (runOutsideAngular && ngZone) {
@@ -389,7 +422,14 @@ export function injectScroll(target: ScrollTargetInput, options?: ScrollOptions)
       }
 
       const metrics = readScrollMetrics(resolved);
-      const nextArrived = computeArrivedState(metrics, offset, win);
+      const orientation = resolveLayoutOrientation(metrics.styleElement, win);
+      if (lastIsScrolling) {
+        cachedStyleElement = metrics.styleElement;
+        cachedLayoutOrientation = orientation;
+      } else {
+        clearLayoutOrientationCache();
+      }
+      const nextArrived = computeArrivedState(metrics, offset, orientation);
 
       const xChanged = metrics.scrollLeft !== internalX;
       const yChanged = metrics.scrollTop !== internalY;
@@ -518,6 +558,7 @@ export function injectScroll(target: ScrollTargetInput, options?: ScrollOptions)
             if (detached) {
               return;
             }
+            clearLayoutOrientationCache();
             const directionsChanged = !edgesEqual(ZERO_DIRECTIONS, lastDirections);
             const scrollingChanged = lastIsScrolling;
             const stopEvent = lastScrollEvent;
@@ -550,7 +591,15 @@ export function injectScroll(target: ScrollTargetInput, options?: ScrollOptions)
         const metrics = readScrollMetrics(resolved);
         const nextX = metrics.scrollLeft;
         const nextY = metrics.scrollTop;
-        const nextArrived = computeArrivedState(metrics, offset, win);
+        const orientation =
+          lastIsScrolling &&
+          cachedLayoutOrientation !== null &&
+          cachedStyleElement === metrics.styleElement
+            ? cachedLayoutOrientation
+            : resolveLayoutOrientation(metrics.styleElement, win);
+        cachedStyleElement = metrics.styleElement;
+        cachedLayoutOrientation = orientation;
+        const nextArrived = computeArrivedState(metrics, offset, orientation);
         const nextDirections: ScrollEdges = {
           left: nextX < internalX,
           right: nextX > internalX,
@@ -686,6 +735,7 @@ export function injectScroll(target: ScrollTargetInput, options?: ScrollOptions)
       return () => {
         detached = true;
         clearTimers();
+        clearLayoutOrientationCache();
         if (typeof resolved.removeEventListener === 'function') {
           resolved.removeEventListener('scroll', listener);
         }

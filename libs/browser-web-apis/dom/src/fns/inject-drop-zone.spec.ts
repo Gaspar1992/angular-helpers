@@ -4,6 +4,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -525,6 +526,240 @@ describe('injectDropZone', () => {
       expect(files()).toBeNull();
       expect(isOverDropZone()).toBe(false);
       expect(() => stop()).not.toThrow();
+    });
+  });
+
+  it('should attach drag listeners outside NgZone and not re-enter NgZone during 60 dragover events when onOver is omitted', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    const attachedOutsideByEvent = new Map<string, boolean>();
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const target = document.createElement('div');
+    const child = document.createElement('span');
+    target.appendChild(child);
+    container.appendChild(target);
+
+    const originalAdd = target.addEventListener.bind(target);
+    vi.spyOn(target, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      attachedOutsideByEvent.set(type, insideRunOutside);
+      originalAdd(type, listener, options);
+    }) as typeof target.addEventListener);
+
+    const runSpy = vi.spyOn(ngZone, 'run');
+    const arrayFromSpy = vi.spyOn(Array, 'from');
+
+    const file = createFile('photo.png', 'image/png');
+    const items = [{ kind: 'file', type: 'image/png' }];
+
+    TestBed.runInInjectionContext(() => {
+      const { files, isOverDropZone, stop } = injectDropZone(target, {
+        dataTypes: ['image/*', 'application/pdf'],
+      });
+
+      expect(attachedOutsideByEvent.get('dragenter')).toBe(true);
+      expect(attachedOutsideByEvent.get('dragover')).toBe(true);
+      expect(attachedOutsideByEvent.get('dragleave')).toBe(true);
+      expect(attachedOutsideByEvent.get('drop')).toBe(true);
+
+      runSpy.mockClear();
+      arrayFromSpy.mockClear();
+
+      // dragenter transitions isOverDropZone false -> true (1 NgZone.run call)
+      target.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      expect(isOverDropZone()).toBe(true);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // Nested child enter/leave while already hovering -> 0 additional NgZone.run calls
+      child.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      target.dispatchEvent(createDragEvent('dragleave', { files: [file], items }));
+      expect(isOverDropZone()).toBe(true);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+
+      // 60 dragover events with onOver omitted -> 0 NgZone.run calls and 0 Array.from calls
+      for (let i = 0; i < 60; i++) {
+        const overEvent = createDragEvent('dragover', { files: [file], items });
+        target.dispatchEvent(overEvent);
+        expect(overEvent.defaultPrevented).toBe(true);
+        expect(overEvent.dataTransfer?.dropEffect).toBe('copy');
+      }
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(arrayFromSpy).not.toHaveBeenCalled();
+
+      // drop clears isOverDropZone and updates files in a single NgZone.run call (total 2)
+      target.dispatchEvent(createDragEvent('drop', { files: [file], items }));
+      expect(isOverDropZone()).toBe(false);
+      expect(files()).toEqual([file]);
+      expect(runSpy).toHaveBeenCalledTimes(2);
+
+      stop();
+    });
+  });
+
+  it('should run signal updates and user callbacks (onEnter, onOver, onLeave, onDrop) inside NgZone when provided', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRun = false;
+    const originalRun = ngZone.run.bind(ngZone);
+    const runSpy = vi.spyOn(ngZone, 'run').mockImplementation((fn) => {
+      insideRun = true;
+      try {
+        return originalRun(fn);
+      } finally {
+        insideRun = false;
+      }
+    });
+
+    const target = document.createElement('div');
+    container.appendChild(target);
+    const file = createFile('report.pdf', 'application/pdf');
+    const items = [{ kind: 'file', type: 'application/pdf' }];
+
+    const callbackZoneStates: Array<{ callback: string; inZone: boolean }> = [];
+
+    TestBed.runInInjectionContext(() => {
+      const { files, isOverDropZone, stop } = injectDropZone(target, {
+        dataTypes: ['application/pdf'],
+        onEnter: () => callbackZoneStates.push({ callback: 'onEnter', inZone: insideRun }),
+        onOver: () => callbackZoneStates.push({ callback: 'onOver', inZone: insideRun }),
+        onLeave: () => callbackZoneStates.push({ callback: 'onLeave', inZone: insideRun }),
+        onDrop: () => callbackZoneStates.push({ callback: 'onDrop', inZone: insideRun }),
+      });
+
+      runSpy.mockClear();
+
+      target.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      expect(isOverDropZone()).toBe(true);
+
+      target.dispatchEvent(createDragEvent('dragover', { files: [file], items }));
+
+      target.dispatchEvent(createDragEvent('dragleave', { files: [file], items }));
+      expect(isOverDropZone()).toBe(false);
+
+      target.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      target.dispatchEvent(createDragEvent('drop', { files: [file], items }));
+      expect(isOverDropZone()).toBe(false);
+      expect(files()).toEqual([file]);
+
+      expect(callbackZoneStates).toEqual([
+        { callback: 'onEnter', inZone: true },
+        { callback: 'onOver', inZone: true },
+        { callback: 'onLeave', inZone: true },
+        { callback: 'onEnter', inZone: true },
+        { callback: 'onDrop', inZone: true },
+      ]);
+      expect(runSpy).toHaveBeenCalledTimes(5);
+
+      stop();
+    });
+  });
+
+  it('should work cleanly in zoneless environments (NgZone: null) without errors', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const target = document.createElement('div');
+    container.appendChild(target);
+    const file = createFile('note.txt', 'text/plain');
+    const items = [{ kind: 'file', type: 'text/plain' }];
+    const onEnter = vi.fn();
+    const onOver = vi.fn();
+    const onLeave = vi.fn();
+    const onDrop = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      const { files, isOverDropZone, stop } = injectDropZone(target, {
+        dataTypes: ['text/*'],
+        onEnter,
+        onOver,
+        onLeave,
+        onDrop,
+      });
+
+      target.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      expect(isOverDropZone()).toBe(true);
+      expect(onEnter).toHaveBeenCalledTimes(1);
+
+      const overEvent = createDragEvent('dragover', { files: [file], items });
+      target.dispatchEvent(overEvent);
+      expect(overEvent.defaultPrevented).toBe(true);
+      expect(overEvent.dataTransfer?.dropEffect).toBe('copy');
+      expect(onOver).toHaveBeenCalledTimes(1);
+
+      target.dispatchEvent(createDragEvent('dragleave', { files: [file], items }));
+      expect(isOverDropZone()).toBe(false);
+      expect(onLeave).toHaveBeenCalledTimes(1);
+
+      target.dispatchEvent(createDragEvent('dragenter', { files: [file], items }));
+      target.dispatchEvent(createDragEvent('drop', { files: [file], items }));
+      expect(isOverDropZone()).toBe(false);
+      expect(files()).toEqual([file]);
+      expect(onDrop).toHaveBeenCalledTimes(1);
+
+      stop();
+    });
+  });
+
+  it('should short-circuit wildcard dataTypes (* and */*) while preserving empty-payload rejection', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const target1 = document.createElement('div');
+    const target2 = document.createElement('div');
+    container.append(target1, target2);
+    const file = createFile('archive.zip', 'application/zip');
+
+    TestBed.runInInjectionContext(() => {
+      const zone1 = injectDropZone(target1, { dataTypes: ['*'] });
+      const zone2 = injectDropZone(target2, { dataTypes: ['image/png', '*/*'] });
+
+      // Non-empty dataTypes still rejects empty payloads on dragenter
+      target1.dispatchEvent(createDragEvent('dragenter', { files: [], items: [] }));
+      expect(zone1.isOverDropZone()).toBe(false);
+
+      // Any non-empty payload is accepted by * and */*
+      target1.dispatchEvent(
+        createDragEvent('drop', {
+          files: [file],
+          items: [{ kind: 'file', type: 'application/zip' }],
+        }),
+      );
+      expect(zone1.files()).toEqual([file]);
+
+      target2.dispatchEvent(
+        createDragEvent('drop', {
+          files: [file],
+          items: [{ kind: 'file', type: 'application/zip' }],
+        }),
+      );
+      expect(zone2.files()).toEqual([file]);
+
+      zone1.stop();
+      zone2.stop();
     });
   });
 });

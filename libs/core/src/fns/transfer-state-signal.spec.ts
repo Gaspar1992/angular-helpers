@@ -307,4 +307,150 @@ describe('transferStateSignal', () => {
     ).toEqual({ hit: false });
     expect(readError).toHaveBeenCalledTimes(1);
   });
+
+  it('should skip JSON.stringify in ɵwriteTransferState when validate is false so toJson runs 1 pass', () => {
+    const transferState = new TransferState();
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+
+    try {
+      const payload = { items: Array.from({ length: 10 }, (_, i) => ({ id: i, label: `v-${i}` })) };
+      const written = ɵwriteTransferState(transferState, 'prod:key', payload, {
+        validate: false,
+      });
+
+      expect(written).toBe(true);
+      expect(stringifySpy).toHaveBeenCalledTimes(0);
+
+      const stateKey = makeStateKey<typeof payload>('prod:key');
+      expect(transferState.hasKey(stateKey)).toBe(true);
+      expect(transferState.get(stateKey, null)).toBe(payload);
+
+      const serialized = transferState.toJson();
+      expect(serialized).toContain('prod:key');
+      expect(stringifySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  it('should always reject top-level undefined, function, symbol, bigint, and throwing serialize when validate is false', () => {
+    const transferState = new TransferState();
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    const onError = vi.fn();
+
+    try {
+      expect(ɵwriteTransferState(transferState, 'k:undef', undefined, { validate: false })).toBe(
+        false,
+      );
+      expect(
+        ɵwriteTransferState(transferState, 'k:fn', () => 'nope', { validate: false, onError }),
+      ).toBe(false);
+      expect(
+        ɵwriteTransferState(transferState, 'k:sym', Symbol('s'), { validate: false, onError }),
+      ).toBe(false);
+      expect(onError).toHaveBeenCalledTimes(0);
+
+      expect(
+        ɵwriteTransferState(transferState, 'k:bigint', BigInt(42), { validate: false, onError }),
+      ).toBe(false);
+      expect(onError).toHaveBeenCalledTimes(1);
+
+      expect(
+        ɵwriteTransferState(transferState, 'k:serialize-err', 'ok', {
+          validate: false,
+          serialize: () => {
+            throw new Error('custom serialize failed');
+          },
+          onError,
+        }),
+      ).toBe(false);
+      expect(onError).toHaveBeenCalledTimes(2);
+
+      expect(
+        ɵwriteTransferState(transferState, 'k:serialize-undef', 'ok', {
+          validate: false,
+          serialize: () => undefined,
+        }),
+      ).toBe(false);
+
+      expect(stringifySpy).toHaveBeenCalledTimes(0);
+      expect(transferState.hasKey(makeStateKey('k:undef'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('k:fn'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('k:sym'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('k:bigint'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('k:serialize-err'))).toBe(false);
+      expect(transferState.hasKey(makeStateKey('k:serialize-undef'))).toBe(false);
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  it('should reject nested BigInt, circular objects, and toJSON-undefined payloads in dev validation mode', () => {
+    const transferState = new TransferState();
+    const onError = vi.fn();
+    const circular: Record<string, unknown> = { ok: true };
+    circular['self'] = circular;
+
+    expect(ɵwriteTransferState(transferState, 'dev:circular', circular, { onError })).toBe(false);
+    expect(
+      ɵwriteTransferState(transferState, 'dev:nested-bigint', { count: BigInt(9) }, { onError }),
+    ).toBe(false);
+    expect(
+      ɵwriteTransferState(transferState, 'dev:tojson-undef', { toJSON: () => undefined }),
+    ).toBe(false);
+
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(transferState.hasKey(makeStateKey('dev:circular'))).toBe(false);
+    expect(transferState.hasKey(makeStateKey('dev:nested-bigint'))).toBe(false);
+    expect(transferState.hasKey(makeStateKey('dev:tojson-undef'))).toBe(false);
+  });
+
+  it('should skip TransferState writes on the server when transferStateSignal updates are rejected by equal or Object.is', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const transferState = TestBed.inject(TransferState);
+    const setSpy = vi.spyOn(transferState, 'set');
+    const serializeSpy = vi.fn((v: { id: number; label: string }) => ({ ...v }));
+
+    const sig = TestBed.runInInjectionContext(() =>
+      transferStateSignal(
+        'ssr:equal-guard',
+        { id: 1, label: 'initial' },
+        {
+          equal: (a, b) => a.id === b.id,
+          serialize: serializeSpy,
+        },
+      ),
+    );
+
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+
+    // Rejected by custom equal via .set() and .update()
+    sig.set({ id: 1, label: 'ignored-set' });
+    sig.update((curr) => ({ id: curr.id, label: 'ignored-update' }));
+
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(
+      transferState.get(makeStateKey<{ id: number; label: string }>('ssr:equal-guard'), null),
+    ).toEqual({ id: 1, label: 'initial' });
+
+    // Accepted change writes immediately
+    sig.set({ id: 2, label: 'accepted-set' });
+    expect(serializeSpy).toHaveBeenCalledTimes(2);
+    expect(setSpy).toHaveBeenCalledTimes(2);
+    expect(
+      transferState.get(makeStateKey<{ id: number; label: string }>('ssr:equal-guard'), null),
+    ).toEqual({ id: 2, label: 'accepted-set' });
+
+    sig.update((curr) => ({ id: curr.id + 1, label: 'accepted-update' }));
+    expect(serializeSpy).toHaveBeenCalledTimes(3);
+    expect(setSpy).toHaveBeenCalledTimes(3);
+    expect(
+      transferState.get(makeStateKey<{ id: number; label: string }>('ssr:equal-guard'), null),
+    ).toEqual({ id: 3, label: 'accepted-update' });
+  });
 });

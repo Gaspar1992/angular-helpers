@@ -634,6 +634,18 @@ describe('AppNavComponent', () => {
     expect(mobileBlogLink?.getAttribute('href')).toBe('/es/blog');
 
     // On a bilingual Spanish post -> Blog points to /es/blog and remains active, switcher targets English alternateSlug
+    locale.registerBlogLocaleMetadata([
+      {
+        slug: 'core-forms-reactive-signal-bridges-es',
+        lang: 'es',
+        alternateSlug: 'core-forms-reactive-signal-bridges',
+      },
+      {
+        slug: 'core-forms-reactive-signal-bridges',
+        lang: 'en',
+        alternateSlug: 'core-forms-reactive-signal-bridges-es',
+      },
+    ]);
     await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
     fixture.detectChanges();
     await fixture.whenStable();

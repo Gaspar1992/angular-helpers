@@ -1,8 +1,10 @@
 import {
   inject,
+  isDevMode,
   makeStateKey,
   signal,
   TransferState,
+  untracked,
   type ValueEqualityFn,
   type WritableSignal,
 } from '@angular/core';
@@ -57,6 +59,13 @@ export interface ɵTransferStateWriteOptions<T, TSerialized = T> extends Pick<
 > {
   /** Optional error callback invoked if serialization or `TransferState.set` fails. */
   readonly onError?: (error: unknown) => void;
+  /**
+   * Whether to eagerly validate the payload via `JSON.stringify` before calling
+   * `TransferState.set`. Defaults to Angular's `isDevMode()` so development and test
+   * runs reject nested circular objects and `BigInt` values safely while production
+   * avoids a duplicate serialization pass before `TransferState.toJson()`.
+   */
+  readonly validate?: boolean;
 }
 
 /**
@@ -92,12 +101,17 @@ export function ɵwriteTransferState<T, TSerialized = T>(
       ? options.serialize(value)
       : (value as unknown as TSerialized);
 
-    if (payload === undefined) {
+    const payloadType = typeof payload;
+    if (payloadType === 'undefined' || payloadType === 'function' || payloadType === 'symbol') {
       return false;
     }
 
-    const serialized = JSON.stringify(payload);
-    if (serialized === undefined) {
+    if (payloadType === 'bigint') {
+      throw new TypeError('Do not know how to serialize a BigInt');
+    }
+
+    const shouldValidate = options?.validate ?? isDevMode();
+    if (shouldValidate && JSON.stringify(payload) === undefined) {
       return false;
     }
 
@@ -201,13 +215,21 @@ export function transferStateSignal<T, TSerialized = T>(
       const originalUpdate = sig.update.bind(sig);
 
       sig.set = (value: T): void => {
+        const previous = untracked(sig);
         originalSet(value);
-        ɵwriteTransferState(transferState, key, sig(), writeOptions);
+        const next = untracked(sig);
+        if (!Object.is(previous, next)) {
+          ɵwriteTransferState(transferState, key, next, writeOptions);
+        }
       };
 
       sig.update = (updateFn: (value: T) => T): void => {
+        const previous = untracked(sig);
         originalUpdate(updateFn);
-        ɵwriteTransferState(transferState, key, sig(), writeOptions);
+        const next = untracked(sig);
+        if (!Object.is(previous, next)) {
+          ɵwriteTransferState(transferState, key, next, writeOptions);
+        }
       };
     }
 

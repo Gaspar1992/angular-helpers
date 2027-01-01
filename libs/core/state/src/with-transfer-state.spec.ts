@@ -396,4 +396,162 @@ describe('withTransferState', () => {
     });
     expect(plainState.count()).toBe(1);
   });
+
+  it('should serialize only once on initial setup + TestBed.tick() when no patchState occurs', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const transferState = TestBed.inject(TransferState);
+    const setSpy = vi.spyOn(transferState, 'set');
+    const serializeSpy = vi.fn((slice: Partial<{ count: number; label: string }>) => ({
+      ...slice,
+    }));
+
+    const state = signalState({ count: 1, label: 'hello' });
+    TestBed.runInInjectionContext(() =>
+      withTransferState(state, {
+        key: 'ssr:single-init',
+        serialize: serializeSpy,
+      }),
+    );
+
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+
+    TestBed.tick();
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should skip customSerialize and TransferState writes when patchState only mutates fields excluded by select', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const transferState = TestBed.inject(TransferState);
+    const setSpy = vi.spyOn(transferState, 'set');
+    const serializeSpy = vi.fn((slice: Partial<{ user: { id: number }; theme: string }>) => ({
+      ...slice,
+    }));
+
+    const state = signalState({
+      user: { id: 7 },
+      theme: 'light',
+      sidebarOpen: false,
+    });
+
+    TestBed.runInInjectionContext(() =>
+      withTransferState(state, {
+        key: 'ssr:scoped-select',
+        select: (s) => ({ user: s.user }),
+        serialize: serializeSpy,
+      }),
+    );
+
+    TestBed.tick();
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+
+    // Mutate only excluded fields
+    patchState(state, { theme: 'dark' });
+    TestBed.tick();
+    patchState(state, { sidebarOpen: true });
+    TestBed.tick();
+
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+
+    // Mutate selected field -> triggers serialize and TransferState write
+    patchState(state, { user: { id: 8 } });
+    TestBed.tick();
+
+    expect(serializeSpy).toHaveBeenCalledTimes(2);
+    expect(setSpy).toHaveBeenCalledTimes(2);
+    expect(
+      transferState.get(makeStateKey<{ user: { id: number } }>('ssr:scoped-select'), null),
+    ).toEqual({ user: { id: 8 } });
+  });
+
+  it('should sync patchState updates that occur before the first TestBed.tick() and detect key-shape changes in select', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const transferState = TestBed.inject(TransferState);
+    const state = signalState<{ mode: 'a' | 'b'; a?: number; b?: number }>({
+      mode: 'a',
+      a: undefined,
+      b: undefined,
+    });
+
+    const ref = TestBed.runInInjectionContext(() =>
+      withTransferState(state, {
+        key: 'ssr:pre-tick-and-keys',
+        select: (s) => (s.mode === 'a' ? { a: s.a } : { b: s.b }),
+      }),
+    );
+
+    // Mutate before the first TestBed.tick()
+    patchState(state, { mode: 'b' });
+    TestBed.tick();
+
+    const stateKey = makeStateKey<Partial<{ a?: number; b?: number }>>('ssr:pre-tick-and-keys');
+    expect(transferState.get(stateKey, null)).toEqual({ b: undefined });
+
+    // Key count change (1 key -> 2 keys)
+    const multiKeyState = signalState<{ extra: boolean; a: number; b: number }>({
+      extra: false,
+      a: 1,
+      b: 2,
+    });
+    TestBed.runInInjectionContext(() =>
+      withTransferState(multiKeyState, {
+        key: 'ssr:key-count-change',
+        select: (s) => (s.extra ? { a: s.a, b: s.b } : { a: s.a }),
+      }),
+    );
+    TestBed.tick();
+    patchState(multiKeyState, { extra: true });
+    TestBed.tick();
+    expect(
+      transferState.get(
+        makeStateKey<Partial<{ a: number; b: number }>>('ssr:key-count-change'),
+        null,
+      ),
+    ).toEqual({ a: 1, b: 2 });
+
+    // Same reference returned by select skips re-write
+    const sharedSlice = { a: 10 };
+    const sameRefState = signalState({ a: 10, unrelated: 0 });
+    const setSpy = vi.spyOn(transferState, 'set');
+    TestBed.runInInjectionContext(() =>
+      withTransferState(sameRefState, {
+        key: 'ssr:same-ref-select',
+        select: () => sharedSlice,
+      }),
+    );
+    TestBed.tick();
+    const writesAfterInit = setSpy.mock.calls.length;
+    patchState(sameRefState, { unrelated: 1 });
+    TestBed.tick();
+    expect(setSpy.mock.calls.length).toBe(writesAfterInit);
+
+    // Non-plain-record returned by select always writes when reference changes
+    const arraySelectState = signalState({ items: [1], unrelated: 0 });
+    TestBed.runInInjectionContext(() =>
+      withTransferState(arraySelectState, {
+        key: 'ssr:array-select',
+        select: (s) => [...s.items] as unknown as Partial<{ items: number[] }>,
+      }),
+    );
+    TestBed.tick();
+    const writesBeforeArrayPatch = setSpy.mock.calls.length;
+    patchState(arraySelectState, { unrelated: 1 });
+    TestBed.tick();
+    expect(setSpy.mock.calls.length).toBe(writesBeforeArrayPatch + 1);
+
+    ref.destroy();
+    expect(ref.serialize()).toBe(false);
+  });
 });

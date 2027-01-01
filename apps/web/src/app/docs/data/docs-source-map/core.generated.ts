@@ -176,8 +176,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/transfer-state-signal': {
     sourcePath: 'libs/core/src/fns/transfer-state-signal.ts',
-    startLine: 171,
-    endLine: 216,
+    startLine: 185,
+    endLine: 238,
   },
   '/docs/core/with-async-storage-sync': {
     sourcePath: 'libs/core/state/src/with-storage-sync.ts',
@@ -191,8 +191,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/with-transfer-state': {
     sourcePath: 'libs/core/state/src/with-transfer-state.ts',
-    startLine: 102,
-    endLine: 219,
+    startLine: 122,
+    endLine: 266,
   },
   '/docs/core/worker-pool': {
     sourcePath: 'libs/core/src/workers/worker-pool.ts',
