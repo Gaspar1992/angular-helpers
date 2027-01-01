@@ -49,7 +49,8 @@ async function getAdkExampleHandler(): Promise<express.RequestHandler> {
       });
       return createAdkExpressHandler({
         runner,
-        resolveUserId: () => 'demo-user',
+        resolveSessionId: () => undefined,
+        defaultMode: 'stateless',
         maxLlmCalls: 5,
       });
     })();
