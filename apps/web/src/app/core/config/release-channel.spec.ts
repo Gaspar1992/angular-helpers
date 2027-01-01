@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatInstallCommand,
   formatPackageWithChannel,
   getPackageReleaseChannel,
   isNextChannel,
@@ -48,6 +49,43 @@ describe('release-channel helpers', () => {
       expect(formatPackageWithChannel('@angular-helpers/core', 'latest')).toBe(
         '@angular-helpers/core',
       );
+    });
+  });
+
+  describe('formatInstallCommand', () => {
+    it('derives @next from DISCOVERED_PACKAGES for next-channel packages', () => {
+      expect(formatInstallCommand('@angular-helpers/ai', 'ng add')).toBe(
+        'ng add @angular-helpers/ai@next',
+      );
+      expect(formatInstallCommand('@angular-helpers/ai', 'pnpm add')).toBe(
+        'pnpm add @angular-helpers/ai@next',
+      );
+      expect(formatInstallCommand('@angular-helpers/ai')).toBe('pnpm add @angular-helpers/ai@next');
+    });
+
+    it('uses bare package names for latest-channel packages and explicit latest overrides', () => {
+      expect(formatInstallCommand('@angular-helpers/core', 'ng add')).toBe(
+        'ng add @angular-helpers/core',
+      );
+      expect(formatInstallCommand('@angular-helpers/core', 'pnpm add')).toBe(
+        'pnpm add @angular-helpers/core',
+      );
+      expect(formatInstallCommand('@angular-helpers/ai', 'ng add', 'latest')).toBe(
+        'ng add @angular-helpers/ai',
+      );
+      expect(formatInstallCommand('@angular-helpers/ai', 'pnpm add', 'latest')).toBe(
+        'pnpm add @angular-helpers/ai',
+      );
+    });
+
+    it('supports explicit next overrides and handles already-tagged or empty specifiers', () => {
+      expect(formatInstallCommand('@angular-helpers/core', 'ng add', 'next')).toBe(
+        'ng add @angular-helpers/core@next',
+      );
+      expect(formatInstallCommand('@angular-helpers/ai@next', 'pnpm add', 'next')).toBe(
+        'pnpm add @angular-helpers/ai@next',
+      );
+      expect(formatInstallCommand('   ', 'ng add')).toBe('');
     });
   });
 });

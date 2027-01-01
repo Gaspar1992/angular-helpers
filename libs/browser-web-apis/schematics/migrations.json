@@ -10,6 +10,11 @@
       "version": "22.12.0",
       "description": "Rewrite root @angular-helpers/browser-web-apis imports to domain-grouped secondary entry points (including ./router for permissionGuard).",
       "factory": "./migrations/v22-12-0/index.js#migrate"
+    },
+    "migration-v22-13-0": {
+      "version": "22.13.0",
+      "description": "Relocate deprecated storage and system imports from @angular-helpers/browser-web-apis/clipboard to @angular-helpers/browser-web-apis/storage and @angular-helpers/browser-web-apis/system.",
+      "factory": "./migrations/v22-13-0/index.js#migrate"
     }
   }
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SecureStorageService } from '@angular-helpers/security';
 import { extractErrorMessage } from '../../shared/demo-async-action';
@@ -111,7 +111,6 @@ export class SecureStorageCardComponent {
   readonly storageValue = signal('{"theme": "dark", "notifications": true}');
   readonly passphraseInput = signal('');
   readonly storageStatus = signal<StorageStatus | null>(null);
-  readonly storageResult = computed(() => this.storageStatus()?.message ?? null);
 
   async storeData(): Promise<void> {
     let parsedValue: unknown;

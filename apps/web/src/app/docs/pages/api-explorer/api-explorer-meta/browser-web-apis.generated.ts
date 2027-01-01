@@ -752,4 +752,26 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',
   },
+  {
+    route: '/docs/browser-web-apis/inject-drop-zone',
+    description:
+      'Creates a reactive drag-and-drop file zone on a target element (Element, ElementRef, or viewChild() Signal) with nested-child hover flicker prevention, MIME/multiple validation, and Safari DataTransferItemList quirk handling.',
+    fnName: 'injectDropZone',
+    apiName: 'injectDropZone',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-file-dialog',
+    description:
+      'Cross-browser native file picker primitive wrapping a detached <input type="file"> created via DOCUMENT (or an optional caller-supplied HTMLInputElement) with reactive files, per-call open() overrides, reset(), onChange, and onCancel.',
+    fnName: 'injectFileDialog',
+    apiName: 'injectFileDialog',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
 ];

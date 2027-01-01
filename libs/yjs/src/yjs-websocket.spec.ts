@@ -210,7 +210,7 @@ describe('injectYjsWebsocket', () => {
       expect(providerA.doc).toBe(docA);
 
       // Initial effect flush with unchanged inputs should not recreate provider
-      TestBed.flushEffects();
+      TestBed.tick();
       expect(wsRef.provider).toBe(providerA);
 
       providerA.emit('sync', [true]);
@@ -221,7 +221,7 @@ describe('injectYjsWebsocket', () => {
       const destroySpy = vi.spyOn(providerA, 'destroy');
 
       roomName.set('room-b');
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(offSpy).toHaveBeenCalledWith('status', expect.any(Function));
       expect(offSpy).toHaveBeenCalledWith('sync', expect.any(Function));
@@ -239,7 +239,7 @@ describe('injectYjsWebsocket', () => {
       const destroyBSpy = vi.spyOn(providerB, 'destroy');
       serverUrl.set('ws://localhost:5678');
       activeDoc.set(docB);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(destroyBSpy).toHaveBeenCalledTimes(1);
       expect(wsRef.provider).not.toBe(providerB);
@@ -267,7 +267,7 @@ describe('injectYjsWebsocket', () => {
       expect(wsRef.status()).toBe('initial');
 
       roomName.set('active-room');
-      TestBed.flushEffects();
+      TestBed.tick();
 
       const activeProvider = wsRef.provider!;
       expect(activeProvider).not.toBeNull();
@@ -275,7 +275,7 @@ describe('injectYjsWebsocket', () => {
 
       const destroySpy = vi.spyOn(activeProvider, 'destroy');
       roomName.set(undefined);
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(destroySpy).toHaveBeenCalledTimes(1);
       expect(wsRef.provider).toBeNull();

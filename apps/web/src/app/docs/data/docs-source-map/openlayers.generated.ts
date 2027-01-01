@@ -42,7 +42,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/layer-switcher': {
     sourcePath: 'libs/openlayers/controls/src/features/layer-switcher.component.ts',
     startLine: 32,
-    endLine: 353,
+    endLine: 435,
   },
   '/docs/openlayers/map': {
     sourcePath: 'libs/openlayers/core/src/features/map.component.ts',
@@ -97,7 +97,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/openlayers/tooltip': {
     sourcePath: 'libs/openlayers/overlays/src/features/tooltip.directive.ts',
     startLine: 43,
-    endLine: 404,
+    endLine: 424,
   },
   '/docs/openlayers/vector-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/vector-layer.component.ts',

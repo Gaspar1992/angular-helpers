@@ -17,18 +17,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
-import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
-import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
-import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
-import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/schematics.data';
-import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/security.data';
-import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/storage.data';
-import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/testing.data';
-import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
-import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { discoverPublishablePackages } from './lib/discover-packages.ts';
+import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { writeFileIfChangedFormatted } from './lib/format-with-oxfmt.ts';
 import { resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 
@@ -61,20 +52,7 @@ export const DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR = path.resolve(
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
-const PACKAGE_DOC_SOURCES: readonly { packageId: string; docs: readonly ServiceDoc[] }[] = [
-  { packageId: 'core', docs: CORE_SERVICES },
-  { packageId: 'browser-web-apis', docs: BROWSER_WEB_APIS_SERVICES },
-  { packageId: 'security', docs: SECURITY_SERVICES },
-  { packageId: 'worker-http', docs: WORKER_HTTP_ENTRIES },
-  { packageId: 'storage', docs: STORAGE_SERVICES },
-  { packageId: 'openlayers', docs: OPENLAYERS_SERVICES },
-  { packageId: 'yjs', docs: YJS_SERVICES },
-  { packageId: 'ai', docs: AI_SERVICES },
-  { packageId: 'testing', docs: TESTING_SERVICES },
-  { packageId: 'schematics', docs: SCHEMATICS_SERVICES },
-];
-
-export const DOCS_SOURCE_MAP_PACKAGE_IDS: readonly string[] = PACKAGE_DOC_SOURCES.map(
+export const DOCS_SOURCE_MAP_PACKAGE_IDS: readonly string[] = PACKAGE_DOC_DATASETS.map(
   ({ packageId }) => packageId,
 );
 
@@ -401,7 +379,7 @@ export function buildDocsSourceMapByPackage(): Record<string, Record<string, Doc
   const byPackage: Record<string, Record<string, DocsSourceEntry>> = {};
   const unresolved: string[] = [];
 
-  for (const { packageId, docs } of PACKAGE_DOC_SOURCES) {
+  for (const { packageId, docs } of PACKAGE_DOC_DATASETS) {
     const entries: Record<string, DocsSourceEntry> = {};
 
     if (packageId === 'schematics') {

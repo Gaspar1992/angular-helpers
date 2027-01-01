@@ -105,7 +105,6 @@ export class AnalyticsService {
   private readonly config = inject(ANALYTICS_CONFIG);
 
   private readonly landingUtmSignal = signal<UtmParams>({});
-  readonly landingUtm = this.landingUtmSignal.asReadonly();
 
   private initialized = false;
   private lastTrackedUrl: string | null = null;

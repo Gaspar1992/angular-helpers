@@ -199,7 +199,12 @@ export function renderMarkedWithEnhancements(
       ? hljs.highlight(text, { language }).value
       : escapeHtml(text);
     const hasLineFormatting = showLineNumbers || parseHighlightLines(highlightLines).size > 0;
-    const formattedCode = formatCodeLines(highlighted, { showLineNumbers, highlightLines });
+    const highlightLabel = isSpanish ? 'Línea destacada: ' : 'Highlighted line: ';
+    const formattedCode = formatCodeLines(highlighted, {
+      showLineNumbers,
+      highlightLines,
+      highlightLabel,
+    });
     const codeClass = hasLineFormatting
       ? `hljs language-${language} has-line-formatting`
       : `hljs language-${language}`;

@@ -135,7 +135,7 @@ describe('DocsLandingComponent', () => {
     expect(md).toContain('app.config.ts');
 
     fixture.destroy();
-    expect(markdownService.currentPage()).toBeNull();
+    expect(markdownService.toMarkdown()).toBeNull();
   });
 
   it('uses a two-column desktop grid, wider switcher wrapper, and non-truncated scrollable card commands in catalog order', () => {

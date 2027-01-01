@@ -490,6 +490,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'injectDropZone',
+            route: '/docs/browser-web-apis/inject-drop-zone',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectFileDialog',
+            route: '/docs/browser-web-apis/inject-file-dialog',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {

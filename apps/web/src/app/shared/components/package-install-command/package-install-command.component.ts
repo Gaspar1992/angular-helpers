@@ -1,17 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
-import { AnalyticsService } from '../../../core/services/analytics.service';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import type { AppLocale } from '../../../core/services/locale.service';
 import { PackageManagerService } from '../../../core/services/package-manager.service';
+import { injectPackageInstallCopy } from '../../utils/package-install-copy';
 
 export type PackageInstallCommandVariant = 'card' | 'button';
 
@@ -26,7 +16,7 @@ export type PackageInstallCommandVariant = 'card' | 'button';
       <button
         type="button"
         [attr.data-testid]="buttonTestId()"
-        class="flex items-start justify-between gap-2.5 w-full min-h-11 sm:min-h-8 max-w-full rounded-xl border border-primary/25 bg-primary/10 px-3 py-2 text-left font-mono text-[11px] sm:text-xs text-primary hover:border-primary/45 hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        class="flex items-start justify-between gap-2.5 w-full min-h-11 sm:min-h-8 max-w-full rounded-xl border border-border-control bg-primary/10 px-3 py-2 text-left font-mono text-[11px] sm:text-xs text-primary hover:border-primary hover:bg-primary/15 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
         [class.text-success]="copied()"
         [class.border-success/40]="copied()"
         [class.bg-success/10]="copied()"
@@ -84,7 +74,7 @@ export type PackageInstallCommandVariant = 'card' | 'button';
         <button
           type="button"
           [attr.data-testid]="buttonTestId()"
-          class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg bg-base-content/5 hover:bg-base-content/10 text-xs font-bold text-base-content/85 hover:text-base-content shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
+          class="inline-flex items-center justify-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-lg border border-border-control bg-base-content/5 hover:border-primary hover:bg-base-content/10 text-xs font-bold text-base-content/85 hover:text-base-content shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
           [attr.aria-label]="ariaLabel()"
           (click)="copy()"
@@ -106,12 +96,12 @@ export class PackageInstallCommandComponent {
   readonly analyticsSource = input<string | undefined>(undefined);
 
   private readonly pmService = inject(PackageManagerService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly analytics = inject(AnalyticsService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly installCopy = injectPackageInstallCopy({
+    resetMs: this.resetMs,
+    analyticsSource: this.analyticsSource,
+  });
 
-  protected readonly copied = signal(false);
+  protected readonly copied = this.installCopy.copied;
   protected readonly command = computed(() => this.pmService.getInstallCommand(this.npmPackage()));
   protected readonly copyLabel = computed(() => (this.locale() === 'es' ? 'Copiar' : 'Copy'));
   protected readonly copiedLabel = computed(() => (this.locale() === 'es' ? 'Copiado' : 'Copied!'));
@@ -125,80 +115,25 @@ export class PackageInstallCommandComponent {
     return this.copied() ? `Install command copied for ${pkg}` : `Copy install command for ${pkg}`;
   });
 
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
-  private isDestroyed = false;
-
   constructor() {
     effect(() => {
       this.pmService.current();
       this.npmPackage();
-      this.resetCopiedState();
-    });
-
-    this.destroyRef.onDestroy(() => {
-      this.isDestroyed = true;
-      this.clearCopyResetTimer();
+      this.installCopy.reset();
     });
   }
 
-  async copy(): Promise<boolean> {
-    if (this.isDestroyed) {
-      return false;
-    }
-    if (typeof this.clipboard.isSupported === 'function' && !this.clipboard.isSupported()) {
-      return false;
-    }
-
-    const command = this.command();
-    let ok = false;
-    try {
-      ok = await this.clipboard.writeText(command);
-    } catch {
-      ok = false;
-    }
-
-    if (this.isDestroyed || !ok) {
-      return false;
-    }
-
-    const pm = this.pmService.current();
-    this.clearCopyResetTimer();
-    this.copied.set(true);
-
-    const source = this.analyticsSource();
-    if (source) {
-      this.analytics.trackEvent('copy_install_command', {
-        package: this.npmPackage(),
-        package_manager: pm,
-        source,
-      });
-    }
-
-    const announcement =
-      this.locale() === 'es'
-        ? `Comando de instalación de ${pm} copiado al portapapeles`
-        : `Install command for ${this.packageLabel() ?? this.npmPackage()} copied to clipboard`;
-    this.liveAnnouncer.announce(announcement);
-
-    this.copyResetTimer = setTimeout(() => {
-      this.copyResetTimer = null;
-      if (!this.isDestroyed) {
-        this.copied.set(false);
-      }
-    }, this.resetMs());
-
-    return true;
-  }
-
-  private clearCopyResetTimer(): void {
-    if (this.copyResetTimer !== null) {
-      clearTimeout(this.copyResetTimer);
-      this.copyResetTimer = null;
-    }
-  }
-
-  private resetCopiedState(): void {
-    this.clearCopyResetTimer();
-    this.copied.set(false);
+  copy(): Promise<boolean> {
+    const pkg = this.npmPackage();
+    const label = this.packageLabel() ?? pkg;
+    const isSpanish = this.locale() === 'es';
+    return this.installCopy.copy({
+      key: pkg,
+      npmPackage: pkg,
+      successAnnouncement: (pm) =>
+        isSpanish
+          ? `Comando de instalación de ${pm} copiado al portapapeles`
+          : `Install command for ${label} copied to clipboard`,
+    });
   }
 }

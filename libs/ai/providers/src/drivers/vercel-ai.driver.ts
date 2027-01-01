@@ -2,11 +2,8 @@ import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiStreamFormat, AiWireUsage, VercelAiProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveToolInputSchema } from '../tool-utils';
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { parseToolArgs } from '../tool-utils';
+import { buildWireUsage, isPlainRecord, serializeProxyTools } from './driver-utils';
 
 function hasEnabledHeader(response: Response, headerName: string): boolean {
   const value = response.headers?.get(headerName);
@@ -54,16 +51,12 @@ function parseVercelUsage(
         ? rawUsage['total_tokens']
         : undefined;
 
-  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined) {
-    return undefined;
-  }
-
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : {}),
-    ...(outputTokens !== undefined ? { outputTokens } : {}),
-    ...(totalTokens !== undefined ? { contextUsage: totalTokens } : {}),
-    ...(contextWindow !== undefined ? { contextWindow } : {}),
-  };
+  return buildWireUsage({
+    inputTokens,
+    outputTokens,
+    contextUsage: totalTokens,
+    contextWindow,
+  });
 }
 
 function parseVercelToolCall(raw: unknown): AiToolCall | null {
@@ -196,15 +189,7 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
               })),
           stream: ctx.stream,
           ...(ctx.responseConstraint ? { responseConstraint: ctx.responseConstraint } : {}),
-          ...(ctx.tools && ctx.tools.length > 0
-            ? {
-                tools: ctx.tools.map((tool) => ({
-                  name: tool.name,
-                  description: tool.description,
-                  inputSchema: resolveToolInputSchema(tool),
-                })),
-              }
-            : {}),
+          ...(ctx.tools && ctx.tools.length > 0 ? { tools: serializeProxyTools(ctx.tools) } : {}),
         };
 
     return {

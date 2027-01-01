@@ -77,6 +77,7 @@
   --ah-text-secondary: rgba(255, 255, 255, 0.65);
   --ah-text-muted: #a1a1aa;
   --ah-badge-secondary-text: oklch(76% 0.15 285);
+  --ah-badge-error-text: oklch(74% 0.16 25);
   --ah-pill-active-text: oklch(78% 0.14 254);
 
   --ah-primary: oklch(69% 0.18 254);
@@ -174,6 +175,7 @@
   --ah-text-secondary: #464555;
   --ah-text-muted: #59586b;
   --ah-badge-secondary-text: var(--ah-secondary);
+  --ah-badge-error-text: var(--ah-error);
   --ah-pill-active-text: var(--ah-primary);
 
   --ah-primary: oklch(48% 0.22 264);

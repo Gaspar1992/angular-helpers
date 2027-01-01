@@ -60,6 +60,44 @@ function buildSseEventFrame(
   };
 }
 
+interface SseEventAccumulator {
+  pushLine(rawLine: string): Record<string, unknown> | null;
+  flush(): Record<string, unknown> | null;
+}
+
+function createSseEventAccumulator(): SseEventAccumulator {
+  let currentEvent: string | undefined;
+  let dataLines: string[] = [];
+
+  return {
+    pushLine(rawLine: string): Record<string, unknown> | null {
+      const line = rawLine.trim();
+      if (line.length === 0) {
+        const frame = buildSseEventFrame(currentEvent, dataLines);
+        currentEvent = undefined;
+        dataLines = [];
+        return frame;
+      }
+      if (line.startsWith('event:')) {
+        const frame = buildSseEventFrame(currentEvent, dataLines);
+        currentEvent = line.slice(6).trim();
+        dataLines = [];
+        return frame;
+      }
+      if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+      return null;
+    },
+    flush(): Record<string, unknown> | null {
+      const frame = buildSseEventFrame(currentEvent, dataLines);
+      currentEvent = undefined;
+      dataLines = [];
+      return frame;
+    },
+  };
+}
+
 function tryParseJsonObject(raw: string): string | Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -327,31 +365,14 @@ export async function* parseWireStream(
       return;
     }
     if (emitSseEvents) {
-      let currentEvent: string | undefined;
-      let dataLines: string[] = [];
+      const sseEvents = createSseEventAccumulator();
       for (const rawLine of text.split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (line.length === 0) {
-          const frame = buildSseEventFrame(currentEvent, dataLines);
-          if (frame) {
-            yield frame;
-          }
-          currentEvent = undefined;
-          dataLines = [];
-          continue;
-        }
-        if (line.startsWith('event:')) {
-          const frame = buildSseEventFrame(currentEvent, dataLines);
-          if (frame) {
-            yield frame;
-          }
-          currentEvent = line.slice(6).trim();
-          dataLines = [];
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trim());
+        const frame = sseEvents.pushLine(rawLine);
+        if (frame) {
+          yield frame;
         }
       }
-      const trailing = buildSseEventFrame(currentEvent, dataLines);
+      const trailing = sseEvents.flush();
       if (trailing) {
         yield trailing;
       }
@@ -378,8 +399,7 @@ export async function* parseWireStream(
   }
 
   let buffer = '';
-  let currentEvent: string | undefined;
-  let dataLines: string[] = [];
+  const sseEvents = emitSseEvents ? createSseEventAccumulator() : undefined;
 
   for await (const chunk of readTextChunks(response.body, signal, options)) {
     buffer += chunk;
@@ -387,30 +407,15 @@ export async function* parseWireStream(
     buffer = lines.pop() ?? '';
 
     for (const rawLine of lines) {
-      const line = rawLine.trim();
-
-      if (emitSseEvents) {
-        if (line.length === 0) {
-          const frame = buildSseEventFrame(currentEvent, dataLines);
-          if (frame) {
-            yield frame;
-          }
-          currentEvent = undefined;
-          dataLines = [];
-          continue;
-        }
-        if (line.startsWith('event:')) {
-          const frame = buildSseEventFrame(currentEvent, dataLines);
-          if (frame) {
-            yield frame;
-          }
-          currentEvent = line.slice(6).trim();
-          dataLines = [];
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trim());
+      if (sseEvents) {
+        const frame = sseEvents.pushLine(rawLine);
+        if (frame) {
+          yield frame;
         }
         continue;
       }
+
+      const line = rawLine.trim();
 
       if (line.length === 0) {
         continue;
@@ -434,20 +439,14 @@ export async function* parseWireStream(
   }
 
   const remainder = buffer.trim();
-  if (emitSseEvents) {
+  if (sseEvents) {
     if (remainder.length > 0) {
-      if (remainder.startsWith('event:')) {
-        const frame = buildSseEventFrame(currentEvent, dataLines);
-        if (frame) {
-          yield frame;
-        }
-        currentEvent = remainder.slice(6).trim();
-        dataLines = [];
-      } else if (remainder.startsWith('data:')) {
-        dataLines.push(remainder.slice(5).trim());
+      const frame = sseEvents.pushLine(remainder);
+      if (frame) {
+        yield frame;
       }
     }
-    const trailing = buildSseEventFrame(currentEvent, dataLines);
+    const trailing = sseEvents.flush();
     if (trailing) {
       yield trailing;
     }
