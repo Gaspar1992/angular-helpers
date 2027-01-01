@@ -6,13 +6,18 @@ import type { DocsSourceEntry } from '../docs-source-map.generated';
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/adk-ssr': {
     sourcePath: 'libs/ai/adk/src/adk-web-handler.ts',
-    startLine: 120,
-    endLine: 333,
+    startLine: 122,
+    endLine: 345,
   },
   '/docs/ai/ai-forms': {
     sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
     startLine: 49,
-    endLine: 282,
+    endLine: 321,
+  },
+  '/docs/ai/ai-rag': {
+    sourcePath: 'libs/ai/rag/src/providers/rag.providers.ts',
+    startLine: 23,
+    endLine: 40,
   },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
@@ -41,8 +46,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 577,
-    endLine: 669,
+    startLine: 584,
+    endLine: 676,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
@@ -61,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 321,
-    endLine: 1460,
+    startLine: 324,
+    endLine: 1637,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
     startLine: 35,
-    endLine: 462,
+    endLine: 464,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',

@@ -16,6 +16,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai/providers`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (built-in OpenAI-compatible, Gemini, Anthropic, Ollama, BFF HTTP proxy, and ADK proxy wire drivers)
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
 - `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
+- `@angular-helpers/ai/rag`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable RAG & embeddings — vector math, deterministic chunking, in-memory/IndexedDB vector store, `withEmbeddingProvider()`, `injectEmbedding()`, `injectRagRetriever()`, and `createRagRetrievalTool()`)
 
 ## Installation
 
@@ -482,11 +483,15 @@ app.post(
   express.json(),
   createAdkExpressHandler({
     runner,
-    resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+    // Verify a signed session cookie or auth token server-side; never trust raw
+    // client headers (such as `x-user-id`) or fall back to `'anonymous'` for stateful sessions.
+    resolveUserId: async (req) => verifySessionToken(req.headers.get('authorization')),
     maxLlmCalls: 8,
   }),
 );
 ```
+
+> **Security note:** Stateful ADK sessions (`sessionId`) fail closed with HTTP `401` unless `resolveUserId` is configured. Never trust unverified headers like `x-user-id` or fall back to a shared `'anonymous'` user ID for stateful sessions — extract the caller identity from a verified server-side session cookie or signed token, or omit `resolveUserId` (with `resolveSessionId: () => undefined`) for stateless `runEphemeral()` endpoints.
 
 ```typescript
 // app.config.ts (Angular browser app — zero @google/adk imports)
@@ -565,7 +570,8 @@ const registryRunner = new InMemoryRunner({
 
 export const adkWebHandler = createAdkWebHandler({
   runner: registryRunner,
-  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+  // Resolve from a verified server-side session or signed token for stateful sessions.
+  resolveUserId: async (req) => verifySessionToken(req.headers.get('authorization')),
 });
 ```
 
@@ -622,6 +628,47 @@ export class ProfileFormComponent {
   readonly bioCompletion = injectAiFieldCompletion({
     control: this.form.controls.bio,
     buildPrompt: (val) => `Suggest a concise continuation for this bio: ${val}`,
+  });
+}
+```
+
+## RAG & Embeddings (`@angular-helpers/ai/rag` — `@next`)
+
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/rag`, the embedding drivers in `@angular-helpers/ai/providers`, and the mock embedding helpers in `@angular-helpers/ai/testing`.
+
+The `@angular-helpers/ai/rag` secondary entry point provides tree-shakeable embedding contracts, pure vector utilities (`cosineSimilarity()`, `dotProduct()`, `normalizeVector()`, `chunkText()`), a pluggable in-memory vector store with optional SSR-safe IndexedDB persistence (`createInMemoryVectorStore()`), signal primitives (`injectEmbedding()`, `injectRagRetriever()`), and an agent tool helper (`createRagRetrievalTool()`).
+
+Pair it with built-in embedding drivers from `@angular-helpers/ai/providers` (`createOpenAiEmbeddingProvider()`, `createGeminiEmbeddingProvider()`, `createOllamaEmbeddingProvider()`, `createHttpProxyEmbeddingProvider()`) and deterministic mocks from `@angular-helpers/ai/testing` (`createMockEmbeddingProvider()`):
+
+```typescript
+import { Component, signal } from '@angular/core';
+import { provideAi } from '@angular-helpers/ai';
+import { createHttpProxyEmbeddingProvider } from '@angular-helpers/ai/providers';
+import {
+  createInMemoryVectorStore,
+  injectRagRetriever,
+  withEmbeddingProvider,
+} from '@angular-helpers/ai/rag';
+
+export const ragProviders = [
+  provideAi(
+    withEmbeddingProvider(() =>
+      createHttpProxyEmbeddingProvider({ url: '/api/ai/embed', model: 'text-embedding-3-small' }),
+    ),
+  ),
+];
+
+@Component({
+  selector: 'app-docs-search',
+  template: '',
+})
+export class DocsSearchComponent {
+  readonly query = signal('');
+  readonly store = createInMemoryVectorStore<{ section: string }>();
+  readonly retriever = injectRagRetriever({
+    store: this.store,
+    query: this.query,
+    topK: 5,
   });
 }
 ```

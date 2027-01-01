@@ -6,7 +6,7 @@ import {
   effect,
 } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from './public-api';
+import { configure, getConfig, render, screen } from './public-api';
 
 @Component({
   selector: 'ah-portaled-overlay-host',
@@ -62,7 +62,10 @@ class PortaledOverlayHostComponent implements OnDestroy {
 }
 
 describe('screen', () => {
+  const originalConfig = getConfig();
+
   afterEach(() => {
+    configure(originalConfig);
     vi.useRealTimers();
     for (const el of Array.from(
       document.body.querySelectorAll('.cdk-overlay-container, .test-portal'),
@@ -254,5 +257,49 @@ describe('screen', () => {
         delete (document as unknown as { body?: unknown }).body;
       }
     }
+  });
+
+  it('forwards MatcherFunction, matcher/selector options, configure({ testIdAttribute }), and strict multi-match errors', async () => {
+    const portal = document.createElement('div');
+    portal.className = 'test-portal';
+    portal.innerHTML = `
+      <div data-test="portal-split"><span>Portal</span> <em>Ready</em></div>
+      <span class="portal-tag">Action</span>
+      <button type="button" class="portal-btn">Action</button>
+      <p>Dup Item</p>
+      <p>Dup Item</p>
+    `;
+    document.body.appendChild(portal);
+
+    // MatcherFunction split-node matching via screen
+    expect(
+      screen.getByText(
+        (_content, el) =>
+          el?.tagName === 'DIV' &&
+          (el.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Portal Ready',
+      ),
+    ).toBe(portal.querySelector('[data-test="portal-split"]'));
+
+    // exact: false and selector options via screen
+    expect(screen.getByText('action', { exact: false, selector: 'button' }).tagName).toBe('BUTTON');
+    expect(
+      (await screen.findByText('action', { exact: false, selector: 'span' }, { timeout: 200 }))
+        .tagName,
+    ).toBe('SPAN');
+
+    // configure({ testIdAttribute }) via screen
+    configure({ testIdAttribute: 'data-test' });
+    expect(screen.getByTestId('portal-split').tagName).toBe('DIV');
+
+    // Strict multi-match errors via screen
+    expect(() => screen.queryByText('Dup Item')).toThrow(
+      /Found multiple elements with text: Dup Item/,
+    );
+    expect(() => screen.getByText('Dup Item')).toThrow(
+      /Found multiple elements with text: Dup Item/,
+    );
+    await expect(screen.findByText('Dup Item', { timeout: 30, interval: 10 })).rejects.toThrow(
+      /Found multiple elements with text: Dup Item/,
+    );
   });
 });

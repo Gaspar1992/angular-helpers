@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -47,6 +48,8 @@ const TOPIC_PRESETS = [
   'Zoneless vs Zone.js',
   'provideAi fallback routing',
 ] as const;
+
+const TOPIC_DEBOUNCE_MS = 300;
 
 const PROVIDER_DRIVERS = [
   {
@@ -139,13 +142,14 @@ const PROVIDER_DRIVERS = [
                   type="text"
                   class="input input-bordered input-sm flex-1 min-w-[200px] bg-base-100 text-sm"
                   placeholder="Enter a topic to reactively stream..."
-                  [value]="topic()"
+                  [value]="topicInput()"
                   (input)="onTopicInput($event)"
                   data-testid="ai-resource-topic-input"
                 />
                 <button
                   type="button"
                   class="btn btn-primary btn-sm font-semibold"
+                  [disabled]="!canReload()"
                   (click)="reload()"
                   data-testid="ai-resource-reload-btn"
                 >
@@ -163,6 +167,7 @@ const PROVIDER_DRIVERS = [
                 <button
                   type="button"
                   class="btn btn-outline btn-error btn-sm font-semibold"
+                  [disabled]="!canClear()"
                   (click)="clear()"
                   data-testid="ai-resource-clear-btn"
                 >
@@ -184,6 +189,25 @@ const PROVIDER_DRIVERS = [
               </div>
             </div>
 
+            @if (errorMessage(); as errText) {
+              <div
+                role="alert"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error/30 bg-error/10 px-3.5 py-2.5 text-xs font-medium text-error"
+                data-testid="ai-resource-error"
+              >
+                <span class="min-w-0 break-words">{{ errText }}</span>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-outline btn-error shrink-0"
+                  [disabled]="!canReload()"
+                  (click)="reload()"
+                  data-testid="ai-resource-retry-btn"
+                >
+                  Retry
+                </button>
+              </div>
+            }
+
             <!-- Live Resource Output -->
             <div
               class="flex-1 min-h-[160px] rounded-xl border border-base-content/10 bg-base-100/70 p-4"
@@ -193,6 +217,21 @@ const PROVIDER_DRIVERS = [
                 <pre
                   class="m-0 whitespace-pre-wrap font-sans text-sm text-base-content leading-relaxed"
                   >{{ text }}</pre>
+              } @else if (activeResource().isLoading()) {
+                <div
+                  class="flex items-center gap-2 text-xs text-base-content/70"
+                  data-testid="ai-resource-loading"
+                >
+                  <span
+                    class="loading loading-spinner loading-xs text-primary"
+                    aria-hidden="true"
+                  ></span>
+                  <span>Streaming response...</span>
+                </div>
+              } @else if (errorMessage()) {
+                <p class="m-0 text-xs text-base-content/60">
+                  No output was produced. Use Retry or Reload to try again.
+                </p>
               } @else {
                 <p class="m-0 text-xs text-base-content/60">
                   Enter a topic or click Reload to run aiResource() with the selected routing
@@ -273,13 +312,17 @@ const PROVIDER_DRIVERS = [
 })
 export class AiResourcesRoutingWidgetComponent {
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly demo = AI_SNIPPETS.resourcesRouting;
   protected readonly policies = ROUTING_POLICIES;
   protected readonly topicPresets = TOPIC_PRESETS;
   protected readonly providerDrivers = PROVIDER_DRIVERS;
 
+  protected readonly topicInput = signal<string>(TOPIC_PRESETS[0]);
   protected readonly topic = signal<string>(TOPIC_PRESETS[0]);
   protected readonly selectedPolicy = signal<PolicyOptionId>('built-in-first');
+
+  private topicDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly builtInFirstResource = aiResource({
     request: () => this.buildRequestForPolicy('built-in-first'),
@@ -312,6 +355,33 @@ export class AiResourcesRoutingWidgetComponent {
     return res.value() ?? res.partialValue() ?? '';
   });
 
+  protected readonly errorMessage = computed(() => {
+    const err = this.activeResource().error();
+    if (err === null || err === undefined) {
+      return null;
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    return message || 'Unknown error';
+  });
+
+  protected readonly canReload = computed(
+    () => !this.activeResource().isLoading() && this.topicInput().trim().length > 0,
+  );
+
+  protected readonly canClear = computed(() => {
+    const res = this.activeResource();
+    if (res.isLoading()) {
+      return false;
+    }
+    return (
+      this.topicInput().length > 0 ||
+      this.topic().length > 0 ||
+      this.displayText().length > 0 ||
+      this.errorMessage() !== null ||
+      res.status() !== 'idle'
+    );
+  });
+
   private statusEffectInitialized = false;
   private lastTrackedResource: AiResourceHandle<string> | null = null;
   private lastAnnouncedStatus: AiResourceStatus | null = null;
@@ -319,6 +389,10 @@ export class AiResourcesRoutingWidgetComponent {
   private suppressNextStatus: AiResourceStatus | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.clearDebounceTimer();
+    });
+
     effect(() => {
       const resource = this.activeResource();
       const status = resource.status();
@@ -385,15 +459,31 @@ export class AiResourcesRoutingWidgetComponent {
     return value ? `Explain ${value} in 2 bullets` : undefined;
   }
 
-  protected onTopicInput(event: Event): void {
-    const target = event.target as HTMLInputElement | null;
-    if (target) {
-      this.topic.set(target.value);
+  private clearDebounceTimer(): void {
+    if (this.topicDebounceTimer !== null) {
+      clearTimeout(this.topicDebounceTimer);
+      this.topicDebounceTimer = null;
     }
   }
 
+  protected onTopicInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    if (!target) {
+      return;
+    }
+    const nextValue = target.value;
+    this.topicInput.set(nextValue);
+    this.clearDebounceTimer();
+    this.topicDebounceTimer = setTimeout(() => {
+      this.topicDebounceTimer = null;
+      this.topic.set(nextValue);
+    }, TOPIC_DEBOUNCE_MS);
+  }
+
   protected selectTopic(value: string): void {
+    this.clearDebounceTimer();
     const changed = this.topic() !== value;
+    this.topicInput.set(value);
     this.topic.set(value);
     if (changed && value.trim().length > 0) {
       this.suppressNextStatus = 'loading';
@@ -409,11 +499,20 @@ export class AiResourcesRoutingWidgetComponent {
   protected readonly isStopDisabled = computed(() => !this.activeResource().isLoading());
 
   protected async reload(): Promise<void> {
-    if (this.topic().trim().length > 0) {
+    this.clearDebounceTimer();
+    const nextTopic = this.topicInput();
+    if (this.topic() !== nextTopic) {
+      this.topic.set(nextTopic);
+    }
+    if (nextTopic.trim().length > 0) {
       this.suppressNextStatus = 'loading';
     }
     this.liveAnnouncer.announce('Reloading AI resource.');
-    await this.activeResource().reload();
+    try {
+      await this.activeResource().reload();
+    } catch {
+      // Captured reactively in activeResource().error()
+    }
   }
 
   protected stop(event?: Event): void {
@@ -432,8 +531,10 @@ export class AiResourcesRoutingWidgetComponent {
   }
 
   protected clear(): void {
+    this.clearDebounceTimer();
     const res = this.activeResource();
     const prevStatus = res.status();
+    this.topicInput.set('');
     this.topic.set('');
     res.clear();
     if (prevStatus !== 'idle') {

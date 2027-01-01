@@ -12,3 +12,4 @@ export * from './history-signal';
 export * from './select-signal';
 export * from './derived-async';
 export * from './component-resource';
+export * from './explicit-effect';

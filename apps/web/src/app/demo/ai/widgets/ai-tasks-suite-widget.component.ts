@@ -194,6 +194,7 @@ const DETECT_SAMPLES: readonly { readonly label: string; readonly text: string }
             <button
               type="button"
               class="btn btn-outline btn-error btn-sm font-semibold"
+              [disabled]="!canReset()"
               (click)="resetTask()"
               data-testid="ai-tasks-clear-btn"
             >
@@ -366,7 +367,28 @@ export class AiTasksSuiteWidgetComponent {
     return err instanceof Error ? err.message : String(err);
   });
 
+  protected readonly canReset = computed(() => {
+    if (this.isGenerating()) {
+      return false;
+    }
+    if (this.errorMessage() !== null) {
+      return true;
+    }
+    if (this.activeMode() === 'detect') {
+      return this.detector.results().length > 0;
+    }
+    return this.activeTextOutput().length > 0;
+  });
+
   protected selectMode(mode: AiTaskMode): void {
+    if (mode === this.activeMode()) {
+      return;
+    }
+    if (this.isGenerating()) {
+      this.abortTask();
+    } else {
+      this.runGeneration += 1;
+    }
     this.activeMode.set(mode);
     const config = TASK_MODES.find((m) => m.id === mode);
     if (config) {
@@ -387,7 +409,16 @@ export class AiTasksSuiteWidgetComponent {
 
   protected onTargetLanguageChange(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
-    if (target && (target.value === 'es' || target.value === 'fr' || target.value === 'de')) {
+    if (
+      target &&
+      (target.value === 'es' || target.value === 'fr' || target.value === 'de') &&
+      target.value !== this.targetLanguage()
+    ) {
+      if (this.isGenerating()) {
+        this.abortTask();
+      } else {
+        this.runGeneration += 1;
+      }
       this.targetLanguage.set(target.value);
     }
   }
@@ -407,9 +438,11 @@ export class AiTasksSuiteWidgetComponent {
     const text = this.inputText().trim();
     if (!text) return;
     const generation = ++this.runGeneration;
-    this.liveAnnouncer.announce(`Running ${this.activeModeConfig().label} task.`);
+    const invokedMode = this.activeMode();
+    const invokedLabel = this.activeModeConfig().label;
+    this.liveAnnouncer.announce(`Running ${invokedLabel} task.`);
     try {
-      switch (this.activeMode()) {
+      switch (invokedMode) {
         case 'summarize':
           await this.summarizer.summarizeStreaming(text);
           break;
@@ -427,7 +460,7 @@ export class AiTasksSuiteWidgetComponent {
           break;
       }
       if (generation === this.runGeneration) {
-        this.liveAnnouncer.announce(`${this.activeModeConfig().label} task complete.`);
+        this.liveAnnouncer.announce(`${invokedLabel} task complete.`);
       }
     } catch {
       // Captured reactively in task handle error()

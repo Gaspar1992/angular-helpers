@@ -16,6 +16,7 @@ import type {
   AiChatThreadId,
 } from '../models/ai.types';
 import { AI_CHAT_PERSISTENCE } from '../providers/ai.providers';
+import { notifyChatPersistenceChanged } from './ai-chat-persistence-events';
 
 export interface AiChatPersistenceControllerConfig {
   readonly threadId?: AiChatThreadId;
@@ -192,6 +193,7 @@ export function createAiChatPersistenceController(
     }
     try {
       await adapter.save(threadId, messages);
+      notifyChatPersistenceChanged(adapter);
       if (!destroyed && !config.isDestroyed() && token === loadToken) {
         persistenceError.set(null);
       }
@@ -213,6 +215,7 @@ export function createAiChatPersistenceController(
       } else {
         await adapter.save(threadId, []);
       }
+      notifyChatPersistenceChanged(adapter);
       if (!destroyed && !config.isDestroyed()) {
         persistenceError.set(null);
       }

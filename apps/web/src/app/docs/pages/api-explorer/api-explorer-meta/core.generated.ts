@@ -126,6 +126,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/explicit-effect',
+    description:
+      'Creates an Angular effect() that explicitly tracks a typed tuple of signals or getter functions and executes the callback inside untracked() with onCleanup, defer, and browserOnly support.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/mutation-signal',
     description:
       'Wraps an imperative async Promise workflow with reactive Angular signals (status, isPending, value, error) and automatic race-condition protection so stale requests never overwrite newer state.',
