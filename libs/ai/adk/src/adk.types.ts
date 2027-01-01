@@ -131,6 +131,12 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    */
   readonly defaultMode?: 'stateful' | 'stateless';
   /**
+   * Maximum UTF-8 byte size accepted for the raw HTTP request body.
+   * Requests exceeding this limit are rejected with HTTP 413 while streaming.
+   * Must be a positive finite integer. Default: `262144` (256 KiB).
+   */
+  readonly maxBodyBytes?: number;
+  /**
    * Guardrail capping the maximum number of LLM calls per agent invocation in ADK `RunConfig`.
    * Must be a positive finite integer. Default: `10`.
    */

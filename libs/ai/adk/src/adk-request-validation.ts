@@ -10,6 +10,7 @@ type AdkNewMessageContent = Parameters<Runner['runEphemeral']>[0]['newMessage'];
 type AdkContentPart = NonNullable<NonNullable<AdkNewMessageContent>['parts']>[number];
 
 const ALLOWED_ROLES = new Set<AdkRequestMessage['role']>(['system', 'user', 'assistant', 'tool']);
+const DEFAULT_MAX_BODY_BYTES = 262_144; // 256 KiB
 const DEFAULT_MAX_MESSAGES = 100;
 const DEFAULT_MAX_MESSAGE_LENGTH = 32_000;
 const DEFAULT_MAX_PARTS_PER_MESSAGE = 16;
@@ -51,6 +52,7 @@ export class AdkRequestValidationError extends Error {
 }
 
 export interface AdkRequestValidationLimits {
+  readonly maxBodyBytes?: number;
   readonly maxMessages?: number;
   readonly maxMessageLength?: number;
   readonly maxPartsPerMessage?: number;
@@ -58,6 +60,88 @@ export interface AdkRequestValidationLimits {
   readonly maxTotalMediaBytes?: number;
   readonly allowedImageMimeTypes?: readonly string[];
   readonly allowedAudioMimeTypes?: readonly string[];
+}
+
+export function resolveMaxBodyBytes(configured: number | undefined): number {
+  const value = configured ?? DEFAULT_MAX_BODY_BYTES;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new RangeError(
+      `Invalid "maxBodyBytes": expected a positive integer, received ${String(value)}.`,
+    );
+  }
+  return value;
+}
+
+export function parseContentLengthHeader(
+  raw: string | readonly string[] | null | undefined,
+): number | undefined {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+async function readBoundedRequestText(req: Request, maxBodyBytes: number): Promise<string> {
+  const contentLength = parseContentLengthHeader(req.headers.get('content-length'));
+  if (contentLength !== undefined && contentLength > maxBodyBytes) {
+    await req.body?.cancel().catch(() => undefined);
+    throw new AdkRequestValidationError(
+      `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+      413,
+    );
+  }
+
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (!value || value.byteLength === 0) {
+          continue;
+        }
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBodyBytes) {
+          await reader.cancel();
+          throw new AdkRequestValidationError(
+            `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+            413,
+          );
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(combined);
+  }
+
+  const buffer = await req.arrayBuffer();
+  if (buffer.byteLength > maxBodyBytes) {
+    throw new AdkRequestValidationError(
+      `Request body exceeds maximum size of ${maxBodyBytes} bytes.`,
+      413,
+    );
+  }
+  return new TextDecoder().decode(buffer);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -285,13 +369,25 @@ export async function validateAdkRequest(
   req: Request,
   limits: AdkRequestValidationLimits = {},
 ): Promise<AdkValidatedRequest> {
+  const maxBodyBytes = resolveMaxBodyBytes(limits.maxBodyBytes);
+
   if (req.method.toUpperCase() !== 'POST') {
     throw new AdkRequestValidationError('Method not allowed. Use POST.', 405);
   }
 
+  let rawText: string;
+  try {
+    rawText = await readBoundedRequestText(req, maxBodyBytes);
+  } catch (error: unknown) {
+    if (error instanceof AdkRequestValidationError) {
+      throw error;
+    }
+    throw new AdkRequestValidationError('Invalid JSON request body.');
+  }
+
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
+    rawBody = JSON.parse(rawText);
   } catch {
     throw new AdkRequestValidationError('Invalid JSON request body.');
   }

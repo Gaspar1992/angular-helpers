@@ -3,6 +3,7 @@ import type { AiToolCall } from '@angular-helpers/ai';
 import {
   AdkRequestValidationError,
   buildAdkUserContent,
+  resolveMaxBodyBytes,
   sanitizeSessionId,
   validateAdkRequest,
 } from './adk-request-validation';
@@ -119,11 +120,13 @@ async function ensureAdkSession(
  */
 export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
   const maxLlmCalls = resolveMaxLlmCalls(config.maxLlmCalls);
+  const maxBodyBytes = resolveMaxBodyBytes(config.maxBodyBytes);
 
   return async (req: Request): Promise<Response> => {
     let payload;
     try {
       payload = await validateAdkRequest(req, {
+        maxBodyBytes,
         maxMessages: config.maxMessages,
         maxMessageLength: config.maxMessageLength,
         maxPartsPerMessage: config.maxPartsPerMessage,
