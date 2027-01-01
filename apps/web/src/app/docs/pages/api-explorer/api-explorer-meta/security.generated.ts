@@ -104,6 +104,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'service',
   },
   {
+    route: '/docs/security/oauth-pkce',
+    description:
+      'Modular RFC 7636 OAuth 2.0 PKCE helper for browser SPAs. Generates high-entropy code_verifier and state tokens via WebCryptoService, derives S256 code_challenge digests, stores single-use state in sessionStorage, and pairs with injectOAuthPkce() and the origin-scoped withBearerToken() HTTP interceptor.',
+    fnName: 'injectOAuthPkce',
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/security',
+    symbolKind: 'service',
+  },
+  {
     route: '/docs/security/rate-limiter',
     description:
       'Client-side rate limiter with per-key policies. Supports token-bucket (smooth limiting with burst capacity) and sliding-window (strict max operations per time window). Signal-based state for reactive UIs.',
@@ -113,6 +124,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     deprecated: false,
     importPath: '@angular-helpers/security',
     symbolKind: 'service',
+  },
+  {
+    route: '/docs/security/session-idle',
+    description:
+      'Tracks user inactivity with signal-based state (isIdle, isWarning, timeRemaining) and onTimeout notifications. Supports optional SessionIdleConfig.crossTab synchronization across browser tabs via BroadcastChannel with an automatic localStorage / storage event fallback, plus optional auto-clearing of SecureStorageService and SensitiveClipboardService.',
+    fnName: 'injectSessionIdle',
+    apiName: null,
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/security/session',
+    symbolKind: 'service',
+  },
+  {
+    route: '/docs/security/inject-session-idle',
+    description:
+      'Signal-first injection primitive for SessionIdleService. Uses reference-counted owner leases so observer components do not stop the shared singleton when destroyed, and supports SessionIdleConfig.crossTab BroadcastChannel sync with localStorage fallback.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/security/session',
+    symbolKind: 'function',
   },
   {
     route: '/docs/security/sensitive-clipboard',

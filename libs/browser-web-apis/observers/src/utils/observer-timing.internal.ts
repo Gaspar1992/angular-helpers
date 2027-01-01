@@ -1,4 +1,4 @@
-import { type NgZone } from '@angular/core';
+import type { NgZone } from '@angular/core';
 import { debounceTime, Observable, type Subscription, throttleTime } from 'rxjs';
 
 export interface ObserverTimingOptions {

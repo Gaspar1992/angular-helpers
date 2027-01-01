@@ -203,6 +203,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/browser-web-apis/permission-guard',
+    description:
+      'Functional Angular Router CanActivateFn guard from @angular-helpers/browser-web-apis/router that verifies browser permissions before activating a route. Supports app-wide defaults via providePermissionGuardConfig() and PERMISSION_GUARD_CONFIG, SSR policies (allow, deny, redirect), declarative UrlTree redirects, custom fallbacks, and the backwards-compatible createPermissionGuard alias.',
+    fnName: null,
+    apiName: 'Permission Guard (Router)',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/router',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/browser-web-apis/camera',
     description:
       'Manages camera access via the MediaDevices API. Handles permission checks, stream lifecycle, and photo capture with typed constraints.',
@@ -769,6 +780,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
       'Cross-browser native file picker primitive wrapping a detached <input type="file"> created via DOCUMENT (or an optional caller-supplied HTMLInputElement) with reactive files, per-call open() overrides, reset(), onChange, and onCancel.',
     fnName: 'injectFileDialog',
     apiName: 'injectFileDialog',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-focus-trap',
+    description:
+      'WCAG 2.2-compliant keyboard focus trap primitive for modals, dialogs, and drawers. Traps Tab and Shift+Tab navigation inside a target ElementInput across light DOM, open shadow roots, and slotted elements, with autoFocus, initialFocus, restoreFocus, and onEscape support.',
+    fnName: 'injectFocusTrap',
+    apiName: 'injectFocusTrap',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-scroll-lock',
+    description:
+      'Reference-counted scroll lock primitive for modals, drawers, and nested overlays. Locks scrolling on document.documentElement (or a custom ElementInput) with automatic scrollbar-width padding-right compensation and DestroyRef cleanup.',
+    fnName: 'injectScrollLock',
+    apiName: 'injectScrollLock',
     ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/browser-web-apis/dom',

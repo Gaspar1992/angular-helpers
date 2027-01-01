@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   Directive,
   inject,
@@ -16,7 +17,13 @@ import {
   type Type,
   type WritableSignal,
 } from '@angular/core';
-import { TestBed, type ComponentFixture, type MetadataOverride } from '@angular/core/testing';
+import {
+  TestBed,
+  type ComponentFixture,
+  type DeferBlockBehavior,
+  type DeferBlockState,
+  type MetadataOverride,
+} from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { prettyDOM } from './pretty-dom';
 import {
@@ -28,7 +35,7 @@ import {
   type SelectorMatcherOptions,
 } from './queries';
 import { createUserEvent, type UserEvent, type UserEventOptions } from './user-event';
-import { type WaitForOptions } from './wait-for';
+import type { WaitForOptions } from './wait-for';
 
 export type UnwrapSignalInput<V> =
   V extends InputSignalWithTransform<infer _T, infer TTransform>
@@ -86,6 +93,25 @@ export interface RenderOptions<T> {
   hostProperties?: Record<string, unknown>;
   detectInitialChanges?: boolean;
   template?: string;
+  /** Configures how Angular `@defer` blocks behave during tests (`Manual` or `Playthrough`). */
+  deferBlockBehavior?: DeferBlockBehavior;
+  /** Initial `@defer` block state (for block 0) or ordered states (for blocks `0..n-1`) rendered after initial change detection. */
+  deferBlockStates?: DeferBlockState | DeferBlockState[];
+  /** Optional timer configuration (`advanceTimers`, `delay`) forwarded to `createUserEvent()`. */
+  userEventOptions?: UserEventOptions;
+}
+
+export interface RenderTemplateOptions<T = Record<string, unknown>> {
+  imports?: (Type<unknown> | readonly unknown[])[];
+  providers?: (Provider | EnvironmentProviders)[];
+  /** Applies `TestBed.overrideComponent()` metadata overrides to nested child components. */
+  childComponentOverrides?: ComponentOverride[];
+  hostProperties?: Partial<T>;
+  detectInitialChanges?: boolean;
+  /** Configures how Angular `@defer` blocks behave during tests (`Manual` or `Playthrough`). */
+  deferBlockBehavior?: DeferBlockBehavior;
+  /** Initial `@defer` block state (for block 0) or ordered states (for blocks `0..n-1`) rendered after initial change detection. */
+  deferBlockStates?: DeferBlockState | DeferBlockState[];
   /** Optional timer configuration (`advanceTimers`, `delay`) forwarded to `createUserEvent()`. */
   userEventOptions?: UserEventOptions;
 }
@@ -262,6 +288,29 @@ function bindUnboundTemplateInputs(
   return updatedTemplate;
 }
 
+async function applyInitialDeferBlockStates(
+  fixture: ComponentFixture<unknown>,
+  deferBlockStates: DeferBlockState | DeferBlockState[],
+): Promise<void> {
+  const states = Array.isArray(deferBlockStates) ? deferBlockStates : [deferBlockStates];
+  if (states.length === 0) {
+    return;
+  }
+
+  const deferBlocks = await fixture.getDeferBlocks();
+  for (let index = 0; index < states.length; index++) {
+    const deferBlock = deferBlocks[index];
+    if (!deferBlock) {
+      throw new Error(
+        `No @defer block found at index ${index}. Found ${deferBlocks.length} @defer block(s).`,
+      );
+    }
+    await deferBlock.render(states[index]);
+  }
+  fixture.detectChanges();
+  await fixture.whenStable();
+}
+
 function subscribeOutputs<T>(
   componentInstance: T,
   outputs: ComponentOutputs<T>,
@@ -356,6 +405,7 @@ export class RenderResult<T> implements BoundQueries {
     this.findAllByTitle = this.findAllByTitle.bind(this);
 
     this.rerender = this.rerender.bind(this);
+    this.renderDeferBlock = this.renderDeferBlock.bind(this);
     this.click = this.click.bind(this);
     this.type = this.type.bind(this);
     this.fillForm = this.fillForm.bind(this);
@@ -661,6 +711,19 @@ export class RenderResult<T> implements BoundQueries {
     await this.fixture.whenStable();
   }
 
+  async renderDeferBlock(state: DeferBlockState, deferBlockIndex = 0): Promise<void> {
+    const deferBlocks = await this.fixture.getDeferBlocks();
+    const deferBlock = deferBlocks[deferBlockIndex];
+    if (!deferBlock) {
+      throw new Error(
+        `No @defer block found at index ${deferBlockIndex}. Found ${deferBlocks.length} @defer block(s).`,
+      );
+    }
+    await deferBlock.render(state);
+    this.fixture.detectChanges();
+    await this.fixture.whenStable();
+  }
+
   click(target: string | HTMLElement): void {
     const el = typeof target === 'string' ? (this.query(target) as HTMLElement | null) : target;
     if (!el) {
@@ -711,24 +774,94 @@ export class RenderResult<T> implements BoundQueries {
 }
 
 /**
- * A lightweight wrapper over TestBed to render Standalone Components with less boilerplate.
- * Supports setting initial signal inputs and wrapping in dynamic hosts for <ng-content>.
+ * A lightweight wrapper over TestBed to render Standalone Components or standalone template strings
+ * (for directives, pipes, and host templates) with less boilerplate.
+ * Supports setting initial signal inputs, controlling `@defer` blocks, and wrapping in dynamic hosts for `<ng-content>`.
  *
  * @param componentType The standalone component to render.
- * @param options Providers, inputs, and optional template string for Host wrapping.
+ * @param options Providers, inputs, `@defer` controls, and optional template string for Host wrapping.
  * @returns A RenderResult containing the fixture, instance, and DOM helpers.
  */
-export async function render<T>(
+export function render<T>(
   componentType: Type<T>,
-  options: RenderOptions<T> = {},
+  options?: RenderOptions<T>,
+): Promise<RenderResult<T>>;
+export function render<T = Record<string, unknown>>(
+  template: string,
+  options?: RenderTemplateOptions<T>,
+): Promise<RenderResult<T>>;
+export async function render<T = Record<string, unknown>>(
+  componentOrTemplate: Type<T> | string,
+  options: RenderOptions<T> | RenderTemplateOptions<T> = {},
 ): Promise<RenderResult<T>> {
+  if (typeof componentOrTemplate === 'string') {
+    const templateOptions = options as RenderTemplateOptions<T>;
+
+    class DynamicTemplateHostComponent {}
+    const decorator = Component({
+      template: componentOrTemplate,
+      imports: [...(templateOptions.imports || [])],
+    });
+    const HostType = decorator(DynamicTemplateHostComponent) as Type<unknown>;
+
+    TestBed.configureTestingModule({
+      imports: [HostType, ...(templateOptions.imports || [])],
+      providers: templateOptions.providers || [],
+      ...(templateOptions.deferBlockBehavior !== undefined
+        ? { deferBlockBehavior: templateOptions.deferBlockBehavior }
+        : {}),
+    });
+
+    if (
+      templateOptions.childComponentOverrides &&
+      templateOptions.childComponentOverrides.length > 0
+    ) {
+      for (const { component, override } of templateOptions.childComponentOverrides) {
+        TestBed.overrideComponent(component, override);
+      }
+    }
+
+    await TestBed.compileComponents();
+
+    const fixture = TestBed.createComponent(HostType);
+    const componentInstance = fixture.componentInstance as T;
+
+    if (templateOptions.hostProperties) {
+      Object.assign(componentInstance as object, templateOptions.hostProperties);
+    }
+
+    if (templateOptions.detectInitialChanges !== false) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      if (templateOptions.deferBlockStates !== undefined) {
+        await applyInitialDeferBlockStates(fixture, templateOptions.deferBlockStates);
+      }
+    }
+
+    const hostChangeDetectorRef = fixture.debugElement.injector.get(ChangeDetectorRef);
+    const updateHostProperties = (hostProps: ComponentInputs<T>) => {
+      Object.assign(componentInstance as object, hostProps);
+      hostChangeDetectorRef.markForCheck();
+    };
+
+    return new RenderResult(
+      fixture,
+      componentInstance,
+      updateHostProperties,
+      templateOptions.userEventOptions,
+    );
+  }
+
+  const componentType = componentOrTemplate;
+  const componentOptions = options as RenderOptions<T>;
   let fixture: ComponentFixture<unknown>;
   let componentInstance: T;
   let updateTemplateInputs: ((inputs: ComponentInputs<T>) => void) | undefined;
   const outputSubs: OutputRefSubscription[] = [];
   let outputsAttached = false;
 
-  if (options.template) {
+  if (componentOptions.template) {
     const metadata = reflectComponentType(componentType);
     const inputKeyToPropName = new Map<string, string>();
     const initialBridgedInputs: Record<string, unknown> = {};
@@ -749,8 +882,8 @@ export async function render<T>(
         }
       }
 
-      if (options.inputs) {
-        for (const [key, val] of Object.entries(options.inputs)) {
+      if (componentOptions.inputs) {
+        for (const [key, val] of Object.entries(componentOptions.inputs)) {
           const matchedInput = metadata.inputs.find(
             (inputMeta) => inputMeta.propName === key || inputMeta.templateName === key,
           );
@@ -765,8 +898,12 @@ export async function render<T>(
       signal<Record<string, unknown>>(initialBridgedInputs);
 
     const resolvedTemplate = metadata
-      ? bindUnboundTemplateInputs(options.template, metadata.selector, templateInputBindings)
-      : options.template;
+      ? bindUnboundTemplateInputs(
+          componentOptions.template,
+          metadata.selector,
+          templateInputBindings,
+        )
+      : componentOptions.template;
 
     class TemplateBridgeDirective {
       constructor() {
@@ -786,9 +923,9 @@ export async function render<T>(
           }
         }
 
-        if (options.outputs && !outputsAttached) {
+        if (componentOptions.outputs && !outputsAttached) {
           outputsAttached = true;
-          subscribeOutputs(instance, options.outputs, outputSubs);
+          subscribeOutputs(instance, componentOptions.outputs, outputSubs);
         }
       }
     }
@@ -810,26 +947,29 @@ export async function render<T>(
     }
     const decorator = Component({
       template: resolvedTemplate,
-      imports: [componentType, BridgeDirectiveType, ...(options.imports || [])],
+      imports: [componentType, BridgeDirectiveType, ...(componentOptions.imports || [])],
     });
     const HostType = decorator(DynamicHostComponent) as Type<unknown>;
 
     TestBed.configureTestingModule({
-      imports: [HostType, ...(options.imports || [])],
-      providers: options.providers || [],
+      imports: [HostType, ...(componentOptions.imports || [])],
+      providers: componentOptions.providers || [],
+      ...(componentOptions.deferBlockBehavior !== undefined
+        ? { deferBlockBehavior: componentOptions.deferBlockBehavior }
+        : {}),
     });
 
-    applyComponentOverrides(componentType, options);
+    applyComponentOverrides(componentType, componentOptions);
 
     await TestBed.compileComponents();
 
     fixture = TestBed.createComponent(HostType);
 
-    if (options.hostProperties) {
-      Object.assign(fixture.componentInstance as object, options.hostProperties);
+    if (componentOptions.hostProperties) {
+      Object.assign(fixture.componentInstance as object, componentOptions.hostProperties);
     }
 
-    if (options.detectInitialChanges !== false) {
+    if (componentOptions.detectInitialChanges !== false) {
       fixture.detectChanges();
       await fixture.whenStable();
     }
@@ -852,27 +992,30 @@ export async function render<T>(
     };
   } else {
     TestBed.configureTestingModule({
-      imports: [componentType, ...(options.imports || [])],
-      providers: options.providers || [],
+      imports: [componentType, ...(componentOptions.imports || [])],
+      providers: componentOptions.providers || [],
+      ...(componentOptions.deferBlockBehavior !== undefined
+        ? { deferBlockBehavior: componentOptions.deferBlockBehavior }
+        : {}),
     });
 
-    applyComponentOverrides(componentType, options);
+    applyComponentOverrides(componentType, componentOptions);
 
     await TestBed.compileComponents();
 
     fixture = TestBed.createComponent(componentType);
     componentInstance = fixture.componentInstance as T;
 
-    if (options.inputs) {
-      for (const [key, val] of Object.entries(options.inputs)) {
+    if (componentOptions.inputs) {
+      for (const [key, val] of Object.entries(componentOptions.inputs)) {
         fixture.componentRef.setInput(key, val);
       }
     }
   }
 
   // Support for output binding (compatible with EventEmitter and Signal output())
-  if (options.outputs && !outputsAttached) {
-    subscribeOutputs(componentInstance, options.outputs, outputSubs);
+  if (componentOptions.outputs && !outputsAttached) {
+    subscribeOutputs(componentInstance, componentOptions.outputs, outputSubs);
   }
 
   if (outputSubs.length > 0) {
@@ -883,15 +1026,22 @@ export async function render<T>(
     });
   }
 
-  if (!options.template && options.detectInitialChanges !== false) {
+  if (!componentOptions.template && componentOptions.detectInitialChanges !== false) {
     fixture.detectChanges();
     await fixture.whenStable();
+  }
+
+  if (
+    componentOptions.deferBlockStates !== undefined &&
+    componentOptions.detectInitialChanges !== false
+  ) {
+    await applyInitialDeferBlockStates(fixture, componentOptions.deferBlockStates);
   }
 
   return new RenderResult(
     fixture,
     componentInstance,
     updateTemplateInputs,
-    options.userEventOptions,
+    componentOptions.userEventOptions,
   );
 }

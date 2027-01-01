@@ -1,4 +1,4 @@
-import { type NgZone } from '@angular/core';
+import type { NgZone } from '@angular/core';
 import { Observable, finalize, shareReplay } from 'rxjs';
 
 export interface GamepadState {

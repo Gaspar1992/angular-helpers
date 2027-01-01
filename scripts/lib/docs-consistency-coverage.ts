@@ -111,6 +111,93 @@ export function checkLibraryExportCoverage(
   };
 }
 
+export interface TrackedTypeMemberSpec {
+  readonly pkg: string;
+  readonly typeName: string;
+  readonly docId?: string;
+  readonly excludedMembers?: ReadonlySet<string>;
+}
+
+export interface TypeMemberCoverageResult {
+  checkedTypes: number;
+  checkedMembers: number;
+  issues: DocsCoverageIssue[];
+}
+
+export interface CheckTypeMemberCoverageOptions {
+  trackedTypes: readonly TrackedTypeMemberSpec[];
+  docsByLibrary: Readonly<Record<string, LibraryDocsRegistration | undefined>>;
+  getTypeMembers: (spec: TrackedTypeMemberSpec) => readonly string[] | null;
+  getDocCorpus?: (spec: TrackedTypeMemberSpec) => string | null;
+}
+
+/**
+ * Verifies that every public, non-excluded member (method or property) on tracked
+ * interfaces and return types is documented in the structured documentation corpus.
+ */
+export function checkTypeMemberCoverage(
+  options: CheckTypeMemberCoverageOptions,
+): TypeMemberCoverageResult {
+  const { trackedTypes, docsByLibrary, getTypeMembers, getDocCorpus } = options;
+
+  let checkedTypes = 0;
+  let checkedMembers = 0;
+  const issues: DocsCoverageIssue[] = [];
+
+  for (const spec of trackedTypes) {
+    const dataset = docsByLibrary[spec.pkg];
+    if (!dataset) {
+      issues.push({
+        message: `Tracked type "${spec.typeName}" references unregistered library "${spec.pkg}" in DOCS_BY_LIBRARY`,
+        file: 'scripts/verify-docs-consistency.ts',
+      });
+      continue;
+    }
+
+    const members = getTypeMembers(spec);
+    if (members === null) {
+      issues.push({
+        message: `Could not resolve tracked type "${spec.typeName}" in "@angular-helpers/${spec.pkg}"`,
+        file: 'scripts/verify-docs-consistency.ts',
+      });
+      continue;
+    }
+
+    const corpus = getDocCorpus ? getDocCorpus(spec) : dataset.corpus;
+    if (corpus === null) {
+      issues.push({
+        message: `Could not find documentation entry "${spec.docId ?? spec.typeName}" for tracked type "${spec.typeName}" in ${dataset.file}`,
+        file: dataset.file,
+      });
+      continue;
+    }
+
+    checkedTypes++;
+
+    for (const memberName of members) {
+      if (spec.excludedMembers?.has(memberName)) {
+        continue;
+      }
+
+      checkedMembers++;
+      const escaped = memberName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const memberPattern = new RegExp(`\\b${escaped}\\b`);
+      if (!memberPattern.test(corpus)) {
+        issues.push({
+          message: `Public member "${spec.typeName}.${memberName}" from "@angular-helpers/${spec.pkg}" is not documented in ${dataset.file}`,
+          file: dataset.file,
+        });
+      }
+    }
+  }
+
+  return {
+    checkedTypes,
+    checkedMembers,
+    issues,
+  };
+}
+
 export interface BlogPostCoverageEntry {
   slug: string;
   lang?: 'en' | 'es';
@@ -235,4 +322,60 @@ export function checkBilingualBlogCoverage(
     },
     issues,
   };
+}
+
+export interface BlogFrontmatterParityInput {
+  fileName: string;
+  relPath: string;
+  frontmatter: {
+    title?: string;
+    channel: 'stable' | 'next' | 'experimental';
+    lang?: 'en' | 'es';
+  };
+  postMeta: {
+    title: string;
+    channel?: 'stable' | 'next' | 'experimental';
+    lang?: 'en' | 'es';
+  };
+}
+
+/**
+ * Verifies that a blog markdown file's frontmatter `title`, `channel`, and `lang`
+ * match its corresponding `BLOG_POSTS` entry so `<title>`, `og:title`, feeds, and
+ * `BlogPosting` JSON-LD stay synchronized.
+ */
+export function checkBlogFrontmatterParity(input: BlogFrontmatterParityInput): DocsCoverageIssue[] {
+  const { fileName, relPath, frontmatter, postMeta } = input;
+  const issues: DocsCoverageIssue[] = [];
+
+  if (!frontmatter.title) {
+    issues.push({
+      message: `Blog post "${fileName}" is missing a frontmatter title`,
+      file: relPath,
+    });
+  } else if (frontmatter.title !== postMeta.title) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter title "${frontmatter.title}" does not match BLOG_POSTS title "${postMeta.title}"`,
+      file: relPath,
+    });
+  }
+
+  const expectedChannel = postMeta.channel ?? 'stable';
+  if (frontmatter.channel !== expectedChannel) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter channel "${frontmatter.channel}" does not match BLOG_POSTS channel "${expectedChannel}"`,
+      file: relPath,
+    });
+  }
+
+  const fmLang = frontmatter.lang ?? 'en';
+  const metaLang = postMeta.lang ?? 'en';
+  if (fmLang !== metaLang) {
+    issues.push({
+      message: `Blog post "${fileName}" frontmatter lang "${fmLang}" does not match BLOG_POSTS lang "${metaLang}"`,
+      file: relPath,
+    });
+  }
+
+  return issues;
 }

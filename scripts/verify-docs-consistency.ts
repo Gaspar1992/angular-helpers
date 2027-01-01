@@ -28,6 +28,7 @@ import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
 import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { STORAGE_INTERFACES } from '../apps/web/src/app/docs/data/storage.data';
+import { SECURITY_INTERFACES } from '../apps/web/src/app/docs/data/security.data';
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
 import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
 import {
@@ -39,8 +40,11 @@ import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
   checkBilingualBlogCoverage,
+  checkBlogFrontmatterParity,
   checkLibraryExportCoverage,
+  checkTypeMemberCoverage,
   type LibraryDocsRegistration,
+  type TrackedTypeMemberSpec,
 } from './lib/docs-consistency-coverage.ts';
 import {
   API_EXPLORER_META_OUTPUT_PATH,
@@ -106,7 +110,6 @@ function getRequiredLibraryDocs(packageId: string): readonly ServiceDoc[] {
 const CORE_SERVICES = getRequiredLibraryDocs('core');
 const BROWSER_WEB_APIS_SERVICES = getRequiredLibraryDocs('browser-web-apis');
 const STORAGE_SERVICES = getRequiredLibraryDocs('storage');
-const AI_SERVICES = getRequiredLibraryDocs('ai');
 
 /**
  * Optional allowlist of private or intentionally undocumented workspace libraries under `libs/`.
@@ -210,12 +213,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'injectIsBrowser',
     'BrowserSupportUtil',
   ]),
-  'browser-web-apis/router': new Set([
-    'permissionGuard',
-    'createPermissionGuard',
-    'PERMISSION_GUARD_CONFIG',
-    'providePermissionGuardConfig',
-  ]),
   'browser-web-apis/clipboard': new Set([
     // Deprecated re-exports kept for v22 backwards compatibility (removed in v23)
     'FileSystemAccessService',
@@ -302,7 +299,6 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'syncVectorSourceFeatures',
     'resolveVectorSourceConfig',
     'getMapViewProjection',
-    'onMapReady',
   ]),
   'openlayers/interactions': new Set([
     'OlInteractionService',
@@ -335,10 +331,8 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'ClipboardUnsupportedError',
     'InvalidJwtError',
     'RateLimitExceededError',
-    'SessionIdleService',
     'SecureMessageService',
     'defaultSecurityConfig',
-    'injectSessionIdle',
     'injectRateLimiter',
     'injectJwt',
     'injectPasswordStrength',
@@ -380,12 +374,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
     'CspPolicyBuilder',
     'CspService',
   ]),
-  'security/session': new Set([
-    'RateLimitExceededError',
-    'SessionIdleService',
-    'injectSessionIdle',
-    'injectRateLimiter',
-  ]),
+  'security/session': new Set(['RateLimitExceededError', 'injectRateLimiter']),
   // Storage internal resolvers, transport plumbing, and worker-side RPC helpers
   storage: new Set([
     'DefaultStorageTransport',
@@ -435,6 +424,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   // Worker-HTTP internal backend adapters, worker-side interceptor builders, and error classes
   'worker-http/backend': new Set([
     'WorkerHttpBackend',
+    'workerHttpInfiniteResource',
     'toSerializableRequest',
     'toHttpResponse',
     'matchWorkerRoute',
@@ -550,30 +540,47 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
     symbolName !== 'provideMockService' &&
     symbolName !== 'provideMockRouter' &&
     symbolName !== 'provideMockActivatedRoute' &&
-    symbolName !== 'provideMockHttp'
+    symbolName !== 'provideMockHttp' &&
+    symbolName !== 'providePermissionGuardConfig'
   ) {
     return true;
   }
   return ALLOWLISTED_EXPORTS[entryPoint]?.has(symbolName) ?? false;
 }
 
+interface StructuredInterfaceTable {
+  readonly name: string;
+  readonly properties?: ReadonlyArray<{ readonly name: string; readonly type: string }>;
+  readonly fields?: ReadonlyArray<{ readonly name: string; readonly type: string }>;
+}
+
 /**
- * Collects primary API identifiers from ServiceDoc entries (id, name, apiName, fnVersion name,
- * and structured method names/signatures). Intentionally excludes free-form prose (`notes`,
- * `description`, `example`) so casual mentions cannot satisfy public export coverage.
+ * Collects primary API identifiers from ServiceDoc entries (id, name, apiName, fnVersion name/fields,
+ * structured method names/signatures, and optional interface property tables). Intentionally excludes
+ * free-form prose (`notes`, `description`, `example`) so casual mentions cannot satisfy coverage checks.
  */
-function collectDocumentedCorpus(docs: readonly ServiceDoc[]): string {
-  return docs
-    .map((d) =>
-      [
-        d.id,
-        d.name,
-        d.apiName ?? '',
-        d.fnVersion?.name ?? '',
-        ...(d.methods ?? []).map((m) => `${m.name} ${m.signature}`),
-      ].join('\n'),
-    )
-    .join('\n');
+function collectDocumentedCorpus(
+  docs: readonly ServiceDoc[],
+  interfaces: readonly StructuredInterfaceTable[] = [],
+): string {
+  const docTokens = docs.map((d) =>
+    [
+      d.id,
+      d.name,
+      d.apiName ?? '',
+      d.fnVersion?.name ?? '',
+      ...(d.fnVersion?.fields ?? []).map((f) => `${f.name} ${f.type}`),
+      ...(d.methods ?? []).map((m) => `${m.name} ${m.signature}`),
+    ].join('\n'),
+  );
+  const interfaceTokens = interfaces.map((iface) =>
+    [
+      iface.name,
+      ...(iface.properties ?? []).map((p) => `${p.name} ${p.type}`),
+      ...(iface.fields ?? []).map((f) => `${f.name} ${f.type}`),
+    ].join('\n'),
+  );
+  return [...docTokens, ...interfaceTokens].join('\n');
 }
 
 console.log('🔍 Checking documentation consistency...\n');
@@ -581,18 +588,14 @@ console.log('🔍 Checking documentation consistency...\n');
 // 1. Check package metadata
 console.log('📦 Checking package metadata...');
 const browserPackage = PACKAGES.find((p) => p.name === 'browser-web-apis');
-assert(
-  browserPackage?.serviceCount === SERVICE_COUNT,
-  `browser-web-apis serviceCount should be ${SERVICE_COUNT}, got ${browserPackage?.serviceCount ?? 'undefined'}`,
-  'apps/web/src/app/core/config/packages.data.ts',
-);
-
-const aiPackage = PACKAGES.find((p) => p.name === 'ai');
-assert(
-  aiPackage?.serviceCount === AI_SERVICES.length,
-  `ai serviceCount should be ${AI_SERVICES.length}, got ${aiPackage?.serviceCount ?? 'undefined'}`,
-  'apps/web/src/app/core/config/packages.data.ts',
-);
+for (const dataset of PACKAGE_DOC_DATASETS) {
+  const pkg = PACKAGES.find((p) => p.name === dataset.packageId);
+  assert(
+    pkg?.serviceCount === dataset.docs.length,
+    `${dataset.packageId} serviceCount should be ${dataset.docs.length}, got ${pkg?.serviceCount ?? 'undefined'}`,
+    'apps/web/src/app/core/config/packages.data.ts',
+  );
+}
 
 const signalStats = HOME_STATS.find((s) => s.label === 'Signal primitives');
 assert(
@@ -905,19 +908,15 @@ for (const fileName of blogFiles) {
     'apps/web/src/app/blog/config/posts.data.ts',
   );
   if (postMeta) {
-    const expectedChannel = postMeta.channel ?? 'stable';
-    assert(
-      fm.channel === expectedChannel,
-      `Blog post "${fileName}" frontmatter channel "${fm.channel}" does not match BLOG_POSTS channel "${expectedChannel}"`,
+    const parityIssues = checkBlogFrontmatterParity({
+      fileName,
       relPath,
-    );
-    const fmLang = fm.lang ?? 'en';
-    const metaLang = postMeta.lang ?? 'en';
-    assert(
-      fmLang === metaLang,
-      `Blog post "${fileName}" frontmatter lang "${fmLang}" does not match BLOG_POSTS lang "${metaLang}"`,
-      relPath,
-    );
+      frontmatter: fm,
+      postMeta,
+    });
+    for (const issue of parityIssues) {
+      assert(false, issue.message, issue.file);
+    }
   }
 
   if (fm.package && !isPackageOptOut(fm.package)) {
@@ -1410,6 +1409,7 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
       readonly injectFunctions: readonly string[];
       readonly experimentalServices: readonly string[];
     };
+    readonly documentedApiCounts?: Readonly<Record<string, number>>;
   }
 
   const generatedPkgMod = (await import(pathToFileURL(PACKAGE_METADATA_OUTPUT_PATH).href)) as {
@@ -1486,6 +1486,30 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
       actualMetadata.browserWebApis.experimentalServices,
       expectedMetadata.experimentalServices,
     );
+
+    if (!actualMetadata.documentedApiCounts) {
+      assert(
+        false,
+        `${PACKAGE_METADATA_REL_PATH} must export GENERATED_METADATA.documentedApiCounts. Run "pnpm run generate:metadata".`,
+        PACKAGE_METADATA_REL_PATH,
+      );
+    } else {
+      for (const [pkgId, expectedCount] of Object.entries(expectedMetadata.documentedApiCounts)) {
+        const actualCount = actualMetadata.documentedApiCounts[pkgId];
+        assert(
+          actualCount === expectedCount,
+          `GENERATED_METADATA.documentedApiCounts["${pkgId}"] is ${actualCount ?? 'undefined'}, expected ${expectedCount}. Run "pnpm run generate:metadata".`,
+          PACKAGE_METADATA_REL_PATH,
+        );
+      }
+      for (const pkgId of Object.keys(actualMetadata.documentedApiCounts)) {
+        assert(
+          pkgId in expectedMetadata.documentedApiCounts,
+          `GENERATED_METADATA.documentedApiCounts has unexpected key "${pkgId}". Run "pnpm run generate:metadata".`,
+          PACKAGE_METADATA_REL_PATH,
+        );
+      }
+    }
   }
 }
 
@@ -1977,6 +2001,101 @@ for (const check of componentInputChecks) {
 
 console.log(
   `✅ Verified ${astChecksCount} TypeScript AST signature, input, and interface checks\n`,
+);
+
+// 12. Member-level API coverage for tracked interfaces and return types
+console.log('🔬 Checking member-level API coverage for tracked interfaces and return types...');
+
+function isPublicDocumentableMember(prop: ts.Symbol): boolean {
+  const name = prop.getName();
+  if (name.startsWith('_') || name.startsWith('#') || name.startsWith('ɵ')) {
+    return false;
+  }
+  if (prop.getJsDocTags(checker).some((tag) => tag.name === 'internal')) {
+    return false;
+  }
+  for (const decl of prop.getDeclarations() ?? []) {
+    const modifiers = ts.canHaveModifiers(decl)
+      ? ts.getCombinedModifierFlags(decl)
+      : ts.ModifierFlags.None;
+    if (modifiers & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getPublicTypeMemberNames(sym: ts.Symbol): string[] {
+  const names = new Set<string>();
+  const decl = sym.valueDeclaration ?? sym.declarations?.[0];
+  if (!decl) return [];
+
+  const declaredType = checker.getDeclaredTypeOfSymbol(sym);
+  for (const prop of declaredType.getProperties()) {
+    if (isPublicDocumentableMember(prop)) {
+      names.add(prop.getName());
+    }
+  }
+  if (names.size === 0) {
+    const valueType = checker.getTypeOfSymbolAtLocation(sym, decl);
+    for (const prop of valueType.getProperties()) {
+      if (isPublicDocumentableMember(prop)) {
+        names.add(prop.getName());
+      }
+    }
+  }
+  return [...names];
+}
+
+const TRACKED_TYPE_MEMBERS: readonly TrackedTypeMemberSpec[] = [
+  { pkg: 'storage', typeName: 'StorageTransport', docId: 'storage-transport' },
+  { pkg: 'yjs', typeName: 'YjsUndoRef', docId: 'inject-yjs-undo-manager' },
+  { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'session-idle' },
+];
+
+const memberCoverage = checkTypeMemberCoverage({
+  trackedTypes: TRACKED_TYPE_MEMBERS,
+  docsByLibrary: docsCoverageRegistry,
+  getTypeMembers: (spec) => {
+    const pkgExports = exportsByPkg.get(spec.pkg);
+    const sym = pkgExports?.get(spec.typeName);
+    if (!sym) return null;
+    return getPublicTypeMemberNames(sym);
+  },
+  getDocCorpus: (spec) => {
+    const dataset = DOCS_BY_LIBRARY[spec.pkg];
+    if (!dataset) return null;
+    const matchedDocs = spec.docId
+      ? dataset.docs.filter((doc) => doc.id === spec.docId)
+      : dataset.docs;
+    if (spec.docId && matchedDocs.length === 0) {
+      return null;
+    }
+
+    const matchedInterfaces: StructuredInterfaceTable[] = [];
+    if (spec.pkg === 'storage') {
+      const storageIfaces = spec.docId
+        ? (STORAGE_INTERFACES[spec.docId] ?? [])
+        : Object.values(STORAGE_INTERFACES).flat();
+      matchedInterfaces.push(...storageIfaces);
+    } else if (spec.pkg === 'security') {
+      matchedInterfaces.push(
+        ...SECURITY_INTERFACES.filter(
+          (iface) => iface.name.replace(/<.*>$/, '').trim() === spec.typeName,
+        ),
+      );
+    }
+
+    return collectDocumentedCorpus(matchedDocs, matchedInterfaces);
+  },
+});
+
+for (const issue of memberCoverage.issues) {
+  assert(false, issue.message, issue.file);
+}
+
+console.log(
+  `✅ Verified ${memberCoverage.checkedMembers} public members across ${memberCoverage.checkedTypes} tracked types\n`,
 );
 
 // Summary

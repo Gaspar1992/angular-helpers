@@ -1,4 +1,4 @@
-import { type Provider } from '@angular/core';
+import type { Provider } from '@angular/core';
 import { STORAGE_WORKER_FACTORY } from '@angular-helpers/storage';
 import { WorkerStorageTransport } from '@angular-helpers/storage/transports';
 

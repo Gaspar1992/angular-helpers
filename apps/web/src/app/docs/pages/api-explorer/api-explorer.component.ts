@@ -22,6 +22,7 @@ import {
   DEFAULT_API_STATUSES,
   buildApiCatalogForVersion,
   buildPackageOptionsForVersion,
+  buildStatusOptionsForVersion,
   buildSymbolKindOptionsForVersion,
   isDefaultStatusSelection,
   parseSortOption,
@@ -30,31 +31,8 @@ import {
   type ApiCatalogEntry,
   type ApiSortOption,
   type ApiStabilityStatus,
+  type ApiStatusOption,
 } from './api-explorer.models';
-
-interface StatusFilterOption {
-  readonly id: ApiStabilityStatus;
-  readonly label: string;
-  readonly title: string;
-}
-
-const STATUS_FILTER_OPTIONS: readonly StatusFilterOption[] = [
-  {
-    id: 'stable',
-    label: 'Stable',
-    title: 'Include stable, production-ready APIs',
-  },
-  {
-    id: 'experimental',
-    label: 'Experimental',
-    title: 'Include experimental Web Platform APIs',
-  },
-  {
-    id: 'deprecated',
-    label: 'Deprecated',
-    title: 'Include deprecated APIs (hidden by default)',
-  },
-];
 
 const SEARCH_URL_SYNC_DEBOUNCE_MS = 200;
 const LIVE_ANNOUNCE_DEBOUNCE_MS = 200;
@@ -210,41 +188,56 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
         </div>
 
         <!-- Stability Status Multi-select Chips -->
-        <div
-          class="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filter APIs by stability status"
-        >
-          <span class="text-xs font-medium text-text-muted me-0.5">Status:</span>
-          @for (option of statusOptions; track option.id) {
-            @let active = isStatusSelected(option.id);
-            <button
-              type="button"
-              [attr.data-testid]="'api-status-' + option.id"
-              [attr.aria-pressed]="active ? 'true' : 'false'"
-              [attr.title]="option.title"
-              (click)="toggleStatus(option.id)"
-              class="inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              [class.border-success]="active && option.id === 'stable'"
-              [class.bg-success/15]="active && option.id === 'stable'"
-              [class.text-success]="active && option.id === 'stable'"
-              [class.border-warning]="active && option.id === 'experimental'"
-              [class.bg-warning/15]="active && option.id === 'experimental'"
-              [class.text-warning]="active && option.id === 'experimental'"
-              [class.border-error]="active && option.id === 'deprecated'"
-              [class.bg-error/15]="active && option.id === 'deprecated'"
-              [class.text-badge-error-text]="active && option.id === 'deprecated'"
-              [class.font-semibold]="active"
-              [class.border-border-control]="!active"
-              [class.bg-base-100]="!active"
-              [class.text-base-content/75]="!active"
-              [class.hover:text-base-content]="!active"
-              [class.hover:border-primary]="!active"
-            >
-              <span>{{ option.label }}</span>
-            </button>
-          }
-        </div>
+        @if (showStatusFilterRow()) {
+          <div
+            class="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Filter APIs by stability status"
+          >
+            <span class="text-xs font-medium text-text-muted me-0.5">Status:</span>
+            @for (option of visibleStatusOptions(); track option.id) {
+              @let active = isStatusSelected(option.id);
+              @let isLastActive = isLastActiveStatus(option.id);
+              <button
+                type="button"
+                [attr.data-testid]="'api-status-' + option.id"
+                [attr.aria-pressed]="active ? 'true' : 'false'"
+                [attr.aria-disabled]="isLastActive ? 'true' : null"
+                [attr.title]="getStatusChipTitle(option)"
+                (click)="toggleStatus(option.id)"
+                class="inline-flex items-center gap-1.5 min-h-8 px-3 py-1 rounded-xl border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                [class.cursor-pointer]="!isLastActive"
+                [class.cursor-not-allowed]="isLastActive"
+                [class.border-success]="active && option.id === 'stable'"
+                [class.bg-success/15]="active && option.id === 'stable'"
+                [class.text-success]="active && option.id === 'stable'"
+                [class.border-warning]="active && option.id === 'experimental'"
+                [class.bg-warning/15]="active && option.id === 'experimental'"
+                [class.text-warning]="active && option.id === 'experimental'"
+                [class.border-error]="active && option.id === 'deprecated'"
+                [class.bg-error/15]="active && option.id === 'deprecated'"
+                [class.text-badge-error-text]="active && option.id === 'deprecated'"
+                [class.font-semibold]="active"
+                [class.border-border-control]="!active"
+                [class.bg-base-100]="!active"
+                [class.text-base-content/75]="!active"
+                [class.hover:text-base-content]="!active"
+                [class.hover:border-primary]="!active"
+              >
+                <span>{{ option.label }}</span>
+                <span
+                  class="text-[11px] font-mono tabular-nums"
+                  [class.text-success]="active && option.id === 'stable'"
+                  [class.text-warning]="active && option.id === 'experimental'"
+                  [class.text-badge-error-text]="active && option.id === 'deprecated'"
+                  [class.text-text-muted]="!active"
+                >
+                  {{ option.count }}
+                </span>
+              </button>
+            }
+          </div>
+        }
 
         <!-- Third Row: Multi-select Package Filter Chips -->
         <div class="relative">
@@ -524,8 +517,6 @@ export class ApiExplorerComponent {
   protected readonly AngularVersion = AngularVersion;
   private urlSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly statusOptions = STATUS_FILTER_OPTIONS;
-
   readonly query = signal('');
   readonly selectedPackages = signal<readonly string[]>([]);
   readonly selectedSymbolKinds = signal<readonly ApiSymbolKind[]>([]);
@@ -557,6 +548,24 @@ export class ApiExplorerComponent {
   );
 
   readonly allEntries = computed(() => buildApiCatalogForVersion(this.versionService.version()));
+
+  readonly statusOptions = computed<readonly ApiStatusOption[]>(() =>
+    buildStatusOptionsForVersion(this.versionService.version(), this.allEntries()),
+  );
+
+  readonly visibleStatusOptions = computed<readonly ApiStatusOption[]>(() => {
+    const selected = this.selectedStatuses();
+    const isDefault = isDefaultStatusSelection(selected);
+    const selectedSet = new Set(selected);
+    return this.statusOptions().filter(
+      (option) => option.count > 0 || (!isDefault && selectedSet.has(option.id)),
+    );
+  });
+
+  readonly showStatusFilterRow = computed(
+    () =>
+      this.visibleStatusOptions().length > 1 || !isDefaultStatusSelection(this.selectedStatuses()),
+  );
 
   private readonly sortedEntries = computed<readonly ApiCatalogEntry[]>(() =>
     sortApiEntries(this.allEntries(), this.sortBy()),
@@ -625,11 +634,14 @@ export class ApiExplorerComponent {
       url: '/docs/api',
     });
 
-    this.applyQueryParams(this.route.snapshot.queryParamMap);
-
+    let isInitialSnapshot = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((paramMap) => {
+      isInitialSnapshot = false;
       this.applyQueryParams(paramMap);
     });
+    if (isInitialSnapshot) {
+      this.applyQueryParams(this.route.snapshot.queryParamMap);
+    }
 
     this.destroyRef.onDestroy(() => this.clearPendingUrlSync());
 
@@ -668,7 +680,22 @@ export class ApiExplorerComponent {
     return this.selectedStatuses().includes(status);
   }
 
+  protected isLastActiveStatus(status: ApiStabilityStatus): boolean {
+    const selected = this.selectedStatuses();
+    return selected.length === 1 && selected[0] === status;
+  }
+
+  protected getStatusChipTitle(option: ApiStatusOption): string {
+    if (this.isLastActiveStatus(option.id)) {
+      return `${option.label} is the only active status filter (at least one status must stay selected)`;
+    }
+    return option.title;
+  }
+
   protected toggleStatus(status: ApiStabilityStatus): void {
+    if (this.isLastActiveStatus(status)) {
+      return;
+    }
     this.hasUserInteracted.set(true);
     const current = new Set(this.selectedStatuses());
     if (current.has(status)) {
@@ -677,6 +704,9 @@ export class ApiExplorerComponent {
       current.add(status);
     }
     const next = ALL_API_STATUSES.filter((item) => current.has(item));
+    if (next.length === 0) {
+      return;
+    }
     this.selectedStatuses.set(next);
     this.syncFiltersToUrl();
   }
@@ -788,22 +818,25 @@ export class ApiExplorerComponent {
     const validKinds = this.validSymbolKinds();
 
     const q = paramMap.get('q') ?? '';
-    const rawPkgs = paramMap
-      .getAll('pkg')
+    const rawPkgParams = paramMap.getAll('pkg');
+    const rawPkgs = rawPkgParams
       .flatMap((entry) => entry.split(','))
       .map((entry) => entry.trim())
       .filter((entry) => validIds.has(entry));
     const uniquePkgs = Array.from(new Set(rawPkgs));
-    const rawTypes = paramMap
-      .getAll('type')
+    const rawTypeParams = paramMap.getAll('type');
+    const rawTypes = rawTypeParams
       .flatMap((entry) => entry.split(','))
       .map((entry) => entry.trim().toLowerCase())
       .filter((entry): entry is ApiSymbolKind => validKinds.has(entry as ApiSymbolKind));
     const uniqueTypes = Array.from(new Set(rawTypes));
     const fn = paramMap.get('fn') === '1' || paramMap.get('fn') === 'true';
+    const rawExpParams = paramMap.getAll('exp');
     const legacyExp = paramMap.get('exp') === '1' || paramMap.get('exp') === 'true';
-    const statuses = parseStatusParam(paramMap.getAll('status'), legacyExp);
+    const rawStatusParams = paramMap.getAll('status');
+    const statuses = parseStatusParam(rawStatusParams, legacyExp);
     const ssr = paramMap.get('ssr') === '1' || paramMap.get('ssr') === 'true';
+    const rawSortParams = paramMap.getAll('sort');
     const sort = parseSortOption(paramMap.get('sort'));
 
     if (this.query() !== q) {
@@ -827,6 +860,27 @@ export class ApiExplorerComponent {
     if (this.sortBy() !== sort) {
       this.sortBy.set(sort);
     }
+
+    const canonicalPkg = uniquePkgs.length > 0 ? uniquePkgs.join(',') : null;
+    const canonicalType = uniqueTypes.length > 0 ? uniqueTypes.join(',') : null;
+    const canonicalStatus =
+      statuses.length > 0 && !isDefaultStatusSelection(statuses) ? statuses.join(',') : null;
+    const canonicalSort = sort !== 'package' ? sort : null;
+
+    const needsUrlCanonicalization =
+      !this.matchesCanonicalParam(rawPkgParams, canonicalPkg) ||
+      !this.matchesCanonicalParam(rawTypeParams, canonicalType) ||
+      !this.matchesCanonicalParam(rawStatusParams, canonicalStatus) ||
+      !this.matchesCanonicalParam(rawExpParams, null) ||
+      !this.matchesCanonicalParam(rawSortParams, canonicalSort);
+
+    if (needsUrlCanonicalization) {
+      if (this.router.currentNavigation?.()) {
+        this.scheduleUrlSync(0);
+      } else {
+        this.syncFiltersToUrl();
+      }
+    }
   }
 
   private clearPendingUrlSync(): void {
@@ -836,12 +890,12 @@ export class ApiExplorerComponent {
     }
   }
 
-  private scheduleUrlSync(): void {
+  private scheduleUrlSync(delayMs = SEARCH_URL_SYNC_DEBOUNCE_MS): void {
     this.clearPendingUrlSync();
     this.urlSyncTimer = setTimeout(() => {
       this.urlSyncTimer = null;
       this.syncFiltersToUrl();
-    }, SEARCH_URL_SYNC_DEBOUNCE_MS);
+    }, delayMs);
   }
 
   private syncFiltersToUrl(): void {
@@ -869,6 +923,16 @@ export class ApiExplorerComponent {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  private matchesCanonicalParam(
+    rawValues: readonly string[],
+    canonicalValue: string | null,
+  ): boolean {
+    if (canonicalValue === null) {
+      return rawValues.length === 0;
+    }
+    return rawValues.length === 1 && rawValues[0] === canonicalValue;
   }
 
   private sameStringList(a: readonly string[], b: readonly string[]): boolean {

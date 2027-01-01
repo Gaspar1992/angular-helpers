@@ -169,6 +169,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 112,
     endLine: 259,
   },
+  '/docs/browser-web-apis/inject-focus-trap': {
+    sourcePath: 'libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts',
+    startLine: 247,
+    endLine: 415,
+  },
   '/docs/browser-web-apis/inject-infinite-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',
     startLine: 130,
@@ -218,6 +223,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
     startLine: 339,
     endLine: 757,
+  },
+  '/docs/browser-web-apis/inject-scroll-lock': {
+    sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts',
+    startLine: 77,
+    endLine: 188,
   },
   '/docs/browser-web-apis/inject-user-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',
@@ -309,6 +319,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
       endLine: 110,
     },
   },
+  '/docs/browser-web-apis/permission-guard': {
+    sourcePath: 'libs/browser-web-apis/router/src/guards/permission.guard.ts',
+    startLine: 233,
+    endLine: 295,
+  },
   '/docs/browser-web-apis/permissions': {
     sourcePath: 'libs/browser-web-apis/common/src/services/permissions.service.ts',
     startLine: 6,
@@ -396,12 +411,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/web-locks': {
     sourcePath: 'libs/browser-web-apis/system/src/services/web-locks.service.ts',
-    startLine: 47,
-    endLine: 95,
+    startLine: 48,
+    endLine: 113,
     fnSource: {
       sourcePath: 'libs/browser-web-apis/system/src/fns/inject-web-locks.ts',
-      startLine: 52,
-      endLine: 141,
+      startLine: 71,
+      endLine: 178,
     },
   },
   '/docs/browser-web-apis/web-nfc': {

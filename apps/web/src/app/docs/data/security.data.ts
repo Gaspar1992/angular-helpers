@@ -911,6 +911,173 @@ export class CsrfDemoComponent {
 }`,
   },
   {
+    id: 'oauth-pkce',
+    name: 'OAuthPkceService',
+    symbolKind: 'service',
+    description:
+      'Modular RFC 7636 OAuth 2.0 PKCE helper for browser SPAs. Generates high-entropy code_verifier and state tokens via WebCryptoService, derives S256 code_challenge digests, stores single-use state in sessionStorage, and pairs with injectOAuthPkce() and the origin-scoped withBearerToken() HTTP interceptor.',
+    scope: 'provided',
+    importPath: '@angular-helpers/security',
+    requiresSecureContext: true,
+    browserSupport: 'All modern browsers with Web Crypto API and sessionStorage',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'jwt', 'web-crypto'],
+    notes: [
+      'Register via provideSecurity(withOAuthPkce()) or provideOAuthPkce() — or use injectOAuthPkce() for a signal-first handle.',
+      'Pair with withBearerToken(getToken, { allowedOrigins }) in provideHttpClient(withInterceptors([...])) to attach Authorization headers only to same-origin or explicitly allowlisted HTTP(S) origins.',
+      'consumeCallback() enforces single-use consumption by removing the stored sessionStorage entry on lookup to prevent replay attacks.',
+    ],
+    methods: [
+      {
+        name: 'isSupported',
+        signature: 'isSupported(): boolean',
+        description:
+          'Returns true when running in a browser environment with sessionStorage and Web Crypto support.',
+        returns: 'boolean',
+      },
+      {
+        name: 'generateCodeVerifier',
+        signature: 'generateCodeVerifier(byteLength?: number): string',
+        description:
+          'Generates an RFC 7636 compliant base64url code_verifier (32–96 bytes, default 32 bytes -> 43 chars). Returns empty string in SSR.',
+        returns: 'string',
+      },
+      {
+        name: 'generateCodeChallenge',
+        signature: 'generateCodeChallenge(codeVerifier: string): Promise<string>',
+        description:
+          'Derives an RFC 7636 S256 code_challenge from codeVerifier using Web Crypto SHA-256. Returns empty string in SSR.',
+        returns: 'Promise<string>',
+      },
+      {
+        name: 'generateState',
+        signature: 'generateState(byteLength?: number): string',
+        description:
+          'Generates a high-entropy base64url OAuth state parameter (>= 16 bytes, default 32). Returns empty string in SSR.',
+        returns: 'string',
+      },
+      {
+        name: 'createAuthorizationUrl',
+        signature:
+          'createAuthorizationUrl(params: OAuthPkceAuthorizationParams): Promise<OAuthPkceAuthorizationResult | null>',
+        description:
+          'Builds an OAuth 2.0 PKCE (S256) authorization URL and stores the ephemeral verifier and state in sessionStorage. Returns null in SSR.',
+        returns: 'Promise<OAuthPkceAuthorizationResult | null>',
+      },
+      {
+        name: 'consumeCallback',
+        signature: 'consumeCallback(input: OAuthPkceCallbackInput): OAuthPkceCallbackResult',
+        description:
+          'Validates an OAuth 2.0 callback against sessionStorage, deletes the stored entry (single-use), and returns the code and codeVerifier.',
+        returns: 'OAuthPkceCallbackResult',
+      },
+      {
+        name: 'clearPendingState',
+        signature: 'clearPendingState(state: string): void',
+        description:
+          'Removes a pending PKCE state entry from sessionStorage without consuming a callback.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectOAuthPkce } from '@angular-helpers/security/auth';
+
+@Component({
+  selector: 'app-oauth-pkce-demo',
+  template: \`
+    <button (click)="startLogin()" [disabled]="pkce.busy()">Sign in with OAuth PKCE</button>
+    @if (pkce.authorizationUrl(); as url) {
+      <p>Ready to redirect: {{ url }}</p>
+    }
+  \`,
+})
+export class OAuthPkceDemoComponent {
+  protected readonly pkce = injectOAuthPkce();
+
+  async startLogin(): Promise<void> {
+    await this.pkce.createAuthorizationUrl({
+      authorizationEndpoint: 'https://idp.example.com/oauth2/authorize',
+      clientId: 'demo-spa-client',
+      redirectUri: 'https://app.example.com/auth/callback',
+      scope: ['openid', 'profile'],
+    });
+  }
+}`,
+    fnVersion: {
+      name: 'injectOAuthPkce',
+      importPath: '@angular-helpers/security',
+      returnType: 'OAuthPkceRef',
+      description:
+        'Signal-first injection primitive wrapping OAuthPkceService. Exposes reactive isSupported, busy, authorizationUrl, callbackResult, and error signals along with createAuthorizationUrl(), consumeCallback(), and reset().',
+      fields: [
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'True when running in a browser with sessionStorage and Web Crypto support.',
+        },
+        {
+          name: 'busy',
+          type: 'Signal<boolean>',
+          description: 'True while an authorization URL and PKCE challenge are being generated.',
+        },
+        {
+          name: 'authorizationUrl',
+          type: 'Signal<string | null>',
+          description: 'Most recently created authorization URL, or null.',
+        },
+        {
+          name: 'callbackResult',
+          type: 'Signal<OAuthPkceCallbackResult | null>',
+          description: 'Result of the most recent consumeCallback() call, or null.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<string | null>',
+          description: 'Last error message from a failed PKCE operation, or null.',
+        },
+        {
+          name: 'createAuthorizationUrl',
+          type: '(params: OAuthPkceAuthorizationParams) => Promise<OAuthPkceAuthorizationResult | null>',
+          description:
+            'Builds an OAuth 2.0 PKCE authorization URL and persists ephemeral state in sessionStorage.',
+        },
+        {
+          name: 'consumeCallback',
+          type: '(input: OAuthPkceCallbackInput) => OAuthPkceCallbackResult',
+          description: 'Validates and consumes a single-use OAuth callback.',
+        },
+        {
+          name: 'reset',
+          type: '() => void',
+          description: 'Resets reactive authorizationUrl, callbackResult, and error signals.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectOAuthPkce } from '@angular-helpers/security';
+
+@Component({
+  selector: 'app-oauth-pkce-fn-demo',
+  template: \`
+    <button (click)="startLogin()" [disabled]="pkce.busy()">Sign in</button>
+    @if (pkce.error(); as err) {
+      <p>{{ err }}</p>
+    }
+  \`,
+})
+export class OAuthPkceFnDemoComponent {
+  protected readonly pkce = injectOAuthPkce();
+
+  async startLogin(): Promise<void> {
+    await this.pkce.createAuthorizationUrl({
+      authorizationEndpoint: 'https://idp.example.com/oauth2/authorize',
+      clientId: 'demo-spa-client',
+      redirectUri: 'https://app.example.com/auth/callback',
+    });
+  }
+}`,
+    },
+  },
+  {
     id: 'rate-limiter',
     name: 'RateLimiterService',
     symbolKind: 'service',
@@ -1004,6 +1171,202 @@ export class SearchComponent {
       return [];
     }
   }
+}`,
+  },
+  {
+    id: 'session-idle',
+    name: 'SessionIdleService',
+    symbolKind: 'service',
+    description:
+      'Tracks user inactivity with signal-based state (`isIdle`, `isWarning`, `timeRemaining`) and `onTimeout` notifications. Supports optional `SessionIdleConfig.crossTab` synchronization across browser tabs via `BroadcastChannel` with an automatic `localStorage` / `storage` event fallback, plus optional auto-clearing of `SecureStorageService` and `SensitiveClipboardService`.',
+    scope: 'provided',
+    importPath: '@angular-helpers/security/session',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers (BroadcastChannel with localStorage fallback)',
+    ssrSupport: 'ssr-noop',
+    related: ['inject-session-idle', 'secure-storage', 'sensitive-clipboard', 'rate-limiter'],
+    notes: [
+      'Register via provideSecurity(withSessionIdle()) or provideSessionIdle() from @angular-helpers/security/session.',
+      'Set crossTab: true or pass a SessionIdleCrossTabConfig ({ channelName, throttleMs }) to synchronize activity, manual reset(), and timeout events across browser tabs using BroadcastChannel with an automatic localStorage / storage event fallback.',
+      'Runs DOM event listeners and timers outside NgZone to avoid unnecessary change detection cycles.',
+      'Supports reference-counted owner leases (acquireLease / releaseLease) used by injectSessionIdle() so observer components do not stop monitoring when destroyed.',
+      'SSR-safe: start() initializes signals and exits cleanly on the server without registering browser listeners or timers.',
+    ],
+    methods: [
+      {
+        name: 'start',
+        signature: 'start(config: SessionIdleConfig): void',
+        description:
+          'Starts idle monitoring with the given timeout, warning threshold, tracked DOM events, auto-clear flags, and optional crossTab BroadcastChannel / localStorage fallback sync.',
+        returns: 'void',
+      },
+      {
+        name: 'stop',
+        signature: 'stop(): void',
+        description:
+          'Stops idle monitoring, tears down DOM listeners, timers, and cross-tab channels, clears active leases, and resets signals.',
+        returns: 'void',
+      },
+      {
+        name: 'reset',
+        signature: 'reset(): void',
+        description:
+          'Resets the inactivity timer back to timeoutMs, clears warning/idle flags, and broadcasts a reset event to peer tabs when crossTab is enabled.',
+        returns: 'void',
+      },
+      {
+        name: 'acquireLease',
+        signature: 'acquireLease(owner: symbol): void',
+        description:
+          'Registers an active owner lease for reference-counted teardown (used internally by injectSessionIdle).',
+        returns: 'void',
+      },
+      {
+        name: 'releaseLease',
+        signature: 'releaseLease(owner: symbol): void',
+        description:
+          'Releases an owner lease and stops monitoring only when the last active owner lease is released.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectSessionIdle',
+      importPath: '@angular-helpers/security/session',
+      returnType: 'SessionIdleRef',
+      description:
+        'Signal-first injection primitive wrapping SessionIdleService with reference-counted owner leases and automatic DestroyRef cleanup.',
+      fields: [
+        {
+          name: 'isIdle',
+          type: 'Signal<boolean>',
+          description:
+            'Read-only signal indicating whether the session has timed out due to inactivity.',
+        },
+        {
+          name: 'isWarning',
+          type: 'Signal<boolean>',
+          description:
+            'Read-only signal indicating whether remaining time is within warningThresholdMs.',
+        },
+        {
+          name: 'timeRemaining',
+          type: 'Signal<number | null>',
+          description:
+            'Read-only signal exposing milliseconds remaining until timeout, or null when stopped.',
+        },
+        {
+          name: 'start',
+          type: '(config: SessionIdleConfig) => void',
+          description:
+            'Acquires an owner lease if needed and starts monitoring with the given SessionIdleConfig.',
+        },
+        {
+          name: 'stop',
+          type: '() => void',
+          description: 'Stops idle monitoring immediately and releases ownership.',
+        },
+        {
+          name: 'reset',
+          type: '() => void',
+          description: 'Resets the inactivity timer and broadcasts a cross-tab reset when enabled.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectSessionIdle } from '@angular-helpers/security/session';
+
+@Component({
+  selector: 'app-session-idle-fn-demo',
+  template: \`
+    @if (session.isWarning()) {
+      <p>Session expiring soon ({{ session.timeRemaining() }} ms left)</p>
+      <button type="button" (click)="session.reset()">Stay signed in</button>
+    }
+  \`,
+})
+export class SessionIdleFnDemoComponent {
+  protected readonly session = injectSessionIdle({
+    timeoutMs: 15 * 60 * 1000,
+    warningThresholdMs: 60 * 1000,
+    crossTab: { channelName: 'app:session-idle', throttleMs: 1000 },
+  });
+}`,
+    },
+    example: `import { Component, inject, type OnInit } from '@angular/core';
+import { SessionIdleService } from '@angular-helpers/security/session';
+
+@Component({
+  selector: 'app-session-idle-demo',
+  providers: [SessionIdleService],
+  template: \`
+    <section>
+      <p>Idle: {{ sessionIdle.isIdle() }}</p>
+      <p>Warning: {{ sessionIdle.isWarning() }}</p>
+      <p>Remaining: {{ sessionIdle.timeRemaining() ?? 0 }} ms</p>
+      <button type="button" (click)="sessionIdle.reset()">Extend Session</button>
+    </section>
+  \`,
+})
+export class SessionIdleDemoComponent implements OnInit {
+  protected readonly sessionIdle = inject(SessionIdleService);
+
+  ngOnInit(): void {
+    this.sessionIdle.start({
+      timeoutMs: 15 * 60 * 1000,
+      warningThresholdMs: 60 * 1000,
+      autoClearStorage: true,
+      autoClearClipboard: true,
+      crossTab: true, // BroadcastChannel sync with automatic localStorage fallback
+    });
+  }
+}`,
+  },
+  {
+    id: 'inject-session-idle',
+    name: 'injectSessionIdle',
+    symbolKind: 'function',
+    description:
+      'Signal-first injection primitive for `SessionIdleService`. Uses reference-counted owner leases so observer components do not stop the shared singleton when destroyed, and supports `SessionIdleConfig.crossTab` BroadcastChannel sync with `localStorage` fallback.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/security/session',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers (BroadcastChannel with localStorage fallback)',
+    ssrSupport: 'ssr-noop',
+    related: ['session-idle', 'secure-storage', 'sensitive-clipboard'],
+    notes: [
+      'Calling injectSessionIdle() without initialConfig creates an observer handle that reads isIdle(), isWarning(), and timeRemaining() without stopping the shared service on destroy.',
+      'Passing initialConfig (or calling start()) registers a reference-counted owner lease; monitoring stops only when the last active owner unmounts, unless options.stopOnDestroy is true.',
+      'Enable crossTab: true or crossTab: { channelName, throttleMs } to synchronize activity, reset(), and timeout events across browser tabs via BroadcastChannel with automatic localStorage fallback.',
+    ],
+    methods: [
+      {
+        name: 'injectSessionIdle',
+        signature:
+          'injectSessionIdle(initialConfig?: SessionIdleConfig, options?: SessionIdleOptions): SessionIdleRef',
+        description:
+          'Injects SessionIdleService in the current (or provided) injector and returns a reactive SessionIdleRef handle.',
+        returns: 'SessionIdleRef',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectSessionIdle, SessionIdleService } from '@angular-helpers/security/session';
+
+@Component({
+  selector: 'app-inject-session-idle-demo',
+  providers: [SessionIdleService],
+  template: \`
+    <p>Status: {{ session.isIdle() ? 'Timed out' : session.isWarning() ? 'Warning' : 'Active' }}</p>
+    <button type="button" (click)="session.reset()">Reset Timer</button>
+  \`,
+})
+export class InjectSessionIdleDemoComponent {
+  protected readonly session = injectSessionIdle(
+    {
+      timeoutMs: 10 * 60 * 1000,
+      warningThresholdMs: 30 * 1000,
+      crossTab: { channelName: 'workspace:idle', throttleMs: 1000 },
+    },
+    { stopOnDestroy: false },
+  );
 }`,
   },
   {
@@ -1309,6 +1672,65 @@ export const SECURITY_INTERFACES = [
         name: 'allowedAttributes?',
         type: 'Record<string, string[]>',
         description: 'Attributes allowed per tag (default: a[href])',
+      },
+    ],
+  },
+  {
+    name: 'SessionIdleConfig',
+    description: 'Configuration options for SessionIdleService.start() and injectSessionIdle().',
+    fields: [
+      {
+        name: 'timeoutMs',
+        type: 'number',
+        description: 'Inactivity duration in milliseconds before the session times out.',
+      },
+      {
+        name: 'warningThresholdMs?',
+        type: 'number',
+        description: 'Remaining time in milliseconds at or below which isWarning() becomes true.',
+      },
+      {
+        name: 'autoClearStorage?',
+        type: 'boolean',
+        description:
+          'When true, clears SecureStorageService automatically when a local timeout occurs.',
+      },
+      {
+        name: 'autoClearClipboard?',
+        type: 'boolean',
+        description:
+          'When true, clears SensitiveClipboardService automatically when the session times out.',
+      },
+      {
+        name: 'events?',
+        type: 'string[]',
+        description:
+          'DOM event names tracked as user activity (default: mousemove, keydown, mousedown, touchstart, scroll).',
+      },
+      {
+        name: 'crossTab?',
+        type: 'boolean | SessionIdleCrossTabConfig',
+        description:
+          'Synchronizes activity, manual reset(), and timeout events across browser tabs via BroadcastChannel with automatic localStorage / storage event fallback (default: false).',
+      },
+    ],
+  },
+  {
+    name: 'SessionIdleCrossTabConfig',
+    description:
+      'Fine-grained cross-tab synchronization options for SessionIdleConfig.crossTab (BroadcastChannel with localStorage fallback).',
+    fields: [
+      {
+        name: 'channelName?',
+        type: 'string',
+        description:
+          "Channel name used for BroadcastChannel and as the localStorage fallback key (default: 'angular-helpers:session-idle').",
+      },
+      {
+        name: 'throttleMs?',
+        type: 'number',
+        description:
+          'Minimum interval in milliseconds between outbound cross-tab activity broadcasts (default: 1000).',
       },
     ],
   },
