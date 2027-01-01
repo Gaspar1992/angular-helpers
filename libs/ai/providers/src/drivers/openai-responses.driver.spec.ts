@@ -613,4 +613,92 @@ describe('openAiResponsesWireDriver', () => {
     expect(fresh).toBe('Fresh session');
     expect(seenBodies[3]['previous_response_id']).toBeUndefined();
   });
+
+  it('parses OpenAI Responses reasoning deltas, annotation events, and non-streaming reasoning/annotations', async () => {
+    const config = { model: 'o3-mini' };
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.reasoning_summary_text.delta',
+          data: { type: 'response.reasoning_summary_text.delta', delta: 'Summarizing proof. ' },
+        },
+        config,
+      ),
+    ).toEqual({ reasoning: 'Summarizing proof. ' });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.output_text.annotation.added',
+          data: {
+            type: 'response.output_text.annotation.added',
+            annotation: {
+              type: 'url_citation',
+              title: 'OpenAI Docs',
+              url: 'https://platform.openai.com/docs',
+              start_index: 5,
+              end_index: 25,
+            },
+          },
+        },
+        config,
+      ),
+    ).toEqual({
+      citations: [
+        {
+          title: 'OpenAI Docs',
+          url: 'https://platform.openai.com/docs',
+          startIndex: 5,
+          endIndex: 25,
+          metadata: { type: 'url_citation' },
+        },
+      ],
+    });
+
+    // Non-streaming output with reasoning item and annotated message
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          output: [
+            {
+              type: 'reasoning',
+              summary: [{ type: 'summary_text', text: 'Checked reference.' }],
+            },
+            {
+              type: 'message',
+              content: [
+                {
+                  type: 'output_text',
+                  text: 'Verified fact.',
+                  annotations: [
+                    {
+                      type: 'url_citation',
+                      title: 'Reference',
+                      url: 'https://example.test/ref',
+                      start_index: 0,
+                      end_index: 14,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        config,
+      ),
+    ).toEqual({
+      text: 'Verified fact.',
+      reasoning: 'Checked reference.',
+      citations: [
+        {
+          title: 'Reference',
+          url: 'https://example.test/ref',
+          startIndex: 0,
+          endIndex: 14,
+          metadata: { type: 'url_citation' },
+        },
+      ],
+    });
+  });
 });

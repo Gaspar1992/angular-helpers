@@ -74,7 +74,7 @@ When multiple concurrent `apps/web` or `apps/web-e2e` UI polish/accessibility ta
 
 ## Local CI Verification
 
-Before opening a pull request, run the CI verification commands from `.github/workflows/ci.yml` in dependency order:
+Before opening a pull request, run the pull request CI verification commands from `.github/workflows/ci.yml` in dependency order:
 
 ```bash
 # 1. Static checks, script parity, and schematics (CI runs these in static-and-packages)
@@ -82,11 +82,10 @@ pnpm run format:check
 pnpm run lint
 pnpm exec knip
 pnpm run test:scripts
-pnpm run audit:deps
 pnpm nx build @angular-helpers/schematics
 SKIP_SCHEMATICS_BUILD=1 pnpm nx test @angular-helpers/schematics
 
-# 2. Build publishable packages once and validate exports (CI builds in build-packages and shares dist/ with validate-packages and angular-lts-compat)
+# 2. Build publishable packages once and validate exports (CI builds in build-packages and shares dist/ with validate-packages)
 pnpm nx run-many -t build:prod
 pnpm run lint:packages
 
@@ -94,35 +93,77 @@ pnpm run lint:packages
 pnpm exec vitest run --coverage
 node scripts/generate-coverage-summary.js
 
-# 4. Angular 20–22 LTS compatibility verification (requires build:prod first)
-node scripts/verify-angular-lts.mjs --angular 20
-node scripts/verify-angular-lts.mjs --angular 21
-node scripts/verify-angular-lts.mjs --angular 22
-
-# 5. Documentation consistency
+# 4. Offline documentation consistency (CI runs these in docs-consistency)
 pnpm exec tsx scripts/verify-docs-consistency.ts
 pnpm exec tsx scripts/verify-demo-registry.ts
-pnpm run verify:snippets
-pnpm run verify:npm-parity -- --strict-network
 
-# 6. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
+# 5. Browser tests (Chromium — CI builds web once without upstream ^build library builds, runs verify:seo, and shards Playwright across 4 runners)
 pnpm nx build web --configuration production
 pnpm run verify:seo
 pnpm nx e2e web-e2e --configuration ci
 ```
 
+Post-merge and nightly exhaustive checks (`.github/workflows/exhaustive-checks.yml` — runs on pushes to `main`, nightly on a schedule, and via manual `workflow_dispatch`; `pnpm run audit:deps` also runs in `.github/workflows/release.yml` before publishing):
+
+```bash
+# 1. Dependency vulnerability audit (dependency-audit)
+pnpm run audit:deps
+
+# 2. Angular 20–22 LTS compatibility verification (build-packages -> angular-lts-compat; requires build:prod first)
+pnpm nx run-many -t build:prod
+node scripts/verify-angular-lts.mjs --angular 20
+node scripts/verify-angular-lts.mjs --angular 21
+node scripts/verify-angular-lts.mjs --angular 22
+
+# 3. Snippet compilation and strict npm latest parity (snippets-and-npm-parity)
+pnpm run verify:snippets
+pnpm run verify:npm-parity -- --strict-network
+```
+
 Prerequisites and notes:
 
 - `.nvmrc` and `package.json` `devEngines.runtime.version` must stay pinned to the same Node 24 LTS version (update `.nvmrc`, `package.json`, and `pnpm-lock.yaml` together). Verify local parity against `.nvmrc` with `pnpm exec node -v`.
-- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, library `libs/**/*.ts` OnPush enforcement, and Web Worker `no-restricted-imports` globs against secondary entry points) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, verifies `.github/dependabot.yml` grouping and `pnpm-workspace.yaml` peer rules (`strictPeerDependencies: true` and `2.x` prerelease-compatible `peerDependencyRules.allowedVersions` for `@emnapi/core` and `@emnapi/runtime`), and enforces `publish` job isolation and release guardrails in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`, `if: github.ref == 'refs/heads/main'` on `jobs.publish`, `workflow_dispatch.inputs.dry_run.default: true`, and `persist-credentials: false` on `actions/checkout`).
+- `pnpm run test:scripts` verifies that `scripts/lint-packages.mjs`, `scripts/verify-angular-lts.mjs`, `scripts/publish-packages.mjs`, `scripts/verify-snippets.ts` (opt-out docs dataset and `DEMO_REGISTRY` coverage), `.github/workflows/release.yml` (`workflow_dispatch.inputs.package.options`), and `eslint.config.js` (`@nx/enforce-module-boundaries` `scope:*` constraints, schematics override parity, library `libs/**/*.ts` OnPush enforcement, and Web Worker `no-restricted-imports` globs against secondary entry points) cover every non-private `@angular-helpers/*` library under `libs/*/package.json`, tests `scripts/publish-packages.mjs` release helpers, verifies `.github/dependabot.yml` grouping and `pnpm-workspace.yaml` peer rules (`strictPeerDependencies: true` and `2.x` prerelease-compatible `peerDependencyRules.allowedVersions` for `@emnapi/core` and `@emnapi/runtime`), and enforces `publish` job isolation and release guardrails in `.github/workflows/release.yml` (direct SHA-pinned `actions/setup-node` with `.nvmrc`, without `./.github/actions/setup` or `pnpm install`, `if: github.ref == 'refs/heads/main'` and `environment.name: npm-release` on `jobs.publish`, `workflow_dispatch.inputs.dry_run.default: true`, and `persist-credentials: false` on `actions/checkout`).
 - `pnpm nx build @angular-helpers/schematics` must run before `pnpm nx test @angular-helpers/schematics` (or `pnpm run test:ci`, which runs `vitest run --coverage && nx test @angular-helpers/schematics`).
-- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --coverage` to merge reports and enforce all coverage thresholds.
+- To reproduce CI's sharded Vitest flow locally: run `pnpm exec vitest run --shard=<index>/4 --reporter=dot --reporter=github-actions --reporter=blob --coverage` for each shard, then `pnpm exec vitest run --merge-reports=.vitest-reports --reporter=dot --reporter=github-actions --reporter=junit --coverage` to merge reports and enforce all coverage thresholds.
 - `pnpm run lint` enforces `oxlint --deny-warnings .`, `nx run-many -t lint` (including `@angular-eslint/prefer-on-push-component-change-detection` across `apps/web/src/app/**/*.ts` and `libs/**/*.ts`, plus explicit `changeDetection: ChangeDetectionStrategy.OnPush` on all non-test, non-benchmark publishable library components under `libs/**/*.ts`), `pnpm run lint:scripts` (`eslint --max-warnings=0 scripts tools`), and `pnpm run lint:tokens`.
-- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`. In CI, `build-packages` runs `build:prod` once and uploads `dist/` as the `dist-packages` artifact for both `validate-packages` and `angular-lts-compat`.
+- `pnpm nx run-many -t build:prod` must run before `pnpm run lint:packages` and `node scripts/verify-angular-lts.mjs --angular <20|21|22>`. In PR CI (`.github/workflows/ci.yml`), `build-packages` runs `build:prod` once and uploads `dist/` as the `dist-packages` artifact for `validate-packages`; in `.github/workflows/exhaustive-checks.yml`, `build-packages` uploads `dist-packages` for `angular-lts-compat`.
 - `web:build` compiles `@angular-helpers/*` directly from `libs/*/src/` via `tsconfig.json` path mappings and does not depend on upstream `^build` library builds. `pnpm e2e:smoke` (also run by `.husky/pre-push` unless `SKIP_BROWSER_TESTS=1` or `CI=true`) runs the `chromium-smoke` project covering `specs/home` and `specs/docs`, while `pnpm nx e2e web-e2e --configuration ci` runs the full `chromium` suite. Both `pnpm e2e:smoke` and `pnpm nx e2e web-e2e` automatically trigger a cached `web` build via Nx (`dependsOn: ["^build"]` on `web-e2e`) and require installed Playwright Chromium binaries (`pnpm exec playwright install --with-deps chromium`).
 - `test:browser ci` accepts optional Playwright flags such as `--shard=1/4`, `--workers=4`, and `--reporter=blob` (for example `node scripts/task-runner.js test:browser ci --shard=1/4 --workers=4` after `pnpm nx build web --configuration production`; CI defaults to `workers: 4` per shard in `apps/web-e2e/playwright.config.ts`). Running `pnpm nx build web --configuration production` before `pnpm nx e2e web-e2e --configuration ci` populates the Nx cache (including `web:build-workers` and its worker verification) so `web-e2e` reuses the cached production build without rebuilding twice.
 - Accessibility E2E specs are organized into topic-focused files under `apps/web-e2e/src/specs/a11y/` (`axe-routes.spec.ts`, `interactive-widgets.spec.ts`, `keyboard-focus.spec.ts`, `control-border-contrast.spec.ts`, `gradient-contrast.spec.ts`, `dual-theme-contrast.spec.ts`, sharing helpers in `a11y-helpers.ts`) so Playwright distributes tests evenly across shards; add new accessibility checks to the matching spec file rather than a single monolithic file.
-- Optional (post-merge only): CI also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox` followed by `pnpm nx e2e web-e2e --configuration cross`.
+- Optional (post-merge only): `.github/workflows/ci.yml` also runs `cross-browser-smoke` on pushes to `main` via `pnpm exec playwright install --with-deps firefox` followed by `pnpm nx e2e web-e2e --configuration cross`.
+
+## Release Environment (`npm-release`) Bootstrap & Audit
+
+The `npm-release` GitHub Environment backs npm OIDC Trusted Publishing in `.github/workflows/release.yml` (`jobs.publish`). To enforce a platform-level `main`-only boundary matching `github-pages` (without adding required reviewers so automated `push` releases on `main` stay fast), maintainers with repository admin permissions can apply and audit the policy with `gh api`:
+
+```bash
+# Idempotent bootstrap: enable custom branch policies and restrict npm-release to "main"
+gh api --method PUT repos/Gaspar1992/angular-helpers/environments/npm-release \
+  --input - <<'EOF'
+{
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+EOF
+
+if ! gh api repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+  --jq '.branch_policies[] | select(.name == "main" and .type == "branch") | .id' | grep -q .; then
+  gh api --method POST repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+    -f name=main -f type=branch
+fi
+```
+
+```bash
+# Read-only audit: verify protection_rules contains branch_policy, custom_branch_policies is true,
+# and deployment-branch-policies returns exactly one policy ({ "name": "main", "type": "branch" })
+gh api repos/Gaspar1992/angular-helpers/environments/npm-release \
+  --jq '{name, protection_rules, deployment_branch_policy}'
+gh api repos/Gaspar1992/angular-helpers/environments/npm-release/deployment-branch-policies \
+  --jq '{total_count, branch_policies: [.branch_policies[] | {name, type}]}'
+```
 
 <!-- nx configuration start-->
 <!-- Leave the start & end comments to automatically receive updates. -->

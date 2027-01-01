@@ -52,7 +52,7 @@ The `@angular-helpers/security/signal-forms` secondary entry point integrates wi
 
 ## Automated CI Verification
 
-The `.github/workflows/ci.yml` workflow runs the `angular-lts-compat` matrix job against Angular **20**, **21**, and **22** via `scripts/verify-angular-lts.mjs`:
+The `.github/workflows/exhaustive-checks.yml` workflow runs the `angular-lts-compat` matrix job (on pushes to `main`, nightly, and via `workflow_dispatch`) against Angular **20**, **21**, and **22** via `scripts/verify-angular-lts.mjs`:
 
 1. Builds all nine publishable packages in production mode (`pnpm nx run-many -t build:prod`) and packs them into `.tgz` tarballs.
 2. Installs all nine tarballs (plus `@angular-devkit/core` and `@angular-devkit/schematics` matching the target Angular major) into an isolated consumer workspace per Angular major version with `strict-peer-dependencies=true` and verifies zero peer dependency warnings or overrides.

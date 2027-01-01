@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiProvider,
   AiSession,
@@ -17,7 +18,7 @@ import type {
 } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireUsage, isPlainRecord } from './driver-utils';
+import { buildWireChunk, buildWireUsage, isPlainRecord } from './driver-utils';
 
 function serializeResponsesChatMessages(
   chatMessages: readonly AiChatMessage[],
@@ -160,6 +161,71 @@ function hasOutputFunctionCall(output: unknown): boolean {
 
 function extractResponseId(obj: Record<string, unknown> | undefined): string | undefined {
   return typeof obj?.['id'] === 'string' && obj['id'].trim().length > 0 ? obj['id'] : undefined;
+}
+
+function parseResponsesAnnotation(raw: unknown): AiCitation | null {
+  if (!isPlainRecord(raw)) {
+    return null;
+  }
+  const id =
+    typeof raw['file_id'] === 'string' && raw['file_id'].length > 0
+      ? raw['file_id']
+      : typeof raw['id'] === 'string' && raw['id'].length > 0
+        ? raw['id']
+        : undefined;
+  const title =
+    typeof raw['title'] === 'string' && raw['title'].length > 0
+      ? raw['title']
+      : typeof raw['filename'] === 'string' && raw['filename'].length > 0
+        ? raw['filename']
+        : undefined;
+  const url = typeof raw['url'] === 'string' && raw['url'].length > 0 ? raw['url'] : undefined;
+  const startIndex = typeof raw['start_index'] === 'number' ? raw['start_index'] : undefined;
+  const endIndex = typeof raw['end_index'] === 'number' ? raw['end_index'] : undefined;
+
+  const metaEntries: Record<string, unknown> = {};
+  if (typeof raw['type'] === 'string' && raw['type'].length > 0) {
+    metaEntries['type'] = raw['type'];
+  }
+  if (typeof raw['container_id'] === 'string' && raw['container_id'].length > 0) {
+    metaEntries['containerId'] = raw['container_id'];
+  }
+  const hasMetadata = Object.keys(metaEntries).length > 0;
+
+  if (
+    id === undefined &&
+    title === undefined &&
+    url === undefined &&
+    startIndex === undefined &&
+    endIndex === undefined
+  ) {
+    return null;
+  }
+
+  return {
+    ...(id !== undefined ? { id } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(url !== undefined ? { url } : {}),
+    ...(startIndex !== undefined ? { startIndex } : {}),
+    ...(endIndex !== undefined ? { endIndex } : {}),
+    ...(hasMetadata ? { metadata: metaEntries } : {}),
+  };
+}
+
+function extractResponsesReasoningText(entry: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const key of ['summary', 'content'] as const) {
+    const items = entry[key];
+    if (!Array.isArray(items)) {
+      continue;
+    }
+    for (const item of items) {
+      if (isPlainRecord(item) && typeof item['text'] === 'string' && item['text'].length > 0) {
+        parts.push(item['text']);
+      }
+    }
+  }
+  return parts.join('');
 }
 
 /**
@@ -316,6 +382,20 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
       return { toolCallDeltas: [toolCallDelta] };
     }
 
+    if (
+      eventType === 'response.reasoning_summary_text.delta' ||
+      eventType === 'response.reasoning_text.delta' ||
+      eventType === 'response.reasoning.delta'
+    ) {
+      const delta = payload['delta'];
+      return typeof delta === 'string' && delta.length > 0 ? { reasoning: delta } : null;
+    }
+
+    if (eventType === 'response.output_text.annotation.added') {
+      const citation = parseResponsesAnnotation(payload['annotation']);
+      return citation ? { citations: [citation] } : null;
+    }
+
     if (eventType === 'response.output_item.done') {
       const call = parseFunctionCallItem(payload['item']);
       return call ? { toolCalls: [call] } : null;
@@ -367,6 +447,8 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
     }
 
     const textParts: string[] = [];
+    const reasoningParts: string[] = [];
+    const citations: AiCitation[] = [];
     const toolCalls: AiToolCall[] = [];
 
     if (Array.isArray(payload['output'])) {
@@ -379,6 +461,11 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
           if (call) {
             toolCalls.push(call);
           }
+        } else if (entry['type'] === 'reasoning') {
+          const reasoningText = extractResponsesReasoningText(entry);
+          if (reasoningText.length > 0) {
+            reasoningParts.push(reasoningText);
+          }
         } else if (entry['type'] === 'message' && Array.isArray(entry['content'])) {
           for (const part of entry['content']) {
             if (!isPlainRecord(part)) {
@@ -390,6 +477,14 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
               part['text'].length > 0
             ) {
               textParts.push(part['text']);
+            }
+            if (Array.isArray(part['annotations'])) {
+              for (const rawAnnotation of part['annotations']) {
+                const parsed = parseResponsesAnnotation(rawAnnotation);
+                if (parsed) {
+                  citations.push(parsed);
+                }
+              }
             }
           }
         }
@@ -405,6 +500,7 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
     }
 
     const text = textParts.length > 0 ? textParts.join('') : undefined;
+    const reasoning = reasoningParts.length > 0 ? reasoningParts.join('') : undefined;
     const usage = parseResponsesUsage(payload['usage'], config.contextWindow);
     const rawStatus = typeof payload['status'] === 'string' ? payload['status'] : undefined;
     let finishReason: AiFinishReason | undefined;
@@ -417,21 +513,13 @@ export const openAiResponsesWireDriver = defineAiProviderDriver<OpenAiResponsesP
     }
     const responseId = extractResponseId(payload);
 
-    if (
-      text === undefined &&
-      toolCalls.length === 0 &&
-      usage === undefined &&
-      finishReason === undefined &&
-      responseId === undefined
-    ) {
+    const chunk = buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
+    if (!chunk && responseId === undefined) {
       return null;
     }
 
     return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-      ...(finishReason !== undefined ? { finishReason } : {}),
+      ...chunk,
       ...(responseId !== undefined ? { responseId } : {}),
     };
   },

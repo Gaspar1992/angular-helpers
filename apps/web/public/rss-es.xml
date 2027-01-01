@@ -2,7 +2,7 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>Angular Helpers Blog (Español)</title>
-    <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
+    <link>https://gaspar1992.github.io/angular-helpers/es/blog</link>
     <description>Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.</description>
     <language>es</language>
     <lastBuildDate>Wed, 30 Dec 2026 00:00:00 GMT</lastBuildDate>
@@ -10,7 +10,7 @@
     <image>
       <url>https://gaspar1992.github.io/angular-helpers/og-card-es.png</url>
       <title>Angular Helpers Blog (Español)</title>
-      <link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>
+      <link>https://gaspar1992.github.io/angular-helpers/es/blog</link>
     </image>
     <item>
       <title>Seguridad en cliente con tree-shaking y primitivas de Signals con @angular-helpers/security</title>

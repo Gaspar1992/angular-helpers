@@ -164,7 +164,7 @@ describe('EsHomeComponent', () => {
     expect(footer?.getAttribute('lang')).toBe('en');
 
     const mainEl = host.querySelector('main');
-    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog?lang=es"]');
+    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/es/blog"]');
     expect(blogLinks?.length ?? 0).toBeGreaterThanOrEqual(2);
 
     const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');
@@ -329,5 +329,53 @@ describe('EsHomeComponent', () => {
       expect(icon?.classList.contains('shrink-0')).toBe(true);
       expect(link.textContent).not.toMatch(/[\u25b6\u23f9]/);
     }
+  });
+
+  it('spans Schematics Angular CLI across all three columns at xl only and renders a horizontal two-column banner with bottom links', () => {
+    const fixture = TestBed.createComponent(EsHomeComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="es-package-card"]'));
+    expect(cards).toHaveLength(ES_PACKAGES.length);
+
+    const schematicsCard = cards.find((card) =>
+      card.textContent?.includes('@angular-helpers/schematics'),
+    );
+    expect(schematicsCard).toBeTruthy();
+    expect(schematicsCard?.classList.contains('xl:col-span-3')).toBe(true);
+    expect(schematicsCard?.classList.contains('md:col-span-2')).toBe(false);
+
+    const standardCards = cards.filter((card) => card !== schematicsCard);
+    expect(standardCards).toHaveLength(ES_PACKAGES.length - 1);
+    for (const card of standardCards) {
+      expect(card.classList.contains('xl:col-span-3')).toBe(false);
+    }
+
+    const bannerGrid = schematicsCard?.querySelector<HTMLElement>(
+      '[data-testid="es-schematics-banner-grid"]',
+    );
+    expect(bannerGrid).toBeTruthy();
+    expect(bannerGrid?.classList.contains('grid-cols-1')).toBe(true);
+    expect(bannerGrid?.classList.contains('xl:grid-cols-2')).toBe(true);
+
+    const rightPanel = schematicsCard?.querySelector<HTMLElement>(
+      '[data-testid="es-schematics-highlights-panel"]',
+    );
+    expect(rightPanel).toBeTruthy();
+    expect(rightPanel?.querySelectorAll('ul > li')).toHaveLength(3);
+    expect(rightPanel?.querySelector('[data-testid="es-package-install-cmd"]')).toBeTruthy();
+
+    const footer = schematicsCard?.querySelector<HTMLElement>(
+      '[data-testid="es-schematics-card-footer"]',
+    );
+    expect(footer).toBeTruthy();
+    expect(footer?.querySelector('a[href="/docs/schematics"]')?.textContent).toContain(
+      'Documentación',
+    );
+    expect(footer?.querySelector('a[href="/demo/schematics"]')?.textContent).toContain('Demo');
+    expect(
+      rightPanel!.compareDocumentPosition(footer!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

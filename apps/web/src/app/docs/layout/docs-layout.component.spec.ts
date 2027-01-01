@@ -221,6 +221,35 @@ describe('DocsLayoutComponent', () => {
     expect(announceMock).toHaveBeenCalledWith('Page documentation copied as Markdown');
   });
 
+  it('should show Copy failed state and announce failure when Copy MD writeText fails', async () => {
+    vi.useFakeTimers();
+    try {
+      writeTextMock.mockResolvedValueOnce(false);
+      fixture.detectChanges();
+
+      const copyBtn = fixture.nativeElement.querySelector(
+        'button[title="Copy page as Markdown"]',
+      ) as HTMLButtonElement | null;
+      expect(copyBtn).toBeTruthy();
+
+      copyBtn?.click();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(copyBtn?.textContent?.trim()).toBe('Copy failed');
+      expect(copyBtn?.classList.contains('text-error')).toBe(true);
+      expect(announceMock).toHaveBeenCalledWith('Failed to copy page documentation as Markdown');
+
+      vi.advanceTimersByTime(1800);
+      fixture.detectChanges();
+
+      expect(copyBtn?.textContent?.trim()).toBe('Copy MD');
+      expect(copyBtn?.classList.contains('text-error')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should not call setVersion from route.queryParams changes (DocsVersionService owns URL sync)', () => {
     const queryParams$ = new Subject<Record<string, string>>();
     mockActivatedRoute.queryParams = queryParams$;
@@ -1879,6 +1908,57 @@ describe('DocsLayoutComponent', () => {
       expect(
         footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub')),
       ).toBeUndefined();
+    }
+  });
+
+  it('hands focus back to sidebar quick filter input when sidebar clear buttons unmount', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      fixture.detectChanges();
+
+      const filterInput = el.querySelector<HTMLInputElement>(
+        '[data-testid="sidebar-quick-filter"]',
+      )!;
+      expect(filterInput).toBeTruthy();
+
+      // 1. Clear sidebar filter button -> sidebar quick filter input
+      filterInput.value = 'signal';
+      filterInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const clearQueryBtn = el.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear sidebar filter"]',
+      )!;
+      expect(clearQueryBtn).toBeTruthy();
+      clearQueryBtn.focus();
+      expect(document.activeElement).toBe(clearQueryBtn);
+
+      clearQueryBtn.click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('button[aria-label="Clear sidebar filter"]')).toBeNull();
+      expect(document.activeElement).toBe(filterInput);
+
+      // 2. Empty-state Clear filters button -> sidebar quick filter input
+      filterInput.value = 'zzz-no-sidebar-match';
+      filterInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const clearFiltersBtn = el.querySelector<HTMLButtonElement>(
+        '[data-testid="sidebar-clear-filters"]',
+      )!;
+      expect(clearFiltersBtn).toBeTruthy();
+      clearFiltersBtn.focus();
+      expect(document.activeElement).toBe(clearFiltersBtn);
+
+      clearFiltersBtn.click();
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="sidebar-clear-filters"]')).toBeNull();
+      expect(document.activeElement).toBe(filterInput);
+    } finally {
+      el.remove();
     }
   });
 

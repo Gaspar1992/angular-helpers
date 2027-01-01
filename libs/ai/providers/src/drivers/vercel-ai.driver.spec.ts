@@ -480,4 +480,91 @@ describe('vercelAiWireDriver', () => {
     ]);
     expect(session.finishReason).toBe('tool-calls');
   });
+
+  it('parses Vercel AI SDK v4 (g:/h:) and v5 (reasoning-delta/source-url/source-document) reasoning and citations', () => {
+    const baseConfig = { url: 'https://bff.example.test/chat' };
+
+    // v4 Data Stream reasoning (g:) and source/citation (h:)
+    expect(
+      vercelAiWireDriver.parseFrame({ prefix: 'g', value: 'Thinking in v4...' }, baseConfig),
+    ).toEqual({ reasoning: 'Thinking in v4...' });
+    expect(
+      vercelAiWireDriver.parseFrame(
+        {
+          prefix: 'h',
+          value: { id: 'src-1', title: 'Vercel Docs', url: 'https://sdk.vercel.ai' },
+        },
+        baseConfig,
+      ),
+    ).toEqual({
+      citations: [{ id: 'src-1', title: 'Vercel Docs', url: 'https://sdk.vercel.ai' }],
+    });
+
+    // v5 UI Message Stream reasoning-delta, source-url, source-document
+    expect(
+      vercelAiWireDriver.parseFrame(
+        { type: 'reasoning-delta', delta: 'Thinking in v5...' },
+        baseConfig,
+      ),
+    ).toEqual({ reasoning: 'Thinking in v5...' });
+    expect(
+      vercelAiWireDriver.parseFrame(
+        {
+          type: 'source-url',
+          sourceId: 's-url-1',
+          url: 'https://angular.dev',
+          title: 'Angular',
+        },
+        baseConfig,
+      ),
+    ).toEqual({
+      citations: [
+        {
+          id: 's-url-1',
+          url: 'https://angular.dev',
+          title: 'Angular',
+          metadata: { sourceType: 'source-url' },
+        },
+      ],
+    });
+    expect(
+      vercelAiWireDriver.parseFrame(
+        {
+          type: 'source-document',
+          sourceId: 's-doc-1',
+          title: 'Architecture.pdf',
+          filename: 'Architecture.pdf',
+          mediaType: 'application/pdf',
+        },
+        baseConfig,
+      ),
+    ).toEqual({
+      citations: [
+        {
+          id: 's-doc-1',
+          title: 'Architecture.pdf',
+          metadata: {
+            sourceType: 'source-document',
+            mediaType: 'application/pdf',
+          },
+        },
+      ],
+    });
+
+    // Non-streaming JSON fallback with reasoning and sources
+    expect(
+      vercelAiWireDriver.parseFrame(
+        {
+          text: 'Summary',
+          reasoning: 'Derived from sources.',
+          sources: [{ id: 's1', title: 'Spec', url: 'https://spec.example.test' }],
+        },
+        baseConfig,
+      ),
+    ).toEqual({
+      text: 'Summary',
+      reasoning: 'Derived from sources.',
+      citations: [{ id: 's1', title: 'Spec', url: 'https://spec.example.test' }],
+    });
+  });
 });

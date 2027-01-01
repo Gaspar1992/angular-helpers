@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { filter } from 'rxjs';
 import { SearchService } from '../../core/services/search.service';
@@ -44,7 +44,6 @@ function formatReleaseTag(version: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    RouterLinkActive,
     BrandLinkComponent,
     OfflineBadgeComponent,
     ThemeSwitcherComponent,
@@ -123,15 +122,9 @@ function formatReleaseTag(version: string): string {
               <li>
                 <a
                   [routerLink]="item.path"
-                  [queryParams]="item.queryParams"
-                  routerLinkActive="bg-primary/10 text-base-content"
-                  ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{
-                    paths: 'subset',
-                    queryParams: 'ignored',
-                    matrixParams: 'ignored',
-                    fragment: 'ignored',
-                  }"
+                  [class.bg-primary/10]="item.active"
+                  [class.text-base-content]="item.active"
+                  [attr.aria-current]="item.active ? 'page' : null"
                   class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content hover:bg-base-content/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {{ item.label }}
@@ -268,15 +261,9 @@ function formatReleaseTag(version: string): string {
               <li>
                 <a
                   [routerLink]="item.path"
-                  [queryParams]="item.queryParams"
-                  routerLinkActive="bg-primary/10 text-base-content"
-                  ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{
-                    paths: 'subset',
-                    queryParams: 'ignored',
-                    matrixParams: 'ignored',
-                    fragment: 'ignored',
-                  }"
+                  [class.bg-primary/10]="item.active"
+                  [class.text-base-content]="item.active"
+                  [attr.aria-current]="item.active ? 'page' : null"
                   class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                   (click)="closeMobileMenu()"
                 >
@@ -377,6 +364,7 @@ export class AppNavComponent {
   protected readonly search = inject(SearchService);
   protected readonly locale = inject(LocaleService);
   protected readonly mobileMenuOpen = signal(false);
+  private readonly currentUrl = signal(this.router.url);
   private readonly mobileMenuTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('mobileMenuTrigger');
   private readonly mobileNavPanel = viewChild<ElementRef<HTMLElement>>('mobileNavPanel');
@@ -388,15 +376,30 @@ export class AppNavComponent {
   protected readonly githubUrl = GITHUB_REPO_URL;
   protected readonly releasesUrl = GITHUB_RELEASES_URL;
   protected readonly releaseLabel = formatReleaseTag(GENERATED_METADATA.version);
-  protected readonly navItems = computed(() => [
-    { label: this.locale.messages().nav.docs, path: '/docs', queryParams: null },
-    { label: this.locale.messages().nav.demo, path: '/demo', queryParams: null },
-    {
-      label: this.locale.messages().nav.blog,
-      path: '/blog',
-      queryParams: this.locale.blogIndexQueryParams(),
-    },
-  ]);
+  protected readonly navItems = computed(() => {
+    const cleanPath = this.currentUrl().split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    return [
+      {
+        label: this.locale.messages().nav.docs,
+        path: '/docs',
+        active: cleanPath === '/docs' || cleanPath.startsWith('/docs/'),
+      },
+      {
+        label: this.locale.messages().nav.demo,
+        path: '/demo',
+        active: cleanPath === '/demo' || cleanPath.startsWith('/demo/'),
+      },
+      {
+        label: this.locale.messages().nav.blog,
+        path: this.locale.blogIndexPath(),
+        active:
+          cleanPath === '/blog' ||
+          cleanPath.startsWith('/blog/') ||
+          cleanPath === '/es/blog' ||
+          cleanPath.startsWith('/es/blog/'),
+      },
+    ] as const;
+  });
 
   protected readonly languageSwitch = computed(() => {
     const target = this.locale.languageSwitchTarget();
@@ -418,7 +421,7 @@ export class AppNavComponent {
     const ariaLabel =
       target.path === '/es'
         ? 'ES — Ver resumen en español'
-        : target.path === '/blog'
+        : target.path === '/es/blog'
           ? 'ES — Ver blog en español'
           : 'ES — Leer artículo en español';
     return {
@@ -436,7 +439,8 @@ export class AppNavComponent {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
+      .subscribe((event) => {
+        this.currentUrl.set(event.urlAfterRedirects);
         this.mobileMenuOpen.set(false);
         this.desktopThemeSwitcher()?.closeMenu(false);
       });

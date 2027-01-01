@@ -3279,6 +3279,98 @@ describe('injectAiAgent', () => {
     expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
   });
 
+  it('surfaces live streamingReasoning and streamingCitations in direct and tool-calling turns and attaches them to assistant messages', async () => {
+    let releaseDirect!: () => void;
+    const directGate = new Promise<void>((resolve) => {
+      releaseDirect = resolve;
+    });
+    const cite1 = { id: 'a1', title: 'Spec', url: 'https://example.test/spec' };
+    const cite2 = { id: 'a2', title: 'Guide', url: 'https://example.test/guide' };
+
+    const directSession = makeMockSession({
+      promptStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+        options?.onReasoningDelta?.('Direct thought ');
+        options?.onCitation?.(cite1);
+        yield 'Direct ';
+        await directGate;
+        options?.onReasoningDelta?.('complete.');
+        yield 'reply.';
+      }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => makeMockProvider('fallback', 'available', directSession)),
+        ),
+      ],
+    });
+
+    const directAgent = TestBed.runInInjectionContext(() => injectAiAgent());
+    expect(directAgent.streamingReasoning()).toBe('');
+    expect(directAgent.streamingCitations()).toEqual([]);
+
+    const pendingDirect = directAgent.run('Direct question');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(directAgent.streamingReasoning()).toBe('Direct thought ');
+    expect(directAgent.streamingCitations()).toEqual([cite1]);
+
+    releaseDirect();
+    const directReply = await pendingDirect;
+    expect(directReply?.content).toBe('Direct reply.');
+    expect(directReply?.reasoning).toBe('Direct thought complete.');
+    expect(directReply?.citations).toEqual([cite1]);
+    expect(directAgent.streamingReasoning()).toBe('');
+    expect(directAgent.streamingCitations()).toEqual([]);
+
+    // Tool-calling turn streaming
+    TestBed.resetTestingModule();
+    let turn = 0;
+    const toolSession = makeMockSession({
+      promptToolTurnStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+        turn += 1;
+        if (turn === 1) {
+          options?.onReasoningDelta?.('Need tool call.');
+          yield {
+            reasoning: 'Need tool call.',
+            toolCalls: [{ id: 'tc-r1', name: 'lookup', args: { q: 'signals' } }],
+          };
+          return;
+        }
+        options?.onReasoningDelta?.('Synthesizing answer.');
+        options?.onCitation?.(cite2);
+        yield {
+          text: 'Final grounded reply.',
+          reasoning: 'Synthesizing answer.',
+          citations: [cite2],
+        };
+      }),
+    });
+
+    const lookupTool = defineAiTool({
+      name: 'lookup',
+      description: 'Lookup docs',
+      execute: () => ({ ok: true }),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideAi(
+          withFallbackProvider(() => makeMockProvider('fallback', 'available', toolSession)),
+        ),
+      ],
+    });
+
+    const toolAgent = TestBed.runInInjectionContext(() => injectAiAgent({ tools: [lookupTool] }));
+    const toolReply = await toolAgent.run('Look up signals');
+
+    expect(toolReply?.content).toBe('Final grounded reply.');
+    expect(toolReply?.reasoning).toBe('Synthesizing answer.');
+    expect(toolReply?.citations).toEqual([cite2]);
+    expect(toolAgent.streamingReasoning()).toBe('');
+    expect(toolAgent.streamingCitations()).toEqual([]);
+  });
+
   it('persists setMessages() array and functional updater updates and respects load-token staleness guards', async () => {
     const savedByThread = new Map<string, readonly AiChatMessage[]>();
     const pendingRejectors: ((err: unknown) => void)[] = [];

@@ -1,4 +1,4 @@
-import type { AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiCitation, AiFinishReason, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type {
   AiStreamFormat,
@@ -10,7 +10,14 @@ import type {
 } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs } from '../tool-utils';
-import { buildWireChunk, buildWireUsage, isPlainRecord, serializeProxyTools } from './driver-utils';
+import {
+  buildWireChunk,
+  buildWireUsage,
+  isPlainRecord,
+  normalizeCitationList,
+  normalizeGenericCitation,
+  serializeProxyTools,
+} from './driver-utils';
 
 function hasEnabledHeader(response: Response, headerName: string): boolean {
   const value = response.headers?.get(headerName);
@@ -154,6 +161,37 @@ function parseVercelError(
   };
 }
 
+function parseVercelCitation(raw: unknown): AiCitation | null {
+  if (!isPlainRecord(raw)) {
+    return normalizeGenericCitation(raw);
+  }
+  const base = normalizeGenericCitation(raw);
+  const mediaType =
+    typeof raw['mediaType'] === 'string' && raw['mediaType'].length > 0
+      ? raw['mediaType']
+      : undefined;
+  const sourceType =
+    typeof raw['sourceType'] === 'string' && raw['sourceType'].length > 0
+      ? raw['sourceType']
+      : typeof raw['type'] === 'string' && raw['type'].length > 0
+        ? raw['type']
+        : undefined;
+  if (!base) {
+    return null;
+  }
+  if (mediaType === undefined && sourceType === undefined) {
+    return base;
+  }
+  return {
+    ...base,
+    metadata: {
+      ...base.metadata,
+      ...(sourceType !== undefined ? { sourceType } : {}),
+      ...(mediaType !== undefined ? { mediaType } : {}),
+    },
+  };
+}
+
 function parseVercelDataStreamFrame(
   prefix: string,
   value: unknown,
@@ -168,6 +206,15 @@ function parseVercelDataStreamFrame(
       error: parseVercelError(value),
       finishReason: 'error',
     };
+  }
+
+  if (prefix === 'g') {
+    return typeof value === 'string' && value.length > 0 ? { reasoning: value } : null;
+  }
+
+  if (prefix === 'h') {
+    const citation = parseVercelCitation(value);
+    return citation ? { citations: [citation] } : null;
   }
 
   if (prefix === '9') {
@@ -239,6 +286,23 @@ function parseVercelUiMessageFrame(
       argumentsDelta,
     };
     return { toolCallDeltas: [delta] };
+  }
+
+  if (type === 'reasoning-delta' || type === 'reasoning') {
+    const delta =
+      typeof frame['delta'] === 'string'
+        ? frame['delta']
+        : typeof frame['textDelta'] === 'string'
+          ? frame['textDelta']
+          : typeof frame['text'] === 'string'
+            ? frame['text']
+            : undefined;
+    return delta !== undefined && delta.length > 0 ? { reasoning: delta } : null;
+  }
+
+  if (type === 'source-url' || type === 'source-document' || type === 'source') {
+    const citation = parseVercelCitation(frame);
+    return citation ? { citations: [citation] } : null;
   }
 
   if (type === 'tool-input-available' || type === 'tool-call') {
@@ -336,6 +400,14 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
 
     const text =
       typeof frame['text'] === 'string' && frame['text'].length > 0 ? frame['text'] : undefined;
+    const reasoning =
+      typeof frame['reasoning'] === 'string' && frame['reasoning'].length > 0
+        ? frame['reasoning']
+        : undefined;
+    const citations: AiCitation[] = [
+      ...normalizeCitationList(frame['citations']),
+      ...normalizeCitationList(frame['sources']),
+    ];
     const rawToolCalls = Array.isArray(frame['toolCalls']) ? frame['toolCalls'] : [];
     const toolCalls: AiToolCall[] = [];
     for (const entry of rawToolCalls) {
@@ -347,7 +419,7 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
     const usage = parseVercelUsage(frame['usage'], config.contextWindow);
     const finishReason = mapVercelFinishReason(frame['finishReason']);
 
-    return buildWireChunk(text, toolCalls, usage, finishReason);
+    return buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
   },
 });
 
