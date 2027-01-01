@@ -27,9 +27,9 @@ test.describe('Documentation Navigation', () => {
     // Scroll both sidebar and main content to the bottom
     await page.evaluate(() => {
       const aside = document.querySelector('app-docs-layout aside');
-      const main = document.querySelector('main#main-content');
+      const scrollContainer = document.querySelector('[data-testid="docs-scroll-container"]');
       if (aside) aside.scrollTop = aside.scrollHeight;
-      if (main) main.scrollTop = main.scrollHeight;
+      if (scrollContainer) scrollContainer.scrollTop = scrollContainer.scrollHeight;
     });
 
     // Attempt to scroll the window further down

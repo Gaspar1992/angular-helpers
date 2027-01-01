@@ -48,6 +48,12 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
     destroy: destroyOverride,
     contextUsage,
     contextWindow,
+    lastTurnUsage,
+    cumulativeUsage,
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    finishReason,
   } = options;
 
   const calls: MockAiSessionCall[] = [];
@@ -57,6 +63,12 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
   const session: MockAiSession = {
     ...(contextUsage !== undefined ? { contextUsage } : {}),
     ...(contextWindow !== undefined ? { contextWindow } : {}),
+    ...(lastTurnUsage !== undefined ? { lastTurnUsage } : {}),
+    ...(cumulativeUsage !== undefined ? { cumulativeUsage } : {}),
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(finishReason !== undefined ? { finishReason } : {}),
     get destroyed(): boolean {
       return destroyed;
     },
@@ -214,6 +226,8 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
  */
 export function createMockAiProvider(options: MockAiProviderOptions = {}): MockAiProvider {
   const {
+    id,
+    model,
     kind = 'fallback',
     availability: initialAvailability = 'available',
     session: sessionOption,
@@ -230,6 +244,8 @@ export function createMockAiProvider(options: MockAiProviderOptions = {}): MockA
   const createSessionCalls: AiSessionOptions[] = [];
 
   return {
+    ...(id !== undefined ? { id } : {}),
+    ...(model !== undefined ? { model } : {}),
     kind,
     get availabilityCalls(): readonly (AiAvailabilityOptions | undefined)[] {
       return availabilityCalls;

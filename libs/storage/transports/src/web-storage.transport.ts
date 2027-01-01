@@ -464,8 +464,15 @@ export class WebStorageTransport implements StorageTransport {
     this.notifyLocalDelete(key, storage, options?.origin);
   }
 
-  private notifyLocalClear(storage: Storage, writerOrigin: string | undefined): void {
-    for (const callbacks of Array.from(this.storageListeners.values())) {
+  private notifyLocalClear(
+    storage: Storage,
+    writerOrigin: string | undefined,
+    keyPrefix?: string,
+  ): void {
+    for (const [listenerKey, callbacks] of Array.from(this.storageListeners.entries())) {
+      if (keyPrefix && !listenerKey.startsWith(keyPrefix)) {
+        continue;
+      }
       for (const entry of Array.from(callbacks)) {
         if (
           callbacks.has(entry) &&
@@ -588,9 +595,23 @@ export class WebStorageTransport implements StorageTransport {
     const storage = this.getStorage(storageType);
     if (!storage) return;
 
-    storage.clear();
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
+    if (keyPrefix) {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key !== null && key.startsWith(keyPrefix)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        storage.removeItem(key);
+      }
+    } else {
+      storage.clear();
+    }
     await Promise.resolve();
-    this.notifyLocalClear(storage, options?.origin);
+    this.notifyLocalClear(storage, options?.origin, keyPrefix);
   }
 
   async keys(options?: StorageSignalOptions): Promise<string[]> {
@@ -600,10 +621,16 @@ export class WebStorageTransport implements StorageTransport {
     const storage = this.getStorage(storageType);
     if (!storage) return [];
 
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const result: string[] = [];
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (key !== null) {
+      if (key === null) continue;
+      if (keyPrefix) {
+        if (key.startsWith(keyPrefix)) {
+          result.push(key.slice(keyPrefix.length));
+        }
+      } else {
         result.push(key);
       }
     }
@@ -619,12 +646,14 @@ export class WebStorageTransport implements StorageTransport {
     this.assertCapabilities(options);
     if (!this.platform.isBrowser) return [];
 
+    const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const storageKeys = await this.keys(options);
     const result: Array<[string, T]> = [];
-    for (const key of storageKeys) {
-      const value = await this.read<T>(key, options);
+    for (const logicalKey of storageKeys) {
+      const physicalKey = keyPrefix ? `${keyPrefix}${logicalKey}` : logicalKey;
+      const value = await this.read<T>(physicalKey, options);
       if (value !== undefined) {
-        result.push([key, value]);
+        result.push([logicalKey, value]);
       }
     }
     return result;

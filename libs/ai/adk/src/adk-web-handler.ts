@@ -12,7 +12,13 @@ import {
   formatSseDataFrame,
   translateAdkEventToFrames,
 } from './adk-sse-translator';
-import type { AdkHandlerConfig, AdkSseUsage, AdkWebHandler } from './adk.types';
+import type {
+  AdkHandlerConfig,
+  AdkRunnerLike,
+  AdkSseToolResult,
+  AdkSseUsage,
+  AdkWebHandler,
+} from './adk.types';
 
 const DEFAULT_MAX_LLM_CALLS = 10;
 
@@ -57,6 +63,49 @@ function linkAbortController(source: AbortSignal | undefined): {
   };
 }
 
+async function ensureAdkSession(
+  config: AdkHandlerConfig,
+  runner: AdkRunnerLike,
+  userId: string,
+  sessionId: string,
+  req: Request,
+  stateDelta?: Record<string, unknown>,
+): Promise<void> {
+  if (config.ensureSession === false) {
+    return;
+  }
+  if (typeof config.ensureSession === 'function') {
+    await config.ensureSession({ runner, userId, sessionId, req, stateDelta });
+    return;
+  }
+
+  const sessionService = runner.sessionService;
+  const appName = runner.appName;
+  if (
+    !sessionService ||
+    typeof sessionService.getSession !== 'function' ||
+    typeof sessionService.createSession !== 'function' ||
+    typeof appName !== 'string' ||
+    appName.length === 0
+  ) {
+    return;
+  }
+
+  const existing = await sessionService.getSession({ appName, userId, sessionId });
+  if (existing) {
+    return;
+  }
+
+  try {
+    await sessionService.createSession({ appName, userId, sessionId });
+  } catch (error: unknown) {
+    const raced = await sessionService.getSession({ appName, userId, sessionId });
+    if (!raced) {
+      throw error;
+    }
+  }
+}
+
 /**
  * Creates a standards-based Web Fetch handler `(req: Request) => Promise<Response>` backed by
  * a Google ADK `Runner`.
@@ -77,6 +126,11 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       payload = await validateAdkRequest(req, {
         maxMessages: config.maxMessages,
         maxMessageLength: config.maxMessageLength,
+        maxPartsPerMessage: config.maxPartsPerMessage,
+        maxMediaPartBytes: config.maxMediaPartBytes,
+        maxTotalMediaBytes: config.maxTotalMediaBytes,
+        allowedImageMimeTypes: config.allowedImageMimeTypes,
+        allowedAudioMimeTypes: config.allowedAudioMimeTypes,
       });
     } catch (error: unknown) {
       if (error instanceof AdkRequestValidationError) {
@@ -117,6 +171,16 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
     };
 
     const newMessage = buildAdkUserContent(payload.messages, useStateless);
+
+    if (!useStateless && resolvedSessionId !== undefined) {
+      try {
+        await ensureAdkSession(config, runner, userId, resolvedSessionId, req, payload.stateDelta);
+      } catch (error: unknown) {
+        config.onError?.(error, req);
+        return jsonErrorResponse(500, 'ADK session initialization failed.');
+      }
+    }
+
     const { controller, cleanup } = linkAbortController(req.signal);
 
     const createEventStream = (): AsyncGenerator<Event, void, undefined> => {
@@ -143,7 +207,9 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       const translationState = createAdkStreamTranslationState();
       let text = '';
       const toolCalls: AiToolCall[] = [];
+      const toolResults: AdkSseToolResult[] = [];
       let usage: AdkSseUsage | undefined;
+      let streamError: { readonly message: string } | undefined;
 
       try {
         for await (const event of iterator) {
@@ -153,15 +219,26 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
           }
           const frames = translateAdkEventToFrames(event, config, translationState);
           for (const frame of frames) {
+            if (frame.error) {
+              streamError = frame.error;
+              break;
+            }
             if (frame.text) {
               text += frame.text;
             }
             if (frame.toolCalls && frame.toolCalls.length > 0) {
               toolCalls.push(...frame.toolCalls);
             }
+            if (frame.toolResult) {
+              toolResults.push(frame.toolResult);
+            }
             if (frame.usage) {
               usage = frame.usage;
             }
+          }
+          if (streamError) {
+            await iterator.return?.();
+            break;
           }
         }
       } catch (error: unknown) {
@@ -171,10 +248,15 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
         cleanup();
       }
 
+      if (streamError) {
+        return jsonErrorResponse(502, streamError.message);
+      }
+
       return new Response(
         JSON.stringify({
           text,
           ...(toolCalls.length > 0 ? { toolCalls } : {}),
+          ...(toolResults.length > 0 ? { toolResults } : {}),
           ...(usage ? { usage } : {}),
         }),
         {

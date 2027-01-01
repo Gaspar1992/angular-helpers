@@ -1,5 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { aiResource, type AiRoutingPolicy } from '@angular-helpers/ai';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  aiResource,
+  type AiResourceHandle,
+  type AiResourceStatus,
+  type AiRoutingPolicy,
+} from '@angular-helpers/ai';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { AI_SNIPPETS } from '../ai.snippets';
@@ -300,6 +312,71 @@ export class AiResourcesRoutingWidgetComponent {
     return res.value() ?? res.partialValue() ?? '';
   });
 
+  private statusEffectInitialized = false;
+  private lastTrackedResource: AiResourceHandle<string> | null = null;
+  private lastAnnouncedStatus: AiResourceStatus | null = null;
+  private lastAnnouncedError: unknown = null;
+  private suppressNextStatus: AiResourceStatus | null = null;
+
+  constructor() {
+    effect(() => {
+      const resource = this.activeResource();
+      const status = resource.status();
+      const err = resource.error();
+
+      if (!this.statusEffectInitialized) {
+        this.statusEffectInitialized = true;
+        this.lastTrackedResource = resource;
+        this.lastAnnouncedStatus = status;
+        this.lastAnnouncedError = err;
+        return;
+      }
+
+      if (resource !== this.lastTrackedResource) {
+        this.lastTrackedResource = resource;
+        this.lastAnnouncedStatus = status;
+        this.lastAnnouncedError = err;
+        this.suppressNextStatus = null;
+        return;
+      }
+
+      if (err === null) {
+        this.lastAnnouncedError = null;
+      }
+
+      if (status === 'error' || err !== null) {
+        if (err !== this.lastAnnouncedError || this.lastAnnouncedStatus !== 'error') {
+          this.lastAnnouncedError = err;
+          this.lastAnnouncedStatus = 'error';
+          this.suppressNextStatus = null;
+          const message = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+          this.liveAnnouncer.announce(`AI resource error: ${message}`, 'assertive');
+        }
+        return;
+      }
+
+      if (status === 'streaming' || status === this.lastAnnouncedStatus) {
+        return;
+      }
+
+      this.lastAnnouncedStatus = status;
+
+      if (this.suppressNextStatus === status) {
+        this.suppressNextStatus = null;
+        return;
+      }
+      this.suppressNextStatus = null;
+
+      if (status === 'loading') {
+        this.liveAnnouncer.announce('AI resource loading.');
+      } else if (status === 'resolved') {
+        this.liveAnnouncer.announce('AI resource resolved.');
+      } else if (status === 'idle') {
+        this.liveAnnouncer.announce('AI resource is idle.');
+      }
+    });
+  }
+
   private buildRequestForPolicy(policy: AiRoutingPolicy): string | undefined {
     if (this.selectedPolicy() !== policy) {
       return undefined;
@@ -316,7 +393,12 @@ export class AiResourcesRoutingWidgetComponent {
   }
 
   protected selectTopic(value: string): void {
+    const changed = this.topic() !== value;
     this.topic.set(value);
+    if (changed && value.trim().length > 0) {
+      this.suppressNextStatus = 'loading';
+    }
+    this.liveAnnouncer.announce(`Topic set to ${value}.`);
   }
 
   protected selectPolicy(policy: PolicyOptionId): void {
@@ -327,6 +409,10 @@ export class AiResourcesRoutingWidgetComponent {
   protected readonly isStopDisabled = computed(() => !this.activeResource().isLoading());
 
   protected async reload(): Promise<void> {
+    if (this.topic().trim().length > 0) {
+      this.suppressNextStatus = 'loading';
+    }
+    this.liveAnnouncer.announce('Reloading AI resource.');
     await this.activeResource().reload();
   }
 
@@ -335,11 +421,24 @@ export class AiResourcesRoutingWidgetComponent {
       event?.preventDefault();
       return;
     }
-    this.activeResource().stop();
+    const res = this.activeResource();
+    const prevStatus = res.status();
+    res.stop();
+    const nextStatus = res.status();
+    if (nextStatus !== prevStatus) {
+      this.suppressNextStatus = nextStatus;
+    }
+    this.liveAnnouncer.announce('AI resource stopped.');
   }
 
   protected clear(): void {
+    const res = this.activeResource();
+    const prevStatus = res.status();
     this.topic.set('');
-    this.activeResource().clear();
+    res.clear();
+    if (prevStatus !== 'idle') {
+      this.suppressNextStatus = 'idle';
+    }
+    this.liveAnnouncer.announce('AI resource cleared.');
   }
 }

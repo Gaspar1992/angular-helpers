@@ -683,13 +683,16 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
         </div>
 
         <!-- Page Content -->
-        <main
+        <div
           #mainContent
-          id="main-content"
+          data-testid="docs-scroll-container"
           class="relative flex-1 flex flex-col lg:overflow-y-auto lg:overscroll-contain no-scrollbar lg:scroll-pt-[calc(var(--ah-docs-topbar-height)+1rem)] scroll-pb-6"
-          tabindex="-1"
         >
-          <div class="w-full flex-1 p-6 sm:p-10 lg:p-12 pb-12 sm:pb-14 lg:pb-16">
+          <main
+            id="main-content"
+            class="w-full flex-1 p-6 sm:p-10 lg:p-12 pb-12 sm:pb-14 lg:pb-16"
+            tabindex="-1"
+          >
             @boundary {
               <router-outlet />
             } @error (let err) {
@@ -808,9 +811,9 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 </div>
               }
             </footer>
-          </div>
+          </main>
           <app-site-footer variant="compact" class="mt-auto block" />
-        </main>
+        </div>
       </div>
     </div>
   `,

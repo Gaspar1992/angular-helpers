@@ -138,12 +138,55 @@ describe('code-line-formatter', () => {
       const container = document.createElement('code');
       container.innerHTML = formatted;
 
-      expect(container.querySelectorAll('.code-line')).toHaveLength(3);
+      const lines = container.querySelectorAll('.code-line');
+      expect(lines).toHaveLength(3);
+      expect(lines[0].tagName).toBe('SPAN');
+      expect(lines[1].tagName).toBe('MARK');
+      expect(lines[2].tagName).toBe('SPAN');
       expect(container.querySelectorAll('.code-line-number')).toHaveLength(0);
-      expect(container.querySelectorAll('.code-line-highlighted')).toHaveLength(1);
+      expect(container.querySelectorAll('mark.code-line-highlighted')).toHaveLength(1);
+      expect(container.querySelector('mark.code-line-highlighted .sr-only')?.textContent).toBe(
+        'Highlighted line: ',
+      );
       expect(
         container.querySelector('.code-line-highlighted .code-line-content')?.textContent,
       ).toBe('b');
+    });
+
+    it('supports localized highlightLabel, escapes HTML in labels, and falls back to default on blank labels', () => {
+      const localized = formatCodeLines('uno\ndos', {
+        showLineNumbers: true,
+        highlightLines: '2',
+        highlightLabel: 'Línea destacada: ',
+      });
+      const esContainer = document.createElement('code');
+      esContainer.innerHTML = localized;
+
+      const esLines = esContainer.querySelectorAll('.code-line');
+      expect(esLines[0].tagName).toBe('SPAN');
+      expect(esLines[0].querySelector('.sr-only')).toBeNull();
+      expect(esLines[1].tagName).toBe('MARK');
+      expect(esLines[1].querySelector('.sr-only')?.textContent).toBe('Línea destacada: ');
+      expect(esLines[1].querySelector('.code-line-content')?.textContent).toBe('dos');
+
+      const escaped = formatCodeLines('line1', {
+        highlightLines: [1],
+        highlightLabel: '<script>alert("x")</script>',
+      });
+      const escapedContainer = document.createElement('code');
+      escapedContainer.innerHTML = escaped;
+      expect(escapedContainer.querySelector('script')).toBeNull();
+      expect(escapedContainer.querySelector('.sr-only')?.textContent).toBe(
+        '<script>alert("x")</script>',
+      );
+
+      const blankLabel = formatCodeLines('line1', {
+        highlightLines: [1],
+        highlightLabel: '   ',
+      });
+      const blankContainer = document.createElement('code');
+      blankContainer.innerHTML = blankLabel;
+      expect(blankContainer.querySelector('.sr-only')?.textContent).toBe('Highlighted line: ');
     });
   });
 });

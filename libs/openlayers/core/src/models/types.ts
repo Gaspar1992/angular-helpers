@@ -65,6 +65,7 @@ export interface ViewState {
   center: Coordinate;
   zoom: number;
   rotation?: number;
+  extent?: Extent;
 }
 
 export type ProjectionCode = 'EPSG:4326' | 'EPSG:3857' | string;

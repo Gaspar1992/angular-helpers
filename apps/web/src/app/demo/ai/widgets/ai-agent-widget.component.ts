@@ -1,5 +1,12 @@
 import { JsonPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   type AiChatMessage,
   type AiAgentStep,
@@ -264,6 +271,8 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                           </div>
                           <pre
                             class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto text-base-content/85"
+                            [appScrollableRegion]="call.name + ' arguments JSON'"
+                            data-testid="ai-agent-tool-args"
                             >{{ call.args | json }}</pre>
                         </div>
                         @if (result) {
@@ -273,9 +282,11 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                             </div>
                             <pre
                               class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto"
+                              [appScrollableRegion]="call.name + ' result JSON'"
                               [class.text-success]="!result.denied && !result.isError"
                               [class.text-warning]="result.denied"
                               [class.text-error]="result.isError"
+                              data-testid="ai-agent-tool-result"
                               >{{
                                 (result.denied
                                   ? { denied: true, reason: result.denialReason }
@@ -504,6 +515,29 @@ export class AiAgentWidgetComponent {
     if (!err) return null;
     return err instanceof Error ? err.message : String(err);
   });
+
+  private lastAnnouncedApprovalKey = '';
+
+  constructor() {
+    effect(() => {
+      const pending = this.agent.pendingApprovals();
+      const key = pending.map((req) => req.toolCallId).join(',');
+      if (!key) {
+        this.lastAnnouncedApprovalKey = '';
+        return;
+      }
+      if (key === this.lastAnnouncedApprovalKey) {
+        return;
+      }
+      this.lastAnnouncedApprovalKey = key;
+      const toolNames = pending.map((req) => req.toolCall.name).join(', ');
+      this.liveAnnouncer.announce(
+        pending.length === 1
+          ? `Approval required for tool ${toolNames}. Execution paused.`
+          : `Approval required for ${pending.length} tools (${toolNames}). Execution paused.`,
+      );
+    });
+  }
 
   protected findToolResult(step: AiAgentStep, toolCallId: string) {
     return step.toolResults.find((result) => result.toolCallId === toolCallId);

@@ -88,20 +88,19 @@ export class DocsTocScrollSpyService {
       this.window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
 
-    const mainContent = doc?.getElementById('main-content');
+    const scrollContainer = this.resolveScrollContainer(doc);
     if (
-      mainContent &&
-      this.isScrollableContainer(mainContent) &&
-      mainContent.scrollHeight > mainContent.clientHeight &&
-      typeof mainContent.scrollTo === 'function'
+      scrollContainer &&
+      scrollContainer.scrollHeight > scrollContainer.clientHeight &&
+      typeof scrollContainer.scrollTo === 'function'
     ) {
-      const containerRect = mainContent.getBoundingClientRect();
+      const containerRect = scrollContainer.getBoundingClientRect();
       const targetRect = target.getBoundingClientRect();
       const nextTop = Math.max(
         0,
-        mainContent.scrollTop + (targetRect.top - containerRect.top) - 24,
+        scrollContainer.scrollTop + (targetRect.top - containerRect.top) - 24,
       );
-      mainContent.scrollTo({ top: nextTop, behavior });
+      scrollContainer.scrollTo({ top: nextTop, behavior });
       return;
     }
 
@@ -166,8 +165,7 @@ export class DocsTocScrollSpyService {
       return;
     }
 
-    const mainContent = doc.getElementById('main-content');
-    const root = this.isScrollableContainer(mainContent) ? mainContent : null;
+    const root = this.resolveScrollContainer(doc);
     const intersectingIds = new Set<string>();
 
     this.observer = new IntersectionObserver(
@@ -232,6 +230,17 @@ export class DocsTocScrollSpyService {
     }
 
     return lastPassed ?? items[0]?.id ?? null;
+  }
+
+  private resolveScrollContainer(doc: Document): HTMLElement | null {
+    let current: HTMLElement | null = doc.getElementById('main-content');
+    while (current && current !== doc.body && current !== doc.documentElement) {
+      if (this.isScrollableContainer(current)) {
+        return current;
+      }
+      current = current.parentElement;
+    }
+    return null;
   }
 
   private isScrollableContainer(el: HTMLElement | null): boolean {

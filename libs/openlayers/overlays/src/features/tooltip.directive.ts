@@ -316,7 +316,7 @@ export class OlTooltipDirective {
     }
 
     if (linkDescribedBy && this.focusTarget) {
-      this.focusTarget.setAttribute('aria-describedby', tooltip.id);
+      this.addDescribedByToken(this.focusTarget, tooltip.id);
     }
   }
 
@@ -344,12 +344,32 @@ export class OlTooltipDirective {
       this.element.style.display = 'none';
       this.isVisible = false;
     }
-    if (
-      this.focusTarget &&
-      this.element &&
-      this.focusTarget.getAttribute('aria-describedby') === this.element.id
-    ) {
-      this.focusTarget.removeAttribute('aria-describedby');
+    if (this.focusTarget && this.element) {
+      this.removeDescribedByToken(this.focusTarget, this.element.id);
+    }
+  }
+
+  private addDescribedByToken(target: HTMLElement, token: string): void {
+    if (!token) return;
+    const existing = target.getAttribute('aria-describedby');
+    const tokens = existing ? existing.split(/\s+/).filter(Boolean) : [];
+    if (!tokens.includes(token)) {
+      tokens.push(token);
+      target.setAttribute('aria-describedby', tokens.join(' '));
+    }
+  }
+
+  private removeDescribedByToken(target: HTMLElement, token: string): void {
+    if (!token) return;
+    const existing = target.getAttribute('aria-describedby');
+    if (!existing) return;
+    const tokens = existing.split(/\s+/).filter(Boolean);
+    if (!tokens.includes(token)) return;
+    const remaining = tokens.filter((item) => item !== token);
+    if (remaining.length > 0) {
+      target.setAttribute('aria-describedby', remaining.join(' '));
+    } else {
+      target.removeAttribute('aria-describedby');
     }
   }
 
@@ -378,8 +398,8 @@ export class OlTooltipDirective {
       if (this.focusTarget) {
         this.focusTarget.removeEventListener('focus', this.onViewportFocus);
         this.focusTarget.removeEventListener('blur', this.onViewportBlur);
-        if (this.element && this.focusTarget.getAttribute('aria-describedby') === this.element.id) {
-          this.focusTarget.removeAttribute('aria-describedby');
+        if (this.element) {
+          this.removeDescribedByToken(this.focusTarget, this.element.id);
         }
       }
       this.document.removeEventListener('keydown', this.onDocumentKeydown);

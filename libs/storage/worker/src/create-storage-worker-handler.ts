@@ -38,6 +38,7 @@ interface SyncChannelMessage {
   dbName?: string;
   storeName?: string;
   cacheName?: string;
+  prefix?: string;
 }
 
 interface SyncChannelLike {
@@ -125,7 +126,7 @@ export function createStorageWorkerHandler(
   const syncChannel = createSyncChannel(channelName);
 
   syncChannel.onmessage = (event: MessageEvent<SyncChannelMessage>) => {
-    const { type, key, payload, storageType, dbName, storeName, cacheName } = event.data;
+    const { type, key, payload, storageType, dbName, storeName, cacheName, prefix } = event.data;
     const namespaceMeta = {
       ...(storageType !== undefined ? { storageType } : {}),
       ...(dbName !== undefined ? { dbName } : {}),
@@ -137,6 +138,7 @@ export function createStorageWorkerHandler(
       scope.postMessage({
         type: 'clear',
         ...namespaceMeta,
+        ...(prefix ? { prefix } : {}),
       });
       return;
     }
@@ -170,6 +172,7 @@ export function createStorageWorkerHandler(
       syncChannel.postMessage({
         type: 'clear',
         ...resolveSyncNamespace(options),
+        ...(options?.prefix ? { prefix: options.prefix } : {}),
       });
     } catch (err: unknown) {
       onWarn('[StorageWorker] Multi-tab BroadcastChannel failed to send message:', err);

@@ -21,7 +21,6 @@ import {
   type Feature,
   type MapClickEvent,
 } from '@angular-helpers/openlayers/core';
-import { transformExtent } from 'ol/proj';
 import {
   OlClusterComponent,
   OlHeatmapLayerComponent,
@@ -602,14 +601,7 @@ export class OpenLayersMapController {
       Math.max(...lats),
     ];
 
-    const extent3857 = transformExtent(extent4326, 'EPSG:4326', 'EPSG:3857') as [
-      number,
-      number,
-      number,
-      number,
-    ];
-
-    this.mapService.fitExtent(extent3857, { padding: [60, 60, 60, 60], maxZoom: 8, duration: 600 });
+    this.mapService.fitExtent(extent4326, { padding: [60, 60, 60, 60], maxZoom: 8, duration: 600 });
   }
 
   toggleSelect(): void {

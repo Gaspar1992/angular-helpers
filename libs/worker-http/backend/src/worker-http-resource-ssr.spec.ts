@@ -1,11 +1,11 @@
 // @vitest-environment node
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
-import { provideZonelessChangeDetection } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, provideZonelessChangeDetection } from '@angular/core';
 import { HttpBackend, HttpResponse, provideHttpClient, withFetch } from '@angular/common/http';
 import { createApplication } from '@angular/platform-browser';
-import { platformServer, provideServerRendering } from '@angular/platform-server';
+import { platformServer } from '@angular/platform-server';
+import { provideServerRendering } from '@angular/ssr';
 import { of } from 'rxjs';
 
 import { workerHttpResource } from './worker-http-resource';

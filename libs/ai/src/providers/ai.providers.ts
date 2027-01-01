@@ -21,7 +21,8 @@ import type {
   WebStorageChatPersistenceOptions,
 } from '../models/ai.types';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { applyDiAiMiddleware } from '../utils/ai-middleware';
+import { applyDiAiInterceptors } from '../utils/ai-interceptors';
+import { adaptAiMiddlewareToInterceptor, resolveDiAiInterceptors } from '../utils/ai-middleware';
 
 /** DI token for the built-in browser Prompt API provider. */
 export const AI_BUILT_IN_PROVIDER = new InjectionToken<AiProvider>('AI_BUILT_IN_PROVIDER');
@@ -68,9 +69,13 @@ export function withBuiltInPrompt(): AiFeature {
             inject(PLATFORM_ID),
             inject(AiToolRegistry, { optional: true }) ?? undefined,
           );
-          return applyDiAiMiddleware(
+          return applyDiAiInterceptors(
             provider,
-            inject(AI_MIDDLEWARE, { optional: true }),
+            resolveDiAiInterceptors(
+              inject(AI_INTERCEPTORS, { optional: true }),
+              inject(AI_MIDDLEWARE, { optional: true }),
+            ),
+            inject(Injector, { optional: true }),
             'built-in',
           );
         },
@@ -91,9 +96,13 @@ export function withFallbackProvider(factory: () => AiProvider): AiFeature {
         provide: AI_FALLBACK_PROVIDER,
         useFactory: () => {
           const provider = factory();
-          return applyDiAiMiddleware(
+          return applyDiAiInterceptors(
             provider,
-            inject(AI_MIDDLEWARE, { optional: true }),
+            resolveDiAiInterceptors(
+              inject(AI_INTERCEPTORS, { optional: true }),
+              inject(AI_MIDDLEWARE, { optional: true }),
+            ),
+            inject(Injector, { optional: true }),
             provider.id ?? 'fallback',
           );
         },
@@ -116,7 +125,15 @@ export function withProvider(id: string, factory: () => AiProvider): AiFeature {
         multi: true,
         useFactory: (): AiRegisteredProvider => ({
           id,
-          provider: applyDiAiMiddleware(factory(), inject(AI_MIDDLEWARE, { optional: true }), id),
+          provider: applyDiAiInterceptors(
+            factory(),
+            resolveDiAiInterceptors(
+              inject(AI_INTERCEPTORS, { optional: true }),
+              inject(AI_MIDDLEWARE, { optional: true }),
+            ),
+            inject(Injector, { optional: true }),
+            id,
+          ),
         }),
       },
     ],
@@ -124,18 +141,28 @@ export function withProvider(id: string, factory: () => AiProvider): AiFeature {
 }
 
 /**
- * Registers one or more `AiProviderMiddleware` hooks in the multi-provider `AI_MIDDLEWARE`
- * registry. Registered middleware applies in registration order to built-in, fallback,
- * and named providers across all AI primitives.
+ * Registers one or more `AiProviderMiddleware` hooks in the unified interception pipeline.
+ * Registered middleware is adapted to `AiInterceptorFn` and executes in registration order
+ * alongside `withAiInterceptors()` across built-in, fallback, named providers, and task
+ * prompt fallbacks.
+ *
+ * For new code, prefer `withAiInterceptors()` with functional `AiInterceptorFn` handlers.
  */
 export function withMiddleware(...middlewares: AiProviderMiddleware[]): AiFeature {
   return {
     kind: 'middleware',
-    providers: middlewares.map((middleware) => ({
-      provide: AI_MIDDLEWARE,
-      multi: true,
-      useValue: middleware,
-    })),
+    providers: middlewares.flatMap((middleware) => [
+      {
+        provide: AI_MIDDLEWARE,
+        multi: true,
+        useValue: middleware,
+      },
+      {
+        provide: AI_INTERCEPTORS,
+        multi: true,
+        useValue: adaptAiMiddlewareToInterceptor(middleware),
+      },
+    ]),
   };
 }
 

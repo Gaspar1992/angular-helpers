@@ -1,0 +1,47 @@
+/* ─── SHARED CODE LINE NUMBERS & HIGHLIGHTS ───────────────────── */
+.code-line {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  padding-inline: var(--ah-code-line-padding-inline, var(--spacing-6));
+  min-width: 100%;
+}
+
+.code-line-number {
+  display: inline-block;
+  width: 2.5rem;
+  flex-shrink: 0;
+  text-align: right;
+  padding-inline-end: var(--spacing-4);
+  color: var(--ah-text-muted);
+  user-select: none;
+  -webkit-user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-line-content {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ah-code-line-min-height, 1.7em);
+}
+
+.code-line-highlighted {
+  background: color-mix(in oklab, var(--ah-primary) 12%, transparent);
+  color: inherit;
+  box-shadow: inset 3px 0 0 var(--ah-primary);
+}
+
+.code-line-highlighted .code-line-number {
+  color: var(--ah-primary);
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .code-line-highlighted {
+    background: transparent;
+    color: CanvasText;
+    box-shadow: none;
+    border-inline-start: 3px solid Highlight;
+    padding-inline-start: calc(var(--ah-code-line-padding-inline, var(--spacing-6)) - 3px);
+  }
+}

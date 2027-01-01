@@ -1,7 +1,9 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CodeWindowComponent, type CodeTab } from './code-window.component';
+import { HorizontalScrollStripDirective } from '../../directives/horizontal-scroll-strip.directive';
 import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -87,6 +89,59 @@ describe('CodeWindowComponent', () => {
     vi.advanceTimersByTime(2000);
     fixture.detectChanges();
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy code');
+  });
+
+  it('clears pending reset timers on destroy and guards unsupported clipboards and post-destroy writes', async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const fixture = TestBed.createComponent(CodeWindowComponent);
+    fixture.componentRef.setInput('tabs', tabs);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.copyCode();
+    expect(fixture.componentInstance.copied()).toBe(true);
+
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // Unsupported clipboard skips writeText and timers
+    vi.mocked(injectClipboard).mockReturnValue({
+      isSupported: () => false,
+      writeText: writeTextMock,
+    } as any);
+    writeTextMock.mockClear();
+    const unsupportedFixture = TestBed.createComponent(CodeWindowComponent);
+    unsupportedFixture.componentRef.setInput('tabs', tabs);
+    unsupportedFixture.detectChanges();
+
+    await unsupportedFixture.componentInstance.copyCode();
+    expect(writeTextMock).not.toHaveBeenCalled();
+    expect(unsupportedFixture.componentInstance.copied()).toBe(false);
+
+    // Destroy during pending async write suppresses state updates and announcements
+    let resolveWrite!: (value: boolean) => void;
+    writeTextMock.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    vi.mocked(injectClipboard).mockReturnValue({
+      writeText: writeTextMock,
+    } as any);
+    announceMock.mockClear();
+
+    const pendingFixture = TestBed.createComponent(CodeWindowComponent);
+    pendingFixture.componentRef.setInput('tabs', tabs);
+    pendingFixture.detectChanges();
+
+    const pendingCopy = pendingFixture.componentInstance.copyCode();
+    pendingFixture.destroy();
+    resolveWrite(true);
+    await pendingCopy;
+
+    expect(pendingFixture.componentInstance.copied()).toBe(false);
+    expect(announceMock).not.toHaveBeenCalled();
   });
 
   it('emits activeTab model updates on tab click and arrow-key navigation without requiring optional metadata', () => {
@@ -202,6 +257,13 @@ describe('CodeWindowComponent', () => {
       });
     }
 
+    function refreshTabsScroll(fixture: ComponentFixture<CodeWindowComponent>): void {
+      fixture.debugElement
+        .query(By.directive(HorizontalScrollStripDirective))
+        .injector.get(HorizontalScrollStripDirective)
+        .refresh();
+    }
+
     it('hides overflow controls and fade classes when tabs fit without overflowing', () => {
       const fixture = TestBed.createComponent(CodeWindowComponent);
       fixture.componentRef.setInput('tabs', tabs);
@@ -209,7 +271,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 300, clientWidth: 400, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('[data-testid="tabs-scroll-left"]')).toBeNull();
@@ -228,7 +290,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const leftBtn = fixture.nativeElement.querySelector(
@@ -294,7 +356,7 @@ describe('CodeWindowComponent', () => {
         const tabsEl = el.querySelector('.code-tabs') as HTMLElement;
         mockTabsGeometry(tabsEl, { scrollWidth: 700, clientWidth: 500, scrollLeft: 0 });
         const scrollBySpy = tabsEl.scrollBy as unknown as ReturnType<typeof vi.fn>;
-        fixture.componentInstance.updateOverflowState();
+        refreshTabsScroll(fixture);
         fixture.detectChanges();
 
         const leftBtn = el.querySelector<HTMLButtonElement>('[data-testid="tabs-scroll-left"]')!;
@@ -348,7 +410,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const triggerBtn = fixture.nativeElement.querySelector(
@@ -403,7 +465,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const triggerBtn = fixture.nativeElement.querySelector(
@@ -446,7 +508,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const triggerBtn = fixture.nativeElement.querySelector(
@@ -505,7 +567,7 @@ describe('CodeWindowComponent', () => {
 
       const tabsEl = fixture.nativeElement.querySelector('.code-tabs') as HTMLElement;
       mockTabsGeometry(tabsEl, { scrollWidth: 919, clientWidth: 521, scrollLeft: 0 });
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const tabButtons = Array.from(
@@ -590,7 +652,7 @@ describe('CodeWindowComponent', () => {
       // Initial measurement at width 520, scrollLeft 0:
       // Visible tabs: indices 0..4 (0..100, 104..204, 208..308, 312..412, 416..516 <= 522)
       // Clipped tabs: indices 5..8 -> +4
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       const triggerBtn = fixture.nativeElement.querySelector(
@@ -621,7 +683,7 @@ describe('CodeWindowComponent', () => {
       // At scrollLeft = 412, visible range [412, 722]:
       // tab 4 (416..516), tab 5 (520..620), tab 6 (624..724 <= 724) -> 3 visible, 6 clipped
       containerWidth = 310;
-      fixture.componentInstance.updateOverflowState();
+      refreshTabsScroll(fixture);
       fixture.detectChanges();
 
       expect(offsetWidthReads).toBe(9);
@@ -629,18 +691,16 @@ describe('CodeWindowComponent', () => {
       expect(containerRectSpy).not.toHaveBeenCalled();
     });
 
-    it('invokes tabsScroll.refresh() once rather than twice on mount and tab list updates', async () => {
-      const { HorizontalScrollStripDirective } =
-        await import('../../directives/horizontal-scroll-strip.directive');
+    it('invokes tabsScroll.refresh() once rather than twice on mount and tab list updates', () => {
       const refreshSpy = vi.spyOn(HorizontalScrollStripDirective.prototype, 'refresh');
 
       const fixture = TestBed.createComponent(CodeWindowComponent);
       fixture.componentRef.setInput('tabs', nineTabs);
       fixture.detectChanges();
 
-      // Directive runs tolerance effect (1) + afterNextRender scheduleRefresh (1),
-      // and CodeWindowComponent consolidated effect runs refresh once (1) -> 3 total (not 4).
-      expect(refreshSpy).toHaveBeenCalledTimes(3);
+      // Directive runs afterNextRender scheduleRefresh (1),
+      // and CodeWindowComponent consolidated effect runs refresh once (1) -> 2 total.
+      expect(refreshSpy).toHaveBeenCalledTimes(2);
 
       // Updating tabs input triggers a single refresh from the consolidated effect (not 2).
       refreshSpy.mockClear();
