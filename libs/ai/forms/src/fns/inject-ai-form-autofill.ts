@@ -81,6 +81,8 @@ export function injectAiFormAutofill<
   let clearControlErrors: (() => void) | null = null;
   let liveRunActive = false;
   let liveSnapshotCaptured = false;
+  let isPatchingForm = false;
+  let formMutatedDuringPatch = false;
 
   const preview = computed<DeepPartial<Output> | undefined>(() =>
     previewDismissed() ? undefined : structured.object(),
@@ -96,12 +98,43 @@ export function injectAiFormAutofill<
   if (isReactiveControl(form)) {
     subscriptions.push(
       form.valueChanges.subscribe(() => {
+        if (isPatchingForm) {
+          formMutatedDuringPatch = true;
+          return;
+        }
         formStateVersion.update((v) => v + 1);
       }),
       form.statusChanges.subscribe(() => {
+        if (isPatchingForm) {
+          formMutatedDuringPatch = true;
+          return;
+        }
         formStateVersion.update((v) => v + 1);
       }),
     );
+  }
+
+  function runFormPatch(
+    partial: unknown,
+    patchOptions: {
+      readonly preserveDirty: boolean;
+      readonly fields?: readonly string[];
+    },
+  ): AiFormAutofillApplyResult {
+    isPatchingForm = true;
+    formMutatedDuringPatch = false;
+    try {
+      return patchFormTarget(form, partial, {
+        ...patchOptions,
+        arrayItemFactories,
+      });
+    } finally {
+      isPatchingForm = false;
+      if (formMutatedDuringPatch) {
+        formMutatedDuringPatch = false;
+        formStateVersion.update((v) => v + 1);
+      }
+    }
   }
 
   function clearValidationErrors(): void {
@@ -127,9 +160,8 @@ export function injectAiFormAutofill<
           }
           untracked(() => {
             captureSnapshotIfNeeded(false);
-            const result = patchFormTarget(form, currentPreview, {
+            const result = runFormPatch(currentPreview, {
               preserveDirty: defaultPreserveDirty,
-              arrayItemFactories,
             });
             if (result.appliedFields.length > 0) {
               canRevert.set(true);
@@ -165,9 +197,8 @@ export function injectAiFormAutofill<
       const result = await structured.submit(input);
       if (result !== undefined && mode === 'live') {
         captureSnapshotIfNeeded(false);
-        const applyRes = patchFormTarget(form, result, {
+        const applyRes = runFormPatch(result, {
           preserveDirty: defaultPreserveDirty,
-          arrayItemFactories,
         });
         if (applyRes.appliedFields.length > 0) {
           canRevert.set(true);
@@ -200,17 +231,18 @@ export function injectAiFormAutofill<
 
     const preserveDirty = normalized.preserveDirty ?? defaultPreserveDirty;
     const preApplySnapshot = readFormSnapshot(form);
-    const result = patchFormTarget(form, currentPreview, {
+    const result = runFormPatch(currentPreview, {
       preserveDirty,
       fields: normalized.fields,
-      arrayItemFactories,
     });
 
     if (result.appliedFields.length > 0) {
       revertSnapshot = preApplySnapshot;
       hasRevertSnapshot = true;
       canRevert.set(true);
-      formStateVersion.update((v) => v + 1);
+      if (!isReactiveControl(form)) {
+        formStateVersion.update((v) => v + 1);
+      }
     }
 
     return result;
@@ -220,7 +252,14 @@ export function injectAiFormAutofill<
     if (!hasRevertSnapshot) {
       return false;
     }
-    restoreFormSnapshot(form, revertSnapshot, arrayItemFactories);
+    isPatchingForm = true;
+    formMutatedDuringPatch = false;
+    try {
+      restoreFormSnapshot(form, revertSnapshot, arrayItemFactories);
+    } finally {
+      isPatchingForm = false;
+      formMutatedDuringPatch = false;
+    }
     revertSnapshot = undefined;
     hasRevertSnapshot = false;
     canRevert.set(false);
