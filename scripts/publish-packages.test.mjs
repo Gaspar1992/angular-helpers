@@ -144,22 +144,6 @@ describe('publish-packages prerelease helpers', () => {
         '--tag',
         'next',
       ]);
-      assert.deepEqual(buildNpmPublishArgs('22.13.0', true, tarball), [
-        'publish',
-        tarball,
-        '--access',
-        'public',
-        '--dry-run',
-      ]);
-      assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', true, tarball), [
-        'publish',
-        tarball,
-        '--access',
-        'public',
-        '--tag',
-        'next',
-        '--dry-run',
-      ]);
     });
   });
 
@@ -891,7 +875,7 @@ describe('main publish workflow', () => {
     );
   });
 
-  it('validates packed tarball and SHA256SUMS in dry-run and passes tarballPath to npm publish --dry-run', async () => {
+  it('validates packed tarball and SHA256SUMS in dry-run and publishes from the verified dist directory', async () => {
     const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
     const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
     const testingTarballRel =
@@ -941,14 +925,7 @@ describe('main publish workflow', () => {
             cwd: undefined,
           },
           {
-            cmd: [
-              'npm',
-              'publish',
-              path.resolve('/workspace', coreTarballRel),
-              '--access',
-              'public',
-              '--dry-run',
-            ],
+            cmd: ['npm', 'publish', '--access', 'public', '--dry-run'],
             cwd: path.resolve('/workspace', 'dist', 'core'),
           },
           {
@@ -956,16 +933,7 @@ describe('main publish workflow', () => {
             cwd: undefined,
           },
           {
-            cmd: [
-              'npm',
-              'publish',
-              path.resolve('/workspace', testingTarballRel),
-              '--access',
-              'public',
-              '--tag',
-              'next',
-              '--dry-run',
-            ],
+            cmd: ['npm', 'publish', '--access', 'public', '--tag', 'next', '--dry-run'],
             cwd: path.resolve('/workspace', 'dist', 'testing'),
           },
         ],
