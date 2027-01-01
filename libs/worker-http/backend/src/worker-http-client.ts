@@ -12,7 +12,7 @@ import {
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-import { WorkerHttpBackend } from './worker-http-backend';
+import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type {
   CacheInvalidationFilter,
   CacheInvalidationOptions,
@@ -696,7 +696,7 @@ export class WorkerHttpClient {
     filter: CacheInvalidationFilter,
     options?: CacheInvalidationOptions,
   ): Promise<CacheInvalidationResult> {
-    if (this.backend instanceof WorkerHttpBackend) {
+    if (isWorkerHttpBackend(this.backend)) {
       return this.backend.invalidateCache(filter, options);
     }
     return Promise.resolve({ evicted: 0 });
@@ -707,7 +707,10 @@ export class WorkerHttpClient {
    * (or a single configured worker when `options.worker` is specified).
    */
   clearCache(options?: CacheInvalidationOptions): Promise<CacheInvalidationResult> {
-    return this.invalidateCache({ all: true }, options);
+    if (isWorkerHttpBackend(this.backend)) {
+      return this.backend.clearCache(options);
+    }
+    return Promise.resolve({ evicted: 0 });
   }
 
   /**
