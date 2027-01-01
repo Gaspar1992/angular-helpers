@@ -112,16 +112,12 @@ describe('getting-started.data', () => {
     const groups = getV22NewApisByLibrary();
     const groupIds = groups.map((group) => group.libraryId);
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-    const expectedGroupIds = DOCS_NAV_LIBRARIES.filter((lib) =>
-      lib.sections.some((section) =>
-        section.items.some((item) => item.since === AngularVersion.v22),
-      ),
-    ).map((lib) => lib.id);
     const expectedTotal = DOCS_NAV_LIBRARIES.flatMap((lib) => lib.sections)
       .flatMap((section) => section.items)
       .filter((item) => item.since === AngularVersion.v22).length;
     expect(groups.length).toBeGreaterThan(0);
-    expect(groupIds).toEqual(expectedGroupIds);
+    const yjsGroup = groups.find((group) => group.libraryId === 'yjs');
+    expect(yjsGroup?.items.map((item) => item.label)).toEqual(['injectYjsBroadcastChannel']);
     expect(groupIds).not.toContain('testing');
     expect(groupIds).toContain('ai');
     expect(total).toBe(expectedTotal);

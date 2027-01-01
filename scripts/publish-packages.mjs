@@ -188,10 +188,13 @@ export function resolveReleaseAssetPaths(pkg, name, version, distRoot = 'dist') 
   return { stagingDir, tarballPath, checksumsPath };
 }
 
-export function buildNpmPublishArgs(version, isDryRun = false) {
+export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '') {
   const dryRun = Boolean(isDryRun);
 
   const args = ['publish'];
+  if (dryRun && tarballPath) {
+    args.push(tarballPath);
+  }
   if (!dryRun) {
     args.push('--provenance');
   }
@@ -424,11 +427,13 @@ export async function main(options = {}) {
             });
           }
 
-          const publishArgs = buildNpmPublishArgs(version, true);
+          const publishArgs = usePackedTarball
+            ? buildNpmPublishArgs(version, true, tarballPath)
+            : buildNpmPublishArgs(version, true);
 
           logger.log(
             usePackedTarball
-              ? `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} with verified tarball (${relativeTarballPath}) (npm dist-tag: ${distTag})...`
+              ? `🔍 [DRY-RUN] Validating publish of ${tag} tarball (${relativeTarballPath}) (npm dist-tag: ${distTag})...`
               : `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} (npm dist-tag: ${distTag})...`,
           );
           const pubRes = await runCmd('npm', publishArgs, {

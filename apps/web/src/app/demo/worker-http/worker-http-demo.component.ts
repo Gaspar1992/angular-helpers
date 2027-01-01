@@ -12,6 +12,7 @@ import { WorkerHttpDemoLogService } from './shared/log.service';
 import { DemoHeroComponent } from '../shared/demo-hero.component';
 import { DemoDeepLinkService } from '../shared/demo-deep-link.service';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
+import { ScrollableRegionDirective } from '../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-worker-http-demo',
@@ -29,6 +30,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
     StreamsPolyfillCardComponent,
     DemoHeroComponent,
     WidgetErrorFallbackComponent,
+    ScrollableRegionDirective,
   ],
   template: `
     <div class="demo-page">
@@ -172,6 +174,7 @@ import { WidgetErrorFallbackComponent } from '../../shared/components/widget-err
         } @else {
           <div
             class="p-6 bg-base-100/55 border border-border-subtle rounded-2xl shadow-inner space-y-3 max-h-80 overflow-y-auto"
+            [appScrollableRegion]="'Worker HTTP activity log'"
           >
             @for (entry of logs(); track entry.id) {
               <div
