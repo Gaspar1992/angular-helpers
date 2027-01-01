@@ -132,6 +132,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/explicit-effect</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/mutation-signal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -273,6 +278,21 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/media-devices</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-user-media</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-display-media</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-media-devices-list</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -1053,6 +1073,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/ai-forms</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/ai-rag</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

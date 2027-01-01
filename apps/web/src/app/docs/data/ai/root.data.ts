@@ -997,8 +997,14 @@ describe('SummarizerComponent', () => {
       {
         name: 'injectChat',
         signature: 'injectChat(options?: AiChatOptions): AiChatHandle',
-        description: `Creates a reactive chat handle exposing \`messages\`, \`status\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals along with \`prepare()\`, \`sendMessage()\`, \`editMessage()\`, \`regenerate()\`, \`setMessages()\`, \`clearError()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
+        description: `Creates a reactive chat handle exposing \`messages\`, \`status\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals along with \`prepare()\`, \`sendMessage()\`, \`regenerate()\`, \`editMessage()\`, \`setMessages()\`, \`clearError()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
         returns: 'AiChatHandle',
+      },
+      {
+        name: 'injectChatThreads',
+        signature: 'injectChatThreads(options?: AiChatThreadsOptions): AiChatThreadsHandle',
+        description: `Creates an SSR-safe reactive thread-list handle backed by \`AI_CHAT_PERSISTENCE\` (or an explicit adapter override) exposing \`threads\`, \`isLoading\`, and \`error\` signals along with \`refresh()\`, \`deleteThread()\`, and \`clearError()\`, automatically refreshing when threads are saved, cleared, or deleted.`,
+        returns: 'AiChatThreadsHandle',
       },
       {
         name: 'serializeChatMessages',
@@ -1018,6 +1024,13 @@ describe('SummarizerComponent', () => {
         signature:
           'createWebStorageChatPersistenceAdapter(options?: WebStorageChatPersistenceOptions): AiChatPersistenceAdapter',
         description: `Creates an SSR-safe \`AiChatPersistenceAdapter\` backed by \`localStorage\`, \`sessionStorage\`, or a custom \`Storage\` implementation.`,
+        returns: 'AiChatPersistenceAdapter',
+      },
+      {
+        name: 'createIndexedDbChatPersistenceAdapter',
+        signature:
+          'createIndexedDbChatPersistenceAdapter(options?: IndexedDbChatPersistenceOptions): AiChatPersistenceAdapter',
+        description: `Creates a tree-shakeable, SSR-safe \`AiChatPersistenceAdapter\` backed by IndexedDB structured cloning, preserving binary \`Blob\` / \`Uint8Array\` / \`ArrayBuffer\` multimodal parts by default.`,
         returns: 'AiChatPersistenceAdapter',
       },
     ],
@@ -1544,7 +1557,7 @@ export class TicketTriageComponent {
       {
         name: 'injectAiAgent',
         signature: 'injectAiAgent(options?: AiAgentOptions): AiAgentHandle',
-        description: `Creates a reactive agent handle exposing \`messages\`, \`steps\`, \`status\`, \`activeToolCall\`, \`activeToolCalls\`, \`pendingApprovals\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals plus \`prepare()\`, \`run()\`, \`respondToToolApproval()\`, \`setMessages()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
+        description: `Creates a reactive agent handle exposing \`messages\`, \`steps\`, \`status\`, \`activeToolCall\`, \`activeToolCalls\`, \`pendingApprovals\`, \`error\`, \`persistenceError\`, \`availability\`, \`providerKind\`, \`downloadProgress\`, \`contextUsage\`, \`contextWindow\`, and \`contextUtilization\` signals plus \`prepare()\`, \`run()\`, \`regenerate()\`, \`editMessage()\`, \`respondToToolApproval()\`, \`setMessages()\`, \`clearError()\`, \`stop()\`, \`clear()\`, and \`destroy()\`.`,
         returns: 'AiAgentHandle',
       },
     ],

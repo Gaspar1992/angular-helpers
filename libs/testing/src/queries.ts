@@ -1,16 +1,110 @@
 import { prettyDOM } from './pretty-dom';
 import { waitFor, type WaitForOptions } from './wait-for';
 
+export type MatcherFunction = (content: string, element: Element | null) => boolean;
+
+export type Matcher = MatcherFunction | RegExp | number | string;
+
+export type NormalizerFn = (text: string) => string;
+
+export interface NormalizerOptions {
+  /** Whether to trim leading and trailing whitespace. Defaults to `true`. */
+  trim?: boolean;
+  /** Whether to collapse consecutive whitespace characters into a single space. Defaults to `true`. */
+  collapseWhitespace?: boolean;
+}
+
+export interface MatcherOptions {
+  /** Whether string matchers require an exact match (`true`) or case-insensitive substring match (`false`). Defaults to `true`. */
+  exact?: boolean;
+  /** Custom text normalizer applied before matching. Overrides `trim` and `collapseWhitespace`. */
+  normalizer?: NormalizerFn;
+  /** Passed to `getDefaultNormalizer()` when `normalizer` is not provided. Defaults to `true`. */
+  trim?: boolean;
+  /** Passed to `getDefaultNormalizer()` when `normalizer` is not provided. Defaults to `true`. */
+  collapseWhitespace?: boolean;
+  /** Suppress query suggestions for a specific query (kept for `@testing-library/dom` parity). */
+  suggest?: boolean;
+}
+
+export interface SelectorMatcherOptions extends MatcherOptions {
+  /** CSS selector used to filter candidate elements. Defaults to `'*'`. */
+  selector?: string;
+  /** CSS selector for elements to ignore, or `false` to disable ignoring. Defaults to `getConfig().defaultIgnore`. */
+  ignore?: string | boolean;
+}
+
+export interface TestingConfig {
+  /** HTML attribute used by `*ByTestId` queries. Defaults to `'data-testid'`. */
+  testIdAttribute: string;
+  /** Default CSS selector ignored by text queries. Defaults to `'script, style'`. */
+  defaultIgnore: string;
+  /** Factory that builds the `Error` thrown when a query fails. */
+  getElementError: (message: string | null, container: Element) => Error;
+}
+
+export type TestingConfigUpdate =
+  | Partial<TestingConfig>
+  | ((existingConfig: TestingConfig) => Partial<TestingConfig>);
+
+const DEFAULT_CONFIG: TestingConfig = {
+  testIdAttribute: 'data-testid',
+  defaultIgnore: 'script, style',
+  getElementError: (message: string | null, container: Element): Error => {
+    const snapshot = prettyDOM(container);
+    const baseMessage = message ?? 'Unable to find element';
+    return new Error(snapshot ? `${baseMessage}\n\n${snapshot}` : baseMessage);
+  },
+};
+
+let config: TestingConfig = { ...DEFAULT_CONFIG };
+
+/**
+ * Returns a copy of the active global testing configuration.
+ */
+export function getConfig(): TestingConfig {
+  return { ...config };
+}
+
+/**
+ * Updates global testing configuration (such as `testIdAttribute`, `defaultIgnore`, or `getElementError`).
+ * Accepts either a partial config object or an updater function receiving the current config.
+ */
+export function configure(newConfig: TestingConfigUpdate): void {
+  const patch = typeof newConfig === 'function' ? newConfig(getConfig()) : newConfig;
+  config = {
+    ...config,
+    ...patch,
+  };
+}
+
+/**
+ * Returns the default text normalizer function used by query matchers.
+ *
+ * @param options Controls whitespace trimming and collapsing (both default to `true`).
+ */
+export function getDefaultNormalizer({
+  trim = true,
+  collapseWhitespace = true,
+}: NormalizerOptions = {}): NormalizerFn {
+  return (text: string): string => {
+    let normalizedText = text;
+    normalizedText = trim ? normalizedText.trim() : normalizedText;
+    normalizedText = collapseWhitespace ? normalizedText.replace(/\s+/g, ' ') : normalizedText;
+    return normalizedText;
+  };
+}
+
 export interface ByRoleValueOptions {
   min?: number;
   max?: number;
   now?: number;
-  text?: string | RegExp;
+  text?: Matcher;
 }
 
 export interface ByRoleOptions {
-  name?: string | RegExp;
-  description?: string | RegExp;
+  name?: Matcher;
+  description?: Matcher;
   hidden?: boolean;
   checked?: boolean;
   selected?: boolean;
@@ -24,12 +118,20 @@ export interface ByRoleOptions {
 }
 
 export interface BoundQueries {
-  queryAllByText(text: string | RegExp): HTMLElement[];
-  queryByText(text: string | RegExp): HTMLElement | null;
-  getByText(text: string | RegExp): HTMLElement;
-  getAllByText(text: string | RegExp): HTMLElement[];
-  findByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[];
+  queryByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null;
+  getByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement;
+  getAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[];
+  findByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
   queryAllByRole(role: string, options?: ByRoleOptions): HTMLElement[];
   queryByRole(role: string, options?: ByRoleOptions): HTMLElement | null;
@@ -46,47 +148,95 @@ export interface BoundQueries {
     waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement[]>;
 
-  queryAllByLabelText(text: string | RegExp): HTMLElement[];
-  queryByLabelText(text: string | RegExp): HTMLElement | null;
-  getByLabelText(text: string | RegExp): HTMLElement;
-  getAllByLabelText(text: string | RegExp): HTMLElement[];
-  findByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[];
+  queryByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null;
+  getByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement;
+  getAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[];
+  findByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
-  queryAllByTestId(testId: string | RegExp): HTMLElement[];
-  queryByTestId(testId: string | RegExp): HTMLElement | null;
-  getByTestId(testId: string | RegExp): HTMLElement;
-  getAllByTestId(testId: string | RegExp): HTMLElement[];
-  findByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[];
+  queryByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement | null;
+  getByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement;
+  getAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[];
+  findByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
-  queryAllByPlaceholderText(text: string | RegExp): HTMLElement[];
-  queryByPlaceholderText(text: string | RegExp): HTMLElement | null;
-  getByPlaceholderText(text: string | RegExp): HTMLElement;
-  getAllByPlaceholderText(text: string | RegExp): HTMLElement[];
-  findByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  queryByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement | null;
+  getByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement;
+  getAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  findByPlaceholderText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByPlaceholderText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
-  queryAllByDisplayValue(value: string | RegExp): HTMLElement[];
-  queryByDisplayValue(value: string | RegExp): HTMLElement | null;
-  getByDisplayValue(value: string | RegExp): HTMLElement;
-  getAllByDisplayValue(value: string | RegExp): HTMLElement[];
-  findByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[];
+  queryByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement | null;
+  getByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement;
+  getAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[];
+  findByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
-  queryAllByAltText(text: string | RegExp): HTMLElement[];
-  queryByAltText(text: string | RegExp): HTMLElement | null;
-  getByAltText(text: string | RegExp): HTMLElement;
-  getAllByAltText(text: string | RegExp): HTMLElement[];
-  findByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  queryByAltText(text: Matcher, options?: MatcherOptions): HTMLElement | null;
+  getByAltText(text: Matcher, options?: MatcherOptions): HTMLElement;
+  getAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  findByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 
-  queryAllByTitle(text: string | RegExp): HTMLElement[];
-  queryByTitle(text: string | RegExp): HTMLElement | null;
-  getByTitle(text: string | RegExp): HTMLElement;
-  getAllByTitle(text: string | RegExp): HTMLElement[];
-  findByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement>;
-  findAllByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]>;
+  queryAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  queryByTitle(text: Matcher, options?: MatcherOptions): HTMLElement | null;
+  getByTitle(text: Matcher, options?: MatcherOptions): HTMLElement;
+  getAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[];
+  findByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement>;
+  findAllByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]>;
 }
 
 const SECTIONING_LANDMARK_ANCESTORS = 'article, aside, main, nav, section';
@@ -275,17 +425,89 @@ function escapeCssIdentifier(value: string): string {
     : value.replace(/([^\w-])/g, '\\$1');
 }
 
-function matchesText(content: string | null | undefined, matcher: string | RegExp): boolean {
-  const normalized = (content ?? '').trim();
-  return typeof matcher === 'string' ? normalized.includes(matcher) : matcher.test(normalized);
+const WAIT_FOR_OPTION_KEYS: ReadonlySet<string> = new Set([
+  'container',
+  'timeout',
+  'interval',
+  'onTimeout',
+  'mutationObserverOptions',
+]);
+
+function isWaitForOptions(value: unknown): value is WaitForOptions {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every((key) => WAIT_FOR_OPTION_KEYS.has(key));
 }
 
-function matchesExactOrRegExp(
-  content: string | null | undefined,
-  matcher: string | RegExp,
+function resolveFindOptions<TOptions extends MatcherOptions>(
+  optionsOrWaitFor?: TOptions | WaitForOptions,
+  waitForOptions?: WaitForOptions,
+): { matcherOptions: TOptions | undefined; waitForOptions: WaitForOptions | undefined } {
+  if (waitForOptions !== undefined) {
+    return {
+      matcherOptions: optionsOrWaitFor as TOptions | undefined,
+      waitForOptions,
+    };
+  }
+  if (isWaitForOptions(optionsOrWaitFor)) {
+    return {
+      matcherOptions: undefined,
+      waitForOptions: optionsOrWaitFor,
+    };
+  }
+  return {
+    matcherOptions: optionsOrWaitFor as TOptions | undefined,
+    waitForOptions: undefined,
+  };
+}
+
+function makeNormalizer(options?: MatcherOptions): NormalizerFn {
+  if (options?.normalizer) {
+    return options.normalizer;
+  }
+  return getDefaultNormalizer({
+    trim: options?.trim,
+    collapseWhitespace: options?.collapseWhitespace,
+  });
+}
+
+function matches(
+  textToMatch: string | null | undefined,
+  node: Element | null,
+  matcher: Matcher,
+  options?: MatcherOptions,
 ): boolean {
-  const normalized = (content ?? '').trim();
-  return typeof matcher === 'string' ? normalized === matcher : matcher.test(normalized);
+  if (typeof textToMatch !== 'string') {
+    return false;
+  }
+  const normalizer = makeNormalizer(options);
+  const normalizedText = normalizer(textToMatch);
+
+  if (typeof matcher === 'function') {
+    return matcher(normalizedText, node);
+  }
+  if (matcher instanceof RegExp) {
+    return matcher.test(normalizedText);
+  }
+  const matcherText = String(matcher);
+  const exact = options?.exact ?? true;
+  if (exact) {
+    return normalizedText === matcherText;
+  }
+  return normalizedText.toLowerCase().includes(matcherText.toLowerCase());
+}
+
+function resolveIgnoreSelector(ignore?: string | boolean): string | null {
+  if (ignore === false) {
+    return null;
+  }
+  if (typeof ignore === 'string') {
+    return ignore.trim() ? ignore : null;
+  }
+  const defaultIgnore = config.defaultIgnore.trim();
+  return defaultIgnore ? defaultIgnore : null;
 }
 
 function getLabelTextExcludingControls(label: Element): string {
@@ -760,7 +982,7 @@ function matchesValueOptions(el: HTMLElement, valueOptions: ByRoleValueOptions):
   }
   if (valueOptions.text !== undefined) {
     const ariaValueText = el.getAttribute('aria-valuetext');
-    if (ariaValueText === null || !matchesText(ariaValueText, valueOptions.text)) {
+    if (ariaValueText === null || !matches(ariaValueText, el, valueOptions.text)) {
       return false;
     }
   }
@@ -781,7 +1003,7 @@ function matchesExplicitRoleTokens(
   return queryFallbacks ? candidateTokens.includes(role) : candidateTokens[0] === role;
 }
 
-function isStatefulRegExp(matcher: string | RegExp): boolean {
+function isStatefulRegExp(matcher: Matcher): boolean {
   return matcher instanceof RegExp && (matcher.global || matcher.sticky);
 }
 
@@ -857,13 +1079,13 @@ function matchesRoleOptions(
     descriptionMatcher !== undefined && isStatefulRegExp(descriptionMatcher);
 
   if (nameMatcher !== undefined && !hasStatefulName) {
-    if (!matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)) {
+    if (!matches(getAccessibleNameCandidate(el, container, context), el, nameMatcher)) {
       return false;
     }
   }
 
   if (descriptionMatcher !== undefined && !hasStatefulDescription) {
-    if (!matchesText(getAccessibleDescription(el, container, context), descriptionMatcher)) {
+    if (!matches(getAccessibleDescription(el, container, context), el, descriptionMatcher)) {
       return false;
     }
   }
@@ -874,14 +1096,14 @@ function matchesRoleOptions(
 
   if (
     hasStatefulName &&
-    !matchesText(getAccessibleNameCandidate(el, container, context), nameMatcher)
+    !matches(getAccessibleNameCandidate(el, container, context), el, nameMatcher)
   ) {
     return false;
   }
 
   if (
     hasStatefulDescription &&
-    !matchesText(getAccessibleDescription(el, container, context), descriptionMatcher)
+    !matches(getAccessibleDescription(el, container, context), el, descriptionMatcher)
   ) {
     return false;
   }
@@ -890,8 +1112,7 @@ function matchesRoleOptions(
 }
 
 function createQueryError(message: string, container: Element): Error {
-  const snapshot = prettyDOM(container);
-  return new Error(snapshot ? `${message}\n\n${snapshot}` : message);
+  return config.getElementError(message, container);
 }
 
 /**
@@ -950,61 +1171,91 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     }
   };
 
+  const selectSingle = (
+    matchedElements: HTMLElement[],
+    getMultipleErrorMessage: () => string,
+  ): HTMLElement | null => {
+    if (matchedElements.length > 1) {
+      throw createQueryError(getMultipleErrorMessage(), container);
+    }
+    return matchedElements[0] ?? null;
+  };
+
   // --- Text queries ---
 
-  const queryAllByText = (text: string | RegExp): HTMLElement[] => {
-    const all = Array.from(container.querySelectorAll<HTMLElement>('*'));
+  const queryAllByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+    const selector = options?.selector ?? '*';
+    const ignoreSelector = resolveIgnoreSelector(options?.ignore);
+    const all = Array.from(container.querySelectorAll<HTMLElement>(selector));
     return all.filter((el) => {
+      if (ignoreSelector && el.matches(ignoreSelector)) {
+        return false;
+      }
       if (el.children.length > 0) {
         const directText = Array.from(el.childNodes)
           .filter((n) => n.nodeType === Node.TEXT_NODE)
           .map((n) => n.textContent ?? '')
           .join(' ');
-        return matchesText(directText, text);
+        return matches(directText, el, text, options);
       }
-      return matchesText(el.textContent, text);
+      return matches(el.textContent, el, text, options);
     });
   };
 
-  const queryByText = (text: string | RegExp): HTMLElement | null =>
-    queryAllByText(text)[0] ?? null;
+  const queryByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByText(text, options),
+      () => `Found multiple elements with text: ${String(text)}`,
+    );
 
-  const getByText = (text: string | RegExp): HTMLElement => {
-    const match = queryByText(text);
+  const getByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement => {
+    const match = queryByText(text, options);
     if (!match) {
       throw createQueryError(`Unable to find element with text: ${String(text)}`, container);
     }
     return match;
   };
 
-  const getAllByText = (text: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByText(text);
-    if (matches.length === 0) {
+  const getAllByText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByText(text, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(`Unable to find any elements with text: ${String(text)}`, container);
     }
-    return matches;
+    return matchedElements;
   };
 
-  const findByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByText(text),
+  const findByText = (
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByText(text, resolved.matcherOptions),
       () => `Unable to find element with text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
-  const findAllByText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByText(text),
+  const findAllByText = (
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByText(text, resolved.matcherOptions),
       () => `Unable to find any elements with text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   // --- Role queries ---
 
   const findRoleMatches = (
     role: string,
     options: ByRoleOptions | undefined,
-    firstOnly: boolean,
+    maxMatches?: number,
   ): HTMLElement[] => {
     const trimmedRole = role.trim();
     if (!trimmedRole) {
@@ -1017,26 +1268,30 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
       : explicitRoleSelector;
     const candidates = container.querySelectorAll<HTMLElement>(selector);
     const context = createRoleQueryContext();
-    const matches: HTMLElement[] = [];
+    const matchedElements: HTMLElement[] = [];
 
     for (let i = 0; i < candidates.length; i++) {
       const el = candidates[i];
       if (matchesRoleOptions(el, trimmedRole, roleDefinition, container, context, options)) {
-        matches.push(el);
-        if (firstOnly) {
+        matchedElements.push(el);
+        if (maxMatches !== undefined && matchedElements.length >= maxMatches) {
           break;
         }
       }
     }
 
-    return matches;
+    return matchedElements;
   };
 
   const queryAllByRole = (role: string, options?: ByRoleOptions): HTMLElement[] =>
-    findRoleMatches(role, options, false);
+    findRoleMatches(role, options);
 
   const queryByRole = (role: string, options?: ByRoleOptions): HTMLElement | null =>
-    findRoleMatches(role, options, true)[0] ?? null;
+    selectSingle(
+      findRoleMatches(role, options, 2),
+      () =>
+        `Found multiple elements with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
+    );
 
   const getByRole = (role: string, options?: ByRoleOptions): HTMLElement => {
     const match = queryByRole(role, options);
@@ -1050,14 +1305,14 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
   };
 
   const getAllByRole = (role: string, options?: ByRoleOptions): HTMLElement[] => {
-    const matches = queryAllByRole(role, options);
-    if (matches.length === 0) {
+    const matchedElements = queryAllByRole(role, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
         `Unable to find any elements with role "${role}"${options?.name ? ` and name "${String(options.name)}"` : ''}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
   const findByRole = (
@@ -1086,135 +1341,181 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
 
   // --- LabelText queries ---
 
-  const queryAllByLabelText = (text: string | RegExp): HTMLElement[] => {
-    const matches = new Set<HTMLElement>();
+  const queryAllByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+    const selector = options?.selector ?? '*';
+    const ignoreSelector = resolveIgnoreSelector(options?.ignore);
+    const matchedElements = new Set<HTMLElement>();
 
     for (const el of Array.from(container.querySelectorAll<HTMLElement>('[aria-label]'))) {
-      if (matchesText(el.getAttribute('aria-label'), text)) {
-        matches.add(el);
+      if (ignoreSelector && el.matches(ignoreSelector)) {
+        continue;
+      }
+      if (matches(el.getAttribute('aria-label'), el, text, options)) {
+        matchedElements.add(el);
       }
     }
 
     const labels = Array.from(container.querySelectorAll<HTMLLabelElement>('label'));
     for (const label of labels) {
-      if (!matchesText(label.textContent, text)) continue;
+      if (ignoreSelector && label.matches(ignoreSelector)) {
+        continue;
+      }
+      const labelText = label.querySelector('input, textarea, select')
+        ? getLabelTextExcludingControls(label)
+        : label.textContent;
+      if (!matches(labelText, label, text, options)) continue;
       if (label.htmlFor) {
         const escapedId = escapeCssIdentifier(label.htmlFor);
         const target = container.querySelector<HTMLElement>(`#${escapedId}`);
         if (target) {
-          matches.add(target);
+          matchedElements.add(target);
           continue;
         }
       }
       const nested = label.querySelector<HTMLElement>('input, textarea, select');
       if (nested) {
-        matches.add(nested);
+        matchedElements.add(nested);
       }
     }
 
-    return Array.from(matches);
+    return Array.from(matchedElements).filter((el) => {
+      if (ignoreSelector && el.matches(ignoreSelector)) {
+        return false;
+      }
+      return selector === '*' || el.matches(selector);
+    });
   };
 
-  const queryByLabelText = (text: string | RegExp): HTMLElement | null =>
-    queryAllByLabelText(text)[0] ?? null;
+  const queryByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByLabelText(text, options),
+      () => `Found multiple form controls with label: ${String(text)}`,
+    );
 
-  const getByLabelText = (text: string | RegExp): HTMLElement => {
-    const match = queryByLabelText(text);
+  const getByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement => {
+    const match = queryByLabelText(text, options);
     if (!match) {
       throw createQueryError(`Unable to find form control with label: ${String(text)}`, container);
     }
     return match;
   };
 
-  const getAllByLabelText = (text: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByLabelText(text);
-    if (matches.length === 0) {
+  const getAllByLabelText = (text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByLabelText(text, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
         `Unable to find any form controls with label: ${String(text)}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
-  const findByLabelText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByLabelText(text),
+  const findByLabelText = (
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByLabelText(text, resolved.matcherOptions),
       () => `Unable to find form control with label: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByLabelText = (
-    text: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByLabelText(text),
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByLabelText(text, resolved.matcherOptions),
       () => `Unable to find any form controls with label: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   // --- TestId queries ---
 
-  const queryAllByTestId = (testId: string | RegExp): HTMLElement[] =>
-    Array.from(container.querySelectorAll<HTMLElement>('[data-testid]')).filter((el) =>
-      matchesExactOrRegExp(el.getAttribute('data-testid'), testId),
+  const queryAllByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const attr = config.testIdAttribute;
+    const escapedAttr = escapeCssIdentifier(attr);
+    return Array.from(container.querySelectorAll<HTMLElement>(`[${escapedAttr}]`)).filter((el) =>
+      matches(el.getAttribute(attr), el, testId, options),
+    );
+  };
+
+  const queryByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByTestId(testId, options),
+      () => `Found multiple elements with ${config.testIdAttribute}: ${String(testId)}`,
     );
 
-  const queryByTestId = (testId: string | RegExp): HTMLElement | null =>
-    queryAllByTestId(testId)[0] ?? null;
-
-  const getByTestId = (testId: string | RegExp): HTMLElement => {
-    const match = queryByTestId(testId);
+  const getByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement => {
+    const match = queryByTestId(testId, options);
     if (!match) {
       throw createQueryError(
-        `Unable to find element with data-testid: ${String(testId)}`,
+        `Unable to find element with ${config.testIdAttribute}: ${String(testId)}`,
         container,
       );
     }
     return match;
   };
 
-  const getAllByTestId = (testId: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByTestId(testId);
-    if (matches.length === 0) {
+  const getAllByTestId = (testId: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByTestId(testId, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
-        `Unable to find any elements with data-testid: ${String(testId)}`,
+        `Unable to find any elements with ${config.testIdAttribute}: ${String(testId)}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
-  const findByTestId = (testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByTestId(testId),
-      () => `Unable to find element with data-testid: ${String(testId)}`,
-      options,
+  const findByTestId = (
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByTestId(testId, resolved.matcherOptions),
+      () => `Unable to find element with ${config.testIdAttribute}: ${String(testId)}`,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByTestId = (
-    testId: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByTestId(testId),
-      () => `Unable to find any elements with data-testid: ${String(testId)}`,
-      options,
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByTestId(testId, resolved.matcherOptions),
+      () => `Unable to find any elements with ${config.testIdAttribute}: ${String(testId)}`,
+      resolved.waitForOptions,
     );
+  };
 
   // --- PlaceholderText queries ---
 
-  const queryAllByPlaceholderText = (text: string | RegExp): HTMLElement[] =>
+  const queryAllByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>('[placeholder]')).filter((el) =>
-      matchesText(el.getAttribute('placeholder'), text),
+      matches(el.getAttribute('placeholder'), el, text, options),
     );
 
-  const queryByPlaceholderText = (text: string | RegExp): HTMLElement | null =>
-    queryAllByPlaceholderText(text)[0] ?? null;
+  const queryByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByPlaceholderText(text, options),
+      () => `Found multiple elements with placeholder text: ${String(text)}`,
+    );
 
-  const getByPlaceholderText = (text: string | RegExp): HTMLElement => {
-    const match = queryByPlaceholderText(text);
+  const getByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement => {
+    const match = queryByPlaceholderText(text, options);
     if (!match) {
       throw createQueryError(
         `Unable to find element with placeholder text: ${String(text)}`,
@@ -1224,65 +1525,74 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     return match;
   };
 
-  const getAllByPlaceholderText = (text: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByPlaceholderText(text);
-    if (matches.length === 0) {
+  const getAllByPlaceholderText = (text: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByPlaceholderText(text, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
         `Unable to find any elements with placeholder text: ${String(text)}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
   const findByPlaceholderText = (
-    text: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByPlaceholderText(text),
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByPlaceholderText(text, resolved.matcherOptions),
       () => `Unable to find element with placeholder text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByPlaceholderText = (
-    text: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByPlaceholderText(text),
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByPlaceholderText(text, resolved.matcherOptions),
       () => `Unable to find any elements with placeholder text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   // --- DisplayValue queries ---
 
-  const queryAllByDisplayValue = (value: string | RegExp): HTMLElement[] =>
+  const queryAllByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>('input, textarea, select')).filter((el) => {
       if (el.tagName === 'INPUT') {
         const input = el as HTMLInputElement;
         if (input.type === 'checkbox' || input.type === 'radio') {
           return false;
         }
-        return matchesText(input.value, value);
+        return matches(input.value, el, value, options);
       }
       if (el.tagName === 'TEXTAREA') {
-        return matchesText((el as HTMLTextAreaElement).value, value);
+        return matches((el as HTMLTextAreaElement).value, el, value, options);
       }
       if (el.tagName === 'SELECT') {
         const select = el as HTMLSelectElement;
         return Array.from(select.options).some(
-          (option) => option.selected && matchesText(option.textContent, value),
+          (option) => option.selected && matches(option.textContent, el, value, options),
         );
       }
       return false;
     });
 
-  const queryByDisplayValue = (value: string | RegExp): HTMLElement | null =>
-    queryAllByDisplayValue(value)[0] ?? null;
+  const queryByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByDisplayValue(value, options),
+      () => `Found multiple elements with display value: ${String(value)}`,
+    );
 
-  const getByDisplayValue = (value: string | RegExp): HTMLElement => {
-    const match = queryByDisplayValue(value);
+  const getByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement => {
+    const match = queryByDisplayValue(value, options);
     if (!match) {
       throw createQueryError(
         `Unable to find element with display value: ${String(value)}`,
@@ -1292,40 +1602,46 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
     return match;
   };
 
-  const getAllByDisplayValue = (value: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByDisplayValue(value);
-    if (matches.length === 0) {
+  const getAllByDisplayValue = (value: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByDisplayValue(value, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
         `Unable to find any elements with display value: ${String(value)}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
   const findByDisplayValue = (
-    value: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByDisplayValue(value),
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByDisplayValue(value, resolved.matcherOptions),
       () => `Unable to find element with display value: ${String(value)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByDisplayValue = (
-    value: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByDisplayValue(value),
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByDisplayValue(value, resolved.matcherOptions),
       () => `Unable to find any elements with display value: ${String(value)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   // --- AltText queries ---
 
-  const queryAllByAltText = (text: string | RegExp): HTMLElement[] =>
+  const queryAllByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>('[alt]')).filter((el) => {
       const tag = el.tagName;
       const isAltEligible =
@@ -1333,96 +1649,120 @@ export function createQueries(container: Element, onPoll?: () => void): BoundQue
         tag === 'AREA' ||
         (tag === 'INPUT' && (el as HTMLInputElement).type === 'image') ||
         tag.includes('-');
-      return isAltEligible && matchesText(el.getAttribute('alt'), text);
+      return isAltEligible && matches(el.getAttribute('alt'), el, text, options);
     });
 
-  const queryByAltText = (text: string | RegExp): HTMLElement | null =>
-    queryAllByAltText(text)[0] ?? null;
+  const queryByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByAltText(text, options),
+      () => `Found multiple elements with alt text: ${String(text)}`,
+    );
 
-  const getByAltText = (text: string | RegExp): HTMLElement => {
-    const match = queryByAltText(text);
+  const getByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement => {
+    const match = queryByAltText(text, options);
     if (!match) {
       throw createQueryError(`Unable to find element with alt text: ${String(text)}`, container);
     }
     return match;
   };
 
-  const getAllByAltText = (text: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByAltText(text);
-    if (matches.length === 0) {
+  const getAllByAltText = (text: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByAltText(text, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(
         `Unable to find any elements with alt text: ${String(text)}`,
         container,
       );
     }
-    return matches;
+    return matchedElements;
   };
 
-  const findByAltText = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByAltText(text),
+  const findByAltText = (
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByAltText(text, resolved.matcherOptions),
       () => `Unable to find element with alt text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByAltText = (
-    text: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByAltText(text),
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByAltText(text, resolved.matcherOptions),
       () => `Unable to find any elements with alt text: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   // --- Title queries ---
 
-  const queryAllByTitle = (text: string | RegExp): HTMLElement[] =>
+  const queryAllByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>('[title], svg title')).filter((el) => {
-      if (el.hasAttribute('title') && matchesText(el.getAttribute('title'), text)) {
+      if (el.hasAttribute('title') && matches(el.getAttribute('title'), el, text, options)) {
         return true;
       }
       if (el.tagName.toLowerCase() === 'title' && el.closest('svg') !== null) {
-        return matchesText(el.textContent, text);
+        return matches(el.textContent, el, text, options);
       }
       return false;
     });
 
-  const queryByTitle = (text: string | RegExp): HTMLElement | null =>
-    queryAllByTitle(text)[0] ?? null;
+  const queryByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement | null =>
+    selectSingle(
+      queryAllByTitle(text, options),
+      () => `Found multiple elements with title: ${String(text)}`,
+    );
 
-  const getByTitle = (text: string | RegExp): HTMLElement => {
-    const match = queryByTitle(text);
+  const getByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement => {
+    const match = queryByTitle(text, options);
     if (!match) {
       throw createQueryError(`Unable to find element with title: ${String(text)}`, container);
     }
     return match;
   };
 
-  const getAllByTitle = (text: string | RegExp): HTMLElement[] => {
-    const matches = queryAllByTitle(text);
-    if (matches.length === 0) {
+  const getAllByTitle = (text: Matcher, options?: MatcherOptions): HTMLElement[] => {
+    const matchedElements = queryAllByTitle(text, options);
+    if (matchedElements.length === 0) {
       throw createQueryError(`Unable to find any elements with title: ${String(text)}`, container);
     }
-    return matches;
+    return matchedElements;
   };
 
-  const findByTitle = (text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> =>
-    findSingle(
-      () => queryByTitle(text),
+  const findByTitle = (
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findSingle(
+      () => queryByTitle(text, resolved.matcherOptions),
       () => `Unable to find element with title: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   const findAllByTitle = (
-    text: string | RegExp,
-    options?: WaitForOptions,
-  ): Promise<HTMLElement[]> =>
-    findMultiple(
-      () => queryAllByTitle(text),
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> => {
+    const resolved = resolveFindOptions(options, waitForOptions);
+    return findMultiple(
+      () => queryAllByTitle(text, resolved.matcherOptions),
       () => `Unable to find any elements with title: ${String(text)}`,
-      options,
+      resolved.waitForOptions,
     );
+  };
 
   return {
     queryAllByText,

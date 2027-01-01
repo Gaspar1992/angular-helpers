@@ -3278,4 +3278,272 @@ describe('injectAiAgent', () => {
     expect(primaryProvider.createSession).not.toHaveBeenCalled();
     expect(backupProvider.createSession).toHaveBeenCalledTimes(1);
   });
+
+  it('persists setMessages() array and functional updater updates and respects load-token staleness guards', async () => {
+    const savedByThread = new Map<string, readonly AiChatMessage[]>();
+    const pendingRejectors: ((err: unknown) => void)[] = [];
+    let holdNextSave = false;
+
+    const adapter: AiChatPersistenceAdapter = {
+      load: vi.fn(async (id: string) => savedByThread.get(id) ?? null),
+      save: vi.fn((id: string, msgs: readonly AiChatMessage[]) => {
+        if (holdNextSave) {
+          holdNextSave = false;
+          return new Promise<void>((_resolve, reject) => {
+            pendingRejectors.push(reject);
+          });
+        }
+        savedByThread.set(id, [...msgs]);
+        return Promise.resolve();
+      }),
+    };
+
+    const threadId = signal<string | null>('agent-t1');
+    const onPersistenceError = vi.fn();
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withChatPersistence(adapter))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        threadId,
+        persistence: { onError: onPersistenceError },
+      }),
+    );
+    TestBed.flushEffects();
+    await Promise.resolve();
+
+    agent.setMessages([
+      { id: 'u1', role: 'user', content: 'Initial agent prompt', createdAt: new Date() },
+    ]);
+    await vi.waitFor(() => {
+      expect(savedByThread.get('agent-t1')?.map((m) => m.id)).toEqual(['u1']);
+    });
+
+    // Functional updater transforms current snapshot and persists
+    agent.setMessages((prev) => [
+      ...prev,
+      { id: 'a1', role: 'assistant', content: 'Initial agent reply', createdAt: new Date() },
+    ]);
+    await vi.waitFor(() => {
+      expect(savedByThread.get('agent-t1')?.map((m) => m.id)).toEqual(['u1', 'a1']);
+    });
+
+    // Stale save error after thread switch is ignored
+    holdNextSave = true;
+    agent.setMessages([
+      { id: 'stale', role: 'user', content: 'Stale agent write', createdAt: new Date() },
+    ]);
+    threadId.set('agent-t2');
+    TestBed.flushEffects();
+
+    pendingRejectors[0]?.(new Error('Stale agent save failed'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(agent.persistenceError()).toBeNull();
+    expect(onPersistenceError).not.toHaveBeenCalled();
+
+    // Switching back restores persisted history
+    threadId.set('agent-t1');
+    TestBed.flushEffects();
+    await vi.waitFor(() => {
+      expect(agent.messages().map((m) => m.id)).toEqual(['u1', 'a1']);
+    });
+  });
+
+  it('supports editMessage() and regenerate() while cleanly resetting pending approvals, steps, and session sync state', async () => {
+    const gatedTool = defineAiTool({
+      name: 'delete_record',
+      description: 'Deletes a record',
+      needsApproval: true,
+      execute: vi.fn().mockReturnValue({ deleted: true }),
+    });
+
+    let sessionIdx = 0;
+    const capturedInitialPrompts: unknown[] = [];
+    const sessions: AiSession[] = [];
+
+    const createSessionSpy = vi
+      .fn()
+      .mockImplementation(async (opts: { initialPrompts?: unknown }) => {
+        capturedInitialPrompts.push(opts.initialPrompts);
+        const idx = ++sessionIdx;
+        const session = makeMockSession({
+          promptToolTurn: vi.fn().mockImplementation(async () => {
+            if (idx === 1) {
+              // Turn 1: final reply; Turn 2: trigger approval-gated tool call
+              const callCount = (session.promptToolTurn as ReturnType<typeof vi.fn>).mock.calls
+                .length;
+              if (callCount === 1) {
+                return { text: 'Answer 1' };
+              }
+              return {
+                toolCalls: [{ id: 'tc-gate', name: 'delete_record', args: { id: '9' } }],
+              };
+            }
+            if (idx === 2) {
+              return { text: 'Edited Branch Answer' };
+            }
+            return { text: 'Regenerated Answer' };
+          }),
+        });
+        sessions.push(session);
+        return session;
+      });
+
+    const fallback: AiProvider = {
+      kind: 'fallback',
+      availability: vi.fn().mockResolvedValue('available'),
+      createSession: createSessionSpy,
+    };
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    let seq = 0;
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        tools: [gatedTool],
+        generateId: () => `ag-${++seq}`,
+      }),
+    );
+
+    await agent.run('Question 1');
+    const firstUserId = agent.messages()[0].id;
+    const firstAssistantId = agent.messages()[1].id;
+
+    // Invalid edit targets reject without mutating state
+    await expect(agent.editMessage('missing-id', 'Nope')).rejects.toThrow(/was not found/);
+    await expect(agent.editMessage(firstAssistantId, 'Nope')).rejects.toThrow(
+      /only user messages can be edited/,
+    );
+
+    // Start turn 2 which pauses in awaiting-approval
+    const pausedRun = agent.run('Delete record 9');
+    await vi.waitFor(() => {
+      expect(agent.status()).toBe('awaiting-approval');
+      expect(agent.pendingApprovals()).toHaveLength(1);
+      expect(agent.steps()).toHaveLength(1);
+    });
+
+    const secondUserId = agent.messages()[2].id;
+
+    // Branch via editMessage() while approval is pending
+    const editedReply = await agent.editMessage(secondUserId, 'Actually just summarize');
+    await pausedRun;
+
+    expect(editedReply?.content).toBe('Edited Branch Answer');
+    expect(agent.status()).toBe('ready');
+    expect(agent.pendingApprovals()).toEqual([]);
+    expect(gatedTool.execute).not.toHaveBeenCalled();
+    expect(sessions[0].destroy).toHaveBeenCalledTimes(1);
+    expect(capturedInitialPrompts[1]).toEqual([
+      { role: 'user', content: 'Question 1' },
+      { role: 'assistant', content: 'Answer 1' },
+    ]);
+    expect(agent.messages().map((m) => [m.id, m.role, m.content])).toEqual([
+      [firstUserId, 'user', 'Question 1'],
+      [firstAssistantId, 'assistant', 'Answer 1'],
+      [secondUserId, 'user', 'Actually just summarize'],
+      [editedReply?.id, 'assistant', 'Edited Branch Answer'],
+    ]);
+
+    // Regenerate from the latest assistant turn
+    const regenReply = await agent.regenerate();
+    expect(regenReply?.content).toBe('Regenerated Answer');
+    expect(sessions[1].destroy).toHaveBeenCalledTimes(1);
+    expect(agent.messages().map((m) => [m.role, m.content])).toEqual([
+      ['user', 'Question 1'],
+      ['assistant', 'Answer 1'],
+      ['user', 'Actually just summarize'],
+      ['assistant', 'Regenerated Answer'],
+    ]);
+  });
+
+  it('supports clearError(), onFinish, and onError hooks with callback error isolation and skips hooks on stop()', async () => {
+    const finishEvents: unknown[] = [];
+    const errorEvents: unknown[] = [];
+    const onFinish = vi.fn(async (event: unknown) => {
+      finishEvents.push(event);
+      throw new Error('Callback bug in onFinish');
+    });
+    const onError = vi.fn(async (err: unknown) => {
+      errorEvents.push(err);
+      throw new Error('Callback bug in onError');
+    });
+
+    let mode: 'ok' | 'fail' | 'abort' = 'ok';
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => {
+      releaseAbort = resolve;
+    });
+
+    const session = makeMockSession({
+      promptStreaming: vi.fn().mockImplementation(async function* () {
+        if (mode === 'fail') {
+          throw new Error('Agent provider failure');
+        }
+        if (mode === 'abort') {
+          yield 'Partial';
+          await abortGate;
+          yield 'Ignored';
+          return;
+        }
+        yield 'Final agent response';
+      }),
+    });
+    const fallback = makeMockProvider('fallback', 'available', session);
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const agent = TestBed.runInInjectionContext(() =>
+      injectAiAgent({
+        onFinish,
+        onError,
+      }),
+    );
+
+    // Normal completion triggers onFinish (with error isolation)
+    const reply = await agent.run('Hello');
+    expect(reply?.content).toBe('Final agent response');
+    expect(agent.status()).toBe('ready');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(finishEvents[0]).toEqual({
+      message: reply,
+      messages: agent.messages(),
+      isAbort: false,
+    });
+    expect(onError).not.toHaveBeenCalled();
+
+    // Non-abort failure triggers onError and clearError() resets status/error without erasing messages
+    mode = 'fail';
+    await expect(agent.run('Fail')).rejects.toThrow('Agent provider failure');
+    expect(agent.status()).toBe('error');
+    expect(agent.error()).toBeInstanceOf(Error);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((errorEvents[0] as Error).message).toBe('Agent provider failure');
+
+    const msgCountBeforeClear = agent.messages().length;
+    agent.clearError();
+    expect(agent.error()).toBeNull();
+    expect(agent.status()).toBe('ready');
+    expect(agent.messages()).toHaveLength(msgCountBeforeClear);
+
+    // Intentional stop() skips both onFinish and onError
+    mode = 'abort';
+    const pending = agent.run('Stop me');
+    await new Promise((r) => setTimeout(r, 0));
+    agent.stop();
+    releaseAbort();
+    await pending;
+
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(agent.status()).toBe('ready');
+  });
 });

@@ -1719,4 +1719,288 @@ export class WebSerialDemoComponent {
   }
 }`,
   },
+  {
+    id: 'inject-user-media',
+    name: 'injectUserMedia',
+    symbolKind: 'function',
+    apiName: 'injectUserMedia',
+    description: `Signal-driven \`navigator.mediaDevices.getUserMedia()\` primitive with reactive \`MaybeSignal<MediaStreamConstraints>\` auto-switching, stale async guards, SSR safety, and automatic \`DestroyRef\` track cleanup.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: true,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
+    category: 'media-device',
+    ssrSupport: 'ssr-safe',
+    related: ['camera', 'inject-display-media', 'inject-media-devices-list'],
+    notes: [
+      'Works zero-config without registering provideCamera() or provideMediaDevices().',
+      'Automatically restarts an active stream when a reactive constraints signal changes (set autoSwitch: false to disable).',
+      'Stops all active MediaStreamTrack instances automatically on DestroyRef.onDestroy.',
+      'SSR-safe: returns isSupported = false on the server without touching navigator.mediaDevices.',
+    ],
+    methods: [
+      {
+        name: 'injectUserMedia',
+        signature: 'injectUserMedia(options?: UserMediaOptions): UserMediaRef',
+        description:
+          'Creates a signal-driven user media controller with stream, enabled, isSupported, error, start(), stop(), and restart().',
+        returns: 'UserMediaRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectUserMedia',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'UserMediaRef',
+      description:
+        'Zero-config reactive getUserMedia primitive with automatic constraint switching and DestroyRef cleanup.',
+      fields: [
+        {
+          name: 'stream',
+          type: 'Signal<MediaStream | null>',
+          description: 'Currently active MediaStream, or null when stopped.',
+        },
+        {
+          name: 'enabled',
+          type: 'Signal<boolean>',
+          description: 'Whether a user media stream is currently active.',
+        },
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'Whether navigator.mediaDevices.getUserMedia is supported.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<Error | null>',
+          description: 'Latest error encountered while requesting user media, or null.',
+        },
+        {
+          name: 'start / stop / restart',
+          type: '() => Promise<MediaStream | null> | void',
+          description: 'Imperative controls to start, stop, or restart the active media stream.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectUserMedia } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-user-media-fn-demo',
+  template: \`
+    <p>Active: {{ media.enabled() }}</p>
+    <button type="button" (click)="media.start()">Start</button>
+    <button type="button" (click)="media.stop()">Stop</button>
+  \`,
+})
+export class UserMediaFnDemoComponent {
+  protected readonly media = injectUserMedia({ constraints: { video: true, audio: false } });
+}`,
+    },
+    example: `import { Component, signal } from '@angular/core';
+import { injectUserMedia } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-user-media-demo',
+  template: \`
+    <p>Supported: {{ media.isSupported() }}</p>
+    <p>Streaming: {{ media.enabled() }}</p>
+    <button type="button" (click)="media.start()">Start Camera</button>
+    <button type="button" (click)="media.stop()">Stop Camera</button>
+  \`,
+})
+export class UserMediaDemoComponent {
+  protected readonly constraints = signal<MediaStreamConstraints>({ video: true, audio: false });
+  protected readonly media = injectUserMedia({ constraints: this.constraints });
+}`,
+  },
+  {
+    id: 'inject-display-media',
+    name: 'injectDisplayMedia',
+    symbolKind: 'function',
+    apiName: 'injectDisplayMedia',
+    description: `Signal-driven \`navigator.mediaDevices.getDisplayMedia()\` primitive for screen, window, and tab capture with per-track \`ended\` listeners, SSR safety, and automatic \`DestroyRef\` cleanup.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: true,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
+    category: 'media-device',
+    ssrSupport: 'ssr-safe',
+    related: ['media-devices', 'inject-user-media', 'inject-media-devices-list'],
+    notes: [
+      'Works zero-config without registering provideCamera() or provideMediaDevices().',
+      'Attaches ended listeners to every active track so clicking the browser stop-sharing control resets stream and enabled cleanly.',
+      'Stops all active display tracks and detaches listeners automatically on DestroyRef.onDestroy.',
+      'SSR-safe: returns isSupported = false on the server without touching navigator.mediaDevices.',
+    ],
+    methods: [
+      {
+        name: 'injectDisplayMedia',
+        signature: 'injectDisplayMedia(options?: DisplayMediaOptions): DisplayMediaRef',
+        description:
+          'Creates a signal-driven screen capture controller with stream, enabled, isSupported, error, start(), and stop().',
+        returns: 'DisplayMediaRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectDisplayMedia',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'DisplayMediaRef',
+      description:
+        'Zero-config reactive getDisplayMedia primitive with browser stop-sharing synchronization and DestroyRef cleanup.',
+      fields: [
+        {
+          name: 'stream',
+          type: 'Signal<MediaStream | null>',
+          description: 'Currently active display capture MediaStream, or null when stopped.',
+        },
+        {
+          name: 'enabled',
+          type: 'Signal<boolean>',
+          description: 'Whether a display media stream is currently active.',
+        },
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'Whether navigator.mediaDevices.getDisplayMedia is supported.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<Error | null>',
+          description: 'Latest error encountered while requesting display media, or null.',
+        },
+        {
+          name: 'start / stop',
+          type: '(constraints?: DisplayMediaStreamOptions) => Promise<MediaStream | null> | void',
+          description: 'Starts screen capture or stops all active tracks and detaches listeners.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectDisplayMedia } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-display-media-fn-demo',
+  template: \`
+    <p>Sharing: {{ display.enabled() }}</p>
+    <button type="button" (click)="display.start()">Share Screen</button>
+    <button type="button" (click)="display.stop()">Stop Sharing</button>
+  \`,
+})
+export class DisplayMediaFnDemoComponent {
+  protected readonly display = injectDisplayMedia({ video: true, audio: false });
+}`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectDisplayMedia } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-display-media-demo',
+  template: \`
+    <p>Supported: {{ display.isSupported() }}</p>
+    <p>Active: {{ display.enabled() }}</p>
+    <button type="button" (click)="display.start()">Start Capture</button>
+    <button type="button" (click)="display.stop()">Stop Capture</button>
+  \`,
+})
+export class DisplayMediaDemoComponent {
+  protected readonly display = injectDisplayMedia();
+}`,
+  },
+  {
+    id: 'inject-media-devices-list',
+    name: 'injectMediaDevicesList',
+    symbolKind: 'function',
+    apiName: 'injectMediaDevicesList',
+    description: `Signal-driven reactive media device enumeration primitive exposing filtered camera, microphone, and speaker signals, permission-aware label hydration, \`devicechange\` subscription, and \`DestroyRef\` cleanup.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis',
+    requiresSecureContext: true,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari ✓ · Edge ✓ + SSR (Node)',
+    category: 'media-device',
+    ssrSupport: 'ssr-safe',
+    related: ['media-devices', 'inject-user-media', 'inject-display-media'],
+    notes: [
+      'Works zero-config without registering provideCamera() or provideMediaDevices().',
+      'ensurePermissions() requests a temporary getUserMedia stream, stops all temporary tracks immediately, and re-enumerates devices to hydrate labels.',
+      'Subscribes to navigator.mediaDevices devicechange events and removes the listener on DestroyRef.onDestroy.',
+      'SSR-safe: returns isSupported = false and empty device lists on the server.',
+    ],
+    methods: [
+      {
+        name: 'injectMediaDevicesList',
+        signature: 'injectMediaDevicesList(options?: MediaDevicesListOptions): MediaDevicesListRef',
+        description:
+          'Enumerates media input/output devices reactively and exposes filtered signals plus ensurePermissions().',
+        returns: 'MediaDevicesListRef',
+      },
+    ],
+    fnVersion: {
+      name: 'injectMediaDevicesList',
+      importPath: '@angular-helpers/browser-web-apis',
+      returnType: 'MediaDevicesListRef',
+      description:
+        'Zero-config reactive media device list with filtered videoInputs, audioInputs, audioOutputs, and permission hydration.',
+      fields: [
+        {
+          name: 'devices',
+          type: 'Signal<MediaDeviceInfo[]>',
+          description: 'All enumerated MediaDeviceInfo entries.',
+        },
+        {
+          name: 'videoInputs / audioInputs / audioOutputs',
+          type: 'Signal<MediaDeviceInfo[]>',
+          description: 'Computed filtered lists for cameras, microphones, and speakers.',
+        },
+        {
+          name: 'permissionGranted',
+          type: 'Signal<boolean>',
+          description: 'Whether media permissions have been granted (device labels hydrated).',
+        },
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'Whether navigator.mediaDevices.enumerateDevices is supported.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<Error | null>',
+          description:
+            'Latest error encountered while enumerating devices or requesting permissions, or null.',
+        },
+        {
+          name: 'ensurePermissions',
+          type: '() => Promise<boolean>',
+          description:
+            'Requests temporary media access, stops temporary tracks immediately, and re-enumerates devices.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-media-devices-list-fn-demo',
+  template: \`
+    <p>Cameras: {{ mediaDevices.videoInputs().length }}</p>
+    <p>Microphones: {{ mediaDevices.audioInputs().length }}</p>
+    <button type="button" (click)="mediaDevices.ensurePermissions()">Unlock Labels</button>
+  \`,
+})
+export class MediaDevicesListFnDemoComponent {
+  protected readonly mediaDevices = injectMediaDevicesList();
+}`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectMediaDevicesList } from '@angular-helpers/browser-web-apis';
+
+@Component({
+  selector: 'app-media-devices-list-demo',
+  template: \`
+    <p>Cameras: {{ deviceList.videoInputs().length }}</p>
+    <p>Microphones: {{ deviceList.audioInputs().length }}</p>
+    <p>Speakers: {{ deviceList.audioOutputs().length }}</p>
+    <button type="button" (click)="deviceList.ensurePermissions()">Request Permissions</button>
+  \`,
+})
+export class MediaDevicesListDemoComponent {
+  protected readonly deviceList = injectMediaDevicesList();
+}`,
+  },
 ];

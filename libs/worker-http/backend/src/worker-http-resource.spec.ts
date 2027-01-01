@@ -846,4 +846,243 @@ describe('workerHttpResource', () => {
       removeDocSpy.mockRestore();
     }
   });
+
+  describe('sub-constructors (.text, .blob, .arrayBuffer)', () => {
+    it('workerHttpResource.text() sends responseType text and merges worker options and context', async () => {
+      const callerContext = new HttpContext().set(CUSTOM_FLAG, 'text-flag');
+
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource.text('/api/readme', {
+          worker: 'text-worker',
+          timeout: 3000,
+          context: callerContext,
+          workerContext: { cacheTags: ['docs'] },
+        }),
+      );
+
+      TestBed.tick();
+
+      const req = httpTesting.expectOne('/api/readme');
+      expect(req.request.responseType).toBe('text');
+      expect(req.request.context.get(WORKER_TARGET)).toBe('text-worker');
+      expect(req.request.context.get(WORKER_HTTP_TIMEOUT)).toBe(3000);
+      expect(req.request.context.get(CUSTOM_FLAG)).toBe('text-flag');
+      expect(req.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheTags: ['docs'] });
+
+      req.flush('# Hello Worker');
+      await appRef.whenStable();
+      const value: string | undefined = res.value();
+      expect(value).toBe('# Hello Worker');
+    });
+
+    it('workerHttpResource.text() supports parse and defaultValue when reactive factory is undefined', async () => {
+      const enabled = signal(false);
+
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource.text(
+          () => (enabled() ? { url: '/api/lines', worker: 'text-worker' } : undefined),
+          {
+            parse: (raw: string) => raw.split('\n').filter(Boolean),
+            defaultValue: ['fallback'],
+          },
+        ),
+      );
+
+      TestBed.tick();
+      httpTesting.expectNone('/api/lines');
+      expect(res.status()).toBe('idle');
+      const initialValue: string[] = res.value();
+      expect(initialValue).toEqual(['fallback']);
+
+      enabled.set(true);
+      TestBed.tick();
+
+      const req = httpTesting.expectOne('/api/lines');
+      expect(req.request.responseType).toBe('text');
+      expect(req.request.context.get(WORKER_TARGET)).toBe('text-worker');
+      req.flush('alpha\nbeta\n');
+      await appRef.whenStable();
+      expect(res.value()).toEqual(['alpha', 'beta']);
+    });
+
+    it('workerHttpResource.text() refetches with one-shot cacheBypass on window focus', async () => {
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource.text('/api/changelog', {
+          worker: 'docs',
+          workerContext: { cacheTags: ['changelog'] },
+          refetchOnWindowFocus: true,
+        }),
+      );
+
+      TestBed.tick();
+      const firstReq = httpTesting.expectOne('/api/changelog');
+      expect(firstReq.request.responseType).toBe('text');
+      expect(firstReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({
+        cacheTags: ['changelog'],
+      });
+      firstReq.flush('v1');
+      await appRef.whenStable();
+      expect(res.value()).toBe('v1');
+
+      window.dispatchEvent(new Event('focus'));
+      TestBed.tick();
+      const focusReq = httpTesting.expectOne('/api/changelog');
+      expect(focusReq.request.responseType).toBe('text');
+      expect(focusReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({
+        cacheTags: ['changelog'],
+        cacheBypass: true,
+      });
+      focusReq.flush('v2');
+      await appRef.whenStable();
+      expect(res.value()).toBe('v2');
+
+      res.reload();
+      TestBed.tick();
+      const reloadReq = httpTesting.expectOne('/api/changelog');
+      expect(reloadReq.request.responseType).toBe('text');
+      expect(reloadReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({
+        cacheTags: ['changelog'],
+      });
+      reloadReq.flush('v3');
+      await appRef.whenStable();
+      expect(res.value()).toBe('v3');
+    });
+
+    it('workerHttpResource.blob() sends responseType blob, merges worker context, and supports parse/defaultValue', async () => {
+      const docId = signal<string | undefined>(undefined);
+
+      const rawRes = TestBed.runInInjectionContext(() =>
+        workerHttpResource.blob('/api/avatar.png', {
+          worker: 'media',
+          timeout: 6000,
+          workerContext: { cacheTags: ['media'] },
+        }),
+      );
+
+      const parsedRes = TestBed.runInInjectionContext(() =>
+        workerHttpResource.blob(
+          () => {
+            const id = docId();
+            return id ? { url: `/api/files/${id}`, worker: 'media' } : undefined;
+          },
+          {
+            parse: (blob: Blob) => ({ size: blob.size, type: blob.type }),
+            defaultValue: { size: 0, type: 'empty' },
+          },
+        ),
+      );
+
+      TestBed.tick();
+      const rawReq = httpTesting.expectOne('/api/avatar.png');
+      expect(rawReq.request.responseType).toBe('blob');
+      expect(rawReq.request.context.get(WORKER_TARGET)).toBe('media');
+      expect(rawReq.request.context.get(WORKER_HTTP_TIMEOUT)).toBe(6000);
+      expect(rawReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheTags: ['media'] });
+
+      const pngBlob = new Blob(['png-bytes'], { type: 'image/png' });
+      rawReq.flush(pngBlob);
+      await appRef.whenStable();
+      const blobValue: Blob | undefined = rawRes.value();
+      expect(blobValue).toBeInstanceOf(Blob);
+      expect(blobValue?.type).toBe('image/png');
+
+      expect(parsedRes.status()).toBe('idle');
+      expect(parsedRes.value()).toEqual({ size: 0, type: 'empty' });
+
+      docId.set('report-1');
+      TestBed.tick();
+      const parsedReq = httpTesting.expectOne('/api/files/report-1');
+      expect(parsedReq.request.responseType).toBe('blob');
+      expect(parsedReq.request.context.get(WORKER_TARGET)).toBe('media');
+      const pdfBlob = new Blob(['pdf-content'], { type: 'application/pdf' });
+      parsedReq.flush(pdfBlob);
+      await appRef.whenStable();
+      expect(parsedRes.value()).toEqual({ size: pdfBlob.size, type: 'application/pdf' });
+    });
+
+    it('workerHttpResource.arrayBuffer() sends responseType arraybuffer, merges worker context, and supports parse/defaultValue', async () => {
+      const chunkId = signal<number | undefined>(undefined);
+
+      const rawRes = TestBed.runInInjectionContext(() =>
+        workerHttpResource.arrayBuffer('/api/binary', {
+          worker: 'binary-worker',
+          timeout: 7000,
+          workerContext: { cacheTags: ['binary'] },
+        }),
+      );
+
+      const parsedRes = TestBed.runInInjectionContext(() =>
+        workerHttpResource.arrayBuffer(
+          () => {
+            const id = chunkId();
+            return id !== undefined
+              ? { url: `/api/chunks/${id}`, worker: 'binary-worker' }
+              : undefined;
+          },
+          {
+            parse: (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer)),
+            defaultValue: [] as number[],
+          },
+        ),
+      );
+
+      TestBed.tick();
+      const rawReq = httpTesting.expectOne('/api/binary');
+      expect(rawReq.request.responseType).toBe('arraybuffer');
+      expect(rawReq.request.context.get(WORKER_TARGET)).toBe('binary-worker');
+      expect(rawReq.request.context.get(WORKER_HTTP_TIMEOUT)).toBe(7000);
+      expect(rawReq.request.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheTags: ['binary'] });
+
+      const payload = new Uint8Array([1, 2, 3, 4]).buffer;
+      rawReq.flush(payload);
+      await appRef.whenStable();
+      const bufferValue: ArrayBuffer | undefined = rawRes.value();
+      expect(bufferValue).toBeInstanceOf(ArrayBuffer);
+      expect(Array.from(new Uint8Array(bufferValue!))).toEqual([1, 2, 3, 4]);
+
+      expect(parsedRes.status()).toBe('idle');
+      expect(parsedRes.value()).toEqual([]);
+
+      chunkId.set(9);
+      TestBed.tick();
+      const parsedReq = httpTesting.expectOne('/api/chunks/9');
+      expect(parsedReq.request.responseType).toBe('arraybuffer');
+      expect(parsedReq.request.context.get(WORKER_TARGET)).toBe('binary-worker');
+      parsedReq.flush(new Uint8Array([10, 20, 30]).buffer);
+      await appRef.whenStable();
+      expect(parsedRes.value()).toEqual([10, 20, 30]);
+    });
+
+    it('resets pending cache bypass when a sub-constructor reactive factory transitions to undefined', async () => {
+      const active = signal(true);
+
+      const res = TestBed.runInInjectionContext(() =>
+        workerHttpResource.text(() => (active() ? '/api/ephemeral-text' : undefined), {
+          refetchOnWindowFocus: true,
+        }),
+      );
+
+      TestBed.tick();
+      httpTesting.expectOne('/api/ephemeral-text').flush('initial');
+      await appRef.whenStable();
+      expect(res.value()).toBe('initial');
+
+      // Trigger focus reload while active, then immediately go idle before tick flushes
+      window.dispatchEvent(new Event('focus'));
+      active.set(false);
+      TestBed.tick();
+      httpTesting.expectNone('/api/ephemeral-text');
+      expect(res.status()).toBe('idle');
+
+      // Re-enabling must not carry over the stale cacheBypass flag
+      active.set(true);
+      TestBed.tick();
+      const req = httpTesting.expectOne('/api/ephemeral-text');
+      expect(req.request.responseType).toBe('text');
+      expect(req.request.context.has(WORKER_HTTP_CONTEXT)).toBe(false);
+      req.flush('re-enabled');
+      await appRef.whenStable();
+      expect(res.value()).toBe('re-enabled');
+    });
+  });
 });

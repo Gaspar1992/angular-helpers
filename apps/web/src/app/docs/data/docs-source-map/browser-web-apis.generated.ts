@@ -32,7 +32,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/browser-web-apis/camera': {
     sourcePath: 'libs/browser-web-apis/media/src/services/camera.service.ts',
     startLine: 5,
-    endLine: 166,
+    endLine: 171,
   },
   '/docs/browser-web-apis/clipboard': {
     sourcePath: 'libs/browser-web-apis/clipboard/src/services/clipboard.service.ts',
@@ -139,6 +139,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 57,
     endLine: 129,
   },
+  '/docs/browser-web-apis/inject-display-media': {
+    sourcePath: 'libs/browser-web-apis/media/src/fns/inject-display-media.ts',
+    startLine: 46,
+    endLine: 161,
+  },
   '/docs/browser-web-apis/inject-document-title': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-document-title.ts',
     startLine: 37,
@@ -184,6 +189,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 143,
     endLine: 341,
   },
+  '/docs/browser-web-apis/inject-media-devices-list': {
+    sourcePath: 'libs/browser-web-apis/media/src/fns/inject-media-devices-list.ts',
+    startLine: 53,
+    endLine: 178,
+  },
   '/docs/browser-web-apis/inject-media-query': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-media-query.ts',
     startLine: 41,
@@ -208,6 +218,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
     startLine: 339,
     endLine: 757,
+  },
+  '/docs/browser-web-apis/inject-user-media': {
+    sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',
+    startLine: 63,
+    endLine: 176,
   },
   '/docs/browser-web-apis/inject-window-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-window-scroll.ts',

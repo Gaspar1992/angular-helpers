@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { prettyDOM } from './pretty-dom';
-import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
+import {
+  createQueries,
+  type BoundQueries,
+  type ByRoleOptions,
+  type Matcher,
+  type MatcherOptions,
+  type SelectorMatcherOptions,
+} from './queries';
 import { type WaitForOptions } from './wait-for';
 
 export interface Screen extends BoundQueries {
@@ -48,28 +55,36 @@ export const screen: Screen = {
 
   // --- Text queries ---
 
-  queryAllByText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByText(text);
+  queryAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByText(text, options);
   },
 
-  queryByText(text: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByText(text);
+  queryByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByText(text, options);
   },
 
-  getByText(text: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByText(text);
+  getByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement {
+    return getDocumentQueries().getByText(text, options);
   },
 
-  getAllByText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByText(text);
+  getAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByText(text, options);
   },
 
-  findByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByText(text, options);
+  findByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByText(text, options, waitForOptions);
   },
 
-  findAllByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByText(text, options);
+  findAllByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByText(text, options, waitForOptions);
   },
 
   // --- Role queries ---
@@ -108,160 +123,205 @@ export const screen: Screen = {
 
   // --- LabelText queries ---
 
-  queryAllByLabelText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByLabelText(text);
+  queryAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByLabelText(text, options);
   },
 
-  queryByLabelText(text: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByLabelText(text);
+  queryByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByLabelText(text, options);
   },
 
-  getByLabelText(text: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByLabelText(text);
+  getByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement {
+    return getDocumentQueries().getByLabelText(text, options);
   },
 
-  getAllByLabelText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByLabelText(text);
+  getAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByLabelText(text, options);
   },
 
-  findByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByLabelText(text, options);
+  findByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByLabelText(text, options, waitForOptions);
   },
 
-  findAllByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByLabelText(text, options);
+  findAllByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByLabelText(text, options, waitForOptions);
   },
 
   // --- TestId queries ---
 
-  queryAllByTestId(testId: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByTestId(testId);
+  queryAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByTestId(testId, options);
   },
 
-  queryByTestId(testId: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByTestId(testId);
+  queryByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByTestId(testId, options);
   },
 
-  getByTestId(testId: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByTestId(testId);
+  getByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement {
+    return getDocumentQueries().getByTestId(testId, options);
   },
 
-  getAllByTestId(testId: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByTestId(testId);
+  getAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByTestId(testId, options);
   },
 
-  findByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByTestId(testId, options);
+  findByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByTestId(testId, options, waitForOptions);
   },
 
-  findAllByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByTestId(testId, options);
+  findAllByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByTestId(testId, options, waitForOptions);
   },
 
   // --- PlaceholderText queries ---
 
-  queryAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByPlaceholderText(text);
+  queryAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByPlaceholderText(text, options);
   },
 
-  queryByPlaceholderText(text: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByPlaceholderText(text);
+  queryByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByPlaceholderText(text, options);
   },
 
-  getByPlaceholderText(text: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByPlaceholderText(text);
+  getByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return getDocumentQueries().getByPlaceholderText(text, options);
   },
 
-  getAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByPlaceholderText(text);
+  getAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByPlaceholderText(text, options);
   },
 
-  findByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByPlaceholderText(text, options);
+  findByPlaceholderText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByPlaceholderText(text, options, waitForOptions);
   },
 
   findAllByPlaceholderText(
-    text: string | RegExp,
-    options?: WaitForOptions,
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByPlaceholderText(text, options);
+    return getDocumentQueries().findAllByPlaceholderText(text, options, waitForOptions);
   },
 
   // --- DisplayValue queries ---
 
-  queryAllByDisplayValue(value: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByDisplayValue(value);
+  queryAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByDisplayValue(value, options);
   },
 
-  queryByDisplayValue(value: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByDisplayValue(value);
+  queryByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByDisplayValue(value, options);
   },
 
-  getByDisplayValue(value: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByDisplayValue(value);
+  getByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement {
+    return getDocumentQueries().getByDisplayValue(value, options);
   },
 
-  getAllByDisplayValue(value: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByDisplayValue(value);
+  getAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByDisplayValue(value, options);
   },
 
-  findByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByDisplayValue(value, options);
+  findByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByDisplayValue(value, options, waitForOptions);
   },
 
-  findAllByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByDisplayValue(value, options);
+  findAllByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByDisplayValue(value, options, waitForOptions);
   },
 
   // --- AltText queries ---
 
-  queryAllByAltText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByAltText(text);
+  queryAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByAltText(text, options);
   },
 
-  queryByAltText(text: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByAltText(text);
+  queryByAltText(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByAltText(text, options);
   },
 
-  getByAltText(text: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByAltText(text);
+  getByAltText(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return getDocumentQueries().getByAltText(text, options);
   },
 
-  getAllByAltText(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByAltText(text);
+  getAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByAltText(text, options);
   },
 
-  findByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByAltText(text, options);
+  findByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByAltText(text, options, waitForOptions);
   },
 
-  findAllByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByAltText(text, options);
+  findAllByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByAltText(text, options, waitForOptions);
   },
 
   // --- Title queries ---
 
-  queryAllByTitle(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().queryAllByTitle(text);
+  queryAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().queryAllByTitle(text, options);
   },
 
-  queryByTitle(text: string | RegExp): HTMLElement | null {
-    return getDocumentQueries().queryByTitle(text);
+  queryByTitle(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return getDocumentQueries().queryByTitle(text, options);
   },
 
-  getByTitle(text: string | RegExp): HTMLElement {
-    return getDocumentQueries().getByTitle(text);
+  getByTitle(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return getDocumentQueries().getByTitle(text, options);
   },
 
-  getAllByTitle(text: string | RegExp): HTMLElement[] {
-    return getDocumentQueries().getAllByTitle(text);
+  getAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return getDocumentQueries().getAllByTitle(text, options);
   },
 
-  findByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return getDocumentQueries().findByTitle(text, options);
+  findByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return getDocumentQueries().findByTitle(text, options, waitForOptions);
   },
 
-  findAllByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return getDocumentQueries().findAllByTitle(text, options);
+  findAllByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return getDocumentQueries().findAllByTitle(text, options, waitForOptions);
   },
 };
