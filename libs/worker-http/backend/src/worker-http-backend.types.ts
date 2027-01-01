@@ -152,6 +152,21 @@ export interface WorkerHttpResourceRefetchOptions {
   refetchIntervalInBackground?: boolean;
 }
 
+/**
+ * Application-wide default options for `workerHttpResource`,
+ * configured via `withWorkerResourceDefaults()`.
+ */
+export interface WorkerHttpResourceDefaults extends WorkerHttpResourceRefetchOptions {
+  /**
+   * Retain the previously resolved value as placeholder data while loading or
+   * reloading requests, unless an individual `workerHttpResource` specifies
+   * its own `placeholderData` option (including `placeholderData: undefined`
+   * to opt out).
+   * @default false
+   */
+  keepPreviousData?: boolean;
+}
+
 export type {
   CacheInvalidationFilter,
   CacheInvalidationResult,
