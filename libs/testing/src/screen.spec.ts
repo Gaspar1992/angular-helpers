@@ -302,4 +302,45 @@ describe('screen', () => {
       /Found multiple elements with text: Dup Item/,
     );
   });
+
+  it('reuses cached BoundQueries per document.body and isolates queries when document.body is replaced', () => {
+    const firstBodyItem = document.createElement('div');
+    firstBodyItem.className = 'test-portal';
+    firstBodyItem.textContent = 'Body One Item';
+    document.body.appendChild(firstBodyItem);
+
+    expect(screen.getByText('Body One Item')).toBe(firstBodyItem);
+
+    const alternateBody = document.createElement('body');
+    alternateBody.innerHTML = '<div data-testid="alt-body-item">Body Two Item</div>';
+
+    const bodyDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'body');
+    Object.defineProperty(document, 'body', {
+      configurable: true,
+      get: () => alternateBody,
+    });
+
+    try {
+      expect(screen.queryByText('Body One Item')).toBeNull();
+      expect(screen.getByText('Body Two Item').getAttribute('data-testid')).toBe('alt-body-item');
+
+      // Mutations and config updates on the cached body are observed immediately
+      const added = document.createElement('span');
+      added.setAttribute('data-custom-id', 'dynamic-alt');
+      added.textContent = 'Dynamic Alt';
+      alternateBody.appendChild(added);
+      configure({ testIdAttribute: 'data-custom-id' });
+      expect(screen.getByTestId('dynamic-alt')).toBe(added);
+    } finally {
+      if (bodyDescriptor) {
+        Object.defineProperty(document, 'body', bodyDescriptor);
+      } else {
+        delete (document as unknown as { body?: unknown }).body;
+      }
+    }
+
+    // Original document.body queries remain intact
+    expect(screen.getByText('Body One Item')).toBe(firstBodyItem);
+    expect(screen.queryByText('Body Two Item')).toBeNull();
+  });
 });
