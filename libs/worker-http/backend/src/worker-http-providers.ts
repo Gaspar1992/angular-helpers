@@ -32,7 +32,7 @@ import type {
   WorkerFallbackStrategy,
   WorkerHttpFeature,
   WorkerHttpFeatureKind,
-  WorkerHttpResourceRefetchOptions,
+  WorkerHttpResourceDefaults,
   WorkerRoute,
 } from './worker-http-backend.types';
 
@@ -349,7 +349,7 @@ export function withWorkerContextSerializers(
 }
 
 /**
- * Configures application-wide default refetch options for `workerHttpResource`.
+ * Configures application-wide default options for `workerHttpResource`.
  *
  * Individual `workerHttpResource` calls can override any option explicitly.
  *
@@ -361,12 +361,13 @@ export function withWorkerContextSerializers(
  *     refetchOnInvalidate: true,
  *     refetchOnWindowFocus: true,
  *     refetchOnReconnect: true,
+ *     keepPreviousData: true,
  *   }),
  * );
  * ```
  */
 export function withWorkerResourceDefaults(
-  defaults: WorkerHttpResourceRefetchOptions,
+  defaults: WorkerHttpResourceDefaults,
 ): WorkerHttpFeature<'WorkerResourceDefaults'> {
   return {
     kind: 'WorkerResourceDefaults',
@@ -379,6 +380,7 @@ export function withWorkerResourceDefaults(
           refetchOnReconnect: defaults.refetchOnReconnect ?? false,
           refetchInterval: defaults.refetchInterval ?? false,
           refetchIntervalInBackground: defaults.refetchIntervalInBackground ?? false,
+          keepPreviousData: defaults.keepPreviousData ?? false,
         },
       },
     ],

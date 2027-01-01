@@ -298,4 +298,169 @@ describe('media-encoding utilities', () => {
       ),
     ).toThrow(AiProviderUnsupportedModalityError);
   });
+
+  it('caches immutable Blob encodes by instance and modality, deduplicating concurrent in-flight reads', async () => {
+    let imageReads = 0;
+    let releaseRead!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+
+    const imageBlob = new Blob([PNG_BYTES], { type: 'image/png' });
+    const origArrayBuffer = imageBlob.arrayBuffer.bind(imageBlob);
+    vi.spyOn(imageBlob, 'arrayBuffer').mockImplementation(async () => {
+      imageReads += 1;
+      await gate;
+      return origArrayBuffer();
+    });
+
+    // Two concurrent calls with distinct part wrappers share one in-flight encode
+    const firstPromise = encodeImagePart({ type: 'image', value: imageBlob });
+    const secondPromise = encodeImagePart({ type: 'image', value: imageBlob });
+    releaseRead();
+
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
+    const third = await encodeImagePart({ type: 'image', value: imageBlob });
+
+    expect(imageReads).toBe(1);
+    expect(first).toEqual({
+      mimeType: 'image/png',
+      base64: Buffer.from(PNG_BYTES).toString('base64'),
+    });
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+
+    // Untyped Blob encoded as image vs audio is cached separately per modality
+    const untypedBlob = new Blob([new Uint8Array([1, 2, 3, 4])]);
+    let untypedReads = 0;
+    const origUntyped = untypedBlob.arrayBuffer.bind(untypedBlob);
+    vi.spyOn(untypedBlob, 'arrayBuffer').mockImplementation(async () => {
+      untypedReads += 1;
+      return origUntyped();
+    });
+
+    const asImage = await encodeImagePart({ type: 'image', value: untypedBlob });
+    const asAudio = await encodeAudioPart({ type: 'audio', value: untypedBlob });
+    await encodeImagePart({ type: 'image', value: untypedBlob });
+    await encodeAudioPart({ type: 'audio', value: untypedBlob });
+
+    expect(asImage.mimeType).toBe('image/png');
+    expect(asAudio.mimeType).toBe('audio/wav');
+    expect(untypedReads).toBe(2);
+  });
+
+  it('caches mutable sources by part reference while re-encoding modified HTMLCanvasElement frames in new parts', async () => {
+    let channelReads = 0;
+    const fakeAudioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: 16000,
+      length: 4,
+      getChannelData: () => {
+        channelReads += 1;
+        return new Float32Array([0, 0.25, -0.25, 0.5]);
+      },
+    } as unknown as AudioBuffer;
+
+    const audioPart = { type: 'audio' as const, value: fakeAudioBuffer };
+    const firstWav = await encodeAudioPart(audioPart);
+    const secondWav = await encodeAudioPart(audioPart);
+
+    expect(channelReads).toBe(1);
+    expect(secondWav).toBe(firstWav);
+
+    // Reusing the same HTMLCanvasElement with a new frame inside a new part re-encodes fresh bytes
+    let currentFrameBytes = PNG_BYTES;
+    let toBlobCalls = 0;
+    const canvas = Object.assign(document.createElement('canvas'), {
+      toBlob: (cb: (blob: Blob | null) => void) => {
+        toBlobCalls += 1;
+        cb(new Blob([currentFrameBytes], { type: 'image/png' }));
+      },
+    });
+
+    const frame1Part = { type: 'image' as const, value: canvas };
+    const frame1First = await encodeImagePart(frame1Part);
+    const frame1Cached = await encodeImagePart(frame1Part);
+    expect(toBlobCalls).toBe(1);
+    expect(frame1Cached).toBe(frame1First);
+    expect(frame1First.base64).toBe(Buffer.from(PNG_BYTES).toString('base64'));
+
+    // Draw updated frame on the same canvas and submit a new AiPromptImagePart
+    currentFrameBytes = JPEG_BYTES;
+    const frame2Part = { type: 'image' as const, value: canvas };
+    const frame2 = await encodeImagePart(frame2Part);
+    expect(toBlobCalls).toBe(2);
+    expect(frame2.base64).toBe(Buffer.from(JPEG_BYTES).toString('base64'));
+    expect(frame2.base64).not.toBe(frame1First.base64);
+  });
+
+  it('evicts rejected cache entries immediately so later calls can retry', async () => {
+    const flakyBlob = new Blob([PNG_BYTES], { type: 'image/png' });
+    const origArrayBuffer = flakyBlob.arrayBuffer.bind(flakyBlob);
+    let attempts = 0;
+    vi.spyOn(flakyBlob, 'arrayBuffer').mockImplementation(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error('transient blob read failure');
+      }
+      return origArrayBuffer();
+    });
+
+    await expect(encodeImagePart({ type: 'image', value: flakyBlob })).rejects.toThrow(
+      'transient blob read failure',
+    );
+    const recovered = await encodeImagePart({ type: 'image', value: flakyBlob });
+    const cached = await encodeImagePart({ type: 'image', value: flakyBlob });
+
+    expect(attempts).toBe(2);
+    expect(recovered.base64).toBe(Buffer.from(PNG_BYTES).toString('base64'));
+    expect(cached).toBe(recovered);
+
+    let audioAttempts = 0;
+    const flakyAudioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: 16000,
+      length: 2,
+      getChannelData: () => {
+        audioAttempts += 1;
+        if (audioAttempts === 1) {
+          throw new Error('transient audio failure');
+        }
+        return new Float32Array([0, 0.5]);
+      },
+    } as unknown as AudioBuffer;
+
+    const flakyAudioPart = { type: 'audio' as const, value: flakyAudioBuffer };
+    await expect(encodeAudioPart(flakyAudioPart)).rejects.toThrow('transient audio failure');
+    const recoveredAudio = await encodeAudioPart(flakyAudioPart);
+    expect(audioAttempts).toBe(2);
+    expect(recoveredAudio.mimeType).toBe('audio/wav');
+  });
+
+  it('produces byte-identical base64 via chunked browser btoa across empty, small, and multi-chunk payloads', async () => {
+    const origBuffer = globalThis.Buffer;
+    const emptyBytes = new Uint8Array(0);
+    const multiChunkBytes = new Uint8Array(70 * 1024 + 13);
+    multiChunkBytes[0] = 0x89;
+    multiChunkBytes[1] = 0x50;
+    multiChunkBytes[2] = 0x4e;
+    multiChunkBytes[3] = 0x47;
+    for (let i = 4; i < multiChunkBytes.length; i += 1) {
+      multiChunkBytes[i] = (i * 131 + 7) & 0xff;
+    }
+
+    const expectedEmpty = origBuffer.from(emptyBytes).toString('base64');
+    const expectedSmall = origBuffer.from(PNG_BYTES).toString('base64');
+    const expectedMulti = origBuffer.from(multiChunkBytes).toString('base64');
+
+    vi.stubGlobal('Buffer', undefined);
+
+    const encodedEmpty = await encodeImagePart({ type: 'image', value: emptyBytes });
+    const encodedSmall = await encodeImagePart({ type: 'image', value: PNG_BYTES });
+    const encodedMulti = await encodeImagePart({ type: 'image', value: multiChunkBytes });
+
+    expect(encodedEmpty.base64).toBe(expectedEmpty);
+    expect(encodedSmall.base64).toBe(expectedSmall);
+    expect(encodedMulti.base64).toBe(expectedMulti);
+  });
 });
