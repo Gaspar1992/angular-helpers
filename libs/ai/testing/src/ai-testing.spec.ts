@@ -1562,7 +1562,7 @@ describe('@angular-helpers/ai/testing', () => {
       await flushMicrotasks();
 
       const pending = chat.sendMessage('Explain signals');
-      await flushMicrotasks(16);
+      await flushMicrotasks(12);
 
       const req = controller.expectOne({ method: 'promptStreaming', input: 'Explain signals' });
       expect(req.sessionOptions?.systemPrompt).toBe('Answer in one sentence.');
