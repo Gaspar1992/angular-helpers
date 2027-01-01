@@ -12,7 +12,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/ai-forms': {
     sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
     startLine: 49,
-    endLine: 282,
+    endLine: 321,
   },
   '/docs/ai/ai-rag': {
     sourcePath: 'libs/ai/rag/src/providers/rag.providers.ts',
@@ -46,8 +46,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/create-ai-provider': {
     sourcePath: 'libs/ai/providers/src/provider-factory.ts',
-    startLine: 577,
-    endLine: 669,
+    startLine: 584,
+    endLine: 676,
   },
   '/docs/ai/create-built-in-prompt-provider': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',
