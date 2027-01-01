@@ -17,6 +17,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai/adk`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (Node/SSR-only Google ADK `@google/adk` Web/Express BFF handlers and `toAdkFunctionTool`)
 - `@angular-helpers/ai/forms`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (optional `@angular/forms` peer — signal-first form autofill, inline field completion, and async semantic validation)
 - `@angular-helpers/ai/rag`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (tree-shakeable RAG & embeddings — vector math, deterministic chunking, in-memory/IndexedDB vector store, `withEmbeddingProvider()`, `injectEmbedding()`, `injectRagRetriever()`, and `createRagRetrievalTool()`)
+- `@angular-helpers/ai/mcp`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (zero-dependency remote MCP client — Streamable HTTP & HTTP+SSE transport, reactive `injectMcpClient()` signals for tools, resources, and prompts, and optional `AiToolRegistry` binding for `injectAiAgent()`)
 
 ## Installation
 
