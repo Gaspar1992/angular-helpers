@@ -3,9 +3,14 @@ import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
-import { BLOG_POSTS } from '../../blog/config/posts.data';
 
 export type AppLocale = 'en' | 'es';
+
+export interface BlogLocaleEntry {
+  readonly slug: string;
+  readonly lang?: AppLocale;
+  readonly alternateSlug?: string;
+}
 
 export interface LocaleSwitchTarget {
   readonly path: string;
@@ -416,22 +421,15 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
   },
 };
 
-const SPANISH_BLOG_SLUGS = new Set(
-  BLOG_POSTS.filter((post) => post.lang === 'es').map((post) => post.slug.toLowerCase()),
-);
+interface BlogAlternateTarget {
+  readonly alternateSlug: string;
+  readonly targetLocale: AppLocale;
+}
 
-const BILINGUAL_BLOG_ALTERNATES = new Map<
-  string,
-  { readonly alternateSlug: string; readonly targetLocale: AppLocale }
->(
-  BLOG_POSTS.filter((post) => Boolean(post.alternateSlug?.trim())).map((post) => [
-    post.slug.toLowerCase(),
-    {
-      alternateSlug: post.alternateSlug!.trim(),
-      targetLocale: post.lang === 'es' ? 'en' : 'es',
-    },
-  ]),
-);
+interface BlogLocaleMetadataState {
+  readonly spanishSlugs: ReadonlySet<string>;
+  readonly alternates: ReadonlyMap<string, BlogAlternateTarget>;
+}
 
 function normalizeCleanPath(url: string): string {
   return url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
@@ -445,7 +443,7 @@ function decodeSlugSegment(segment: string): string {
   }
 }
 
-function isSpanishRoute(url: string): boolean {
+function isSpanishRoute(url: string, spanishSlugs: ReadonlySet<string>): boolean {
   const cleanPath = normalizeCleanPath(url);
   if (cleanPath === '/es' || cleanPath.startsWith('/es/')) {
     return true;
@@ -454,7 +452,7 @@ function isSpanishRoute(url: string): boolean {
   if (cleanPath.startsWith('/blog/')) {
     const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
     const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
-    if (slug && (slug.endsWith('-es') || SPANISH_BLOG_SLUGS.has(slug))) {
+    if (slug && (slug.endsWith('-es') || spanishSlugs.has(slug))) {
       return true;
     }
   }
@@ -471,13 +469,17 @@ function isSpanishRoute(url: string): boolean {
   return false;
 }
 
-function resolveLanguageSwitchTarget(url: string, isSpanish: boolean): LocaleSwitchTarget {
+function resolveLanguageSwitchTarget(
+  url: string,
+  isSpanish: boolean,
+  alternates: ReadonlyMap<string, BlogAlternateTarget>,
+): LocaleSwitchTarget {
   const cleanPath = normalizeCleanPath(url);
 
   if (cleanPath.startsWith('/blog/')) {
     const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
     const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
-    const alternate = slug ? BILINGUAL_BLOG_ALTERNATES.get(slug) : undefined;
+    const alternate = slug ? alternates.get(slug) : undefined;
     if (alternate) {
       return {
         path: `/blog/${alternate.alternateSlug}`,
@@ -517,14 +519,24 @@ export class LocaleService {
 
   private readonly currentUrl = signal<string>(this.readInitialUrl());
   private readonly _hasSpanishOrigin = signal<boolean>(this.readSpanishOrigin());
+  private readonly blogLocaleMetadata = signal<BlogLocaleMetadataState>({
+    spanishSlugs: new Set(),
+    alternates: new Map(),
+  });
 
-  readonly locale = computed<AppLocale>(() => (isSpanishRoute(this.currentUrl()) ? 'es' : 'en'));
+  readonly locale = computed<AppLocale>(() =>
+    isSpanishRoute(this.currentUrl(), this.blogLocaleMetadata().spanishSlugs) ? 'es' : 'en',
+  );
   readonly isSpanish = computed<boolean>(() => this.locale() === 'es');
   readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() =>
     this.isSpanish() ? '/es/blog' : '/blog',
   );
   readonly languageSwitchTarget = computed<LocaleSwitchTarget>(() =>
-    resolveLanguageSwitchTarget(this.currentUrl(), this.isSpanish()),
+    resolveLanguageSwitchTarget(
+      this.currentUrl(),
+      this.isSpanish(),
+      this.blogLocaleMetadata().alternates,
+    ),
   );
   readonly messages = computed<LocaleMessages>(() => LOCALE_DICTIONARY[this.locale()]);
   readonly hasSpanishOrigin = this._hasSpanishOrigin.asReadonly();
@@ -541,6 +553,58 @@ export class LocaleService {
         this.currentUrl.set(event.urlAfterRedirects);
         this.syncSpanishOriginFromUrl(event.urlAfterRedirects);
       });
+  }
+
+  registerBlogLocaleMetadata(entries: readonly BlogLocaleEntry[]): void {
+    if (entries.length === 0) {
+      return;
+    }
+
+    const current = this.blogLocaleMetadata();
+    let spanishSlugs: Set<string> | null = null;
+    let alternates: Map<string, BlogAlternateTarget> | null = null;
+
+    for (const entry of entries) {
+      const normalizedSlug = entry.slug.trim().toLowerCase();
+      if (!normalizedSlug) {
+        continue;
+      }
+
+      if (entry.lang === 'es' && !current.spanishSlugs.has(normalizedSlug)) {
+        spanishSlugs ??= new Set(current.spanishSlugs);
+        spanishSlugs.add(normalizedSlug);
+      }
+
+      const trimmedAlternate = entry.alternateSlug?.trim();
+      if (trimmedAlternate) {
+        const targetLocale: AppLocale = entry.lang === 'es' ? 'en' : 'es';
+        const existing = (alternates ?? current.alternates).get(normalizedSlug);
+        if (
+          !existing ||
+          existing.alternateSlug !== trimmedAlternate ||
+          existing.targetLocale !== targetLocale
+        ) {
+          alternates ??= new Map(current.alternates);
+          alternates.set(normalizedSlug, {
+            alternateSlug: trimmedAlternate,
+            targetLocale,
+          });
+        }
+      }
+    }
+
+    if (!spanishSlugs && !alternates) {
+      return;
+    }
+
+    this.blogLocaleMetadata.set({
+      spanishSlugs: spanishSlugs ?? current.spanishSlugs,
+      alternates: alternates ?? current.alternates,
+    });
+
+    if (spanishSlugs) {
+      this.syncSpanishOriginFromUrl(this.currentUrl());
+    }
   }
 
   clearSpanishOrigin(): void {
@@ -585,7 +649,7 @@ export class LocaleService {
     if (!this.isBrowser) {
       return;
     }
-    if (!isSpanishRoute(url) && !hasSpanishUtmParam(url)) {
+    if (!isSpanishRoute(url, this.blogLocaleMetadata().spanishSlugs) && !hasSpanishUtmParam(url)) {
       return;
     }
     this._hasSpanishOrigin.set(true);

@@ -1,10 +1,18 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   convertToParamMap,
+  provideRouter,
+  Router,
   type ActivatedRouteSnapshot,
   type RouterStateSnapshot,
 } from '@angular/router';
-import { describe, it, expect } from 'vitest';
-import { BLOG_ROUTES, blogPostTitleResolver } from './blog.routes';
+import { afterEach, describe, it, expect } from 'vitest';
+import { LocaleService } from '../core/services/locale.service';
+import { BLOG_ROUTES, blogLocaleMetadataGuard, blogPostTitleResolver } from './blog.routes';
+
+@Component({ template: '' })
+class DummyBlogRouteComponent {}
 
 function makeRoute(slug?: string): ActivatedRouteSnapshot {
   return {
@@ -50,5 +58,47 @@ describe('blogPostTitleResolver', () => {
     expect(
       (childRoutes as { resolve?: Record<string, unknown> }[])[0]?.resolve?.['post'],
     ).toBeDefined();
+  });
+
+  it('wires blogLocaleMetadataGuard on blog routes and registers bilingual metadata before activation', async () => {
+    const indexRoute = BLOG_ROUTES.find((r) => r.path === '');
+    const slugRoute = BLOG_ROUTES.find((r) => r.path === ':slug');
+    expect(indexRoute?.canActivate).toContain(blogLocaleMetadataGuard);
+    expect(slugRoute?.canActivate).toContain(blogLocaleMetadataGuard);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'blog/:slug',
+            canActivate: [blogLocaleMetadataGuard],
+            component: DummyBlogRouteComponent,
+          },
+        ]),
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const locale = TestBed.inject(LocaleService);
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    expect(locale.locale()).toBe('es');
+    expect(locale.languageSwitchTarget()).toEqual({
+      path: '/blog/core-forms-reactive-signal-bridges',
+      queryParams: null,
+      hreflang: 'en',
+    });
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges');
+    expect(locale.locale()).toBe('en');
+    expect(locale.languageSwitchTarget()).toEqual({
+      path: '/blog/core-forms-reactive-signal-bridges-es',
+      queryParams: null,
+      hreflang: 'es',
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
   });
 });

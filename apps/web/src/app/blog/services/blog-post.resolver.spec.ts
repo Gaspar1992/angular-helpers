@@ -18,6 +18,7 @@ import {
   sanitizeBlogHtml,
 } from './blog-post.resolver';
 import { BlogPostCacheService } from './blog-post-cache.service';
+import { LocaleService } from '../../core/services/locale.service';
 import { SeoService } from '../../core/services/seo.service';
 
 describe('sanitizeBlogHtml', () => {
@@ -1312,5 +1313,40 @@ title: Inline Code Headings
     expect(h3Anchor.getAttribute('aria-label')).toBe(
       'Link to 1. @angular-helpers/security@22.12.0: Pure Feature-Based provideSecurity',
     );
+  });
+
+  it('blogPostResolver registers BLOG_POSTS locale metadata with LocaleService', async () => {
+    TestBed.resetTestingModule();
+    const httpMock = {
+      get: vi
+        .fn()
+        .mockReturnValueOnce(
+          of(
+            `---\ntitle: Test Bilingual\npublishedAt: 2026-06-01\ntags: [angular]\nexcerpt: Hello\nlang: es\nalternateSlug: core-forms-reactive-signal-bridges\n---\n\nBody`,
+          ),
+        ),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HttpClient, useValue: httpMock },
+        { provide: APP_BASE_HREF, useValue: '/' },
+      ],
+    });
+
+    const locale = TestBed.inject(LocaleService);
+    const registerSpy = vi.spyOn(locale, 'registerBlogLocaleMetadata');
+    const route = {
+      paramMap: convertToParamMap({ slug: 'core-forms-reactive-signal-bridges-es' }),
+    } as ActivatedRouteSnapshot;
+
+    const result$ = TestBed.runInInjectionContext(() =>
+      blogPostResolver(route, {} as RouterStateSnapshot),
+    );
+    expect(isObservable(result$)).toBe(true);
+    if (isObservable(result$)) {
+      const resolution = await firstValueFrom(result$);
+      expect(resolution.status).toBe('found');
+    }
+    expect(registerSpy).toHaveBeenCalled();
   });
 });
