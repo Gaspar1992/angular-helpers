@@ -142,6 +142,53 @@ describe('StorageNamespace (createStorageNamespace & injectStorageNamespace)', (
       expect(() => ns.entries()).toThrow(/does not support entries/);
     });
 
+    it('runs fallback writeMany and deleteMany concurrently across distinct keys while serializing duplicate-key writes', async () => {
+      const store = new Map<string, unknown>();
+      let writeInFlight = 0;
+      let maxWriteInFlight = 0;
+      let deleteInFlight = 0;
+      let maxDeleteInFlight = 0;
+      const dupWriteOrder: unknown[] = [];
+
+      const minimalTransport: StorageTransport = {
+        read: vi.fn(async <T>(key: string) => store.get(key) as T | undefined),
+        write: vi.fn(async <T>(key: string, data: T) => {
+          writeInFlight++;
+          maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+          const delayMs = key === 'conc:dup' && data === 'first' ? 20 : 5;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          writeInFlight--;
+          if (key === 'conc:dup') {
+            dupWriteOrder.push(data);
+          }
+          store.set(key, data);
+        }),
+        delete: vi.fn(async (key: string) => {
+          deleteInFlight++;
+          maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          deleteInFlight--;
+          store.delete(key);
+        }),
+      };
+
+      const ns = createStorageNamespace(minimalTransport, 'conc');
+
+      await ns.writeMany([
+        ['dup', 'first'],
+        ['a', 1],
+        ['b', 2],
+        ['dup', 'second'],
+      ]);
+      expect(maxWriteInFlight).toBe(3);
+      expect(dupWriteOrder).toEqual(['first', 'second']);
+      expect(store.get('conc:dup')).toBe('second');
+
+      await ns.deleteMany(['a', 'b', 'dup']);
+      expect(maxDeleteInFlight).toBe(3);
+      expect(store.size).toBe(0);
+    });
+
     it('supports nested sub-namespaces via scope() without deleting sibling keys', async () => {
       const transport = new InMemoryStorageTransport();
       const feature = createStorageNamespace(transport, 'checkout');

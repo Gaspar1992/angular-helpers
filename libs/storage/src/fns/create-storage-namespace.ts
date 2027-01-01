@@ -83,6 +83,35 @@ function stripInjectorOption<T>(
   return rest;
 }
 
+async function runKeyedBatch<Item>(
+  items: readonly Item[],
+  getKey: (item: Item) => string,
+  task: (item: Item) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
+
+  const grouped = new Map<string, Item[]>();
+  for (const item of items) {
+    const key = getKey(item);
+    let bucket = grouped.get(key);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(key, bucket);
+    }
+    bucket.push(item);
+  }
+
+  await Promise.all(
+    Array.from(grouped.values(), async (bucket) => {
+      for (const item of bucket) {
+        await task(item);
+      }
+    }),
+  );
+}
+
 /**
  * Pure, tree-shakable factory creating a prefix-scoped `StorageNamespace` handle
  * around any `StorageTransport` without requiring an Angular injection context.
@@ -142,9 +171,11 @@ export function createStorageNamespace(
     if (transport.writeMany) {
       return transport.writeMany<T>(prefixedEntries, merged);
     }
-    for (const [key, data] of prefixedEntries) {
-      await transport.write<T>(key, data, merged);
-    }
+    await runKeyedBatch(
+      prefixedEntries,
+      ([key]) => key,
+      ([key, data]) => transport.write<T>(key, data, merged),
+    );
   };
 
   const deleteMany = async (
@@ -156,9 +187,7 @@ export function createStorageNamespace(
     if (transport.deleteMany) {
       return transport.deleteMany(prefixedKeys, merged);
     }
-    for (const key of prefixedKeys) {
-      await transport.delete(key, merged);
-    }
+    await Promise.all(prefixedKeys.map((key) => transport.delete(key, merged)));
   };
 
   const clear = (options?: StorageNamespaceOptions): Promise<void> => {

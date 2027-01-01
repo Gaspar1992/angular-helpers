@@ -1431,5 +1431,98 @@ describe('IndexedDBTransport', () => {
       expect(await customTransport.values(opts)).toEqual([{ ok: true }]);
       expect(await customTransport.entries(opts)).toEqual([['valid', { ok: true }]]);
     });
+
+    it('should decode values() and entries() concurrently with Promise.all while preserving order and skipping corrupted entries', async () => {
+      const storeMap = new Map<string, string>([
+        ['ns:k1', 'enc:{"id":1}'],
+        ['ns:bad', 'corrupt'],
+        ['ns:k2', 'enc:{"id":2}'],
+        ['ns:k3', 'enc:{"id":3}'],
+        ['other:k4', 'enc:{"id":4}'],
+      ]);
+      const dbHandle: any = {
+        version: 1,
+        objectStoreNames: { contains: vi.fn(() => true) },
+        transaction: vi.fn(() => {
+          const store: any = {
+            getAll: vi.fn(() => {
+              const req: any = {
+                result: Array.from(storeMap.values()),
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+            getAllKeys: vi.fn(() => {
+              const req: any = {
+                result: Array.from(storeMap.keys()),
+                error: null,
+                onsuccess: null,
+                onerror: null,
+              };
+              setTimeout(() => req.onsuccess?.(), 0);
+              return req;
+            }),
+          };
+          return { objectStore: vi.fn().mockReturnValue(store) };
+        }),
+        close: vi.fn(),
+        onversionchange: null,
+        onclose: null,
+        onerror: null,
+      };
+      vi.stubGlobal('indexedDB', {
+        open: vi.fn(() => {
+          const req: any = {
+            result: dbHandle,
+            onsuccess: null,
+            onerror: null,
+            onupgradeneeded: null,
+          };
+          setTimeout(() => req.onsuccess?.(), 0);
+          return req;
+        }),
+      });
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const concurrentCrypto = {
+        encrypt: vi.fn(async (plain: string) => `enc:${plain}`),
+        decrypt: vi.fn(async (raw: string) => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          // Invert delays so later items resolve faster than earlier items
+          const delayMs = raw.includes('"id":1') ? 20 : 5;
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          inFlight--;
+          if (!raw.startsWith('enc:')) {
+            throw new Error('corrupted ciphertext');
+          }
+          return raw.slice(4);
+        }),
+      };
+
+      const concurrentTransport = new IndexedDBTransport('secret', { crypto: concurrentCrypto });
+
+      const values = await concurrentTransport.values<{ id: number }>({ encrypt: true });
+      expect(values).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+      expect(maxInFlight).toBe(5);
+
+      inFlight = 0;
+      maxInFlight = 0;
+      const entries = await concurrentTransport.entries<{ id: number }>({
+        encrypt: true,
+        prefix: 'ns',
+      });
+      expect(entries).toEqual([
+        ['k1', { id: 1 }],
+        ['k2', { id: 2 }],
+        ['k3', { id: 3 }],
+      ]);
+      // Only the 4 prefix-matching entries should be decoded concurrently
+      expect(maxInFlight).toBe(4);
+    });
   });
 });
