@@ -203,8 +203,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
         <div class="max-width-container pt-6 pb-16 sm:pt-8 sm:pb-20 max-w-7xl">
           <nav class="mb-5" [attr.aria-label]="copy().breadcrumbAriaLabel">
             <a
-              routerLink="/blog"
-              [queryParams]="blogIndexQueryParams()"
+              [routerLink]="blogIndexPath()"
               class="inline-flex items-center min-h-6 gap-1.5 text-xs font-semibold text-text-muted no-underline hover:text-primary transition-colors"
             >
               <span aria-hidden="true">←</span>
@@ -532,8 +531,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
                       {{ copy().continueReading }}
                     </h2>
                     <a
-                      routerLink="/blog"
-                      [queryParams]="blogIndexQueryParams()"
+                      [routerLink]="blogIndexPath()"
                       class="inline-flex items-center min-h-6 text-xs font-semibold text-primary hover:underline underline-offset-4 no-underline"
                     >
                       {{ copy().allArticles }} →
@@ -702,8 +700,7 @@ const BLOG_POST_COPY: Readonly<Record<'en' | 'es', BlogPostCopy>> = {
               {{ copy().retry }}
             </button>
             <a
-              routerLink="/blog"
-              [queryParams]="blogIndexQueryParams()"
+              [routerLink]="blogIndexPath()"
               class="btn bg-base-200 border border-border text-base-content hover:border-primary/40 font-bold px-6 rounded-xl no-underline"
             >
               {{ copy().backToBlog }}
@@ -781,8 +778,8 @@ export class BlogPostComponent {
 
   readonly copy = computed<BlogPostCopy>(() => BLOG_POST_COPY[this.isSpanishPost() ? 'es' : 'en']);
 
-  readonly blogIndexQueryParams = computed<{ lang: 'es' } | null>(() =>
-    this.isSpanishPost() ? { lang: 'es' } : null,
+  readonly blogIndexPath = computed<'/es/blog' | '/blog'>(() =>
+    this.isSpanishPost() ? '/es/blog' : '/blog',
   );
 
   readonly alternatePost = computed<{

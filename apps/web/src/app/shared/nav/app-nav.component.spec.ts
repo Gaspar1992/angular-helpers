@@ -525,6 +525,7 @@ describe('AppNavComponent', () => {
       'Demos',
       'Blog',
     ]);
+    expect(desktopLinks[2].getAttribute('href')).toBe('/es/blog');
 
     const searchBtn = fixture.nativeElement.querySelector(
       'button[aria-keyshortcuts="Control+K"]',

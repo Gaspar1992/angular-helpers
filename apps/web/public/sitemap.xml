@@ -132,6 +132,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/core/explicit-effect</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/core/mutation-signal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -523,6 +528,16 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-key-modifier</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-drop-zone</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/inject-file-dialog</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -1062,6 +1077,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/ai-rag</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/ai/provide-ai-testing</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -1148,6 +1168,18 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/es/blog</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog" />
     <lastmod>2026-12-30</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>

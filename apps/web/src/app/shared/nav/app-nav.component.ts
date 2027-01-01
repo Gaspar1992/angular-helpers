@@ -380,7 +380,10 @@ export class AppNavComponent {
       [
         { label: this.locale.messages().nav.docs, path: '/docs' },
         { label: this.locale.messages().nav.demo, path: '/demo' },
-        { label: this.locale.messages().nav.blog, path: '/blog' },
+        {
+          label: this.locale.messages().nav.blog,
+          path: this.locale.isSpanish() ? '/es/blog' : '/blog',
+        },
       ] as const,
   );
 

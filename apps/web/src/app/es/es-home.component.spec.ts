@@ -158,7 +158,7 @@ describe('EsHomeComponent', () => {
     expect(footer?.getAttribute('lang')).toBe('en');
 
     const mainEl = host.querySelector('main');
-    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/blog?lang=es"]');
+    const blogLinks = mainEl?.querySelectorAll<HTMLAnchorElement>('a[href="/es/blog"]');
     expect(blogLinks?.length ?? 0).toBeGreaterThanOrEqual(2);
 
     const rssLink = mainEl?.querySelector<HTMLAnchorElement>('a[href="rss-es.xml"]');

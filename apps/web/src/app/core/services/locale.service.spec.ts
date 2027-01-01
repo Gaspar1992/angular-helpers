@@ -15,6 +15,7 @@ describe('LocaleService', () => {
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'es', component: DummyRouteComponent },
+          { path: 'es/blog', component: DummyRouteComponent },
           { path: 'docs', component: DummyRouteComponent },
           { path: 'docs/:pkg', component: DummyRouteComponent },
           { path: 'demo', component: DummyRouteComponent },
@@ -144,6 +145,10 @@ describe('LocaleService', () => {
       'Disponible en la próxima versión',
     );
     expect(service.messages().footer.license).toBe('Licencia MIT');
+
+    await router.navigateByUrl('/es/blog');
+    expect(service.locale()).toBe('es');
+    expect(service.isSpanish()).toBe(true);
 
     await router.navigateByUrl('/blog?lang=es');
     expect(service.locale()).toBe('es');

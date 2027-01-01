@@ -16,7 +16,10 @@ describe('BlogComponent', () => {
     TestBed.configureTestingModule({
       imports: [BlogComponent],
       providers: [
-        provideRouter([{ path: 'blog', component: BlogComponent }]),
+        provideRouter([
+          { path: 'blog', component: BlogComponent },
+          { path: 'es/blog', component: BlogComponent, data: { defaultLang: 'es' } },
+        ]),
         {
           provide: LiveAnnouncerService,
           useValue: { announce: announceMock, clear: vi.fn() },
@@ -570,7 +573,8 @@ describe('BlogComponent', () => {
     expect(esBtn?.getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelectorAll('article').length).toBe(expectedEsCount);
     expect(el.querySelectorAll('article[data-featured="true"]').length).toBe(0);
-    expect(router.url).toContain('lang=es');
+    expect(router.url).toBe('/es/blog');
+    expect(router.url).not.toContain('lang=es');
     expect(announceMock).toHaveBeenCalledWith(
       expect.stringContaining(`Filtrado por Español (ES). Mostrando ${expectedEsCount}`),
     );
@@ -581,7 +585,7 @@ describe('BlogComponent', () => {
 
     expect(enBtn?.getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelectorAll('article').length).toBe(expectedEnCount);
-    expect(router.url).toContain('lang=en');
+    expect(router.url).toBe('/blog?lang=en');
   });
 
   it('activates ES filter on ?lang=es deep link and combines language, topic, search, and clearFilters', async () => {
@@ -776,8 +780,9 @@ describe('BlogComponent', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.selectedTopic()).toBe('all');
-    expect(router.url).toContain('lang=es');
+    expect(router.url).toBe('/es/blog');
     expect(router.url).not.toContain('topic=');
+    expect(router.url).not.toContain('lang=');
     expect(el.querySelectorAll('article').length).toBe(esPosts.length);
     expect(announceMock).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -1222,5 +1227,72 @@ describe('BlogComponent', () => {
 
     expect(doc.documentElement.getAttribute('lang')).toBe('en');
     expect(meta.getTag('property="og:locale"')?.content).toBe('en_US');
+  });
+
+  it('defaults to Spanish on /es/blog via route data, emits og-card-es.png, canonical /es/blog, and symmetric hreflang alternates', async () => {
+    const queryParamMap = convertToParamMap({});
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap, data: { defaultLang: 'es' } },
+        queryParamMap: of(queryParamMap),
+      },
+    });
+
+    const router = TestBed.inject(Router);
+    await router.navigate(['/es/blog']);
+
+    const doc = TestBed.inject(DOCUMENT);
+    const meta = TestBed.inject(Meta);
+
+    const fixture = TestBed.createComponent(BlogComponent);
+    fixture.detectChanges();
+
+    const expectedEsCount = BLOG_POSTS.filter((p) => p.lang === 'es').length;
+    expect(fixture.componentInstance.selectedLanguage()).toBe('es');
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('article').length).toBe(
+      expectedEsCount,
+    );
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(meta.getTag('property="og:url"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/es/blog',
+    );
+    expect(meta.getTag('property="og:image"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/og-card-es.png',
+    );
+    expect(meta.getTag('property="og:image:width"')?.content).toBe('1200');
+    expect(meta.getTag('property="og:image:height"')?.content).toBe('627');
+    expect(meta.getTag('property="og:image:alt"')?.content).toContain('Angular Helpers');
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      'https://gaspar1992.github.io/angular-helpers/es/blog',
+    );
+
+    const alternates = Array.from(
+      doc.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'),
+    ).map((el) => ({
+      hreflang: el.getAttribute('hreflang'),
+      href: el.getAttribute('href'),
+    }));
+    expect(alternates).toEqual([
+      { hreflang: 'en', href: 'https://gaspar1992.github.io/angular-helpers/blog' },
+      { hreflang: 'es', href: 'https://gaspar1992.github.io/angular-helpers/es/blog' },
+      { hreflang: 'x-default', href: 'https://gaspar1992.github.io/angular-helpers/blog' },
+    ]);
+
+    // Switching from /es/blog to All preserves search/topic and navigates to /blog
+    const el = fixture.nativeElement as HTMLElement;
+    const signalsBtn = el.querySelector<HTMLButtonElement>(
+      '[role="group"] button[data-topic="signals"]',
+    );
+    signalsBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/es/blog?topic=signals');
+
+    const allBtn = el.querySelector<HTMLButtonElement>('button[data-lang="all"]');
+    allBtn?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/blog?topic=signals');
   });
 });

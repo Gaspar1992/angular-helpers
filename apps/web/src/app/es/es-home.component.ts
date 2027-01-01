@@ -85,8 +85,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 <span>Probar demos</span>
               </a>
               <a
-                routerLink="/blog"
-                [queryParams]="{ lang: 'es' }"
+                routerLink="/es/blog"
                 class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <span>Leer el blog</span>
@@ -379,8 +378,7 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               Ir a Documentación
             </a>
             <a
-              routerLink="/blog"
-              [queryParams]="{ lang: 'es' }"
+              routerLink="/es/blog"
               class="btn btn-outline min-h-11 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-6 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
             >
               Blog técnico

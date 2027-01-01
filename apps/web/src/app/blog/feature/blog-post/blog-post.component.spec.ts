@@ -1568,7 +1568,7 @@ describe('BlogPostComponent', () => {
     });
   });
 
-  it('localizes Spanish article chrome, links back to /blog?lang=es, renders EN switcher, and announces code copy in Spanish', async () => {
+  it('localizes Spanish article chrome, links back to /es/blog, renders EN switcher, and announces code copy in Spanish', async () => {
     const sanitizer = TestBed.inject(DomSanitizer);
     const fixture = TestBed.createComponent(BlogPostComponent);
     fixture.componentRef.setInput('post', {
@@ -1616,7 +1616,7 @@ describe('BlogPostComponent', () => {
     const breadcrumbLink = el.querySelector<HTMLAnchorElement>(
       'nav[aria-label="Ruta de navegación"] a',
     );
-    expect(breadcrumbLink?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(breadcrumbLink?.getAttribute('href')).toBe('/es/blog');
 
     const switcher = el.querySelector<HTMLElement>('[data-testid="translation-switcher"]');
     const switcherLink = el.querySelector<HTMLAnchorElement>(

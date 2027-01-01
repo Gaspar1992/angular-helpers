@@ -93,7 +93,14 @@ interface BlogCopy {
   readonly seoDescription: string;
   readonly seoKeywords: string;
   readonly seoLocale: 'en_US' | 'es_ES';
+  readonly seoImageAlt?: string;
 }
+
+const BLOG_ALTERNATES = [
+  { hreflang: 'en', url: '/blog' },
+  { hreflang: 'es', url: '/es/blog' },
+  { hreflang: 'x-default', url: '/blog' },
+] as const;
 
 const BLOG_COPY: Readonly<Record<'en' | 'es', BlogCopy>> = {
   en: {
@@ -233,6 +240,8 @@ const BLOG_COPY: Readonly<Record<'en' | 'es', BlogCopy>> = {
       'Análisis en profundidad sobre arquitectura Angular, diseño de librerías de alta fidelidad y los últimos avances de la plataforma web.',
     seoKeywords: 'Angular, Blog, Arquitectura, Desarrollo Web, Rendimiento, Signals',
     seoLocale: 'es_ES',
+    seoImageAlt:
+      'Angular Helpers — Blog técnico en español sobre arquitectura Angular, Signals y plataforma web',
   },
 };
 
@@ -767,7 +776,7 @@ export class BlogComponent {
 
   readonly searchQuery = signal<string>(this.route.snapshot.queryParamMap.get('q') ?? '');
   readonly selectedLanguage = signal<BlogLanguageFilter>(
-    normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
+    this.resolveLanguage(this.route.snapshot.queryParamMap.get('lang')),
   );
   protected readonly isSpanish = computed(() => this.selectedLanguage() === 'es');
   protected readonly copy = computed<BlogCopy>(() => BLOG_COPY[this.isSpanish() ? 'es' : 'en']);
@@ -821,18 +830,28 @@ export class BlogComponent {
   constructor() {
     effect(() => {
       const copy = this.copy();
+      const isSpanish = this.isSpanish();
       this.seo.updateMetadata({
         title: copy.seoTitle,
         description: copy.seoDescription,
         keywords: copy.seoKeywords,
-        url: '/blog',
+        url: isSpanish ? '/es/blog' : '/blog',
         locale: copy.seoLocale,
+        alternates: BLOG_ALTERNATES,
+        ...(isSpanish
+          ? {
+              image: '/og-card-es.png',
+              imageWidth: '1200',
+              imageHeight: '627',
+              imageAlt: copy.seoImageAlt,
+            }
+          : {}),
       });
     });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const q = params.get('q') ?? '';
-      const lang = normalizeLanguage(params.get('lang'));
+      const lang = this.resolveLanguage(params.get('lang'));
       const rawTopic = params.get('topic');
       const normalizedTopic = normalizeTopic(rawTopic);
 
@@ -934,7 +953,7 @@ export class BlogComponent {
     if (topicReset) {
       this.selectedTopic.set(resolvedTopic);
     }
-    this.syncQueryParams();
+    this.navigateForLanguage(lang);
     if (topicReset) {
       this.scrollTopicIntoView('all');
     }
@@ -946,7 +965,7 @@ export class BlogComponent {
     this.searchQuery.set('');
     this.selectedTopic.set('all');
     this.selectedLanguage.set('all');
-    this.syncQueryParams();
+    this.navigateForLanguage('all');
     this.scrollTopicIntoView('all');
     this.liveAnnouncer.announce(this.copy().announceClearFilters(this.posts.length));
   }
@@ -1011,16 +1030,45 @@ export class BlogComponent {
     return availableTopics.some((item) => item.value === topic) ? topic : 'all';
   }
 
+  private getDefaultLanguage(): BlogLanguageFilter {
+    const raw = this.route.snapshot.data?.['defaultLang'];
+    if (typeof raw === 'string') {
+      return normalizeLanguage(raw);
+    }
+    const cleanPath = this.router.url.split(/[?#]/, 1)[0].replace(/\/+$/, '');
+    return cleanPath === '/es/blog' ? 'es' : 'all';
+  }
+
+  private resolveLanguage(rawLang: string | null): BlogLanguageFilter {
+    return rawLang !== null ? normalizeLanguage(rawLang) : this.getDefaultLanguage();
+  }
+
+  private navigateForLanguage(lang: BlogLanguageFilter): void {
+    const q = this.searchQuery().trim();
+    const topic = this.selectedTopic();
+    const targetRoute = lang === 'es' ? '/es/blog' : '/blog';
+    void this.router.navigate([targetRoute], {
+      queryParams: {
+        q: q || null,
+        topic: topic === 'all' ? null : topic,
+        lang: lang === 'en' ? 'en' : null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   private syncQueryParams(): void {
     const q = this.searchQuery().trim();
     const topic = this.selectedTopic();
     const lang = this.selectedLanguage();
+    const isSpanishRoute = this.getDefaultLanguage() === 'es';
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         q: q || null,
         topic: topic === 'all' ? null : topic,
-        lang: lang === 'all' ? null : lang,
+        lang: lang === 'all' || (isSpanishRoute && lang === 'es') ? null : lang,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,
