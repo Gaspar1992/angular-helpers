@@ -1,11 +1,13 @@
 import {
   type AiAgentTurnResult,
   type AiPromptInput,
+  type AiPromptOptions,
+  type AiSessionOptions,
   type AiToolTurnInput,
   type DeepPartial,
   promptInputToText,
 } from '@angular-helpers/ai';
-import type { AiTestRequestMethod } from './ai-testing.types';
+import type { AiTestRequestFlushMetadata, AiTestRequestMethod } from './ai-testing.types';
 
 interface StreamWaiter<T> {
   resolve(result: IteratorResult<T>): void;
@@ -22,8 +24,11 @@ export interface AiTestRequestInternalOptions {
   readonly input: AiPromptInput;
   readonly toolTurnInput?: AiToolTurnInput;
   readonly schema?: object;
+  readonly options?: AiPromptOptions;
+  readonly sessionOptions?: Readonly<AiSessionOptions>;
   readonly signal?: AbortSignal;
   readonly providerId?: string;
+  readonly onMetadata?: (metadata: AiTestRequestFlushMetadata) => void;
   readonly onSettled: (request: AiTestRequest) => void;
 }
 
@@ -38,9 +43,12 @@ export class AiTestRequest {
   readonly toolTurnInput?: AiToolTurnInput;
   readonly promptText: string;
   readonly schema?: object;
+  readonly options?: AiPromptOptions;
+  readonly sessionOptions?: Readonly<AiSessionOptions>;
   readonly signal?: AbortSignal;
   readonly providerId?: string;
 
+  private readonly onMetadata?: (metadata: AiTestRequestFlushMetadata) => void;
   private readonly onSettled: (request: AiTestRequest) => void;
   private readonly isStreaming: boolean;
 
@@ -67,8 +75,11 @@ export class AiTestRequest {
     this.toolTurnInput = options.toolTurnInput;
     this.promptText = promptInputToText(options.input);
     this.schema = options.schema;
-    this.signal = options.signal;
+    this.options = options.options;
+    this.sessionOptions = options.sessionOptions;
+    this.signal = options.signal ?? options.options?.signal;
     this.providerId = options.providerId;
+    this.onMetadata = options.onMetadata;
     this.onSettled = options.onSettled;
     this.isStreaming =
       options.method === 'promptStreaming' ||
@@ -124,7 +135,7 @@ export class AiTestRequest {
    * Resolves a `prompt()`, `measureContextUsage()`, or `append()` request,
    * or emits a final chunk and completes a `promptStreaming()` request.
    */
-  flush(response?: string | number): void {
+  flush(response?: string | number, metadata?: AiTestRequestFlushMetadata): void {
     this.assertOpen('flush');
 
     if (this.method === 'promptStructured' || this.method === 'promptStructuredStreaming') {
@@ -143,16 +154,19 @@ export class AiTestRequest {
       if (typeof response === 'string' && response.length > 0) {
         this.pushStreamItem(response);
       }
+      this.applyMetadata(metadata);
       this.finishStream();
       return;
     }
 
     if (this.method === 'append') {
+      this.applyMetadata(metadata);
       this.markSettled();
       this.resolvePromise?.(undefined);
       return;
     }
 
+    this.applyMetadata(metadata);
     this.markSettled();
     this.resolvePromise?.(response ?? '');
   }
@@ -193,11 +207,12 @@ export class AiTestRequest {
    * Resolves a `promptStructured()` request with `value`, or emits `value` and completes
    * a `promptStructuredStreaming()` request.
    */
-  flushStructured<T>(value: T): void {
+  flushStructured<T>(value: T, metadata?: AiTestRequestFlushMetadata): void {
     this.assertOpen('flushStructured');
 
     if (this.method === 'promptStructuredStreaming') {
       this.pushStreamItem(value);
+      this.applyMetadata(metadata);
       this.finishStream();
       return;
     }
@@ -208,6 +223,7 @@ export class AiTestRequest {
       );
     }
 
+    this.applyMetadata(metadata);
     this.markSettled();
     this.resolvePromise?.(value);
   }
@@ -232,11 +248,12 @@ export class AiTestRequest {
    * Resolves a `promptToolTurn()` request with `result`, or emits `result` and completes
    * a `promptToolTurnStreaming()` request.
    */
-  flushToolTurn(result: AiAgentTurnResult): void {
+  flushToolTurn(result: AiAgentTurnResult, metadata?: AiTestRequestFlushMetadata): void {
     this.assertOpen('flushToolTurn');
 
     if (this.method === 'promptToolTurnStreaming') {
       this.pushStreamItem(result);
+      this.applyMetadata(metadata);
       this.finishStream();
       return;
     }
@@ -247,6 +264,7 @@ export class AiTestRequest {
       );
     }
 
+    this.applyMetadata(metadata);
     this.markSettled();
     this.resolvePromise?.(result);
   }
@@ -254,10 +272,11 @@ export class AiTestRequest {
   /**
    * Completes a `promptStreaming()`, `promptStructuredStreaming()`, or `append()` request cleanly.
    */
-  complete(): void {
+  complete(metadata?: AiTestRequestFlushMetadata): void {
     this.assertOpen('complete');
 
     if (this.method === 'append') {
+      this.applyMetadata(metadata);
       this.markSettled();
       this.resolvePromise?.(undefined);
       return;
@@ -269,6 +288,7 @@ export class AiTestRequest {
       );
     }
 
+    this.applyMetadata(metadata);
     this.finishStream();
   }
 
@@ -296,6 +316,12 @@ export class AiTestRequest {
 
     this.markSettled();
     this.rejectPromise?.(errorValue);
+  }
+
+  private applyMetadata(metadata?: AiTestRequestFlushMetadata): void {
+    if (metadata !== undefined) {
+      this.onMetadata?.(metadata);
+    }
   }
 
   private assertOpen(action: string): void {

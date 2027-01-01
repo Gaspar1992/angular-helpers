@@ -5,6 +5,7 @@ import type { BrowserCapabilityId } from '@angular-helpers/browser-web-apis/comm
 @Injectable()
 export class CameraService extends BrowserApiBaseService {
   private currentStream: MediaStream | null = null;
+  private destroyRegistered = false;
 
   protected override getApiName(): string {
     return 'camera';
@@ -43,6 +44,10 @@ export class CameraService extends BrowserApiBaseService {
       };
 
       this.currentStream = await this.navigator.mediaDevices.getUserMedia(streamConstraints);
+      if (!this.destroyRegistered) {
+        this.destroyRegistered = true;
+        this.destroyRef.onDestroy(() => this.stopCamera());
+      }
       return this.currentStream;
     } catch (error: unknown) {
       this.logError('Error starting camera:', error);

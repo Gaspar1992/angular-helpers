@@ -34,6 +34,7 @@ export interface SearchResult {
   queryParams?: Record<string, string>;
   icon: string;
   tags?: string[];
+  lang?: 'en' | 'es';
 }
 
 export interface HighlightSegment {

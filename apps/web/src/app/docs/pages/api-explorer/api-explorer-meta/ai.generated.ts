@@ -370,7 +370,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/mock-ai-helpers',
     description:
-      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
+      'Test-runner-agnostic factories (createMockAiProvider, createMockAiSession, createMockChatPersistenceAdapter, createMockAdkRunner, and the five @angular-helpers/ai/tasks adapter mocks: createMockSummarizerAdapter, createMockTranslatorAdapter, createMockLanguageDetectorAdapter, createMockWriterAdapter, and createMockRewriterAdapter) with zero Vitest, Jest, or Jasmine coupling.',
     fnName: null,
     apiName: 'Mock AI Helpers',
     ssrSupport: 'ssr-safe',
@@ -381,12 +381,23 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-forms',
     description:
-      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator for debounced semantic validation.',
+      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, FormArray factories, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator / createAiSignalFormValidator for debounced semantic validation.',
     fnName: null,
     apiName: '@angular-helpers/ai/forms',
     ssrSupport: 'ssr-noop',
     deprecated: false,
     importPath: '@angular-helpers/ai/forms',
+    symbolKind: 'utility',
+  },
+  {
+    route: '/docs/ai/ai-rag',
+    description:
+      'Tree-shakeable secondary entry point (@angular-helpers/ai/rag) providing semantic search, vector math, text chunking, an SSR-safe in-memory vector store with optional IndexedDB persistence, DI configuration (withEmbeddingProvider), signal-based retrieval primitives (injectEmbedding, injectRagRetriever), and agent tool integration (createRagRetrievalTool).',
+    fnName: null,
+    apiName: '@angular-helpers/ai/rag',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/ai/rag',
     symbolKind: 'utility',
   },
 ];

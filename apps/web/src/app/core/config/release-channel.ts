@@ -79,3 +79,20 @@ export function formatPackageWithChannel(
     : trimmed.indexOf('@');
   return tagSeparatorIndex === -1 ? `${trimmed}@next` : trimmed;
 }
+
+export type InstallCommandKind = 'ng add' | 'pnpm add';
+
+/**
+ * Formats an `ng add` or `pnpm add` install command for a workspace package,
+ * automatically appending `@next` when its effective release channel is `'next'`
+ * (derived from `DISCOVERED_PACKAGES` unless explicitly overridden).
+ */
+export function formatInstallCommand(
+  npmPackage: string,
+  command: InstallCommandKind = 'pnpm add',
+  releaseChannel?: ReleaseChannel,
+): string {
+  const resolvedChannel = resolveReleaseChannel(releaseChannel, npmPackage);
+  const target = formatPackageWithChannel(npmPackage, resolvedChannel);
+  return target ? `${command} ${target}` : '';
+}

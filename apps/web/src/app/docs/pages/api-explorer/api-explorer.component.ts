@@ -63,7 +63,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
   service: 'bg-primary/12 text-pill-active-text border-primary/30',
   function: 'bg-accent/12 text-accent border-accent/30',
   component: 'bg-secondary/12 text-badge-secondary-text border-secondary/30',
-  directive: 'bg-error/12 text-error border-error/30',
+  directive: 'bg-error/12 text-badge-error-text border-error/30',
   class: 'bg-base-300/70 text-base-content border-border',
   schematic: 'bg-secondary/10 text-badge-secondary-text border-secondary/30 border-dashed',
   utility: 'bg-base-100 text-text-secondary border-border-subtle',
@@ -121,7 +121,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               (keydown.escape)="onSearchEscape($event)"
               placeholder="Filter APIs by name, package, or capability..."
               aria-label="Filter APIs by name, package, or capability"
-              class="w-full min-h-10 pl-9 pr-9 py-2 rounded-xl bg-base-100 border border-border-subtle text-sm text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
+              class="w-full min-h-10 pl-9 pr-9 py-2 rounded-xl bg-base-100 border border-border-control text-sm text-base-content placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0 focus-visible:border-primary transition-colors"
             />
             @if (query().length > 0) {
               <button
@@ -161,11 +161,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               [class.border-info]="fnOnly()"
               [class.bg-info/15]="fnOnly()"
               [class.text-info]="fnOnly()"
-              [class.border-border-subtle]="!fnOnly()"
+              [class.border-border-control]="!fnOnly()"
               [class.bg-base-100]="!fnOnly()"
               [class.text-base-content/75]="!fnOnly()"
               [class.hover:text-base-content]="!fnOnly()"
-              [class.hover:border-border]="!fnOnly()"
+              [class.hover:border-primary]="!fnOnly()"
             >
               FN
             </button>
@@ -179,11 +179,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               [class.border-success]="ssrOnly()"
               [class.bg-success/15]="ssrOnly()"
               [class.text-success]="ssrOnly()"
-              [class.border-border-subtle]="!ssrOnly()"
+              [class.border-border-control]="!ssrOnly()"
               [class.bg-base-100]="!ssrOnly()"
               [class.text-base-content/75]="!ssrOnly()"
               [class.hover:text-base-content]="!ssrOnly()"
-              [class.hover:border-border]="!ssrOnly()"
+              [class.hover:border-primary]="!ssrOnly()"
             >
               SSR
             </button>
@@ -191,7 +191,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
 
           <!-- Sort Selector -->
           <label
-            class="inline-flex items-center gap-2 min-h-10 px-3 rounded-xl border border-border-subtle bg-base-100 text-xs text-text-muted focus-within:border-primary focus-within:outline-2 focus-within:outline-primary"
+            class="inline-flex items-center gap-2 min-h-10 px-3 rounded-xl border border-border-control bg-base-100 text-xs text-text-muted focus-within:border-primary focus-within:outline-2 focus-within:outline-primary"
           >
             <span class="shrink-0 font-medium">Sort:</span>
             <select
@@ -233,13 +233,13 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               [class.text-warning]="active && option.id === 'experimental'"
               [class.border-error]="active && option.id === 'deprecated'"
               [class.bg-error/15]="active && option.id === 'deprecated'"
-              [class.text-error]="active && option.id === 'deprecated'"
+              [class.text-badge-error-text]="active && option.id === 'deprecated'"
               [class.font-semibold]="active"
-              [class.border-border-subtle]="!active"
+              [class.border-border-control]="!active"
               [class.bg-base-100]="!active"
               [class.text-base-content/75]="!active"
               [class.hover:text-base-content]="!active"
-              [class.hover:border-border]="!active"
+              [class.hover:border-primary]="!active"
             >
               <span>{{ option.label }}</span>
             </button>
@@ -263,11 +263,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               [class.bg-primary/15]="selectedPackages().length === 0"
               [class.text-primary]="selectedPackages().length === 0"
               [class.font-semibold]="selectedPackages().length === 0"
-              [class.border-border-subtle]="selectedPackages().length > 0"
+              [class.border-border-control]="selectedPackages().length > 0"
               [class.bg-base-100]="selectedPackages().length > 0"
               [class.text-base-content/75]="selectedPackages().length > 0"
               [class.hover:text-base-content]="selectedPackages().length > 0"
-              [class.hover:border-border]="selectedPackages().length > 0"
+              [class.hover:border-primary]="selectedPackages().length > 0"
             >
               <span>All Packages</span>
               <span
@@ -291,11 +291,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
                 [class.bg-primary/15]="active"
                 [class.text-primary]="active"
                 [class.font-semibold]="active"
-                [class.border-border-subtle]="!active"
+                [class.border-border-control]="!active"
                 [class.bg-base-100]="!active"
                 [class.text-base-content/75]="!active"
                 [class.hover:text-base-content]="!active"
-                [class.hover:border-border]="!active"
+                [class.hover:border-primary]="!active"
               >
                 <span>{{ pkg.label }}</span>
                 <span
@@ -327,11 +327,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
               [class.bg-primary/15]="selectedSymbolKinds().length === 0"
               [class.text-primary]="selectedSymbolKinds().length === 0"
               [class.font-semibold]="selectedSymbolKinds().length === 0"
-              [class.border-border-subtle]="selectedSymbolKinds().length > 0"
+              [class.border-border-control]="selectedSymbolKinds().length > 0"
               [class.bg-base-100]="selectedSymbolKinds().length > 0"
               [class.text-base-content/75]="selectedSymbolKinds().length > 0"
               [class.hover:text-base-content]="selectedSymbolKinds().length > 0"
-              [class.hover:border-border]="selectedSymbolKinds().length > 0"
+              [class.hover:border-primary]="selectedSymbolKinds().length > 0"
             >
               <span>All Types</span>
               <span
@@ -355,11 +355,11 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
                 [class.bg-primary/15]="active"
                 [class.text-primary]="active"
                 [class.font-semibold]="active"
-                [class.border-border-subtle]="!active"
+                [class.border-border-control]="!active"
                 [class.bg-base-100]="!active"
                 [class.text-base-content/75]="!active"
                 [class.hover:text-base-content]="!active"
-                [class.hover:border-border]="!active"
+                [class.hover:border-primary]="!active"
               >
                 <span>{{ kind.label }}</span>
                 <span
@@ -423,7 +423,7 @@ const SYMBOL_KIND_BADGE_CLASSES: Readonly<Record<ApiSymbolKind, string>> = {
                     data-testid="api-card-deprecated-badge"
                     title="Deprecated API"
                     aria-label="Deprecated"
-                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-error/15 text-error border border-error/30 select-none leading-none"
+                    class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-error/15 text-badge-error-text border border-error/30 select-none leading-none"
                     >DEP</span
                   >
                 }
@@ -563,10 +563,6 @@ export class ApiExplorerComponent {
   );
 
   readonly totalCount = computed(() => this.allEntries().length);
-
-  readonly experimentalCount = computed(
-    () => this.allEntries().filter((entry) => entry.experimental).length,
-  );
 
   readonly activeVersionLabel = computed(() =>
     this.versionService.version() === AngularVersion.v21 ? 'v21' : 'v22',

@@ -17,17 +17,8 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { HOME_CODE_TABS } from '../apps/web/src/app/home/config/home.config';
 import { DEMO_REGISTRY } from '../apps/web/src/app/demo/shared/demo-registry';
-import { AI_SERVICES } from '../apps/web/src/app/docs/data/ai.data';
-import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/browser-web-apis.data';
-import { CORE_SERVICES } from '../apps/web/src/app/docs/data/core.data';
-import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/openlayers.data';
-import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/schematics.data';
-import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/security.data';
-import { STORAGE_SERVICES } from '../apps/web/src/app/docs/data/storage.data';
-import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/testing.data';
-import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/worker-http.data';
-import { YJS_SERVICES } from '../apps/web/src/app/docs/data/yjs.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
+import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { NON_TS_DOC_LIBRARIES, assertSnippetLibraryCoverage } from './lib/snippet-coverage.ts';
 
 const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
@@ -37,29 +28,22 @@ const WORKSPACE_ROOT = path.resolve(import.meta.dirname, '..');
  * Every `doc.example` and every `.ts` file in `doc.guides` is compiled automatically
  * (opt-out discovery — no per-snippet ID allowlists).
  */
-const TS_DOC_DATASETS: Readonly<Record<string, readonly ServiceDoc[]>> = {
-  ai: AI_SERVICES,
-  'browser-web-apis': BROWSER_WEB_APIS_SERVICES,
-  core: CORE_SERVICES,
-  openlayers: OPENLAYERS_SERVICES,
-  security: SECURITY_SERVICES,
-  storage: STORAGE_SERVICES,
-  testing: TESTING_SERVICES,
-  'worker-http': WORKER_HTTP_ENTRIES,
-  yjs: YJS_SERVICES,
-};
+const TS_DOC_DATASETS: Readonly<Record<string, readonly ServiceDoc[]>> = Object.fromEntries(
+  PACKAGE_DOC_DATASETS.filter(
+    ({ packageId }) => !Object.hasOwn(NON_TS_DOC_LIBRARIES, packageId),
+  ).map(({ packageId, docs }) => [packageId, docs]),
+);
 
 /**
  * Non-TypeScript documentation datasets explicitly opted out of `ngc` compilation.
  */
 const NON_TS_DOC_DATASETS: Readonly<
   Record<string, { reason: string; docs: readonly ServiceDoc[] }>
-> = {
-  schematics: {
-    reason: NON_TS_DOC_LIBRARIES['schematics'],
-    docs: SCHEMATICS_SERVICES,
-  },
-};
+> = Object.fromEntries(
+  PACKAGE_DOC_DATASETS.filter(({ packageId }) =>
+    Object.hasOwn(NON_TS_DOC_LIBRARIES, packageId),
+  ).map(({ packageId, docs }) => [packageId, { reason: NON_TS_DOC_LIBRARIES[packageId], docs }]),
+);
 
 function htmlToText(html: string): string {
   return JSDOM.fragment(html).textContent ?? '';

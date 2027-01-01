@@ -45,6 +45,7 @@ export class SearchBoxComponent {
 | `previousSignal(source)`                 | **Signals**        | Tracks the previous emitted value of a signal without `effect()`.                                                                      |
 | `timerSignal(delay, interval?)`          | **Signals**        | Reactive delay/interval signal with automatic `DestroyRef` cleanup.                                                                    |
 | `signalMethod(fn, opts?)`                | **Signals**        | Typed side-effect runner accepting plain values or `Signal<T>` with auto cleanup.                                                      |
+| `explicitEffect(deps, fn, opts?)`        | **Signals**        | Tracks an explicit tuple of signals/getters and runs `fn` inside `untracked()` with `onCleanup`, `defer`, and `browserOnly`.           |
 | `mutationSignal(fn, opts?)`              | **Signals**        | Wraps async `Promise` workflows with reactive signals and race-condition guards.                                                       |
 | `historySignal(source, opts?)`           | **Signals**        | Bounded local undo/redo history stacks for a `WritableSignal<T>`.                                                                      |
 | `selectSignal(source, projector, opts?)` | **Signals**        | Derives a memoized readonly slice from one or more signals with custom equality.                                                       |

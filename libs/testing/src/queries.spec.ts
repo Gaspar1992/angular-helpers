@@ -5,8 +5,16 @@ import {
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
-import { describe, expect, it, vi } from 'vitest';
-import { render, within, type ByRoleValueOptions } from './public-api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  configure,
+  getConfig,
+  getDefaultNormalizer,
+  render,
+  within,
+  type ByRoleValueOptions,
+  type MatcherFunction,
+} from './public-api';
 
 @Component({
   selector: 'ah-scoped-table',
@@ -311,7 +319,7 @@ describe('within() and enhanced role/error queries', () => {
     expect(dedupInput.id).toBe('dedup-input');
 
     // Distinct explicit + wrapping labels are combined without duplication
-    const comboInput = queries.getByRole('textbox', { name: 'Explicit Label' });
+    const comboInput = queries.getByRole('textbox', { name: /Explicit Label/ });
     expect(comboInput.id).toBe('combo-input');
   });
 
@@ -1189,5 +1197,271 @@ describe('HTML-AAM landmarks, widgets, fallback roles, and ByRoleOptions filters
     expect(
       getByRole('meter', { value: { min: 0, max: 100, now: 80 } }).getAttribute('aria-label'),
     ).toBe('Disk Usage');
+  });
+});
+
+@Component({
+  selector: 'ah-matcher-and-strict-host',
+  template: `
+    <div data-testid="split-node" data-cy="split-cy"><span>Hello </span><strong>World</strong></div>
+    <p data-testid="spaced-text" [textContent]="spacedText"></p>
+    <p data-testid="accent-text">Café Latte</p>
+    <span data-testid="number-text">42</span>
+    <span class="badge">Status</span>
+    <button type="button" class="action-btn">Status</button>
+
+    <label class="visible-label" for="search-input">Search Term</label>
+    <input id="search-input" type="text" placeholder="Type   query" value="Initial   Value" />
+    <button type="button" aria-label="Search Term">Search Button</button>
+    <label class="ignored-label" for="ignored-input">Ignored Label</label>
+    <input id="ignored-input" type="text" />
+
+    <img src="a.png" alt="Product   Photo" title="Preview   Title" />
+
+    <div data-testid="duplicates">
+      <p data-testid="dup-id">Duplicate Text</p>
+      <p data-testid="dup-id">Duplicate Text</p>
+      <button type="button">Duplicate Action</button>
+      <button type="button">Duplicate Action</button>
+      <label for="dup-a">Duplicate Label</label>
+      <input id="dup-a" type="text" placeholder="Duplicate Placeholder" value="Duplicate Value" />
+      <label for="dup-b">Duplicate Label</label>
+      <input id="dup-b" type="text" placeholder="Duplicate Placeholder" value="Duplicate Value" />
+      <img src="dup1.png" alt="Duplicate Alt" title="Duplicate Title" />
+      <img src="dup2.png" alt="Duplicate Alt" title="Duplicate Title" />
+    </div>
+
+    @if (asyncText()) {
+      <p data-testid="async-matcher-target">{{ asyncText() }}</p>
+    }
+  `,
+})
+class MatcherAndStrictHostComponent {
+  readonly spacedText = '   Hello    Angular   ';
+  readonly asyncText = signal<string | null>(null);
+}
+
+describe('MatcherFunction, MatcherOptions, SelectorMatcherOptions, configure(), and strict single queries', () => {
+  const originalConfig = getConfig();
+
+  afterEach(() => {
+    configure(originalConfig);
+  });
+
+  it('supports MatcherFunction split-node matching, number matchers, and exact/normalizer options across render() and within()', async () => {
+    const result = await render(MatcherAndStrictHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    // Split-node MatcherFunction receives (content, element)
+    const splitMatcher: MatcherFunction = (_content, element) =>
+      element?.tagName === 'DIV' &&
+      (element.textContent ?? '').replace(/\s+/g, ' ').trim() === 'Hello World';
+    expect(result.getByText(splitMatcher).getAttribute('data-testid')).toBe('split-node');
+
+    // Number matcher
+    expect(result.getByText(42).getAttribute('data-testid')).toBe('number-text');
+
+    // exact: true (default) vs exact: false (case-insensitive substring)
+    expect(result.queryByText('Angular')).toBeNull();
+    expect(result.getByText('hello angular', { exact: false }).getAttribute('data-testid')).toBe(
+      'spaced-text',
+    );
+    expect(result.getByText('Hello Angular').getAttribute('data-testid')).toBe('spaced-text');
+
+    // trim & collapseWhitespace options and getDefaultNormalizer()
+    expect(
+      result.queryByText('Hello Angular', { trim: false, collapseWhitespace: false }),
+    ).toBeNull();
+    expect(
+      result
+        .getByText('   Hello    Angular   ', { trim: false, collapseWhitespace: false })
+        .getAttribute('data-testid'),
+    ).toBe('spaced-text');
+    expect(
+      result
+        .getByText('Hello    Angular', { trim: true, collapseWhitespace: false })
+        .getAttribute('data-testid'),
+    ).toBe('spaced-text');
+    expect(getDefaultNormalizer()('  a   b  ')).toBe('a b');
+    expect(getDefaultNormalizer({ trim: false })('  a   b  ')).toBe(' a b ');
+    expect(getDefaultNormalizer({ collapseWhitespace: false })('  a   b  ')).toBe('a   b');
+
+    // Custom normalizer (e.g. stripping diacritics)
+    const stripDiacritics = (text: string): string =>
+      text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+    expect(
+      result.getByText('Cafe Latte', { normalizer: stripDiacritics }).getAttribute('data-testid'),
+    ).toBe('accent-text');
+
+    // MatcherOptions on ByPlaceholderText, ByDisplayValue, ByAltText, ByTitle, and ByRole
+    expect(result.getByPlaceholderText('type query', { exact: false }).id).toBe('search-input');
+    expect(result.getByDisplayValue('initial value', { exact: false }).id).toBe('search-input');
+    expect(result.getByAltText('product photo', { exact: false }).tagName).toBe('IMG');
+    expect(result.getByTitle('preview title', { exact: false }).tagName).toBe('IMG');
+    expect(
+      result.getByRole('button', {
+        name: (content) => content.toLowerCase() === 'search term',
+      }).tagName,
+    ).toBe('BUTTON');
+
+    // Dual-signature findByText: (matcher, matcherOptions, waitForOptions) and (matcher, waitForOptions)
+    setTimeout(() => {
+      result.component.asyncText.set('Async   Matcher   Ready');
+    }, 15);
+    const foundWithBoth = await result.findByText(
+      'async matcher',
+      { exact: false },
+      { timeout: 500, interval: 10 },
+    );
+    expect(foundWithBoth.getAttribute('data-testid')).toBe('async-matcher-target');
+
+    const scoped = within(result.fixture.nativeElement as Element);
+    const foundWithWaitOnly = await scoped.findByText('Async Matcher Ready', {
+      timeout: 500,
+      interval: 10,
+    });
+    expect(foundWithWaitOnly).toBe(foundWithBoth);
+  });
+
+  it('applies selector and ignore filtering in ByText and ByLabelText', async () => {
+    const { getByText, getByLabelText, queryByLabelText } = await render(
+      MatcherAndStrictHostComponent,
+      {
+        providers: [provideZonelessChangeDetection()],
+      },
+    );
+
+    // Disambiguate duplicate text with selector
+    expect(getByText('Status', { selector: 'button' }).tagName).toBe('BUTTON');
+    expect(getByText('Status', { selector: 'span.badge' }).tagName).toBe('SPAN');
+
+    // Default ignore excludes script and style; ignore: false includes them
+    const rawHost = document.createElement('div');
+    rawHost.innerHTML = `<style>.ignored-style { content: 'Style Secret'; }</style><script>const secret = 'Script Secret';</script>`;
+    const rawQueries = within(rawHost);
+    expect(rawQueries.queryByText('Style Secret', { exact: false })).toBeNull();
+    expect(rawQueries.queryByText('Script Secret', { exact: false })).toBeNull();
+    expect(rawQueries.getByText('Style Secret', { exact: false, ignore: false }).tagName).toBe(
+      'STYLE',
+    );
+    expect(rawQueries.getByText('Script Secret', { exact: false, ignore: false }).tagName).toBe(
+      'SCRIPT',
+    );
+
+    // Custom ignore selector
+    expect(getByText('Status', { ignore: '.badge' }).tagName).toBe('BUTTON');
+
+    // selector and ignore on ByLabelText
+    expect(getByLabelText('Search Term', { selector: 'input' }).tagName).toBe('INPUT');
+    expect(getByLabelText('Search Term', { selector: 'button' }).tagName).toBe('BUTTON');
+    expect(queryByLabelText('Ignored Label', { ignore: '.ignored-label' })).toBeNull();
+  });
+
+  it('supports configure() and getConfig() for testIdAttribute, defaultIgnore, and getElementError', async () => {
+    const { getByTestId, queryByTestId, getByText } = await render(MatcherAndStrictHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+
+    expect(getConfig().testIdAttribute).toBe('data-testid');
+    expect(getConfig().defaultIgnore).toBe('script, style');
+
+    configure({ testIdAttribute: 'data-cy' });
+    expect(getConfig().testIdAttribute).toBe('data-cy');
+    expect(getByTestId('split-cy').getAttribute('data-testid')).toBe('split-node');
+    expect(queryByTestId('split-node')).toBeNull();
+    expect(() => getByTestId('missing-cy')).toThrow(
+      /Unable to find element with data-cy: missing-cy/,
+    );
+
+    // Functional updater form
+    configure((prev) => ({
+      testIdAttribute: prev.testIdAttribute,
+      defaultIgnore: 'script, style, .badge',
+    }));
+    expect(getByText('Status').tagName).toBe('BUTTON');
+
+    // Custom getElementError
+    configure({
+      getElementError: (message) => new Error(`CUSTOM: ${message}`),
+    });
+    expect(() => getByTestId('missing-cy')).toThrow(/^CUSTOM: Unable to find element with data-cy/);
+  });
+
+  it('throws strict multi-match errors on queryBy*, getBy*, and findBy* across all 8 query families', async () => {
+    const result = await render(MatcherAndStrictHostComponent, {
+      providers: [provideZonelessChangeDetection()],
+    });
+    const scoped = within(result.getByTestId('duplicates'));
+
+    const singleChecks: Array<{
+      query: () => HTMLElement | null;
+      get: () => HTMLElement;
+      find: () => Promise<HTMLElement>;
+      pattern: RegExp;
+    }> = [
+      {
+        query: () => scoped.queryByText('Duplicate Text'),
+        get: () => scoped.getByText('Duplicate Text'),
+        find: () => scoped.findByText('Duplicate Text', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with text: Duplicate Text/,
+      },
+      {
+        query: () => scoped.queryByRole('button', { name: 'Duplicate Action' }),
+        get: () => scoped.getByRole('button', { name: 'Duplicate Action' }),
+        find: () =>
+          scoped.findByRole('button', { name: 'Duplicate Action' }, { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with role "button" and name "Duplicate Action"/,
+      },
+      {
+        query: () => scoped.queryByLabelText('Duplicate Label'),
+        get: () => scoped.getByLabelText('Duplicate Label'),
+        find: () => scoped.findByLabelText('Duplicate Label', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple form controls with label: Duplicate Label/,
+      },
+      {
+        query: () => scoped.queryByTestId('dup-id'),
+        get: () => scoped.getByTestId('dup-id'),
+        find: () => scoped.findByTestId('dup-id', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with data-testid: dup-id/,
+      },
+      {
+        query: () => scoped.queryByPlaceholderText('Duplicate Placeholder'),
+        get: () => scoped.getByPlaceholderText('Duplicate Placeholder'),
+        find: () =>
+          scoped.findByPlaceholderText('Duplicate Placeholder', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with placeholder text: Duplicate Placeholder/,
+      },
+      {
+        query: () => scoped.queryByDisplayValue('Duplicate Value'),
+        get: () => scoped.getByDisplayValue('Duplicate Value'),
+        find: () => scoped.findByDisplayValue('Duplicate Value', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with display value: Duplicate Value/,
+      },
+      {
+        query: () => scoped.queryByAltText('Duplicate Alt'),
+        get: () => scoped.getByAltText('Duplicate Alt'),
+        find: () => scoped.findByAltText('Duplicate Alt', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with alt text: Duplicate Alt/,
+      },
+      {
+        query: () => scoped.queryByTitle('Duplicate Title'),
+        get: () => scoped.getByTitle('Duplicate Title'),
+        find: () => scoped.findByTitle('Duplicate Title', { timeout: 30, interval: 10 }),
+        pattern: /Found multiple elements with title: Duplicate Title/,
+      },
+    ];
+
+    for (const check of singleChecks) {
+      expect(check.query).toThrow(check.pattern);
+      expect(check.get).toThrow(check.pattern);
+      await expect(check.find()).rejects.toThrow(check.pattern);
+    }
+
+    // Also verify RenderResult throws on duplicates directly
+    expect(() => result.getByText('Status')).toThrow(/Found multiple elements with text: Status/);
   });
 });

@@ -23,13 +23,20 @@ export const AI_TESTING_SERVICES: ServiceDoc[] = [
       {
         name: 'provideAiTesting',
         signature: 'provideAiTesting(config?: AiTestingConfig): EnvironmentProviders',
-        description: `Registers \`AiTestingController\` and wires either a single provider (\`AI_FALLBACK_PROVIDER\` or \`AI_BUILT_IN_PROVIDER\`) or multiple named \`AI_PROVIDERS\` with optional \`routingPolicy\` (\`AI_ROUTING_POLICY\`). Supports \`availability\`, \`contextUsage\`, \`contextWindow\`, \`supportsStructuredStreaming\`, and \`deferSessionCreation\`.`,
+        description: `Registers \`AiTestingController\` and wires either a single provider (\`AI_FALLBACK_PROVIDER\` or \`AI_BUILT_IN_PROVIDER\`) or multiple named \`AI_PROVIDERS\` with optional \`routingPolicy\` (\`AI_ROUTING_POLICY\`). Supports \`availability\`, \`model\`, \`contextUsage\`, \`contextWindow\`, \`supportsStructuredStreaming\`, and \`deferSessionCreation\`.`,
         returns: 'EnvironmentProviders',
       },
       {
         name: 'provideAiTasksTesting',
         signature: 'provideAiTasksTesting(config?: AiTasksTestingConfig): EnvironmentProviders',
         description: `Registers mock task adapters (instances or inline options) for \`AI_SUMMARIZER_ADAPTER\`, \`AI_TRANSLATOR_ADAPTER\`, \`AI_LANGUAGE_DETECTOR_ADAPTER\`, \`AI_WRITER_ADAPTER\`, and \`AI_REWRITER_ADAPTER\`, and optionally enables \`AI_TASK_PROMPT_FALLBACK\`.`,
+        returns: 'EnvironmentProviders',
+      },
+      {
+        name: 'provideAiChatPersistenceTesting',
+        signature:
+          'provideAiChatPersistenceTesting(config?: AiChatPersistenceAdapter | MockChatPersistenceAdapterOptions): EnvironmentProviders',
+        description: `Registers an in-memory \`AiChatPersistenceAdapter\` for \`AI_CHAT_PERSISTENCE\` in \`TestBed\`. Accepts either a pre-created adapter instance or \`MockChatPersistenceAdapterOptions\` to create one automatically.`,
         returns: 'EnvironmentProviders',
       },
     ],
@@ -216,9 +223,9 @@ export async function verifyDownloadAndStreaming(): Promise<string> {
     methods: [
       {
         name: 'flush',
-        signature: 'flush(response?: string | number): void',
+        signature: 'flush(response?: string | number, metadata?: AiTestRequestFlushMetadata): void',
         description: `Resolves a \`prompt()\`, \`measureContextUsage()\`, or \`append()\` request,
-or emits a final chunk and completes a \`promptStreaming()\` request.`,
+or emits a final chunk and completes a \`promptStreaming()\` request. Pass optional \`metadata\` to record token usage and \`finishReason\` on the active session before settlement.`,
         returns: 'void',
       },
       {
@@ -237,9 +244,9 @@ without closing the stream. Call \`complete()\` or \`flushStructured()\` when fi
       },
       {
         name: 'flushStructured',
-        signature: 'flushStructured(value: T): void',
+        signature: 'flushStructured(value: T, metadata?: AiTestRequestFlushMetadata): void',
         description: `Resolves a \`promptStructured()\` request with \`value\`, or emits \`value\` and completes
-a \`promptStructuredStreaming()\` request.`,
+a \`promptStructuredStreaming()\` request. Pass optional \`metadata\` to record token usage and \`finishReason\` before settlement.`,
         returns: 'void',
       },
       {
@@ -251,15 +258,16 @@ without closing the stream. Call \`complete()\` or \`flushToolTurn()\` when fini
       },
       {
         name: 'flushToolTurn',
-        signature: 'flushToolTurn(result: AiAgentTurnResult): void',
+        signature:
+          'flushToolTurn(result: AiAgentTurnResult, metadata?: AiTestRequestFlushMetadata): void',
         description: `Resolves a \`promptToolTurn()\` request with \`result\`, or emits \`result\` and completes
-a \`promptToolTurnStreaming()\` request.`,
+a \`promptToolTurnStreaming()\` request. Pass optional \`metadata\` to record token usage and \`finishReason\` before settlement.`,
         returns: 'void',
       },
       {
         name: 'complete',
-        signature: 'complete(): void',
-        description: `Completes a \`promptStreaming()\`, \`promptStructuredStreaming()\`, or \`append()\` request cleanly.`,
+        signature: 'complete(metadata?: AiTestRequestFlushMetadata): void',
+        description: `Completes a \`promptStreaming()\`, \`promptStructuredStreaming()\`, or \`append()\` request cleanly. Pass optional \`metadata\` to record token usage and \`finishReason\` before closing.`,
         returns: 'void',
       },
       {
@@ -303,7 +311,7 @@ export async function testStructuredStreaming() {
     browserSupport: 'Test environment (Vitest / Jest / Jasmine)',
     requiresSecureContext: false,
     notes: [
-      `Exposes readonly properties \`method\`, \`input\`, \`promptText\`, \`schema\`, \`providerId\`, \`signal\`, \`aborted\`, and \`settled\` for assertions.`,
+      `Exposes readonly properties \`method\`, \`input\`, \`promptText\`, \`schema\`, \`providerId\`, \`options\`, \`sessionOptions\`, \`signal\`, \`aborted\`, and \`settled\` for assertions.`,
       `When the caller invokes \`handle.abort()\`, \`req.aborted\` flips to \`true\` and the request settles automatically.`,
     ],
   },
@@ -312,7 +320,7 @@ export async function testStructuredStreaming() {
     name: 'createMockAiProvider & createMockAiSession',
     symbolKind: 'utility',
     apiName: 'Mock AI Helpers',
-    description: `Test-runner-agnostic factories (\`createMockAiProvider\`, \`createMockAiSession\`, and the five \`@angular-helpers/ai/tasks\` adapter mocks: \`createMockSummarizerAdapter\`, \`createMockTranslatorAdapter\`, \`createMockLanguageDetectorAdapter\`, \`createMockWriterAdapter\`, and \`createMockRewriterAdapter\`) with zero Vitest, Jest, or Jasmine coupling.`,
+    description: `Test-runner-agnostic factories (\`createMockAiProvider\`, \`createMockAiSession\`, \`createMockChatPersistenceAdapter\`, \`createMockAdkRunner\`, and the five \`@angular-helpers/ai/tasks\` adapter mocks: \`createMockSummarizerAdapter\`, \`createMockTranslatorAdapter\`, \`createMockLanguageDetectorAdapter\`, \`createMockWriterAdapter\`, and \`createMockRewriterAdapter\`) with zero Vitest, Jest, or Jasmine coupling.`,
     scope: 'helper',
     importPath: '@angular-helpers/ai/testing',
     releaseChannel: 'next',
@@ -328,14 +336,28 @@ export async function testStructuredStreaming() {
       {
         name: 'createMockAiProvider',
         signature: 'createMockAiProvider(options?: MockAiProviderOptions): MockAiProvider',
-        description: `Creates a mock \`AiProvider\` recording \`availabilityCalls\` and \`createSessionCalls\`, with \`setAvailability()\` and optional \`downloadProgressSteps\`.`,
+        description: `Creates a mock \`AiProvider\` recording \`availabilityCalls\` and \`createSessionCalls\`, with optional \`id\`, \`model\`, \`setAvailability()\`, and \`downloadProgressSteps\`.`,
         returns: 'MockAiProvider',
       },
       {
         name: 'createMockAiSession',
         signature: 'createMockAiSession(options?: MockAiSessionOptions): MockAiSession',
-        description: `Creates a mock \`AiSession\` recording all invocations in \`calls\` and tracking \`destroyed\` / \`destroyCount\`, with configurable \`promptResponse\`, \`streamChunks\`, \`structuredResponse\`, and \`structuredStreamPartials\`.`,
+        description: `Creates a mock \`AiSession\` recording all invocations in \`calls\` and tracking \`destroyed\` / \`destroyCount\`, with configurable \`promptResponse\`, \`streamChunks\`, \`structuredResponse\`, \`structuredStreamPartials\`, token usage, and \`finishReason\`.`,
         returns: 'MockAiSession',
+      },
+      {
+        name: 'createMockChatPersistenceAdapter',
+        signature:
+          'createMockChatPersistenceAdapter(options?: MockChatPersistenceAdapterOptions): MockChatPersistenceAdapter',
+        description: `Creates a runner-agnostic in-memory \`AiChatPersistenceAdapter\` recording \`calls\`, \`loadCalls\`, \`saveCalls\`, and \`deleteCalls\`, with thread seeding (\`initialThreads\`, \`setThread\`, \`getThread\`, \`snapshot\`) and error injection.`,
+        returns: 'MockChatPersistenceAdapter',
+      },
+      {
+        name: 'createMockAdkRunner',
+        signature:
+          'createMockAdkRunner<TEvent = never>(options?: MockAdkRunnerOptions<TEvent>): MockAdkRunner<TEvent>',
+        description: `Creates a runner-agnostic mock \`AdkRunnerLike\` with zero runtime \`@google/adk\` imports, recording \`calls\`, \`runAsyncCalls\`, and \`runEphemeralCalls\` and replaying deterministic scripted event sequences or FIFO \`eventQueue\` batches.`,
+        returns: 'MockAdkRunner<TEvent>',
       },
       {
         name: 'createMockSummarizerAdapter',
@@ -370,6 +392,20 @@ export async function testStructuredStreaming() {
           'createMockRewriterAdapter(options?: MockRewriterAdapterOptions): MockRewriterAdapter',
         description: `Creates a runner-agnostic mock \`AiRewriterAdapter\` for \`AI_REWRITER_ADAPTER\` recording \`availabilityCalls\`, \`createSessionCalls\`, \`calls\`, and \`destroyCount\`.`,
         returns: 'MockRewriterAdapter',
+      },
+      {
+        name: 'createMockEmbeddingProvider',
+        signature:
+          'createMockEmbeddingProvider(options?: MockEmbeddingProviderOptions): MockEmbeddingProvider',
+        description: `Creates a deterministic, test-runner-agnostic mock \`AiEmbeddingProvider\` recording \`calls\` with configurable \`vectors\`, \`embedFn\`, \`delayMs\`, and \`failWith\` for offline RAG unit tests.`,
+        returns: 'MockEmbeddingProvider',
+      },
+      {
+        name: 'createDeterministicEmbeddingVector',
+        signature:
+          'createDeterministicEmbeddingVector(text: string, dimensions?: number, outputFormat?: AiEmbeddingOutputFormat): Float32Array | number[]',
+        description: `Generates a deterministic, L2-normalized embedding vector from \`text\` via token-level FNV-1a feature hashing so texts sharing words yield higher cosine similarity.`,
+        returns: 'Float32Array | number[]',
       },
     ],
     example: `import { provideAi, withProvider } from '@angular-helpers/ai';

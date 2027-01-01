@@ -402,4 +402,145 @@ test.describe('Accessibility Audits — Interactive Widgets & ARIA States (WCAG 
       'Violations on /demo/yjs with simulated user',
     ).toEqual([]);
   });
+
+  test('AI playground widgets announce live status, expose keyboard-scrollable tool JSON, set translated lang, and pass axe', async ({
+    page,
+  }) => {
+    // Ensure deterministic fallback provider execution regardless of Chromium built-in AI flags
+    await page.addInitScript(() => {
+      for (const api of [
+        'LanguageModel',
+        'Summarizer',
+        'Translator',
+        'LanguageDetector',
+        'Writer',
+        'Rewriter',
+      ]) {
+        Object.defineProperty(window, api, {
+          value: undefined,
+          configurable: true,
+          writable: true,
+        });
+      }
+    });
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto('/demo/ai');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await waitForFiniteAnimations(page);
+
+    const statusAnnouncer = page.locator('[data-live-announcer][role="status"]');
+
+    // 1. Agent & Tools tab: approval pause announcement without focus shift + scrollable tool JSON <pre>
+    await page.locator('#ai-tab-agent').click();
+    await expect(page.getByTestId('ai-agent-widget')).toBeVisible();
+
+    const approvalToggle = page.getByTestId('ai-agent-approval-toggle');
+    await approvalToggle.check();
+
+    const agentInput = page.getByTestId('ai-agent-input');
+    await agentInput.fill('Search @angular-helpers/ai docs for injectAiAgent examples');
+    const runAgentBtn = page.getByTestId('ai-agent-run-btn');
+    await runAgentBtn.focus();
+    await runAgentBtn.click();
+
+    const approvalBanner = page.getByTestId('ai-agent-approval-banner');
+    await expect(approvalBanner).toBeVisible();
+    await expect(statusAnnouncer).toContainText(
+      /Approval required for tool searchDocs\. Execution paused\./i,
+    );
+
+    const focusStolenIntoBanner = await approvalBanner.evaluate((el) =>
+      el.contains(document.activeElement),
+    );
+    expect(focusStolenIntoBanner).toBe(false);
+
+    await page.getByTestId('ai-agent-approve-btn').click();
+    await expect(approvalBanner).toBeHidden();
+    await expect(page.getByTestId('ai-agent-tool-trace').first()).toContainText('Completed');
+
+    // Constrain viewport slightly to verify horizontal overflow activates ScrollableRegionDirective on wide Result JSON
+    await page.setViewportSize({ width: 640, height: 800 });
+    const argsPre = page.getByTestId('ai-agent-tool-args').first();
+    const resultPre = page.getByTestId('ai-agent-tool-result').first();
+    await expect(resultPre).toHaveAttribute('tabindex', '0');
+    await expect(resultPre).toHaveAttribute('role', 'region');
+    await expect(resultPre).toHaveAttribute('aria-label', /searchDocs result JSON/i);
+
+    const argsOverflows = await argsPre.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    if (!argsOverflows) {
+      await expect(argsPre).not.toHaveAttribute('tabindex', '0');
+    }
+
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/ai Agent & Tools tab',
+    ).toEqual([]);
+
+    // 2. Tasks Suite tab: [attr.lang] on translations + abort/reset live announcements
+    await page.locator('#ai-tab-tasks').click();
+    await expect(page.getByTestId('ai-tasks-suite-widget')).toBeVisible();
+
+    await page.getByTestId('ai-task-mode-translate').click();
+    const runTaskBtn = page.getByTestId('ai-tasks-run-btn');
+    const textOutput = page.getByTestId('ai-tasks-text-output');
+    const targetSelect = page.getByTestId('ai-translate-target-select');
+
+    for (const lang of ['es', 'fr', 'de'] as const) {
+      await targetSelect.selectOption(lang);
+      await runTaskBtn.click();
+      await expect(textOutput).toBeVisible();
+      await expect(textOutput).toHaveAttribute('lang', lang);
+    }
+
+    // Stop while generating announces status
+    await runTaskBtn.click();
+    const stopTaskBtn = page.getByTestId('ai-tasks-stop-btn');
+    await expect(stopTaskBtn).toBeEnabled();
+    await stopTaskBtn.click();
+    await expect(statusAnnouncer).toContainText(/Translate task stopped\./i);
+
+    // Reset announces status
+    await page.getByTestId('ai-tasks-clear-btn').click();
+    await expect(statusAnnouncer).toContainText(/Translate task reset\./i);
+
+    // Non-translate mode removes lang attribute
+    await page.getByTestId('ai-task-mode-summarize').click();
+    await runTaskBtn.click();
+    await expect(textOutput).toBeVisible();
+    await expect(textOutput).not.toHaveAttribute('lang');
+
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/ai Tasks Suite tab',
+    ).toEqual([]);
+
+    // 3. Resources & Routing tab: topic preset, reload, stop, clear announcements
+    await page.locator('#ai-tab-resources').click();
+    await expect(page.getByTestId('ai-resources-routing-widget')).toBeVisible();
+    await expect(page.getByTestId('ai-resource-status')).toContainText('resolved');
+
+    await page.getByRole('button', { name: 'Zoneless vs Zone.js' }).click();
+    await expect(statusAnnouncer).toContainText(/Topic set to Zoneless vs Zone\.js\./i);
+    await expect(page.getByTestId('ai-resource-status')).toContainText('resolved');
+    await expect(statusAnnouncer).toContainText(/AI resource resolved\./i);
+
+    await page.getByTestId('ai-resource-reload-btn').click();
+    const stopResourceBtn = page.getByTestId('ai-resource-stop-btn');
+    await expect(stopResourceBtn).toBeEnabled();
+    await stopResourceBtn.click();
+    await expect(statusAnnouncer).toContainText(/AI resource stopped\./i);
+
+    await page.getByTestId('ai-resource-clear-btn').click();
+    await expect(statusAnnouncer).toContainText(/AI resource cleared\./i);
+
+    await waitForFiniteAnimations(page);
+    expect(
+      (await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()).violations,
+      'Violations on /demo/ai Resources & Routing tab',
+    ).toEqual([]);
+  });
 });

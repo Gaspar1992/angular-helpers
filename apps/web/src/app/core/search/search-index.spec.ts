@@ -417,4 +417,20 @@ describe('search-index', () => {
 
     expect(duplicateMethods).toEqual([]);
   });
+
+  it('propagates lang metadata from Spanish blog posts while omitting it for default English posts', () => {
+    const spanishPost = index.find(
+      (e) =>
+        e.result.kind === 'blog' &&
+        e.result.url === '/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence-es',
+    );
+    const englishPost = index.find(
+      (e) =>
+        e.result.kind === 'blog' &&
+        e.result.url === '/blog/storage-reactive-l1-l2-entity-store-and-worker-persistence',
+    );
+
+    expect(spanishPost?.result.lang).toBe('es');
+    expect(englishPost?.result.lang).toBeUndefined();
+  });
 });

@@ -318,6 +318,7 @@ describe('injectStorageResource', () => {
       expect(mockTransport.read).toHaveBeenCalledWith('app:settings', {
         storageType: 'local',
         serializer: 'json',
+        prefix: 'app',
         validator: expect.any(Function),
       });
       expect(res.resource.value()).toEqual({ theme: 'dark', compact: false });

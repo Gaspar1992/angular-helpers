@@ -66,6 +66,7 @@ export type { WorkerRequestOptions, WorkerPrefetchOptions } from './worker-http-
 
 export { workerHttpResource, keepPreviousData } from './worker-http-resource';
 export type {
+  WorkerHttpResourceFn,
   WorkerHttpResourceOptions,
   WorkerHttpResourceRef,
   WorkerHttpResourceRequest,

@@ -74,3 +74,15 @@ export {
   type InfiniteScrollOptions,
   type InfiniteScrollRef,
 } from './fns/inject-infinite-scroll';
+export {
+  injectDropZone,
+  type DropZoneDataTypes,
+  type DropZoneOptions,
+  type DropZoneRef,
+} from './fns/inject-drop-zone';
+export {
+  injectFileDialog,
+  type FileDialogOptions,
+  type FileDialogOpenOptions,
+  type FileDialogRef,
+} from './fns/inject-file-dialog';

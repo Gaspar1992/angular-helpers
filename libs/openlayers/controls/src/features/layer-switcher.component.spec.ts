@@ -207,4 +207,36 @@ describe('OlLayerSwitcherComponent', () => {
       }
     }
   });
+
+  it('meets WCAG 2.2 SC 2.5.8 24px minimum target height for layer labels and opacity sliders with cross-browser track, thumb, and forced-colors styles', () => {
+    const styles = (
+      (OlLayerSwitcherComponent as unknown as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []
+    )
+      .join('\n')
+      .replaceAll('--%NS%', '--');
+
+    expect(styles).toMatch(/\.ol-layer-switcher__label(?:\[[^\]]+\])?\s*\{[^}]*min-height:\s*24px/);
+    expect(styles).toMatch(
+      /\.ol-layer-switcher__opacity(?:\[[^\]]+\])?\s*\{[^}]*appearance:\s*none[^}]*display:\s*block[^}]*min-height:\s*24px[^}]*height:\s*24px[^}]*background:\s*transparent/,
+    );
+
+    expect(styles).toContain('::-webkit-slider-runnable-track');
+    expect(styles).toContain('::-moz-range-track');
+    expect(styles).toContain('var(--ol-control-slider-track, #767676)');
+
+    expect(styles).toContain('::-webkit-slider-thumb');
+    expect(styles).toContain('::-moz-range-thumb');
+    expect(styles).toMatch(
+      /\.ol-layer-switcher__opacity(?:\[[^\]]+\])?::-webkit-slider-thumb\s*\{[^}]*width:\s*16px[^}]*height:\s*16px[^}]*margin-top:\s*-6px/,
+    );
+    expect(styles).toMatch(
+      /\.ol-layer-switcher__opacity(?:\[[^\]]+\])?::-moz-range-thumb\s*\{[^}]*width:\s*16px[^}]*height:\s*16px/,
+    );
+    expect(styles).toContain('var(--ol-control-focus-halo, #ffffff)');
+
+    expect(styles).toContain('@media (forced-colors: active)');
+    expect(styles).toContain('CanvasText');
+    expect(styles).toContain('Highlight');
+    expect(styles).toContain('ButtonBorder');
+  });
 });

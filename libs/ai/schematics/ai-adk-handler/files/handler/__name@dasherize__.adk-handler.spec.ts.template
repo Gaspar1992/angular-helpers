@@ -1,0 +1,60 @@
+import type { AdkEvent, AdkRunnerLike } from '@angular-helpers/ai/adk';
+import {
+  <%= upperSnakeName %>_ADK_ROUTE,
+  create<%= classify(name) %>AdkHandler,
+} from './<%= dasherize(name) %>.adk-handler';
+
+function createMockRunner(replyText = 'Hello from ADK'): AdkRunnerLike {
+  const generate = async function* (): AsyncGenerator<AdkEvent, void, undefined> {
+    yield {
+      id: 'evt-1',
+      invocationId: 'inv-1',
+      author: '<%= dasherize(name) %>',
+      timestamp: Date.now(),
+      content: { role: 'model', parts: [{ text: replyText }] },
+    } as AdkEvent;
+  };
+  return {
+    runAsync: () => generate(),
+    runEphemeral: () => generate(),
+  };
+}
+
+describe('create<%= classify(name) %>AdkHandler', () => {
+  it('exports the configured ADK route constant', () => {
+    expect(<%= upperSnakeName %>_ADK_ROUTE).toBe('<%= route %>');
+  });
+<% if (runtime === 'express') { %>
+  it('creates an Express RequestHandler backed by createAdkExpressHandler()', () => {
+    const handler = create<%= classify(name) %>AdkHandler({
+      runner: createMockRunner(),
+      resolveUserId: () => 'test-user',
+    });
+
+    expect(typeof handler).toBe('function');
+  });
+<% } else { %>
+  it('streams SSE frames for valid POST requests via createAdkWebHandler()', async () => {
+    const handler = create<%= classify(name) %>AdkHandler({
+      runner: createMockRunner('Hello from <%= dasherize(name) %>'),
+      resolveUserId: () => 'test-user',
+    });
+
+    const response = await handler(
+      new Request(`http://localhost${<%= upperSnakeName %>_ADK_ROUTE}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'Hi' }],
+          stream: true,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const body = await response.text();
+    expect(body).toContain('Hello from <%= dasherize(name) %>');
+    expect(body).toContain('data: [DONE]');
+  });
+<% } %>});

@@ -16,7 +16,8 @@ export const TESTING_SERVICES: ServiceDoc[] = [
       'Automatically mounts standalone components into a managed test host.',
       'Supports setting input signals directly and intercepting output events.',
       'Supports componentProviders, importOverrides (for swapping standalone child imports with MockComponent), and childComponentOverrides across both direct and dynamic host template rendering paths.',
-      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), and PlaceholderText, plus within(container) for scoped queries and screen for lazy document.body queries.',
+      'Includes bound query helpers (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) across Text, Role, LabelText, TestId (queryByTestId), PlaceholderText, DisplayValue, AltText, and Title, with Matcher functions, MatcherOptions/SelectorMatcherOptions, strict single-element assertions, within(container) for scoped queries, and screen for lazy document.body queries.',
+      'Supports global query configuration via configure() and getConfig() (testIdAttribute, defaultIgnore, getElementError) and customizable text normalization via getDefaultNormalizer().',
       'Exposes debug(element?, maxLength?) and prettyDOM() for formatted DOM inspection, and appends container snapshots to failing getBy*/getAllBy* errors.',
       'Includes a pre-bound user helper (and standalone createUserEvent()) for realistic click, dblClick, tripleClick, pointer, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
       'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 22+).',
@@ -35,6 +36,26 @@ export const TESTING_SERVICES: ServiceDoc[] = [
         description:
           'Returns all semantic queries (getBy*, queryBy*, getAllBy*, queryAllBy*, findBy*, findAllBy*) scoped strictly to container.',
         returns: 'BoundQueries',
+      },
+      {
+        name: 'configure',
+        signature: 'configure(newConfig: TestingConfigUpdate): void',
+        description:
+          'Updates global testing query configuration (testIdAttribute, defaultIgnore, getElementError) using either a partial config object or an updater function.',
+        returns: 'void',
+      },
+      {
+        name: 'getConfig',
+        signature: 'getConfig(): TestingConfig',
+        description: 'Returns a copy of the active global testing query configuration.',
+        returns: 'TestingConfig',
+      },
+      {
+        name: 'getDefaultNormalizer',
+        signature: 'getDefaultNormalizer(options?: NormalizerOptions): NormalizerFn',
+        description:
+          'Creates the default text normalizer function used by query matchers, with configurable whitespace trimming and collapsing.',
+        returns: 'NormalizerFn',
       },
       {
         name: 'prettyDOM',
