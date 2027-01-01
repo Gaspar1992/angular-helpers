@@ -287,4 +287,88 @@ export class PermissionBadgeComponent {
   readonly geoPermission = injectPermissionState('geolocation');
 }`,
   },
+  {
+    id: 'permission-guard',
+    name: 'permissionGuard',
+    symbolKind: 'function',
+    apiName: 'Permission Guard (Router)',
+    description:
+      'Functional Angular Router `CanActivateFn` guard from `@angular-helpers/browser-web-apis/router` that verifies browser permissions before activating a route. Supports app-wide defaults via `providePermissionGuardConfig()` and `PERMISSION_GUARD_CONFIG`, SSR policies (`allow`, `deny`, `redirect`), declarative `UrlTree` redirects, custom fallbacks, and the backwards-compatible `createPermissionGuard` alias.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/router',
+    requiresSecureContext: false,
+    browserSupport: 'Chrome ✓ · Firefox ✓ · Safari partial · Edge ✓ + SSR (configurable ssrPolicy)',
+    category: 'security',
+    ssrSupport: 'ssr-safe',
+    related: ['permissions', 'inject-permission-state'],
+    notes: [
+      'Imported from the dedicated @angular-helpers/browser-web-apis/router entry point so apps not using @angular/router pay zero bundle cost.',
+      'Returns a declarative UrlTree via Router.createUrlTree() instead of calling Router.navigate(), defaulting to /permission-denied?permission=<name>.',
+      'Configure application-wide defaults (redirectTo, queryParams, ssrPolicy, allowedStates, fallback) with providePermissionGuardConfig() or the PERMISSION_GUARD_CONFIG injection token.',
+      'Also exported as createPermissionGuard for backwards compatibility.',
+    ],
+    methods: [
+      {
+        name: 'permissionGuard',
+        signature:
+          'permissionGuard(permission: PermissionNameExt, options?: PermissionGuardOptions): CanActivateFn',
+        description:
+          'Creates a functional CanActivateFn that checks the requested browser permission via PermissionsService and resolves denials using per-route options or PERMISSION_GUARD_CONFIG.',
+        returns: 'CanActivateFn',
+      },
+      {
+        name: 'createPermissionGuard',
+        signature:
+          'createPermissionGuard(permission: PermissionNameExt, options?: PermissionGuardOptions): CanActivateFn',
+        description: 'Backwards-compatible alias for permissionGuard.',
+        returns: 'CanActivateFn',
+      },
+      {
+        name: 'providePermissionGuardConfig',
+        signature:
+          'providePermissionGuardConfig(config: PermissionGuardConfig): EnvironmentProviders',
+        description:
+          'Registers application-wide default PermissionGuardConfig options via the PERMISSION_GUARD_CONFIG injection token.',
+        returns: 'EnvironmentProviders',
+      },
+      {
+        name: 'PERMISSION_GUARD_CONFIG',
+        signature: 'PERMISSION_GUARD_CONFIG: InjectionToken<PermissionGuardConfig>',
+        description:
+          'Injection token storing application-wide default options for permissionGuard (defaults to {}).',
+        returns: 'InjectionToken<PermissionGuardConfig>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
+import { provideRouter, type Routes } from '@angular/router';
+import {
+  permissionGuard,
+  providePermissionGuardConfig,
+} from '@angular-helpers/browser-web-apis/router';
+
+@Component({
+  selector: 'app-camera-page',
+  template: \`<p>Camera view ready</p>\`,
+})
+export class CameraPageComponent {}
+
+export const routes: Routes = [
+  {
+    path: 'camera',
+    component: CameraPageComponent,
+    canActivate: [permissionGuard('camera', { redirectTo: '/camera-permission-help' })],
+  },
+];
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideRouter(routes),
+    providePermissionGuardConfig({
+      redirectTo: '/access-denied',
+      ssrPolicy: 'allow',
+    }),
+  ],
+};`,
+  },
 ];

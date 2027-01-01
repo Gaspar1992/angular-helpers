@@ -617,6 +617,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/permission-guard</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/browser-web-apis/browser-capability</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -668,6 +673,16 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/security/rate-limiter</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/security/session-idle</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/security/inject-session-idle</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -788,6 +803,11 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/openlayers/time-service</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/openlayers/on-map-ready</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

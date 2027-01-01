@@ -495,7 +495,17 @@ test.describe('Accessibility Audits — Interactive Widgets & ARIA States (WCAG 
       await expect(textOutput).toHaveAttribute('lang', lang);
     }
 
-    // Stop while generating announces status
+    // Stop while generating announces status — use a longer input so the simulated 32ms/token
+    // fallback stream stays active long enough for Stop to be clicked reliably under parallel CI load
+    await expect(runTaskBtn).toBeEnabled();
+    await page
+      .getByTestId('ai-tasks-input')
+      .fill(
+        Array.from(
+          { length: 20 },
+          () => 'Hello developers, welcome to Angular signals for on-device AI.',
+        ).join(' '),
+      );
     await runTaskBtn.click();
     const stopTaskBtn = page.getByTestId('ai-tasks-stop-btn');
     await expect(stopTaskBtn).toBeEnabled();
