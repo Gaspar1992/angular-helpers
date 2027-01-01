@@ -1,4 +1,4 @@
-import { Component, PLATFORM_ID, RESPONSE_INIT } from '@angular/core';
+import { Component, DOCUMENT, PLATFORM_ID, RESPONSE_INIT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Meta, Title } from '@angular/platform-browser';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
@@ -316,6 +316,285 @@ describe('NotFoundComponent', () => {
       expect(rows.length).toBe(1);
       expect(rows[0]?.textContent).toContain('Modern Angular Signals');
     });
+
+    fixture.destroy();
+  });
+
+  it('forwards queryParams for fnVersion docs and Browser Web API demos and deduplicates entries sharing a URL path', async () => {
+    const queryParamResults: SearchResult[] = [
+      {
+        id: 'docs:clipboard:service',
+        type: 'docs',
+        kind: 'service',
+        title: 'ClipboardService',
+        description: 'Clipboard service docs.',
+        url: '/docs/browser-web-apis/clipboard',
+        icon: '📋',
+      },
+      {
+        id: 'docs:clipboard:fn',
+        type: 'docs',
+        kind: 'function',
+        title: 'injectClipboard',
+        description: 'Functional clipboard helper.',
+        url: '/docs/browser-web-apis/clipboard',
+        queryParams: { variant: 'fn' },
+        icon: '⚡',
+      },
+      {
+        type: 'demo',
+        kind: 'demo',
+        title: 'Clipboard Demo',
+        description: 'Interactive clipboard demo.',
+        url: '/demo/browser-apis',
+        queryParams: { tab: 'clipboard', service: 'clipboard' },
+        icon: '🌐',
+      },
+      {
+        type: 'demo',
+        kind: 'demo',
+        title: 'Battery Demo',
+        description: 'Interactive battery demo.',
+        url: '/demo/browser-apis',
+        queryParams: { tab: 'sensors', service: 'battery' },
+        icon: '🔋',
+      },
+    ];
+    searchSuggestionsMock.mockResolvedValue(queryParamResults);
+
+    const fixture = TestBed.createComponent(NotFoundComponent);
+    fixture.componentRef.setInput('requestedPathOverride', '/docs/clipboard-missing');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(4);
+    });
+
+    const hrefs = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="suggested-match-row"]'),
+    ).map((anchor) => anchor.getAttribute('href'));
+
+    expect(hrefs).toEqual([
+      '/docs/browser-web-apis/clipboard',
+      '/docs/browser-web-apis/clipboard?variant=fn',
+      '/demo/browser-apis?tab=clipboard&service=clipboard',
+      '/demo/browser-apis?tab=sensors&service=battery',
+    ]);
+  });
+
+  it('preserves ?v=21 on /docs recovery and suggestion links without overwriting item queryParams or leaking to non-docs links', async () => {
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class HostComponent {}
+
+    const mixedResults: SearchResult[] = [
+      {
+        id: 'docs:clipboard:fn',
+        type: 'docs',
+        kind: 'function',
+        title: 'injectClipboard',
+        description: 'Functional clipboard helper.',
+        url: '/docs/browser-web-apis/clipboard',
+        queryParams: { variant: 'fn' },
+        icon: '⚡',
+      },
+      {
+        id: 'docs:core:overview',
+        type: 'docs',
+        kind: 'guide',
+        title: 'Core Overview',
+        description: 'Core utilities.',
+        url: '/docs/core',
+        icon: '📦',
+      },
+      {
+        id: 'demo:clipboard',
+        type: 'demo',
+        kind: 'demo',
+        title: 'Clipboard Demo',
+        description: 'Interactive clipboard demo.',
+        url: '/demo/browser-apis',
+        queryParams: { tab: 'clipboard', service: 'clipboard' },
+        icon: '🌐',
+      },
+      {
+        id: 'blog:signals',
+        type: 'blog',
+        kind: 'blog',
+        title: 'Modern Angular Signals',
+        description: 'Engineering blog post.',
+        url: '/blog/modern-angular',
+        icon: '📝',
+      },
+    ];
+    searchSuggestionsMock.mockResolvedValue(mixedResults);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([{ path: '**', component: NotFoundComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigateByUrl('/docs/missing-api?v=21');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="/docs?v=21"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/demo"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/blog"]')).not.toBeNull();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('[data-testid="suggested-match-row"]').length).toBe(4);
+    });
+
+    const hrefs = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-testid="suggested-match-row"]'),
+    ).map((anchor) => anchor.getAttribute('href'));
+
+    expect(hrefs).toEqual([
+      '/docs/browser-web-apis/clipboard?v=21&variant=fn',
+      '/docs/core?v=21',
+      '/demo/browser-apis?tab=clipboard&service=clipboard',
+      '/blog/modern-angular',
+    ]);
+
+    fixture.destroy();
+  });
+
+  it('renders Spanish copy, /es and /blog?lang=es links, and localized SEO metadata on Spanish 404 routes', async () => {
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class HostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([{ path: '**', component: NotFoundComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const title = TestBed.inject(Title);
+    const meta = TestBed.inject(Meta);
+    const doc = TestBed.inject(DOCUMENT);
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigateByUrl('/es/pagina-inexistente');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const root = el.querySelector('[data-testid="not-found-view"]');
+    expect(root?.getAttribute('lang')).toBe('es');
+    expect(el.querySelector('#not-found-heading')?.textContent?.trim()).toBe(
+      'Página no encontrada',
+    );
+    expect(el.querySelector('[data-testid="not-found-search-btn"]')?.textContent?.trim()).toBe(
+      'Buscar documentación',
+    );
+    expect(el.querySelector('[data-testid="not-found-home-link"]')?.getAttribute('href')).toBe(
+      '/es',
+    );
+    expect(el.querySelector('[data-testid="not-found-home-link"]')?.textContent?.trim()).toBe(
+      'Volver al inicio',
+    );
+    expect(el.querySelector('a[href="/blog?lang=es"]')).not.toBeNull();
+    expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Destinos de recuperación');
+    expect(el.querySelector('#suggested-matches-heading')?.textContent?.trim()).toBe(
+      'Coincidencias sugeridas',
+    );
+
+    expect(title.getTitle()).toBe('Página no encontrada — Angular Helpers');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(meta.getTag('name="robots"')?.content).toBe('noindex, nofollow');
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+
+    fixture.destroy();
+  });
+
+  it('reactively updates version params, locale copy, links, and SEO metadata across consecutive 404 navigations', async () => {
+    @Component({
+      imports: [RouterOutlet],
+      template: '<router-outlet />',
+    })
+    class HostComponent {}
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideRouter([{ path: '**', component: NotFoundComponent }]),
+        {
+          provide: SearchService,
+          useValue: {
+            open: searchOpenMock,
+            searchSuggestions: searchSuggestionsMock,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const title = TestBed.inject(Title);
+    const meta = TestBed.inject(Meta);
+    const doc = TestBed.inject(DOCUMENT);
+    const fixture = TestBed.createComponent(HostComponent);
+
+    await router.navigateByUrl('/docs/missing?v=21');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const mountedHost = el.querySelector('app-not-found');
+    expect(el.querySelector('[data-testid="not-found-view"]')?.getAttribute('lang')).toBe('en');
+    expect(el.querySelector('#not-found-heading')?.textContent?.trim()).toBe('Page not found');
+    expect(el.querySelector('a[href="/docs?v=21"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="not-found-home-link"]')?.getAttribute('href')).toBe('/');
+    expect(title.getTitle()).toBe('Not Found — Angular Helpers');
+    expect(doc.documentElement.getAttribute('lang')).toBe('en');
+
+    await router.navigateByUrl('/es/missing');
+    fixture.detectChanges();
+
+    expect(el.querySelector('app-not-found')).toBe(mountedHost);
+    expect(el.querySelector('[data-testid="not-found-view"]')?.getAttribute('lang')).toBe('es');
+    expect(el.querySelector('#not-found-heading')?.textContent?.trim()).toBe(
+      'Página no encontrada',
+    );
+    expect(el.querySelector('a[href="/docs"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/docs?v=21"]')).toBeNull();
+    expect(el.querySelector('[data-testid="not-found-home-link"]')?.getAttribute('href')).toBe(
+      '/es',
+    );
+    expect(el.querySelector('a[href="/blog?lang=es"]')).not.toBeNull();
+    expect(title.getTitle()).toBe('Página no encontrada — Angular Helpers');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
 
     fixture.destroy();
   });
