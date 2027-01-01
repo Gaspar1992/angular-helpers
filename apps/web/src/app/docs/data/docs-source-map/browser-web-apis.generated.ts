@@ -46,12 +46,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/compression': {
     sourcePath: 'libs/browser-web-apis/system/src/services/compression.service.ts',
-    startLine: 28,
-    endLine: 117,
+    startLine: 20,
+    endLine: 77,
     fnSource: {
       sourcePath: 'libs/browser-web-apis/system/src/fns/inject-compression.ts',
-      startLine: 67,
-      endLine: 163,
+      startLine: 29,
+      endLine: 110,
     },
   },
   '/docs/browser-web-apis/copy-button-directive': {
