@@ -697,6 +697,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/docs/security/router-guards</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gaspar1992.github.io/angular-helpers/docs/security/rate-limiter</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

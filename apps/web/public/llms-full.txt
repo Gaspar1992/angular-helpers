@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 58 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 59 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -28,7 +28,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (58 Entry Points)
+## Complete Secondary Entry Point Index (59 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -56,6 +56,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/security/crypto` (source: `libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (source: `libs/security/forms/src/index.ts`)
 - `@angular-helpers/security/regex` (source: `libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/router` (source: `libs/security/router/src/index.ts`)
 - `@angular-helpers/security/sanitization` (source: `libs/security/sanitization/src/index.ts`)
 - `@angular-helpers/security/session` (source: `libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (source: `libs/security/signal-forms/src/index.ts`)
@@ -285,6 +286,7 @@ export class UserPreferencesComponent {
 - `@angular-helpers/security/crypto` (`libs/security/crypto/src/index.ts`)
 - `@angular-helpers/security/forms` (`libs/security/forms/src/index.ts`)
 - `@angular-helpers/security/regex` (`libs/security/regex/src/index.ts`)
+- `@angular-helpers/security/router` (`libs/security/router/src/index.ts`)
 - `@angular-helpers/security/sanitization` (`libs/security/sanitization/src/index.ts`)
 - `@angular-helpers/security/session` (`libs/security/session/src/index.ts`)
 - `@angular-helpers/security/signal-forms` (`libs/security/signal-forms/src/index.ts`)

@@ -59,6 +59,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 37,
     endLine: 44,
   },
+  '/docs/security/router-guards': {
+    sourcePath: 'libs/security/router/src/guards/auth.guard.ts',
+    startLine: 145,
+    endLine: 148,
+  },
   '/docs/security/secure-storage': {
     sourcePath: 'libs/security/crypto/src/services/secure-storage.service.ts',
     startLine: 44,

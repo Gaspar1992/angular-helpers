@@ -63,6 +63,7 @@
       "@angular-helpers/security/session": ["./libs/security/session/src/index.ts"],
       "@angular-helpers/security/forms": ["./libs/security/forms/src/index.ts"],
       "@angular-helpers/security/signal-forms": ["./libs/security/signal-forms/src/index.ts"],
+      "@angular-helpers/security/router": ["./libs/security/router/src/index.ts"],
       "@angular-helpers/worker-http": ["./libs/worker-http/src/index.ts"],
       "@angular-helpers/worker-http/transport": ["./libs/worker-http/transport/src/index.ts"],
       "@angular-helpers/worker-http/serializer": ["./libs/worker-http/serializer/src/index.ts"],
