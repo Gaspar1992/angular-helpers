@@ -110,7 +110,9 @@ async function ensureAdkSession(
  * Creates a standards-based Web Fetch handler `(req: Request) => Promise<Response>` backed by
  * a Google ADK `Runner`.
  *
- * - Stateful requests (with a `sessionId`) dispatch to `runner.runAsync()` with `StreamingMode.SSE`.
+ * - Stateful requests (with a `sessionId`) require a configured `resolveUserId` callback and
+ *   dispatch to `runner.runAsync()` with `StreamingMode.SSE`. Unauthenticated stateful requests
+ *   fail closed with HTTP 401.
  * - Stateless requests (without a `sessionId`, or with `stateless: true`) dispatch to `runner.runEphemeral()`.
  * - Translates ADK `Event` objects via `toStructuredEvents()` into SSE frames compatible with
  *   `httpProxyWireDriver` / `createAdkProxyProvider()`.
@@ -119,6 +121,7 @@ async function ensureAdkSession(
  */
 export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
   const maxLlmCalls = resolveMaxLlmCalls(config.maxLlmCalls);
+  const hasResolveUserId = typeof config.resolveUserId === 'function';
 
   return async (req: Request): Promise<Response> => {
     let payload;
@@ -162,6 +165,18 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       return jsonErrorResponse(400, 'Invalid session identifier.');
     }
 
+    const useStateless =
+      payload.stateless ||
+      (config.defaultMode === 'stateless' && resolvedSessionId === undefined) ||
+      resolvedSessionId === undefined;
+
+    if (!useStateless && resolvedSessionId !== undefined && !hasResolveUserId) {
+      return jsonErrorResponse(
+        401,
+        'Unauthorized: stateful ADK sessions require a configured resolveUserId.',
+      );
+    }
+
     let resolvedStateDelta: Record<string, unknown> | undefined;
     if (config.resolveStateDelta) {
       try {
@@ -186,11 +201,6 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
     } else if (config.allowedStateDeltaKeys) {
       resolvedStateDelta = payload.stateDelta;
     }
-
-    const useStateless =
-      payload.stateless ||
-      (config.defaultMode === 'stateless' && resolvedSessionId === undefined) ||
-      resolvedSessionId === undefined;
 
     const runner = typeof config.runner === 'function' ? await config.runner(req) : config.runner;
 
