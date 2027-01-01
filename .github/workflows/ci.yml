@@ -58,8 +58,20 @@ jobs:
         with:
           node-modules-cache: 'true'
 
-      - name: Cache Nx
+      - name: Cache Nx (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-packages-
+            ${{ runner.os }}-nx-
+
+      - name: Restore Nx cache (read-only)
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .nx/cache
           key: ${{ runner.os }}-nx-packages-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
@@ -94,8 +106,20 @@ jobs:
         with:
           node-modules-cache: 'true'
 
-      - name: Cache Nx
+      - name: Cache Nx (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-static-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-static-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-static-
+            ${{ runner.os }}-nx-
+
+      - name: Restore Nx cache (read-only)
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .nx/cache
           key: ${{ runner.os }}-nx-static-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
@@ -325,13 +349,22 @@ jobs:
       - name: Verify hero and demo snippets (ngc)
         run: pnpm run verify:snippets
 
-      - name: Cache npm parity tarballs
+      - name: Cache npm parity tarballs (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/npm-parity
-          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-${{ github.sha }}
+          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json', 'scripts/verify-npm-parity.mjs') }}
           restore-keys: |
-            ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json') }}-
+            ${{ runner.os }}-npm-parity-
+
+      - name: Restore npm parity tarballs (read-only)
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/npm-parity
+          key: ${{ runner.os }}-npm-parity-${{ hashFiles('libs/*/package.json', 'scripts/verify-npm-parity.mjs') }}
+          restore-keys: |
             ${{ runner.os }}-npm-parity-
 
       - name: Verify npm latest parity
@@ -354,8 +387,20 @@ jobs:
         with:
           node-modules-cache: 'true'
 
-      - name: Cache Nx
+      - name: Cache Nx (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-web-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-web-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-
+            ${{ runner.os }}-nx-web-
+            ${{ runner.os }}-nx-
+
+      - name: Restore Nx cache (read-only)
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .nx/cache
           key: ${{ runner.os }}-nx-web-${{ hashFiles('pnpm-lock.yaml', 'nx.json') }}-${{ github.sha }}
@@ -413,6 +458,13 @@ jobs:
       - name: Install Playwright Chromium
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Save Playwright Chromium cache
+        if: steps.setup.outputs.playwright-cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright Chromium OS dependencies (if missing)
         if: steps.setup.outputs.playwright-cache-hit == 'true'
@@ -525,6 +577,13 @@ jobs:
       - name: Install Playwright Firefox
         if: steps.setup.outputs.playwright-cache-hit != 'true'
         run: pnpm exec playwright install --with-deps firefox
+
+      - name: Save Playwright Firefox cache
+        if: steps.setup.outputs.playwright-cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-firefox-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright Firefox OS dependencies (if missing)
         if: steps.setup.outputs.playwright-cache-hit == 'true'

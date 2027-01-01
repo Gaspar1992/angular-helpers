@@ -2,7 +2,7 @@ import { parseYamlFrontmatter } from '../../apps/web/src/app/blog/utils/parse-fr
 
 /**
  * @typedef {'stable' | 'next' | 'experimental'} BlogPostChannel
- * @typedef {{ hasFrontmatter: boolean; tags: string[]; package: string | undefined; spotlightImage: string | undefined; lang: 'en' | 'es' | undefined; channel: BlogPostChannel }} BlogFrontmatter
+ * @typedef {{ hasFrontmatter: boolean; title: string | undefined; tags: string[]; package: string | undefined; spotlightImage: string | undefined; lang: 'en' | 'es' | undefined; channel: BlogPostChannel }} BlogFrontmatter
  */
 
 /**
@@ -21,7 +21,7 @@ export function normalizeBlogChannel(raw) {
 }
 
 /**
- * Parses YAML frontmatter from a blog markdown document, extracting `tags`, `package`, `spotlightImage`, `lang`, and `channel`.
+ * Parses YAML frontmatter from a blog markdown document, extracting `title`, `tags`, `package`, `spotlightImage`, `lang`, and `channel`.
  *
  * @param {string} raw
  * @returns {BlogFrontmatter}
@@ -31,6 +31,7 @@ export function parseBlogFrontmatter(raw) {
   if (!hasFrontmatter) {
     return {
       hasFrontmatter: false,
+      title: undefined,
       tags: [],
       package: undefined,
       spotlightImage: undefined,
@@ -45,6 +46,7 @@ export function parseBlogFrontmatter(raw) {
 
   return {
     hasFrontmatter: true,
+    title: fields['title'] || undefined,
     tags: tags ?? [],
     package: fields['package'],
     spotlightImage: fields['spotlightImage'] || undefined,

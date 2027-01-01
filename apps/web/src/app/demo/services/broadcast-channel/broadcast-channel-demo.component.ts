@@ -5,12 +5,13 @@ import { ApiSupportBannerComponent } from '../../shared/api-support-banner.compo
 import { type NormalizedApiError, normalizeApiError } from '../../shared/api-error-normalizer';
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-broadcast-channel-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [BroadcastChannelService],
-  imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent],
+  imports: [DemoCardComponent, FormsModule, ApiSupportBannerComponent, ScrollableRegionDirective],
   host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
@@ -71,7 +72,10 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               </p>
             </div>
           } @else {
-            <div class="svc-result space-y-3 max-h-48 overflow-y-auto no-scrollbar">
+            <div
+              class="svc-result space-y-3 max-h-48 overflow-y-auto no-scrollbar"
+              [appScrollableRegion]="'Broadcast Channel inbound messages'"
+            >
               @for (msg of messages(); track msg.id) {
                 <div
                   class="flex items-center gap-3 p-3 rounded-xl bg-base-content/5 border border-base-content/5 animate-in slide-in-from-left-2 duration-300"

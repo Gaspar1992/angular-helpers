@@ -2,9 +2,11 @@ import {
   computed,
   createEnvironmentInjector,
   EnvironmentInjector,
+  makeStateKey,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
+  TransferState,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { EMPTY, Observable, of, Subject, throwError } from 'rxjs';
@@ -378,5 +380,143 @@ describe('rxDerivedAsync', () => {
     expect(state.status()).toBe('idle');
     expect(state.isLoading()).toBe(false);
     expect(state.error()).toBeUndefined();
+  });
+
+  describe('TransferState SSR hydration', () => {
+    it('should execute Observable and serialize resolved values into TransferState on the server when configured', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const state = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(() => of({ team: 'core', count: 3 }), {
+          transferState: 'rx-derived:team',
+        }),
+      );
+
+      TestBed.tick();
+      expect(state.status()).toBe('resolved');
+      expect(state.value()).toEqual({ team: 'core', count: 3 });
+
+      const stateKey = makeStateKey<{ team: string; count: number }>('rx-derived:team');
+      expect(transferState.hasKey(stateKey)).toBe(true);
+      expect(transferState.get(stateKey, null)).toEqual({ team: 'core', count: 3 });
+    });
+
+    it('should hydrate synchronously in the browser as resolved without subscribing, and re-subscribe on reactive key change', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      const stateKey = makeStateKey<string>('rx-derived:doc-1');
+      transferState.set(stateKey, 'ssr-doc-1');
+
+      const docId = signal(1);
+      const computation = vi.fn(({ previousValue }: { previousValue: string | undefined }) =>
+        of(`client-doc-${docId()}-prev:${previousValue ?? 'none'}`),
+      );
+
+      const state = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(computation, {
+          transferState: () => `rx-derived:doc-${docId()}`,
+        }),
+      );
+
+      expect(state.status()).toBe('resolved');
+      expect(state.isLoading()).toBe(false);
+      expect(state.value()).toBe('ssr-doc-1');
+      expect(transferState.hasKey(stateKey)).toBe(false);
+
+      // First tick skips initial subscription
+      TestBed.tick();
+      expect(computation).not.toHaveBeenCalled();
+      expect(state.value()).toBe('ssr-doc-1');
+
+      // Dependency change triggers subscription
+      docId.set(2);
+      TestBed.tick();
+      expect(computation).toHaveBeenCalledTimes(1);
+      expect(state.value()).toBe('client-doc-2-prev:ssr-doc-1');
+      expect(state.status()).toBe('resolved');
+    });
+
+    it('should support custom codecs and fall back cleanly when TransferState is absent', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+
+      const transferState = TestBed.inject(TransferState);
+      transferState.set(makeStateKey<string>('rx-derived:date'), '2026-08-09T00:00:00.000Z');
+
+      const computation = vi.fn(() => of(new Date(0)));
+      const state = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(computation, {
+          transferState: {
+            key: 'rx-derived:date',
+            deserialize: (raw) => new Date(raw as string),
+          },
+        }),
+      );
+
+      TestBed.tick();
+      expect(computation).not.toHaveBeenCalled();
+      expect(state.value()).toBeInstanceOf(Date);
+      expect(state.value()?.toISOString()).toBe('2026-08-09T00:00:00.000Z');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          { provide: TransferState, useValue: null },
+        ],
+      });
+
+      const fallbackComputation = vi.fn(() => of('live-stream'));
+      const fallbackState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(fallbackComputation, { transferState: 'rx-derived:no-ts' }),
+      );
+
+      TestBed.tick();
+      expect(fallbackComputation).toHaveBeenCalledTimes(1);
+      expect(fallbackState.value()).toBe('live-stream');
+      expect(fallbackState.status()).toBe('resolved');
+
+      // Server synchronous value with custom serialize and reactive key in options object
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+      const serverTs = TestBed.inject(TransferState);
+      const syncState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(() => new Date('2026-09-10T00:00:00.000Z'), {
+          transferState: {
+            key: () => 'rx-derived:sync-date',
+            serialize: (d) => d.toISOString(),
+          },
+        }),
+      );
+      TestBed.tick();
+      expect(syncState.status()).toBe('resolved');
+      expect(serverTs.get(makeStateKey<string>('rx-derived:sync-date'), '')).toBe(
+        '2026-09-10T00:00:00.000Z',
+      );
+
+      // Browser static key cache miss runs computation normally
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+      });
+      const missComputation = vi.fn(() => of('computed-on-miss'));
+      const missState = TestBed.runInInjectionContext(() =>
+        rxDerivedAsync(missComputation, { transferState: 'rx-derived:miss-key' }),
+      );
+      expect(missState.status()).toBe('idle');
+      TestBed.tick();
+      expect(missComputation).toHaveBeenCalledTimes(1);
+      expect(missState.value()).toBe('computed-on-miss');
+      expect(missState.status()).toBe('resolved');
+    });
   });
 });

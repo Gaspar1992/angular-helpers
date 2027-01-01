@@ -1618,6 +1618,13 @@ describe('BlogPostComponent', () => {
     );
     expect(breadcrumbLink?.getAttribute('href')).toBe('/blog?lang=es');
 
+    const tagLinks = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
+    );
+    expect(tagLinks).toHaveLength(2);
+    expect(tagLinks[0].getAttribute('href')).toBe('/blog?topic=core&lang=es');
+    expect(tagLinks[1].getAttribute('href')).toBe('/blog?q=forms&lang=es');
+
     const switcher = el.querySelector<HTMLElement>('[data-testid="translation-switcher"]');
     const switcherLink = el.querySelector<HTMLAnchorElement>(
       '[data-testid="translation-switcher-link"]',
@@ -1632,6 +1639,54 @@ describe('BlogPostComponent', () => {
     await Promise.resolve();
     expect(copyBtn?.textContent).toBe('¡Copiado!');
     expect(announceMock).toHaveBeenCalledWith('Código copiado al portapapeles');
+  });
+
+  it('preserves lang=es in tagLinks for both canonical topic tags and search tags on Spanish posts while omitting lang on English posts', () => {
+    const fixture = TestBed.createComponent(BlogPostComponent);
+    fixture.componentRef.setInput('post', {
+      meta: {
+        slug: 'worker-http-off-main-thread-httpclient-and-worker-resource-es',
+        title: 'HttpClient fuera del hilo principal',
+        publishedAt: '2026-12-30',
+        lang: 'es',
+        alternateSlug: 'worker-http-off-main-thread-httpclient-and-worker-resource',
+        tags: ['worker-http', 'zero-copy'],
+        excerpt: 'Resumen en español.',
+      },
+      html: '<p>Contenido.</p>',
+      readingTimeMinutes: 3,
+      toc: [],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.tagLinks()).toEqual([
+      { tag: 'worker-http', queryParams: { topic: 'worker-http', lang: 'es' } },
+      { tag: 'zero-copy', queryParams: { q: 'zero-copy', lang: 'es' } },
+    ]);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const spanishTagAnchors = Array.from(
+      el.querySelectorAll<HTMLAnchorElement>('[data-purpose="article-tags"] a'),
+    );
+    expect(spanishTagAnchors.map((a) => a.getAttribute('href'))).toEqual([
+      '/blog?topic=worker-http&lang=es',
+      '/blog?q=zero-copy&lang=es',
+    ]);
+
+    // Switching to an English post removes lang from tagLinks
+    fixture.componentRef.setInput('post', {
+      ...MOCK_POST,
+      meta: {
+        ...MOCK_POST.meta,
+        tags: ['worker-http', 'zero-copy'],
+      },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.tagLinks()).toEqual([
+      { tag: 'worker-http', queryParams: { topic: 'worker-http' } },
+      { tag: 'zero-copy', queryParams: { q: 'zero-copy' } },
+    ]);
   });
 
   it('renders Spanish translation switcher on paired English posts and omits it on unpaired English posts', () => {

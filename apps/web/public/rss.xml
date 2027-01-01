@@ -263,7 +263,7 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-v22-injection-context-assertions-and-hybrid-workers</guid>
       <pubDate>Wed, 24 Jun 2026 00:00:00 GMT</pubDate>
       <description>We have rolled out major updates focusing on Angular v22 injection context robustness, hybrid worker orchestration, and polished UX animations. Here is a deep dive into what is new.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="188045" type="image/png" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="195998" type="image/png" />
       <media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />
       <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />
       <category>angular</category>
@@ -275,7 +275,7 @@
       <category>ux</category>
     </item>
     <item>
-      <title>Angular 22 Modernization: rxResource, viewChild.required(), and cleaner code</title>
+      <title>Angular 22 Modernization: rxResource and Cleanup</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup</link>
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-22-modernization-rxresource-and-cleanup</guid>
       <pubDate>Fri, 05 Jun 2026 00:00:00 GMT</pubDate>
@@ -292,12 +292,12 @@
       <category>release</category>
     </item>
     <item>
-      <title>Upgrading to Angular v22 — and what it means for every package</title>
+      <title>Angular v22 Upgrade and Roadmap</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap</link>
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/angular-v22-upgrade-and-roadmap</guid>
       <pubDate>Fri, 05 Jun 2026 00:00:00 GMT</pubDate>
       <description>Angular v22 ships stable signals, rxResource, and Signal Forms. We upgraded the entire monorepo, removed 40+ redundant OnPush declarations, implemented injectGeolocationResource with rxResource(), applied injectAsync for lazy service loading, and refactored storage demos to Signal Forms. Here is what changed and what comes next for every package.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="188045" type="image/png" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="195998" type="image/png" />
       <media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />
       <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />
       <category>angular</category>
@@ -314,7 +314,7 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/docs-v21-13-0-guides-patterns-mini-ide</guid>
       <pubDate>Mon, 25 May 2026 00:00:00 GMT</pubDate>
       <description>Introducing the brand new Guides &amp; Patterns section in the Angular Helpers documentation website. Learn how we designed an interactive, glassmorphic Mini-IDE visualizer to present real-world multi-file architectural patterns with pure, decoupled Angular structure.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="188045" type="image/png" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="195998" type="image/png" />
       <media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />
       <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />
       <category>docs</category>
@@ -422,7 +422,7 @@
       <category>postMessage</category>
     </item>
     <item>
-      <title>worker-http v21.1.0: per-request cancellation with AbortSignal and typed timeouts</title>
+      <title>worker-http v21.1: per-request cancellation with AbortSignal and typed timeouts</title>
       <link>https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation</link>
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/worker-http-cancellation</guid>
       <pubDate>Sun, 26 Apr 2026 00:00:00 GMT</pubDate>
@@ -653,7 +653,7 @@
       <guid isPermaLink="true">https://gaspar1992.github.io/angular-helpers/blog/web-redesign-and-library-vision</guid>
       <pubDate>Sun, 12 Apr 2026 00:00:00 GMT</pubDate>
       <description>Why we rebuilt the Angular Helpers website from scratch, the decisions behind the new design system (Tailwind v4 + DaisyUI v5), and the principles that guide every package we ship.</description>
-      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="188045" type="image/png" />
+      <enclosure url="https://gaspar1992.github.io/angular-helpers/og-card.png" length="195998" type="image/png" />
       <media:content url="https://gaspar1992.github.io/angular-helpers/og-card.png" type="image/png" medium="image" width="1200" height="627" />
       <media:thumbnail url="https://gaspar1992.github.io/angular-helpers/og-card.png" width="1200" height="627" />
       <category>meta</category>
