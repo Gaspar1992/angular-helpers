@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { defineAiTool } from '@angular-helpers/ai';
-import { createOpenAiResponsesProvider, openAiResponsesWireDriver } from '../index';
+import {
+  AiProviderStreamError,
+  createOpenAiResponsesProvider,
+  openAiResponsesWireDriver,
+} from '../index';
 import { makeJsonResponse, makeStreamResponse } from '../providers.test-utils';
 
 describe('openAiResponsesWireDriver', () => {
@@ -310,13 +314,16 @@ describe('openAiResponsesWireDriver', () => {
         { type: 'response.incomplete', usage: { input_tokens: 7, output_tokens: 3 } },
         config,
       ),
-    ).toEqual({ usage: { inputTokens: 7, outputTokens: 3, contextWindow: 64000 } });
+    ).toEqual({
+      usage: { inputTokens: 7, outputTokens: 3, contextWindow: 64000 },
+      finishReason: 'length',
+    });
     expect(
       openAiResponsesWireDriver.parseFrame(
         { type: 'response.completed', response: { usage: {} } },
         config,
       ),
-    ).toBeNull();
+    ).toEqual({ finishReason: 'stop' });
 
     // Non-streaming JSON with output_text shorthand and malformed entries skipped
     expect(
@@ -329,6 +336,282 @@ describe('openAiResponsesWireDriver', () => {
       ),
     ).toEqual({ text: 'Shorthand output' });
     expect(openAiResponsesWireDriver.parseFrame({}, config)).toBeNull();
+  });
+
+  it('rejects streams with AiProviderStreamError on response.failed and SSE error frames without committing partial text', async () => {
+    let turn = 0;
+    const seenBodies: Record<string, unknown>[] = [];
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      turn += 1;
+      if (turn === 1) {
+        return makeStreamResponse([
+          'event: response.output_text.delta\ndata: {"delta":"Partial "}\n\n',
+          'event: response.failed\ndata: {"type":"response.failed","response":{"id":"resp_err","status":"failed","error":{"code":"server_error","type":"api_error","message":"Upstream model failure"}}}\n\n',
+        ]);
+      }
+      if (turn === 2) {
+        return makeStreamResponse([
+          'event: error\ndata: {"type":"error","code":"rate_limit_exceeded","message":"Too many requests"}\n\n',
+        ]);
+      }
+      return makeJsonResponse({
+        id: 'resp_ok',
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Recovered' }] }],
+      });
+    });
+
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-test',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const received: string[] = [];
+    let caughtError: unknown;
+    try {
+      for await (const chunk of session.promptStreaming('Fail turn 1')) {
+        received.push(chunk);
+      }
+    } catch (error) {
+      caughtError = error;
+    }
+
+    expect(received).toEqual(['Partial ']);
+    expect(caughtError).toBeInstanceOf(AiProviderStreamError);
+    expect(caughtError).toMatchObject({
+      driverId: 'openai-responses',
+      code: 'server_error',
+      type: 'api_error',
+      message: 'Upstream model failure',
+    });
+    expect(session.finishReason).toBe('error');
+
+    await expect(
+      (async () => {
+        for await (const _chunk of session.promptToolTurnStreaming!({
+          messages: [{ id: 'u1', role: 'user', content: 'Fail turn 2', createdAt: new Date(0) }],
+          tools: [],
+        })) {
+          // consume
+        }
+      })(),
+    ).rejects.toMatchObject({
+      name: 'AiProviderStreamError',
+      driverId: 'openai-responses',
+      code: 'rate_limit_exceeded',
+      message: 'Too many requests',
+    });
+
+    // Follow-up turn succeeds and does NOT contain partial text from failed turn 1
+    const reply = await session.prompt('Try again');
+    expect(reply).toBe('Recovered');
+    expect(session.finishReason).toBe('stop');
+    expect(seenBodies[2]['input']).toEqual([{ role: 'user', content: 'Try again' }]);
+
+    // Direct parseFrame coverage for string error frame and non-streaming failed JSON
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'error', data: 'Raw SSE error' },
+        { model: 'gpt-4.1-mini' },
+      ),
+    ).toEqual({
+      error: { message: 'Raw SSE error', raw: 'Raw SSE error' },
+      finishReason: 'error',
+    });
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { status: 'failed', error: { code: 'invalid_request', message: 'Bad input' } },
+        { model: 'gpt-4.1-mini' },
+      ),
+    ).toEqual({
+      error: {
+        message: 'Bad input',
+        code: 'invalid_request',
+        raw: { code: 'invalid_request', message: 'Bad input' },
+      },
+      finishReason: 'error',
+    });
+  });
+
+  it('emits toolCallDeltas for response.function_call_arguments.delta and normalizes finishReason', () => {
+    const config = { model: 'gpt-4.1-mini', contextWindow: 128000 };
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.function_call_arguments.delta',
+          data: {
+            type: 'response.function_call_arguments.delta',
+            output_index: 1,
+            call_id: 'call_42',
+            name: 'getWeather',
+            delta: '{"city":"Mad',
+          },
+        },
+        config,
+      ),
+    ).toEqual({
+      toolCallDeltas: [
+        { index: 1, id: 'call_42', name: 'getWeather', argumentsDelta: '{"city":"Mad' },
+      ],
+    });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.function_call_arguments.delta',
+          data: { item_id: 'fc_1', delta: 'rid"}' },
+        },
+        config,
+      ),
+    ).toEqual({
+      toolCallDeltas: [{ index: 0, id: 'fc_1', argumentsDelta: 'rid"}' }],
+    });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        { event: 'response.function_call_arguments.delta', data: { delta: '' } },
+        config,
+      ),
+    ).toBeNull();
+
+    // finishReason + responseId on response.completed and response.incomplete
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.completed',
+          data: {
+            response: {
+              id: 'resp_done_1',
+              status: 'completed',
+              output: [{ type: 'function_call', call_id: 'c1', name: 'ping', arguments: '{}' }],
+            },
+          },
+        },
+        config,
+      ),
+    ).toEqual({
+      finishReason: 'tool-calls',
+      responseId: 'resp_done_1',
+    });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          event: 'response.incomplete',
+          data: {
+            response: {
+              id: 'resp_inc_1',
+              status: 'incomplete',
+              incomplete_details: { reason: 'content_filter' },
+            },
+          },
+        },
+        config,
+      ),
+    ).toEqual({
+      finishReason: 'content-filter',
+    });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame(
+        {
+          id: 'resp_json_inc',
+          status: 'incomplete',
+          incomplete_details: { reason: 'max_output_tokens' },
+          output_text: 'Truncated text',
+        },
+        config,
+      ),
+    ).toEqual({
+      text: 'Truncated text',
+      finishReason: 'length',
+      responseId: 'resp_json_inc',
+    });
+
+    expect(
+      openAiResponsesWireDriver.parseFrame({ id: 'resp_cancelled', status: 'cancelled' }, config),
+    ).toEqual({
+      finishReason: 'other',
+      responseId: 'resp_cancelled',
+    });
+  });
+
+  it('auto-chains previous_response_id per session when autoChainResponses is enabled while respecting explicit overrides and destroy()', async () => {
+    const seenBodies: Record<string, unknown>[] = [];
+    let callIndex = 0;
+
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      callIndex += 1;
+
+      if (callIndex === 1) {
+        return makeStreamResponse([
+          'event: response.output_text.delta\ndata: {"delta":"Turn 1"}\n\n',
+          'event: response.completed\ndata: {"response":{"id":"resp_chain_1","status":"completed"}}\n\n',
+        ]);
+      }
+      if (callIndex === 2) {
+        return makeJsonResponse({
+          id: 'resp_chain_2',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Turn 2' }] }],
+        });
+      }
+      if (callIndex === 3) {
+        return makeJsonResponse({
+          id: 'resp_chain_3',
+          status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: 'Turn 3' }] }],
+        });
+      }
+      return makeJsonResponse({
+        id: 'resp_fresh_1',
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Fresh session' }] }],
+      });
+    });
+
+    let explicitOverride: string | undefined;
+    const provider = createOpenAiResponsesProvider({
+      model: 'gpt-4.1-mini',
+      apiKey: 'sk-chain',
+      autoChainResponses: true,
+      previousResponseId: () => explicitOverride,
+      fetch: mockFetch as typeof fetch,
+    });
+
+    const session1 = await provider.createSession();
+
+    // Turn 1 (streaming): no previous_response_id yet; captures resp_chain_1
+    let t1 = '';
+    for await (const chunk of session1.promptStreaming('Hello')) {
+      t1 += chunk;
+    }
+    expect(t1).toBe('Turn 1');
+    expect(seenBodies[0]['previous_response_id']).toBeUndefined();
+
+    // Turn 2 (non-streaming): automatically sends previous_response_id: 'resp_chain_1'; captures resp_chain_2
+    const t2 = await session1.prompt('Follow up');
+    expect(t2).toBe('Turn 2');
+    expect(seenBodies[1]['previous_response_id']).toBe('resp_chain_1');
+
+    // Turn 3: explicit previousResponseId getter takes precedence over resp_chain_2
+    explicitOverride = 'resp_explicit_override';
+    const t3 = await session1.prompt('Override');
+    expect(t3).toBe('Turn 3');
+    expect(seenBodies[2]['previous_response_id']).toBe('resp_explicit_override');
+    explicitOverride = undefined;
+
+    // Destroy resets tracked ID and a new session (as on clear()) starts clean without leaking resp_chain_3
+    session1.destroy();
+    const session2 = await provider.createSession();
+    const fresh = await session2.prompt('New chat');
+    expect(fresh).toBe('Fresh session');
+    expect(seenBodies[3]['previous_response_id']).toBeUndefined();
   });
 
   it('parses OpenAI Responses reasoning deltas, annotation events, and non-streaming reasoning/annotations', async () => {

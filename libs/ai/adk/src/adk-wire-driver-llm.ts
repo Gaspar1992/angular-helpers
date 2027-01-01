@@ -290,6 +290,14 @@ export class AdkWireDriverLlm<
           continue;
         }
 
+        if (chunk.error) {
+          yield {
+            errorCode: chunk.error.code ?? 'STREAM_ERROR',
+            errorMessage: chunk.error.message,
+          };
+          return;
+        }
+
         if (chunk.usage) {
           accumulateWireUsage(chunk.usage, usageState);
         }

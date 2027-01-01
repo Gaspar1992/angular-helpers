@@ -269,7 +269,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           continue;
         }
         if (parsed.error) {
-          throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
+          throw new AiProviderStreamError(driver.id, parsed.error);
         }
         if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
           turnReasoning += parsed.reasoning;
@@ -477,7 +477,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
           continue;
         }
         if (parsed.error) {
-          throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
+          throw new AiProviderStreamError(driver.id, parsed.error);
         }
         if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
           turnReasoning += parsed.reasoning;
@@ -537,7 +537,12 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
       const accumulatedToolCalls = deltaAccumulator.finalize(driver.id, nextToolCallIndex);
       if (accumulatedToolCalls.length > 0) {
-        toolCalls.push(...accumulatedToolCalls);
+        const seenIds = new Set(toolCalls.map((call) => call.id).filter((id) => id.length > 0));
+        for (const call of accumulatedToolCalls) {
+          if (call.id.length === 0 || !seenIds.has(call.id)) {
+            toolCalls.push(call);
+          }
+        }
       }
 
       const finalResult: AiAgentTurnResult = {

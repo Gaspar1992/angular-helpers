@@ -44,7 +44,12 @@ export interface AiWireToolCallDelta {
 export interface AiWireError {
   readonly message: string;
   readonly code?: string;
+  readonly type?: string;
+  readonly raw?: unknown;
 }
+
+/** Structured mid-stream error reported by a wire protocol frame. */
+export type AiWireStreamError = AiWireError;
 
 /** Tool execution result emitted on a wire protocol frame (e.g. server-executed ADK tool result). */
 export interface AiWireToolResult {
@@ -63,7 +68,8 @@ export interface AiWireChunk {
   readonly toolResults?: readonly AiWireToolResult[];
   readonly usage?: AiWireUsage;
   readonly finishReason?: AiFinishReason;
-  readonly error?: AiWireError;
+  readonly responseId?: string;
+  readonly error?: AiWireStreamError;
 }
 
 /** Normalized text content part passed to `AiWireDriver.buildRequest()`. */
@@ -232,6 +238,16 @@ export interface OpenAiResponsesProviderConfig extends AiBaseHttpProviderConfig 
    * Accepts either a static string or a dynamic getter function.
    */
   readonly previousResponseId?: string | (() => string | undefined);
+  /**
+   * When `true`, each session created by `createOpenAiResponsesProvider()` automatically
+   * captures `response.id` from completed turns and forwards it as `previous_response_id`
+   * on subsequent turns in the same session.
+   *
+   * Explicit `previousResponseId` values (static or dynamic getter) always take precedence
+   * over the auto-chained ID. Reset automatically when the session is cleared or destroyed.
+   * Default: `false`.
+   */
+  readonly autoChainResponses?: boolean;
   /** Whether OpenAI should persist the generated response server-side (`store`). */
   readonly store?: boolean;
   /** Optional maximum output token limit (`max_output_tokens`). */
@@ -357,16 +373,31 @@ export class AiProviderTimeoutError extends Error {
   }
 }
 
-/** Typed error thrown when a provider wire frame carries an explicit stream error payload. */
+/** Typed error thrown when a provider wire frame carries an explicit mid-stream error payload. */
 export class AiProviderStreamError extends Error {
   readonly driverId: string;
   readonly code: string | undefined;
+  readonly type: string | undefined;
+  readonly raw: unknown;
 
-  constructor(driverId: string, message: string, code?: string) {
-    super(message);
-    this.name = 'AiProviderStreamError';
-    this.driverId = driverId;
-    this.code = code;
+  constructor(driverId: string, error: AiWireStreamError);
+  constructor(driverId: string, message: string, code?: string);
+  constructor(driverId: string, errorOrMessage: AiWireStreamError | string, code?: string) {
+    if (typeof errorOrMessage === 'string') {
+      super(errorOrMessage);
+      this.name = 'AiProviderStreamError';
+      this.driverId = driverId;
+      this.code = code;
+      this.type = undefined;
+      this.raw = undefined;
+    } else {
+      super(errorOrMessage.message);
+      this.name = 'AiProviderStreamError';
+      this.driverId = driverId;
+      this.code = errorOrMessage.code;
+      this.type = errorOrMessage.type;
+      this.raw = errorOrMessage.raw;
+    }
   }
 }
 

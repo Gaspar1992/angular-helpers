@@ -460,6 +460,15 @@ export function applyGenerationConfigToWireBody(
     };
   }
 
+  if (driverId === 'openai-responses') {
+    return {
+      ...body,
+      ...(temperature !== undefined ? { temperature } : {}),
+      ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
+      ...(topP !== undefined ? { top_p: topP } : {}),
+    };
+  }
+
   return {
     ...body,
     ...(temperature !== undefined ? { temperature } : {}),

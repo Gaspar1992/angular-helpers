@@ -56,6 +56,13 @@ export const AI_PROVIDERS_SERVICES: ServiceDoc[] = [
         returns: 'AiProviderUnsupportedModalityError',
       },
       {
+        name: 'AiProviderStreamError',
+        signature: 'new AiProviderStreamError(driverId: string, error: AiWireStreamError)',
+        description:
+          'Typed error thrown when a provider wire driver emits a mid-stream error frame, exposing `driverId`, optional `code` and `type`, and the `raw` error payload.',
+        returns: 'AiProviderStreamError',
+      },
+      {
         name: 'encodeImagePart',
         signature:
           'encodeImagePart(part: AiPromptImagePart, driverId?: string): Promise<AiEncodedMedia>',

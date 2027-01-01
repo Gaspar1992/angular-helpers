@@ -2,12 +2,14 @@ import { LLMRegistry, type BaseLlmType } from '@google/adk';
 import {
   anthropicWireDriver,
   ollamaWireDriver,
+  openAiResponsesWireDriver,
   openAiWireDriver,
   type AiBaseHttpProviderConfig,
   type AiWireDriver,
   type AnthropicProviderConfig,
   type OllamaProviderConfig,
   type OpenAiCompatibleProviderConfig,
+  type OpenAiResponsesProviderConfig,
 } from '@angular-helpers/ai/providers';
 import { AdkWireDriverLlm } from './adk-wire-driver-llm';
 
@@ -16,6 +18,9 @@ export type AdkAnthropicModelConfig = AnthropicProviderConfig;
 
 /** Configuration for `createAdkOpenAiModel()`. */
 export type AdkOpenAiModelConfig = OpenAiCompatibleProviderConfig;
+
+/** Configuration for `createAdkOpenAiResponsesModel()`. */
+export type AdkOpenAiResponsesModelConfig = OpenAiResponsesProviderConfig;
 
 /** Configuration for `createAdkOllamaModel()`. */
 export type AdkOllamaModelConfig = OllamaProviderConfig;
@@ -55,6 +60,18 @@ export interface RegisterAdkOpenAiModelsOptions extends Omit<
   /**
    * Optional custom `LLMRegistry` patterns.
    * Default: `[/openai\/.+/, /gpt-.+/, /o[134](?:-.+)?/, /chatgpt-.+/]`.
+   */
+  readonly supportedModels?: ReadonlyArray<string | RegExp>;
+}
+
+/** Options for `registerAdkOpenAiResponsesModels()`. */
+export interface RegisterAdkOpenAiResponsesModelsOptions extends Omit<
+  OpenAiResponsesProviderConfig,
+  'model'
+> {
+  /**
+   * Optional custom `LLMRegistry` patterns.
+   * Default: `[/openai-responses\/.+/]`.
    */
   readonly supportedModels?: ReadonlyArray<string | RegExp>;
 }
@@ -133,6 +150,23 @@ export function createAdkOpenAiModel(
 }
 
 /**
+ * Creates a Google ADK `BaseLlm` backed by the OpenAI Responses API (`/v1/responses`)
+ * via `openAiResponsesWireDriver`.
+ *
+ * Falls back to `process.env.OPENAI_API_KEY` when both `apiKey` and `baseUrl` are omitted.
+ */
+export function createAdkOpenAiResponsesModel(
+  config: AdkOpenAiResponsesModelConfig,
+): AdkWireDriverLlm<OpenAiResponsesProviderConfig> {
+  const apiKey = config.apiKey ?? (config.baseUrl ? undefined : readEnv('OPENAI_API_KEY'));
+  const resolvedConfig: OpenAiResponsesProviderConfig = {
+    ...config,
+    ...(apiKey !== undefined ? { apiKey } : {}),
+  };
+  return createAdkWireModel(openAiResponsesWireDriver, resolvedConfig);
+}
+
+/**
  * Creates a Google ADK `BaseLlm` backed by a local Ollama instance (`/api/chat` NDJSON)
  * via `ollamaWireDriver`. Defaults `baseUrl` to `http://localhost:11434` and requires no API key.
  */
@@ -180,6 +214,7 @@ const DEFAULT_OPENAI_PATTERNS: ReadonlyArray<RegExp> = [
   /o[134](?:-.+)?/,
   /chatgpt-.+/,
 ];
+const DEFAULT_OPENAI_RESPONSES_PATTERNS: ReadonlyArray<RegExp> = [/openai-responses\/.+/];
 const DEFAULT_OLLAMA_PATTERNS: ReadonlyArray<RegExp> = [/ollama\/.+/];
 
 /**
@@ -213,6 +248,28 @@ export function registerAdkOpenAiModels(options: RegisterAdkOpenAiModelsOptions 
     driver: openAiWireDriver,
     supportedModels: supportedModels ?? DEFAULT_OPENAI_PATTERNS,
     stripPrefix: /^openai\//,
+    config: {
+      ...providerConfig,
+      ...(apiKey !== undefined ? { apiKey } : {}),
+    },
+  });
+}
+
+/**
+ * Registers OpenAI Responses API models (`openai-responses/*`) with `@google/adk`'s `LLMRegistry`.
+ *
+ * Falls back to `process.env.OPENAI_API_KEY` when both `apiKey` and `baseUrl` are omitted.
+ */
+export function registerAdkOpenAiResponsesModels(
+  options: RegisterAdkOpenAiResponsesModelsOptions = {},
+): BaseLlmType {
+  const { supportedModels, ...providerConfig } = options;
+  const apiKey =
+    providerConfig.apiKey ?? (providerConfig.baseUrl ? undefined : readEnv('OPENAI_API_KEY'));
+  return registerAdkWireModel<OpenAiResponsesProviderConfig>({
+    driver: openAiResponsesWireDriver,
+    supportedModels: supportedModels ?? DEFAULT_OPENAI_RESPONSES_PATTERNS,
+    stripPrefix: /^openai-responses\//,
     config: {
       ...providerConfig,
       ...(apiKey !== undefined ? { apiKey } : {}),
