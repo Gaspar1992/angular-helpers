@@ -111,8 +111,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/openlayers/webgl-tile-layer': {
     sourcePath: 'libs/openlayers/layers/src/features/webgl-tile-layer.component.ts',
-    startLine: 83,
-    endLine: 353,
+    startLine: 47,
+    endLine: 303,
   },
   '/docs/openlayers/webgl-vector-layer': {
     sourcePath: 'libs/openlayers/webgl/src/webgl-vector-layer.component.ts',
