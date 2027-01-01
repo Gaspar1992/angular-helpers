@@ -141,10 +141,10 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           }
 
           .copy-btn {
-            @apply text-[0.7rem] font-bold px-3.5 py-1 bg-base-content/5 border border-border-subtle rounded-full text-base-content/70 cursor-pointer uppercase tracking-wider transition-all duration-150 shrink-0;
+            @apply text-[0.7rem] font-bold px-3.5 py-1 bg-base-content/5 border border-border-control rounded-full text-base-content/70 cursor-pointer uppercase tracking-wider transition-all duration-150 shrink-0;
 
             &:hover {
-              @apply bg-base-content/10 text-base-content border-base-content/35;
+              @apply bg-base-content/10 text-base-content border-primary;
             }
 
             &.copied {
