@@ -6,7 +6,7 @@ export const GENERATED_METADATA = {
   nextVersion: null,
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 63,
+    injectFnCount: 65,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -70,6 +70,7 @@ export const GENERATED_METADATA = {
       'injectEyeDropper',
       'injectFileDialog',
       'injectFileSystemAccess',
+      'injectFocusTrap',
       'injectFullscreen',
       'injectGamepad',
       'injectGeolocation',
@@ -97,6 +98,7 @@ export const GENERATED_METADATA = {
       'injectResizeObserver',
       'injectScreenOrientation',
       'injectScroll',
+      'injectScrollLock',
       'injectSerial',
       'injectServerSentEvents',
       'injectSpeechRecognition',

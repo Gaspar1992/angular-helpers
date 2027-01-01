@@ -520,6 +520,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'injectFocusTrap',
+            route: '/docs/browser-web-apis/inject-focus-trap',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectScrollLock',
+            route: '/docs/browser-web-apis/inject-scroll-lock',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
