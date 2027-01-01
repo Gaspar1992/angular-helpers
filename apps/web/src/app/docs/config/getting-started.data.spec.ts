@@ -116,8 +116,9 @@ describe('getting-started.data', () => {
       .flatMap((section) => section.items)
       .filter((item) => item.since === AngularVersion.v22).length;
     expect(groups.length).toBeGreaterThan(0);
-    expect(groupIds).not.toContain('yjs');
+    expect(groupIds).toContain('yjs');
     expect(groupIds).not.toContain('testing');
+    expect(groupIds).not.toContain('schematics');
     expect(groupIds).toContain('ai');
     expect(total).toBe(expectedTotal);
     expect(total).toBeGreaterThan(0);
