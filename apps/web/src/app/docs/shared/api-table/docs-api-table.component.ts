@@ -83,7 +83,7 @@ function getRowCellText(row: ApiRow, key: string): string {
       <div
         #scrollContainer
         class="api-table-container"
-        [appScrollableRegion]="ariaLabel()"
+        appScrollableRegion="API reference"
         [alwaysRegion]="true"
         (scroll)="updateScrollCue()"
       >
@@ -475,7 +475,6 @@ function getRowCellText(row: ApiRow, key: string): string {
 export class DocsApiTableComponent {
   readonly columns = input.required<ApiColumn[]>();
   readonly rows = input.required<ApiRow[]>();
-  readonly ariaLabel = input('API reference');
   readonly anchorPrefix = input<string>('');
   readonly symbolMap = input<ApiSymbolMap | null>(null);
 

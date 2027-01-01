@@ -31,13 +31,6 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
               <span class="text-xs leading-none" aria-hidden="true">{{ icon() }}</span>
             }
             <span>{{ eyebrow() }}</span>
-            @if (badge()) {
-              <span
-                class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-primary/20 text-base-content border border-primary/35"
-              >
-                {{ badge() }}
-              </span>
-            }
           </div>
 
           <!-- Gradient Display Title -->
@@ -113,7 +106,6 @@ const TONE_DOT_CLASS: Record<DemoHeroTone, string> = {
 export class DemoHeroComponent {
   readonly icon = input<string>('');
   readonly eyebrow = input.required<string>();
-  readonly badge = input<string>('');
   readonly title = input.required<string>();
   readonly subtitle = input<string>('');
   readonly tags = input<readonly DemoHeroTag[]>([]);
