@@ -311,6 +311,13 @@ export class WorkerSerializerDemoComponent {
           'HttpClient-compatible methods with an optional { worker: string } field for per-request worker routing.',
         returns: 'Observable<T>',
       },
+      {
+        name: 'WorkerHttpClient.prefetch',
+        signature: 'prefetch(url: string, options?: WorkerPrefetchOptions): Promise<void>',
+        description:
+          'Warms the worker or fallback cache ahead of navigation or pagination while silently swallowing network, timeout, and abort errors. SSR-safe.',
+        returns: 'Promise<void>',
+      },
     ],
     example: `// app.config.ts
 import { inject, type ApplicationConfig } from '@angular/core';
@@ -780,15 +787,23 @@ sseClient.events$.subscribe(e => console.log('Event:', e.event, e.data));`,
       'Accepts either a static URL string or a reactive factory returning a URL string, WorkerHttpResourceRequest, or undefined (keeping the resource idle).',
       'Per-request worker and timeout fields override resource-level options and transport defaults; timeout: 0 disables the timeout for that request.',
       'Preserves full Angular httpResource reactivity, defaultValue typing, and never mutates caller-supplied HttpContext instances.',
+      'Supports placeholderData (static value or callback) and the keepPreviousData helper to prevent empty-state flicker during pagination or filter changes, exposing isPlaceholderData().',
     ],
     methods: [
       {
         name: 'workerHttpResource',
         signature:
-          'workerHttpResource<TResult = unknown>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult>): HttpResourceRef<TResult | undefined>',
+          'workerHttpResource<TResult = unknown>(request: WorkerHttpResourceRequestInput, options?: WorkerHttpResourceOptions<TResult>): WorkerHttpResourceRef<TResult | undefined>',
         description:
-          'Creates a reactive Angular HttpResourceRef routed through the configured Web Worker HTTP backend.',
-        returns: 'HttpResourceRef<TResult | undefined>',
+          'Creates a reactive WorkerHttpResourceRef routed through the configured Web Worker HTTP backend with isPlaceholderData() support.',
+        returns: 'WorkerHttpResourceRef<TResult | undefined>',
+      },
+      {
+        name: 'keepPreviousData',
+        signature: 'keepPreviousData<T>(previousData: T | undefined): T | undefined',
+        description:
+          'Identity helper for placeholderData that retains the previously resolved value while the next request loads or reloads.',
+        returns: 'T | undefined',
       },
     ],
     example: `import { Component, signal } from '@angular/core';

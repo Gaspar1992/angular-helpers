@@ -1097,4 +1097,237 @@ describe('injectAiFormAutofill', () => {
     reactiveForm.controls.name.setErrors(null);
     expect(() => reactiveMapped.clear()).not.toThrow();
   });
+
+  it('batches root validators once per mutating chunk during live streaming instead of once per populated leaf', async () => {
+    const gates: Array<() => void> = [];
+    const createGate = () =>
+      new Promise<void>((resolve) => {
+        gates.push(resolve);
+      });
+
+    const gate1 = createGate();
+    const gate2 = createGate();
+    const gate3 = createGate();
+
+    const session = createMockAiSession({
+      promptStructuredStreaming: vi.fn().mockImplementation(async function* () {
+        yield { name: 'Ada', email: 'ada@example.com' };
+        await gate1;
+        // Chunk 2: name and email unchanged, only address.city and address.zip added
+        yield {
+          name: 'Ada',
+          email: 'ada@example.com',
+          address: { city: 'London', zip: 'SW1A' },
+        };
+        await gate2;
+        // Chunk 3: identical snapshot (no fields changed)
+        yield {
+          name: 'Ada',
+          email: 'ada@example.com',
+          address: { city: 'London', zip: 'SW1A' },
+        };
+        await gate3;
+        // Chunk 4: only tags changed
+        yield {
+          name: 'Ada',
+          email: 'ada@example.com',
+          address: { city: 'London', zip: 'SW1A' },
+          tags: ['math', 'computing'],
+        };
+      }),
+    });
+    const fallback = createMockAiProvider({ session });
+
+    const rootValidatorSpy = vi.fn(() => null);
+    const addressValidatorSpy = vi.fn(() => null);
+    const nameValidatorSpy = vi.fn(() => null);
+
+    @Component({
+      selector: 'test-live-batched-validation',
+      template: '',
+    })
+    class LiveBatchedHost {
+      readonly form = new FormGroup(
+        {
+          name: new FormControl('', nameValidatorSpy),
+          email: new FormControl(''),
+          address: new FormGroup(
+            {
+              city: new FormControl(''),
+              zip: new FormControl(''),
+            },
+            addressValidatorSpy,
+          ),
+          tags: new FormArray([new FormControl(''), new FormControl('')]),
+        },
+        rootValidatorSpy,
+      );
+      readonly autofill = injectAiFormAutofill({
+        form: this.form,
+        schema: PROFILE_SCHEMA,
+        mode: 'live',
+      });
+    }
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => fallback))],
+    });
+
+    const fixture = TestBed.createComponent(LiveBatchedHost);
+    const host = fixture.componentInstance;
+
+    // Clear initial FormGroup construction validator invocations
+    rootValidatorSpy.mockClear();
+    addressValidatorSpy.mockClear();
+    nameValidatorSpy.mockClear();
+
+    const pending = host.autofill.autofill('Ada Lovelace profile');
+
+    // Chunk 1: patches 2 leaves (name, email) -> root validator runs once
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(rootValidatorSpy).toHaveBeenCalledTimes(1);
+    expect(addressValidatorSpy).toHaveBeenCalledTimes(0);
+    expect(nameValidatorSpy).toHaveBeenCalledTimes(1);
+
+    // Chunk 2: name & email unchanged, address.city & address.zip changed -> root + address run once each
+    gates[0]();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(rootValidatorSpy).toHaveBeenCalledTimes(2);
+    expect(addressValidatorSpy).toHaveBeenCalledTimes(1);
+    expect(nameValidatorSpy).toHaveBeenCalledTimes(1);
+
+    // Chunk 3: identical snapshot -> zero additional validator calls
+    gates[1]();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(rootValidatorSpy).toHaveBeenCalledTimes(2);
+    expect(addressValidatorSpy).toHaveBeenCalledTimes(1);
+
+    // Chunk 4: tags.0 & tags.1 changed -> root validator runs once more; final autofill() patch is a no-op
+    gates[2]();
+    await pending;
+    fixture.detectChanges();
+    expect(rootValidatorSpy).toHaveBeenCalledTimes(3);
+    expect(addressValidatorSpy).toHaveBeenCalledTimes(1);
+    expect(host.form.getRawValue()).toEqual({
+      name: 'Ada',
+      email: 'ada@example.com',
+      address: { city: 'London', zip: 'SW1A' },
+      tags: ['math', 'computing'],
+    });
+  });
+
+  it('skips redundant state.value.set and structuredClone calls for unchanged primitive, object, and array leaves on Signal Form targets', () => {
+    interface Model {
+      name: string;
+      tags: string[];
+      meta: Record<string, unknown>;
+    }
+
+    const nameSig = signal('Ada');
+    const tagsSig = signal(['math', 'computing']);
+    const metaSig = signal<Record<string, unknown>>({ role: 'engineer', level: 5 });
+
+    const nameSetSpy = vi.fn((next: string) => nameSig.set(next));
+    const tagsSetSpy = vi.fn((next: string[]) => tagsSig.set(next));
+    const metaSetSpy = vi.fn((next: Record<string, unknown>) => metaSig.set(next));
+
+    const makeLeaf = <T>(sig: ReturnType<typeof signal<T>>, setSpy: (next: T) => void) => {
+      const wrapped = Object.assign(() => sig(), { set: setSpy });
+      return (() => ({
+        value: wrapped,
+        dirty: signal(false),
+      })) as unknown as AiSignalFormField<T>;
+    };
+
+    const tree = (() => ({
+      value: signal<Model>({ name: nameSig(), tags: tagsSig(), meta: metaSig() }),
+      dirty: signal(false),
+    })) as unknown as AiSignalFormField<Model> & Record<string, unknown>;
+
+    Object.defineProperty(tree, 'name', { value: makeLeaf(nameSig, nameSetSpy), enumerable: true });
+    Object.defineProperty(tree, 'tags', { value: makeLeaf(tagsSig, tagsSetSpy), enumerable: true });
+    Object.defineProperty(tree, 'meta', { value: makeLeaf(metaSig, metaSetSpy), enumerable: true });
+
+    const structuredCloneSpy = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      // Patch with structurally identical primitive, array, and partial plain-object values
+      const unchangedRes = patchFormTarget(
+        tree,
+        {
+          name: 'Ada',
+          tags: ['math', 'computing'],
+          meta: { role: 'engineer' },
+        },
+        { preserveDirty: true },
+      );
+
+      expect(unchangedRes.appliedFields).toEqual(['name', 'tags', 'meta']);
+      expect(nameSetSpy).not.toHaveBeenCalled();
+      expect(tagsSetSpy).not.toHaveBeenCalled();
+      expect(metaSetSpy).not.toHaveBeenCalled();
+      expect(structuredCloneSpy).not.toHaveBeenCalled();
+
+      // Patch with changed array and new plain-object property -> updates only changed fields
+      patchFormTarget(
+        tree,
+        {
+          name: 'Ada',
+          tags: ['math', 'computing', 'logic'],
+          meta: { role: 'engineer', team: 'analytical' },
+        },
+        { preserveDirty: true },
+      );
+
+      expect(nameSetSpy).not.toHaveBeenCalled();
+      expect(tagsSetSpy).toHaveBeenCalledTimes(1);
+      expect(metaSetSpy).toHaveBeenCalledTimes(1);
+      expect(tagsSig()).toEqual(['math', 'computing', 'logic']);
+      expect(metaSig()).toEqual({ role: 'engineer', level: 5, team: 'analytical' });
+    } finally {
+      structuredCloneSpy.mockRestore();
+    }
+  });
+
+  it('handles primitive cloneFormValue fast-path and cyclic or non-plain objects safely during equality checks', () => {
+    const structuredCloneSpy = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      expect(cloneFormValue('hello')).toBe('hello');
+      expect(cloneFormValue(42)).toBe(42);
+      expect(cloneFormValue(true)).toBe(true);
+      expect(cloneFormValue(null)).toBeNull();
+      expect(cloneFormValue(undefined)).toBeUndefined();
+      expect(structuredCloneSpy).not.toHaveBeenCalled();
+    } finally {
+      structuredCloneSpy.mockRestore();
+    }
+
+    // Cyclic objects and non-plain Date objects never cause infinite recursion
+    const cyclicA: Record<string, unknown> = { label: 'a' };
+    cyclicA['self'] = cyclicA;
+    const cyclicB: Record<string, unknown> = { label: 'a' };
+    cyclicB['self'] = cyclicB;
+
+    const dateA = new Date('2026-01-01T00:00:00.000Z');
+    const dateB = new Date('2026-01-01T00:00:00.000Z');
+
+    const form = new FormGroup({
+      cyclic: new FormControl<unknown>(cyclicA),
+      when: new FormControl<Date | null>(dateA),
+    });
+
+    const whenPatchSpy = vi.spyOn(form.controls.when, 'patchValue');
+
+    // Same Date reference is skipped via Object.is; distinct cyclic object safely falls back to Object.is
+    expect(() =>
+      patchFormTarget(form, { cyclic: cyclicB, when: dateA }, { preserveDirty: true }),
+    ).not.toThrow();
+    expect(whenPatchSpy).not.toHaveBeenCalled();
+
+    // Distinct Date instance falls back to Object.is (false) and patches cleanly
+    patchFormTarget(form, { when: dateB }, { preserveDirty: true });
+    expect(whenPatchSpy).toHaveBeenCalledTimes(1);
+  });
 });
