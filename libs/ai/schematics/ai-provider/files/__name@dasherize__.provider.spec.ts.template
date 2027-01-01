@@ -26,18 +26,64 @@ describe('create<%= classify(name) %>AiProvider', () => {
     expect(await provider.availability()).toBe('available');
   });
 
-  it('builds requests and parses SSE frames with <%= camelize(name) %>WireDriver', async () => {
+  it('preserves multimodal parts, sampling, and tools while parsing usage and finishReason', async () => {
     const request = await <%= camelize(name) %>WireDriver.buildRequest({
       config: { url: '/api/ai/test', model: 'demo-model' },
-      messages: [{ role: 'user', content: 'Hello' }],
-      options: {},
+      messages: [{ role: 'user', content: 'Describe this image' }],
+      normalizedMessages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Describe this image' },
+            { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+          ],
+        },
+      ],
+      options: { samplingMode: 'balanced' },
+      tools: [
+        {
+          name: 'lookup_weather',
+          description: 'Fetch weather forecast',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+          execute: async () => ({}),
+        },
+      ],
       stream: true,
     });
 
     expect(request.url).toBe('/api/ai/test');
     expect(request.method).toBe('POST');
-    expect(<%= camelize(name) %>WireDriver.parseFrame({ text: 'chunk' }, {})).toEqual({
+    const body = request.body as Record<string, unknown>;
+    expect(body['messages']).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Describe this image' },
+          { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+        ],
+      },
+    ]);
+    expect(body['sampling']).toBeDefined();
+    expect(body['tools']).toEqual([
+      {
+        name: 'lookup_weather',
+        description: 'Fetch weather forecast',
+        inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+      },
+    ]);
+    expect(
+      <%= camelize(name) %>WireDriver.parseFrame(
+        {
+          text: 'chunk',
+          usage: { inputTokens: 12, outputTokens: 8, contextUsage: 20 },
+          finishReason: 'stop',
+        },
+        {},
+      ),
+    ).toEqual({
       text: 'chunk',
+      usage: { inputTokens: 12, outputTokens: 8, contextUsage: 20 },
+      finishReason: 'stop',
     });
   });
 
@@ -45,7 +91,7 @@ describe('create<%= classify(name) %>AiProvider', () => {
     const mockFetch: typeof fetch = async () =>
       createSseResponse([
         'data: {"text":"Hello "}\n\n',
-        'data: {"text":"world"}\n\n',
+        'data: {"text":"world","usage":{"inputTokens":4,"outputTokens":2},"finishReason":"stop"}\n\n',
         'data: [DONE]\n\n',
       ]);
 
@@ -89,7 +135,7 @@ describe('create<%= classify(name) %>AiProvider', () => {
   });
 
   it('streams responses using the <%= preset %> wire driver', async () => {
-<% if (preset === 'http-proxy') { %>    const mockFetch: typeof fetch = async () =>
+<% if (preset === 'http-proxy' || preset === 'adk-proxy') { %>    const mockFetch: typeof fetch = async () =>
       createStreamResponse(
         ['data: {"text":"Hello "}\n\n', 'data: {"text":"world"}\n\n', 'data: [DONE]\n\n'],
         'text/event-stream',
@@ -100,6 +146,15 @@ describe('create<%= classify(name) %>AiProvider', () => {
           'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
           'data: {"choices":[{"delta":{"content":"world"}}]}\n\n',
           'data: [DONE]\n\n',
+        ],
+        'text/event-stream',
+      );
+<% } else if (preset === 'openai-responses') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Hello "}\n\n',
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"world"}\n\n',
+          'event: response.completed\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":4,"output_tokens":2,"total_tokens":6}}}\n\n',
         ],
         'text/event-stream',
       );
@@ -116,6 +171,15 @@ describe('create<%= classify(name) %>AiProvider', () => {
         [
           'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}\n\n',
           'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"world"}}\n\n',
+        ],
+        'text/event-stream',
+      );
+<% } else if (preset === 'vercel-ai') { %>    const mockFetch: typeof fetch = async () =>
+      createStreamResponse(
+        [
+          'data: {"type":"text-delta","delta":"Hello "}\n\n',
+          'data: {"type":"text-delta","delta":"world"}\n\n',
+          'data: {"type":"finish","usage":{"inputTokens":4,"outputTokens":2,"totalTokens":6}}\n\n',
         ],
         'text/event-stream',
       );
