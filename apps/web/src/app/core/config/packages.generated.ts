@@ -132,7 +132,7 @@ export const GENERATED_METADATA = {
     'worker-http': 10,
     storage: 8,
     openlayers: 24,
-    yjs: 7,
+    yjs: 8,
     ai: 36,
     testing: 10,
     schematics: 3,
