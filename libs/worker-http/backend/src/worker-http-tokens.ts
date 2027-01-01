@@ -5,7 +5,7 @@ import type {
   WorkerConfig,
   WorkerContextSerializer,
   WorkerFallbackStrategy,
-  WorkerHttpResourceRefetchOptions,
+  WorkerHttpResourceDefaults,
   WorkerRoute,
 } from './worker-http-backend.types';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
@@ -176,11 +176,11 @@ export const WORKER_HTTP_MIN_PAYLOAD_SIZE_TOKEN = new InjectionToken<number | nu
 export const WORKER_HTTP_REPORT_TO_BOUNDARY = new HttpContextToken<boolean>(() => false);
 
 /**
- * Application-wide default refetch options for `workerHttpResource`,
+ * Application-wide default options for `workerHttpResource`,
  * configured via `withWorkerResourceDefaults()`.
  */
 export const WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN = new InjectionToken<
-  Readonly<Required<WorkerHttpResourceRefetchOptions>>
+  Readonly<Required<WorkerHttpResourceDefaults>>
 >('WorkerHttpResourceDefaults', {
   factory: () => ({
     refetchOnInvalidate: true,
@@ -188,5 +188,6 @@ export const WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN = new InjectionToken<
     refetchOnReconnect: false,
     refetchInterval: false,
     refetchIntervalInBackground: false,
+    keepPreviousData: false,
   }),
 });
