@@ -39,6 +39,7 @@ import {
   createWorkerCacheRegistry,
   resolveSpec,
   runWithCacheRegistry,
+  type CompiledCacheInvalidationFilter,
   type WorkerCacheRegistry,
   type WorkerInterceptorFn,
   type WorkerInterceptorSpec,
@@ -651,7 +652,22 @@ interface FallbackChainEntry {
   readonly registry: WorkerCacheRegistry;
 }
 
-function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): CacheInvalidationFilter {
+const compiledInvalidationFilters = new WeakMap<
+  WorkerHttpCacheInvalidationEvent,
+  CompiledCacheInvalidationFilter
+>();
+
+/** @internal */
+export function getCompiledCacheInvalidationFilter(
+  event: WorkerHttpCacheInvalidationEvent,
+): CompiledCacheInvalidationFilter | undefined {
+  return compiledInvalidationFilters.get(event);
+}
+
+function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): {
+  readonly sanitized: CacheInvalidationFilter;
+  readonly compiled: CompiledCacheInvalidationFilter;
+} {
   if (!filter || typeof filter !== 'object') {
     throw new TypeError('[WorkerHttpBackend] Cache invalidation filter must be a plain object.');
   }
@@ -685,8 +701,8 @@ function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): Cache
   };
 
   // Validate regex syntax upfront before broadcasting across workers.
-  compileCacheInvalidationFilter(sanitized);
-  return sanitized;
+  const compiled = compileCacheInvalidationFilter(sanitized);
+  return { sanitized, compiled };
 }
 
 /**
@@ -885,7 +901,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
     filter: CacheInvalidationFilter,
     options?: CacheInvalidationOptions,
   ): Promise<CacheInvalidationResult> {
-    const sanitized = sanitizeCacheInvalidationFilter(filter);
+    const { sanitized, compiled } = sanitizeCacheInvalidationFilter(filter);
     const tasks: Array<Promise<number>> = [];
     const targetWorker = options?.worker;
 
@@ -917,6 +933,7 @@ export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
       ...(targetWorker !== undefined ? { worker: targetWorker } : {}),
       evicted,
     };
+    compiledInvalidationFilters.set(event, compiled);
     this.cacheInvalidationsSubject.next(event);
 
     return { evicted };

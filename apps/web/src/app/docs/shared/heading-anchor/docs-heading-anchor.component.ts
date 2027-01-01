@@ -26,7 +26,7 @@ import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/
       [attr.aria-label]="'Copy link to ' + label()"
       (click)="copyPermalink($event)"
       data-testid="heading-permalink"
-      class="inline-flex items-center justify-center min-w-6 min-h-6 rounded-md font-mono font-bold text-primary/70 hover:text-primary group-hover:text-primary hover:bg-primary/10 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+      class="inline-flex items-center justify-center min-w-6 min-h-6 rounded-md font-mono font-bold text-primary hover:bg-primary/10 no-underline transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
     >
       <span aria-hidden="true">#</span>
     </a>

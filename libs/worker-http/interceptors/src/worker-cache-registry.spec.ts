@@ -169,6 +169,56 @@ describe('worker-cache-registry & filter matching', () => {
     const defaultEvicted = await invalidateWorkerCaches({ all: true });
     expect(defaultEvicted).toBe(1);
   });
+
+  it('reuses a single compiled filter across registry validation, cacheInterceptor, offlineCacheInterceptor, and custom handlers without leaking stale matchers across mutations', async () => {
+    const registry = createWorkerCacheRegistry();
+    const compiledRefs: unknown[] = [];
+
+    runWithCacheRegistry(registry, () => {
+      cacheInterceptor({ ttl: 60_000 });
+      offlineCacheInterceptor({ strategy: 'cache-first' });
+      registry.register((filter) => {
+        compiledRefs.push(compileCacheInvalidationFilter(filter));
+        return 0;
+      });
+      registry.register((filter) => {
+        compiledRefs.push(compileCacheInvalidationFilter(filter));
+        return 0;
+      });
+    });
+
+    const OriginalRegExp = globalThis.RegExp;
+    const compiledPatterns: string[] = [];
+    globalThis.RegExp = new Proxy(OriginalRegExp, {
+      construct(target, args, newTarget) {
+        const pattern = args[0];
+        if (typeof pattern === 'string' && pattern.startsWith('^/api/reuse-test/')) {
+          compiledPatterns.push(pattern);
+        }
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+
+    try {
+      const filter: { urlPattern: string } = { urlPattern: '^/api/reuse-test/a$' };
+      await registry.invalidate(filter);
+
+      // Registry + cacheInterceptor + offlineCacheInterceptor + 2 custom handlers all shared 1 RegExp compilation
+      expect(compiledPatterns).toEqual(['^/api/reuse-test/a$']);
+      expect(compiledRefs).toHaveLength(2);
+      expect(compiledRefs[0]).toBe(compiledRefs[1]);
+
+      // Mutating the same filter object between separate invalidate() calls must recompile freshly
+      filter.urlPattern = '^/api/reuse-test/b$';
+      await registry.invalidate(filter);
+      expect(compiledPatterns).toEqual(['^/api/reuse-test/a$', '^/api/reuse-test/b$']);
+      expect(compiledRefs).toHaveLength(4);
+      expect(compiledRefs[2]).toBe(compiledRefs[3]);
+      expect(compiledRefs[2]).not.toBe(compiledRefs[0]);
+    } finally {
+      globalThis.RegExp = OriginalRegExp;
+    }
+  });
 });
 
 describe('cacheInterceptor — cache invalidation & in-flight races', () => {
