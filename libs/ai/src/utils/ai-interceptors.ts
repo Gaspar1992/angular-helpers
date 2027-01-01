@@ -222,9 +222,16 @@ export function wrapAiSessionWithInterceptors(
       currentRequest: AiInterceptorRequest,
     ): AsyncIterable<unknown> => {
       if (index >= interceptors.length) {
+        if (currentRequest.signal?.aborted) {
+          return {
+            async *[Symbol.asyncIterator]() {
+              // Aborted before invoking terminal provider stream.
+            },
+          };
+        }
         providerInvoked = true;
         shortCircuitUsage = undefined;
-        return toAsyncIterable(() => terminal(currentRequest), currentRequest.signal);
+        return terminal(currentRequest);
       }
 
       const interceptor = interceptors[index];
