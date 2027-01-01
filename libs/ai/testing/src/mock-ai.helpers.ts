@@ -54,11 +54,70 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
     outputTokens,
     totalTokens,
     finishReason,
+    lastTurnReasoning,
+    lastTurnCitations,
+    reasoningDeltas,
+    citations,
   } = options;
 
   const calls: MockAiSessionCall[] = [];
   let destroyed = false;
   let destroyCount = 0;
+
+  const resolvedLastTurnReasoning =
+    lastTurnReasoning !== undefined
+      ? lastTurnReasoning
+      : reasoningDeltas && reasoningDeltas.length > 0
+        ? reasoningDeltas.join('')
+        : undefined;
+  const resolvedLastTurnCitations =
+    lastTurnCitations !== undefined
+      ? [...lastTurnCitations]
+      : citations && citations.length > 0
+        ? [...citations]
+        : undefined;
+
+  const hasCallbacksToDispatch =
+    (reasoningDeltas !== undefined && reasoningDeltas.length > 0) ||
+    (citations !== undefined && citations.length > 0);
+
+  function dispatchReasoningDeltas(promptOptions?: AiPromptOptions): void {
+    if (reasoningDeltas && promptOptions?.onReasoningDelta) {
+      for (const delta of reasoningDeltas) {
+        promptOptions.onReasoningDelta(delta);
+      }
+    }
+  }
+
+  function dispatchCitations(promptOptions?: AiPromptOptions): void {
+    if (citations && promptOptions?.onCitation) {
+      for (const citation of citations) {
+        promptOptions.onCitation(citation);
+      }
+    }
+  }
+
+  function dispatchReasoningAndCitations(promptOptions?: AiPromptOptions): void {
+    dispatchReasoningDeltas(promptOptions);
+    dispatchCitations(promptOptions);
+  }
+
+  async function* yieldWithCallbacks<T>(
+    source: readonly T[] | AsyncIterable<T>,
+    promptOptions?: AiPromptOptions,
+  ): AsyncIterable<T> {
+    dispatchReasoningDeltas(promptOptions);
+    if (Array.isArray(source)) {
+      for (const item of source) {
+        yield item;
+      }
+    } else {
+      for await (const item of source) {
+        yield item;
+      }
+    }
+    dispatchCitations(promptOptions);
+  }
 
   const session: MockAiSession = {
     ...(contextUsage !== undefined ? { contextUsage } : {}),
@@ -69,6 +128,12 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
     ...(outputTokens !== undefined ? { outputTokens } : {}),
     ...(totalTokens !== undefined ? { totalTokens } : {}),
     ...(finishReason !== undefined ? { finishReason } : {}),
+    ...(resolvedLastTurnReasoning !== undefined
+      ? { lastTurnReasoning: resolvedLastTurnReasoning }
+      : {}),
+    ...(resolvedLastTurnCitations !== undefined
+      ? { lastTurnCitations: resolvedLastTurnCitations }
+      : {}),
     get destroyed(): boolean {
       return destroyed;
     },
@@ -83,6 +148,7 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
       if (promptOverride) {
         return promptOverride(input, promptOptions);
       }
+      dispatchReasoningAndCitations(promptOptions);
       if (typeof promptResponse === 'function') {
         return promptResponse(input, promptOptions);
       }
@@ -97,9 +163,12 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
         return promptStreamingOverride(input, promptOptions);
       }
       if (typeof streamChunks === 'function') {
-        return streamChunks(input, promptOptions);
+        const iterable = streamChunks(input, promptOptions);
+        return hasCallbacksToDispatch ? yieldWithCallbacks(iterable, promptOptions) : iterable;
       }
-      return yieldItems(streamChunks);
+      return hasCallbacksToDispatch
+        ? yieldWithCallbacks(streamChunks, promptOptions)
+        : yieldItems(streamChunks);
     },
     promptStructured: async <T>(
       input: AiPromptInput,
@@ -115,6 +184,7 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
       if (promptStructuredOverride) {
         return promptStructuredOverride<T>(input, responseConstraint, promptOptions);
       }
+      dispatchReasoningAndCitations(promptOptions);
       if (typeof structuredResponse === 'function') {
         return (await structuredResponse(input, responseConstraint, promptOptions)) as T;
       }
@@ -144,11 +214,17 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
         return promptStructuredStreamingOverride<T>(input, responseConstraint, promptOptions);
       }
       if (typeof structuredStreamPartials === 'function') {
-        return structuredStreamPartials(input, responseConstraint, promptOptions) as AsyncIterable<
-          DeepPartial<T>
-        >;
+        const iterable = structuredStreamPartials(
+          input,
+          responseConstraint,
+          promptOptions,
+        ) as AsyncIterable<DeepPartial<T>>;
+        return hasCallbacksToDispatch ? yieldWithCallbacks(iterable, promptOptions) : iterable;
       }
-      return yieldItems(structuredStreamPartials as readonly DeepPartial<T>[]);
+      const partials = structuredStreamPartials as readonly DeepPartial<T>[];
+      return hasCallbacksToDispatch
+        ? yieldWithCallbacks(partials, promptOptions)
+        : yieldItems(partials);
     };
   }
 
@@ -165,6 +241,7 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
       if (promptToolTurnOverride) {
         return promptToolTurnOverride(input, promptOptions);
       }
+      dispatchReasoningAndCitations(promptOptions);
       if (typeof toolTurnResponse === 'function') {
         return toolTurnResponse(input, promptOptions);
       }
@@ -186,9 +263,13 @@ export function createMockAiSession(options: MockAiSessionOptions = {}): MockAiS
         return promptToolTurnStreamingOverride(input, promptOptions);
       }
       if (typeof toolTurnStream === 'function') {
-        return toolTurnStream(input, promptOptions);
+        const iterable = toolTurnStream(input, promptOptions);
+        return hasCallbacksToDispatch ? yieldWithCallbacks(iterable, promptOptions) : iterable;
       }
-      return yieldItems(toolTurnStream as readonly AiAgentTurnResult[]);
+      const stream = toolTurnStream as readonly AiAgentTurnResult[];
+      return hasCallbacksToDispatch
+        ? yieldWithCallbacks(stream, promptOptions)
+        : yieldItems(stream);
     };
   }
 

@@ -2,6 +2,7 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
   AiAgentTurnResult,
   AiAvailability,
+  AiCitation,
   AiCumulativeUsage,
   AiFinishReason,
   AiPromptInput,
@@ -52,6 +53,8 @@ interface ActiveSessionRecord {
   outputTokens?: number;
   totalTokens?: number;
   finishReason?: AiFinishReason;
+  lastTurnReasoning?: string;
+  lastTurnCitations?: readonly AiCitation[];
   destroyed: boolean;
 }
 
@@ -502,6 +505,12 @@ export class AiTestingController {
       get finishReason(): AiFinishReason | undefined {
         return record.finishReason;
       },
+      get lastTurnReasoning(): string | undefined {
+        return record.lastTurnReasoning;
+      },
+      get lastTurnCitations(): readonly AiCitation[] | undefined {
+        return record.lastTurnCitations;
+      },
       prompt: (input: AiPromptInput, options?: AiPromptOptions): Promise<string> => {
         const req = this.enqueueRequest('prompt', input, record, undefined, options);
         return req.getPromise<string>();
@@ -661,6 +670,14 @@ export class AiTestingController {
 
     if (metadata.contextWindow !== undefined) {
       record.contextWindow = metadata.contextWindow;
+    }
+
+    if (metadata.reasoning !== undefined) {
+      record.lastTurnReasoning = metadata.reasoning;
+    }
+
+    if (metadata.citations !== undefined) {
+      record.lastTurnCitations = [...metadata.citations];
     }
   }
 
