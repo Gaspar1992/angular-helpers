@@ -20,9 +20,34 @@ export interface StorageSerializerStrategy {
   deserialize<T>(text: string): Promise<T> | T;
 }
 
+export type StorageCompressionFormat = 'gzip' | 'deflate' | 'deflate-raw';
+
+export interface StorageCompressionOptions {
+  /**
+   * Compression algorithm supported by native `CompressionStream` / `DecompressionStream`.
+   * Defaults to `'gzip'`.
+   */
+  readonly format?: StorageCompressionFormat;
+  /**
+   * Minimum UTF-8 byte length before compression is applied.
+   * Payloads smaller than `minBytes` are stored uncompressed.
+   * Defaults to `1024`.
+   */
+  readonly minBytes?: number;
+}
+
+/**
+ * Strategy interface for payload compression/decompression injected via `withCompression()`.
+ */
+export interface StorageCompressionStrategy {
+  compress(text: string): Promise<string>;
+  decompress(text: string): Promise<string>;
+}
+
 export interface TransportStrategyOptions {
   crypto?: StorageCryptoStrategy;
   serializers?: readonly StorageSerializerStrategy[];
+  compression?: StorageCompressionStrategy;
 }
 
 export type StorageSerializerOption<T = any> =

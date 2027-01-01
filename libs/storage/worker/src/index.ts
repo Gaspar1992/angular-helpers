@@ -4,5 +4,6 @@ export * from './interfaces/storage-options.types';
 export * from './services/storage-transport';
 export * from './utils/detect-transferables';
 export * from './utils/crypto.utils';
+export * from './utils/compression.utils';
 export * from './utils/serialization.utils';
 export * from './create-storage-worker-handler';
