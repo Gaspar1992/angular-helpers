@@ -8,7 +8,7 @@ import type {
 } from '@angular-helpers/ai';
 import { AI_EMBEDDING_PROVIDER } from '../providers/rag.providers';
 import type { AiEmbeddingHandle, InjectEmbeddingOptions } from '../rag.types';
-import { isAbortError, linkAbortSignal } from '../utils/abort-utils';
+import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
 
 /**
  * Signal-based Angular primitive for generating single and batch text embeddings
@@ -24,153 +24,76 @@ export function injectEmbedding(options: InjectEmbeddingOptions = {}): AiEmbeddi
   const diProvider = inject(AI_EMBEDDING_PROVIDER, { optional: true });
   const provider: AiEmbeddingProvider | null = options.provider ?? diProvider;
 
-  const isLoading = signal(false);
-  const error = signal<unknown>(null);
+  const runner = createRagRequestRunner(destroyRef);
   const result = signal<AiEmbeddingResult | null>(null);
   const results = signal<readonly AiEmbeddingResult[]>([]);
   const usage = signal<AiEmbeddingUsage | null>(null);
 
-  let activeAbortController: AbortController | null = null;
-  let activeRequestId = 0;
-  let destroyed = false;
-
-  function requireProvider(): AiEmbeddingProvider {
-    if (!provider) {
-      throw new Error(
-        'injectEmbedding: no AiEmbeddingProvider configured. Register one with provideAi(withEmbeddingProvider(...)) or pass { provider }.',
-      );
-    }
-    return provider;
-  }
-
-  function abort(): void {
-    activeRequestId += 1;
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-    isLoading.set(false);
-  }
-
   function clear(): void {
-    abort();
-    error.set(null);
+    runner.abort();
+    runner.clearError();
     result.set(null);
     results.set([]);
     usage.set(null);
   }
 
-  destroyRef.onDestroy(() => {
-    destroyed = true;
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-  });
-
   async function embed(
     input: string,
     callOptions?: AiEmbeddingOptions,
   ): Promise<AiEmbeddingResult> {
-    const resolvedProvider = requireProvider();
+    const resolvedProvider = requireEmbeddingProvider(provider, 'injectEmbedding');
 
-    if (activeAbortController) {
-      activeAbortController.abort();
-    }
-    const requestId = ++activeRequestId;
-    const controller = new AbortController();
-    activeAbortController = controller;
-    const unlinkSignal = linkAbortSignal(controller, callOptions?.signal);
-
-    isLoading.set(true);
-    error.set(null);
-
-    try {
-      const mergedOptions: AiEmbeddingOptions = {
-        ...options.defaultOptions,
-        ...callOptions,
-        signal: controller.signal,
-      };
-      const embeddingResult = await resolvedProvider.embed(input, mergedOptions);
-      if (!destroyed && activeRequestId === requestId) {
+    return runner.run(
+      callOptions?.signal,
+      (signal) => {
+        const mergedOptions: AiEmbeddingOptions = {
+          ...options.defaultOptions,
+          ...callOptions,
+          signal,
+        };
+        return resolvedProvider.embed(input, mergedOptions);
+      },
+      (embeddingResult) => {
         result.set(embeddingResult);
         results.set([embeddingResult]);
         usage.set(embeddingResult.usage ?? null);
-        isLoading.set(false);
-      }
-      return embeddingResult;
-    } catch (err: unknown) {
-      if (!destroyed && activeRequestId === requestId) {
-        if (!isAbortError(err)) {
-          error.set(err);
-        }
-        isLoading.set(false);
-      }
-      throw err;
-    } finally {
-      unlinkSignal();
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-    }
+      },
+    );
   }
 
   async function embedBatch(
     inputs: readonly string[],
     callOptions?: AiEmbeddingOptions,
   ): Promise<AiEmbeddingBatchResult> {
-    const resolvedProvider = requireProvider();
+    const resolvedProvider = requireEmbeddingProvider(provider, 'injectEmbedding');
 
-    if (activeAbortController) {
-      activeAbortController.abort();
-    }
-    const requestId = ++activeRequestId;
-    const controller = new AbortController();
-    activeAbortController = controller;
-    const unlinkSignal = linkAbortSignal(controller, callOptions?.signal);
-
-    isLoading.set(true);
-    error.set(null);
-
-    try {
-      const mergedOptions: AiEmbeddingOptions = {
-        ...options.defaultOptions,
-        ...callOptions,
-        signal: controller.signal,
-      };
-      const batchResult = await resolvedProvider.embedBatch(inputs, mergedOptions);
-      if (!destroyed && activeRequestId === requestId) {
+    return runner.run(
+      callOptions?.signal,
+      (signal) => {
+        const mergedOptions: AiEmbeddingOptions = {
+          ...options.defaultOptions,
+          ...callOptions,
+          signal,
+        };
+        return resolvedProvider.embedBatch(inputs, mergedOptions);
+      },
+      (batchResult) => {
         results.set(batchResult.results);
         result.set(batchResult.results[0] ?? null);
         usage.set(batchResult.usage ?? null);
-        isLoading.set(false);
-      }
-      return batchResult;
-    } catch (err: unknown) {
-      if (!destroyed && activeRequestId === requestId) {
-        if (!isAbortError(err)) {
-          error.set(err);
-        }
-        isLoading.set(false);
-      }
-      throw err;
-    } finally {
-      unlinkSignal();
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-    }
+      },
+    );
   }
 
   return {
-    isLoading: isLoading.asReadonly(),
-    error: error.asReadonly(),
+    isLoading: runner.isLoading,
+    error: runner.error,
     result: result.asReadonly(),
     results: results.asReadonly(),
     usage: usage.asReadonly(),
     embed,
     embedBatch,
-    abort,
+    abort: runner.abort,
     clear,
   };
 }
