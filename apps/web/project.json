@@ -12,6 +12,10 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",
+        "{workspaceRoot}/scripts/generate-feeds.mjs",
+        "{workspaceRoot}/scripts/lib/published-packages.mjs",
+        "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
+        "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
         "{workspaceRoot}/libs/*/package.json",
         "{workspaceRoot}/libs/*/*/ng-package.json",
         "{workspaceRoot}/libs/*/README.md"
@@ -30,6 +34,7 @@
         "{projectRoot}/src/app/blog/config/posts.data.ts",
         "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
         "{projectRoot}/src/app/demo/config/demo.config.ts",
+        "{projectRoot}/src/app/app.routes.server.ts",
         "{projectRoot}/public/assets/social/spotlights/*.png",
         "{projectRoot}/public/og-card.png",
         "{projectRoot}/public/og-card-es.png",
@@ -53,6 +58,7 @@
       "inputs": [
         "{workspaceRoot}/scripts/generate-api-explorer-meta.ts",
         "{workspaceRoot}/scripts/lib/api-explorer-meta.ts",
+        "{workspaceRoot}/scripts/lib/docs-datasets.ts",
         "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
         "{projectRoot}/src/app/docs/data/**/*.data.ts",
         "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts"
@@ -71,8 +77,10 @@
       "inputs": [
         "{workspaceRoot}/scripts/generate-docs-source-map.ts",
         "{workspaceRoot}/scripts/lib/discover-packages.ts",
+        "{workspaceRoot}/scripts/lib/docs-datasets.ts",
         "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
         "{workspaceRoot}/scripts/lib/ts-package-helpers.ts",
+        "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
         "{projectRoot}/src/app/docs/data/**/*.data.ts",
         "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts",
         "{workspaceRoot}/libs/*/package.json",
@@ -119,7 +127,7 @@
         "{projectRoot}/src/app/docs/config/**/*",
         "{projectRoot}/src/app/docs/data/**/*",
         "{projectRoot}/src/app/demo/worker-http-benchmark/services/benchmark-workload.ts",
-        "{workspaceRoot}/libs/security/src/workers/**/*",
+        "{workspaceRoot}/libs/security/regex/src/workers/**/*",
         "^production",
         "!{projectRoot}/public/assets/workers/**/*"
       ],
@@ -159,6 +167,8 @@
         "!{projectRoot}/public/assets/workers/**/*",
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",
+        "{workspaceRoot}/scripts/lib/published-packages.mjs",
+        "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
         "{workspaceRoot}/libs/*/package.json",
         "{workspaceRoot}/libs/*/*/ng-package.json",
         "{workspaceRoot}/libs/*/README.md",
