@@ -26,7 +26,7 @@ import {
   extractCacheTags,
 } from '@angular-helpers/worker-http/interceptors';
 
-import { WorkerHttpBackend } from './worker-http-backend';
+import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { WorkerHttpClient } from './worker-http-client';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
@@ -338,7 +338,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   const refetchIntervalInBackground =
     optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
 
-  const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
+  const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
   const isServer = platformId !== null && isPlatformServer(platformId);
 
   const pagesSig = signal<readonly TPage[]>([]);
