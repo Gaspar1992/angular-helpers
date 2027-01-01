@@ -111,9 +111,11 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    */
   readonly runner: AdkRunnerLike | ((req: Request) => AdkRunnerLike | Promise<AdkRunnerLike>);
   /**
-   * Server-side user ID resolver (e.g. from session cookie or verified auth token).
-   * Never read `userId` from untrusted client request bodies.
-   * Defaults to `() => 'anonymous'`.
+   * Server-side user ID resolver (e.g. from a verified session cookie or signed auth token).
+   * Never read `userId` from untrusted client request bodies or raw headers.
+   * Required for stateful `runner.runAsync()` sessions — omitting `resolveUserId` allows
+   * stateless `runner.runEphemeral()` requests only (ignoring `stateDelta`) and fails closed
+   * with HTTP 401 on stateful requests.
    */
   readonly resolveUserId?: (req: Request) => string | Promise<string>;
   /**
