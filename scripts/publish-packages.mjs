@@ -424,13 +424,11 @@ export async function main(options = {}) {
             });
           }
 
-          const publishArgs = usePackedTarball
-            ? buildNpmPublishArgs(version, true, tarballPath)
-            : buildNpmPublishArgs(version, true);
+          const publishArgs = buildNpmPublishArgs(version, true);
 
           logger.log(
             usePackedTarball
-              ? `🔍 [DRY-RUN] Validating publish of ${tag} tarball (${relativeTarballPath}) (npm dist-tag: ${distTag})...`
+              ? `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} with release assets (${relativeTarballPath}) (npm dist-tag: ${distTag})...`
               : `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} (npm dist-tag: ${distTag})...`,
           );
           const pubRes = await runCmd('npm', publishArgs, {
