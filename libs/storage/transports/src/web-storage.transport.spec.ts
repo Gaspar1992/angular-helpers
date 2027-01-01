@@ -726,4 +726,121 @@ describe('WebStorageTransport', () => {
       unsubSession();
     });
   });
+
+  it('should read entries() concurrently with Promise.all and preserve order while skipping undecryptable entries', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const pending = new Map<
+        string,
+        { resolve: (value: string) => void; reject: (err: Error) => void }
+      >();
+
+      const transport = new WebStorageTransport('secret-pw', undefined, {
+        crypto: {
+          encrypt: vi.fn(async (text: string) => `enc:${text}`),
+          decrypt: vi.fn(
+            (encoded: string) =>
+              new Promise<string>((resolve, reject) => {
+                inFlight++;
+                maxInFlight = Math.max(maxInFlight, inFlight);
+                pending.set(encoded, {
+                  resolve: (value) => {
+                    inFlight--;
+                    resolve(value);
+                  },
+                  reject: (err) => {
+                    inFlight--;
+                    reject(err);
+                  },
+                });
+              }),
+          ),
+        },
+      });
+
+      mockLocalStorage.setItem('e1', 'enc:e1');
+      mockLocalStorage.setItem('e2', 'enc:bad');
+      mockLocalStorage.setItem('e3', 'enc:e3');
+
+      const entriesPromise = transport.entries<{ n: number }>({ encrypt: true });
+      await vi.waitFor(() => expect(pending.size).toBe(3));
+      expect(maxInFlight).toBe(3);
+
+      pending.get('enc:e3')!.resolve(JSON.stringify({ n: 3 }));
+      pending.get('enc:bad')!.reject(new Error('bad ciphertext'));
+      pending.get('enc:e1')!.resolve(JSON.stringify({ n: 1 }));
+
+      expect(await entriesPromise).toEqual([
+        ['e1', { n: 1 }],
+        ['e3', { n: 3 }],
+      ]);
+    });
+  });
+
+  it('should run writeMany() notifyLocalWrite concurrently across distinct keys while serializing duplicate keys', async () => {
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport();
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const activeForKey = new Map<string, number>();
+      const seenPerKey = new Map<string, string[]>();
+      const pending: Array<{ key: string; plainText: string; resolve: () => void }> = [];
+
+      vi.spyOn(transport as any, 'notifyLocalWrite').mockImplementation(
+        (key: unknown, _storage: unknown, plainText: unknown) =>
+          new Promise<void>((resolve) => {
+            const k = String(key);
+            const pt = String(plainText);
+            const currentForKey = (activeForKey.get(k) ?? 0) + 1;
+            expect(currentForKey).toBe(1);
+            activeForKey.set(k, currentForKey);
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            const list = seenPerKey.get(k) ?? [];
+            list.push(pt);
+            seenPerKey.set(k, list);
+            pending.push({
+              key: k,
+              plainText: pt,
+              resolve: () => {
+                inFlight--;
+                activeForKey.set(k, (activeForKey.get(k) ?? 1) - 1);
+                resolve();
+              },
+            });
+          }),
+      );
+
+      const writePromise = transport.writeMany([
+        ['dup', 'first'],
+        ['other', 'only'],
+        ['dup', 'second'],
+      ]);
+
+      await vi.waitFor(() => expect(pending).toHaveLength(2));
+      expect(maxInFlight).toBe(2);
+      expect(pending.map((item) => [item.key, item.plainText])).toEqual([
+        ['dup', '"first"'],
+        ['other', '"only"'],
+      ]);
+
+      // Resolve 'other' first; second 'dup' notification must still wait for first 'dup'
+      pending[1].resolve();
+      await Promise.resolve();
+      expect(pending).toHaveLength(2);
+
+      // Resolving first 'dup' unlocks second 'dup'
+      pending[0].resolve();
+      await vi.waitFor(() => expect(pending).toHaveLength(3));
+      expect(pending[2].key).toBe('dup');
+      expect(pending[2].plainText).toBe('"second"');
+      pending[2].resolve();
+
+      await writePromise;
+      expect(seenPerKey.get('dup')).toEqual(['"first"', '"second"']);
+      expect(await transport.read('dup')).toBe('second');
+      expect(await transport.read('other')).toBe('only');
+    });
+  });
 });

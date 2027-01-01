@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
+import { runKeyedBatch } from './keyed-batch';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -219,15 +220,15 @@ export class InMemoryStorageTransport implements StorageTransport {
     options?: StorageSignalOptions,
   ): Promise<void> {
     this.assertCapabilities(options);
-    for (const [key, data] of entries) {
-      await this.write(key, data, options);
-    }
+    await runKeyedBatch(
+      entries,
+      ([key]) => key,
+      ([key, data]) => this.write(key, data, options),
+    );
   }
 
   async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
-    for (const key of keys) {
-      await this.delete(key, options);
-    }
+    await Promise.all(keys.map((key) => this.delete(key, options)));
   }
 
   async clear(options?: StorageSignalOptions): Promise<void> {
@@ -286,14 +287,21 @@ export class InMemoryStorageTransport implements StorageTransport {
   async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
     this.assertCapabilities(options);
     const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
+    const matchingKeys = keyPrefix
+      ? Array.from(this.store.keys()).filter((key) => key.startsWith(keyPrefix))
+      : Array.from(this.store.keys());
+
+    const decoded = await Promise.all(
+      matchingKeys.map(async (key) => {
+        const value = await this.read<T>(key, options);
+        return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as const;
+      }),
+    );
+
     const result: Array<[string, T]> = [];
-    for (const key of Array.from(this.store.keys())) {
-      if (keyPrefix && !key.startsWith(keyPrefix)) {
-        continue;
-      }
-      const value = await this.read<T>(key, options);
+    for (const [logicalKey, value] of decoded) {
       if (value !== undefined) {
-        result.push([keyPrefix ? key.slice(keyPrefix.length) : key, value]);
+        result.push([logicalKey, value]);
       }
     }
     return result;

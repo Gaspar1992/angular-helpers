@@ -802,15 +802,21 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const decoded: T[] = [];
-    for (const raw of rawValues) {
-      try {
-        const value = await this.decodeRawValue<T>(raw, options);
-        if (value !== undefined) {
-          decoded.push(value);
+    const settled = await Promise.all(
+      rawValues.map(async (raw) => {
+        try {
+          return await this.decodeRawValue<T>(raw, options);
+        } catch {
+          // Skip undecryptable or corrupted entries
+          return undefined;
         }
-      } catch {
-        // Skip undecryptable or corrupted entries
+      }),
+    );
+
+    const decoded: T[] = [];
+    for (const value of settled) {
+      if (value !== undefined) {
+        decoded.push(value);
       }
     }
     return decoded;
@@ -880,18 +886,29 @@ export class IndexedDBTransport implements StorageTransport {
       });
     });
 
-    const decoded: Array<[string, T]> = [];
-    for (const [key, raw] of rawEntries) {
-      if (keyPrefix && !key.startsWith(keyPrefix)) {
-        continue;
-      }
-      try {
-        const value = await this.decodeRawValue<T>(raw, options);
-        if (value !== undefined) {
-          decoded.push([keyPrefix ? key.slice(keyPrefix.length) : key, value]);
+    const matchingEntries = keyPrefix
+      ? rawEntries.filter(([key]) => key.startsWith(keyPrefix))
+      : rawEntries;
+
+    const settled = await Promise.all(
+      matchingEntries.map(async ([key, raw]) => {
+        try {
+          const value = await this.decodeRawValue<T>(raw, options);
+          if (value === undefined) {
+            return undefined;
+          }
+          return [keyPrefix ? key.slice(keyPrefix.length) : key, value] as [string, T];
+        } catch {
+          // Skip undecryptable or corrupted entries
+          return undefined;
         }
-      } catch {
-        // Skip undecryptable or corrupted entries
+      }),
+    );
+
+    const decoded: Array<[string, T]> = [];
+    for (const entry of settled) {
+      if (entry !== undefined) {
+        decoded.push(entry);
       }
     }
     return decoded;

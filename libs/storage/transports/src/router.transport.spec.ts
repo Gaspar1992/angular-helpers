@@ -10,7 +10,12 @@ import {
 import { IndexedDBTransport, type StorageTransport } from '@angular-helpers/storage/worker';
 import { DefaultStorageTransport } from './default.transport';
 import { StorageTransportRouter } from './router.transport';
-import { STORAGE_TRANSPORT, STORAGE_TRANSPORT_ENTRIES } from './storage.tokens';
+import {
+  STORAGE_TRANSPORT,
+  STORAGE_TRANSPORT_ENTRIES,
+  STORAGE_WORKER_TRANSPORT,
+  STORAGE_WORKER_TYPES,
+} from './storage.tokens';
 
 describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
   let channelListeners: Set<(event: MessageEvent) => void>;
@@ -1275,5 +1280,150 @@ describe('StorageTransportRouter cross-tab sync gating and demuxing', () => {
 
     unsubDelayed2();
     unsubs.forEach((u) => u());
+  });
+
+  it('dispatches fallback readMany, writeMany, and deleteMany concurrently across distinct keys while serializing duplicate keys', async () => {
+    const createMinimalDeferredTransport = () => {
+      const store = new Map<string, unknown>();
+      let readInFlight = 0;
+      let maxReadInFlight = 0;
+      const readPending: Array<{ key: string; resolve: () => void }> = [];
+
+      let writeInFlight = 0;
+      let maxWriteInFlight = 0;
+      const activeWriteForKey = new Map<string, number>();
+      const writePending: Array<{ key: string; data: unknown; resolve: () => void }> = [];
+
+      let deleteInFlight = 0;
+      let maxDeleteInFlight = 0;
+      const deletePending: Array<{ key: string; resolve: () => void }> = [];
+
+      const transport: StorageTransport = {
+        read: vi.fn(
+          <T>(key: string) =>
+            new Promise<T | undefined>((resolve) => {
+              readInFlight++;
+              maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+              readPending.push({
+                key,
+                resolve: () => {
+                  readInFlight--;
+                  resolve(store.get(key) as T | undefined);
+                },
+              });
+            }),
+        ),
+        write: vi.fn(
+          <T>(key: string, data: T) =>
+            new Promise<void>((resolve) => {
+              const active = (activeWriteForKey.get(key) ?? 0) + 1;
+              expect(active).toBe(1);
+              activeWriteForKey.set(key, active);
+              writeInFlight++;
+              maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+              writePending.push({
+                key,
+                data,
+                resolve: () => {
+                  store.set(key, data);
+                  writeInFlight--;
+                  activeWriteForKey.set(key, (activeWriteForKey.get(key) ?? 1) - 1);
+                  resolve();
+                },
+              });
+            }),
+        ),
+        delete: vi.fn(
+          (key: string) =>
+            new Promise<void>((resolve) => {
+              deleteInFlight++;
+              maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+              deletePending.push({
+                key,
+                resolve: () => {
+                  store.delete(key);
+                  deleteInFlight--;
+                  resolve();
+                },
+              });
+            }),
+        ),
+      };
+
+      return {
+        store,
+        transport,
+        readPending,
+        writePending,
+        deletePending,
+        getMaxReadInFlight: () => maxReadInFlight,
+        getMaxWriteInFlight: () => maxWriteInFlight,
+        getMaxDeleteInFlight: () => maxDeleteInFlight,
+      };
+    };
+
+    const localBackend = createMinimalDeferredTransport();
+    const workerBackend = createMinimalDeferredTransport();
+
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: STORAGE_TRANSPORT_ENTRIES,
+          multi: true,
+          useValue: { types: ['local'], transport: localBackend.transport },
+        },
+        { provide: STORAGE_WORKER_TRANSPORT, useValue: workerBackend.transport },
+        { provide: STORAGE_WORKER_TYPES, useValue: ['indexeddb'] },
+        { provide: STORAGE_TRANSPORT, useClass: StorageTransportRouter },
+      ],
+    });
+
+    const router = TestBed.inject(STORAGE_TRANSPORT) as StorageTransportRouter;
+
+    for (const [storageType, backend] of [
+      ['local', localBackend] as const,
+      ['indexeddb', workerBackend] as const,
+    ]) {
+      // writeMany fallback: concurrent across distinct keys, serialized for duplicate keys
+      const writePromise = router.writeMany(
+        [
+          ['dup', 'first'],
+          ['other', 'only'],
+          ['dup', 'second'],
+        ],
+        { storageType },
+      );
+
+      await vi.waitFor(() => expect(backend.writePending).toHaveLength(2));
+      expect(backend.getMaxWriteInFlight()).toBe(2);
+      backend.writePending[1].resolve();
+      await Promise.resolve();
+      expect(backend.writePending).toHaveLength(2);
+
+      backend.writePending[0].resolve();
+      await vi.waitFor(() => expect(backend.writePending).toHaveLength(3));
+      expect(backend.writePending[2].data).toBe('second');
+      backend.writePending[2].resolve();
+      await writePromise;
+      expect(backend.store.get('dup')).toBe('second');
+      expect(backend.store.get('other')).toBe('only');
+
+      // readMany fallback: concurrent across keys and preserves order
+      const readPromise = router.readMany<string>(['dup', 'other'], { storageType });
+      await vi.waitFor(() => expect(backend.readPending).toHaveLength(2));
+      expect(backend.getMaxReadInFlight()).toBe(2);
+      backend.readPending[1].resolve();
+      backend.readPending[0].resolve();
+      expect(await readPromise).toEqual(['second', 'only']);
+
+      // deleteMany fallback: concurrent across keys
+      const deletePromise = router.deleteMany(['dup', 'other'], { storageType });
+      await vi.waitFor(() => expect(backend.deletePending).toHaveLength(2));
+      expect(backend.getMaxDeleteInFlight()).toBe(2);
+      backend.deletePending[1].resolve();
+      backend.deletePending[0].resolve();
+      await deletePromise;
+      expect(backend.store.size).toBe(0);
+    }
   });
 });

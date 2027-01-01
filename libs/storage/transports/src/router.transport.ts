@@ -3,6 +3,7 @@ import { injectPlatform } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneStorageValue } from './clone-storage-value';
 import { InMemoryStorageTransport } from './in-memory.transport';
+import { runKeyedBatch } from './keyed-batch';
 import {
   findSerializer,
   isPlaceholderPassphrase,
@@ -644,11 +645,7 @@ export class StorageTransportRouter implements StorageTransport {
       return transport.readMany<T>(keys, options);
     }
 
-    const results: Array<T | undefined> = [];
-    for (const key of keys) {
-      results.push(await transport.read<T>(key, options));
-    }
-    return results;
+    return Promise.all(keys.map((key) => transport.read<T>(key, options)));
   }
 
   async writeMany<T = unknown>(
@@ -661,9 +658,11 @@ export class StorageTransportRouter implements StorageTransport {
       if (this.workerTransport!.writeMany) {
         await this.workerTransport!.writeMany<T>(entries, options);
       } else {
-        for (const [key, data] of entries) {
-          await this.workerTransport!.write<T>(key, data, options);
-        }
+        await runKeyedBatch(
+          entries,
+          ([key]) => key,
+          ([key, data]) => this.workerTransport!.write<T>(key, data, options),
+        );
       }
       return;
     }
@@ -672,9 +671,11 @@ export class StorageTransportRouter implements StorageTransport {
     if (transport.writeMany) {
       await transport.writeMany<T>(entries, options);
     } else {
-      for (const [key, data] of entries) {
-        await transport.write<T>(key, data, options);
-      }
+      await runKeyedBatch(
+        entries,
+        ([key]) => key,
+        ([key, data]) => transport.write<T>(key, data, options),
+      );
     }
 
     if (this.shouldUseAsyncChangeSync(options?.storageType) && entries.length > 0) {
@@ -694,9 +695,7 @@ export class StorageTransportRouter implements StorageTransport {
       if (this.workerTransport!.deleteMany) {
         await this.workerTransport!.deleteMany(keys, options);
       } else {
-        for (const key of keys) {
-          await this.workerTransport!.delete(key, options);
-        }
+        await Promise.all(keys.map((key) => this.workerTransport!.delete(key, options)));
       }
       return;
     }
@@ -705,9 +704,7 @@ export class StorageTransportRouter implements StorageTransport {
     if (transport.deleteMany) {
       await transport.deleteMany(keys, options);
     } else {
-      for (const key of keys) {
-        await transport.delete(key, options);
-      }
+      await Promise.all(keys.map((key) => transport.delete(key, options)));
     }
 
     if (this.shouldUseAsyncChangeSync(options?.storageType) && keys.length > 0) {

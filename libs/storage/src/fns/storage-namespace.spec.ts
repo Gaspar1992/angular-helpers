@@ -142,6 +142,89 @@ describe('StorageNamespace (createStorageNamespace & injectStorageNamespace)', (
       expect(() => ns.entries()).toThrow(/does not support entries/);
     });
 
+    it('dispatches fallback writeMany and deleteMany concurrently across distinct keys while serializing duplicate keys', async () => {
+      const store = new Map<string, unknown>();
+      let writeInFlight = 0;
+      let maxWriteInFlight = 0;
+      const activeWriteForKey = new Map<string, number>();
+      const writePending: Array<{ key: string; data: unknown; resolve: () => void }> = [];
+
+      let deleteInFlight = 0;
+      let maxDeleteInFlight = 0;
+      const deletePending: Array<{ key: string; resolve: () => void }> = [];
+
+      const minimalTransport: StorageTransport = {
+        read: vi.fn(async <T>(key: string) => store.get(key) as T | undefined),
+        write: vi.fn(
+          <T>(key: string, data: T) =>
+            new Promise<void>((resolve) => {
+              const active = (activeWriteForKey.get(key) ?? 0) + 1;
+              expect(active).toBe(1);
+              activeWriteForKey.set(key, active);
+              writeInFlight++;
+              maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+              writePending.push({
+                key,
+                data,
+                resolve: () => {
+                  store.set(key, data);
+                  writeInFlight--;
+                  activeWriteForKey.set(key, (activeWriteForKey.get(key) ?? 1) - 1);
+                  resolve();
+                },
+              });
+            }),
+        ),
+        delete: vi.fn(
+          (key: string) =>
+            new Promise<void>((resolve) => {
+              deleteInFlight++;
+              maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+              deletePending.push({
+                key,
+                resolve: () => {
+                  store.delete(key);
+                  deleteInFlight--;
+                  resolve();
+                },
+              });
+            }),
+        ),
+      };
+
+      const ns = createStorageNamespace(minimalTransport, 'batch');
+
+      const writePromise = ns.writeMany([
+        ['dup', 'first'],
+        ['other', 'only'],
+        ['dup', 'second'],
+      ]);
+
+      await vi.waitFor(() => expect(writePending).toHaveLength(2));
+      expect(maxWriteInFlight).toBe(2);
+      writePending[1].resolve();
+      await Promise.resolve();
+      expect(writePending).toHaveLength(2);
+
+      writePending[0].resolve();
+      await vi.waitFor(() => expect(writePending).toHaveLength(3));
+      expect(writePending[2].key).toBe('batch:dup');
+      expect(writePending[2].data).toBe('second');
+      writePending[2].resolve();
+      await writePromise;
+
+      expect(store.get('batch:dup')).toBe('second');
+      expect(store.get('batch:other')).toBe('only');
+
+      const deletePromise = ns.deleteMany(['dup', 'other']);
+      await vi.waitFor(() => expect(deletePending).toHaveLength(2));
+      expect(maxDeleteInFlight).toBe(2);
+      deletePending[1].resolve();
+      deletePending[0].resolve();
+      await deletePromise;
+      expect(store.size).toBe(0);
+    });
+
     it('supports nested sub-namespaces via scope() without deleting sibling keys', async () => {
       const transport = new InMemoryStorageTransport();
       const feature = createStorageNamespace(transport, 'checkout');

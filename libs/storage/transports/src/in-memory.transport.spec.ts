@@ -444,4 +444,111 @@ describe('InMemoryStorageTransport', () => {
     unsub1();
     unsub2();
   });
+
+  it('should execute writeMany(), deleteMany(), and entries() concurrently across distinct keys while preserving duplicate-key last-write-wins order', async () => {
+    let serializeInFlight = 0;
+    let maxSerializeInFlight = 0;
+    const serializePending: Array<{ data: unknown; resolve: (value: string) => void }> = [];
+
+    let deserializeInFlight = 0;
+    let maxDeserializeInFlight = 0;
+    const deserializePending: Array<{ text: string; resolve: (value: unknown) => void }> = [];
+
+    const asyncTransport = new InMemoryStorageTransport(undefined, undefined, {
+      serializers: [
+        {
+          name: 'deferred',
+          serialize: (data) =>
+            new Promise<string>((resolve) => {
+              serializeInFlight++;
+              maxSerializeInFlight = Math.max(maxSerializeInFlight, serializeInFlight);
+              serializePending.push({
+                data,
+                resolve: (value) => {
+                  serializeInFlight--;
+                  resolve(value);
+                },
+              });
+            }),
+          deserialize: <T>(text: string) =>
+            new Promise<T>((resolve) => {
+              deserializeInFlight++;
+              maxDeserializeInFlight = Math.max(maxDeserializeInFlight, deserializeInFlight);
+              deserializePending.push({
+                text,
+                resolve: (value) => {
+                  deserializeInFlight--;
+                  resolve(value as T);
+                },
+              });
+            }),
+        },
+      ],
+    });
+
+    // 1. writeMany(): distinct keys serialize concurrently; duplicate keys strictly serialize
+    const writePromise = asyncTransport.writeMany(
+      [
+        ['dup', 'first'],
+        ['other', 'only'],
+        ['dup', 'second'],
+      ],
+      { serializer: 'deferred' },
+    );
+
+    await vi.waitFor(() => expect(serializePending).toHaveLength(2));
+    expect(maxSerializeInFlight).toBe(2);
+    expect(serializePending.map((item) => item.data)).toEqual(['first', 'only']);
+
+    // Finish 'other' first; second 'dup' must still wait for first 'dup'
+    serializePending[1].resolve(JSON.stringify('only'));
+    await Promise.resolve();
+    expect(serializePending).toHaveLength(2);
+
+    // Finish first 'dup'; second 'dup' now starts
+    serializePending[0].resolve(JSON.stringify('first'));
+    await vi.waitFor(() => expect(serializePending).toHaveLength(3));
+    expect(serializePending[2].data).toBe('second');
+    serializePending[2].resolve(JSON.stringify('second'));
+
+    await writePromise;
+    expect(asyncTransport.getInternalMap().get('dup')).toBe(JSON.stringify('second'));
+    expect(asyncTransport.getInternalMap().get('other')).toBe(JSON.stringify('only'));
+
+    // 2. entries(): decodes concurrently while preserving insertion order
+    const entriesPromise = asyncTransport.entries<string>({ serializer: 'deferred' });
+    await vi.waitFor(() => expect(deserializePending).toHaveLength(2));
+    expect(maxDeserializeInFlight).toBe(2);
+
+    deserializePending[1].resolve(JSON.parse(deserializePending[1].text));
+    deserializePending[0].resolve(JSON.parse(deserializePending[0].text));
+    expect(await entriesPromise).toEqual([
+      ['other', 'only'],
+      ['dup', 'second'],
+    ]);
+
+    // 3. deleteMany(): dispatches deletes concurrently
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const deleteResolvers: Array<() => void> = [];
+    const originalDelete = asyncTransport.delete.bind(asyncTransport);
+    vi.spyOn(asyncTransport, 'delete').mockImplementation(
+      (key, opts) =>
+        new Promise<void>((resolve) => {
+          deleteInFlight++;
+          maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+          deleteResolvers.push(() => {
+            deleteInFlight--;
+            void originalDelete(key, opts).then(resolve);
+          });
+        }),
+    );
+
+    const deletePromise = asyncTransport.deleteMany(['other', 'dup']);
+    await vi.waitFor(() => expect(deleteResolvers).toHaveLength(2));
+    expect(maxDeleteInFlight).toBe(2);
+    deleteResolvers.forEach((resolve) => resolve());
+    await deletePromise;
+    expect(await asyncTransport.keys()).toEqual([]);
+  });
 });

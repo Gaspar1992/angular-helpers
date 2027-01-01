@@ -2,6 +2,7 @@ import { inject, type ProviderToken } from '@angular/core';
 import { injectPlatform, LOCAL_STORAGE, SESSION_STORAGE, WINDOW } from '@angular-helpers/core';
 import type { StorageSignalOptions, StorageTransport } from '@angular-helpers/storage/worker';
 import { cloneJsonValue } from './clone-storage-value';
+import { runKeyedBatch } from './keyed-batch';
 import {
   deserializeWithStrategies,
   findSerializer,
@@ -558,18 +559,21 @@ export class WebStorageTransport implements StorageTransport {
       storage.setItem(item.key, item.payload);
     }
 
-    for (const item of prepared) {
-      await this.notifyLocalWrite(
-        item.key,
-        storage,
-        item.plainText,
-        item.payload,
-        encryptData,
-        serializerName,
-        resolvedPassphrase,
-        options?.origin,
-      );
-    }
+    await runKeyedBatch(
+      prepared,
+      (item) => item.key,
+      (item) =>
+        this.notifyLocalWrite(
+          item.key,
+          storage,
+          item.plainText,
+          item.payload,
+          encryptData,
+          serializerName,
+          resolvedPassphrase,
+          options?.origin,
+        ),
+    );
   }
 
   async deleteMany(keys: readonly string[], options?: StorageSignalOptions): Promise<void> {
@@ -648,10 +652,14 @@ export class WebStorageTransport implements StorageTransport {
 
     const keyPrefix = options?.prefix ? `${options.prefix}:` : undefined;
     const storageKeys = await this.keys(options);
+    const decoded = await Promise.all(
+      storageKeys.map(async (logicalKey) => {
+        const physicalKey = keyPrefix ? `${keyPrefix}${logicalKey}` : logicalKey;
+        return [logicalKey, await this.read<T>(physicalKey, options)] as const;
+      }),
+    );
     const result: Array<[string, T]> = [];
-    for (const logicalKey of storageKeys) {
-      const physicalKey = keyPrefix ? `${keyPrefix}${logicalKey}` : logicalKey;
-      const value = await this.read<T>(physicalKey, options);
+    for (const [logicalKey, value] of decoded) {
       if (value !== undefined) {
         result.push([logicalKey, value]);
       }

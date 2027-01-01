@@ -952,4 +952,115 @@ describe('LocalStorageTransport', () => {
     unsubD2();
     unsubs.forEach((u) => u());
   });
+
+  it('should dispatch fallback readMany, writeMany, and deleteMany concurrently across distinct keys while serializing duplicate keys', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    const store = new Map<string, unknown>();
+    let readInFlight = 0;
+    let maxReadInFlight = 0;
+    const readPending: Array<{ key: string; resolve: () => void }> = [];
+
+    let writeInFlight = 0;
+    let maxWriteInFlight = 0;
+    const activeWriteForKey = new Map<string, number>();
+    const writePending: Array<{ key: string; data: unknown; resolve: () => void }> = [];
+
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const deletePending: Array<{ key: string; resolve: () => void }> = [];
+
+    const minimalTransport = {
+      read: vi.fn(
+        <T>(key: string) =>
+          new Promise<T | undefined>((resolve) => {
+            readInFlight++;
+            maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+            readPending.push({
+              key,
+              resolve: () => {
+                readInFlight--;
+                resolve(store.get(key) as T | undefined);
+              },
+            });
+          }),
+      ),
+      write: vi.fn(
+        <T>(key: string, data: T) =>
+          new Promise<void>((resolve) => {
+            const active = (activeWriteForKey.get(key) ?? 0) + 1;
+            expect(active).toBe(1);
+            activeWriteForKey.set(key, active);
+            writeInFlight++;
+            maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+            writePending.push({
+              key,
+              data,
+              resolve: () => {
+                store.set(key, data);
+                writeInFlight--;
+                activeWriteForKey.set(key, (activeWriteForKey.get(key) ?? 1) - 1);
+                resolve();
+              },
+            });
+          }),
+      ),
+      delete: vi.fn(
+        (key: string) =>
+          new Promise<void>((resolve) => {
+            deleteInFlight++;
+            maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+            deletePending.push({
+              key,
+              resolve: () => {
+                store.delete(key);
+                deleteInFlight--;
+                resolve();
+              },
+            });
+          }),
+      ),
+    };
+
+    vi.spyOn(transport as any, 'resolveTransport').mockReturnValue(minimalTransport);
+
+    // writeMany fallback
+    const writePromise = transport.writeMany([
+      ['dup', 'first'],
+      ['other', 'only'],
+      ['dup', 'second'],
+    ]);
+    await vi.waitFor(() => expect(writePending).toHaveLength(2));
+    expect(maxWriteInFlight).toBe(2);
+    writePending[1].resolve();
+    await Promise.resolve();
+    expect(writePending).toHaveLength(2);
+
+    writePending[0].resolve();
+    await vi.waitFor(() => expect(writePending).toHaveLength(3));
+    expect(writePending[2].data).toBe('second');
+    writePending[2].resolve();
+    await writePromise;
+    expect(store.get('dup')).toBe('second');
+    expect(store.get('other')).toBe('only');
+
+    // readMany fallback
+    const readPromise = transport.readMany<string>(['dup', 'other']);
+    await vi.waitFor(() => expect(readPending).toHaveLength(2));
+    expect(maxReadInFlight).toBe(2);
+    readPending[1].resolve();
+    readPending[0].resolve();
+    expect(await readPromise).toEqual(['second', 'only']);
+
+    // deleteMany fallback
+    const deletePromise = transport.deleteMany(['dup', 'other']);
+    await vi.waitFor(() => expect(deletePending).toHaveLength(2));
+    expect(maxDeleteInFlight).toBe(2);
+    deletePending[1].resolve();
+    deletePending[0].resolve();
+    await deletePromise;
+    expect(store.size).toBe(0);
+  });
 });
