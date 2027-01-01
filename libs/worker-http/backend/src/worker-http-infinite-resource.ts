@@ -25,6 +25,7 @@ import {
   extractCacheTags,
 } from '@angular-helpers/worker-http/interceptors';
 
+import { getCompiledCacheInvalidationFilter } from './worker-http-backend';
 import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { WorkerHttpClient } from './worker-http-client';
@@ -736,11 +737,27 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   const cleanups: Array<() => void> = [];
 
   if (refetchOptions.refetchOnInvalidate && workerBackend) {
-    const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
-      if (destroyed || trackedPages.length === 0) {
+    let invalidationReloadScheduled = false;
+
+    const scheduleInvalidationReload = (): void => {
+      if (invalidationReloadScheduled) {
         return;
       }
-      const compiled = compileCacheInvalidationFilter(event.filter);
+      invalidationReloadScheduled = true;
+      queueMicrotask(() => {
+        invalidationReloadScheduled = false;
+        if (!isResourceActive()) {
+          return;
+        }
+        void revalidatePages(false);
+      });
+    };
+
+    const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
+      if (invalidationReloadScheduled || !isResourceActive()) {
+        return;
+      }
+      let compiled: ReturnType<typeof compileCacheInvalidationFilter> | undefined;
       const matchesAnyPage = trackedPages.some((page) => {
         if (event.worker !== undefined) {
           const matchesWorker =
@@ -751,6 +768,8 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
             return false;
           }
         }
+        compiled ??=
+          getCompiledCacheInvalidationFilter(event) ?? compileCacheInvalidationFilter(event.filter);
         return compiled.matches({
           url: page.canonicalUrl,
           rawUrl: page.rawUrl,
@@ -759,10 +778,13 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
       });
 
       if (matchesAnyPage) {
-        void revalidatePages(false);
+        scheduleInvalidationReload();
       }
     });
-    cleanups.push(() => sub.unsubscribe());
+    cleanups.push(() => {
+      invalidationReloadScheduled = false;
+      sub.unsubscribe();
+    });
   }
 
   cleanups.push(
