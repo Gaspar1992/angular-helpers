@@ -2,17 +2,21 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import type {
   AiAgentTurnResult,
   AiAvailability,
+  AiCumulativeUsage,
+  AiFinishReason,
   AiPromptInput,
   AiPromptOptions,
   AiProvider,
   AiSession,
   AiSessionOptions,
   AiToolTurnInput,
+  AiTurnUsage,
   DeepPartial,
 } from '@angular-helpers/ai';
 import { AiTestRequest } from './ai-test-request';
 import type {
   AiTestingConfig,
+  AiTestRequestFlushMetadata,
   AiTestRequestMatcher,
   AiTestRequestMethod,
 } from './ai-testing.types';
@@ -23,6 +27,7 @@ export const AI_TESTING_CONFIG = new InjectionToken<AiTestingConfig>('AI_TESTING
 interface TestingProviderState {
   readonly id: string;
   readonly kind: 'built-in' | 'fallback';
+  readonly model?: string;
   availability: AiAvailability;
   contextUsage?: number;
   contextWindow?: number;
@@ -35,11 +40,18 @@ interface TestingProviderState {
 
 interface ActiveSessionRecord {
   readonly providerId: string;
+  readonly sessionOptions: Readonly<AiSessionOptions>;
   readonly session: AiSession;
   readonly onDownloadProgress?: (percent: number) => void;
   readonly overflowListeners: Set<() => void>;
   contextUsage?: number;
   contextWindow?: number;
+  lastTurnUsage?: AiTurnUsage;
+  cumulativeUsage?: AiCumulativeUsage;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  finishReason?: AiFinishReason;
   destroyed: boolean;
 }
 
@@ -160,6 +172,7 @@ export class AiTestingController {
         this.providerStates.set(entry.id, {
           id: entry.id,
           kind: entry.kind ?? 'fallback',
+          model: entry.model ?? config.model,
           availability: entry.availability ?? defaultAvailability,
           contextUsage: entry.contextUsage ?? config.contextUsage,
           contextWindow: entry.contextWindow ?? config.contextWindow,
@@ -176,6 +189,7 @@ export class AiTestingController {
       this.providerStates.set(defaultKind, {
         id: defaultKind,
         kind: defaultKind,
+        model: config.model,
         availability: defaultAvailability,
         contextUsage: config.contextUsage,
         contextWindow: config.contextWindow,
@@ -389,13 +403,15 @@ export class AiTestingController {
   createTestingProvider(providerId?: string): AiProvider {
     const state = this.requireProviderState(providerId ?? this.defaultProviderId);
     return {
+      id: state.id,
+      ...(state.model !== undefined ? { model: state.model } : {}),
       kind: state.kind,
       availability: async () => state.availability,
       createSession: async (
-        _options: AiSessionOptions,
+        options: AiSessionOptions = {},
         onDownloadProgress?: (percent: number) => void,
       ): Promise<AiSession> => {
-        const record = this.createSessionRecord(state, onDownloadProgress);
+        const record = this.createSessionRecord(state, { ...options }, onDownloadProgress);
 
         if (state.queuedDownloadProgress.length > 0 && onDownloadProgress) {
           const steps = state.queuedDownloadProgress.splice(0);
@@ -445,12 +461,14 @@ export class AiTestingController {
 
   private createSessionRecord(
     state: TestingProviderState,
+    sessionOptions: Readonly<AiSessionOptions>,
     onDownloadProgress?: (percent: number) => void,
   ): ActiveSessionRecord {
     const overflowListeners = new Set<() => void>();
 
     const record: ActiveSessionRecord = {
       providerId: state.id,
+      sessionOptions,
       session: undefined as unknown as AiSession,
       onDownloadProgress,
       overflowListeners,
@@ -466,18 +484,30 @@ export class AiTestingController {
       get contextWindow(): number | undefined {
         return record.contextWindow;
       },
+      get lastTurnUsage(): AiTurnUsage | undefined {
+        return record.lastTurnUsage;
+      },
+      get cumulativeUsage(): AiCumulativeUsage | undefined {
+        return record.cumulativeUsage;
+      },
+      get inputTokens(): number | undefined {
+        return record.inputTokens;
+      },
+      get outputTokens(): number | undefined {
+        return record.outputTokens;
+      },
+      get totalTokens(): number | undefined {
+        return record.totalTokens;
+      },
+      get finishReason(): AiFinishReason | undefined {
+        return record.finishReason;
+      },
       prompt: (input: AiPromptInput, options?: AiPromptOptions): Promise<string> => {
-        const req = this.enqueueRequest('prompt', input, state.id, undefined, options?.signal);
+        const req = this.enqueueRequest('prompt', input, record, undefined, options);
         return req.getPromise<string>();
       },
       promptStreaming: (input: AiPromptInput, options?: AiPromptOptions): AsyncIterable<string> => {
-        const req = this.enqueueRequest(
-          'promptStreaming',
-          input,
-          state.id,
-          undefined,
-          options?.signal,
-        );
+        const req = this.enqueueRequest('promptStreaming', input, record, undefined, options);
         return req.getAsyncIterable<string>();
       },
       promptStructured: <T>(
@@ -488,24 +518,18 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptStructured',
           input,
-          state.id,
+          record,
           responseConstraint,
-          options?.signal,
+          options,
         );
         return req.getPromise<T>();
       },
       measureContextUsage: (input: AiPromptInput, options?: AiPromptOptions): Promise<number> => {
-        const req = this.enqueueRequest(
-          'measureContextUsage',
-          input,
-          state.id,
-          undefined,
-          options?.signal,
-        );
+        const req = this.enqueueRequest('measureContextUsage', input, record, undefined, options);
         return req.getPromise<number>();
       },
       append: (input: AiPromptInput, options?: AiPromptOptions): Promise<void> => {
-        const req = this.enqueueRequest('append', input, state.id, undefined, options?.signal);
+        const req = this.enqueueRequest('append', input, record, undefined, options);
         return req.getPromise<void>();
       },
       onContextOverflow: (listener: () => void): (() => void) => {
@@ -515,7 +539,11 @@ export class AiTestingController {
         };
       },
       clone: async (): Promise<AiSession> => {
-        const clonedRecord = this.createSessionRecord(state, onDownloadProgress);
+        const clonedRecord = this.createSessionRecord(
+          state,
+          { ...record.sessionOptions },
+          onDownloadProgress,
+        );
         this.sessions.add(clonedRecord);
         return clonedRecord.session;
       },
@@ -535,9 +563,9 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptStructuredStreaming',
           input,
-          state.id,
+          record,
           responseConstraint,
-          options?.signal,
+          options,
         );
         return req.getAsyncIterable<DeepPartial<T>>();
       };
@@ -552,9 +580,9 @@ export class AiTestingController {
         const req = this.enqueueRequest(
           'promptToolTurn',
           lastMessage?.content ?? '',
-          state.id,
+          record,
           undefined,
-          options?.signal,
+          options,
           input,
         );
         return req.getPromise<AiAgentTurnResult>();
@@ -569,9 +597,9 @@ export class AiTestingController {
           const req = this.enqueueRequest(
             'promptToolTurnStreaming',
             lastMessage?.content ?? '',
-            state.id,
+            record,
             undefined,
-            options?.signal,
+            options,
             input,
           );
           return req.getAsyncIterable<AiAgentTurnResult>();
@@ -583,21 +611,79 @@ export class AiTestingController {
     return record;
   }
 
+  private applyTurnMetadata(
+    record: ActiveSessionRecord,
+    metadata: AiTestRequestFlushMetadata,
+  ): void {
+    const inputTokens = metadata.usage?.inputTokens ?? metadata.inputTokens;
+    const outputTokens = metadata.usage?.outputTokens ?? metadata.outputTokens;
+    const totalTokens =
+      metadata.usage?.totalTokens ??
+      metadata.totalTokens ??
+      (inputTokens !== undefined && outputTokens !== undefined
+        ? inputTokens + outputTokens
+        : undefined);
+
+    const hasTurnUsage =
+      metadata.usage !== undefined ||
+      inputTokens !== undefined ||
+      outputTokens !== undefined ||
+      totalTokens !== undefined;
+
+    if (hasTurnUsage) {
+      const turnUsage: AiTurnUsage = {
+        ...metadata.usage,
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
+        ...(totalTokens !== undefined ? { totalTokens } : {}),
+      };
+      record.lastTurnUsage = turnUsage;
+      record.inputTokens = inputTokens;
+      record.outputTokens = outputTokens;
+      record.totalTokens = totalTokens;
+
+      const prev = record.cumulativeUsage;
+      record.cumulativeUsage = {
+        inputTokens: (prev?.inputTokens ?? 0) + (inputTokens ?? 0),
+        outputTokens: (prev?.outputTokens ?? 0) + (outputTokens ?? 0),
+        totalTokens: (prev?.totalTokens ?? 0) + (totalTokens ?? 0),
+        turnCount: (prev?.turnCount ?? 0) + 1,
+      };
+    }
+
+    if (metadata.finishReason !== undefined) {
+      record.finishReason = metadata.finishReason;
+    }
+
+    if (metadata.contextUsage !== undefined) {
+      record.contextUsage = metadata.contextUsage;
+    }
+
+    if (metadata.contextWindow !== undefined) {
+      record.contextWindow = metadata.contextWindow;
+    }
+  }
+
   private enqueueRequest(
     method: AiTestRequestMethod,
     input: AiPromptInput,
-    providerId: string,
+    record: ActiveSessionRecord,
     schema?: object,
-    signal?: AbortSignal,
+    options?: AiPromptOptions,
     toolTurnInput?: AiToolTurnInput,
   ): AiTestRequest {
     const request = new AiTestRequest({
       method,
       input,
-      providerId,
+      providerId: record.providerId,
       ...(toolTurnInput ? { toolTurnInput } : {}),
       schema,
-      signal,
+      ...(options !== undefined ? { options } : {}),
+      sessionOptions: record.sessionOptions,
+      signal: options?.signal,
+      onMetadata: (metadata) => {
+        this.applyTurnMetadata(record, metadata);
+      },
       onSettled: (settledReq) => {
         this.unsettledRequests.delete(settledReq);
         const idx = this.unmatchedRequests.indexOf(settledReq);
