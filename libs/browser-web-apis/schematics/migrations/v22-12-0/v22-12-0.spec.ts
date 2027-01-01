@@ -102,4 +102,78 @@ export { ResizeObserverService, useResize };
     const secondRun = await runner.runSchematic('migration-v22-12-0', {}, firstRun);
     expect(secondRun.readContent('src/app/app.ts')).toBe(firstContent);
   });
+
+  it('routes all 12 storage, 25 system, and 5 clipboard symbols to their canonical entry points', async () => {
+    const runner = new SchematicTestRunner('@angular-helpers/browser-web-apis', migrationsPath);
+    const tree = Tree.empty();
+    tree.create(
+      'src/app/split.ts',
+      `import {
+  ClipboardService,
+  CopyButtonDirective,
+  injectClipboard,
+  type ClipboardRef,
+  provideClipboard,
+  FileSystemAccessService,
+  type FileOpenOptions,
+  type FileSaveOptions,
+  StorageManagerService,
+  type StorageQuotaEstimate,
+  WebStorageService,
+  type StorageOptions,
+  type StorageEvent,
+  type StorageNamespace,
+  provideFileSystemAccess,
+  provideStorageManager,
+  provideWebStorage,
+  WebShareService,
+  NotificationService,
+  FullscreenService,
+  VibrationService,
+  type VibrationPattern,
+  type VibrationPreset,
+  WebLocksService,
+  CompressionService,
+  type CompressionFormat,
+  VibrateFeedbackDirective,
+  type VibrateFeedbackType,
+  FullscreenFocusDirective,
+  injectWebShare,
+  type WebShareRef,
+  type WebShareResult,
+  injectNotifications,
+  type NotificationsRef,
+  injectFullscreen,
+  type FullscreenRef,
+  provideWebShare,
+  provideNotifications,
+  provideFullscreen,
+  provideVibration,
+  provideWebLocks,
+  provideCompression,
+} from '@angular-helpers/browser-web-apis';
+`,
+    );
+
+    const afterV2212 = await runner.runSchematic('migration-v22-12-0', {}, tree);
+    const content = afterV2212.readContent('src/app/split.ts');
+
+    expect(content).not.toContain("from '@angular-helpers/browser-web-apis';");
+    expect(content).toContain(
+      "import { ClipboardService, CopyButtonDirective, injectClipboard, type ClipboardRef, provideClipboard } from '@angular-helpers/browser-web-apis/clipboard';",
+    );
+    expect(content).toContain(
+      "import { FileSystemAccessService, type FileOpenOptions, type FileSaveOptions, StorageManagerService, type StorageQuotaEstimate, WebStorageService, type StorageOptions, type StorageEvent, type StorageNamespace, provideFileSystemAccess, provideStorageManager, provideWebStorage } from '@angular-helpers/browser-web-apis/storage';",
+    );
+    expect(content).toContain(
+      "import { WebShareService, NotificationService, FullscreenService, VibrationService, type VibrationPattern, type VibrationPreset, WebLocksService, CompressionService, type CompressionFormat, VibrateFeedbackDirective, type VibrateFeedbackType, FullscreenFocusDirective, injectWebShare, type WebShareRef, type WebShareResult, injectNotifications, type NotificationsRef, injectFullscreen, type FullscreenRef, provideWebShare, provideNotifications, provideFullscreen, provideVibration, provideWebLocks, provideCompression } from '@angular-helpers/browser-web-apis/system';",
+    );
+
+    // Running migration-v22-12-0 again or chaining migration-v22-13-0 is a no-op
+    const rerunV2212 = await runner.runSchematic('migration-v22-12-0', {}, afterV2212);
+    expect(rerunV2212.readContent('src/app/split.ts')).toBe(content);
+
+    const afterV2213 = await runner.runSchematic('migration-v22-13-0', {}, afterV2212);
+    expect(afterV2213.readContent('src/app/split.ts')).toBe(content);
+  });
 });
