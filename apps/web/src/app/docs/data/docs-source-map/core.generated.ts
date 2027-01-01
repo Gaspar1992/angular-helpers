@@ -46,8 +46,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/derived-async': {
     sourcePath: 'libs/core/src/fns/derived-async.ts',
-    startLine: 145,
-    endLine: 344,
+    startLine: 105,
+    endLine: 254,
   },
   '/docs/core/explicit-effect': {
     sourcePath: 'libs/core/src/fns/explicit-effect.ts',
@@ -136,8 +136,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/core/rx-derived-async': {
     sourcePath: 'libs/core/rxjs-interop/src/rx-derived-async.ts',
-    startLine: 137,
-    endLine: 359,
+    startLine: 89,
+    endLine: 261,
   },
   '/docs/core/rx-method': {
     sourcePath: 'libs/core/rxjs-interop/src/rx-method.ts',
