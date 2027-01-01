@@ -1,4 +1,8 @@
-import type { StorageSignalOptions } from './interfaces/storage-options.types';
+import type {
+  StorageCryptoStrategy,
+  StorageSerializerStrategy,
+  StorageSignalOptions,
+} from './interfaces/storage-options.types';
 import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
 import type { StorageTransport } from './services/storage-transport';
 import { IndexedDBTransport } from './services/transports/indexeddb.transport';
@@ -15,6 +19,8 @@ export interface StorageWorkerScope {
 
 export interface StorageWorkerHandlerOptions {
   transport?: StorageWorkerTransportLike;
+  crypto?: StorageCryptoStrategy;
+  serializers?: readonly StorageSerializerStrategy[];
   channelName?: string;
   resolveOptions?: (options?: WorkerStorageRequest['options']) => StorageSignalOptions | undefined;
   onWarn?: (message: string, error?: unknown) => void;
@@ -123,7 +129,12 @@ function formatWorkerError(error: unknown): string {
 export function createStorageWorkerHandler(
   handlerOptions?: StorageWorkerHandlerOptions,
 ): StorageWorkerHandler {
-  const transport = handlerOptions?.transport ?? new IndexedDBTransport();
+  const transport =
+    handlerOptions?.transport ??
+    new IndexedDBTransport(undefined, {
+      crypto: handlerOptions?.crypto,
+      serializers: handlerOptions?.serializers,
+    });
   const channelName = handlerOptions?.channelName ?? 'ah-storage-sync-channel';
   const resolveOptions = handlerOptions?.resolveOptions;
   const onWarn = handlerOptions?.onWarn ?? noopWarn;
