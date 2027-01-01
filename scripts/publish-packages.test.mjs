@@ -145,6 +145,22 @@ describe('publish-packages prerelease helpers', () => {
         '--tag',
         'next',
       ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0', true, tarball), [
+        'publish',
+        tarball,
+        '--access',
+        'public',
+        '--dry-run',
+      ]);
+      assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', true, tarball), [
+        'publish',
+        tarball,
+        '--access',
+        'public',
+        '--tag',
+        'next',
+        '--dry-run',
+      ]);
     });
   });
 
@@ -721,6 +737,317 @@ describe('main publish workflow', () => {
     await assert.rejects(
       () => main({ ...harness.options, targetPkg: 'all', isDryRun: true }),
       /Dry-run publish validation failed for @angular-helpers\/core@22\.14\.0 \(exit 1\): invalid package\.json exports/,
+    );
+  });
+
+  it('validates packed tarball and SHA256SUMS in dry-run and passes tarballPath to npm publish --dry-run', async () => {
+    const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+    const testingTarballRel =
+      'dist/release-tarballs/testing/angular-helpers-testing-22.14.0-next.1.tgz';
+    const testingChecksumsRel = 'dist/release-tarballs/testing/SHA256SUMS';
+
+    for (const requireTarballs of [false, true]) {
+      const harness = createPublishHarness({
+        packages: ['core', 'testing'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.14.0' },
+          testing: { name: '@angular-helpers/testing', version: '22.14.0-next.1' },
+        },
+        existingDist: ['core', 'testing'],
+        existingAssets: [coreTarballRel, coreChecksumsRel, testingTarballRel, testingChecksumsRel],
+        onCommand(command, args) {
+          if (command === 'npm' && args[0] === 'view') {
+            return { code: 1, stdout: '', stderr: 'npm error code E404' };
+          }
+          if (command === 'npm' && args[0] === 'publish') {
+            return { code: 0, stdout: 'dry-run ok', stderr: '' };
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      const result = await main({
+        ...harness.options,
+        targetPkg: 'all',
+        isDryRun: true,
+        requireTarballs,
+      });
+
+      assert.deepEqual(result.publishedPackages, []);
+      assert.deepEqual(harness.outputs, [
+        { name: 'published_packages', value: '' },
+        { name: 'published_tarballs', value: '' },
+      ]);
+      assert.deepEqual(
+        harness.calls.map((c) => ({
+          cmd: [c.command, ...c.args],
+          cwd: c.options.cwd,
+        })),
+        [
+          {
+            cmd: ['npm', 'view', '@angular-helpers/core@22.14.0', 'version'],
+            cwd: undefined,
+          },
+          {
+            cmd: [
+              'npm',
+              'publish',
+              path.resolve('/workspace', coreTarballRel),
+              '--access',
+              'public',
+              '--dry-run',
+            ],
+            cwd: path.resolve('/workspace', 'dist', 'core'),
+          },
+          {
+            cmd: ['npm', 'view', '@angular-helpers/testing@22.14.0-next.1', 'version'],
+            cwd: undefined,
+          },
+          {
+            cmd: [
+              'npm',
+              'publish',
+              path.resolve('/workspace', testingTarballRel),
+              '--access',
+              'public',
+              '--tag',
+              'next',
+              '--dry-run',
+            ],
+            cwd: path.resolve('/workspace', 'dist', 'testing'),
+          },
+        ],
+      );
+    }
+  });
+
+  it('throws in dry-run with requireTarballs when tarball or SHA256SUMS is missing', async () => {
+    const tarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const checksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+
+    const missingBothHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      existingAssets: [],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...missingBothHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: true,
+        }),
+      /Packed release tarball missing for @angular-helpers\/core@22\.14\.0/,
+    );
+
+    const missingChecksumsHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      existingAssets: [tarballRel],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...missingChecksumsHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: true,
+        }),
+      /Release SHA256SUMS missing for @angular-helpers\/core@22\.14\.0/,
+    );
+
+    const missingTarballHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      existingAssets: [checksumsRel],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...missingTarballHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: true,
+        }),
+      /Packed release tarball missing for @angular-helpers\/core@22\.14\.0/,
+    );
+  });
+
+  it('throws in dry-run without requireTarballs on partial asset mismatches instead of falling back to dist/<pkg>', async () => {
+    const tarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.14.0.tgz';
+    const checksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+
+    const tarballOnlyHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      existingAssets: [tarballRel],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...tarballOnlyHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: false,
+        }),
+      /Release SHA256SUMS missing for @angular-helpers\/core@22\.14\.0/,
+    );
+    assert.equal(
+      tarballOnlyHarness.calls.some((c) => c.command === 'npm' && c.args[0] === 'publish'),
+      false,
+    );
+
+    const checksumsOnlyHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.14.0' },
+      },
+      existingDist: ['core'],
+      existingAssets: [checksumsRel],
+      onCommand(command, args) {
+        if (command === 'npm' && args[0] === 'view') {
+          return { code: 1, stdout: '', stderr: 'npm error code E404' };
+        }
+        throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+      },
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...checksumsOnlyHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: false,
+        }),
+      /Packed release tarball missing for @angular-helpers\/core@22\.14\.0/,
+    );
+    assert.equal(
+      checksumsOnlyHarness.calls.some((c) => c.command === 'npm' && c.args[0] === 'publish'),
+      false,
+    );
+  });
+
+  it('validates release assets in dry-run when an already-published package is missing a GitHub Release', async () => {
+    const tarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
+    const checksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+    const onCommand = (command, args) => {
+      if (command === 'npm' && args[0] === 'view') {
+        return { code: 0, stdout: '22.13.0', stderr: '' };
+      }
+      if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+        return { code: 1, stdout: '', stderr: 'release not found' };
+      }
+      throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+    };
+
+    const validHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.13.0' },
+      },
+      existingDist: [],
+      existingAssets: [tarballRel, checksumsRel],
+      onCommand,
+    });
+
+    await main({
+      ...validHarness.options,
+      targetPkg: 'all',
+      isDryRun: true,
+      requireTarballs: true,
+    });
+    assert.ok(
+      validHarness.logs.some(
+        (line) =>
+          line.includes('[DRY-RUN] Would create GitHub Release @angular-helpers/core@22.13.0') &&
+          line.includes(path.resolve('/workspace', tarballRel)) &&
+          line.includes(path.resolve('/workspace', checksumsRel)),
+      ),
+    );
+
+    const missingTarballHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.13.0' },
+      },
+      existingDist: [],
+      existingAssets: [checksumsRel],
+      onCommand,
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...missingTarballHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: true,
+        }),
+      /Packed release tarball missing for @angular-helpers\/core@22\.13\.0/,
+    );
+
+    const missingChecksumsHarness = createPublishHarness({
+      packages: ['core'],
+      manifests: {
+        core: { name: '@angular-helpers/core', version: '22.13.0' },
+      },
+      existingDist: [],
+      existingAssets: [tarballRel],
+      onCommand,
+    });
+
+    await assert.rejects(
+      () =>
+        main({
+          ...missingChecksumsHarness.options,
+          targetPkg: 'all',
+          isDryRun: true,
+          requireTarballs: false,
+        }),
+      /Release SHA256SUMS missing for @angular-helpers\/core@22\.13\.0/,
     );
   });
 

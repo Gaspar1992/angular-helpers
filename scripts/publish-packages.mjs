@@ -89,6 +89,7 @@ export function getPublishPackages(rootDir) {
 
 const targetPkg = process.env.TARGET_PACKAGE || 'all';
 const isDryRun = process.env.DRY_RUN === 'true' || process.argv.includes('--dry-run');
+const requireTarballsDefault = process.argv.includes('--require-tarballs');
 
 let isTerminating = false;
 let currentChild = null;
@@ -220,10 +221,24 @@ function writeGithubOutput(name, value) {
   fs.appendFileSync(outputPath, `${name}=${value}\n`, 'utf8');
 }
 
+function assertDryRunReleaseAssets({ hasTarball, hasChecksums, tag, tarballPath, checksumsPath }) {
+  if (!hasTarball) {
+    throw new Error(
+      `Packed release tarball missing for ${tag}: ${tarballPath}. Ensure the build job packed release tarballs.`,
+    );
+  }
+  if (!hasChecksums) {
+    throw new Error(
+      `Release SHA256SUMS missing for ${tag}: ${checksumsPath}. Ensure the build job packed release tarballs.`,
+    );
+  }
+}
+
 export async function main(options = {}) {
   const {
     targetPkg: targetPackage = targetPkg,
     isDryRun: dryRun = isDryRun,
+    requireTarballs = requireTarballsDefault,
     packages: providedPackages,
     rootDir = process.cwd(),
     runCmd = runCommand,
@@ -287,10 +302,30 @@ export async function main(options = {}) {
         }
 
         if (dryRun) {
+          const hasTarball = fsImpl.existsSync(tarballPath);
+          const hasChecksums = fsImpl.existsSync(checksumsPath);
+          const usePackedTarball = requireTarballs || hasTarball || hasChecksums;
+
+          if (usePackedTarball) {
+            assertDryRunReleaseAssets({
+              hasTarball,
+              hasChecksums,
+              tag,
+              tarballPath,
+              checksumsPath,
+            });
+          }
+
+          const publishArgs = usePackedTarball
+            ? buildNpmPublishArgs(version, true, tarballPath)
+            : buildNpmPublishArgs(version, true);
+
           logger.log(
-            `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} (npm dist-tag: ${distTag})...`,
+            usePackedTarball
+              ? `🔍 [DRY-RUN] Validating publish of ${tag} tarball (${relativeTarballPath}) (npm dist-tag: ${distTag})...`
+              : `🔍 [DRY-RUN] Validating publish of ${tag} from ${distPath} (npm dist-tag: ${distTag})...`,
           );
-          const pubRes = await runCmd('npm', buildNpmPublishArgs(version, true), {
+          const pubRes = await runCmd('npm', publishArgs, {
             cwd: distPath,
             echoStdout: true,
             echoStderr: true,
@@ -345,8 +380,24 @@ export async function main(options = {}) {
         if (hasGhRelease) {
           logger.log(`⏭️  [SKIP] GitHub Release ${tag} already exists.`);
         } else if (dryRun) {
+          const hasTarball = fsImpl.existsSync(tarballPath);
+          const hasChecksums = fsImpl.existsSync(checksumsPath);
+          const validateAssets = requireTarballs || hasTarball || hasChecksums;
+
+          if (validateAssets) {
+            assertDryRunReleaseAssets({
+              hasTarball,
+              hasChecksums,
+              tag,
+              tarballPath,
+              checksumsPath,
+            });
+          }
+
           logger.log(
-            `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag}`,
+            validateAssets
+              ? `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag} with assets ${tarballPath}, ${checksumsPath}`
+              : `🔍 [DRY-RUN] Would create GitHub ${prerelease ? 'Prerelease' : 'Release'} ${tag}`,
           );
         } else {
           logger.log(`🏷️  Creating GitHub Release ${tag}...`);
