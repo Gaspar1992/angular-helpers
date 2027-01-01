@@ -88,11 +88,13 @@ const ES_PACKAGE_LOCALIZATIONS: Record<string, EsPackageLocalization> = {
   ai: {
     title: 'Utilidades de IA',
     description:
-      'Primitivas reactivas con Signals para la W3C Prompt API en el navegador (window.LanguageModel), proveedores fallback componibles y puente WebMCP para Angular 22.',
+      'Utilidades de IA reactivas con Signals para Angular 20–22 en siete puntos de entrada: Prompt API, enrutamiento y agentes (.), proveedores en streaming (/providers), tareas W3C (/tasks), harness TestBed (/testing), integración SSR con Google ADK (/adk), formularios con IA (/forms) y puente WebMCP para Angular 22 (/webmcp).',
     highlights: [
-      'injectChat e injectStructuredObject: streaming de tokens y JSON parcial tipado',
-      'injectLanguageModel: detección de disponibilidad y ventana de contexto',
-      'provideAi(withBuiltInPrompt(), withFallbackProvider(), withToolRegistry())',
+      'Raíz (.): injectLanguageModel, injectChat, injectStructuredObject, injectAiAgent y aiResource',
+      '@angular-helpers/ai/providers: drivers sin dependencias para OpenAI, Gemini, Anthropic, Ollama y proxy BFF/ADK',
+      '@angular-helpers/ai/tasks y /testing: tareas W3C con fallback y provideAiTesting() / AiTestingController',
+      '@angular-helpers/ai/adk y /forms: handlers SSR de Google ADK, autocompletado y validación semántica de formularios',
+      '@angular-helpers/ai/webmcp (Angular 22+): exposeSignalAsTool(), registerAiTool() y withWebMcpBridge()',
     ],
     tags: ['Prompt API', 'WebMCP', 'Signals'],
   },

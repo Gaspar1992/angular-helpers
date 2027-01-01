@@ -1,4 +1,5 @@
 import { PACKAGES, SERVICE_COUNT, INJECT_FN_COUNT } from '../../core/config/packages.data';
+import { formatInstallCommand } from '../../core/config/release-channel';
 import type { CodeTab } from '../../shared/components/code-window/code-window.component';
 import type { Feature } from '../models/feature.model';
 import type { Stat } from '../models/stat.model';
@@ -290,7 +291,7 @@ const users$ = transport.execute({
   {
     title: 'ai.ts',
     npmPackage: '@angular-helpers/ai',
-    installCmd: 'pnpm add @angular-helpers/ai',
+    installCmd: formatInstallCommand('@angular-helpers/ai', 'pnpm add'),
     docsLink: '/docs/ai',
     demoLink: '/demo/ai',
     raw: `import { Component } from '@angular/core';

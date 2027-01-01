@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type { PackageInfo } from '../../core/config/packages.data';
+import { formatInstallCommand } from '../../core/config/release-channel';
 import type { OverviewConfig } from '../feature/unified-overview/unified-overview.component';
 import type { ServiceDetailConfig } from '../feature/unified-service-detail/unified-service-detail.component';
 import {
@@ -142,7 +143,7 @@ function serializeOverview(data: OverviewMarkdownData, url?: string): string {
     '## Installation',
     '',
     '```bash',
-    `pnpm add ${config.npmPackage}`,
+    formatInstallCommand(config.npmPackage, 'pnpm add', config.releaseChannel),
     '```',
     '',
     '## Setup',
@@ -190,7 +191,7 @@ function serializeServiceDetail(data: ServiceDetailMarkdownData, url?: string): 
     '## Installation',
     '',
     '```bash',
-    `pnpm add ${npmPackage}`,
+    formatInstallCommand(npmPackage, 'pnpm add', service.releaseChannel),
     '```',
     '',
     '## Import',
