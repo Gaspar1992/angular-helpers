@@ -1,6 +1,15 @@
 const STORAGE_ENVELOPE_MARKER = '__ah_storage_envelope__';
-const QUOTA_MESSAGE_PATTERN =
-  /quota.*exceeded|exceeded.*quota|quotaexceedederror|ns_error_dom_quota_reached/i;
+
+function matchesQuotaMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  if (
+    normalized.includes('quotaexceedederror') ||
+    normalized.includes('ns_error_dom_quota_reached')
+  ) {
+    return true;
+  }
+  return normalized.includes('quota') && normalized.includes('exceeded');
+}
 
 /**
  * Normalizes `QuotaExceededError` variants across Chromium, Firefox, Safari/WebKit,
@@ -12,7 +21,7 @@ export function isQuotaExceededError(error: unknown, depth = 0): boolean {
   }
 
   if (typeof error === 'string') {
-    return QUOTA_MESSAGE_PATTERN.test(error);
+    return matchesQuotaMessage(error);
   }
 
   if (typeof error !== 'object') {
@@ -35,7 +44,7 @@ export function isQuotaExceededError(error: unknown, depth = 0): boolean {
     return true;
   }
 
-  if (typeof candidate.message === 'string' && QUOTA_MESSAGE_PATTERN.test(candidate.message)) {
+  if (typeof candidate.message === 'string' && matchesQuotaMessage(candidate.message)) {
     return true;
   }
 
