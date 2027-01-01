@@ -54,6 +54,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 22,
     endLine: 91,
   },
+  '/docs/openlayers/on-map-ready': {
+    sourcePath: 'libs/openlayers/core/src/utils/map-lifecycle.util.ts',
+    startLine: 34,
+    endLine: 85,
+  },
   '/docs/openlayers/polygon': {
     sourcePath: 'libs/openlayers/layers/src/features/polygon.component.ts',
     startLine: 35,

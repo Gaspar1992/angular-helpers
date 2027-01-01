@@ -1,6 +1,6 @@
 import { Observable, of } from 'rxjs';
 
-import { type VisibilityState } from '../services/page-visibility.service';
+import type { VisibilityState } from '../services/page-visibility.service';
 
 export function isPageVisibilitySupported(): boolean {
   return typeof document !== 'undefined' && 'hidden' in document;

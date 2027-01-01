@@ -1,9 +1,9 @@
 import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { type Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 
-import { type VisibilityState } from '../services/page-visibility.service';
+import type { VisibilityState } from '../services/page-visibility.service';
 import { pageVisibilityStream } from '../utils/page-visibility.utils';
 
 export interface PageVisibilityRef {
