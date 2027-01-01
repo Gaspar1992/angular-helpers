@@ -1,5 +1,12 @@
 import { inject, InjectionToken } from '@angular/core';
-import type { StorageTransport } from '@angular-helpers/storage/worker';
+import type {
+  StorageCryptoStrategy,
+  StorageSerializerStrategy,
+  StorageTransport,
+  TransportStrategyOptions,
+} from '@angular-helpers/storage/worker';
+
+export type { StorageCryptoStrategy, StorageSerializerStrategy, TransportStrategyOptions };
 
 /**
  * Logger interface for `@angular-helpers/storage`.
@@ -59,26 +66,9 @@ export const STORAGE_TRANSPORT = new InjectionToken<StorageTransport>('STORAGE_T
 export const STORAGE_WORKER_FACTORY = new InjectionToken<() => Worker>('STORAGE_WORKER_FACTORY');
 
 /**
- * Strategy interface for AES-GCM encryption/decryption injected via `withCrypto()`.
- */
-export interface StorageCryptoStrategy {
-  encrypt(text: string, passphrase: string): Promise<string>;
-  decrypt(encoded: string, passphrase: string): Promise<string>;
-}
-
-/**
  * Optional DI token providing encryption/decryption support (registered by `withCrypto()`).
  */
 export const STORAGE_CRYPTO = new InjectionToken<StorageCryptoStrategy>('STORAGE_CRYPTO');
-
-/**
- * Strategy interface for pluggable serializers (e.g. TOON injected via `withToon()`).
- */
-export interface StorageSerializerStrategy {
-  readonly name: string;
-  serialize<T>(data: T): Promise<string> | string;
-  deserialize<T>(text: string): Promise<T> | T;
-}
 
 /**
  * Optional multi-provider DI token for custom storage serializers (e.g. `withToon()`).
@@ -120,11 +110,6 @@ export const STORAGE_WORKER_TRANSPORT = new InjectionToken<StorageTransport>(
 export const STORAGE_WORKER_TYPES = new InjectionToken<readonly WorkerStorageBackendType[]>(
   'STORAGE_WORKER_TYPES',
 );
-
-export interface TransportStrategyOptions {
-  crypto?: StorageCryptoStrategy;
-  serializers?: readonly StorageSerializerStrategy[];
-}
 
 export function isPlaceholderPassphrase(passphrase: string | undefined): boolean {
   return (

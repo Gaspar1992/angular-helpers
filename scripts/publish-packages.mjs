@@ -188,7 +188,7 @@ export function resolveReleaseAssetPaths(pkg, name, version, distRoot = 'dist') 
   return { stagingDir, tarballPath, checksumsPath };
 }
 
-export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = undefined) {
+export function buildNpmPublishArgs(version, isDryRun = false, tarballPath = '') {
   const dryRun = Boolean(isDryRun);
 
   const args = ['publish'];

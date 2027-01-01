@@ -76,6 +76,7 @@
       "@angular-helpers/worker-http/esbuild-plugin": [
         "./libs/worker-http/esbuild-plugin/src/index.ts"
       ],
+      "@angular-helpers/worker-http/testing": ["./libs/worker-http/testing/src/index.ts"],
       "@angular-helpers/openlayers": ["./libs/openlayers/src/public-api.ts"],
       "@angular-helpers/openlayers/core": ["./libs/openlayers/core/src/index.ts"],
       "@angular-helpers/openlayers/layers": ["./libs/openlayers/layers/src/index.ts"],

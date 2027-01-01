@@ -31,12 +31,12 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
     <main id="main-content" class="min-h-dvh overflow-x-clip bg-base-100">
       <!-- HERO SECTION -->
       <section
-        class="relative overflow-hidden pt-8 lg:pt-12 pb-12 lg:pb-16 border-b border-base-300"
+        class="relative overflow-hidden pt-4 sm:pt-8 lg:pt-12 pb-10 sm:pb-12 lg:pb-16 border-b border-base-300"
       >
         <div
-          class="max-width-container grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] items-center gap-8 lg:gap-12 min-w-0 relative z-10"
+          class="max-width-container grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,13fr)] items-center gap-5 sm:gap-8 lg:gap-12 min-w-0 relative z-10"
         >
-          <header class="w-full min-w-0 flex flex-col items-start text-left gap-4 sm:gap-5">
+          <header class="w-full min-w-0 flex flex-col items-start text-left gap-3 sm:gap-5">
             <div
               class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary shadow-sm"
             >
@@ -62,16 +62,16 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
               IA, primitivas Core, testing y schematics.
             </p>
 
-            <div class="flex flex-wrap items-center gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-1">
               <a
                 routerLink="/docs"
-                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-6 rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-primary min-h-11 h-11 shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 transition-all font-bold px-3 sm:px-6 text-xs sm:text-sm rounded-xl border-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 Explorar documentación
               </a>
               <a
                 routerLink="/demo"
-                class="btn btn-outline min-h-11 h-11 gap-2 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-5 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                class="btn btn-outline min-h-11 h-11 gap-1.5 sm:gap-2 border-border-control hover:border-primary/40 hover:bg-primary/10 text-base-content font-bold px-3 sm:px-5 text-xs sm:text-sm rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
               >
                 <svg
                   aria-hidden="true"
@@ -84,33 +84,6 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 </svg>
                 <span>Probar demos</span>
               </a>
-              <a
-                routerLink="/blog"
-                [queryParams]="{ lang: 'es' }"
-                class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              >
-                <span>Leer el blog</span>
-              </a>
-              <a
-                [href]="readmeEsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                hreflang="es"
-                class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
-              >
-                <span>README.es.md</span>
-                <app-external-link-icon class="opacity-75" />
-              </a>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <app-share-actions
-                title="Angular Helpers — Suite modular para Angular 20–22"
-                url="/es"
-                subject="página en español"
-                locale="es"
-                utmCampaign="es-hub-share"
-              />
             </div>
           </header>
 
@@ -167,6 +140,41 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Secondary links & share utility bar -->
+        <div
+          class="max-width-container relative z-10 mt-6 lg:mt-8 pt-5 border-t border-base-content/10"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+              <a
+                routerLink="/blog"
+                [queryParams]="{ lang: 'es' }"
+                class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-3 sm:px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <span>Leer el blog</span>
+              </a>
+              <a
+                [href]="readmeEsUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                hreflang="es"
+                class="btn btn-ghost min-h-11 h-11 text-base-content/80 hover:text-base-content hover:bg-base-content/5 font-semibold px-3 sm:px-4 rounded-xl focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+              >
+                <span>README.es.md</span>
+                <app-external-link-icon class="opacity-75" />
+              </a>
+            </div>
+
+            <app-share-actions
+              title="Angular Helpers — Suite modular para Angular 20–22"
+              url="/es"
+              subject="página en español"
+              locale="es"
+              utmCampaign="es-hub-share"
+            />
           </div>
         </div>
       </section>

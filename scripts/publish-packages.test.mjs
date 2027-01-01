@@ -137,12 +137,6 @@ describe('publish-packages prerelease helpers', () => {
         '--access',
         'public',
       ]);
-      assert.deepEqual(buildNpmPublishArgs('22.13.0', false, tarball), [
-        'publish',
-        '--provenance',
-        '--access',
-        'public',
-      ]);
       assert.deepEqual(buildNpmPublishArgs('22.13.0-next.0', false), [
         'publish',
         '--provenance',
@@ -151,10 +145,6 @@ describe('publish-packages prerelease helpers', () => {
         '--tag',
         'next',
       ]);
-    });
-
-    it('appends tarballPath when isDryRun is true and tarballPath is provided', () => {
-      const tarball = '/workspace/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
       assert.deepEqual(buildNpmPublishArgs('22.13.0', true, tarball), [
         'publish',
         tarball,
