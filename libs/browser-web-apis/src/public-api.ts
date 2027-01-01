@@ -52,6 +52,9 @@ export {
 export {
   LiveAnnouncerService,
   type LiveAnnouncerPoliteness,
+  injectFocusTrap,
+  type FocusTrapOptions,
+  type FocusTrapRef,
 } from '@angular-helpers/browser-web-apis/a11y';
 
 // Root composition & combo providers
@@ -66,4 +69,4 @@ export {
 export * from './features';
 
 // Version
-export const version = '22.13.0-next.2';
+export const version = '22.13.0';

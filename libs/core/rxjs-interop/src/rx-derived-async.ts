@@ -4,16 +4,20 @@ import {
   effect,
   inject,
   signal,
+  TransferState,
   untracked,
   type ValueEqualityFn,
 } from '@angular/core';
 import {
   assertInjector,
   injectPlatform,
+  ɵreadTransferState,
+  ɵwriteTransferState,
   type DerivedAsyncOptions,
   type DerivedAsyncOptionsWithInitial,
   type DerivedAsyncSignal,
   type DerivedAsyncStatus,
+  type DerivedAsyncTransferStateConfig,
 } from '@angular-helpers/core';
 import {
   catchError,
@@ -67,6 +71,34 @@ export interface RxDerivedAsyncOptionsWithInitial<
   behavior?: RxDerivedAsyncBehavior;
 }
 
+interface NormalizedRxTransferStateConfig<T> {
+  readonly keyFn: () => string;
+  readonly removeOnRead: boolean;
+  readonly serialize?: (value: T) => unknown;
+  readonly deserialize?: (raw: unknown) => T;
+}
+
+function normalizeTransferStateConfig<T>(
+  config: DerivedAsyncTransferStateConfig<T> | undefined,
+): NormalizedRxTransferStateConfig<T> | null {
+  if (config === undefined) {
+    return null;
+  }
+  if (typeof config === 'string') {
+    return { keyFn: () => config, removeOnRead: true };
+  }
+  if (typeof config === 'function') {
+    return { keyFn: config, removeOnRead: true };
+  }
+  const { key, removeOnRead = true, serialize, deserialize } = config;
+  return {
+    keyFn: typeof key === 'function' ? key : () => key,
+    removeOnRead,
+    serialize,
+    deserialize,
+  };
+}
+
 function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return (
     value !== null &&
@@ -99,7 +131,8 @@ function getFlatteningOperator<T>(
  * or when `DestroyRef` tears down.
  *
  * Safe for SSR: skips subscriptions and effect scheduling on the server and returns
- * `initialValue` cleanly.
+ * `initialValue` cleanly unless `transferState` is configured, in which case resolved values
+ * are serialized on the server and hydrated synchronously in the browser.
  */
 export function rxDerivedAsync<T, TError = unknown>(
   computation: RxDerivedAsyncComputation<T>,
@@ -114,7 +147,8 @@ export function rxDerivedAsync<T, TError = unknown>(
  * or when `DestroyRef` tears down.
  *
  * Safe for SSR: skips subscriptions and effect scheduling on the server and returns
- * `undefined` cleanly.
+ * `undefined` cleanly unless `transferState` is configured, in which case resolved values
+ * are serialized on the server and hydrated synchronously in the browser.
  */
 export function rxDerivedAsync<T, TError = unknown>(
   computation: RxDerivedAsyncComputation<T>,
@@ -130,6 +164,7 @@ export function rxDerivedAsync<T, TError = unknown>(
   return assertInjector(rxDerivedAsync, options?.injector, () => {
     const platform = injectPlatform();
     const initialValue = options?.initialValue;
+    const transferConfig = normalizeTransferStateConfig(options?.transferState);
     const signalOptions = options?.equal
       ? { equal: options.equal as ValueEqualityFn<T | undefined> }
       : undefined;
@@ -139,7 +174,7 @@ export function rxDerivedAsync<T, TError = unknown>(
     const errorSig = signal<TError | undefined>(undefined);
     const isLoading = computed(() => statusSig() === 'loading');
 
-    if (!platform.isBrowser) {
+    if (!platform.isBrowser && !transferConfig) {
       return {
         value: valueSig.asReadonly(),
         status: statusSig.asReadonly(),
@@ -148,6 +183,7 @@ export function rxDerivedAsync<T, TError = unknown>(
       };
     }
 
+    const transferState = transferConfig ? inject(TransferState, { optional: true }) : null;
     const destroyRef = inject(DestroyRef);
     const behavior: RxDerivedAsyncBehavior = options?.behavior ?? 'switch';
     const keepPreviousValue = options?.keepPreviousValue ?? true;
@@ -155,6 +191,32 @@ export function rxDerivedAsync<T, TError = unknown>(
     let isDestroyed = false;
     let activeCount = 0;
     let lastResolvedValue: T | undefined = initialValue;
+    let skipHydratedRun = false;
+    let hydratedKey: string | undefined;
+
+    if (platform.isBrowser && transferConfig && transferState) {
+      const initialTransferKey = untracked(() => transferConfig.keyFn());
+      const hydrated = ɵreadTransferState<T, unknown>(transferState, initialTransferKey, {
+        removeOnRead: transferConfig.removeOnRead,
+        deserialize: transferConfig.deserialize,
+      });
+      if (hydrated.hit) {
+        lastResolvedValue = hydrated.value;
+        valueSig.set(hydrated.value);
+        statusSig.set('resolved');
+        skipHydratedRun = true;
+        hydratedKey = initialTransferKey;
+      }
+    }
+
+    const writeServerTransferState = (transferKey: string | undefined, value: T): void => {
+      if (!platform.isServer || !transferConfig || transferKey === undefined) {
+        return;
+      }
+      ɵwriteTransferState<T, unknown>(transferState, transferKey, value, {
+        serialize: transferConfig.serialize,
+      });
+    };
 
     const triggers$ = new Subject<Observable<T>>();
     const subscription = untracked(() =>
@@ -167,7 +229,10 @@ export function rxDerivedAsync<T, TError = unknown>(
       triggers$.complete();
     });
 
-    const wrapAsyncSource = (source$: Observable<T>): Observable<T> =>
+    const wrapAsyncSource = (
+      source$: Observable<T>,
+      transferKey: string | undefined,
+    ): Observable<T> =>
       defer(() => {
         if (isDestroyed) {
           return EMPTY;
@@ -201,6 +266,7 @@ export function rxDerivedAsync<T, TError = unknown>(
               valueSig.set(val);
               errorSig.set(undefined);
               statusSig.set('resolved');
+              writeServerTransferState(transferKey, val);
             },
             complete: () => {
               markInactive();
@@ -226,6 +292,14 @@ export function rxDerivedAsync<T, TError = unknown>(
     effect(() => {
       if (isDestroyed) {
         return;
+      }
+
+      const currentTransferKey = transferConfig ? transferConfig.keyFn() : undefined;
+      if (skipHydratedRun) {
+        skipHydratedRun = false;
+        if (currentTransferKey === hydratedKey) {
+          return;
+        }
       }
 
       let source: RxDerivedAsyncSource<T>;
@@ -255,9 +329,9 @@ export function rxDerivedAsync<T, TError = unknown>(
         }
 
         if (isObservable(source)) {
-          triggers$.next(wrapAsyncSource(source));
+          triggers$.next(wrapAsyncSource(source, currentTransferKey));
         } else if (isPromiseLike<T>(source)) {
-          triggers$.next(wrapAsyncSource(from(source)));
+          triggers$.next(wrapAsyncSource(from(source), currentTransferKey));
         } else {
           triggers$.next(
             defer(() => {
@@ -266,6 +340,7 @@ export function rxDerivedAsync<T, TError = unknown>(
                 valueSig.set(source);
                 errorSig.set(undefined);
                 statusSig.set('resolved');
+                writeServerTransferState(currentTransferKey, source);
               }
               return EMPTY;
             }),

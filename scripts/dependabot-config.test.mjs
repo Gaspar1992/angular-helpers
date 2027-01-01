@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEPENDABOT_CONFIG_PATH = path.join(REPO_ROOT, '.github', 'dependabot.yml');
+const PNPM_WORKSPACE_PATH = path.join(REPO_ROOT, 'pnpm-workspace.yaml');
 
 function getIndent(line) {
   let indent = 0;
@@ -150,6 +151,70 @@ function extractGroupBlock(ecosystemLines, groupName) {
   return groupLines;
 }
 
+/**
+ * Extract key/value entries under `peerDependencyRules.allowedVersions` from `pnpm-workspace.yaml`.
+ * @param {string} rawYaml
+ * @returns {Map<string, string>}
+ */
+function extractAllowedPeerVersions(rawYaml) {
+  const lines = rawYaml.replaceAll('\r\n', '\n').split('\n');
+  const rulesIndex = lines.findIndex((line) => /^peerDependencyRules:\s*(?:#.*)?$/.test(line));
+  assert.notEqual(
+    rulesIndex,
+    -1,
+    'Expected pnpm-workspace.yaml to define top-level peerDependencyRules:.',
+  );
+
+  let allowedIndex = -1;
+  let allowedIndent = -1;
+
+  for (let i = rulesIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    const indent = getIndent(line);
+    if (indent === 0) {
+      break;
+    }
+    if (/^allowedVersions:\s*(?:#.*)?$/.test(trimmed)) {
+      allowedIndex = i;
+      allowedIndent = indent;
+      break;
+    }
+  }
+
+  assert.notEqual(
+    allowedIndex,
+    -1,
+    'Expected peerDependencyRules in pnpm-workspace.yaml to define allowedVersions:.',
+  );
+
+  const allowedVersions = new Map();
+  for (let i = allowedIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) {
+      continue;
+    }
+    if (getIndent(line) <= allowedIndent) {
+      break;
+    }
+    const colonIndex = trimmed.indexOf(':');
+    assert.notEqual(
+      colonIndex,
+      -1,
+      `Expected key: value entry under peerDependencyRules.allowedVersions, got: ${trimmed}`,
+    );
+    const key = unquoteScalar(trimmed.slice(0, colonIndex));
+    const value = unquoteScalar(trimmed.slice(colonIndex + 1));
+    allowedVersions.set(key, value);
+  }
+
+  return allowedVersions;
+}
+
 describe('.github/dependabot.yml configuration', () => {
   const dependabotYaml = fs.readFileSync(DEPENDABOT_CONFIG_PATH, 'utf8');
 
@@ -199,5 +264,40 @@ describe('.github/dependabot.yml configuration', () => {
     assert.match(minorAndPatchGroup, /^\s+patterns:\s*\n\s+-\s+['"]?\*['"]?\s*$/m);
     assert.match(minorAndPatchGroup, /^\s+-\s+minor\s*$/m);
     assert.match(minorAndPatchGroup, /^\s+-\s+patch\s*$/m);
+  });
+});
+
+describe('pnpm-workspace.yaml peerDependencyRules', () => {
+  const workspaceYaml = fs.readFileSync(PNPM_WORKSPACE_PATH, 'utf8');
+
+  it('keeps strictPeerDependencies enabled', () => {
+    assert.match(
+      workspaceYaml,
+      /^strictPeerDependencies:\s*true\s*(?:#.*)?$/m,
+      'Expected pnpm-workspace.yaml to keep strictPeerDependencies: true.',
+    );
+  });
+
+  it('allows 2.x prereleases for @emnapi/core and @emnapi/runtime rather than bare wildcard', () => {
+    const allowedVersions = extractAllowedPeerVersions(workspaceYaml);
+
+    for (const pkg of ['@emnapi/core', '@emnapi/runtime']) {
+      const range = allowedVersions.get(pkg);
+      assert.equal(
+        typeof range,
+        'string',
+        `Expected peerDependencyRules.allowedVersions to include "${pkg}".`,
+      );
+      assert.notEqual(
+        range,
+        '*',
+        `Expected "${pkg}" in peerDependencyRules.allowedVersions not to use bare "*" because semver "*" excludes 2.x prereleases under strictPeerDependencies: true.`,
+      );
+      assert.match(
+        range,
+        /(?:^|\|\|\s*)>=2\.0\.0-alpha\.0\s+<3\.0\.0(?:\s*\|\||$)/,
+        `Expected "${pkg}" in peerDependencyRules.allowedVersions to allow 2.x prereleases (e.g. "^1.7.1 || >=2.0.0-alpha.0 <3.0.0"), got "${range}".`,
+      );
+    }
   });
 });

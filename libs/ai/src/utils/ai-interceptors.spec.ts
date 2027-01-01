@@ -14,6 +14,7 @@ import type {
   AiPromptInput,
   AiPromptOptions,
   AiProvider,
+  AiProviderMiddleware,
   AiSession,
   AiTelemetryFinishEvent,
   AiTelemetryStartEvent,
@@ -29,6 +30,7 @@ import {
   withMiddleware,
   withProvider,
 } from '../providers/ai.providers';
+import { wrapAiProvider } from './ai-middleware';
 import { createAiTelemetryMiddleware } from './ai-telemetry-middleware';
 import { defineAiTool } from './define-ai-tool';
 import { wrapAiSessionWithInterceptors } from './ai-interceptors';
@@ -800,5 +802,67 @@ describe('withAiInterceptors and wrapAiSessionWithInterceptors', () => {
     expect(finishes).toHaveLength(2);
     expect(finishes[0].durationMs).toBeGreaterThanOrEqual(0);
     expect(finishes[1].durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('invokes baseSession.promptStreaming() eagerly when wrapStream calls doStream() and propagates sync errors', async () => {
+    const events: string[] = [];
+    const { provider: baseProvider } = createMockSession({
+      onPromptStreaming: () => {
+        events.push('base:promptStreaming');
+      },
+    });
+
+    const spyMiddleware: AiProviderMiddleware = {
+      name: 'eager-stream-check',
+      wrapStream: async ({ doStream }) => {
+        events.push('mw:before-doStream');
+        const stream = await doStream();
+        events.push('mw:after-doStream');
+        return stream;
+      },
+    };
+
+    const wrapped = wrapAiProvider(baseProvider, spyMiddleware);
+    const session = await wrapped.createSession();
+    const chunks: string[] = [];
+    for await (const chunk of session.promptStreaming('eager-check')) {
+      chunks.push(chunk);
+    }
+
+    expect(chunks.join('')).toBe('hello eager-check');
+    expect(events).toEqual(['mw:before-doStream', 'base:promptStreaming', 'mw:after-doStream']);
+
+    const errors: unknown[] = [];
+    const throwingProvider: AiProvider = {
+      ...baseProvider,
+      createSession: async () => ({
+        ...(await baseProvider.createSession()),
+        promptStreaming: () => {
+          throw new Error('sync stream init failure');
+        },
+      }),
+    };
+    const errorCatchingMw: AiProviderMiddleware = {
+      name: 'sync-error-check',
+      wrapStream: async ({ doStream }) => {
+        try {
+          return await doStream();
+        } catch (err) {
+          errors.push(err);
+          throw err;
+        }
+      },
+    };
+    const wrappedThrowing = wrapAiProvider(throwingProvider, errorCatchingMw);
+    const throwingSession = await wrappedThrowing.createSession();
+
+    await expect(
+      (async () => {
+        for await (const _chunk of throwingSession.promptStreaming('boom')) {
+          // unreachable
+        }
+      })(),
+    ).rejects.toThrow('sync stream init failure');
+    expect(errors).toHaveLength(1);
   });
 });

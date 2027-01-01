@@ -38,14 +38,16 @@ export class OlHeatmapLayerComponent {
   private scaledRadius = computed(() => {
     const r = this.radius();
     if (this.radiusUnit() === 'pixels') return r;
-    return r / this.mapService.resolution();
+    const resolution = this.mapService.resolution();
+    return Number.isFinite(resolution) && resolution > 0 ? r / resolution : r;
   });
 
   /** Computed blur in pixels based on current resolution if unit is 'meters' */
   private scaledBlur = computed(() => {
     const b = this.blur();
     if (this.radiusUnit() === 'pixels') return b;
-    return b / this.mapService.resolution();
+    const resolution = this.mapService.resolution();
+    return Number.isFinite(resolution) && resolution > 0 ? b / resolution : b;
   });
 
   constructor() {
@@ -65,9 +67,7 @@ export class OlHeatmapLayerComponent {
 
     effect(() => {
       const currentFeatures = this.features();
-      if (this.layerService.getLayer(this.id())) {
-        this.layerService.updateFeatures(this.id(), currentFeatures);
-      }
+      this.layerService.updateFeatures(this.id(), currentFeatures);
     });
 
     effect(() => {
