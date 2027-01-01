@@ -70,6 +70,13 @@ export interface WorkerConfig {
    * Defaults to 'auto' to enable zero-copy for ArrayBuffer and typed arrays.
    */
   transferDetection?: 'auto' | 'manual' | 'none';
+  /**
+   * Per-request timeout in milliseconds for requests routed to this worker.
+   * Forwarded to `createWorkerTransport` (where omitted defaults to `30000` ms)
+   * and honored on main-thread / SSR fallback paths for matched requests.
+   * Set to `0` or a non-finite number to disable timeout enforcement.
+   */
+  requestTimeout?: number;
 }
 
 /**
