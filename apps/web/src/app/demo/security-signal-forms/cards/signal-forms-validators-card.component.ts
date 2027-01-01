@@ -140,6 +140,7 @@ const SIGNUP_PRESETS: readonly SignupPreset[] = [
           <input
             id="sf-email"
             type="email"
+            autocomplete="email"
             [formField]="f.email"
             [attr.aria-invalid]="emailField.hasError() ? 'true' : null"
             [attr.aria-describedby]="emailField.describedBy()"
@@ -161,6 +162,7 @@ const SIGNUP_PRESETS: readonly SignupPreset[] = [
           <input
             id="sf-password"
             type="password"
+            autocomplete="new-password"
             [formField]="f.password"
             [attr.aria-invalid]="passwordField.hasError() ? 'true' : null"
             [attr.aria-describedby]="passwordField.describedBy()"
@@ -199,6 +201,7 @@ const SIGNUP_PRESETS: readonly SignupPreset[] = [
           <input
             id="sf-homepage"
             type="url"
+            autocomplete="url"
             [formField]="f.homepage"
             [attr.aria-invalid]="homepageField.hasError() ? 'true' : null"
             [attr.aria-describedby]="homepageField.describedBy()"

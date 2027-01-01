@@ -12,9 +12,9 @@ import {
   type InFlightRecord,
 } from './in-flight-tracker';
 import {
-  compileCacheInvalidationFilter,
   extractCacheTags,
   getWorkerCacheRegistry,
+  resolveCompiledCacheInvalidationFilter,
 } from './worker-cache-registry';
 import type {
   CacheConfig,
@@ -58,7 +58,7 @@ export function cacheInterceptor(config?: CacheConfig): WorkerInterceptorFn {
   const tracker = createInFlightTracker();
 
   getWorkerCacheRegistry().register((filter) => {
-    const compiled = compileCacheInvalidationFilter(filter);
+    const compiled = resolveCompiledCacheInvalidationFilter(filter);
     let evicted = 0;
 
     for (const [key, entry] of Array.from(cache.entries())) {
