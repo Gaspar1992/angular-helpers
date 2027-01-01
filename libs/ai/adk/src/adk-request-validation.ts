@@ -21,6 +21,7 @@ const MAX_TOOL_IDENTIFIER_LENGTH = 256;
 const SAFE_SESSION_ID_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const ADK_REQUEST_CONFIRMATION_TOOL = 'adk_request_confirmation';
+const DEFAULT_ALLOWED_CLIENT_TOOL_NAMES = [ADK_REQUEST_CONFIRMATION_TOOL] as const;
 
 const DEFAULT_ALLOWED_IMAGE_MIME_TYPES = [
   'image/png',
@@ -60,6 +61,7 @@ export interface AdkRequestValidationLimits {
   readonly maxTotalMediaBytes?: number;
   readonly allowedImageMimeTypes?: readonly string[];
   readonly allowedAudioMimeTypes?: readonly string[];
+  readonly allowedClientToolNames?: readonly string[];
 }
 
 export function resolveMaxBodyBytes(configured: number | undefined): number {
@@ -158,7 +160,11 @@ function estimateBase64DecodedBytes(base64: string): number {
   return Math.floor((base64.length * 3) / 4) - padding;
 }
 
-function validateToolResult(raw: unknown, maxMessageLength: number): AdkRequestToolResult {
+function validateToolResult(
+  raw: unknown,
+  maxMessageLength: number,
+  allowedClientToolNames: ReadonlySet<string>,
+): AdkRequestToolResult {
   if (!isPlainObject(raw)) {
     throw new AdkRequestValidationError('"toolResult" must be a JSON object.');
   }
@@ -226,9 +232,15 @@ function validateToolResult(raw: unknown, maxMessageLength: number): AdkRequestT
     }
   }
 
+  const trimmedId = rawId.trim();
+  const trimmedName = rawName.trim();
+  if (!allowedClientToolNames.has(trimmedName)) {
+    throw new AdkRequestValidationError(`Tool result for "${trimmedName}" is not allowed.`, 403);
+  }
+
   return {
-    toolCallId: rawId.trim(),
-    name: rawName.trim(),
+    toolCallId: trimmedId,
+    name: trimmedName,
     ...(raw['output'] !== undefined ? { output: raw['output'] } : {}),
     ...(error !== undefined ? { error } : {}),
     ...(isError !== undefined ? { isError } : {}),
@@ -415,6 +427,12 @@ export async function validateAdkRequest(
     ),
     totalMediaBytes: 0,
   };
+  const allowedClientToolNames = new Set(
+    (limits.allowedClientToolNames ?? DEFAULT_ALLOWED_CLIENT_TOOL_NAMES)
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0),
+  );
+  const seenToolCallIds = new Set<string>();
 
   const messages: AdkRequestMessage[] = [];
   if (rawBody['messages'] !== undefined) {
@@ -443,8 +461,16 @@ export async function validateAdkRequest(
         entry['parts'] !== undefined ? validateMessageParts(entry['parts'], mediaCtx) : undefined;
       const toolResult =
         entry['toolResult'] !== undefined
-          ? validateToolResult(entry['toolResult'], maxMessageLength)
+          ? validateToolResult(entry['toolResult'], maxMessageLength, allowedClientToolNames)
           : undefined;
+      if (toolResult !== undefined) {
+        if (seenToolCallIds.has(toolResult.toolCallId)) {
+          throw new AdkRequestValidationError(
+            `Duplicate "toolResult.toolCallId" "${toolResult.toolCallId}" in request.`,
+          );
+        }
+        seenToolCallIds.add(toolResult.toolCallId);
+      }
 
       let content: string;
       if (typeof rawContent === 'string') {
@@ -626,18 +652,19 @@ function buildPartsForMessage(msg: AdkRequestMessage | undefined): AdkContentPar
 /**
  * Converts validated request messages into a Google GenAI `Content` object for ADK's `newMessage`.
  *
- * - In stateful mode (or single-message requests), trailing `tool` messages carrying `toolResult`
- *   are mapped to ADK `functionResponse` parts (including `adk_request_confirmation` HITL resume).
- *   Otherwise, the latest `user` message (falling back to the last message) is converted into
- *   text and `inlineData` parts.
- * - In stateless mode with multiple messages, system/history context is combined into text and
- *   any validated `image` / `audio` parts are preserved as `inlineData` parts.
+ * - In stateful mode, trailing `tool` messages carrying `toolResult` are mapped to ADK
+ *   `functionResponse` parts (including `adk_request_confirmation` HITL resume). Otherwise,
+ *   the latest `user` message (falling back to the last message) is converted into text and
+ *   `inlineData` parts.
+ * - In stateless mode, `functionResponse` parts are never emitted; single-message requests
+ *   preserve their content parts directly while multi-message requests combine system/history
+ *   context into text and preserve any validated `image` / `audio` parts as `inlineData`.
  */
 export function buildAdkUserContent(
   messages: readonly AdkRequestMessage[],
   stateless: boolean,
 ): AdkNewMessageContent {
-  if (!stateless || messages.length === 1) {
+  if (!stateless) {
     const trailingToolResults = collectTrailingToolResultMessages(messages);
     if (trailingToolResults.length > 0) {
       const parts: AdkContentPart[] = trailingToolResults.map((msg) => ({
@@ -658,6 +685,13 @@ export function buildAdkUserContent(
     return {
       role: 'user',
       parts: buildPartsForMessage(chosen),
+    };
+  }
+
+  if (messages.length === 1) {
+    return {
+      role: 'user',
+      parts: buildPartsForMessage(messages[0]),
     };
   }
 

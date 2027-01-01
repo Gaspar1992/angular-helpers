@@ -176,6 +176,12 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    */
   readonly allowedAudioMimeTypes?: readonly string[];
   /**
+   * Explicit allowlist of tool names accepted in client-submitted `toolResult` messages.
+   * Defaults to `['adk_request_confirmation']` so human-in-the-loop confirmation flows work
+   * out of the box while rejecting forged results for server-side tools.
+   */
+  readonly allowedClientToolNames?: readonly string[];
+  /**
    * Automatically initialize missing sessions in `runner.sessionService` before calling
    * `runner.runAsync()` so auto-generated client `sessionId` values work without pre-creation.
    *
