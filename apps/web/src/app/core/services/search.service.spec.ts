@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { SearchService } from './search.service';
-import { buildSearchIndex, searchIndex } from '../search/search-index';
+import {
+  buildSearchIndex,
+  DEFAULT_SEARCH_LIMIT,
+  searchIndexWithMeta,
+} from '../search/search-index';
+import { AngularVersion, DocsVersionService } from '../../docs/services/docs-version.service';
+import { getExcludedNavRoutesForVersion } from '../../docs/config/docs-nav.data';
 import { injectWorkerPool } from '@angular-helpers/core';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -39,7 +45,7 @@ describe('SearchService', () => {
         icon: '🚀',
       },
     ];
-    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    const executeMock = vi.fn().mockResolvedValue({ results: mockResults, unfilteredCount: 1 });
     vi.mocked(injectWorkerPool).mockImplementation(
       () =>
         ({
@@ -54,8 +60,14 @@ describe('SearchService', () => {
     TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
-    expect(executeMock).toHaveBeenCalledWith('search', { q: 'angular' });
+    expect(executeMock).toHaveBeenCalledWith('search', {
+      q: 'angular',
+      category: 'all',
+      packageId: 'all',
+      version: AngularVersion.v22,
+    });
     expect(service.results()).toEqual(mockResults);
+    expect(service.unfilteredCount()).toBe(1);
   });
 
   it('should immediately return empty results without calling the worker if query is empty or whitespace', async () => {
@@ -241,13 +253,19 @@ describe('SearchService', () => {
 
     expect(capturedFallback).toBeDefined();
     await expect(capturedFallback!('invalid', {})).rejects.toThrow('Unknown task type: invalid');
-    expect(await capturedFallback!('search', { q: '   ' })).toEqual([]);
+    expect(await capturedFallback!('search', { q: '   ' })).toEqual({
+      results: [],
+      unfilteredCount: 0,
+    });
 
-    const tagResults = await capturedFallback!('search', { q: 'worker' });
-    expect(tagResults.length).toBeGreaterThan(0);
+    const tagResponse = await capturedFallback!('search', { q: 'worker' });
+    expect(tagResponse.results.length).toBeGreaterThan(0);
+    expect(tagResponse.unfilteredCount).toBeGreaterThanOrEqual(tagResponse.results.length);
 
-    const apiDocResults = await capturedFallback!('search', { q: 'injectPlatform' });
-    expect(apiDocResults.some((item: any) => item.url === '/docs/core/inject-platform')).toBe(true);
+    const apiDocResponse = await capturedFallback!('search', { q: 'injectPlatform' });
+    expect(
+      apiDocResponse.results.some((item: any) => item.url === '/docs/core/inject-platform'),
+    ).toBe(true);
   });
 
   it('produces identical ranked results between fallbackExecutor and the worker search engine', async () => {
@@ -255,7 +273,7 @@ describe('SearchService', () => {
     vi.mocked(injectWorkerPool).mockImplementation((_url, options: any) => {
       capturedFallback = options?.fallbackExecutor;
       return {
-        execute: vi.fn().mockResolvedValue([]),
+        execute: vi.fn().mockResolvedValue({ results: [], unfilteredCount: 0 }),
         terminate: vi.fn(),
         warmUp: vi.fn(),
       } as any;
@@ -272,9 +290,9 @@ describe('SearchService', () => {
       'battery',
       'injectClipbord',
     ]) {
-      const fallbackResults = await capturedFallback!('search', { q });
-      const workerResults = searchIndex(workerIndex, q);
-      expect(fallbackResults).toEqual(workerResults);
+      const fallbackResponse = await capturedFallback!('search', { q });
+      const workerResponse = searchIndexWithMeta(workerIndex, q);
+      expect(fallbackResponse).toEqual(workerResponse);
     }
   });
 
@@ -356,24 +374,24 @@ describe('SearchService', () => {
     expect(capturedFallback).toBeDefined();
 
     // Run concurrent fallback queries before the search engine has been loaded
-    const [docsResults, blogResults, demoResults] = await Promise.all([
+    const [docsResponse, blogResponse, demoResponse] = await Promise.all([
       capturedFallback!('search', { q: 'injectPlatform' }),
       capturedFallback!('search', { q: 'blog' }),
       capturedFallback!('search', { q: 'camera' }),
     ]);
 
     expect(
-      docsResults.some(
+      docsResponse.results.some(
         (item: any) => item.type === 'docs' && item.url === '/docs/core/inject-platform',
       ),
     ).toBe(true);
     expect(
-      blogResults.some((item: any) => item.type === 'blog') ||
-        (await capturedFallback!('search', { q: 'angular' })).some(
+      blogResponse.results.some((item: any) => item.type === 'blog') ||
+        (await capturedFallback!('search', { q: 'angular' })).results.some(
           (item: any) => item.type === 'blog',
         ),
     ).toBe(true);
-    expect(demoResults.some((item: any) => item.type === 'demo')).toBe(true);
+    expect(demoResponse.results.some((item: any) => item.type === 'demo')).toBe(true);
 
     // Ensure the search engine was initialized once and cached
     const engine = await (service as any).enginePromise;
@@ -381,11 +399,8 @@ describe('SearchService', () => {
     expect(await (service as any).loadSearchEngine()).toBe(engine);
   });
 
-  it('hides Angular v22-only and experimental results when DocsVersionService is set to v21', async () => {
-    const { AngularVersion, DocsVersionService } =
-      await import('../../docs/services/docs-version.service');
-
-    const mockResults = [
+  it('passes active Angular version to worker on modal search and searchSuggestions when DocsVersionService changes', async () => {
+    const v22Results = [
       {
         type: 'docs' as const,
         title: 'injectPlatform()',
@@ -408,7 +423,11 @@ describe('SearchService', () => {
         icon: '🌐',
       },
     ];
-    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    const v21Results = [v22Results[0]];
+    const executeMock = vi.fn().mockImplementation((_type, data: { version?: AngularVersion }) => {
+      const items = data?.version === AngularVersion.v21 ? v21Results : v22Results;
+      return Promise.resolve({ results: items, unfilteredCount: items.length });
+    });
     vi.mocked(injectWorkerPool).mockImplementation(
       () =>
         ({
@@ -425,26 +444,40 @@ describe('SearchService', () => {
     TestBed.tick();
     await new Promise((resolve) => setTimeout(resolve, 170));
 
-    // Under v22 (default), all 3 results are returned
+    // Under v22 (default), worker receives v22 and all 3 results are returned
+    expect(executeMock).toHaveBeenLastCalledWith('search', {
+      q: 'signal',
+      category: 'all',
+      packageId: 'all',
+      version: AngularVersion.v22,
+    });
     expect(service.results().length).toBe(3);
 
-    // Switching to v21 hides debounced-signal (since: v22) and web-bluetooth (experimental)
+    // Switching to v21 immediately dispatches a v21 worker query (no 150ms debounce)
     versionService.setVersion(AngularVersion.v21);
     TestBed.tick();
     await vi.waitFor(() => {
       expect(service.results().map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
     });
+    expect(executeMock).toHaveBeenLastCalledWith('search', {
+      q: 'signal',
+      category: 'all',
+      packageId: 'all',
+      version: AngularVersion.v21,
+    });
 
-    // searchSuggestions also respects v21
+    // searchSuggestions also passes active version to the worker
     const suggestions = await service.searchSuggestions('signal');
+    expect(executeMock).toHaveBeenLastCalledWith('search', {
+      q: 'signal',
+      limit: 4,
+      version: AngularVersion.v21,
+    });
     expect(suggestions.map((r) => r.url)).toEqual(['/docs/core/inject-platform']);
   });
 
-  it('hides /docs/yjs and /docs/testing overview guides in v21 mode and restores them when switching to v22', async () => {
-    const { AngularVersion, DocsVersionService } =
-      await import('../../docs/services/docs-version.service');
-
-    const mockResults = [
+  it('re-queries immediately when switching between v21 and v22 to hide and restore v22-only routes', async () => {
+    const v22Results = [
       {
         type: 'docs' as const,
         title: 'Yjs CRDT',
@@ -474,7 +507,11 @@ describe('SearchService', () => {
         icon: '💾',
       },
     ];
-    const executeMock = vi.fn().mockResolvedValue(mockResults);
+    const v21Results = v22Results.slice(2);
+    const executeMock = vi.fn().mockImplementation((_type, data: { version?: AngularVersion }) => {
+      const items = data?.version === AngularVersion.v21 ? v21Results : v22Results;
+      return Promise.resolve({ results: items, unfilteredCount: items.length });
+    });
     vi.mocked(injectWorkerPool).mockImplementation(
       () =>
         ({
@@ -500,15 +537,17 @@ describe('SearchService', () => {
     const v21Suggestions = await service.searchSuggestions('docs');
     expect(v21Suggestions.map((r) => r.url)).toEqual(['/docs/core', '/docs/storage']);
 
-    // Switching back to v22 immediately restores /docs/yjs and /docs/testing without re-querying
+    // Switching back to v22 immediately re-queries and restores /docs/yjs and /docs/testing
     versionService.setVersion(AngularVersion.v22);
     TestBed.tick();
-    expect(service.results().map((r) => r.url)).toEqual([
-      '/docs/yjs',
-      '/docs/testing',
-      '/docs/core',
-      '/docs/storage',
-    ]);
+    await vi.waitFor(() => {
+      expect(service.results().map((r) => r.url)).toEqual([
+        '/docs/yjs',
+        '/docs/testing',
+        '/docs/core',
+        '/docs/storage',
+      ]);
+    });
 
     const v22Suggestions = await service.searchSuggestions('docs');
     expect(v22Suggestions.map((r) => r.url)).toEqual([
@@ -578,7 +617,12 @@ describe('SearchService', () => {
     expect(executeMock).not.toHaveBeenCalled();
 
     await new Promise((resolve) => setTimeout(resolve, 170));
-    expect(executeMock).toHaveBeenCalledWith('search', { q: '  Angular ' });
+    expect(executeMock).toHaveBeenCalledWith('search', {
+      q: '  Angular ',
+      category: 'all',
+      packageId: 'all',
+      version: AngularVersion.v22,
+    });
     expect(service.searching()).toBe(true);
     expect(service.settledQuery()).toBe('');
 
@@ -679,5 +723,92 @@ describe('SearchService', () => {
     TestBed.tick();
     expect(service.searching()).toBe(false);
     expect(service.settledQuery()).toBe('');
+  });
+
+  it('re-queries immediately on category and package changes without waiting for the 150ms typing debounce', async () => {
+    const executeMock = vi.fn().mockResolvedValue({
+      results: [],
+      unfilteredCount: 42,
+    });
+    vi.mocked(injectWorkerPool).mockImplementation(
+      () =>
+        ({
+          execute: executeMock,
+          terminate: vi.fn(),
+          warmUp: vi.fn(),
+        }) as any,
+    );
+
+    const service = TestBed.inject(SearchService);
+    service.query.set('signal');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 170));
+
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    expect(service.unfilteredCount()).toBe(42);
+
+    // Changing category triggers immediately (no 150ms debounce)
+    service.category.set('demos');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(executeMock).toHaveBeenCalledTimes(2);
+    expect(executeMock).toHaveBeenLastCalledWith('search', {
+      q: 'signal',
+      category: 'demos',
+      packageId: 'all',
+      version: AngularVersion.v22,
+    });
+
+    // Changing packageId triggers immediately as well
+    service.packageId.set('storage');
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(executeMock).toHaveBeenCalledTimes(3);
+    expect(executeMock).toHaveBeenLastCalledWith('search', {
+      q: 'signal',
+      category: 'demos',
+      packageId: 'storage',
+      version: AngularVersion.v22,
+    });
+  });
+
+  it('returns 20 v21-compatible modal results and 4 v21-compatible suggestions for "signal" against the real index', async () => {
+    const realInjectWorkerPool = await vi
+      .importActual<typeof import('@angular-helpers/core')>('@angular-helpers/core')
+      .then((m) => m.injectWorkerPool);
+    vi.mocked(injectWorkerPool).mockImplementation(realInjectWorkerPool);
+
+    TestBed.configureTestingModule({
+      providers: [SearchService, { provide: PLATFORM_ID, useValue: 'server' }],
+    });
+
+    const versionService = TestBed.inject(DocsVersionService);
+    versionService.setVersion(AngularVersion.v21);
+
+    const service = TestBed.inject(SearchService);
+    const excludedV21 = getExcludedNavRoutesForVersion(AngularVersion.v21);
+
+    service.query.set('signal');
+    TestBed.tick();
+
+    await vi.waitFor(() => {
+      expect(service.results().length).toBe(DEFAULT_SEARCH_LIMIT);
+    });
+    expect(service.results().every((r) => !excludedV21.has(r.url))).toBe(true);
+    expect(service.unfilteredCount()).toBeGreaterThan(DEFAULT_SEARCH_LIMIT);
+
+    // Filtering to demos returns non-empty results instead of a false empty state
+    service.category.set('demos');
+    TestBed.tick();
+    await vi.waitFor(() => {
+      expect(service.results().length).toBeGreaterThan(0);
+      expect(service.results().every((r) => r.category === 'demos')).toBe(true);
+    });
+
+    const suggestions = await service.searchSuggestions('signal', 4);
+    expect(suggestions.length).toBe(4);
+    expect(suggestions.every((r) => !excludedV21.has(r.url))).toBe(true);
   });
 });
