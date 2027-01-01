@@ -122,6 +122,21 @@ export interface LocaleMessages {
     readonly fullDocsShort: string;
     readonly fullDocsLong: string;
   };
+  readonly notFound: {
+    readonly eyebrow: string;
+    readonly heading: string;
+    readonly description: string;
+    readonly searchCta: string;
+    readonly homeCta: string;
+    readonly recoveryNavAriaLabel: string;
+    readonly docs: string;
+    readonly demo: string;
+    readonly blog: string;
+    readonly suggestionsHeading: string;
+    readonly suggestionsSubtitle: string;
+    readonly suggestionsLoading: string;
+    readonly suggestionsEmpty: string;
+  };
 }
 
 const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
@@ -240,6 +255,23 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       fullDocsShort: 'Full Docs',
       fullDocsLong: 'Full Documentation',
     },
+    notFound: {
+      eyebrow: 'ERROR 404',
+      heading: 'Page not found',
+      description:
+        "We couldn't find a page at this address. The link may be outdated or the path may have moved.",
+      searchCta: 'Search Docs',
+      homeCta: 'Back to Home',
+      recoveryNavAriaLabel: 'Recovery destinations',
+      docs: 'Docs',
+      demo: 'Demo',
+      blog: 'Blog',
+      suggestionsHeading: 'Suggested matches',
+      suggestionsSubtitle: 'Closest pages matching your URL',
+      suggestionsLoading: 'Finding closest matches…',
+      suggestionsEmpty:
+        'No close matches were found for this URL. Use Search Docs or explore a section from the links on the left.',
+    },
   },
   es: {
     skipToMain: 'Saltar al contenido principal',
@@ -357,6 +389,23 @@ const LOCALE_DICTIONARY: Readonly<Record<AppLocale, LocaleMessages>> = {
       apiExplorer: 'Explorador de API',
       fullDocsShort: 'Docs',
       fullDocsLong: 'Documentación completa',
+    },
+    notFound: {
+      eyebrow: 'ERROR 404',
+      heading: 'Página no encontrada',
+      description:
+        'No pudimos encontrar una página en esta dirección. El enlace puede estar desactualizado o la ruta puede haberse movido.',
+      searchCta: 'Buscar documentación',
+      homeCta: 'Volver al inicio',
+      recoveryNavAriaLabel: 'Destinos de recuperación',
+      docs: 'Documentación',
+      demo: 'Demos',
+      blog: 'Blog',
+      suggestionsHeading: 'Coincidencias sugeridas',
+      suggestionsSubtitle: 'Páginas más cercanas a tu URL',
+      suggestionsLoading: 'Buscando coincidencias cercanas…',
+      suggestionsEmpty:
+        'No se encontraron coincidencias cercanas para esta URL. Usa Buscar documentación o explora una sección desde los enlaces de la izquierda.',
     },
   },
 };

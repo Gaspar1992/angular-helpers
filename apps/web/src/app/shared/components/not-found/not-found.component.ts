@@ -14,8 +14,10 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { LocaleService } from '../../../core/services/locale.service';
 import { SearchService, type SearchResult } from '../../../core/services/search.service';
 import { SeoService } from '../../../core/services/seo.service';
+import { DocsVersionService } from '../../../docs/services/docs-version.service';
 import {
   buildSuggestionQueries,
   formatSuggestionBadge,
@@ -32,6 +34,7 @@ const MAX_SUGGESTIONS = 4;
   template: `
     @if (scoped()) {
       <div
+        [attr.lang]="locale.locale()"
         class="relative flex-1 flex items-center justify-center px-4 py-12 sm:px-6 lg:px-8 overflow-x-clip"
         data-testid="not-found-view"
       >
@@ -40,6 +43,7 @@ const MAX_SUGGESTIONS = 4;
     } @else {
       <main
         id="main-content"
+        [attr.lang]="locale.locale()"
         class="relative min-h-[calc(100dvh-56px)] flex items-center justify-center bg-base-100 text-base-content px-4 py-16 sm:px-6 lg:px-8 overflow-x-clip"
         data-testid="not-found-view"
       >
@@ -48,6 +52,7 @@ const MAX_SUGGESTIONS = 4;
     }
 
     <ng-template #contentTpl>
+      @let copy = locale.messages().notFound;
       <div
         aria-hidden="true"
         class="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-primary/10 blur-3xl"
@@ -61,7 +66,7 @@ const MAX_SUGGESTIONS = 4;
               <span
                 class="inline-block font-mono text-xs font-semibold uppercase tracking-widest text-primary"
               >
-                ERROR 404
+                {{ copy.eyebrow }}
               </span>
             </div>
 
@@ -70,11 +75,10 @@ const MAX_SUGGESTIONS = 4;
                 id="not-found-heading"
                 class="text-4xl font-bold tracking-tight text-base-content sm:text-5xl m-0"
               >
-                Page not found
+                {{ copy.heading }}
               </h1>
               <p class="max-w-lg text-base leading-relaxed text-text-secondary sm:text-lg m-0">
-                We couldn't find a page at this address. The link may be outdated or the path may
-                have moved.
+                {{ copy.description }}
               </p>
             </div>
 
@@ -94,26 +98,27 @@ const MAX_SUGGESTIONS = 4;
                 data-testid="not-found-search-btn"
                 class="btn btn-primary rounded-lg px-5 text-sm font-semibold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Search Docs
+                {{ copy.searchCta }}
               </button>
               <a
-                routerLink="/"
+                [routerLink]="homeRoute()"
                 data-testid="not-found-home-link"
                 class="btn rounded-lg border border-border bg-base-200 px-5 text-sm font-medium text-base-content hover:border-primary/40 hover:bg-base-300/70 no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Back to Home
+                {{ copy.homeCta }}
               </a>
             </div>
 
             <nav
-              aria-label="Recovery destinations"
+              [attr.aria-label]="copy.recoveryNavAriaLabel"
               class="flex flex-wrap items-center gap-4 pt-2 text-sm text-text-muted"
             >
               <a
                 routerLink="/docs"
+                [queryParams]="docsVersion.versionQueryParams()"
                 class="text-text-muted hover:text-base-content no-underline transition-colors"
               >
-                Docs
+                {{ copy.docs }}
               </a>
               <!-- design-token-allow: decorative-contrast -->
               <span aria-hidden="true" class="text-base-content/20">·</span>
@@ -121,15 +126,16 @@ const MAX_SUGGESTIONS = 4;
                 routerLink="/demo"
                 class="text-text-muted hover:text-base-content no-underline transition-colors"
               >
-                Demo
+                {{ copy.demo }}
               </a>
               <!-- design-token-allow: decorative-contrast -->
               <span aria-hidden="true" class="text-base-content/20">·</span>
               <a
                 routerLink="/blog"
+                [queryParams]="blogQueryParams()"
                 class="text-text-muted hover:text-base-content no-underline transition-colors"
               >
-                Blog
+                {{ copy.blog }}
               </a>
             </nav>
           </section>
@@ -145,23 +151,21 @@ const MAX_SUGGESTIONS = 4;
                   id="suggested-matches-heading"
                   class="text-base font-semibold text-base-content m-0"
                 >
-                  Suggested matches
+                  {{ copy.suggestionsHeading }}
                 </h2>
-                <p class="mt-1 text-sm text-text-muted m-0">Closest pages matching your URL</p>
+                <p class="mt-1 text-sm text-text-muted m-0">{{ copy.suggestionsSubtitle }}</p>
               </div>
 
               <div class="divide-y divide-border-subtle" aria-live="polite">
                 @if (loadingSuggestions()) {
                   <div class="px-6 py-5 text-sm text-text-muted" data-testid="suggestions-loading">
-                    Finding closest matches…
+                    {{ copy.suggestionsLoading }}
                   </div>
                 } @else if (suggestions().length > 0) {
-                  @for (
-                    item of suggestions();
-                    track item.id ?? item.url + '#' + (item.fragment ?? '')
-                  ) {
+                  @for (item of suggestions(); track getSuggestionKey(item)) {
                     <a
                       [routerLink]="item.url"
+                      [queryParams]="getSuggestionQueryParams(item)"
                       [fragment]="item.fragment"
                       data-testid="suggested-match-row"
                       class="group flex items-center justify-between gap-4 px-6 py-5 hover:bg-base-content/5 transition-colors no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
@@ -207,8 +211,7 @@ const MAX_SUGGESTIONS = 4;
                   }
                 } @else {
                   <div class="px-6 py-5 text-sm text-text-muted" data-testid="suggestions-empty">
-                    No close matches were found for this URL. Use Search Docs or explore a section
-                    from the links on the left.
+                    {{ copy.suggestionsEmpty }}
                   </div>
                 }
               </div>
@@ -226,6 +229,8 @@ export class NotFoundComponent {
   private readonly router = inject(Router);
   private readonly search = inject(SearchService);
   private readonly seo = inject(SeoService);
+  protected readonly docsVersion = inject(DocsVersionService);
+  protected readonly locale = inject(LocaleService);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly responseInit = inject(RESPONSE_INIT, { optional: true });
@@ -245,6 +250,12 @@ export class NotFoundComponent {
     normalizeDisplayPath(this.requestedPathOverride() ?? this.currentUrl()),
   );
 
+  protected readonly homeRoute = computed(() => (this.locale.isSpanish() ? '/es' : '/'));
+
+  protected readonly blogQueryParams = computed<Record<string, string> | null>(() =>
+    this.locale.isSpanish() ? { lang: 'es' } : null,
+  );
+
   private requestSequence = 0;
 
   constructor() {
@@ -253,9 +264,11 @@ export class NotFoundComponent {
     }
 
     effect(() => {
-      const path = this.requestedPath();
-      this.seo.setNotFound(path);
+      this.seo.setNotFound(this.requestedPath(), this.locale.locale());
+    });
 
+    effect(() => {
+      const path = this.requestedPath();
       if (isPlatformBrowser(this.platformId)) {
         void this.loadSuggestions(path);
       }
@@ -277,6 +290,48 @@ export class NotFoundComponent {
     return formatSuggestionBadge(result);
   }
 
+  protected getSuggestionQueryParams(result: SearchResult): Record<string, string> | null {
+    return this.getQueryParamsForUrl(result.url, result.queryParams);
+  }
+
+  protected getSuggestionKey(result: SearchResult): string {
+    if (result.id) {
+      return result.id;
+    }
+    const querySuffix = result.queryParams
+      ? Object.entries(result.queryParams)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, value]) => `${key}=${value}`)
+          .join('&')
+      : '';
+    return `${result.url}?${querySuffix}#${result.fragment ?? ''}`;
+  }
+
+  private getQueryParamsForUrl(
+    url: string,
+    extraParams?: Record<string, string>,
+  ): Record<string, string> | null {
+    const versionParams = this.isDocsUrl(url) ? this.docsVersion.versionQueryParams() : null;
+    const hasVersionParams = versionParams !== null && Object.keys(versionParams).length > 0;
+    const hasExtraParams = extraParams !== undefined && Object.keys(extraParams).length > 0;
+
+    if (!hasVersionParams) {
+      return hasExtraParams && extraParams ? extraParams : null;
+    }
+    if (!hasExtraParams) {
+      return versionParams;
+    }
+    return {
+      ...versionParams,
+      ...extraParams,
+    };
+  }
+
+  private isDocsUrl(url: string): boolean {
+    const path = (url ?? '').split(/[?#]/)[0];
+    return path === '/docs' || path.startsWith('/docs/');
+  }
+
   private async loadSuggestions(path: string): Promise<void> {
     const reqId = ++this.requestSequence;
     this.loadingSuggestions.set(true);
@@ -284,7 +339,7 @@ export class NotFoundComponent {
     try {
       const queries = buildSuggestionQueries(path);
       const collected: SearchResult[] = [];
-      const seenUrls = new Set<string>();
+      const seenKeys = new Set<string>();
 
       for (const query of queries) {
         if (reqId !== this.requestSequence || collected.length >= MAX_SUGGESTIONS) {
@@ -292,8 +347,9 @@ export class NotFoundComponent {
         }
         const matches = await this.search.searchSuggestions(query, MAX_SUGGESTIONS);
         for (const match of matches) {
-          if (!seenUrls.has(match.url)) {
-            seenUrls.add(match.url);
+          const key = this.getSuggestionKey(match);
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
             collected.push(match);
             if (collected.length >= MAX_SUGGESTIONS) {
               break;
@@ -306,8 +362,9 @@ export class NotFoundComponent {
         const fallbackQuery = getFallbackSuggestionQuery(path);
         const fallbackMatches = await this.search.searchSuggestions(fallbackQuery, MAX_SUGGESTIONS);
         for (const match of fallbackMatches) {
-          if (!seenUrls.has(match.url)) {
-            seenUrls.add(match.url);
+          const key = this.getSuggestionKey(match);
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
             collected.push(match);
             if (collected.length >= MAX_SUGGESTIONS) {
               break;

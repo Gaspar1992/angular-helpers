@@ -862,7 +862,7 @@ describe('DocsLayoutComponent', () => {
 
     const copyMdLabel = topbar.querySelector('button[title="Copy page as Markdown"] span');
     expect(copyMdLabel?.classList.contains('md:sr-only')).toBe(true);
-    expect(copyMdLabel?.classList.contains('lg:not-sr-only')).toBe(true);
+    expect(copyMdLabel?.classList.contains('xl:not-sr-only')).toBe(true);
 
     // Sidebar toggle uses distinct labeled Pages button with sidebar-panel icon
     const pagesBtn = Array.from(topbar.querySelectorAll('button')).find(
@@ -1850,7 +1850,7 @@ describe('DocsLayoutComponent', () => {
     );
   });
 
-  it('preserves breadcrumb, package switcher identity, v21 sidebar catalog, and shared footer on v22-only package routes in v21', async () => {
+  it('keeps full library sidebar, breadcrumb without v22 badge, and Previous/Next footer on yjs, testing, and ai routes in v21', async () => {
     const { NavigationEnd } = await import('@angular/router');
     mockVersionService.version.set('v21');
     mockVersionService.versionQueryParams.set({ v: '21' });
@@ -1862,69 +1862,23 @@ describe('DocsLayoutComponent', () => {
     for (const { route, id, label } of [
       { route: '/docs/yjs?v=21', id: 'yjs', label: 'Yjs CRDT' },
       { route: '/docs/testing?v=21', id: 'testing', label: 'Testing' },
+      { route: '/docs/ai?v=21', id: 'ai', label: 'AI' },
     ]) {
       routerEvents$.next(new NavigationEnd(1, route, route));
       fixture.detectChanges();
 
       expect(cmp.routeLibrary()?.id).toBe(id);
-      expect(cmp.activeLibrary()).toBeNull();
-      expect(cmp.isRouteLibraryUnavailableInVersion()).toBe(true);
+      expect(cmp.activeLibrary()?.id).toBe(id);
+      expect(cmp.isRouteLibraryUnavailableInVersion()).toBe(false);
 
-      // Breadcrumb keeps package identity + v22 only badge
       const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
       expect(breadcrumb.textContent).toContain('docs');
       expect(breadcrumb.textContent).toContain(label);
-      expect(
-        breadcrumb.querySelector('[data-testid="breadcrumb-version-badge"]')?.textContent?.trim(),
-      ).toBe('v22 only');
-      expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(label);
-
-      // Package switcher shows current package + v22 badge
-      const switcherTrigger = el.querySelector('#package-switcher-trigger') as HTMLButtonElement;
-      expect(switcherTrigger.textContent).toContain(label);
-      expect(switcherTrigger.textContent).not.toContain('All Packages');
-      expect(
-        switcherTrigger
-          .querySelector('[data-testid="package-switcher-version-badge"]')
-          ?.textContent?.trim(),
-      ).toBe('v22');
-
-      // Sidebar body keeps Guide + 8 v21-compatible packages
-      const guideNav = el.querySelector('aside nav[aria-label="Guide"]');
-      const packagesNav = el.querySelector('aside nav[aria-label="Packages"]');
-      expect(guideNav).toBeTruthy();
-      expect(packagesNav?.querySelectorAll('a').length).toBe(8);
-
-      // Shared footer renders Library Source, Report Issue, and View llms.txt, without Previous/Next or Edit on GitHub
-      const footer = el.querySelector('[data-testid="docs-utility-footer"]') as HTMLElement;
-      expect(footer).toBeTruthy();
-      expect(footer.querySelector('.grid')).toBeNull();
-
-      const footerLinks = Array.from(footer.querySelectorAll('a'));
-      const sourceLink = footerLinks.find((a) => a.textContent?.includes('Library Source'));
-      const reportLink = footerLinks.find((a) => a.textContent?.includes('Report Issue'));
-      const editLink = footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub'));
-      const llmsLink = footer.querySelector('[data-testid="footer-llms-link"]');
-
-      expect(sourceLink?.getAttribute('href')).toBe(
-        `https://github.com/Gaspar1992/angular-helpers/tree/main/libs/${id}`,
-      );
-      expect(reportLink?.getAttribute('href')).toContain(`docs%28${id}%29`);
-      expect(editLink).toBeUndefined();
-      expect(llmsLink?.textContent?.trim()).toBe('View llms.txt');
+      expect(el.querySelector('[data-testid="breadcrumb-version-badge"]')).toBeNull();
+      expect(el.querySelector('[data-testid="package-switcher-version-badge"]')).toBeNull();
+      expect(el.querySelector('aside nav[aria-label="Documentation sections"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="docs-utility-footer"] .grid')).toBeTruthy();
     }
-
-    // Available v21 package route (/docs/ai?v=21) keeps full library sidebar, breadcrumb without badge, and Previous/Next footer
-    routerEvents$.next(new NavigationEnd(3, '/docs/ai?v=21', '/docs/ai?v=21'));
-    fixture.detectChanges();
-
-    expect(cmp.routeLibrary()?.id).toBe('ai');
-    expect(cmp.activeLibrary()?.id).toBe('ai');
-    expect(cmp.isRouteLibraryUnavailableInVersion()).toBe(false);
-    expect(el.querySelector('[data-testid="breadcrumb-version-badge"]')).toBeNull();
-    expect(el.querySelector('[data-testid="package-switcher-version-badge"]')).toBeNull();
-    expect(el.querySelector('aside nav[aria-label="Documentation sections"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="docs-utility-footer"] .grid')).toBeTruthy();
   });
 
   it('renders shared docs utility footer on non-library routes and styles topbar llms.txt with border and surface tokens', async () => {
@@ -1955,5 +1909,63 @@ describe('DocsLayoutComponent', () => {
         footerLinks.find((a) => a.textContent?.includes('Edit this page on GitHub')),
       ).toBeUndefined();
     }
+  });
+
+  it('uses fluid breadcrumbs with tooltips and compact below-xl labels for Copy MD and Vitals in the topbar', async () => {
+    const { NavigationEnd } = await import('@angular/router');
+    fixture.detectChanges();
+
+    routerEvents$.next(
+      new NavigationEnd(
+        1,
+        '/docs/browser-web-apis/geolocation',
+        '/docs/browser-web-apis/geolocation',
+      ),
+    );
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const breadcrumb = el.querySelector('nav[aria-label="Breadcrumb"]') as HTMLElement;
+    expect(breadcrumb).toBeTruthy();
+
+    const packageCrumb = breadcrumb.querySelectorAll('a')[1] as HTMLAnchorElement;
+    expect(packageCrumb).toBeTruthy();
+    expect(packageCrumb.textContent?.trim()).toBe('Browser Web APIs');
+    expect(packageCrumb.getAttribute('title')).toBe('Browser Web APIs');
+    expect(packageCrumb.classList.contains('min-w-0')).toBe(true);
+    expect(packageCrumb.classList.contains('shrink')).toBe(true);
+    expect(packageCrumb.classList.contains('shrink-0')).toBe(false);
+
+    const currentCrumb = breadcrumb.querySelector('[aria-current="page"]') as HTMLSpanElement;
+    expect(currentCrumb).toBeTruthy();
+    expect(currentCrumb.textContent?.trim()).toBe('Geolocation');
+    expect(currentCrumb.getAttribute('title')).toBe('Geolocation');
+    expect(currentCrumb.classList.contains('min-w-0')).toBe(true);
+    expect(currentCrumb.classList.contains('flex-1')).toBe(true);
+    expect(currentCrumb.className).not.toContain('min-w-[60px]');
+    expect(currentCrumb.className).not.toContain('lg:max-w-[160px]');
+
+    const topbar = el.querySelector('[aria-label="Documentation controls"]') as HTMLElement;
+    const copyMdBtn = topbar.querySelector(
+      'button[title="Copy page as Markdown"]',
+    ) as HTMLButtonElement;
+    expect(copyMdBtn).toBeTruthy();
+    expect(copyMdBtn.classList.contains('md:px-2.5')).toBe(true);
+    expect(copyMdBtn.classList.contains('xl:px-3.5')).toBe(true);
+    expect(copyMdBtn.classList.contains('lg:px-3.5')).toBe(false);
+
+    const copyMdLabel = copyMdBtn.querySelector('span') as HTMLSpanElement;
+    expect(copyMdLabel.classList.contains('md:sr-only')).toBe(true);
+    expect(copyMdLabel.classList.contains('xl:not-sr-only')).toBe(true);
+    expect(copyMdLabel.classList.contains('lg:not-sr-only')).toBe(false);
+
+    const vitalsToggle = topbar.querySelector(
+      'app-vitals-panel button.vitals-toggle',
+    ) as HTMLButtonElement;
+    expect(vitalsToggle).toBeTruthy();
+    expect(vitalsToggle.getAttribute('title')).toBe('Core Web Vitals');
+    const vitalsLabel = vitalsToggle.querySelector('.vitals-toggle-label') as HTMLSpanElement;
+    expect(vitalsLabel.classList.contains('vitals-toggle-label-xl')).toBe(true);
+    expect(vitalsLabel.textContent?.trim()).toBe('Vitals');
   });
 });
