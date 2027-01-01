@@ -1,16 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
   input,
   linkedSignal,
   output,
-  signal,
 } from '@angular/core';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
 import {
   getPackageReleaseChannel,
   type ReleaseChannel,
@@ -20,10 +17,10 @@ import {
   PackageManagerService,
   type PackageManager,
 } from '../../../core/services/package-manager.service';
-import { AnalyticsService } from '../../../core/services/analytics.service';
 import { LocaleService } from '../../../core/services/locale.service';
 import { RovingFocusDirective } from '../../directives/roving-focus.directive';
 import { ScrollableRegionDirective } from '../../directives/scrollable-region.directive';
+import { injectPackageInstallCopy } from '../../utils/package-install-copy';
 
 export interface PackageInstallOption {
   label: string;
@@ -148,10 +145,10 @@ export class PackageManagerSwitcherComponent {
 
   protected readonly pmService = inject(PackageManagerService);
   protected readonly locale = inject(LocaleService);
-  private readonly analytics = inject(AnalyticsService);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly installCopy = injectPackageInstallCopy({
+    resetMs: 1800,
+    analyticsSource: 'package-manager-switcher',
+  });
 
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
   protected readonly stackedCompact = computed(
@@ -239,25 +236,17 @@ export class PackageManagerSwitcherComponent {
     }
     return null;
   });
-  protected readonly copied = signal(false);
+  protected readonly copied = this.installCopy.copied;
   protected readonly command = computed(() =>
     this.pmService.getInstallCommand(this.selectedPkg(), this.resolvedReleaseChannel()),
   );
-
-  private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
       this.pmService.current();
       this.selectedPkg();
       this.resolvedReleaseChannel();
-      this.resetCopiedState();
-    });
-
-    this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
+      this.installCopy.reset();
     });
   }
 
@@ -276,34 +265,14 @@ export class PackageManagerSwitcherComponent {
     this.pkgChange.emit(value);
   }
 
-  async copy(): Promise<boolean> {
-    const ok = await this.clipboard.writeText(this.command());
-    if (ok) {
-      this.copied.set(true);
-      this.analytics.trackEvent('copy_install_command', {
-        package: this.selectedPkg(),
-        package_manager: this.pmService.current(),
-        source: 'package-manager-switcher',
-      });
-      this.liveAnnouncer.announce(
-        this.locale.messages().packageManagerSwitcher.copiedAnnouncement(this.pmService.current()),
-      );
-      if (this.copyResetTimer !== null) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => {
-        this.copied.set(false);
-        this.copyResetTimer = null;
-      }, 1800);
-    }
-    return ok;
-  }
-
-  private resetCopiedState(): void {
-    if (this.copyResetTimer !== null) {
-      clearTimeout(this.copyResetTimer);
-      this.copyResetTimer = null;
-    }
-    this.copied.set(false);
+  copy(): Promise<boolean> {
+    const pkg = this.selectedPkg();
+    return this.installCopy.copy({
+      key: pkg,
+      npmPackage: pkg,
+      releaseChannel: this.resolvedReleaseChannel(),
+      successAnnouncement: (pm) =>
+        this.locale.messages().packageManagerSwitcher.copiedAnnouncement(pm),
+    });
   }
 }
