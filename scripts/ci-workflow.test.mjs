@@ -376,4 +376,25 @@ describe('CI workflow (.github/workflows/ci.yml) change-detection gate and audit
       /if:\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/,
     );
   });
+
+  it('defines a pull-request-only read-only pr-hygiene job running scripts/check-pr-hygiene.mjs', () => {
+    const prHygiene = jobs.get('pr-hygiene');
+    assert.ok(prHygiene, 'Expected pr-hygiene job to exist in ci.yml.');
+    assert.match(prHygiene, /if:\s*github\.event_name == 'pull_request'/);
+    assert.match(prHygiene, /contents:\s*read/);
+    assert.match(prHygiene, /pull-requests:\s*read/);
+    assert.doesNotMatch(prHygiene, /:\s*write/);
+    assert.match(
+      prHygiene,
+      /uses:\s*actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/,
+      'Expected pr-hygiene job to use SHA-pinned actions/checkout.',
+    );
+    assert.match(
+      prHygiene,
+      /uses:\s*actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/,
+      'Expected pr-hygiene job to use SHA-pinned actions/setup-node.',
+    );
+    assert.match(prHygiene, /PR_HYGIENE_STRICT:\s*'false'/);
+    assert.match(prHygiene, /run:\s*node scripts\/check-pr-hygiene\.mjs/);
+  });
 });
