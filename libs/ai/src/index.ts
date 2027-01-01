@@ -87,6 +87,7 @@ export type {
   AiSerializedChatMessages,
   AiSession,
   AiSessionOptions,
+  AiSsrSupportOptions,
   AiStructuredObjectFinishEvent,
   AiStructuredObjectHandle,
   AiStructuredObjectOptions,
@@ -181,6 +182,8 @@ export {
   AI_MIDDLEWARE,
   AI_PROVIDERS,
   AI_ROUTING_POLICY,
+  AI_SSR_SUPPORT,
+  AI_SSR_TIMEOUT_MS,
   provideAi,
   withAiInterceptors,
   withBuiltInPrompt,
@@ -189,6 +192,7 @@ export {
   withMiddleware,
   withProvider,
   withRoutingPolicy,
+  withSsrSupport,
   withToolRegistry,
 } from './providers/ai.providers';
 export { injectLanguageModel } from './fns/inject-language-model';

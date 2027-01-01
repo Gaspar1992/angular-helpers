@@ -6,10 +6,12 @@ import { createMockAiSession, type MockAiSession } from '@angular-helpers/ai/tes
 import {
   AI_BUILT_IN_PROVIDER,
   AI_FALLBACK_PROVIDER,
+  AI_SSR_SUPPORT,
   provideAi,
   withFallbackProvider,
   withProvider,
   withRoutingPolicy,
+  withSsrSupport,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
 import { createAiSessionController } from './ai-session-controller';
@@ -1222,5 +1224,155 @@ describe('createAiSessionController', () => {
     expect(capturedSignals[2]?.aborted).toBe(true);
     gates[2].resolve('available');
     await expect(pending).rejects.toThrow(/destroyed/);
+  });
+
+  describe('opt-in SSR support', () => {
+    it('defaults AI_SSR_SUPPORT to false and returns null on server without opt-in', async () => {
+      const remote: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withFallbackProvider(() => remote)),
+        ],
+      });
+
+      expect(TestBed.inject(AI_SSR_SUPPORT)).toBe(false);
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrDefault', {}),
+      );
+
+      await expect(controller.resolveProvider()).resolves.toBeNull();
+      expect(controller.availability()).toBe('unavailable');
+      expect(controller.providerKind()).toBe('none');
+      expect(controller.activeProviderId()).toBeNull();
+      expect(remote.availability).not.toHaveBeenCalled();
+
+      controller.destroy();
+    });
+
+    it('resolves remote providers on server when withSsrSupport() is configured while skipping built-in providers', async () => {
+      const builtIn: AiProvider = {
+        kind: 'built-in',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+      const remoteSession = createMockAiSession();
+      const remote: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(remoteSession),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: AI_BUILT_IN_PROVIDER, useValue: builtIn },
+          provideAi(
+            withProvider('remote-cloud', () => remote),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      expect(TestBed.inject(AI_SSR_SUPPORT)).toBe(true);
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrRemote', {}),
+      );
+
+      const resolved = await controller.resolveProvider();
+      expect(resolved?.entry.id).toBe('remote-cloud');
+      expect(resolved?.status).toBe('available');
+      expect(controller.availability()).toBe('available');
+      expect(controller.providerKind()).toBe('fallback');
+      expect(controller.activeProviderId()).toBe('remote-cloud');
+      expect(builtIn.availability).not.toHaveBeenCalled();
+
+      const session = await controller.ensureSession();
+      expect(session).toBe(remoteSession);
+      expect(remote.createSession).toHaveBeenCalledTimes(1);
+
+      controller.destroy();
+    });
+
+    it('keeps built-in providers unavailable on server even when withSsrSupport() is enabled', async () => {
+      const builtIn: AiProvider = {
+        kind: 'built-in',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          { provide: AI_BUILT_IN_PROVIDER, useValue: builtIn },
+          provideAi(withSsrSupport()),
+        ],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrBuiltInOnly', {}),
+      );
+
+      await expect(controller.resolveProvider()).resolves.toBeNull();
+      expect(controller.availability()).toBe('unavailable');
+      expect(controller.providerKind()).toBe('none');
+      expect(builtIn.availability).not.toHaveBeenCalled();
+
+      controller.destroy();
+    });
+
+    it('honors per-handle ssr: true without withSsrSupport() and ssr: false overriding withSsrSupport()', async () => {
+      const remote: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withFallbackProvider(() => remote)),
+        ],
+      });
+
+      const optIn = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrOptIn', { ssr: true }),
+      );
+      const resolved = await optIn.resolveProvider();
+      expect(resolved?.entry.id).toBe('fallback');
+      expect(optIn.availability()).toBe('available');
+      optIn.destroy();
+
+      TestBed.resetTestingModule();
+      const remote2: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn().mockResolvedValue('available'),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => remote2),
+            withSsrSupport(),
+          ),
+        ],
+      });
+
+      const optOut = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrOptOut', { ssr: false }),
+      );
+      await expect(optOut.resolveProvider()).resolves.toBeNull();
+      expect(optOut.availability()).toBe('unavailable');
+      expect(remote2.availability).not.toHaveBeenCalled();
+      optOut.destroy();
+    });
   });
 });
