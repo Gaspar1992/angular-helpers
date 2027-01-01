@@ -90,11 +90,26 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
       ...(request.signal !== undefined ? { options: { signal: request.signal } } : {}),
     };
 
+    const transformParams = middleware.transformParams;
+
     if (!isStream) {
+      if (!transformParams) {
+        if (middleware.wrapGenerate) {
+          return middleware.wrapGenerate({
+            params: initialParams,
+            context,
+            doGenerate: () => Promise.resolve(next(request)),
+          });
+        }
+        return next(request);
+      }
+
       return (async (): Promise<unknown> => {
-        const nextParams = middleware.transformParams
-          ? await middleware.transformParams({ params: initialParams, type: 'generate', context })
-          : initialParams;
+        const nextParams = await transformParams({
+          params: initialParams,
+          type: 'generate',
+          context,
+        });
         const nextRequest =
           nextParams === initialParams ? request : applyMiddlewareParams(request, nextParams);
 
@@ -110,30 +125,45 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
       })();
     }
 
+    const invokeDownstream = (
+      nextRequest: AiInterceptorRequest,
+    ): AsyncIterable<unknown> | Promise<AsyncIterable<unknown>> => {
+      const downstream = next(nextRequest);
+      if (isAsyncIterable(downstream)) {
+        return downstream;
+      }
+      return Promise.resolve(downstream).then(toAsyncIterableResult);
+    };
+
+    if (!transformParams) {
+      if (middleware.wrapStream) {
+        return middleware.wrapStream({
+          params: initialParams,
+          context,
+          doStream: () => invokeDownstream(request),
+        });
+      }
+      return invokeDownstream(request);
+    }
+
     return (async (): Promise<AsyncIterable<unknown>> => {
-      const nextParams = middleware.transformParams
-        ? await middleware.transformParams({ params: initialParams, type: 'stream', context })
-        : initialParams;
+      const nextParams = await transformParams({
+        params: initialParams,
+        type: 'stream',
+        context,
+      });
       const nextRequest =
         nextParams === initialParams ? request : applyMiddlewareParams(request, nextParams);
-
-      const invokeDownstream = (): AsyncIterable<unknown> | Promise<AsyncIterable<unknown>> => {
-        const downstream = next(nextRequest);
-        if (isAsyncIterable(downstream)) {
-          return downstream;
-        }
-        return Promise.resolve(downstream).then(toAsyncIterableResult);
-      };
 
       if (middleware.wrapStream) {
         return middleware.wrapStream({
           params: nextParams,
           context,
-          doStream: invokeDownstream,
+          doStream: () => invokeDownstream(nextRequest),
         });
       }
 
-      return invokeDownstream();
+      return invokeDownstream(nextRequest);
     })();
   };
 

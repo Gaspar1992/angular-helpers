@@ -80,6 +80,43 @@ function invokeInContext<T>(injector: Injector | null | undefined, fn: () => T):
   return fn();
 }
 
+const EMPTY_ASYNC_ITERABLE: AsyncIterable<never> = {
+  async *[Symbol.asyncIterator]() {
+    // intentionally empty
+  },
+};
+
+function withAbortSignal<T>(stream: AsyncIterable<T>, signal?: AbortSignal): AsyncIterable<T> {
+  if (!signal) {
+    return stream;
+  }
+  return {
+    async *[Symbol.asyncIterator]() {
+      if (signal.aborted) {
+        return;
+      }
+      const iterator = stream[Symbol.asyncIterator]();
+      try {
+        while (true) {
+          if (signal.aborted) {
+            return;
+          }
+          const step = await iterator.next();
+          if (step.done) {
+            return;
+          }
+          if (signal.aborted) {
+            return;
+          }
+          yield step.value;
+        }
+      } finally {
+        await iterator.return?.();
+      }
+    },
+  };
+}
+
 function toAsyncIterable<T>(
   source: () => AiInterceptorResult,
   signal?: AbortSignal,
@@ -224,7 +261,10 @@ export function wrapAiSessionWithInterceptors(
       if (index >= interceptors.length) {
         providerInvoked = true;
         shortCircuitUsage = undefined;
-        return toAsyncIterable(() => terminal(currentRequest), currentRequest.signal);
+        if (currentRequest.signal?.aborted) {
+          return EMPTY_ASYNC_ITERABLE;
+        }
+        return withAbortSignal(terminal(currentRequest), currentRequest.signal);
       }
 
       const interceptor = interceptors[index];
