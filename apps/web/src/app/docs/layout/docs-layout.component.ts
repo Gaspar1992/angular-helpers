@@ -51,6 +51,7 @@ import { SiteFooterComponent } from '../../shared/components/site-footer/site-fo
 import { injectClipboardCopy } from '../../shared/utils/clipboard-copy';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+import { FocusHandoffDirective } from '../../shared/directives/focus-handoff.directive';
 
 const BASE_SIDEBAR_STICKY_HEIGHT = 109;
 const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
@@ -74,6 +75,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
     SiteFooterComponent,
     ResetBoundaryOnNavDirective,
     DialogFocusTrapDirective,
+    FocusHandoffDirective,
   ],
   template: `
     <div
@@ -228,6 +230,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 <button
                   type="button"
                   aria-label="Clear sidebar filter"
+                  appFocusHandoff='[data-testid="sidebar-quick-filter"]'
                   (click)="clearSidebarQuery()"
                   class="absolute right-1 top-1/2 -translate-y-1/2 min-h-6 min-w-6 inline-flex items-center justify-center rounded text-text-muted hover:text-base-content hover:bg-base-content/10 bg-transparent border-none cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
                 >
@@ -366,6 +369,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 <button
                   type="button"
                   data-testid="sidebar-clear-filters"
+                  appFocusHandoff='[data-testid="sidebar-quick-filter"]'
                   (click)="clearSidebarFilters()"
                   class="min-h-7 px-3 py-1 rounded-lg text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 >

@@ -2039,6 +2039,80 @@ describe('SearchModalComponent', () => {
     ).toBe(10);
   });
 
+  it('hands focus back to search input when Show all results or Clear history unmounts', () => {
+    const historyService = TestBed.inject(DocsHistoryService) as unknown as {
+      historyItems: ReturnType<typeof signal<{ route: string; label: string }[]>>;
+      clearHistory: ReturnType<typeof vi.fn>;
+    };
+    historyService.historyItems.set([
+      { route: '/docs/core/inject-platform', label: 'injectPlatform' },
+    ]);
+    historyService.clearHistory.mockImplementation(() => historyService.historyItems.set([]));
+
+    const fixture = TestBed.createComponent(SearchModalComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      // 1. Clear history button -> search input
+      query.set('');
+      settledQuery.set('');
+      results.set([]);
+      fixture.detectChanges();
+
+      const searchInput = el.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      const clearHistoryBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === 'Clear history',
+      )!;
+      expect(clearHistoryBtn).toBeTruthy();
+      clearHistoryBtn.focus();
+      expect(document.activeElement).toBe(clearHistoryBtn);
+
+      clearHistoryBtn.click();
+      fixture.detectChanges();
+
+      expect(
+        Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === 'Clear history',
+        ),
+      ).toBeUndefined();
+      expect(document.activeElement).toBe(searchInput);
+
+      // 2. Show all results button -> search input
+      query.set('storage');
+      settledQuery.set('storage');
+      results.set([
+        {
+          type: 'docs',
+          kind: 'service',
+          category: 'services',
+          packageId: 'storage',
+          title: 'StorageService',
+          description: 'Worker storage service',
+          url: '/docs/storage/storage-service',
+          icon: '💾',
+        },
+      ]);
+      fixture.componentInstance.selectedCategory.set('functions');
+      fixture.detectChanges();
+
+      const showAllBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === 'Show all results',
+      )!;
+      expect(showAllBtn).toBeTruthy();
+      showAllBtn.focus();
+      expect(document.activeElement).toBe(showAllBtn);
+
+      showAllBtn.click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.selectedCategory()).toBe('all');
+      expect(document.activeElement).toBe(searchInput);
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
+  });
+
   it('displays accurate otherFiltersHint from SearchService.unfilteredCount when filtered results are empty and resets filters cleanly', () => {
     const category = signal<'all' | 'functions' | 'services' | 'methods' | 'guides' | 'demos'>(
       'all',

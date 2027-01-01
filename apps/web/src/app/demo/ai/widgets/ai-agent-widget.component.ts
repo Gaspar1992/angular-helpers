@@ -15,6 +15,7 @@ import {
 } from '@angular-helpers/ai';
 import { LiveAnnouncerService } from '@angular-helpers/browser-web-apis/a11y';
 import { DemoCardComponent } from '../../shared/demo-card.component';
+import { FocusHandoffDirective } from '../../../shared/directives/focus-handoff.directive';
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { AI_SNIPPETS } from '../ai.snippets';
 
@@ -98,7 +99,7 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
 @Component({
   selector: 'app-ai-agent-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JsonPipe, DemoCardComponent, ScrollableRegionDirective],
+  imports: [JsonPipe, DemoCardComponent, FocusHandoffDirective, ScrollableRegionDirective],
   host: { class: 'block' },
   template: `
     <div
@@ -123,9 +124,9 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
               @for (preset of presets; track preset.label) {
                 <button
                   type="button"
-                  class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content hover:border-primary hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  [disabled]="isBusy()"
-                  (click)="runPreset(preset.prompt)"
+                  class="rounded-full border border-border-control bg-base-200/70 px-2.5 py-1 text-xs font-medium text-base-content not-aria-disabled:hover:border-primary not-aria-disabled:hover:bg-primary/10 not-aria-disabled:hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+                  [attr.aria-disabled]="isBusy() ? 'true' : null"
+                  (click)="runPreset(preset.prompt, $event)"
                 >
                   {{ preset.label }}
                 </button>
@@ -156,6 +157,7 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                         type="button"
                         class="btn btn-success btn-xs font-semibold"
                         data-testid="ai-agent-approve-btn"
+                        [appFocusHandoff]="approvalFocusTargets"
                         (click)="respondApproval(req.toolCallId, true)"
                       >
                         Approve
@@ -164,6 +166,7 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                         type="button"
                         class="btn btn-outline btn-error btn-xs font-semibold"
                         data-testid="ai-agent-deny-btn"
+                        [appFocusHandoff]="approvalFocusTargets"
                         (click)="respondApproval(req.toolCallId, false)"
                       >
                         Deny
@@ -329,10 +332,8 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
               <button
                 type="button"
                 class="btn btn-outline btn-sm font-semibold"
-                [disabled]="
-                  agent.messages().length === 0 && agent.steps().length === 0 && !isBusy()
-                "
-                (click)="clear()"
+                [attr.aria-disabled]="isClearDisabled() ? 'true' : null"
+                (click)="clear($event)"
                 data-testid="ai-agent-clear-btn"
               >
                 Clear
@@ -341,6 +342,7 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                 <button
                   type="button"
                   class="btn btn-outline btn-error btn-sm font-semibold"
+                  [appFocusHandoff]="stopFocusTargets"
                   (click)="stop()"
                   data-testid="ai-agent-stop-btn"
                 >
@@ -350,7 +352,9 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                 <button
                   type="submit"
                   class="btn btn-primary btn-sm font-semibold"
-                  [disabled]="!promptDraft().trim()"
+                  [attr.aria-disabled]="isRunDisabled() ? 'true' : null"
+                  [appFocusHandoff]="runFocusTargets"
+                  (click)="onRunClick($event)"
                   data-testid="ai-agent-run-btn"
                 >
                   Run Agent
@@ -600,6 +604,33 @@ export class AiAgentWidgetComponent {
     }
   }
 
+  protected readonly approvalFocusTargets: readonly string[] = [
+    '[data-testid="ai-agent-approve-btn"]',
+    '#ai-agent-input',
+  ];
+
+  protected readonly stopFocusTargets: readonly string[] = [
+    '[data-testid="ai-agent-run-btn"]',
+    '#ai-agent-input',
+  ];
+
+  protected readonly runFocusTargets: readonly string[] = [
+    '[data-testid="ai-agent-stop-btn"]',
+    '#ai-agent-input',
+  ];
+
+  protected readonly isClearDisabled = computed(
+    () => this.agent.messages().length === 0 && this.agent.steps().length === 0 && !this.isBusy(),
+  );
+
+  protected readonly isRunDisabled = computed(() => !this.promptDraft().trim());
+
+  protected onRunClick(event: Event): void {
+    if (this.isRunDisabled() || this.isBusy()) {
+      event.preventDefault();
+    }
+  }
+
   protected async onSubmit(event: Event): Promise<void> {
     event.preventDefault();
     const text = this.promptDraft().trim();
@@ -610,8 +641,9 @@ export class AiAgentWidgetComponent {
     await this.runPrompt(text);
   }
 
-  protected async runPreset(prompt: string): Promise<void> {
+  protected async runPreset(prompt: string, event?: Event): Promise<void> {
     if (this.isBusy()) {
+      event?.preventDefault();
       return;
     }
     this.promptDraft.set('');
@@ -632,7 +664,11 @@ export class AiAgentWidgetComponent {
     this.liveAnnouncer.announce('Agent execution stopped.');
   }
 
-  protected clear(): void {
+  protected clear(event?: Event): void {
+    if (this.isClearDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     this.agent.clear();
     this.liveAnnouncer.announce('Agent trace cleared.');
   }
