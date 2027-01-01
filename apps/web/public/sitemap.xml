@@ -1218,6 +1218,18 @@
   </url>
   <url>
     <loc>https://gaspar1992.github.io/angular-helpers/blog</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://gaspar1992.github.io/angular-helpers/es/blog</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es/blog" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog" />
     <lastmod>2026-12-31</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>

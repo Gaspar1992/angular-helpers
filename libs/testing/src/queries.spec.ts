@@ -1464,4 +1464,185 @@ describe('MatcherFunction, MatcherOptions, SelectorMatcherOptions, configure(), 
     // Also verify RenderResult throws on duplicates directly
     expect(() => result.getByText('Status')).toThrow(/Found multiple elements with text: Status/);
   });
+
+  it('indexes container IDs once in detached containers and preserves first-in-tree-order duplicate ID resolution', () => {
+    const detached = document.createElement('div');
+    const rowCount = 40;
+    const rowsHtml: string[] = [];
+    for (let i = 0; i < rowCount; i++) {
+      rowsHtml.push(
+        `<div><label for="detached-id-${i}">Row ${i}</label><input id="detached-id-${i}" type="text" /></div>`,
+      );
+    }
+    rowsHtml.push(`
+      <label for="dup-target">Duplicate Target</label>
+      <input id="dup-target" data-order="first" type="text" />
+      <input id="dup-target" data-order="second" type="text" />
+
+      <label for="missing-target">Fallback Label <input id="nested-fallback" type="text" /></label>
+
+      <label for="dedup-target">Dedup Control</label>
+      <input id="dedup-target" aria-label="Dedup Control" type="text" />
+    `);
+    detached.innerHTML = rowsHtml.join('');
+
+    expect(detached.isConnected).toBe(false);
+    const queries = within(detached);
+
+    const qsSpy = vi.spyOn(detached, 'querySelector');
+    const qsaSpy = vi.spyOn(detached, 'querySelectorAll');
+
+    try {
+      const allRows = queries.queryAllByLabelText(/^Row \d+$/);
+      expect(allRows).toHaveLength(rowCount);
+      expect(allRows[0].id).toBe('detached-id-0');
+      expect(allRows[rowCount - 1].id).toBe(`detached-id-${rowCount - 1}`);
+      expect(qsSpy).not.toHaveBeenCalled();
+      expect(qsaSpy.mock.calls.filter(([selector]) => selector === '[id]')).toHaveLength(1);
+
+      qsSpy.mockClear();
+      qsaSpy.mockClear();
+      expect(queries.queryByLabelText('Row 0')?.id).toBe('detached-id-0');
+      expect(qsSpy).not.toHaveBeenCalled();
+      expect(qsaSpy.mock.calls.filter(([selector]) => selector === '[id]')).toHaveLength(1);
+
+      // Duplicate IDs resolve to the first element in tree order
+      const dupMatches = queries.queryAllByLabelText('Duplicate Target');
+      expect(dupMatches).toHaveLength(1);
+      expect(dupMatches[0].getAttribute('data-order')).toBe('first');
+      expect(queries.getByLabelText('Duplicate Target').getAttribute('data-order')).toBe('first');
+
+      // Missing htmlFor target falls back to nested control
+      expect(queries.getByLabelText('Fallback Label').id).toBe('nested-fallback');
+
+      // Control matched by both aria-label and label[for] is deduplicated
+      expect(queries.queryAllByLabelText('Dedup Control')).toHaveLength(1);
+      expect(queries.getByLabelText('Dedup Control').id).toBe('dedup-target');
+    } finally {
+      qsSpy.mockRestore();
+      qsaSpy.mockRestore();
+    }
+  });
+
+  it('preserves space-joined direct text matching on non-leaf elements', () => {
+    const container = document.createElement('div');
+    const nonLeaf = document.createElement('div');
+    nonLeaf.setAttribute('data-testid', 'non-leaf');
+    nonLeaf.appendChild(document.createTextNode('Prefix'));
+    const child = document.createElement('span');
+    child.textContent = 'Inner';
+    nonLeaf.appendChild(child);
+    nonLeaf.appendChild(document.createTextNode('Suffix'));
+    container.appendChild(nonLeaf);
+
+    const emptyLeading = document.createElement('section');
+    emptyLeading.setAttribute('data-testid', 'empty-leading');
+    emptyLeading.appendChild(document.createTextNode(''));
+    emptyLeading.appendChild(document.createElement('b'));
+    emptyLeading.appendChild(document.createTextNode('Tail'));
+    container.appendChild(emptyLeading);
+
+    const queries = within(container);
+    expect(queries.getByText('Prefix Suffix')).toBe(nonLeaf);
+    expect(queries.queryAllByText('Prefix Suffix')).toEqual([nonLeaf]);
+    expect(queries.getByText('Inner')).toBe(child);
+    expect(queries.getByText(' Tail', { trim: false, collapseWhitespace: false })).toBe(
+      emptyLeading,
+    );
+  });
+
+  it('short-circuits all seven non-role queryBy* queries once a duplicate match is found', () => {
+    const container = document.createElement('div');
+    const itemCount = 10;
+    const html: string[] = [];
+    for (let i = 0; i < itemCount; i++) {
+      html.push(
+        `<div data-testid="dup-tid">` +
+          `<span class="dup-text">Same Text</span>` +
+          `<label for="dup-lbl-${i}">Same Label</label>` +
+          `<input id="dup-lbl-${i}" type="text" placeholder="Same Placeholder" value="Same Value" title="Same Title" />` +
+          `<select><option selected>Same Select</option><option>Other</option></select>` +
+          `<img src="a.png" alt="Same Alt" />` +
+          `</div>`,
+      );
+    }
+    container.innerHTML = html.join('');
+    const queries = within(container);
+
+    const assertEarlyExit = (
+      runQuery: (matcher: MatcherFunction) => unknown,
+      expectedText: string,
+      errorPattern: RegExp,
+    ): void => {
+      let calls = 0;
+      const countingMatcher: MatcherFunction = (content) => {
+        if (content === expectedText) {
+          calls++;
+          return true;
+        }
+        return false;
+      };
+      expect(() => runQuery(countingMatcher)).toThrow(errorPattern);
+      expect(calls).toBe(2);
+    };
+
+    assertEarlyExit(
+      (matcher) => queries.queryByText(matcher),
+      'Same Text',
+      /Found multiple elements with text:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByLabelText(matcher),
+      'Same Label',
+      /Found multiple form controls with label:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByTestId(matcher),
+      'dup-tid',
+      /Found multiple elements with data-testid:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByPlaceholderText(matcher),
+      'Same Placeholder',
+      /Found multiple elements with placeholder text:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByDisplayValue(matcher),
+      'Same Value',
+      /Found multiple elements with display value:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByDisplayValue(matcher),
+      'Same Select',
+      /Found multiple elements with display value:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByAltText(matcher),
+      'Same Alt',
+      /Found multiple elements with alt text:/,
+    );
+    assertEarlyExit(
+      (matcher) => queries.queryByTitle(matcher),
+      'Same Title',
+      /Found multiple elements with title:/,
+    );
+
+    // Also verify aria-label short-circuits before scanning <label> elements
+    const ariaContainer = document.createElement('div');
+    ariaContainer.innerHTML = `
+      <button type="button" aria-label="Shared">One</button>
+      <button type="button" aria-label="Shared">Two</button>
+      <label for="never-visited">Shared</label>
+      <input id="never-visited" type="text" />
+    `;
+    const ariaQsaSpy = vi.spyOn(ariaContainer, 'querySelectorAll');
+    try {
+      expect(() => within(ariaContainer).queryByLabelText('Shared')).toThrow(
+        /Found multiple form controls with label: Shared/,
+      );
+      expect(ariaQsaSpy.mock.calls.map(([sel]) => sel)).toEqual(['[aria-label]']);
+    } finally {
+      ariaQsaSpy.mockRestore();
+    }
+  });
 });

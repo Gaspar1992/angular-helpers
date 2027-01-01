@@ -1,7 +1,7 @@
 {
   "version": "https://jsonfeed.org/version/1.1",
   "title": "Angular Helpers Blog (Español)",
-  "home_page_url": "https://gaspar1992.github.io/angular-helpers/blog?lang=es",
+  "home_page_url": "https://gaspar1992.github.io/angular-helpers/es/blog",
   "feed_url": "https://gaspar1992.github.io/angular-helpers/feed-es.json",
   "description": "Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.",
   "language": "es",
