@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-web-apis';
+import { injectClipboardCopy } from '../../utils/clipboard-copy';
 import { HorizontalScrollButtonDirective } from '../../directives/horizontal-scroll-button.directive';
 import {
   HorizontalScrollStripDirective,
@@ -736,9 +736,8 @@ export class CodeWindowComponent {
   protected readonly hiddenCount = signal(0);
   protected readonly overflowMenuOpen = signal(false);
 
-  copied = signal(false);
-  private readonly clipboard = injectClipboard();
-  private readonly liveAnnouncer = inject(LiveAnnouncerService);
+  private readonly clipboardCopy = injectClipboardCopy({ resetMs: 2000 });
+  readonly copied = this.clipboardCopy.copied;
 
   constructor() {
     effect(() => {
@@ -898,11 +897,9 @@ export class CodeWindowComponent {
     const rawCode = active?.raw;
     if (!rawCode) return;
 
-    const ok = await this.clipboard.writeText(rawCode);
-    if (ok) {
-      this.copied.set(true);
-      this.liveAnnouncer.announce(`${active.title} code copied to clipboard`);
-      setTimeout(() => this.copied.set(false), 2000);
-    }
+    await this.clipboardCopy.copy({
+      text: rawCode,
+      successAnnouncement: `${active.title} code copied to clipboard`,
+    });
   }
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -695,5 +697,20 @@ export class AiToolDemoComponent {}`,
 
     expect(submitSpy).not.toHaveBeenCalled();
     submitSpy.mockRestore();
+  });
+
+  it('keeps the emitted StackBlitz fallback provider in exact parity with ai-demo-fallback.core.ts', () => {
+    const canonicalPath = resolve(import.meta.dirname, '..', 'ai', 'ai-demo-fallback.core.ts');
+    const canonicalSource = readFileSync(canonicalPath, 'utf8').replace(/\r\n/g, '\n');
+
+    const payload = service.buildPayload({
+      title: 'AI Parity Check',
+      packageName: '@angular-helpers/ai',
+      tsCode: AI_SNIPPETS.aiAgent.tsCode,
+      htmlCode: AI_SNIPPETS.aiAgent.htmlCode,
+      providers: AI_SNIPPETS.aiAgent.providers,
+    });
+
+    expect(payload.files['src/app/ai-demo-fallback.provider.ts']).toBe(canonicalSource);
   });
 });
