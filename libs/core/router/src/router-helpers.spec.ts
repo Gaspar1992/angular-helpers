@@ -11,10 +11,16 @@ import {
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRoute,
+  NavigationCancel,
   NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
   NavigationStart,
   provideRouter,
   Router,
+  RouterOutlet,
+  RoutesRecognized,
+  withRouterConfig,
   type Data,
   type Event as RouterEvent,
   type Params,
@@ -25,9 +31,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   injectFragment,
   injectNavigationEnd,
+  injectNavigationState,
   injectParams,
   injectQueryParams,
   injectRouteData,
+  injectRouteTitle,
   LINKED_QUERY_PARAM_CONFIG,
   linkedQueryParam,
   paramToBoolean,
@@ -1448,6 +1456,557 @@ describe('@angular-helpers/core/router', () => {
       await flushMicrotasks();
 
       expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('injectNavigationState', () => {
+    it('throws when called outside an injection context without an injector option', () => {
+      expect(() => injectNavigationState()).toThrow();
+    });
+
+    it('tracks idle, navigating, succeeded, cancelled, errored, and skipped lifecycle transitions', () => {
+      const events$ = new Subject<RouterEvent>();
+      const mockRouter = {
+        url: '/initial',
+        events: events$.asObservable(),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: Router, useValue: mockRouter }],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+
+      const nav = injectNavigationState({ injector: child });
+      expect(nav.status()).toBe('idle');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/initial');
+      expect(nav.targetUrl()).toBeNull();
+      expect(nav.error()).toBeNull();
+      expect(nav.event()).toBeNull();
+
+      // Unrelated router events are ignored
+      events$.next(new RoutesRecognized(1, '/next', '/next', {} as never));
+      expect(nav.status()).toBe('idle');
+      expect(nav.event()).toBeNull();
+
+      // NavigationStart -> navigating
+      const start1 = new NavigationStart(1, '/dashboard');
+      events$.next(start1);
+      expect(nav.status()).toBe('navigating');
+      expect(nav.isNavigating()).toBe(true);
+      expect(nav.url()).toBe('/initial');
+      expect(nav.targetUrl()).toBe('/dashboard');
+      expect(nav.error()).toBeNull();
+      expect(nav.event()).toBe(start1);
+
+      // NavigationEnd -> succeeded
+      const end1 = new NavigationEnd(1, '/dashboard', '/dashboard/overview');
+      events$.next(end1);
+      expect(nav.status()).toBe('succeeded');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/dashboard/overview');
+      expect(nav.targetUrl()).toBeNull();
+      expect(nav.error()).toBeNull();
+      expect(nav.event()).toBe(end1);
+
+      // NavigationCancel -> cancelled
+      events$.next(new NavigationStart(2, '/admin'));
+      const cancel2 = new NavigationCancel(2, '/admin', 'guard denied');
+      events$.next(cancel2);
+      expect(nav.status()).toBe('cancelled');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/dashboard/overview');
+      expect(nav.targetUrl()).toBeNull();
+      expect(nav.error()).toBeNull();
+      expect(nav.event()).toBe(cancel2);
+
+      // NavigationError -> errored with error payload
+      const boom = new Error('Resolver failed');
+      events$.next(new NavigationStart(3, '/broken'));
+      const error3 = new NavigationError(3, '/broken', boom);
+      events$.next(error3);
+      expect(nav.status()).toBe('errored');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/dashboard/overview');
+      expect(nav.targetUrl()).toBeNull();
+      expect(nav.error()).toBe(boom);
+      expect(nav.event()).toBe(error3);
+
+      // Subsequent NavigationStart clears previous error
+      const start4 = new NavigationStart(4, '/dashboard/overview');
+      events$.next(start4);
+      expect(nav.status()).toBe('navigating');
+      expect(nav.error()).toBeNull();
+
+      // NavigationSkipped -> skipped
+      const skipped4 = new NavigationSkipped(4, '/dashboard/overview', 'same url');
+      events$.next(skipped4);
+      expect(nav.status()).toBe('skipped');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.targetUrl()).toBeNull();
+      expect(nav.error()).toBeNull();
+      expect(nav.event()).toBe(skipped4);
+
+      // DestroyRef teardown unsubscribes cleanly
+      expect(events$.observed).toBe(true);
+      child.destroy();
+      expect(events$.observed).toBe(false);
+
+      events$.next(new NavigationStart(5, '/after-destroy'));
+      expect(nav.status()).toBe('skipped');
+      expect(nav.event()).toBe(skipped4);
+    });
+
+    it('returns stable idle fallbacks when Router or Router.events is absent (SSR / partial mock)', () => {
+      const serverInjector = Injector.create({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+      const navAbsent = injectNavigationState({ injector: serverInjector });
+      expect(navAbsent.status()).toBe('idle');
+      expect(navAbsent.isNavigating()).toBe(false);
+      expect(navAbsent.url()).toBeNull();
+      expect(navAbsent.targetUrl()).toBeNull();
+      expect(navAbsent.error()).toBeNull();
+      expect(navAbsent.event()).toBeNull();
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: Router, useValue: { url: '/ssr-path' } }],
+      });
+      TestBed.runInInjectionContext(() => {
+        const navNoEvents = injectNavigationState();
+        expect(navNoEvents.status()).toBe('idle');
+        expect(navNoEvents.isNavigating()).toBe(false);
+        expect(navNoEvents.url()).toBe('/ssr-path');
+      });
+    });
+
+    it('tracks real provideRouter navigations including guard cancellation and resolver errors', async () => {
+      @Component({
+        selector: 'test-nav-page',
+        template: `<p>page</p>`,
+      })
+      class NavPageComponent {}
+
+      const resolverError = new Error('load failed');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'home', component: NavPageComponent },
+            { path: 'blocked', component: NavPageComponent, canActivate: [() => false] },
+            {
+              path: 'failing',
+              component: NavPageComponent,
+              resolve: {
+                item: () => {
+                  throw resolverError;
+                },
+              },
+            },
+          ]),
+        ],
+      });
+
+      const nav = TestBed.runInInjectionContext(() => injectNavigationState());
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl('/home');
+      expect(nav.status()).toBe('succeeded');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/home');
+      expect(nav.event()).toBeInstanceOf(NavigationEnd);
+
+      await router.navigateByUrl('/blocked');
+      expect(nav.status()).toBe('cancelled');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.url()).toBe('/home');
+      expect(nav.event()).toBeInstanceOf(NavigationCancel);
+
+      await expect(router.navigateByUrl('/failing')).rejects.toThrow('load failed');
+      expect(nav.status()).toBe('errored');
+      expect(nav.isNavigating()).toBe(false);
+      expect(nav.error()).toBe(resolverError);
+      expect(nav.event()).toBeInstanceOf(NavigationError);
+    });
+  });
+
+  describe('injectRouteTitle', () => {
+    it('throws when called outside an injection context without an injector option', () => {
+      expect(() => injectRouteTitle()).toThrow();
+    });
+
+    it('initializes from ActivatedRoute.snapshot.title and updates reactively with transform and defaultValue', () => {
+      const title$ = new Subject<string | undefined>();
+      const snapshot: { title?: string } = { title: 'Dashboard' };
+      const stubRoute = {
+        snapshot,
+        title: title$.asObservable(),
+      } as unknown as Partial<ActivatedRoute>;
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stubRoute }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const transformFn = vi.fn((t: string) => t.toUpperCase());
+        const raw = injectRouteTitle();
+        const withDefault = injectRouteTitle({ defaultValue: 'Home' });
+        const upper = injectRouteTitle({ transform: transformFn });
+        const upperDefault = injectRouteTitle({
+          transform: (t) => `Page: ${t}`,
+          defaultValue: 'Page: Home',
+        });
+
+        expect(raw()).toBe('Dashboard');
+        expect(withDefault()).toBe('Dashboard');
+        expect(upper()).toBe('DASHBOARD');
+        expect(upperDefault()).toBe('Page: Dashboard');
+        expect(transformFn).toHaveBeenCalledTimes(1);
+
+        // Emitting identical value skips redundant transform
+        title$.next('Dashboard');
+        expect(transformFn).toHaveBeenCalledTimes(1);
+
+        // Emitting undefined falls back to defaultValue / undefined without calling transform
+        snapshot.title = undefined;
+        title$.next(undefined);
+        expect(raw()).toBeUndefined();
+        expect(withDefault()).toBe('Home');
+        expect(upper()).toBeUndefined();
+        expect(upperDefault()).toBe('Page: Home');
+        expect(transformFn).toHaveBeenCalledTimes(1);
+
+        // Emitting a new title updates all signals
+        snapshot.title = 'Settings';
+        title$.next('Settings');
+        expect(raw()).toBe('Settings');
+        expect(withDefault()).toBe('Settings');
+        expect(upper()).toBe('SETTINGS');
+        expect(upperDefault()).toBe('Page: Settings');
+        expect(transformFn).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('supports explicit injector and unsubscribes on DestroyRef teardown', () => {
+      const title$ = new Subject<string | undefined>();
+      const stubRoute = {
+        snapshot: { title: 'Overview' },
+        title: title$.asObservable(),
+      } as unknown as Partial<ActivatedRoute>;
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: ActivatedRoute, useValue: stubRoute }],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+
+      const title = injectRouteTitle({ injector: child });
+      expect(title()).toBe('Overview');
+      expect(title$.observed).toBe(true);
+
+      child.destroy();
+      expect(title$.observed).toBe(false);
+
+      title$.next('After Destroy');
+      expect(title()).toBe('Overview');
+    });
+
+    it('falls back cleanly when ActivatedRoute or title stream is absent (SSR)', () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        expect(injectRouteTitle()()).toBeUndefined();
+        expect(injectRouteTitle({ defaultValue: 'Home' })()).toBe('Home');
+        expect(injectRouteTitle({ transform: (t) => t.length })()).toBeUndefined();
+        expect(injectRouteTitle({ transform: (t) => t.length, defaultValue: 0 })()).toBe(0);
+      });
+    });
+
+    it('tracks static and resolved route titles across real provideRouter navigations', async () => {
+      @Component({
+        selector: 'test-title-page',
+        template: `<h1>{{ title() }}</h1>`,
+      })
+      class TitlePageComponent {
+        readonly title = injectRouteTitle({ defaultValue: 'Untitled' });
+      }
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'about', component: TitlePageComponent, title: 'About Us' },
+            {
+              path: 'users/:name',
+              component: TitlePageComponent,
+              title: (route) => `User: ${route.paramMap.get('name') ?? 'Unknown'}`,
+            },
+            { path: 'plain', component: TitlePageComponent },
+          ]),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      const about = await harness.navigateByUrl('/about', TitlePageComponent);
+      expect(about.title()).toBe('About Us');
+
+      const user = await harness.navigateByUrl('/users/ada', TitlePageComponent);
+      expect(user.title()).toBe('User: ada');
+
+      const userNext = await harness.navigateByUrl('/users/grace', TitlePageComponent);
+      expect(userNext.title()).toBe('User: grace');
+
+      const plain = await harness.navigateByUrl('/plain', TitlePageComponent);
+      expect(plain.title()).toBe('Untitled');
+    });
+  });
+
+  describe('injectParams & injectRouteData hierarchy scope', () => {
+    it('resolves self, ancestors, descendants, and all scopes with root-to-leaf precedence and DestroyRef cleanup', () => {
+      const rootParams$ = new Subject<Params>();
+      const selfParams$ = new Subject<Params>();
+      const selfData$ = new Subject<Data>();
+      const events$ = new Subject<RouterEvent>();
+
+      const rootRoute = {
+        snapshot: {
+          params: { orgId: 'acme', shared: 'root' },
+          data: { section: 'root', layout: 'shell' },
+        },
+        params: rootParams$.asObservable(),
+        data: new Subject<Data>().asObservable(),
+        parent: null,
+        children: [] as Partial<ActivatedRoute>[],
+        firstChild: null as Partial<ActivatedRoute> | null,
+      } as unknown as Partial<ActivatedRoute>;
+
+      const childRoute = {
+        snapshot: {
+          params: { itemId: '42', shared: 'child' },
+          data: { section: 'child', detail: true },
+        },
+        params: new Subject<Params>().asObservable(),
+        data: new Subject<Data>().asObservable(),
+        parent: null as Partial<ActivatedRoute> | null,
+        children: [] as Partial<ActivatedRoute>[],
+        firstChild: null,
+      } as unknown as Partial<ActivatedRoute>;
+
+      const selfRoute = {
+        snapshot: {
+          params: { teamId: 'eng', shared: 'self' },
+          data: { section: 'self', role: 'editor' },
+        },
+        params: selfParams$.asObservable(),
+        data: selfData$.asObservable(),
+        parent: rootRoute,
+        children: [childRoute],
+        firstChild: childRoute,
+      } as unknown as Partial<ActivatedRoute>;
+
+      (rootRoute as { children: Partial<ActivatedRoute>[] }).children = [selfRoute];
+      (rootRoute as { firstChild: Partial<ActivatedRoute> | null }).firstChild = selfRoute;
+      (childRoute as { parent: Partial<ActivatedRoute> | null }).parent = selfRoute;
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ActivatedRoute, useValue: selfRoute },
+          {
+            provide: Router,
+            useValue: { url: '/orgs/acme/teams/eng/items/42', events: events$.asObservable() },
+          },
+        ],
+      });
+
+      const parentInjector = TestBed.inject(EnvironmentInjector);
+      const childInjector = createEnvironmentInjector([], parentInjector);
+
+      const selfOnlyOrg = injectParams('orgId', { injector: childInjector });
+      const ancestorOrg = injectParams('orgId', { scope: 'ancestors', injector: childInjector });
+      const ancestorShared = injectParams('shared', {
+        scope: 'ancestors',
+        injector: childInjector,
+      });
+      const descendantItem = injectParams('itemId', {
+        scope: 'descendants',
+        transform: Number,
+        defaultValue: 0,
+        injector: childInjector,
+      });
+      const descendantShared = injectParams('shared', {
+        scope: 'descendants',
+        injector: childInjector,
+      });
+      const allParams = injectParams({ scope: 'all', injector: childInjector });
+
+      const ancestorLayout = injectRouteData<string>('layout', {
+        scope: 'ancestors',
+        injector: childInjector,
+      });
+      const descendantDetail = injectRouteData<boolean>('detail', {
+        scope: 'descendants',
+        injector: childInjector,
+      });
+      const allData = injectRouteData({ scope: 'all', injector: childInjector });
+
+      expect(selfOnlyOrg()).toBeUndefined();
+      expect(ancestorOrg()).toBe('acme');
+      expect(ancestorShared()).toBe('self');
+      expect(descendantItem()).toBe(42);
+      expect(descendantShared()).toBe('child');
+      expect(allParams()).toEqual({
+        orgId: 'acme',
+        teamId: 'eng',
+        itemId: '42',
+        shared: 'child',
+      });
+      expect(ancestorLayout()).toBe('shell');
+      expect(descendantDetail()).toBe(true);
+      expect(allData()).toEqual({
+        layout: 'shell',
+        role: 'editor',
+        detail: true,
+        section: 'child',
+      });
+
+      // Mutating ancestor/descendant snapshots and emitting NavigationEnd refreshes scoped signals
+      (rootRoute.snapshot as { params: Params }).params = { orgId: 'beta', shared: 'root' };
+      (childRoute.snapshot as { params: Params; data: Data }).params = {
+        itemId: '99',
+        shared: 'child-v2',
+      };
+      (childRoute.snapshot as { params: Params; data: Data }).data = {
+        section: 'child-v2',
+        detail: false,
+      };
+      events$.next(
+        new NavigationEnd(1, '/orgs/beta/teams/eng/items/99', '/orgs/beta/teams/eng/items/99'),
+      );
+
+      expect(ancestorOrg()).toBe('beta');
+      expect(descendantItem()).toBe(99);
+      expect(descendantShared()).toBe('child-v2');
+      expect(allParams()).toEqual({
+        orgId: 'beta',
+        teamId: 'eng',
+        itemId: '99',
+        shared: 'child-v2',
+      });
+      expect(descendantDetail()).toBe(false);
+      expect(allData()).toEqual({
+        layout: 'shell',
+        role: 'editor',
+        detail: false,
+        section: 'child-v2',
+      });
+
+      // Local emission also updates scoped signals
+      (selfRoute.snapshot as { params: Params }).params = { teamId: 'platform', shared: 'self' };
+      selfParams$.next({ teamId: 'platform', shared: 'self' });
+      expect(allParams()).toEqual({
+        orgId: 'beta',
+        teamId: 'platform',
+        itemId: '99',
+        shared: 'child-v2',
+      });
+
+      // DestroyRef teardown unsubscribes all local and router subscriptions
+      expect(selfParams$.observed).toBe(true);
+      expect(selfData$.observed).toBe(true);
+      expect(events$.observed).toBe(true);
+      childInjector.destroy();
+      expect(selfParams$.observed).toBe(false);
+      expect(selfData$.observed).toBe(false);
+      expect(events$.observed).toBe(false);
+    });
+
+    it('resolves ancestor and descendant params and data across nested provideRouter transitions under emptyOnly paramsInheritanceStrategy', async () => {
+      @Component({
+        selector: 'test-scoped-child',
+        template: `<p>{{ orgId() }}-{{ projectId() }}-{{ section() }}</p>`,
+      })
+      class ScopedChildComponent {
+        readonly localOrgId = injectParams('orgId');
+        readonly orgId = injectParams('orgId', { scope: 'ancestors' });
+        readonly projectId = injectParams('projectId', { transform: Number, defaultValue: 0 });
+        readonly layout = injectRouteData<string>('layout', { scope: 'ancestors' });
+        readonly section = injectRouteData<string>('section', { scope: 'all' });
+        readonly allParams = injectParams({ scope: 'all' });
+      }
+
+      @Component({
+        selector: 'test-scoped-layout',
+        imports: [RouterOutlet],
+        template: `<router-outlet />`,
+      })
+      class ScopedLayoutComponent {
+        readonly orgId = injectParams('orgId');
+        readonly activeProjectId = injectParams('projectId', {
+          scope: 'descendants',
+          transform: Number,
+          defaultValue: 0,
+        });
+        readonly activeSection = injectRouteData<string>('section', { scope: 'descendants' });
+        readonly allData = injectRouteData({ scope: 'all' });
+      }
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter(
+            [
+              {
+                path: 'orgs/:orgId',
+                component: ScopedLayoutComponent,
+                data: { section: 'org', layout: 'workspace-shell' },
+                children: [
+                  {
+                    path: 'projects/:projectId',
+                    component: ScopedChildComponent,
+                    data: { section: 'project', detail: true },
+                  },
+                ],
+              },
+            ],
+            withRouterConfig({ paramsInheritanceStrategy: 'emptyOnly' }),
+          ),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      const layout = await harness.navigateByUrl('/orgs/acme/projects/10', ScopedLayoutComponent);
+      const childDebug = harness.routeDebugElement?.children.find(
+        (el) => el.componentInstance instanceof ScopedChildComponent,
+      );
+      const child = childDebug?.componentInstance as ScopedChildComponent;
+
+      expect(layout.orgId()).toBe('acme');
+      expect(layout.activeProjectId()).toBe(10);
+      expect(layout.activeSection()).toBe('project');
+      expect(layout.allData()).toEqual({
+        section: 'project',
+        layout: 'workspace-shell',
+        detail: true,
+      });
+
+      // Under default 'emptyOnly' inheritance, local child route does not receive :orgId
+      expect(child.localOrgId()).toBeUndefined();
+      expect(child.orgId()).toBe('acme');
+      expect(child.projectId()).toBe(10);
+      expect(child.layout()).toBe('workspace-shell');
+      expect(child.section()).toBe('project');
+      expect(child.allParams()).toEqual({ orgId: 'acme', projectId: '10' });
+
+      // Navigating updates both ancestor and descendant scoped signals
+      await harness.navigateByUrl('/orgs/beta/projects/25', ScopedLayoutComponent);
+      expect(layout.orgId()).toBe('beta');
+      expect(layout.activeProjectId()).toBe(25);
+      expect(child.orgId()).toBe('beta');
+      expect(child.projectId()).toBe(25);
+      expect(child.allParams()).toEqual({ orgId: 'beta', projectId: '25' });
     });
   });
 });

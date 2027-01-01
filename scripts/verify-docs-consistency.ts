@@ -133,6 +133,8 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   ]),
   // Internal state token linking SignalState -> WritableSignal
   'core/state': new Set(['STATE_SOURCE']),
+  // New @angular-helpers/core/router helpers whose apps/web docs are tracked separately
+  'core/router': new Set(['injectNavigationState', 'injectRouteTitle']),
   // Pure low-level binary/id/websocket protocol utilities shared internally across packages
   'core/utils': new Set([
     'detectTransferables',
