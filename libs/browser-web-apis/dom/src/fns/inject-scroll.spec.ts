@@ -660,4 +660,288 @@ describe('injectScroll', () => {
       expect(docEl.scrollTop).toBe(34);
     });
   });
+
+  it('should cache layout orientation per scroll gesture for both coalesce: true and coalesce: false', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+      direction: 'ltr',
+      display: 'block',
+      flexDirection: 'row',
+    } as CSSStyleDeclaration);
+
+    const elCoalesced = createScrollableElement();
+    const elSync = createScrollableElement();
+
+    TestBed.runInInjectionContext(() => {
+      // Default coalesce: true
+      const coalescedRef = injectScroll(elCoalesced, { idle: 150 });
+      // Initial attach calls getComputedStyle once
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      styleSpy.mockClear();
+
+      for (let frame = 1; frame <= 20; frame++) {
+        elCoalesced.scrollTop = frame * 20;
+        elCoalesced.dispatchEvent(new Event('scroll'));
+        flushAnimationFrames(frame * 16);
+      }
+
+      expect(coalescedRef.y()).toBe(400);
+      expect(coalescedRef.isScrolling()).toBe(true);
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+
+      // coalesce: false
+      styleSpy.mockClear();
+      const syncRef = injectScroll(elSync, { coalesce: false, idle: 150 });
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      styleSpy.mockClear();
+
+      for (let frame = 1; frame <= 20; frame++) {
+        elSync.scrollTop = frame * 20;
+        elSync.dispatchEvent(new Event('scroll'));
+      }
+
+      expect(syncRef.y()).toBe(400);
+      expect(syncRef.isScrolling()).toBe(true);
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should clear cached layout orientation after idle stop and pick up style changes on the next gesture', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    let currentStyle: Partial<CSSStyleDeclaration> = {
+      direction: 'ltr',
+      display: 'block',
+      flexDirection: 'row',
+    };
+    const styleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation(() => currentStyle as CSSStyleDeclaration);
+
+    const el = createScrollableElement({
+      scrollWidth: 1000,
+      scrollHeight: 1000,
+      clientWidth: 200,
+      clientHeight: 200,
+      scrollLeft: 0,
+      scrollTop: 0,
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectScroll(el, { idle: 100 });
+      styleSpy.mockClear();
+
+      // First gesture (LTR)
+      el.scrollTop = 100;
+      el.dispatchEvent(new Event('scroll'));
+      flushAnimationFrames(16);
+      el.scrollTop = 200;
+      el.dispatchEvent(new Event('scroll'));
+      flushAnimationFrames(32);
+
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      expect(ref.arrivedState()).toEqual({ left: true, right: false, top: false, bottom: false });
+
+      // Wait for idle timeout to clear cache
+      vi.advanceTimersByTime(100);
+      expect(ref.isScrolling()).toBe(false);
+
+      // Update container styles to RTL + column-reverse before the next gesture
+      currentStyle = {
+        direction: 'rtl',
+        display: 'flex',
+        flexDirection: 'column-reverse',
+      };
+
+      // Second gesture should re-read getComputedStyle once and reflect updated flags
+      el.scrollLeft = 0;
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event('scroll'));
+      flushAnimationFrames(148);
+      el.scrollLeft = -800;
+      el.scrollTop = -800;
+      el.dispatchEvent(new Event('scroll'));
+      flushAnimationFrames(164);
+
+      expect(styleSpy).toHaveBeenCalledTimes(2);
+      expect(ref.arrivedState()).toEqual({ left: true, right: false, top: true, bottom: false });
+    });
+  });
+
+  it('should immediately refresh layout orientation on measure() even while isScrolling is true', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    let currentStyle: Partial<CSSStyleDeclaration> = {
+      direction: 'ltr',
+      display: 'block',
+      flexDirection: 'row',
+    };
+    const styleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation(() => currentStyle as CSSStyleDeclaration);
+
+    const el = createScrollableElement({
+      scrollWidth: 1000,
+      scrollHeight: 1000,
+      clientWidth: 200,
+      clientHeight: 200,
+      scrollLeft: 0,
+      scrollTop: 0,
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectScroll(el, { coalesce: false, idle: 200 });
+      styleSpy.mockClear();
+
+      // Start scrolling in LTR
+      el.scrollTop = 100;
+      el.dispatchEvent(new Event('scroll'));
+      expect(ref.isScrolling()).toBe(true);
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      expect(ref.arrivedState()).toEqual({ left: true, right: false, top: false, bottom: false });
+
+      // Switch to RTL + column-reverse mid-gesture and explicitly call measure()
+      currentStyle = {
+        direction: 'rtl',
+        display: 'flex',
+        flexDirection: 'column-reverse',
+      };
+      el.scrollLeft = 0;
+      el.scrollTop = 0;
+      ref.measure();
+
+      expect(styleSpy).toHaveBeenCalledTimes(2);
+      expect(ref.isScrolling()).toBe(true);
+      expect(ref.arrivedState()).toEqual({ left: false, right: true, top: false, bottom: true });
+
+      // Subsequent scroll frame in the same gesture reuses the freshly measured orientation
+      el.scrollLeft = -800;
+      el.scrollTop = -800;
+      el.dispatchEvent(new Event('scroll'));
+      expect(styleSpy).toHaveBeenCalledTimes(2);
+      expect(ref.arrivedState()).toEqual({ left: true, right: false, top: true, bottom: false });
+    });
+  });
+
+  it('should invalidate cached layout orientation on Signal target swap, styleElement change, and handle getComputedStyle errors', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const el1 = createScrollableElement({ scrollLeft: 0, scrollTop: 0 });
+    const el2 = createScrollableElement({ scrollLeft: 0, scrollTop: 0 });
+    const targetSig = signal<HTMLElement | null>(el1 as HTMLElement);
+
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      if (element === el2) {
+        return {
+          direction: 'rtl',
+          display: 'flex',
+          flexDirection: 'row-reverse',
+        } as CSSStyleDeclaration;
+      }
+      return {
+        direction: 'ltr',
+        display: 'block',
+        flexDirection: 'row',
+      } as CSSStyleDeclaration;
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const ref = injectScroll(targetSig, { coalesce: false, idle: 200 });
+      TestBed.tick();
+      styleSpy.mockClear();
+
+      // Scroll on el1 (LTR)
+      el1.scrollLeft = 100;
+      el1.dispatchEvent(new Event('scroll'));
+      el1.scrollLeft = 200;
+      el1.dispatchEvent(new Event('scroll'));
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      expect(styleSpy).toHaveBeenCalledWith(el1);
+
+      // Swap reactive target mid-gesture to el2 (RTL + row-reverse)
+      targetSig.set(el2 as HTMLElement);
+      TestBed.tick();
+      // Attach measure reads el2 styles immediately
+      expect(ref.arrivedState()).toEqual({ left: false, right: true, top: true, bottom: false });
+      expect(styleSpy).toHaveBeenLastCalledWith(el2);
+
+      // Subsequent gesture on el2 calls getComputedStyle once for el2
+      styleSpy.mockClear();
+      el2.scrollLeft = -800;
+      el2.dispatchEvent(new Event('scroll'));
+      el2.scrollLeft = -800;
+      el2.dispatchEvent(new Event('scroll'));
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      expect(styleSpy).toHaveBeenCalledWith(el2);
+      expect(ref.arrivedState()).toEqual({ left: true, right: false, top: true, bottom: false });
+
+      // Changing styleElement on the same target (e.g., Document.documentElement swap) invalidates cache
+      const mockDocEl1 = createScrollableElement({ scrollLeft: 0, scrollTop: 0 });
+      const mockDocEl2 = createScrollableElement({ scrollLeft: 0, scrollTop: 0 });
+      const listeners = new Map<string, EventListener>();
+      let activeDocEl: Element = mockDocEl1;
+      const mockDoc = {
+        nodeType: 9,
+        get scrollingElement() {
+          return activeDocEl;
+        },
+        get documentElement() {
+          return activeDocEl;
+        },
+        addEventListener: (type: string, listener: EventListener) => {
+          listeners.set(type, listener);
+        },
+        removeEventListener: (type: string) => {
+          listeners.delete(type);
+        },
+      } as unknown as Document;
+
+      styleSpy.mockImplementation((element) => {
+        if (element === mockDocEl2) {
+          return {
+            direction: 'rtl',
+            display: 'flex',
+            flexDirection: 'column-reverse',
+          } as CSSStyleDeclaration;
+        }
+        return {
+          direction: 'ltr',
+          display: 'block',
+          flexDirection: 'row',
+        } as CSSStyleDeclaration;
+      });
+
+      const docRef = injectScroll(mockDoc, { coalesce: false, idle: 200 });
+      styleSpy.mockClear();
+
+      mockDocEl1.scrollTop = 100;
+      listeners.get('scroll')?.(new Event('scroll'));
+      expect(styleSpy).toHaveBeenCalledTimes(1);
+      expect(styleSpy).toHaveBeenCalledWith(mockDocEl1);
+
+      // Swap underlying documentElement mid-gesture
+      activeDocEl = mockDocEl2;
+      listeners.get('scroll')?.(new Event('scroll'));
+      expect(styleSpy).toHaveBeenCalledTimes(2);
+      expect(styleSpy).toHaveBeenLastCalledWith(mockDocEl2);
+      expect(docRef.arrivedState()).toEqual({ left: false, right: true, top: false, bottom: true });
+
+      // getComputedStyle error falls back to default LTR non-reversed flags without throwing
+      const errEl = createScrollableElement({ scrollLeft: 0, scrollTop: 0 });
+      styleSpy.mockImplementation(() => {
+        throw new Error('Restricted style access');
+      });
+      const errRef = injectScroll(errEl, { coalesce: false });
+      expect(errRef.arrivedState()).toEqual({ left: true, right: false, top: true, bottom: false });
+    });
+  });
 });
