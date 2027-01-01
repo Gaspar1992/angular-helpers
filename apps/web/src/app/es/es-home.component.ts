@@ -252,78 +252,100 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
 
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             @for (pkg of packages; track pkg.npmPackage) {
-              <article
-                class="demo-card demo-card-interactive flex flex-col gap-3.5 p-5 h-full min-w-0"
-                data-testid="es-package-card"
-              >
-                <div class="flex items-start gap-3 min-w-0">
+              @if (pkg.name === 'schematics') {
+                <article
+                  class="demo-card demo-card-interactive flex flex-col gap-3.5 xl:gap-5 p-5 xl:p-6 h-full min-w-0 xl:col-span-3"
+                  data-testid="es-package-card"
+                >
                   <div
-                    class="p-2 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
+                    class="grid grid-cols-1 xl:grid-cols-2 gap-3.5 xl:gap-8 xl:items-start min-w-0"
+                    data-testid="es-schematics-banner-grid"
                   >
-                    <app-package-icon [pkg]="pkg.name" [size]="26" />
-                  </div>
-                  <div class="min-w-0">
-                    <h3
-                      class="text-lg font-black text-base-content m-0 leading-snug break-words flex flex-wrap items-center gap-2"
-                    >
-                      {{ pkg.title }}
-                      @if (isNextChannel(pkg.npmPackage)) {
-                        <span
-                          class="badge badge-sm badge-warning font-mono shrink-0"
-                          data-testid="es-package-channel-badge"
-                          title="Prelanzamiento (@next)"
+                    <div class="flex flex-col gap-3.5 min-w-0">
+                      <div class="flex items-start gap-3 min-w-0">
+                        <div
+                          class="p-2 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
                         >
-                          Prelanzamiento (&#64;next)
-                        </span>
+                          <app-package-icon [pkg]="pkg.name" [size]="26" />
+                        </div>
+                        <div class="min-w-0">
+                          <h3
+                            class="text-lg xl:text-xl font-black text-base-content m-0 leading-snug break-words flex flex-wrap items-center gap-2"
+                          >
+                            {{ pkg.title }}
+                            @if (isNextChannel(pkg.npmPackage)) {
+                              <span
+                                class="badge badge-sm badge-warning font-mono shrink-0"
+                                data-testid="es-package-channel-badge"
+                                title="Prelanzamiento (@next)"
+                              >
+                                Prelanzamiento (&#64;next)
+                              </span>
+                            }
+                          </h3>
+                          <code
+                            class="inline-block mt-1 max-w-full rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary break-words"
+                          >
+                            {{ pkg.npmPackage }}
+                          </code>
+                        </div>
+                      </div>
+
+                      @if (pkg.tags.length) {
+                        <div class="flex flex-wrap gap-1.5">
+                          @for (tag of pkg.tags; track tag) {
+                            <span
+                              class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                            >
+                              {{ tag }}
+                            </span>
+                          }
+                        </div>
                       }
-                    </h3>
-                    <code
-                      class="inline-block mt-1 max-w-full rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary break-words"
+
+                      <p class="text-sm text-base-content/80 leading-relaxed m-0 max-w-prose">
+                        {{ pkg.description }}
+                      </p>
+                    </div>
+
+                    <div
+                      class="flex flex-col gap-3.5 min-w-0 xl:rounded-2xl xl:border xl:border-base-content/10 xl:bg-base-100/60 xl:p-5"
+                      data-testid="es-schematics-highlights-panel"
                     >
-                      {{ pkg.npmPackage }}
-                    </code>
-                  </div>
-                </div>
-
-                @if (pkg.tags.length) {
-                  <div class="flex flex-wrap gap-1.5">
-                    @for (tag of pkg.tags; track tag) {
-                      <span
-                        class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                      <h4
+                        class="hidden xl:block text-xs font-bold uppercase tracking-wider text-base-content/70 m-0"
                       >
-                        {{ tag }}
-                      </span>
-                    }
+                        Generadores incluidos
+                      </h4>
+                      <ul
+                        class="list-none m-0 p-0 space-y-1.5 xl:space-y-2 text-xs xl:text-sm text-base-content/75"
+                      >
+                        @for (item of pkg.highlights; track item) {
+                          <li class="flex items-start gap-2 min-w-0">
+                            <span
+                              class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                              aria-hidden="true"
+                            ></span>
+                            <span class="min-w-0 break-words">{{ item }}</span>
+                          </li>
+                        }
+                      </ul>
+
+                      <app-package-install-command
+                        [npmPackage]="pkg.npmPackage"
+                        variant="card"
+                        locale="es"
+                        commandTestId="es-package-install-cmd"
+                        buttonTestId="es-package-copy-btn"
+                        analyticsSource="es-package-card"
+                      />
+                    </div>
                   </div>
-                }
 
-                <p class="text-sm text-base-content/80 leading-relaxed m-0">
-                  {{ pkg.description }}
-                </p>
-
-                <ul class="list-none m-0 p-0 space-y-1.5 text-xs text-base-content/75">
-                  @for (item of pkg.highlights; track item) {
-                    <li class="flex items-start gap-2 min-w-0">
-                      <span
-                        class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                        aria-hidden="true"
-                      ></span>
-                      <span class="min-w-0 break-words">{{ item }}</span>
-                    </li>
-                  }
-                </ul>
-
-                <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2.5">
-                  <app-package-install-command
-                    [npmPackage]="pkg.npmPackage"
-                    variant="card"
-                    locale="es"
-                    commandTestId="es-package-install-cmd"
-                    buttonTestId="es-package-copy-btn"
-                    analyticsSource="es-package-card"
-                  />
-
-                  <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    class="mt-auto pt-3 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2"
+                    data-testid="es-schematics-card-footer"
+                  >
                     <a
                       [routerLink]="pkg.docsLink"
                       class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -349,8 +371,108 @@ import { ES_PACKAGES, README_ES_GITHUB_URL } from './es-packages.data';
                       </a>
                     }
                   </div>
-                </div>
-              </article>
+                </article>
+              } @else {
+                <article
+                  class="demo-card demo-card-interactive flex flex-col gap-3.5 p-5 h-full min-w-0"
+                  data-testid="es-package-card"
+                >
+                  <div class="flex items-start gap-3 min-w-0">
+                    <div
+                      class="p-2 bg-base-100/70 rounded-xl border border-base-content/10 shadow-sm shrink-0"
+                    >
+                      <app-package-icon [pkg]="pkg.name" [size]="26" />
+                    </div>
+                    <div class="min-w-0">
+                      <h3
+                        class="text-lg font-black text-base-content m-0 leading-snug break-words flex flex-wrap items-center gap-2"
+                      >
+                        {{ pkg.title }}
+                        @if (isNextChannel(pkg.npmPackage)) {
+                          <span
+                            class="badge badge-sm badge-warning font-mono shrink-0"
+                            data-testid="es-package-channel-badge"
+                            title="Prelanzamiento (@next)"
+                          >
+                            Prelanzamiento (&#64;next)
+                          </span>
+                        }
+                      </h3>
+                      <code
+                        class="inline-block mt-1 max-w-full rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary break-words"
+                      >
+                        {{ pkg.npmPackage }}
+                      </code>
+                    </div>
+                  </div>
+
+                  @if (pkg.tags.length) {
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (tag of pkg.tags; track tag) {
+                        <span
+                          class="inline-flex items-center whitespace-nowrap rounded-full border border-base-content/10 bg-base-content/5 px-2.5 py-0.5 text-xs font-medium text-base-content/80"
+                        >
+                          {{ tag }}
+                        </span>
+                      }
+                    </div>
+                  }
+
+                  <p class="text-sm text-base-content/80 leading-relaxed m-0">
+                    {{ pkg.description }}
+                  </p>
+
+                  <ul class="list-none m-0 p-0 space-y-1.5 text-xs text-base-content/75">
+                    @for (item of pkg.highlights; track item) {
+                      <li class="flex items-start gap-2 min-w-0">
+                        <span
+                          class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                          aria-hidden="true"
+                        ></span>
+                        <span class="min-w-0 break-words">{{ item }}</span>
+                      </li>
+                    }
+                  </ul>
+
+                  <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2.5">
+                    <app-package-install-command
+                      [npmPackage]="pkg.npmPackage"
+                      variant="card"
+                      locale="es"
+                      commandTestId="es-package-install-cmd"
+                      buttonTestId="es-package-copy-btn"
+                      analyticsSource="es-package-card"
+                    />
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <a
+                        [routerLink]="pkg.docsLink"
+                        class="inline-flex items-center gap-1 min-h-11 sm:min-h-9 px-2 -ml-2 rounded-lg text-xs sm:text-sm font-semibold text-base-content/80 hover:text-base-content hover:bg-base-content/5 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                      >
+                        <span>Documentación</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                      @if (pkg.demoLink) {
+                        <a
+                          [routerLink]="pkg.demoLink"
+                          class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 no-underline whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            class="w-3 h-3 fill-current shrink-0"
+                            viewBox="0 0 16 16"
+                          >
+                            <path
+                              d="M4 3.2v9.6a.6.6 0 0 0 .92.5l7.4-4.8a.6.6 0 0 0 0-1L4.92 2.7A.6.6 0 0 0 4 3.2z"
+                            ></path>
+                          </svg>
+                          <span>Demo</span>
+                        </a>
+                      }
+                    </div>
+                  </div>
+                </article>
+              }
             }
           </div>
         </div>
