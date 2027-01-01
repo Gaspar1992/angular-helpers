@@ -23,8 +23,8 @@ import {
   AI_SSR_SUPPORT,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { wrapAiSessionWithInterceptors } from './ai-interceptors';
-import { applyDiAiMiddleware } from './ai-middleware';
+import { applyDiAiInterceptors } from './ai-interceptors';
+import { resolveDiAiInterceptors } from './ai-middleware';
 import {
   type ResolvedAiProviderCandidate,
   collectRegisteredAiProviders,
@@ -155,11 +155,12 @@ export function createAiSessionControllerFromDeps(
     fallbackProvider,
     registeredProviders,
   );
+  const resolvedInterceptors = resolveDiAiInterceptors(interceptors, middlewares);
   const wrappedProviders: readonly AiRegisteredProvider[] =
-    middlewares && middlewares.length > 0
+    resolvedInterceptors.length > 0
       ? rawProviders.map((entry) => ({
           id: entry.id,
-          provider: applyDiAiMiddleware(entry.provider, middlewares, entry.id),
+          provider: applyDiAiInterceptors(entry.provider, resolvedInterceptors, injector, entry.id),
         }))
       : rawProviders;
   // Built-in browser Prompt API providers are never eligible on non-browser (SSR) platforms.
@@ -230,25 +231,6 @@ export function createAiSessionControllerFromDeps(
     };
     probe.then(clearPendingProvider, clearPendingProvider);
     return probe;
-  }
-
-  function wrapSession(session: AiSession, entry: AiRegisteredProvider): AiSession {
-    if (!interceptors || interceptors.length === 0) {
-      return session;
-    }
-    const tools =
-      options.tools === 'registered'
-        ? toolRegistry?.tools()
-        : Array.isArray(options.tools)
-          ? options.tools
-          : undefined;
-    return wrapAiSessionWithInterceptors(session, {
-      providerId: entry.id,
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      ...(tools !== undefined ? { tools } : {}),
-      interceptors,
-      injector,
-    });
   }
 
   function createSessionWithFailover(
@@ -331,7 +313,7 @@ export function createAiSessionControllerFromDeps(
         signal: abortController.signal,
       });
 
-      const { session: rawSession, entry } = await createSessionWithFailover(
+      const { session, entry } = await createSessionWithFailover(
         provider,
         sessionOptions,
         epoch,
@@ -339,19 +321,18 @@ export function createAiSessionControllerFromDeps(
       );
 
       if (destroyed) {
-        rawSession.destroy();
+        session.destroy();
         throw new Error(`${callerName}: handle was destroyed during session creation.`);
       }
       if (epoch !== sessionEpoch) {
-        rawSession.destroy();
+        session.destroy();
         throw new Error(`${callerName}: session was reset during session creation.`);
       }
       if (abortController.signal.aborted) {
-        rawSession.destroy();
+        session.destroy();
         throw createAbortError(abortController.signal);
       }
 
-      const session = wrapSession(rawSession, entry);
       activeProvider = entry;
       activeSession = session;
       providerKind.set(entry.provider.kind);
@@ -436,7 +417,7 @@ export function createAiSessionControllerFromDeps(
       created.session.destroy();
       throw new Error(`${callerName}: handle was destroyed during session clone.`);
     }
-    return { session: wrapSession(created.session, created.entry), provider: created.entry };
+    return { session: created.session, provider: created.entry };
   }
 
   function destroy(): void {
@@ -539,7 +520,7 @@ export function createAiSessionControllerFromDeps(
         created.session.destroy();
         throw createAbortError(signal);
       }
-      return wrapSession(created.session, created.entry);
+      return created.session;
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
