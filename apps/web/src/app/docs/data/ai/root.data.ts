@@ -54,6 +54,51 @@ export const AI_ROOT_SERVICES: ServiceDoc[] = [
         returns: 'AiProviderMiddleware',
       },
       {
+        name: 'createAiTelemetryInterceptor',
+        signature:
+          'createAiTelemetryInterceptor(options: AiTelemetryInterceptorOptions): AiInterceptorFn',
+        description: `Creates a tree-shakable functional \`AiInterceptorFn\` emitting \`onStart\`, \`onFinish\`, and \`onError\` lifecycle events with OpenTelemetry GenAI attributes across unary, streaming, and short-circuited turns.`,
+        returns: 'AiInterceptorFn',
+      },
+      {
+        name: 'createAiRetryInterceptor',
+        signature: 'createAiRetryInterceptor(options?: AiRetryInterceptorOptions): AiInterceptorFn',
+        description: `Creates a tree-shakable functional \`AiInterceptorFn\` that retries transient HTTP 429 and 5xx errors with exponential backoff while respecting \`AbortSignal\` cancellation.`,
+        returns: 'AiInterceptorFn',
+      },
+      {
+        name: 'createAiCacheInterceptor',
+        signature: 'createAiCacheInterceptor(options?: AiCacheInterceptorOptions): AiInterceptorFn',
+        description: `Creates a tree-shakable functional \`AiInterceptorFn\` with in-memory TTL/LRU caching for unary and streaming responses while respecting \`AbortSignal\` during cached stream replays.`,
+        returns: 'AiInterceptorFn',
+      },
+      {
+        name: 'createAiRateLimitInterceptor',
+        signature:
+          'createAiRateLimitInterceptor(options: AiRateLimitInterceptorOptions): AiInterceptorFn',
+        description: `Creates a tree-shakable functional \`AiInterceptorFn\` enforcing sliding-window rate limits and/or concurrency limits (throwing \`AiRateLimitError\` when \`strategy: 'reject'\`).`,
+        returns: 'AiInterceptorFn',
+      },
+      {
+        name: 'createAiGuardrailInterceptor',
+        signature:
+          'createAiGuardrailInterceptor(options: AiGuardrailInterceptorOptions): AiInterceptorFn',
+        description: `Creates a tree-shakable functional \`AiInterceptorFn\` validating prompt inputs and model outputs and throwing plain-text \`AiGuardrailError\` instances on policy violations.`,
+        returns: 'AiInterceptorFn',
+      },
+      {
+        name: 'AiRateLimitError',
+        signature: 'class AiRateLimitError extends Error',
+        description: `Error thrown by \`createAiRateLimitInterceptor()\` when \`strategy: 'reject'\` is exceeded (carries HTTP \`status = 429\` and \`retryAfterMs\`).`,
+        returns: 'AiRateLimitError',
+      },
+      {
+        name: 'AiGuardrailError',
+        signature: 'class AiGuardrailError extends Error',
+        description: `Error thrown by \`createAiGuardrailInterceptor()\` with \`phase\`, \`code\`, and a plain-text \`reason\` suitable for accessible UI error alerts.`,
+        returns: 'AiGuardrailError',
+      },
+      {
         name: 'withChatPersistence',
         signature:
           'withChatPersistence(config?: WebStorageChatPersistenceOptions | AiChatPersistenceAdapter | (() => AiChatPersistenceAdapter)): AiFeature',

@@ -918,4 +918,85 @@ describe('withAiInterceptors and wrapAiSessionWithInterceptors', () => {
     ).rejects.toThrow('sync stream init failure');
     expect(errors).toHaveLength(1);
   });
+
+  it('clears lastTurnReasoning and lastTurnCitations after unary and streaming short-circuits and restores them on subsequent provider calls', async () => {
+    let currentReasoning: string | undefined;
+    let currentCitations: readonly { title?: string; url: string }[] | undefined;
+
+    const { session: baseSession } = createMockSession();
+    const groundedSession: AiSession = {
+      ...baseSession,
+      get lastTurnReasoning() {
+        return currentReasoning;
+      },
+      get lastTurnCitations() {
+        return currentCitations;
+      },
+      async prompt(input, options) {
+        currentReasoning = `thought:${String(input)}`;
+        currentCitations = [{ title: 'Docs', url: 'https://example.com/docs' }];
+        return baseSession.prompt(input, options);
+      },
+      promptStreaming(input, options) {
+        currentReasoning = `stream-thought:${String(input)}`;
+        currentCitations = [{ title: 'Stream Source', url: 'https://example.com/stream' }];
+        return baseSession.promptStreaming(input, options);
+      },
+    };
+
+    const cacheInterceptor: AiInterceptorFn = (req, next) => {
+      if (req.operation === 'prompt' && req.input === 'cached-unary') {
+        return Promise.resolve('cached-answer');
+      }
+      if (req.operation === 'promptStreaming' && req.input === 'cached-stream') {
+        return (async function* () {
+          yield 'cached-';
+          yield 'stream';
+        })();
+      }
+      return next(req);
+    };
+
+    const wrapped = wrapAiSessionWithInterceptors(groundedSession, {
+      providerId: 'grounded',
+      interceptors: [cacheInterceptor],
+    });
+
+    // Turn 1: provider invoked -> populates reasoning & citations
+    await expect(wrapped.prompt('turn-1')).resolves.toBe('echo:turn-1');
+    expect(wrapped.lastTurnReasoning).toBe('thought:turn-1');
+    expect(wrapped.lastTurnCitations).toEqual([{ title: 'Docs', url: 'https://example.com/docs' }]);
+
+    // Turn 2: unary short-circuit -> must reset usage duration to 0 and clear reasoning & citations
+    await expect(wrapped.prompt('cached-unary')).resolves.toBe('cached-answer');
+    expect(wrapped.lastTurnUsage).toEqual({ durationMs: 0 });
+    expect(wrapped.lastTurnReasoning).toBeUndefined();
+    expect(wrapped.lastTurnCitations).toBeUndefined();
+
+    // Turn 3: provider invoked via streaming -> restores reasoning & citations
+    const stream1: string[] = [];
+    for await (const chunk of wrapped.promptStreaming('turn-3')) {
+      stream1.push(chunk);
+    }
+    expect(stream1.join('')).toBe('hello turn-3');
+    expect(wrapped.lastTurnReasoning).toBe('stream-thought:turn-3');
+    expect(wrapped.lastTurnCitations).toEqual([
+      { title: 'Stream Source', url: 'https://example.com/stream' },
+    ]);
+
+    // Turn 4: streaming short-circuit -> must reset usage and clear reasoning & citations
+    const stream2: string[] = [];
+    for await (const chunk of wrapped.promptStreaming('cached-stream')) {
+      stream2.push(chunk);
+    }
+    expect(stream2.join('')).toBe('cached-stream');
+    expect(wrapped.lastTurnUsage).toEqual({ durationMs: 0, timeToFirstTokenMs: 0 });
+    expect(wrapped.lastTurnReasoning).toBeUndefined();
+    expect(wrapped.lastTurnCitations).toBeUndefined();
+
+    // Turn 5: provider invoked again -> clears short-circuit flag
+    await expect(wrapped.prompt('turn-5')).resolves.toBe('echo:turn-5');
+    expect(wrapped.lastTurnReasoning).toBe('thought:turn-5');
+    expect(wrapped.lastTurnCitations).toEqual([{ title: 'Docs', url: 'https://example.com/docs' }]);
+  });
 });
