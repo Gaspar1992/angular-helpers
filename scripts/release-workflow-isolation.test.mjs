@@ -1032,11 +1032,99 @@ jobs:
     );
 
     const publishNeeds = extractJobProperty(publishJobYaml, 'needs') ?? '';
-    for (const requiredJob of ['build', 'unit-tests', 'unit-tests-merge']) {
+    for (const requiredJob of [
+      'detect-version-changes',
+      'build',
+      'unit-tests',
+      'unit-tests-merge',
+    ]) {
       assert.ok(
         publishNeeds.includes(requiredJob),
         `Expected jobs.publish needs to include "${requiredJob}" (found "${publishNeeds}").`,
       );
     }
+  });
+
+  it('gates push releases on detect-version-changes and preserves workflow_dispatch targeting in .github/workflows/release.yml', () => {
+    const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
+    const detectJobYaml = extractJobSection(workflowYaml, 'detect-version-changes');
+    const buildJobYaml = extractJobSection(workflowYaml, 'build');
+    const unitTestsJobYaml = extractJobSection(workflowYaml, 'unit-tests');
+    const publishJobYaml = extractJobSection(workflowYaml, 'publish');
+
+    const detectSteps = extractJobSteps(detectJobYaml, 'detect-version-changes');
+    const checkoutStep = detectSteps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    const setupNodeStep = detectSteps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+    const detectScriptStep = detectSteps.find((step) =>
+      step.run.includes('node scripts/detect-version-changes.mjs'),
+    );
+
+    assert.ok(checkoutStep, 'Expected detect-version-changes job to include actions/checkout.');
+    assert.equal(
+      checkoutStep.withInputs['fetch-depth'],
+      '0',
+      'Expected detect-version-changes checkout to set fetch-depth: 0.',
+    );
+    assert.equal(
+      checkoutStep.withInputs['persist-credentials'],
+      'false',
+      'Expected detect-version-changes checkout to set persist-credentials: false.',
+    );
+    assert.ok(setupNodeStep, 'Expected detect-version-changes job to include actions/setup-node.');
+    assert.match(setupNodeStep.uses, SETUP_NODE_SHA_PATTERN);
+    assert.equal(setupNodeStep.withInputs['node-version-file'], '.nvmrc');
+
+    assert.ok(
+      detectScriptStep,
+      'Expected detect-version-changes job to run node scripts/detect-version-changes.mjs on push.',
+    );
+    assert.match(
+      detectScriptStep.run,
+      /workflow_dispatch/,
+      'Expected detect-version-changes job to preserve manual workflow_dispatch execution.',
+    );
+    assert.match(
+      detectJobYaml,
+      /DISPATCH_PACKAGE:\s*\$\{\{\s*github\.event\.inputs\.package\s*\|\|\s*'all'\s*\}\}/,
+      'Expected detect-version-changes job to pass workflow_dispatch package input through.',
+    );
+    assert.match(
+      detectJobYaml,
+      /BEFORE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/,
+      'Expected detect-version-changes job to pass github.event.before.',
+    );
+    assert.match(
+      detectJobYaml,
+      /AFTER_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/,
+      'Expected detect-version-changes job to pass github.sha.',
+    );
+
+    assert.equal(
+      extractJobProperty(buildJobYaml, 'needs'),
+      'detect-version-changes',
+      'Expected build job to depend on detect-version-changes.',
+    );
+    assert.equal(
+      normalizeGithubExpression(extractJobProperty(buildJobYaml, 'if')),
+      "needs.detect-version-changes.outputs.should_release == 'true'",
+      'Expected build job to skip when detect-version-changes.outputs.should_release is not true.',
+    );
+
+    assert.equal(
+      extractJobProperty(unitTestsJobYaml, 'needs'),
+      'detect-version-changes',
+      'Expected unit-tests job to depend on detect-version-changes.',
+    );
+    assert.equal(
+      normalizeGithubExpression(extractJobProperty(unitTestsJobYaml, 'if')),
+      "needs.detect-version-changes.outputs.should_release == 'true'",
+      'Expected unit-tests job to skip when detect-version-changes.outputs.should_release is not true.',
+    );
+
+    assert.match(
+      publishJobYaml,
+      /TARGET_PACKAGE:\s*\$\{\{\s*needs\.detect-version-changes\.outputs\.target_packages\s*\}\}/,
+      'Expected publish job to pass needs.detect-version-changes.outputs.target_packages as TARGET_PACKAGE.',
+    );
   });
 });

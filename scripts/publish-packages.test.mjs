@@ -9,6 +9,7 @@ import {
   main,
   resolveNpmDistTag,
   resolveReleaseAssetPaths,
+  resolveTargetPackages,
   verifyPublishedPackument,
 } from './publish-packages.mjs';
 import { REQUIRED_README_DISCOVERY_URLS } from './package-metadata-checks.mjs';
@@ -1425,5 +1426,176 @@ describe('main publish workflow', () => {
       harness.calls.some((c) => c.args.some((arg) => arg.includes('@angular-helpers/testing'))),
       false,
     );
+  });
+
+  describe('resolveTargetPackages and targeted publishing', () => {
+    it('resolves all, single, comma-separated, array, empty/none, and rejects unknown packages', () => {
+      const ordered = ['core', 'worker-http', 'testing'];
+
+      assert.deepEqual(resolveTargetPackages(undefined, ordered), ordered);
+      assert.deepEqual(resolveTargetPackages('all', ordered), ordered);
+      assert.deepEqual(resolveTargetPackages('worker-http', ordered), ['worker-http']);
+      assert.deepEqual(resolveTargetPackages('testing, core, testing', ordered), [
+        'core',
+        'testing',
+      ]);
+      assert.deepEqual(resolveTargetPackages(['worker-http', 'core'], ordered), [
+        'core',
+        'worker-http',
+      ]);
+      assert.deepEqual(resolveTargetPackages('', ordered), []);
+      assert.deepEqual(resolveTargetPackages('   ', ordered), []);
+      assert.deepEqual(resolveTargetPackages('none', ordered), []);
+      assert.deepEqual(resolveTargetPackages([], ordered), []);
+
+      assert.throws(
+        () => resolveTargetPackages('unknown-pkg', ordered),
+        /Invalid TARGET_PACKAGE "unknown-pkg"/,
+      );
+      assert.throws(
+        () => resolveTargetPackages('core,unknown-pkg', ordered),
+        /Invalid TARGET_PACKAGE "core,unknown-pkg"/,
+      );
+      assert.throws(
+        () => resolveTargetPackages('all,core', ordered),
+        /Invalid TARGET_PACKAGE "all,core"/,
+      );
+    });
+
+    it('only publishes targeted package A even when unrelated package B also has an unpublished version', async () => {
+      const workerTarballRel =
+        'dist/release-tarballs/worker-http/angular-helpers-worker-http-22.11.0.tgz';
+      const workerChecksumsRel = 'dist/release-tarballs/worker-http/SHA256SUMS';
+      const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.11.0.tgz';
+      const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+
+      const harness = createPublishHarness({
+        packages: ['core', 'worker-http'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.11.0' },
+          'worker-http': { name: '@angular-helpers/worker-http', version: '22.11.0' },
+        },
+        existingDist: ['core', 'worker-http'],
+        existingAssets: [coreTarballRel, coreChecksumsRel, workerTarballRel, workerChecksumsRel],
+        onCommand(command, args) {
+          if (command === 'npm' && args[0] === 'view') {
+            return { code: 1, stdout: '', stderr: 'npm error code E404' };
+          }
+          if (command === 'npm' && args[0] === 'publish') {
+            return { code: 0, stdout: 'published', stderr: '' };
+          }
+          if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+            return { code: 1, stdout: '', stderr: 'release not found' };
+          }
+          if (command === 'git' && args[0] === 'tag') {
+            return { code: 0, stdout: '', stderr: '' };
+          }
+          if (command === 'git' && args[0] === 'log') {
+            return { code: 0, stdout: '', stderr: '' };
+          }
+          if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+            return { code: 0, stdout: 'created', stderr: '' };
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      const result = await main({
+        ...harness.options,
+        targetPkg: 'worker-http',
+        isDryRun: false,
+      });
+
+      assert.deepEqual(result.publishedPackages, ['worker-http']);
+      assert.deepEqual(result.publishedTarballs, [workerTarballRel]);
+      assert.deepEqual(harness.outputs, [
+        { name: 'published_packages', value: 'worker-http' },
+        { name: 'published_tarballs', value: workerTarballRel },
+      ]);
+      assert.equal(
+        harness.calls.some((c) => c.args.some((arg) => arg.includes('@angular-helpers/core'))),
+        false,
+        'Expected unrelated @angular-helpers/core not to be queried or published.',
+      );
+    });
+
+    it('publishes comma-separated multi-package targets in topological order while skipping untargeted packages', async () => {
+      const coreTarballRel = 'dist/release-tarballs/core/angular-helpers-core-22.11.0.tgz';
+      const coreChecksumsRel = 'dist/release-tarballs/core/SHA256SUMS';
+      const testingTarballRel = 'dist/release-tarballs/testing/angular-helpers-testing-22.11.0.tgz';
+      const testingChecksumsRel = 'dist/release-tarballs/testing/SHA256SUMS';
+
+      const harness = createPublishHarness({
+        packages: ['core', 'worker-http', 'testing'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.11.0' },
+          'worker-http': { name: '@angular-helpers/worker-http', version: '22.11.0' },
+          testing: { name: '@angular-helpers/testing', version: '22.11.0' },
+        },
+        existingDist: ['core', 'worker-http', 'testing'],
+        existingAssets: [coreTarballRel, coreChecksumsRel, testingTarballRel, testingChecksumsRel],
+        onCommand(command, args) {
+          if (command === 'npm' && args[0] === 'view') {
+            return { code: 1, stdout: '', stderr: 'npm error code E404' };
+          }
+          if (command === 'npm' && args[0] === 'publish') {
+            return { code: 0, stdout: 'published', stderr: '' };
+          }
+          if (command === 'gh' && args[0] === 'release' && args[1] === 'view') {
+            return { code: 1, stdout: '', stderr: 'release not found' };
+          }
+          if (command === 'git' && args[0] === 'tag') {
+            return { code: 0, stdout: '', stderr: '' };
+          }
+          if (command === 'git' && args[0] === 'log') {
+            return { code: 0, stdout: '', stderr: '' };
+          }
+          if (command === 'gh' && args[0] === 'release' && args[1] === 'create') {
+            return { code: 0, stdout: 'created', stderr: '' };
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      const result = await main({
+        ...harness.options,
+        targetPkg: 'testing,core',
+        isDryRun: false,
+      });
+
+      assert.deepEqual(result.publishedPackages, ['core', 'testing']);
+      assert.equal(
+        harness.calls.some((c) =>
+          c.args.some((arg) => arg.includes('@angular-helpers/worker-http')),
+        ),
+        false,
+      );
+    });
+
+    it('exits cleanly without publishing anything when TARGET_PACKAGE is empty (fail-closed)', async () => {
+      const harness = createPublishHarness({
+        packages: ['core'],
+        manifests: {
+          core: { name: '@angular-helpers/core', version: '22.11.0' },
+        },
+        existingDist: ['core'],
+        onCommand(command, args) {
+          throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+        },
+      });
+
+      const result = await main({
+        ...harness.options,
+        targetPkg: '',
+        isDryRun: false,
+      });
+
+      assert.deepEqual(result, { publishedPackages: [], publishedTarballs: [] });
+      assert.deepEqual(harness.calls, []);
+      assert.deepEqual(harness.outputs, [
+        { name: 'published_packages', value: '' },
+        { name: 'published_tarballs', value: '' },
+      ]);
+    });
   });
 });
