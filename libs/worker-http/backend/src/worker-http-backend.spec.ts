@@ -3,6 +3,7 @@ import '@angular/compiler';
 import { ReadableStream } from 'node:stream/web';
 import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   HttpClient,
@@ -17,6 +18,7 @@ import {
 } from '@angular/common/http';
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 
+import { WorkerHttpTimeoutError } from '@angular-helpers/worker-http/transport';
 import {
   registerInterceptor,
   workerCache,
@@ -37,7 +39,13 @@ import {
   withWorkerRoutes,
   withMinPayloadSizeForWorker,
 } from './worker-http-providers';
-import { WORKER_HTTP_CONTEXT, WORKER_HTTP_SIGNAL, WORKER_TARGET } from './worker-http-tokens';
+import {
+  WORKER_HTTP_CONTEXT,
+  WORKER_HTTP_REPORT_TO_BOUNDARY,
+  WORKER_HTTP_SIGNAL,
+  WORKER_HTTP_TIMEOUT,
+  WORKER_TARGET,
+} from './worker-http-tokens';
 
 interface FakePostedMessage {
   type: 'request' | 'cancel' | string;
@@ -1366,6 +1374,475 @@ describe('WorkerHttpBackend', () => {
         .map((ev) => ev.partialText);
 
       expect(progressTexts).toEqual(['legacy', 'legacy-done']);
+    });
+  });
+
+  describe('timeout unification and WorkerConfig.requestTimeout', () => {
+    let fetchSpy: ReturnType<typeof vi.spyOn> | undefined;
+
+    class HangingFakeWorker {
+      static instances: HangingFakeWorker[] = [];
+      private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+      readonly postedMessages: unknown[] = [];
+
+      constructor(public readonly scriptUrl: string | URL) {
+        HangingFakeWorker.instances.push(this);
+      }
+
+      addEventListener(type: string, listener: (event: unknown) => void): void {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type)!.add(listener);
+      }
+
+      removeEventListener(type: string, listener: (event: unknown) => void): void {
+        this.listeners.get(type)?.delete(listener);
+      }
+
+      postMessage(data: unknown): void {
+        this.postedMessages.push(data);
+      }
+
+      respondSuccess(requestId: string, body: unknown = { ok: true }): void {
+        const event = {
+          data: {
+            type: 'batch-response',
+            responses: [
+              {
+                type: 'response',
+                requestId,
+                result: {
+                  status: 200,
+                  statusText: 'OK',
+                  headers: { 'content-type': ['application/json'] },
+                  body,
+                  url: '/api/data',
+                },
+              },
+            ],
+          },
+        };
+        for (const listener of this.listeners.get('message') ?? []) {
+          listener(event);
+        }
+      }
+
+      terminate(): void {
+        this.listeners.clear();
+      }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      HangingFakeWorker.instances = [];
+    });
+
+    afterEach(() => {
+      fetchSpy?.mockRestore();
+      fetchSpy = undefined;
+      TestBed.resetTestingModule();
+      delete (globalThis as { Worker?: unknown }).Worker;
+      vi.useRealTimers();
+    });
+
+    it('forwards WorkerConfig.requestTimeout to createWorkerTransport and times out hanging worker requests', async () => {
+      (globalThis as { Worker?: unknown }).Worker = HangingFakeWorker;
+      const errorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 150 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const promise = firstValueFrom(http.get('/api/slow'));
+      const handled = promise.catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(150);
+
+      const error = await handled;
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      const httpError = error as HttpErrorResponse;
+      expect(httpError.status).toBe(0);
+      expect(httpError.statusText).toBe('Gateway Timeout');
+      expect(httpError.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((httpError.error as WorkerHttpTimeoutError).timeoutMs).toBe(150);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables worker timeout when WORKER_HTTP_TIMEOUT is 0 or Infinity', async () => {
+      (globalThis as { Worker?: unknown }).Worker = HangingFakeWorker;
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 100 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      for (const disabledTimeout of [0, Number.POSITIVE_INFINITY]) {
+        const promise = firstValueFrom(
+          http.get('/api/no-timeout', {
+            context: new HttpContext().set(WORKER_HTTP_TIMEOUT, disabledTimeout),
+          }),
+        );
+
+        await vi.advanceTimersByTimeAsync(500);
+        expect(vi.getTimerCount()).toBe(0);
+
+        const worker = HangingFakeWorker.instances[0];
+        const batchMsg = worker.postedMessages.find(
+          (m): m is { type: 'batch'; messages: Array<{ type: string; requestId: string }> } =>
+            typeof m === 'object' && m !== null && (m as { type?: string }).type === 'batch',
+        );
+        const reqMsg = batchMsg?.messages.find((m) => m.type === 'request');
+        expect(reqMsg).toBeDefined();
+        worker.respondSuccess(reqMsg!.requestId, { ok: disabledTimeout });
+        worker.postedMessages.length = 0;
+
+        await expect(promise).resolves.toEqual({ ok: disabledTimeout });
+      }
+    });
+
+    it('enforces WORKER_HTTP_TIMEOUT on SSR direct fallback, aborts fetch, emits telemetry, and reports to error boundary', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      let capturedSignal: AbortSignal | undefined;
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        capturedSignal = input instanceof Request ? input.signal : (init?.signal ?? undefined);
+        return new Promise(() => undefined);
+      });
+
+      const errorSpy = vi.fn();
+      const handleErrorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ErrorHandler, useValue: { handleError: handleErrorSpy } },
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const promise = firstValueFrom(
+        http.get('/api/ssr-timeout', {
+          context: new HttpContext()
+            .set(WORKER_HTTP_TIMEOUT, 200)
+            .set(WORKER_HTTP_REPORT_TO_BOUNDARY, true),
+        }),
+      );
+      const handled = promise.catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(200);
+
+      const error = await handled;
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      const httpError = error as HttpErrorResponse;
+      expect(httpError.status).toBe(0);
+      expect(httpError.statusText).toBe('Gateway Timeout');
+      expect(httpError.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((httpError.error as WorkerHttpTimeoutError).timeoutMs).toBe(200);
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(handleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(handleErrorSpy).toHaveBeenCalledWith(httpError);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('enforces matched WorkerConfig.requestTimeout on SSR fallback when WORKER_HTTP_TIMEOUT is not set', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise(() => undefined));
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'reporting', workerUrl: WORKER_URL, requestTimeout: 350 }]),
+            withWorkerRoutes([{ pattern: /\/reports\//, worker: 'reporting' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const promise = firstValueFrom(http.get('/reports/annual'));
+      const handled = promise.catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(350);
+
+      const error = await handled;
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      expect((error as HttpErrorResponse).error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect(((error as HttpErrorResponse).error as WorkerHttpTimeoutError).timeoutMs).toBe(350);
+    });
+
+    it('enforces timeout on SSR fallback with interceptors and aborts active fetch', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      let capturedSignal: AbortSignal | undefined;
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        capturedSignal = input instanceof Request ? input.signal : (init?.signal ?? undefined);
+        return new Promise(() => undefined);
+      });
+
+      const errorSpy = vi.fn();
+      const handleErrorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ErrorHandler, useValue: { handleError: handleErrorSpy } },
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 250 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withWorkerInterceptors([workerRetry({ maxRetries: 2, initialDelay: 0 })]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+      const promise = firstValueFrom(
+        http.get('/api/ssr-interceptor-timeout', {
+          context: new HttpContext().set(WORKER_HTTP_REPORT_TO_BOUNDARY, true),
+        }),
+      );
+      const handled = promise.catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(250);
+
+      const error = await handled;
+      expect(error).toBeInstanceOf(HttpErrorResponse);
+      const httpError = error as HttpErrorResponse;
+      expect(httpError.statusText).toBe('Gateway Timeout');
+      expect(httpError.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((httpError.error as WorkerHttpTimeoutError).timeoutMs).toBe(250);
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(handleErrorSpy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('disables fallback timeout when WORKER_HTTP_TIMEOUT is 0 or Infinity despite WorkerConfig.requestTimeout', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      let resolveFetch!: (response: Response) => void;
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 100 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      for (const disabledTimeout of [0, Number.POSITIVE_INFINITY]) {
+        const promise = firstValueFrom(
+          http.get('/api/no-fallback-timeout', {
+            context: new HttpContext().set(WORKER_HTTP_TIMEOUT, disabledTimeout),
+          }),
+        );
+
+        await vi.advanceTimersByTimeAsync(500);
+        expect(vi.getTimerCount()).toBe(0);
+
+        resolveFetch(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+
+        await expect(promise).resolves.toEqual({ ok: true });
+      }
+    });
+
+    it('enforces WORKER_HTTP_TIMEOUT and WorkerConfig.requestTimeout on small payload worker bypass', async () => {
+      (globalThis as { Worker?: unknown }).Worker = HangingFakeWorker;
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise(() => undefined));
+
+      const errorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 300 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withMinPayloadSizeForWorker(1024),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      // Uses WorkerConfig.requestTimeout when per-request timeout is omitted
+      const configTimeoutPromise = firstValueFrom(http.post('/api/small', { a: 1 })).catch(
+        (err: unknown) => err,
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      const configErr = (await configTimeoutPromise) as HttpErrorResponse;
+      expect(configErr).toBeInstanceOf(HttpErrorResponse);
+      expect(configErr.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((configErr.error as WorkerHttpTimeoutError).timeoutMs).toBe(300);
+
+      // Per-request WORKER_HTTP_TIMEOUT overrides WorkerConfig.requestTimeout
+      const overridePromise = firstValueFrom(
+        http.post(
+          '/api/small',
+          { a: 1 },
+          { context: new HttpContext().set(WORKER_HTTP_TIMEOUT, 120) },
+        ),
+      ).catch((err: unknown) => err);
+      await vi.advanceTimersByTimeAsync(120);
+      const overrideErr = (await overridePromise) as HttpErrorResponse;
+      expect(overrideErr).toBeInstanceOf(HttpErrorResponse);
+      expect(overrideErr.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((overrideErr.error as WorkerHttpTimeoutError).timeoutMs).toBe(120);
+
+      // Neither request should have spawned a worker
+      expect(HangingFakeWorker.instances).toHaveLength(0);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps unmatched routes untimed unless WORKER_HTTP_TIMEOUT is explicitly set', async () => {
+      (globalThis as { Worker?: unknown }).Worker = HangingFakeWorker;
+      let resolveFetch!: (response: Response) => void;
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      );
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL, requestTimeout: 100 }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      // Unmatched route without WORKER_HTTP_TIMEOUT stays untimed
+      const untimedPromise = firstValueFrom(http.get('/public/info'));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(vi.getTimerCount()).toBe(0);
+      resolveFetch(
+        new Response(JSON.stringify({ public: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      await expect(untimedPromise).resolves.toEqual({ public: true });
+
+      // Unmatched route with explicit WORKER_HTTP_TIMEOUT enforces timeout
+      fetchSpy.mockImplementation(() => new Promise(() => undefined));
+      const timedPromise = firstValueFrom(
+        http.get('/public/slow', {
+          context: new HttpContext().set(WORKER_HTTP_TIMEOUT, 180),
+        }),
+      ).catch((err: unknown) => err);
+      await vi.advanceTimersByTimeAsync(180);
+      const err = (await timedPromise) as HttpErrorResponse;
+      expect(err).toBeInstanceOf(HttpErrorResponse);
+      expect(err.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect((err.error as WorkerHttpTimeoutError).timeoutMs).toBe(180);
+    });
+
+    it('does not emit duplicate errors or telemetry when AbortSignal and timeout race, and clears timers on unsubscribe', async () => {
+      delete (globalThis as { Worker?: unknown }).Worker;
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise(() => undefined));
+
+      const errorSpy = vi.fn();
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideWorkerHttpClient(
+            withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+            withWorkerRoutes([{ pattern: /\/api\//, worker: 'api' }]),
+            withTelemetry({ onError: errorSpy }),
+          ),
+        ],
+      });
+
+      const http = TestBed.inject(HttpClient);
+
+      // 1. Abort before timeout expires
+      const controller1 = new AbortController();
+      const abortFirst = firstValueFrom(
+        http.get('/api/race-1', {
+          context: new HttpContext()
+            .set(WORKER_HTTP_SIGNAL, controller1.signal)
+            .set(WORKER_HTTP_TIMEOUT, 200),
+        }),
+      ).catch((err: unknown) => err);
+
+      controller1.abort();
+      await vi.advanceTimersByTimeAsync(300);
+      const err1 = (await abortFirst) as HttpErrorResponse;
+      expect(err1.statusText).toBe('Request Aborted');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      // 2. Timeout before AbortSignal fires
+      const controller2 = new AbortController();
+      const timeoutFirst = firstValueFrom(
+        http.get('/api/race-2', {
+          context: new HttpContext()
+            .set(WORKER_HTTP_SIGNAL, controller2.signal)
+            .set(WORKER_HTTP_TIMEOUT, 200),
+        }),
+      ).catch((err: unknown) => err);
+
+      await vi.advanceTimersByTimeAsync(200);
+      controller2.abort();
+      const err2 = (await timeoutFirst) as HttpErrorResponse;
+      expect(err2.statusText).toBe('Gateway Timeout');
+      expect(err2.error).toBeInstanceOf(WorkerHttpTimeoutError);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      // 3. Unsubscribe clears active timer without emitting error
+      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+      const sub = http
+        .get('/api/unsub', {
+          context: new HttpContext().set(WORKER_HTTP_TIMEOUT, 200),
+        })
+        .subscribe();
+      expect(vi.getTimerCount()).toBe(1);
+      sub.unsubscribe();
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+      clearTimeoutSpy.mockRestore();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
     });
   });
 });

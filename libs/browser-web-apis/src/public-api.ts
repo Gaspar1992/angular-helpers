@@ -52,6 +52,9 @@ export {
 export {
   LiveAnnouncerService,
   type LiveAnnouncerPoliteness,
+  injectFocusTrap,
+  type FocusTrapOptions,
+  type FocusTrapRef,
 } from '@angular-helpers/browser-web-apis/a11y';
 
 // Root composition & combo providers

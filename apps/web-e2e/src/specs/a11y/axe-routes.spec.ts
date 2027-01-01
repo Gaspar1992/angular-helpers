@@ -16,6 +16,42 @@ const REPRESENTATIVE_DEMO_ROUTES = [
   '/demo/security',
 ] as const;
 
+const VALID_WCAG_135_TOKENS_BY_TYPE: Record<string, ReadonlySet<string>> = {
+  email: new Set(['email']),
+  password: new Set(['current-password', 'new-password', 'one-time-code']),
+  url: new Set(['url']),
+};
+
+const NON_PERSONAL_AUTOCOMPLETE_EXCLUSIONS = new Set(['sec-storage-passphrase']);
+
+const SECURITY_DEMO_AUTOCOMPLETE_EXPECTATIONS = [
+  {
+    route: '/demo/security',
+    requiredTokens: {
+      'sec-password-strength-input': 'new-password',
+    },
+    omittedIds: ['sec-storage-passphrase'],
+  },
+  {
+    route: '/demo/security-utilities',
+    requiredTokens: {
+      'validators-password': 'new-password',
+      'validators-homepage': 'url',
+      'hibp-password-input': 'current-password',
+    },
+    omittedIds: ['validators-bio'],
+  },
+  {
+    route: '/demo/security-signal-forms',
+    requiredTokens: {
+      'sf-email': 'email',
+      'sf-password': 'new-password',
+      'sf-homepage': 'url',
+    },
+    omittedIds: ['sf-bio'],
+  },
+] as const;
+
 test.describe('Accessibility Audits — Core, Docs, Blog & Demo Routes (WCAG 2.2 AA)', () => {
   test('home page should have no detectable a11y violations', async ({ page }) => {
     const homePage = new HomePage(page);
@@ -234,6 +270,55 @@ test.describe('Accessibility Audits — Core, Docs, Blog & Demo Routes (WCAG 2.2
       const scanResults = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 
       expect(scanResults.violations, `Violations on ${route}`).toEqual([]);
+    });
+  }
+
+  for (const { route, requiredTokens, omittedIds } of SECURITY_DEMO_AUTOCOMPLETE_EXPECTATIONS) {
+    test(`security demo route ${route} should expose valid WCAG 2.2 SC 1.3.5 autocomplete tokens on personal-data inputs`, async ({
+      page,
+    }) => {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await waitForFiniteAnimations(page);
+
+      const typedInputs = await page
+        .locator('main input[type="email"], main input[type="password"], main input[type="url"]')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({
+            id: node.getAttribute('id') ?? '',
+            type: (node.getAttribute('type') ?? '').toLowerCase(),
+            autocomplete: node.getAttribute('autocomplete'),
+          })),
+        );
+
+      for (const input of typedInputs) {
+        if (NON_PERSONAL_AUTOCOMPLETE_EXCLUSIONS.has(input.id)) {
+          continue;
+        }
+        const allowedTokens = VALID_WCAG_135_TOKENS_BY_TYPE[input.type];
+        expect(
+          input.autocomplete,
+          `Expected valid WCAG 1.3.5 autocomplete token on ${route} #${input.id || input.type}`,
+        ).toBeTruthy();
+        expect(
+          allowedTokens?.has((input.autocomplete ?? '').trim()),
+          `Unexpected autocomplete="${input.autocomplete}" on ${route} #${input.id} (type="${input.type}")`,
+        ).toBe(true);
+      }
+
+      for (const [id, expectedToken] of Object.entries(requiredTokens)) {
+        await expect(
+          page.locator(`#${id}`),
+          `Expected #${id} on ${route} to have autocomplete="${expectedToken}"`,
+        ).toHaveAttribute('autocomplete', expectedToken);
+      }
+
+      for (const id of omittedIds) {
+        await expect(
+          page.locator(`#${id}`),
+          `Expected non-personal input #${id} on ${route} to omit autocomplete`,
+        ).not.toHaveAttribute('autocomplete', /.*/);
+      }
     });
   }
 });

@@ -125,6 +125,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'transferStateSignal',
+            route: '/docs/core/transfer-state-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -151,6 +157,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'withAsyncStorageSync',
             route: '/docs/core/with-async-storage-sync',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'withTransferState',
+            route: '/docs/core/with-transfer-state',
             hasFn: true,
             since: AngularVersion.v22,
           },
@@ -508,6 +520,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'injectFocusTrap',
+            route: '/docs/browser-web-apis/inject-focus-trap',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectScrollLock',
+            route: '/docs/browser-web-apis/inject-scroll-lock',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -608,6 +632,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'PasswordStrengthService', route: '/docs/security/password-strength' },
           { label: 'HibpService', route: '/docs/security/hibp' },
           { label: 'CsrfService', route: '/docs/security/csrf' },
+          {
+            label: 'OAuthPkceService',
+            route: '/docs/security/oauth-pkce',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           { label: 'RateLimiterService', route: '/docs/security/rate-limiter' },
           {
             label: 'SessionIdleService',

@@ -83,6 +83,25 @@ export interface CompiledCacheInvalidationFilter {
   matchesUrl(entry: Pick<CacheEntryMatchMetadata, 'url' | 'rawUrl'>): boolean;
 }
 
+interface ActiveCompiledFilterEntry {
+  readonly compiled: CompiledCacheInvalidationFilter;
+  count: number;
+}
+
+const activeRegistryCompiledFilters = new WeakMap<
+  CacheInvalidationFilter,
+  ActiveCompiledFilterEntry
+>();
+
+/** @internal */
+export function resolveCompiledCacheInvalidationFilter(
+  filter: CacheInvalidationFilter,
+): CompiledCacheInvalidationFilter {
+  return (
+    activeRegistryCompiledFilters.get(filter)?.compiled ?? compileCacheInvalidationFilter(filter)
+  );
+}
+
 /**
  * Compiles a `CacheInvalidationFilter` into a fast reusable predicate.
  * Throws a `SyntaxError` if `urlPattern` is not a valid regular expression.
@@ -90,6 +109,11 @@ export interface CompiledCacheInvalidationFilter {
 export function compileCacheInvalidationFilter(
   filter: CacheInvalidationFilter,
 ): CompiledCacheInvalidationFilter {
+  const cached = activeRegistryCompiledFilters.get(filter);
+  if (cached) {
+    return cached.compiled;
+  }
+
   if (filter.all === true) {
     return { matches: () => true, matchesUrl: () => true };
   }
@@ -203,17 +227,35 @@ export function createWorkerCacheRegistry(): WorkerCacheRegistry {
       if (handlers.size === 0) {
         return 0;
       }
-      // Validate regex syntax upfront before invoking handlers.
-      compileCacheInvalidationFilter(filter);
-      const snapshot = Array.from(handlers);
-      const counts = await Promise.all(snapshot.map((handler) => Promise.resolve(handler(filter))));
-      let total = 0;
-      for (const count of counts) {
-        if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
-          total += count;
+      // Validate regex syntax upfront and reuse the compiled matcher across all handlers.
+      const existing = activeRegistryCompiledFilters.get(filter);
+      const compiled = existing ? existing.compiled : compileCacheInvalidationFilter(filter);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        activeRegistryCompiledFilters.set(filter, { compiled, count: 1 });
+      }
+      try {
+        const snapshot = Array.from(handlers);
+        const counts = await Promise.all(
+          snapshot.map((handler) => Promise.resolve(handler(filter))),
+        );
+        let total = 0;
+        for (const count of counts) {
+          if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+            total += count;
+          }
+        }
+        return total;
+      } finally {
+        const entry = activeRegistryCompiledFilters.get(filter);
+        if (entry) {
+          entry.count -= 1;
+          if (entry.count <= 0) {
+            activeRegistryCompiledFilters.delete(filter);
+          }
         }
       }
-      return total;
     },
     clear(): void {
       handlers.clear();

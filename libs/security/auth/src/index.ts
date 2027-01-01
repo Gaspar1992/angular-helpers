@@ -5,6 +5,11 @@ import { WebAuthnService } from './services/web-authn.service';
 import { PasswordStrengthService } from './services/password-strength.service';
 import { HibpService, HIBP_CONFIG, type HibpConfig } from './services/hibp.service';
 import { CsrfService, CSRF_CONFIG, type CsrfConfig } from './services/csrf.service';
+import {
+  OAuthPkceService,
+  OAUTH_PKCE_CONFIG,
+  type OAuthPkceConfig,
+} from './services/oauth-pkce.service';
 
 export * from './services/jwt.service';
 export * from './fns/inject-jwt';
@@ -15,6 +20,9 @@ export * from './fns/inject-password-strength';
 export * from './services/hibp.service';
 export * from './fns/inject-hibp';
 export * from './services/csrf.service';
+export * from './services/oauth-pkce.service';
+export * from './fns/inject-oauth-pkce';
+export * from './interceptors/bearer-token.interceptor';
 
 export function withJwt(): { readonly kind: 'jwt'; readonly providers: Provider[] } {
   return { kind: 'jwt', providers: [JwtService] };
@@ -59,6 +67,20 @@ export function withCsrf(config?: CsrfConfig): {
   };
 }
 
+export function withOAuthPkce(config?: OAuthPkceConfig): {
+  readonly kind: 'oauth-pkce';
+  readonly providers: Provider[];
+} {
+  return {
+    kind: 'oauth-pkce',
+    providers: [
+      WebCryptoService,
+      OAuthPkceService,
+      ...(config ? [{ provide: OAUTH_PKCE_CONFIG, useValue: config }] : []),
+    ],
+  };
+}
+
 export function provideJwt(): EnvironmentProviders {
   return makeEnvironmentProviders(withJwt().providers);
 }
@@ -77,4 +99,8 @@ export function provideHibp(config?: HibpConfig): EnvironmentProviders {
 
 export function provideCsrf(config?: CsrfConfig): EnvironmentProviders {
   return makeEnvironmentProviders(withCsrf(config).providers);
+}
+
+export function provideOAuthPkce(config?: OAuthPkceConfig): EnvironmentProviders {
+  return makeEnvironmentProviders(withOAuthPkce(config).providers);
 }

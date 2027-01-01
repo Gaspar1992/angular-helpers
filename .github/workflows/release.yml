@@ -263,7 +263,7 @@ jobs:
 
       - name: Publish new versions to npm with Provenance & Create GitHub Releases
         id: publish
-        run: node scripts/publish-packages.mjs
+        run: node scripts/publish-packages.mjs --require-tarballs
         env:
           TARGET_PACKAGE: ${{ github.event.inputs.package || 'all' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
