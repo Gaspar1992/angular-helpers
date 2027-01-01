@@ -220,6 +220,48 @@ describe('PackageManagerSwitcherComponent', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });
 
+  it('guards against unsupported clipboards and post-destroy async clipboard writes', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    });
+
+    const unsupportedFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    unsupportedFixture.componentRef.setInput('pkg', '@angular-helpers/core');
+    unsupportedFixture.detectChanges();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    const unsupportedOk = await unsupportedFixture.componentInstance.copy();
+    expect(unsupportedOk).toBe(false);
+    expect(announceMock).not.toHaveBeenCalled();
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+
+    // Destroy during pending writeText suppresses announcements and timers
+    let resolveWrite!: () => void;
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const pendingFixture = TestBed.createComponent(PackageManagerSwitcherComponent);
+    pendingFixture.componentRef.setInput('pkg', '@angular-helpers/core');
+    pendingFixture.detectChanges();
+
+    const pendingCopy = pendingFixture.componentInstance.copy();
+    pendingFixture.destroy();
+    resolveWrite();
+    const ok = await pendingCopy;
+
+    expect(ok).toBe(false);
+    expect(announceMock).not.toHaveBeenCalled();
+  });
+
   it('stacks controls above an unclipped command panel in compact mode when multiple packages are provided', () => {
     const options: PackageInstallOption[] = [
       { label: 'Core Foundation', npmPackage: '@angular-helpers/core' },

@@ -89,6 +89,59 @@ describe('CodeWindowComponent', () => {
     expect(copyBtn.getAttribute('aria-label')).toBe('Copy code');
   });
 
+  it('clears pending reset timers on destroy and guards unsupported clipboards and post-destroy writes', async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const fixture = TestBed.createComponent(CodeWindowComponent);
+    fixture.componentRef.setInput('tabs', tabs);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.copyCode();
+    expect(fixture.componentInstance.copied()).toBe(true);
+
+    clearTimeoutSpy.mockClear();
+    fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+
+    // Unsupported clipboard skips writeText and timers
+    vi.mocked(injectClipboard).mockReturnValue({
+      isSupported: () => false,
+      writeText: writeTextMock,
+    } as any);
+    writeTextMock.mockClear();
+    const unsupportedFixture = TestBed.createComponent(CodeWindowComponent);
+    unsupportedFixture.componentRef.setInput('tabs', tabs);
+    unsupportedFixture.detectChanges();
+
+    await unsupportedFixture.componentInstance.copyCode();
+    expect(writeTextMock).not.toHaveBeenCalled();
+    expect(unsupportedFixture.componentInstance.copied()).toBe(false);
+
+    // Destroy during pending async write suppresses state updates and announcements
+    let resolveWrite!: (value: boolean) => void;
+    writeTextMock.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    vi.mocked(injectClipboard).mockReturnValue({
+      writeText: writeTextMock,
+    } as any);
+    announceMock.mockClear();
+
+    const pendingFixture = TestBed.createComponent(CodeWindowComponent);
+    pendingFixture.componentRef.setInput('tabs', tabs);
+    pendingFixture.detectChanges();
+
+    const pendingCopy = pendingFixture.componentInstance.copyCode();
+    pendingFixture.destroy();
+    resolveWrite(true);
+    await pendingCopy;
+
+    expect(pendingFixture.componentInstance.copied()).toBe(false);
+    expect(announceMock).not.toHaveBeenCalled();
+  });
+
   it('emits activeTab model updates on tab click and arrow-key navigation without requiring optional metadata', () => {
     const fixture = TestBed.createComponent(CodeWindowComponent);
     fixture.componentRef.setInput('tabs', tabs);
