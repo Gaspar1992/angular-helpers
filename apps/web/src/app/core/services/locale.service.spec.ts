@@ -2,7 +2,12 @@ import { Component, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LocaleService, SPANISH_ORIGIN_STORAGE_KEY } from './locale.service';
+import { BLOG_POSTS } from '../../blog/config/posts.data';
+import {
+  LocaleService,
+  SPANISH_ORIGIN_STORAGE_KEY,
+  type LocaleSwitchTarget,
+} from './locale.service';
 
 @Component({ template: '' })
 class DummyRouteComponent {}
@@ -216,5 +221,85 @@ describe('LocaleService', () => {
 
     expect(() => service.clearSpanishOrigin()).not.toThrow();
     expect(service.hasSpanishOrigin()).toBe(false);
+  });
+
+  it('exposes blogIndexQueryParams for Spanish routes and null for English routes', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    expect(service.blogIndexQueryParams()).toBeNull();
+
+    await router.navigateByUrl('/es');
+    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+
+    await router.navigateByUrl('/blog?lang=es');
+    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
+    expect(service.blogIndexQueryParams()).toEqual({ lang: 'es' });
+
+    await router.navigateByUrl('/blog');
+    expect(service.blogIndexQueryParams()).toBeNull();
+
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges');
+    expect(service.blogIndexQueryParams()).toBeNull();
+  });
+
+  it('computes route-aware languageSwitchTarget for bilingual posts, blog index, and non-blog routes', async () => {
+    const router = TestBed.inject(Router);
+    const service = TestBed.inject(LocaleService);
+
+    const expectTarget = (expected: LocaleSwitchTarget) => {
+      expect(service.languageSwitchTarget()).toEqual(expected);
+    };
+
+    // Non-blog English routes fall back to /es
+    expectTarget({ path: '/es', queryParams: null, hreflang: 'es' });
+
+    await router.navigateByUrl('/docs/security');
+    expectTarget({ path: '/es', queryParams: null, hreflang: 'es' });
+
+    // Non-blog Spanish route falls back to /
+    await router.navigateByUrl('/es');
+    expectTarget({ path: '/', queryParams: null, hreflang: 'en' });
+
+    // Blog index maps between /blog and /blog?lang=es
+    await router.navigateByUrl('/blog');
+    expectTarget({ path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' });
+
+    await router.navigateByUrl('/blog?lang=en');
+    expectTarget({ path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' });
+
+    await router.navigateByUrl('/blog?lang=es');
+    expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
+
+    await router.navigateByUrl('/blog?lang=es&topic=signals');
+    expectTarget({ path: '/blog', queryParams: null, hreflang: 'en' });
+
+    // All 12 bilingual Spanish posts map to their English alternateSlug
+    const spanishPosts = BLOG_POSTS.filter((post) => post.lang === 'es');
+    expect(spanishPosts.length).toBe(12);
+    for (const post of spanishPosts) {
+      await router.navigateByUrl(`/blog/${post.slug}`);
+      expectTarget({
+        path: `/blog/${post.alternateSlug}`,
+        queryParams: null,
+        hreflang: 'en',
+      });
+    }
+
+    // Bilingual English post maps to its Spanish alternateSlug
+    await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges');
+    expectTarget({
+      path: '/blog/core-forms-reactive-signal-bridges-es',
+      queryParams: null,
+      hreflang: 'es',
+    });
+
+    // Unpaired English post falls back to /es
+    const unpairedEnPost = BLOG_POSTS.find((post) => post.lang !== 'es' && !post.alternateSlug);
+    expect(unpairedEnPost).toBeDefined();
+    await router.navigateByUrl(`/blog/${unpairedEnPost!.slug}`);
+    expectTarget({ path: '/es', queryParams: null, hreflang: 'es' });
   });
 });

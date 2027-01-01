@@ -7,6 +7,12 @@ import { BLOG_POSTS } from '../../blog/config/posts.data';
 
 export type AppLocale = 'en' | 'es';
 
+export interface LocaleSwitchTarget {
+  readonly path: string;
+  readonly queryParams: Readonly<Record<string, string>> | null;
+  readonly hreflang: AppLocale;
+}
+
 export const SPANISH_ORIGIN_STORAGE_KEY = 'ah-spanish-origin';
 
 export interface LocaleMessages {
@@ -355,14 +361,40 @@ const SPANISH_BLOG_SLUGS = new Set(
   BLOG_POSTS.filter((post) => post.lang === 'es').map((post) => post.slug.toLowerCase()),
 );
 
+const BILINGUAL_BLOG_ALTERNATES = new Map<
+  string,
+  { readonly alternateSlug: string; readonly targetLocale: AppLocale }
+>(
+  BLOG_POSTS.filter((post) => Boolean(post.alternateSlug?.trim())).map((post) => [
+    post.slug.toLowerCase(),
+    {
+      alternateSlug: post.alternateSlug!.trim(),
+      targetLocale: post.lang === 'es' ? 'en' : 'es',
+    },
+  ]),
+);
+
+function normalizeCleanPath(url: string): string {
+  return url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+}
+
+function decodeSlugSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment).toLowerCase();
+  } catch {
+    return segment.toLowerCase();
+  }
+}
+
 function isSpanishRoute(url: string): boolean {
-  const cleanPath = url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+  const cleanPath = normalizeCleanPath(url);
   if (cleanPath === '/es' || cleanPath.startsWith('/es/')) {
     return true;
   }
 
   if (cleanPath.startsWith('/blog/')) {
-    const slug = cleanPath.slice('/blog/'.length).split('/', 1)[0]?.toLowerCase() ?? '';
+    const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
+    const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
     if (slug && (slug.endsWith('-es') || SPANISH_BLOG_SLUGS.has(slug))) {
       return true;
     }
@@ -378,6 +410,33 @@ function isSpanishRoute(url: string): boolean {
   }
 
   return false;
+}
+
+function resolveLanguageSwitchTarget(url: string, isSpanish: boolean): LocaleSwitchTarget {
+  const cleanPath = normalizeCleanPath(url);
+
+  if (cleanPath.startsWith('/blog/')) {
+    const rawSlug = cleanPath.slice('/blog/'.length).split('/', 1)[0] ?? '';
+    const slug = rawSlug ? decodeSlugSegment(rawSlug) : '';
+    const alternate = slug ? BILINGUAL_BLOG_ALTERNATES.get(slug) : undefined;
+    if (alternate) {
+      return {
+        path: `/blog/${alternate.alternateSlug}`,
+        queryParams: null,
+        hreflang: alternate.targetLocale,
+      };
+    }
+  }
+
+  if (cleanPath === '/blog') {
+    return isSpanish
+      ? { path: '/blog', queryParams: null, hreflang: 'en' }
+      : { path: '/blog', queryParams: { lang: 'es' }, hreflang: 'es' };
+  }
+
+  return isSpanish
+    ? { path: '/', queryParams: null, hreflang: 'en' }
+    : { path: '/es', queryParams: null, hreflang: 'es' };
 }
 
 function hasSpanishUtmParam(url: string): boolean {
@@ -402,6 +461,12 @@ export class LocaleService {
 
   readonly locale = computed<AppLocale>(() => (isSpanishRoute(this.currentUrl()) ? 'es' : 'en'));
   readonly isSpanish = computed<boolean>(() => this.locale() === 'es');
+  readonly blogIndexQueryParams = computed<{ readonly lang: 'es' } | null>(() =>
+    this.isSpanish() ? { lang: 'es' } : null,
+  );
+  readonly languageSwitchTarget = computed<LocaleSwitchTarget>(() =>
+    resolveLanguageSwitchTarget(this.currentUrl(), this.isSpanish()),
+  );
   readonly messages = computed<LocaleMessages>(() => LOCALE_DICTIONARY[this.locale()]);
   readonly hasSpanishOrigin = this._hasSpanishOrigin.asReadonly();
 
