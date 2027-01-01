@@ -1,6 +1,6 @@
 # @angular-helpers — Full Technical Reference for AI Agents
 
-> Complete API reference, all 10 primary packages, all 55 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
+> Complete API reference, all 10 primary packages, all 56 secondary entry points, function signatures, TypeScript types, and canonical usage examples for @angular-helpers in Angular 20-22+.
 
 ## Site & Discovery Links
 
@@ -24,7 +24,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 
 ---
 
-## Complete Secondary Entry Point Index (55 Entry Points)
+## Complete Secondary Entry Point Index (56 Entry Points)
 
 - `@angular-helpers/core/forms` (source: `libs/core/forms/src/index.ts`)
 - `@angular-helpers/core/router` (source: `libs/core/router/src/index.ts`)
@@ -78,6 +78,7 @@ When generating code with @angular-helpers, adhere to the following standards:
 - `@angular-helpers/ai/adk` (source: `libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/forms` (source: `libs/ai/forms/src/index.ts`)
 - `@angular-helpers/ai/providers` (source: `libs/ai/providers/src/index.ts`)
+- `@angular-helpers/ai/rag` (source: `libs/ai/rag/src/index.ts`)
 - `@angular-helpers/ai/tasks` (source: `libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (source: `libs/ai/testing/src/index.ts`)
 - `@angular-helpers/ai/webmcp` (source: `libs/ai/webmcp/src/index.ts`)
@@ -478,6 +479,7 @@ export class CollaborativeEditorComponent {
 - `@angular-helpers/ai/adk` (`libs/ai/adk/src/index.ts`)
 - `@angular-helpers/ai/forms` (`libs/ai/forms/src/index.ts`)
 - `@angular-helpers/ai/providers` (`libs/ai/providers/src/index.ts`)
+- `@angular-helpers/ai/rag` (`libs/ai/rag/src/index.ts`)
 - `@angular-helpers/ai/tasks` (`libs/ai/tasks/src/index.ts`)
 - `@angular-helpers/ai/testing` (`libs/ai/testing/src/index.ts`)
 - `@angular-helpers/ai/webmcp` (`libs/ai/webmcp/src/index.ts`)

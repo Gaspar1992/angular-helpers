@@ -14,6 +14,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 49,
     endLine: 282,
   },
+  '/docs/ai/ai-rag': {
+    sourcePath: 'libs/ai/rag/src/providers/rag.providers.ts',
+    startLine: 23,
+    endLine: 40,
+  },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
     startLine: 47,

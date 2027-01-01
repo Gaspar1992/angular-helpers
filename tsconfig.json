@@ -95,6 +95,7 @@
       "@angular-helpers/ai/webmcp": ["./libs/ai/webmcp/src/index.ts"],
       "@angular-helpers/ai/adk": ["./libs/ai/adk/src/index.ts"],
       "@angular-helpers/ai/forms": ["./libs/ai/forms/src/index.ts"],
+      "@angular-helpers/ai/rag": ["./libs/ai/rag/src/index.ts"],
       "@angular-helpers/*": ["./libs/*/src/index.ts"]
     }
   },
