@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SETUP_ACTION_PATH = path.join(REPO_ROOT, '.github', 'actions', 'setup', 'action.yml');
 const CI_WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml');
+const EXHAUSTIVE_CHECKS_WORKFLOW_PATH = path.join(
+  REPO_ROOT,
+  '.github',
+  'workflows',
+  'exhaustive-checks.yml',
+);
 const CACHE_PRUNE_WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'cache-prune.yml');
 const PACKAGE_JSON_PATH = path.join(REPO_ROOT, 'package.json');
 const WORKSPACE_YAML_PATH = path.join(REPO_ROOT, 'pnpm-workspace.yaml');
@@ -17,6 +23,7 @@ const READONLY_PR_CONDITION = "github.event_name != 'push' || github.ref != 'ref
 describe('shared setup composite action', () => {
   const actionYaml = fs.readFileSync(SETUP_ACTION_PATH, 'utf8');
   const ciYaml = fs.readFileSync(CI_WORKFLOW_PATH, 'utf8');
+  const exhaustiveChecksYaml = fs.readFileSync(EXHAUSTIVE_CHECKS_WORKFLOW_PATH, 'utf8');
   const cachePruneYaml = fs.readFileSync(CACHE_PRUNE_WORKFLOW_PATH, 'utf8');
   const packageJson = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf8'));
   const workspaceYaml = fs.readFileSync(WORKSPACE_YAML_PATH, 'utf8');
@@ -122,47 +129,52 @@ describe('shared setup composite action', () => {
   });
 
   it('keeps CI workflow cache writes restricted to pushes to main and restores read-only on pull requests', () => {
-    // Every actions/cache@ or actions/cache/save@ in ci.yml must be gated on push to refs/heads/main.
-    const cacheSteps = ciYaml.matchAll(
-      /-\s+name:[^\n]+\n\s+if:\s*([^\n]+)\n\s+uses:\s*(actions\/cache(?:\/(?:restore|save))?@[0-9a-f]{40})/g,
-    );
-    const matched = [...cacheSteps];
-    assert.ok(
-      matched.length >= 10,
-      `Expected at least 10 gated cache steps in ci.yml, found ${matched.length}.`,
-    );
+    const assertWorkflowCacheGuards = (workflowYaml, workflowLabel, minCacheSteps) => {
+      // Every actions/cache@ or actions/cache/save@ must be gated on push to refs/heads/main.
+      const cacheSteps = workflowYaml.matchAll(
+        /-\s+name:[^\n]+\n\s+if:\s*([^\n]+)\n\s+uses:\s*(actions\/cache(?:\/(?:restore|save))?@[0-9a-f]{40})/g,
+      );
+      const matched = [...cacheSteps];
+      assert.ok(
+        matched.length >= minCacheSteps,
+        `Expected at least ${minCacheSteps} gated cache steps in ${workflowLabel}, found ${matched.length}.`,
+      );
 
-    const allCacheUses = [
-      ...ciYaml.matchAll(/uses:\s*actions\/cache(?:\/(?:restore|save))?@[^\s#]+/g),
-    ];
-    assert.equal(
-      matched.length,
-      allCacheUses.length,
-      'Expected every actions/cache* step in .github/workflows/ci.yml to have an explicit if condition and 40-char SHA pin.',
-    );
+      const allCacheUses = [
+        ...workflowYaml.matchAll(/uses:\s*actions\/cache(?:\/(?:restore|save))?@[^\s#]+/g),
+      ];
+      assert.equal(
+        matched.length,
+        allCacheUses.length,
+        `Expected every actions/cache* step in .github/workflows/${workflowLabel} to have an explicit if condition and 40-char SHA pin.`,
+      );
 
-    for (const [, condition, uses] of matched) {
-      if (uses.startsWith('actions/cache/restore@')) {
-        assert.ok(
-          condition.includes(READONLY_PR_CONDITION),
-          `Expected ${uses} step to run on non-main-push events (got if: ${condition}).`,
-        );
-      } else {
-        assert.ok(
-          condition.includes(MAIN_PUSH_CONDITION),
-          `Expected cache-writing step ${uses} to be gated on ${MAIN_PUSH_CONDITION} (got if: ${condition}).`,
-        );
+      for (const [, condition, uses] of matched) {
+        if (uses.startsWith('actions/cache/restore@')) {
+          assert.ok(
+            condition.includes(READONLY_PR_CONDITION),
+            `Expected ${uses} step in ${workflowLabel} to run on non-main-push events (got if: ${condition}).`,
+          );
+        } else {
+          assert.ok(
+            condition.includes(MAIN_PUSH_CONDITION),
+            `Expected cache-writing step ${uses} in ${workflowLabel} to be gated on ${MAIN_PUSH_CONDITION} (got if: ${condition}).`,
+          );
+        }
       }
-    }
+    };
 
-    // npm-parity cache must be content-hashed without github.sha.
+    assertWorkflowCacheGuards(ciYaml, 'ci.yml', 8);
+    assertWorkflowCacheGuards(exhaustiveChecksYaml, 'exhaustive-checks.yml', 4);
+
+    // npm-parity cache lives in exhaustive-checks.yml and must be content-hashed without github.sha.
     assert.doesNotMatch(
-      ciYaml,
+      exhaustiveChecksYaml,
       /npm-parity-[^\n]*github\.sha/,
       'Expected npm-parity cache key not to embed github.sha.',
     );
     assert.match(
-      ciYaml,
+      exhaustiveChecksYaml,
       /key:\s*\$\{\{\s*runner\.os\s*\}\}-npm-parity-\$\{\{\s*hashFiles\('libs\/\*\/package\.json',\s*'scripts\/verify-npm-parity\.mjs'\)\s*\}\}/,
       'Expected npm-parity cache key to hash libs/*/package.json and scripts/verify-npm-parity.mjs.',
     );
