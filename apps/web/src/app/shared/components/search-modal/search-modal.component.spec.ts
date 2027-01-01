@@ -606,7 +606,7 @@ describe('SearchModalComponent', () => {
     expect(closeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('hides v22-only packages in v21 filter chips and quick-jump cards, and resets unavailable selectedPackage', () => {
+  it('shows all 10 v21 packages including yjs and testing in filter chips and quick-jump cards, and resets unavailable selectedPackage', () => {
     const versionService = TestBed.inject(DocsVersionService);
     const fixture = TestBed.createComponent(SearchModalComponent);
     fixture.detectChanges();
@@ -616,23 +616,32 @@ describe('SearchModalComponent', () => {
     comp.selectPackage('yjs');
     expect(comp.selectedPackage()).toBe('yjs');
 
-    // Switch to v21 -> yjs/testing chips disappear and selectedPackage resets to 'all'
+    // Switch to v21 -> yjs and testing remain available in v21
     versionService.setVersion(AngularVersion.v21);
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
     const pkgGroup = el.querySelector('[data-testid="search-package-filters"]');
-    // All Packages + 8 v21 packages = 9 pills
-    expect(pkgGroup?.querySelectorAll('button').length).toBe(9);
-    expect(el.querySelector('[data-testid="search-pkg-yjs"]')).toBeNull();
-    expect(el.querySelector('[data-testid="search-pkg-testing"]')).toBeNull();
+    // All Packages + 10 v21 packages = 11 pills
+    expect(pkgGroup?.querySelectorAll('button').length).toBe(11);
+    expect(el.querySelector('[data-testid="search-pkg-yjs"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="search-pkg-testing"]')).not.toBeNull();
+    expect(comp.selectedPackage()).toBe('yjs');
+
+    // Selecting an unavailable package resets to 'all' when version changes
+    comp.selectPackage('unavailable-pkg');
+    expect(comp.selectedPackage()).toBe('unavailable-pkg');
+    versionService.setVersion(AngularVersion.v22);
+    fixture.detectChanges();
     expect(comp.selectedPackage()).toBe('all');
 
-    // Selecting a v21-supported package stays selected
+    // Switch back to v21 and verify selecting a supported package stays selected
+    versionService.setVersion(AngularVersion.v21);
+    fixture.detectChanges();
     comp.selectPackage('storage');
     expect(comp.selectedPackage()).toBe('storage');
 
-    // Quick-jump package links on zero-result query show only 7 v21 packages
+    // Quick-jump package links on zero-result query show all 10 v21 packages
     results.set([]);
     query.set('zzzz-unmatched-v21');
     settledQuery.set('zzzz-unmatched-v21');
@@ -641,10 +650,10 @@ describe('SearchModalComponent', () => {
     const packageLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(packageLinks.length).toBe(8);
-    expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/yjs'))).toBe(false);
+    expect(packageLinks.length).toBe(10);
+    expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/yjs'))).toBe(true);
     expect(packageLinks.some((a) => a.getAttribute('href')?.startsWith('/docs/testing'))).toBe(
-      false,
+      true,
     );
   });
 
@@ -696,7 +705,7 @@ describe('SearchModalComponent', () => {
     const quickJumpLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(quickJumpLinks.length).toBe(8);
+    expect(quickJumpLinks.length).toBe(10);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.includes('v=21'))).toBe(true);
   });
 
@@ -1001,7 +1010,7 @@ describe('SearchModalComponent', () => {
     const quickJumpLinks = Array.from(
       el.querySelectorAll<HTMLAnchorElement>('a[href^="/docs/"]:not([href^="/docs/api"])'),
     );
-    expect(quickJumpLinks.length).toBe(8);
+    expect(quickJumpLinks.length).toBe(10);
     expect(quickJumpLinks.every((a) => a.getAttribute('href')?.endsWith('?v=21'))).toBe(true);
   });
 

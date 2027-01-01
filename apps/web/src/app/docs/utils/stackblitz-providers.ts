@@ -99,6 +99,7 @@ const SECURITY_PROVIDERS: Readonly<Record<string, readonly DemoProviderConfig[]>
   ],
   'rate-limiter': [securityFeatureProvider('withRateLimiter')],
   'sensitive-clipboard': [securityFeatureProvider('withSensitiveClipboard')],
+  'session-idle': [securityFeatureProvider('withSessionIdle')],
 };
 
 function buildAiDefaultProvider(options: {

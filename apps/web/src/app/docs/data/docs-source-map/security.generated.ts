@@ -14,6 +14,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 76,
     endLine: 309,
   },
+  '/docs/security/inject-session-idle': {
+    sourcePath: 'libs/security/session/src/fns/inject-session-idle.ts',
+    startLine: 31,
+    endLine: 79,
+  },
   '/docs/security/input-sanitizer': {
     sourcePath: 'libs/security/sanitization/src/services/input-sanitizer.service.ts',
     startLine: 95,
@@ -58,6 +63,16 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     sourcePath: 'libs/security/crypto/src/services/sensitive-clipboard.service.ts',
     startLine: 40,
     endLine: 167,
+  },
+  '/docs/security/session-idle': {
+    sourcePath: 'libs/security/session/src/services/session-idle.service.ts',
+    startLine: 66,
+    endLine: 304,
+    fnSource: {
+      sourcePath: 'libs/security/session/src/fns/inject-session-idle.ts',
+      startLine: 31,
+      endLine: 79,
+    },
   },
   '/docs/security/signal-forms-validators': {
     sourcePath: 'libs/security/signal-forms/src/validators.ts',
