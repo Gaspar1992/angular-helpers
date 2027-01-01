@@ -396,7 +396,7 @@ describe('UnifiedServiceDetailComponent', () => {
     expect(md).toContain('ClipboardConfig');
 
     fixture.destroy();
-    expect(markdownService.currentPage()).toBeNull();
+    expect(markdownService.toMarkdown()).toBeNull();
   });
 
   it('should render scope, requiresSecureContext, browserSupport, and notes when populated', () => {
