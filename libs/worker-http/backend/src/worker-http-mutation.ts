@@ -20,7 +20,7 @@ import {
 } from '@angular-helpers/core';
 import type { Observable, Subscription } from 'rxjs';
 
-import { WorkerHttpBackend } from './worker-http-backend';
+import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type {
   CacheInvalidationFilter,
   CacheInvalidationOptions,
@@ -209,6 +209,107 @@ function observableResponseToPromise<T>(
   });
 }
 
+function isPureTagOnlyFilter(filter: CacheInvalidationFilter): boolean {
+  return (
+    filter.all !== true &&
+    filter.url === undefined &&
+    filter.urlPrefix === undefined &&
+    filter.urlPattern === undefined &&
+    filter.urlPatternFlags === undefined &&
+    Array.isArray(filter.tags)
+  );
+}
+
+function getFilterDedupKey(filter: CacheInvalidationFilter): string | null {
+  if (!filter || typeof filter !== 'object') {
+    return null;
+  }
+
+  for (const value of Object.values(filter)) {
+    if (typeof value === 'function' || typeof value === 'symbol' || value instanceof RegExp) {
+      return null;
+    }
+  }
+
+  let normalizedTags: string[] | null = null;
+  if (filter.tags !== undefined) {
+    if (!Array.isArray(filter.tags)) {
+      return null;
+    }
+    for (const tag of filter.tags) {
+      if (typeof tag !== 'string') {
+        return null;
+      }
+    }
+    normalizedTags = Array.from(new Set(filter.tags)).sort();
+  }
+
+  return JSON.stringify([
+    filter.url ?? null,
+    filter.urlPrefix ?? null,
+    filter.urlPattern ?? null,
+    filter.urlPatternFlags ?? null,
+    normalizedTags,
+    filter.all === true,
+  ]);
+}
+
+function normalizeInvalidationFilterBatch(
+  rawFilters: readonly CacheInvalidationFilter[],
+): CacheInvalidationFilter[] {
+  if (rawFilters.length === 0) {
+    return [];
+  }
+
+  for (const filter of rawFilters) {
+    if (filter.all === true) {
+      return [{ all: true }];
+    }
+  }
+
+  if (rawFilters.length === 1) {
+    return [rawFilters[0]];
+  }
+
+  const result: CacheInvalidationFilter[] = [];
+  const seenKeys = new Set<string>();
+  const mergedTags = new Set<string>();
+  let tagOnlyInsertIndex = -1;
+  let tagOnlyCount = 0;
+  let firstTagOnlyFilter: CacheInvalidationFilter | null = null;
+
+  for (const filter of rawFilters) {
+    if (isPureTagOnlyFilter(filter)) {
+      if (tagOnlyInsertIndex === -1) {
+        tagOnlyInsertIndex = result.length;
+        firstTagOnlyFilter = filter;
+        // Reserve slot for the single merged tag-only filter to preserve ordering.
+        result.push(filter);
+      }
+      tagOnlyCount += 1;
+      for (const tag of filter.tags!) {
+        mergedTags.add(tag);
+      }
+      continue;
+    }
+
+    const dedupKey = getFilterDedupKey(filter);
+    if (dedupKey !== null) {
+      if (seenKeys.has(dedupKey)) {
+        continue;
+      }
+      seenKeys.add(dedupKey);
+    }
+    result.push(filter);
+  }
+
+  if (tagOnlyInsertIndex !== -1 && (tagOnlyCount > 1 || firstTagOnlyFilter === null)) {
+    result[tagOnlyInsertIndex] = { tags: Array.from(mergedTags) };
+  }
+
+  return result;
+}
+
 function normalizeInvalidationFilters<TResult, TInput>(
   spec: WorkerHttpMutationCacheInvalidation<TResult, TInput> | undefined,
   value: TResult,
@@ -222,9 +323,10 @@ function normalizeInvalidationFilters<TResult, TInput>(
     return [];
   }
   if (Array.isArray(resolved)) {
-    return resolved.filter((item): item is CacheInvalidationFilter => Boolean(item));
+    const nonEmpty = resolved.filter((item): item is CacheInvalidationFilter => Boolean(item));
+    return normalizeInvalidationFilterBatch(nonEmpty);
   }
-  return [resolved as CacheInvalidationFilter];
+  return normalizeInvalidationFilterBatch([resolved as CacheInvalidationFilter]);
 }
 
 /**
@@ -271,7 +373,7 @@ export function workerHttpMutation<
   const workerHttpClient = injector.get(WorkerHttpClient, null, { optional: true });
   const httpClient = workerHttpClient ? null : injector.get(HttpClient);
   const httpBackend = injector.get(HttpBackend, null, { optional: true });
-  const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
+  const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
 
   const isQueuedSig = signal(false);
   let currentTracker: InvocationTracker | null = null;

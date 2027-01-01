@@ -6,12 +6,18 @@ import { type NormalizedApiError, normalizeApiError } from '../../shared/api-err
 import { DemoCardComponent } from '../../shared/demo-card.component';
 import { DemoFieldComponent } from '../../shared/demo-field.component';
 import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
+import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 
 @Component({
   selector: 'app-server-sent-events-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ServerSentEventsService],
-  imports: [DemoCardComponent, ApiSupportBannerComponent, DemoFieldComponent],
+  imports: [
+    DemoCardComponent,
+    ApiSupportBannerComponent,
+    DemoFieldComponent,
+    ScrollableRegionDirective,
+  ],
   host: { class: 'demo-surface' },
   template: `
     <app-demo-card [demo]="demo">
@@ -82,7 +88,10 @@ import { BROWSER_API_SNIPPETS } from '../../browser-apis/browser-apis.snippets';
               {{ connected() ? 'Waiting for events...' : 'No active stream' }}
             </div>
           } @else {
-            <div class="svc-result space-y-3 max-h-48 overflow-y-auto no-scrollbar">
+            <div
+              class="svc-result space-y-3 max-h-48 overflow-y-auto no-scrollbar"
+              [appScrollableRegion]="'Server-Sent Events inbound log'"
+            >
               @for (msg of messages(); track msg.id) {
                 <div
                   class="flex items-center gap-3 p-3 rounded-xl bg-base-content/5 border border-base-content/5 animate-in slide-in-from-left-2 duration-300"

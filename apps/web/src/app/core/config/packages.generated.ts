@@ -2,11 +2,11 @@
 // Do not edit manually - run: pnpm run generate:metadata
 
 export const GENERATED_METADATA = {
-  version: '22.13.0',
-  nextVersion: '22.14.0-next.2',
+  version: '22.14.0',
+  nextVersion: null,
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 63,
+    injectFnCount: 65,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -70,6 +70,7 @@ export const GENERATED_METADATA = {
       'injectEyeDropper',
       'injectFileDialog',
       'injectFileSystemAccess',
+      'injectFocusTrap',
       'injectFullscreen',
       'injectGamepad',
       'injectGeolocation',
@@ -97,6 +98,7 @@ export const GENERATED_METADATA = {
       'injectResizeObserver',
       'injectScreenOrientation',
       'injectScroll',
+      'injectScrollLock',
       'injectSerial',
       'injectServerSentEvents',
       'injectSpeechRecognition',
@@ -126,13 +128,13 @@ export const GENERATED_METADATA = {
     ],
   },
   documentedApiCounts: {
-    core: 36,
-    'browser-web-apis': 71,
-    security: 15,
+    core: 38,
+    'browser-web-apis': 73,
+    security: 16,
     'worker-http': 10,
     storage: 8,
     openlayers: 24,
-    yjs: 7,
+    yjs: 8,
     ai: 36,
     testing: 10,
     schematics: 3,

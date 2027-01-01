@@ -28,6 +28,8 @@ export {
   WORKER_HTTP_TIMEOUT,
   WORKER_HTTP_CONTEXT,
   WORKER_HTTP_CONTEXT_SERIALIZERS_TOKEN,
+  WORKER_HTTP_ROUTES_TOKEN,
+  WORKER_HTTP_TELEMETRY_TOKEN,
   WORKER_HTTP_SERIALIZER_TOKEN,
   WORKER_HTTP_INTERCEPTORS_TOKEN,
   WORKER_HTTP_STREAMS_POLYFILL_TOKEN,
@@ -60,6 +62,8 @@ export type {
 } from './worker-http-telemetry';
 
 export { WorkerHttpBackend } from './worker-http-backend';
+export { isWorkerHttpBackend } from './worker-http-backend-capabilities';
+export type { WorkerHttpBackendCapabilities } from './worker-http-backend-capabilities';
 
 export { WorkerHttpClient } from './worker-http-client';
 export type { WorkerRequestOptions, WorkerPrefetchOptions } from './worker-http-client';
@@ -72,6 +76,14 @@ export type {
   WorkerHttpResourceRequest,
   WorkerHttpResourceRequestInput,
 } from './worker-http-resource';
+
+export { workerHttpInfiniteResource } from './worker-http-infinite-resource';
+export type {
+  WorkerHttpInfiniteResourceOptions,
+  WorkerHttpInfiniteResourceRef,
+  WorkerHttpInfiniteResourceRequestFactory,
+  WorkerHttpInfiniteResourceStatus,
+} from './worker-http-infinite-resource';
 
 export { workerHttpMutation } from './worker-http-mutation';
 export type {
