@@ -1,4 +1,4 @@
-import { PLATFORM_ID } from '@angular/core';
+import { DestroyRef, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiAvailability, AiProvider, AiSession } from '../models/ai.types';
@@ -14,7 +14,10 @@ import {
   withSsrSupport,
 } from '../providers/ai.providers';
 import { AiToolRegistry } from '../services/ai-tool-registry.service';
-import { createAiSessionController } from './ai-session-controller';
+import {
+  createAiSessionController,
+  createAiSessionControllerFromDeps,
+} from './ai-session-controller';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -1373,6 +1376,161 @@ describe('createAiSessionController', () => {
       expect(optOut.availability()).toBe('unavailable');
       expect(remote2.availability).not.toHaveBeenCalled();
       optOut.destroy();
+    });
+  });
+
+  describe('availabilitySettled and whenAvailabilitySettled()', () => {
+    it('tracks async probe settlement for both available and unavailable outcomes', async () => {
+      const gate = createDeferred<AiAvailability>();
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn(() => gate.promise),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('settledUnavailable', {}),
+      );
+
+      expect(controller.availability()).toBe('unavailable');
+      expect(controller.availabilitySettled()).toBe(false);
+
+      let waiterResolved = false;
+      const waiter = controller.whenAvailabilitySettled().then(() => {
+        waiterResolved = true;
+      });
+
+      await Promise.resolve();
+      expect(waiterResolved).toBe(false);
+
+      gate.resolve('unavailable');
+      await waiter;
+
+      expect(waiterResolved).toBe(true);
+      expect(controller.availability()).toBe('unavailable');
+      expect(controller.availabilitySettled()).toBe(true);
+
+      // Subsequent whenAvailabilitySettled() resolves immediately
+      await expect(controller.whenAvailabilitySettled()).resolves.toBeUndefined();
+      controller.destroy();
+    });
+
+    it('marks availabilitySettled immediately when !canExecute, no candidates exist, or initialSession is provided', async () => {
+      // 1. SSR (!canExecute)
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(
+            withFallbackProvider(() => ({
+              kind: 'fallback',
+              availability: vi.fn().mockResolvedValue('available'),
+              createSession: vi.fn(),
+            })),
+          ),
+        ],
+      });
+
+      const ssrController = TestBed.runInInjectionContext(() =>
+        createAiSessionController('ssrSettled', {}),
+      );
+      expect(ssrController.availabilitySettled()).toBe(true);
+      await expect(ssrController.whenAvailabilitySettled()).resolves.toBeUndefined();
+      ssrController.destroy();
+
+      // 2. No candidates configured
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({});
+      const emptyController = TestBed.runInInjectionContext(() =>
+        createAiSessionController('noCandidatesSettled', {}),
+      );
+      expect(emptyController.availabilitySettled()).toBe(true);
+      await expect(emptyController.whenAvailabilitySettled()).resolves.toBeUndefined();
+      emptyController.destroy();
+
+      // 3. initialSession provided
+      const initialSession = createMockAiSession();
+      const clonedController = TestBed.runInInjectionContext(() =>
+        createAiSessionControllerFromDeps({
+          callerName: 'clonedSettled',
+          options: {},
+          platformId: TestBed.inject(PLATFORM_ID),
+          destroyRef: TestBed.inject(DestroyRef),
+          builtInProvider: null,
+          fallbackProvider: null,
+          registeredProviders: null,
+          routingPolicy: null,
+          toolRegistry: null,
+          initialSession,
+          initialAvailability: 'available',
+          initialProviderKind: 'fallback',
+          initialProviderId: 'fallback',
+        }),
+      );
+      expect(clonedController.availabilitySettled()).toBe(true);
+      await expect(clonedController.whenAvailabilitySettled()).resolves.toBeUndefined();
+      clonedController.destroy();
+    });
+
+    it('resets availabilitySettled in resetSession() and resolves pending waiters in destroy()', async () => {
+      const firstGate = createDeferred<AiAvailability>();
+      const secondGate = createDeferred<AiAvailability>();
+      const thirdGate = createDeferred<AiAvailability>();
+      let probeCalls = 0;
+
+      const provider: AiProvider = {
+        kind: 'fallback',
+        availability: vi.fn(() => {
+          probeCalls += 1;
+          if (probeCalls === 1) {
+            return firstGate.promise;
+          }
+          if (probeCalls === 2) {
+            return secondGate.promise;
+          }
+          return thirdGate.promise;
+        }),
+        createSession: vi.fn().mockResolvedValue(createMockAiSession()),
+      };
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => provider))],
+      });
+
+      const controller = TestBed.runInInjectionContext(() =>
+        createAiSessionController('resetDestroySettled', {}),
+      );
+
+      expect(controller.availabilitySettled()).toBe(false);
+      firstGate.resolve('available');
+      await controller.whenAvailabilitySettled();
+      expect(controller.availabilitySettled()).toBe(true);
+
+      // resetSession() resets settlement until the new probe finishes
+      controller.resetSession();
+      expect(controller.availabilitySettled()).toBe(false);
+
+      let resetWaiterDone = false;
+      const resetWaiter = controller.whenAvailabilitySettled().then(() => {
+        resetWaiterDone = true;
+      });
+      await Promise.resolve();
+      expect(resetWaiterDone).toBe(false);
+
+      secondGate.resolve('unavailable');
+      await resetWaiter;
+      expect(resetWaiterDone).toBe(true);
+      expect(controller.availabilitySettled()).toBe(true);
+
+      // destroy() resolves pending waiters cleanly without hanging
+      controller.resetSession();
+      expect(controller.availabilitySettled()).toBe(false);
+      const destroyWaiter = controller.whenAvailabilitySettled();
+      controller.destroy();
+      await expect(destroyWaiter).resolves.toBeUndefined();
     });
   });
 });

@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
   DestroyRef,
+  NgZone,
   PLATFORM_ID,
   assertInInjectionContext,
   inject,
@@ -33,7 +34,6 @@ const SEMANTIC_VALIDATION_SCHEMA = {
 
 const DEFAULT_VALIDATION_MESSAGE = 'Value did not meet semantic validation criteria.';
 const DEFAULT_AVAILABILITY_TIMEOUT_MS = 2000;
-const AVAILABILITY_POLL_INTERVAL_MS = 10;
 
 function isEmptyControlValue(value: unknown): boolean {
   if (value === null || value === undefined) {
@@ -83,6 +83,7 @@ function createSemanticValidationRunner<T, TTarget, TError>(
 ): (target: TTarget) => Promise<TError | null> {
   const platformId = inject(PLATFORM_ID);
   const destroyRef = inject(DestroyRef);
+  const ngZone = inject(NgZone, { optional: true });
   const isBrowser = isPlatformBrowser(platformId);
 
   const debounceMs = Math.max(0, options.debounceMs ?? 400);
@@ -138,14 +139,22 @@ function createSemanticValidationRunner<T, TTarget, TError>(
     evaluator.destroy();
   });
 
-  async function waitForAvailabilitySettlement(epoch: number): Promise<void> {
-    if (evaluator.availability() !== 'unavailable') {
+  async function waitForAvailabilitySettlement(
+    epoch: number,
+    onLeaveAngularZone: () => void,
+  ): Promise<void> {
+    if (evaluator.availability() !== 'unavailable' || evaluator.availabilitySettled?.()) {
       return;
     }
 
     // Yield one microtask first so fast local/mock probes settle without timer overhead.
     await Promise.resolve();
-    if (destroyed || epoch !== validationEpoch || evaluator.availability() !== 'unavailable') {
+    if (
+      destroyed ||
+      epoch !== validationEpoch ||
+      evaluator.availability() !== 'unavailable' ||
+      evaluator.availabilitySettled?.()
+    ) {
       return;
     }
 
@@ -153,25 +162,42 @@ function createSemanticValidationRunner<T, TTarget, TError>(
       return;
     }
 
-    const deadline = Date.now() + availabilityTimeoutMs;
-    while (!destroyed && epoch === validationEpoch && evaluator.availability() === 'unavailable') {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        return;
-      }
-
-      const waitMs = Math.min(AVAILABILITY_POLL_INTERVAL_MS, remaining);
-      await new Promise<void>((resolve) => {
-        resolveProbeWait = resolve;
-        probeTimer = setTimeout(() => {
-          probeTimer = null;
-          if (resolveProbeWait === resolve) {
-            resolveProbeWait = null;
-          }
-          resolve();
-        }, waitMs);
-      });
+    const settledPromise = evaluator.whenAvailabilitySettled?.();
+    if (!settledPromise) {
+      return;
     }
+
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finishWait = (): void => {
+        if (done) {
+          return;
+        }
+        done = true;
+        if (probeTimer !== null) {
+          clearTimeout(probeTimer);
+          probeTimer = null;
+        }
+        if (resolveProbeWait === finishWait) {
+          resolveProbeWait = null;
+        }
+        resolve();
+      };
+
+      resolveProbeWait = finishWait;
+
+      const scheduleWait = (): void => {
+        probeTimer = setTimeout(finishWait, availabilityTimeoutMs);
+        void settledPromise.then(finishWait, finishWait);
+      };
+
+      if (ngZone) {
+        onLeaveAngularZone();
+        ngZone.runOutsideAngular(scheduleWait);
+      } else {
+        scheduleWait();
+      }
+    });
   }
 
   return (target: TTarget): Promise<TError | null> => {
@@ -200,6 +226,7 @@ function createSemanticValidationRunner<T, TTarget, TError>(
 
     return new Promise<TError | null>((resolve) => {
       let settled = false;
+      let leftAngularZone = false;
       const finish = (result: TError | null): void => {
         if (settled) {
           return;
@@ -208,13 +235,19 @@ function createSemanticValidationRunner<T, TTarget, TError>(
         if (resolvePending === finish) {
           resolvePending = null;
         }
+        if (leftAngularZone && ngZone && !NgZone.isInAngularZone()) {
+          ngZone.run(() => resolve(result));
+          return;
+        }
         resolve(result);
       };
 
       resolvePending = finish;
 
       const execute = async (): Promise<void> => {
-        await waitForAvailabilitySettlement(epoch);
+        await waitForAvailabilitySettlement(epoch, () => {
+          leftAngularZone = true;
+        });
 
         if (destroyed || epoch !== validationEpoch) {
           finish(null);

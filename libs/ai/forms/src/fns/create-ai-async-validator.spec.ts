@@ -1,4 +1,4 @@
-import { Component, Injector, PLATFORM_ID, signal } from '@angular/core';
+import { Component, Injector, NgZone, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { describe, expect, it, vi } from 'vitest';
@@ -519,5 +519,258 @@ describe('createAiSignalFormValidator', () => {
     expect(capturedMessageCounts).toHaveLength(50);
     expect(capturedMessageCounts.every((count) => count === 2)).toBe(true);
     expect(Math.max(...capturedByteLengths)).toBeLessThan(1000);
+  });
+
+  it('waits outside NgZone with a single timeout, zero NgZone ticks during wait, and re-enters NgZone once on finish', async () => {
+    let resolveAvailability!: (status: 'available' | 'unavailable') => void;
+    const availabilityPromise = new Promise<'available' | 'unavailable'>((resolve) => {
+      resolveAvailability = resolve;
+    });
+
+    const session = createMockAiSession({
+      promptStructured: vi.fn().mockResolvedValue({
+        valid: false,
+        reason: 'Needs revision.',
+      }),
+    });
+    const slowProvider = createMockAiProvider({
+      session,
+      availability: vi.fn(() => availabilityPromise),
+    });
+
+    const mockNgZone = {
+      runOutsideAngular: vi.fn(<R>(fn: () => R): R => fn()),
+      run: vi.fn(<R>(fn: () => R): R => fn()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NgZone, useValue: mockNgZone },
+        provideAi(withFallbackProvider(() => slowProvider)),
+      ],
+    });
+
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      const validator = TestBed.runInInjectionContext(() =>
+        createAiAsyncValidator({
+          criteria: 'Must be clear.',
+          debounceMs: 0,
+          availabilityTimeoutMs: 500,
+        }),
+      );
+
+      setTimeoutSpy.mockClear();
+      const validationPromise = validator(new FormControl('unclear text'));
+
+      // Flush the initial microtask yield so waitForAvailabilitySettlement enters the event-driven wait
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Exactly 1 timeout scheduled outside Angular, and 0 NgZone.run ticks during the wait
+      expect(mockNgZone.runOutsideAngular).toHaveBeenCalledTimes(1);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 500);
+      expect(mockNgZone.run).not.toHaveBeenCalled();
+
+      resolveAvailability('available');
+      const result = await validationPromise;
+
+      expect(result).toEqual({
+        aiSemantic: {
+          reason: 'Needs revision.',
+          message: 'Needs revision.',
+          value: 'unclear text',
+        },
+      });
+      // Re-entered NgZone exactly once when resolving the final validation result
+      expect(mockNgZone.run).toHaveBeenCalledTimes(1);
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
+
+  it('returns null immediately with zero timers and zero NgZone ticks on repeated edits after unavailable probe settles', async () => {
+    const unavailableProvider = createMockAiProvider({
+      availability: vi.fn().mockResolvedValue('unavailable'),
+    });
+
+    const mockNgZone = {
+      runOutsideAngular: vi.fn(<R>(fn: () => R): R => fn()),
+      run: vi.fn(<R>(fn: () => R): R => fn()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NgZone, useValue: mockNgZone },
+        provideAi(withFallbackProvider(() => unavailableProvider)),
+      ],
+    });
+
+    const validator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Must be polite.',
+        debounceMs: 0,
+        availabilityTimeoutMs: 2000,
+      }),
+    );
+
+    const signalValidator = TestBed.runInInjectionContext(() =>
+      createAiSignalFormValidator<string>({
+        criteria: 'Must be polite.',
+        debounceMs: 0,
+        availabilityTimeoutMs: 2000,
+      }),
+    );
+
+    // Let initial passive probes settle as 'unavailable'
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      setTimeoutSpy.mockClear();
+      mockNgZone.runOutsideAngular.mockClear();
+      mockNgZone.run.mockClear();
+
+      for (let i = 1; i <= 3; i += 1) {
+        expect(await validator(new FormControl(`edit ${i}`))).toBeNull();
+        expect(await signalValidator(signal(`signal edit ${i}`))).toBeNull();
+      }
+
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(mockNgZone.runOutsideAngular).not.toHaveBeenCalled();
+      expect(mockNgZone.run).not.toHaveBeenCalled();
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
+
+  it('works cleanly in zoneless mode when NgZone is null', async () => {
+    let resolveAvailability!: (status: 'available' | 'unavailable') => void;
+    const availabilityPromise = new Promise<'available' | 'unavailable'>((resolve) => {
+      resolveAvailability = resolve;
+    });
+
+    const promptStructuredSpy = vi.fn().mockResolvedValue({ valid: true });
+    const session = createMockAiSession({
+      promptStructured: promptStructuredSpy,
+    });
+    const slowProvider = createMockAiProvider({
+      session,
+      availability: () => availabilityPromise,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: NgZone, useValue: null },
+        provideAi(withFallbackProvider(() => slowProvider)),
+      ],
+    });
+
+    const validator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Must be valid.',
+        debounceMs: 0,
+        availabilityTimeoutMs: 500,
+      }),
+    );
+
+    const pending = validator(new FormControl('hello'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    resolveAvailability('available');
+    expect(await pending).toBeNull();
+    expect(promptStructuredSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps availabilitySettled false after timeout so a later edit still awaits the same in-flight probe', async () => {
+    let resolveAvailability!: (status: 'available' | 'unavailable') => void;
+    const availabilityPromise = new Promise<'available' | 'unavailable'>((resolve) => {
+      resolveAvailability = resolve;
+    });
+
+    const availabilitySpy = vi.fn(() => availabilityPromise);
+    const session = createMockAiSession({
+      promptStructured: vi.fn().mockResolvedValue({
+        valid: false,
+        reason: 'Still invalid after late probe.',
+      }),
+    });
+    const slowProvider = createMockAiProvider({
+      session,
+      availability: availabilitySpy,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => slowProvider))],
+    });
+
+    const validator = TestBed.runInInjectionContext(() =>
+      createAiAsyncValidator({
+        criteria: 'Must pass.',
+        debounceMs: 0,
+        availabilityTimeoutMs: 25,
+      }),
+    );
+
+    // First edit exceeds availabilityTimeoutMs and fails open
+    expect(await validator(new FormControl('first edit'))).toBeNull();
+
+    // Second edit awaits the same still-in-flight probe and validates once it settles
+    const secondPromise = validator(new FormControl('second edit'));
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveAvailability('available');
+
+    expect(await secondPromise).toEqual({
+      aiSemantic: {
+        reason: 'Still invalid after late probe.',
+        message: 'Still invalid after late probe.',
+        value: 'second edit',
+      },
+    });
+    expect(availabilitySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the single probe timeout on epoch cancellation during an active wait', async () => {
+    const neverSettlingProvider = createMockAiProvider({
+      availability: vi.fn(
+        () =>
+          new Promise<'available'>(() => {
+            // intentionally pending
+          }),
+      ),
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => neverSettlingProvider))],
+    });
+
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const validator = TestBed.runInInjectionContext(() =>
+        createAiAsyncValidator({
+          criteria: 'Check',
+          debounceMs: 0,
+          availabilityTimeoutMs: 1000,
+        }),
+      );
+
+      const firstPromise = validator(new FormControl('first'));
+      await Promise.resolve();
+      await Promise.resolve();
+
+      clearTimeoutSpy.mockClear();
+      // Superseding empty edit cancels the pending probe wait immediately
+      const secondPromise = validator(new FormControl(''));
+
+      expect(await firstPromise).toBeNull();
+      expect(await secondPromise).toBeNull();
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      clearTimeoutSpy.mockRestore();
+    }
   });
 });
