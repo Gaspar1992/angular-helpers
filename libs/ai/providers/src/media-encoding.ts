@@ -46,11 +46,7 @@ function bytesToBase64(bytes: Uint8Array): string {
     const chunks: string[] = [];
     for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
       const slice = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
-      let binary = '';
-      for (let j = 0; j < slice.length; j += 1) {
-        binary += String.fromCharCode(slice[j]);
-      }
-      chunks.push(binary);
+      chunks.push(String.fromCharCode.apply(null, slice as unknown as number[]));
     }
     return globalThis.btoa(chunks.join(''));
   }
@@ -452,6 +448,32 @@ async function encodeBrowserImageSource(
   );
 }
 
+const imageBlobEncodeCache = new WeakMap<Blob, Promise<AiEncodedMedia>>();
+const audioBlobEncodeCache = new WeakMap<Blob, Promise<AiEncodedMedia>>();
+const imagePartEncodeCache = new WeakMap<AiPromptImagePart, Promise<AiEncodedMedia>>();
+const audioPartEncodeCache = new WeakMap<AiPromptAudioPart, Promise<AiEncodedMedia>>();
+
+function getOrCacheEncode<TKey extends object>(
+  cache: WeakMap<TKey, Promise<AiEncodedMedia>>,
+  key: TKey,
+  factory: () => Promise<AiEncodedMedia>,
+): Promise<AiEncodedMedia> {
+  const cached = cache.get(key);
+  if (cached) {
+    return cached;
+  }
+
+  const pending = factory().catch((error: unknown) => {
+    if (cache.get(key) === pending) {
+      cache.delete(key);
+    }
+    throw error;
+  });
+
+  cache.set(key, pending);
+  return pending;
+}
+
 /**
  * Encodes an `AiPromptImagePart` (`Blob`, `BufferSource`, or browser `ImageBitmapSource`)
  * into a `{ mimeType, base64 }` payload.
@@ -460,28 +482,32 @@ async function encodeBrowserImageSource(
  * `AiProviderUnsupportedModalityError` for browser-only DOM handles when canvas APIs
  * are unavailable.
  */
-export async function encodeImagePart(
+export function encodeImagePart(
   part: AiPromptImagePart,
   driverId = 'media-encoder',
 ): Promise<AiEncodedMedia> {
   const { value } = part;
 
   if (isBlobValue(value)) {
-    const bytes = await readBlobBytes(value);
-    const mimeType =
-      value.type && value.type.trim().length > 0 ? value.type : sniffImageMimeType(bytes);
-    return { mimeType, base64: bytesToBase64(bytes) };
+    return getOrCacheEncode(imageBlobEncodeCache, value, async () => {
+      const bytes = await readBlobBytes(value);
+      const mimeType =
+        value.type && value.type.trim().length > 0 ? value.type : sniffImageMimeType(bytes);
+      return { mimeType, base64: bytesToBase64(bytes) };
+    });
   }
 
-  const bufferBytes = extractBufferSourceBytes(value);
-  if (bufferBytes) {
-    return {
-      mimeType: sniffImageMimeType(bufferBytes),
-      base64: bytesToBase64(bufferBytes),
-    };
-  }
+  return getOrCacheEncode(imagePartEncodeCache, part, async () => {
+    const bufferBytes = extractBufferSourceBytes(value);
+    if (bufferBytes) {
+      return {
+        mimeType: sniffImageMimeType(bufferBytes),
+        base64: bytesToBase64(bufferBytes),
+      };
+    }
 
-  return encodeBrowserImageSource(value, driverId);
+    return encodeBrowserImageSource(value, driverId);
+  });
 }
 
 /**
@@ -491,40 +517,44 @@ export async function encodeImagePart(
  * `AudioBuffer` values are encoded to 16-bit PCM WAV (`audio/wav`) using a pure-JS
  * encoder with zero third-party dependencies.
  */
-export async function encodeAudioPart(
+export function encodeAudioPart(
   part: AiPromptAudioPart,
   driverId = 'media-encoder',
 ): Promise<AiEncodedMedia> {
   const { value } = part;
 
   if (isBlobValue(value)) {
-    const bytes = await readBlobBytes(value);
-    const mimeType =
-      value.type && value.type.trim().length > 0 ? value.type : sniffAudioMimeType(bytes);
-    return { mimeType, base64: bytesToBase64(bytes) };
+    return getOrCacheEncode(audioBlobEncodeCache, value, async () => {
+      const bytes = await readBlobBytes(value);
+      const mimeType =
+        value.type && value.type.trim().length > 0 ? value.type : sniffAudioMimeType(bytes);
+      return { mimeType, base64: bytesToBase64(bytes) };
+    });
   }
 
-  const bufferBytes = extractBufferSourceBytes(value);
-  if (bufferBytes) {
-    return {
-      mimeType: sniffAudioMimeType(bufferBytes),
-      base64: bytesToBase64(bufferBytes),
-    };
-  }
+  return getOrCacheEncode(audioPartEncodeCache, part, async () => {
+    const bufferBytes = extractBufferSourceBytes(value);
+    if (bufferBytes) {
+      return {
+        mimeType: sniffAudioMimeType(bufferBytes),
+        base64: bytesToBase64(bufferBytes),
+      };
+    }
 
-  if (isAudioBufferLike(value)) {
-    const wavBytes = encodeAudioBufferToWav(value);
-    return {
-      mimeType: 'audio/wav',
-      base64: bytesToBase64(wavBytes),
-    };
-  }
+    if (isAudioBufferLike(value)) {
+      const wavBytes = encodeAudioBufferToWav(value);
+      return {
+        mimeType: 'audio/wav',
+        base64: bytesToBase64(wavBytes),
+      };
+    }
 
-  throw new AiProviderUnsupportedModalityError(
-    driverId,
-    'audio',
-    `AI provider driver "${driverId}" cannot encode the provided audio source in this environment.`,
-  );
+    throw new AiProviderUnsupportedModalityError(
+      driverId,
+      'audio',
+      `AI provider driver "${driverId}" cannot encode the provided audio source in this environment.`,
+    );
+  });
 }
 
 /**
