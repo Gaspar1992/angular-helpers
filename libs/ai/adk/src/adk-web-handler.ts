@@ -267,30 +267,75 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
     }
 
     const encoder = new TextEncoder();
+    const translationState = createAdkStreamTranslationState();
     let activeIterator: AsyncGenerator<Event, void, undefined> | undefined;
+    let finished = false;
+
+    const finishStream = (streamController: ReadableStreamDefaultController<Uint8Array>): void => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      cleanup();
+      try {
+        streamController.close();
+      } catch {
+        // Stream already closed or cancelled by consumer.
+      }
+    };
 
     const stream = new ReadableStream<Uint8Array>({
-      async start(streamController) {
-        const translationState = createAdkStreamTranslationState();
+      async pull(streamController) {
+        if (finished) {
+          return;
+        }
         try {
-          activeIterator = createEventStream();
-          for await (const event of activeIterator) {
+          if (controller.signal.aborted) {
+            await activeIterator?.return?.();
+            finishStream(streamController);
+            return;
+          }
+
+          activeIterator ??= createEventStream();
+
+          while (!finished) {
             if (controller.signal.aborted) {
               await activeIterator.return?.();
-              break;
+              finishStream(streamController);
+              return;
             }
-            const frames = translateAdkEventToFrames(event, config, translationState);
+
+            const result = await activeIterator.next();
+            if (result.done) {
+              if (!controller.signal.aborted) {
+                streamController.enqueue(encoder.encode(ADK_SSE_DONE_FRAME));
+              }
+              finishStream(streamController);
+              return;
+            }
+
+            if (controller.signal.aborted) {
+              await activeIterator.return?.();
+              finishStream(streamController);
+              return;
+            }
+
+            const frames = translateAdkEventToFrames(result.value, config, translationState);
+            let enqueued = 0;
             for (const frame of frames) {
               if (controller.signal.aborted) {
-                break;
+                await activeIterator.return?.();
+                finishStream(streamController);
+                return;
               }
               streamController.enqueue(encoder.encode(formatSseDataFrame(frame)));
+              enqueued += 1;
+            }
+
+            if (enqueued > 0) {
+              return;
             }
           }
-          if (!controller.signal.aborted) {
-            streamController.enqueue(encoder.encode(ADK_SSE_DONE_FRAME));
-          }
-          streamController.close();
         } catch (error: unknown) {
           if (!controller.signal.aborted) {
             config.onError?.(error, req);
@@ -301,16 +346,15 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
                 ),
               );
               streamController.enqueue(encoder.encode(ADK_SSE_DONE_FRAME));
-              streamController.close();
             } catch {
               // Stream already closed or cancelled by consumer.
             }
           }
-        } finally {
-          cleanup();
+          finishStream(streamController);
         }
       },
       async cancel() {
+        finished = true;
         controller.abort();
         cleanup();
         try {
