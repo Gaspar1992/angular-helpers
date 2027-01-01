@@ -33,8 +33,16 @@ function safeTestBedTick(): void {
   }
 }
 
+const documentQueriesCache = new WeakMap<HTMLElement, BoundQueries>();
+
 function getDocumentQueries(): BoundQueries {
-  return createQueries(resolveDocumentBody(), safeTestBedTick);
+  const body = resolveDocumentBody();
+  let queries = documentQueriesCache.get(body);
+  if (!queries) {
+    queries = createQueries(body, safeTestBedTick);
+    documentQueriesCache.set(body, queries);
+  }
+  return queries;
 }
 
 /**
