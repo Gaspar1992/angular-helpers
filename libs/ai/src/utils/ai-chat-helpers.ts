@@ -62,6 +62,76 @@ export function replaceMessageById(
   return messages;
 }
 
+export interface StreamingTextUpdaterOptions {
+  readonly target: WritableSignal<string>;
+  readonly onFirstChunk?: () => void;
+  readonly onFlush?: () => void;
+  readonly canWrite?: () => boolean;
+}
+
+export interface StreamingTextUpdater {
+  appendDelta(delta: string): void;
+  setText(text: string): void;
+  flush(): string;
+  cancel(): void;
+  getText(): string;
+}
+
+interface FrameFlushScheduler {
+  schedule(): void;
+  cancel(): void;
+}
+
+function createFrameFlushScheduler(onFlush: () => void): FrameFlushScheduler {
+  let cancelScheduled: (() => void) | null = null;
+  let scheduleToken = 0;
+
+  function cancel(): void {
+    scheduleToken += 1;
+    if (cancelScheduled) {
+      const cancelFn = cancelScheduled;
+      cancelScheduled = null;
+      cancelFn();
+    }
+  }
+
+  function schedule(): void {
+    if (cancelScheduled) {
+      return;
+    }
+    const token = ++scheduleToken;
+    const run = (): void => {
+      if (token !== scheduleToken) {
+        return;
+      }
+      cancelScheduled = null;
+      onFlush();
+    };
+
+    if (typeof globalThis.requestAnimationFrame === 'function') {
+      const frameId = globalThis.requestAnimationFrame(run);
+      cancelScheduled = () => {
+        if (typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(frameId);
+        }
+      };
+    } else if (typeof globalThis.setTimeout === 'function') {
+      const timerId = globalThis.setTimeout(run, 0);
+      cancelScheduled = () => {
+        globalThis.clearTimeout(timerId);
+      };
+    } else {
+      queueMicrotask(run);
+      cancelScheduled = () => undefined;
+    }
+  }
+
+  return {
+    schedule,
+    cancel,
+  };
+}
+
 /**
  * Coalesces rapid streaming text updates into at most one signal write per animation frame
  * (or timer/microtask fallback when `requestAnimationFrame` is unavailable), while appending
@@ -75,20 +145,16 @@ export function createStreamingMessageUpdater(
   let currentMessage: AiChatMessage | null = null;
   let bufferedContent = '';
   let hasPendingContent = false;
-  let cancelScheduled: (() => void) | null = null;
-  let scheduleToken = 0;
+  const scheduler = createFrameFlushScheduler(() => {
+    flush();
+  });
 
   function cancel(): void {
-    scheduleToken += 1;
-    if (cancelScheduled) {
-      const cancelFn = cancelScheduled;
-      cancelScheduled = null;
-      cancelFn();
-    }
+    scheduler.cancel();
   }
 
   function flush(): AiChatMessage | null {
-    cancel();
+    scheduler.cancel();
     if (!hasPendingContent || !currentMessage) {
       return currentMessage;
     }
@@ -108,37 +174,6 @@ export function createStreamingMessageUpdater(
     messages.update((current) => replaceMessageById(current, updated));
     onFlush?.();
     return updated;
-  }
-
-  function scheduleFlush(): void {
-    if (cancelScheduled) {
-      return;
-    }
-    const token = ++scheduleToken;
-    const run = (): void => {
-      if (token !== scheduleToken) {
-        return;
-      }
-      cancelScheduled = null;
-      flush();
-    };
-
-    if (typeof globalThis.requestAnimationFrame === 'function') {
-      const frameId = globalThis.requestAnimationFrame(run);
-      cancelScheduled = () => {
-        if (typeof globalThis.cancelAnimationFrame === 'function') {
-          globalThis.cancelAnimationFrame(frameId);
-        }
-      };
-    } else if (typeof globalThis.setTimeout === 'function') {
-      const timerId = globalThis.setTimeout(run, 0);
-      cancelScheduled = () => {
-        globalThis.clearTimeout(timerId);
-      };
-    } else {
-      queueMicrotask(run);
-      cancelScheduled = () => undefined;
-    }
   }
 
   function setContent(content: string): void {
@@ -166,7 +201,7 @@ export function createStreamingMessageUpdater(
     }
 
     hasPendingContent = true;
-    scheduleFlush();
+    scheduler.schedule();
   }
 
   function appendChunk(chunk: string): void {
@@ -189,6 +224,91 @@ export function createStreamingMessageUpdater(
     cancel,
     replaceMessage,
     getMessage: () => currentMessage,
+  };
+}
+
+/**
+ * Coalesces rapid streaming string signal writes (such as reasoning deltas) into at most one
+ * signal write per animation frame (or timer/microtask fallback when `requestAnimationFrame` is
+ * unavailable), while flushing the first non-empty delta immediately.
+ */
+export function createStreamingTextUpdater(
+  options: StreamingTextUpdaterOptions,
+): StreamingTextUpdater {
+  const { target, onFirstChunk, onFlush, canWrite } = options;
+
+  let bufferedText = '';
+  let lastWrittenText = '';
+  let hasFlushedFirstChunk = false;
+  let hasPendingText = false;
+  const scheduler = createFrameFlushScheduler(() => {
+    flush();
+  });
+
+  function cancel(): void {
+    scheduler.cancel();
+  }
+
+  function flush(): string {
+    scheduler.cancel();
+    if (!hasPendingText) {
+      return bufferedText;
+    }
+    if (canWrite && !canWrite()) {
+      hasPendingText = false;
+      return bufferedText;
+    }
+    hasPendingText = false;
+    if (lastWrittenText === bufferedText) {
+      return bufferedText;
+    }
+    lastWrittenText = bufferedText;
+    target.set(bufferedText);
+    onFlush?.();
+    return bufferedText;
+  }
+
+  function setText(text: string): void {
+    if (canWrite && !canWrite()) {
+      return;
+    }
+
+    if (!hasFlushedFirstChunk) {
+      if (text.length === 0) {
+        return;
+      }
+      hasFlushedFirstChunk = true;
+      bufferedText = text;
+      lastWrittenText = text;
+      hasPendingText = false;
+      onFirstChunk?.();
+      target.set(text);
+      onFlush?.();
+      return;
+    }
+
+    bufferedText = text;
+    if (lastWrittenText === text && !hasPendingText) {
+      return;
+    }
+
+    hasPendingText = true;
+    scheduler.schedule();
+  }
+
+  function appendDelta(delta: string): void {
+    if (delta.length === 0) {
+      return;
+    }
+    setText(bufferedText + delta);
+  }
+
+  return {
+    appendDelta,
+    setText,
+    flush,
+    cancel,
+    getText: () => bufferedText,
   };
 }
 

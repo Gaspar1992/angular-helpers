@@ -14,9 +14,11 @@ import type {
 } from '../models/ai.types';
 import {
   type StreamingMessageUpdater,
+  type StreamingTextUpdater,
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  createStreamingTextUpdater,
   invokeLifecycleCallback,
   mergeUniqueCitations,
   resolveInitialPrompts,
@@ -58,10 +60,15 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
   let activeAbortController: AbortController | null = null;
   let activeStreamUpdater: StreamingMessageUpdater | null = null;
+  let activeReasoningUpdater: StreamingTextUpdater | null = null;
   let turnEpoch = 0;
   let hasCleared = false;
 
   function resetStreamingMetadata(): void {
+    if (activeReasoningUpdater) {
+      activeReasoningUpdater.cancel();
+      activeReasoningUpdater = null;
+    }
     streamingReasoning.set('');
     streamingCitations.set([]);
   }
@@ -175,6 +182,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
     status.set('submitted');
 
     let streamUpdater: StreamingMessageUpdater | null = null;
+    let reasoningUpdater: StreamingTextUpdater | null = null;
 
     try {
       const session = await controller.ensureSession(initialPrompts);
@@ -185,8 +193,19 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
 
       const assistantId = generateId();
       let assistantMessage: AiChatMessage | null = null;
-      let turnReasoning = '';
       let turnCitations: readonly AiCitation[] = [];
+
+      const currentReasoningUpdater = createStreamingTextUpdater({
+        target: streamingReasoning,
+        onFirstChunk: () => {
+          if (!isStale() && status() === 'submitted') {
+            status.set('streaming');
+          }
+        },
+        canWrite: () => !isStale(),
+      });
+      reasoningUpdater = currentReasoningUpdater;
+      activeReasoningUpdater = currentReasoningUpdater;
 
       const promptOptions: AiPromptOptions = {
         signal: abortController.signal,
@@ -194,11 +213,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
           if (isStale() || delta.length === 0) {
             return;
           }
-          if (status() === 'submitted') {
-            status.set('streaming');
-          }
-          turnReasoning += delta;
-          streamingReasoning.set(turnReasoning);
+          currentReasoningUpdater.appendDelta(delta);
         },
         onCitation: (citation) => {
           if (isStale()) {
@@ -216,6 +231,7 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
         readonly reasoning?: string;
         readonly citations?: readonly AiCitation[];
       } => {
+        const turnReasoning = currentReasoningUpdater.getText();
         const finalReasoning =
           turnReasoning.length > 0
             ? turnReasoning
@@ -325,6 +341,10 @@ export function injectChat(options: AiChatOptions = {}): AiChatHandle {
       streamUpdater?.cancel();
       if (activeStreamUpdater === streamUpdater) {
         activeStreamUpdater = null;
+      }
+      reasoningUpdater?.cancel();
+      if (activeReasoningUpdater === reasoningUpdater) {
+        activeReasoningUpdater = null;
       }
       if (activeAbortController === abortController) {
         resetStreamingMetadata();
