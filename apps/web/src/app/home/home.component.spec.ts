@@ -5,6 +5,7 @@ import { injectClipboard, LiveAnnouncerService } from '@angular-helpers/browser-
 import { HomeComponent } from './home.component';
 import { HOME_CODE_TABS } from './config/home.config';
 import { PACKAGES } from '../core/config/packages.data';
+import { GENERATED_METADATA } from '../core/config/packages.generated';
 import { PackageManagerService } from '../core/services/package-manager.service';
 
 vi.mock('@angular-helpers/browser-web-apis', async (importOriginal) => {
@@ -423,8 +424,10 @@ describe('HomeComponent', () => {
 
     const text = ctaSection.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(text).toContain(`${PACKAGES.length} MIT-licensed libraries`);
-    expect(text).toContain('47 Browser API services');
-    expect(text).toContain('60 signal primitives');
+    expect(text).toContain(
+      `${GENERATED_METADATA.browserWebApis.serviceCount} Browser API services`,
+    );
+    expect(text).toContain(`${GENERATED_METADATA.browserWebApis.injectFnCount} signal primitives`);
     expect(text).toContain('Angular 20-22');
     expect(text).not.toContain('Join hundreds of developers');
   });
