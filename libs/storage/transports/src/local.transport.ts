@@ -38,11 +38,18 @@ const ALL_STRATEGIES: TransportStrategyOptions = {
 interface BroadcastMessage {
   type?: string;
   key?: string;
+  keys?: string[];
   storageType?: string;
   dbName?: string;
   storeName?: string;
   cacheName?: string;
   prefix?: string;
+}
+
+interface BatchReadGroup {
+  readonly options?: StorageSignalOptions;
+  readonly keys: string[];
+  readonly keySubscribers: Map<string, BroadcastSubscription[]>;
 }
 
 interface BroadcastSubscription {
@@ -81,6 +88,123 @@ export class LocalStorageTransport implements StorageTransport {
         }
         for (const entry of Array.from(entries)) {
           if (entries.has(entry) && this.matchesBroadcastMessage(entry.options, data)) {
+            try {
+              entry.callback(undefined);
+            } catch {
+              // Ignore listener errors so remaining subscribers still receive updates
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (data?.type === 'writeMany') {
+      if (!Array.isArray(data.keys) || data.keys.length === 0) {
+        return;
+      }
+
+      const groups = new Map<string, BatchReadGroup>();
+      const seenKeys = new Set<string>();
+
+      for (const key of data.keys) {
+        if (typeof key !== 'string' || seenKeys.has(key)) {
+          continue;
+        }
+        seenKeys.add(key);
+
+        const entries = this.broadcastListeners.get(key);
+        if (!entries || entries.size === 0) {
+          continue;
+        }
+
+        const matching = Array.from(entries).filter((entry) =>
+          this.matchesBroadcastMessage(entry.options, data),
+        );
+        if (matching.length === 0) {
+          continue;
+        }
+
+        for (const entry of matching) {
+          const groupKey = this.getBroadcastGroupKey(entry.options);
+          let group = groups.get(groupKey);
+          if (!group) {
+            group = {
+              options: entry.options,
+              keys: [],
+              keySubscribers: new Map(),
+            };
+            groups.set(groupKey, group);
+          }
+
+          let subscribers = group.keySubscribers.get(key);
+          if (!subscribers) {
+            subscribers = [];
+            group.keySubscribers.set(key, subscribers);
+            group.keys.push(key);
+          }
+          subscribers.push(entry);
+        }
+      }
+
+      for (const group of groups.values()) {
+        this.readMany<unknown>(group.keys, group.options)
+          .then((values) => {
+            for (let k = 0; k < group.keys.length; k++) {
+              const val = values[k];
+              if (val === undefined) {
+                continue;
+              }
+              const key = group.keys[k];
+              const activeEntries = this.broadcastListeners.get(key);
+              if (!activeEntries) {
+                continue;
+              }
+              const subscribers = group.keySubscribers.get(key);
+              if (!subscribers) {
+                continue;
+              }
+              const activeMatching = subscribers.filter((entry) => activeEntries.has(entry));
+              const lastIndex = activeMatching.length - 1;
+              for (let i = 0; i < activeMatching.length; i++) {
+                const entry = activeMatching[i];
+                if (activeEntries.has(entry)) {
+                  try {
+                    entry.callback(i < lastIndex ? cloneStorageValue(val) : val);
+                  } catch {
+                    // Ignore listener errors so remaining subscribers still receive updates
+                  }
+                }
+              }
+            }
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    if (data?.type === 'deleteMany') {
+      if (!Array.isArray(data.keys) || data.keys.length === 0) {
+        return;
+      }
+
+      const seenKeys = new Set<string>();
+      for (const key of data.keys) {
+        if (typeof key !== 'string' || seenKeys.has(key)) {
+          continue;
+        }
+        seenKeys.add(key);
+
+        const entries = this.broadcastListeners.get(key);
+        if (!entries || entries.size === 0) {
+          continue;
+        }
+
+        const matching = Array.from(entries).filter((entry) =>
+          this.matchesBroadcastMessage(entry.options, data),
+        );
+        for (const entry of matching) {
+          if (entries.has(entry)) {
             try {
               entry.callback(undefined);
             } catch {
@@ -378,6 +502,32 @@ export class LocalStorageTransport implements StorageTransport {
     return { type, key, storageType };
   }
 
+  private buildBatchBroadcastMessage(
+    type: 'writeMany' | 'deleteMany',
+    keys: string[],
+    mergedOptions: StorageSignalOptions,
+  ): BroadcastMessage {
+    const storageType = mergedOptions.storageType ?? this.storageType;
+    if (storageType === 'indexeddb') {
+      return {
+        type,
+        keys,
+        storageType,
+        dbName: mergedOptions.dbName ?? this.dbName,
+        storeName: mergedOptions.storeName ?? this.storeName,
+      };
+    }
+    if (storageType === 'cacheapi') {
+      return {
+        type,
+        keys,
+        storageType,
+        cacheName: mergedOptions.cacheName ?? this.cacheName,
+      };
+    }
+    return { type, keys, storageType };
+  }
+
   private buildClearBroadcastMessage(mergedOptions: StorageSignalOptions): BroadcastMessage {
     const storageType = mergedOptions.storageType ?? this.storageType;
     const prefixMeta = mergedOptions.prefix ? { prefix: mergedOptions.prefix } : {};
@@ -503,11 +653,15 @@ export class LocalStorageTransport implements StorageTransport {
         await transport.write<T>(key, data, mergedOptions);
       }
     }
-    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType) && entries.length > 0) {
+      const uniqueKeys = new Set<string>();
       for (const [key, data] of entries) {
         this.notifyLocalBroadcastListeners(key, mergedOptions, data, true);
-        this.broadcastChannel?.postMessage(this.buildBroadcastMessage('write', key, mergedOptions));
+        uniqueKeys.add(key);
       }
+      this.broadcastChannel?.postMessage(
+        this.buildBatchBroadcastMessage('writeMany', Array.from(uniqueKeys), mergedOptions),
+      );
     }
   }
 
@@ -526,13 +680,15 @@ export class LocalStorageTransport implements StorageTransport {
         await transport.delete(key, mergedOptions);
       }
     }
-    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType)) {
+    if (this.shouldUseAsyncChangeSync(mergedOptions.storageType) && keys.length > 0) {
+      const uniqueKeys = new Set<string>();
       for (const key of keys) {
         this.notifyLocalBroadcastListeners(key, mergedOptions, undefined, false);
-        this.broadcastChannel?.postMessage(
-          this.buildBroadcastMessage('delete', key, mergedOptions),
-        );
+        uniqueKeys.add(key);
       }
+      this.broadcastChannel?.postMessage(
+        this.buildBatchBroadcastMessage('deleteMany', Array.from(uniqueKeys), mergedOptions),
+      );
     }
   }
 

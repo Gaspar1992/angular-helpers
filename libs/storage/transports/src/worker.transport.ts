@@ -114,6 +114,12 @@ export class WorkerStorageTransport implements StorageTransport {
         }
       } else if (type === 'change' && key) {
         this.notifyChangeListeners(key, payload, event.data);
+      } else if (type === 'changeMany' && Array.isArray(event.data.changes)) {
+        for (const change of event.data.changes) {
+          if (change && typeof change.key === 'string') {
+            this.notifyChangeListeners(change.key, change.payload, event.data);
+          }
+        }
       } else if (type === 'clear') {
         this.notifyClearListeners(event.data);
       } else if (type === 'error' && requestId) {
