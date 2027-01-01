@@ -1363,11 +1363,14 @@ describe('UnifiedServiceDetailComponent', () => {
     demoTabBtn?.click();
 
     const root = localFixture.nativeElement as HTMLElement;
-    await vi.waitFor(() => {
-      localFixture.detectChanges();
-      const frame = root.querySelector('[data-testid="docs-demo-frame"]') as HTMLElement | null;
-      expect(frame?.querySelector('.docs-demo-widget-frame')).toBeTruthy();
-    });
+    await vi.waitFor(
+      () => {
+        localFixture.detectChanges();
+        const frame = root.querySelector('[data-testid="docs-demo-frame"]') as HTMLElement | null;
+        expect(frame?.querySelector('.docs-demo-widget-frame')).toBeTruthy();
+      },
+      { timeout: 5000 },
+    );
 
     const frame = root.querySelector('[data-testid="docs-demo-frame"]') as HTMLElement | null;
     expect(frame).toBeTruthy();

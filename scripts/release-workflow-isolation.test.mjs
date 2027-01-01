@@ -1001,15 +1001,22 @@ jobs:
         (step) =>
           step.run.includes('vitest run') &&
           step.run.includes('--shard=') &&
+          step.run.includes('--reporter=dot') &&
+          step.run.includes('--reporter=github-actions') &&
           step.run.includes('--reporter=blob') &&
           step.run.includes('--coverage'),
       ),
-      'Expected unit-tests job to run sharded Vitest with blob reporter and V8 coverage.',
+      'Expected unit-tests job to run sharded Vitest with dot, github-actions, and blob reporters and V8 coverage.',
     );
     const shardUploadStep = unitTestsSteps.find((step) =>
       step.uses?.startsWith('actions/upload-artifact@'),
     );
     assert.ok(shardUploadStep, 'Expected unit-tests job to upload Vitest shard blob reports.');
+    assert.equal(
+      shardUploadStep.if,
+      'always()',
+      'Expected unit-tests artifact upload to run with if: always() so failed shards still upload reports.',
+    );
     assert.equal(
       shardUploadStep.withInputs['include-hidden-files'],
       'true',
@@ -1021,14 +1028,44 @@ jobs:
       'unit-tests',
       'Expected unit-tests-merge job to depend on unit-tests.',
     );
+    assert.equal(
+      extractJobProperty(unitTestsMergeJobYaml, 'if'),
+      "${{ !cancelled() && (needs.unit-tests.result == 'success' || needs.unit-tests.result == 'failure') }}",
+      'Expected unit-tests-merge job to run on unit-tests success or failure (and skip when unit-tests is skipped) so shard failure reports are still merged without failing skipped releases.',
+    );
     assert.ok(
       unitTestsMergeSteps.some(
         (step) =>
           step.run.includes('vitest run') &&
           step.run.includes('--merge-reports=.vitest-reports') &&
+          step.run.includes('--reporter=dot') &&
+          step.run.includes('--reporter=github-actions') &&
+          step.run.includes('--reporter=junit') &&
           step.run.includes('--coverage'),
       ),
-      'Expected unit-tests-merge job to merge shard reports and enforce coverage thresholds.',
+      'Expected unit-tests-merge job to merge shard reports with dot, github-actions, and junit reporters and enforce coverage thresholds.',
+    );
+    const coverageSummaryStep = unitTestsMergeSteps.find((step) =>
+      step.run.includes('scripts/generate-coverage-summary.js'),
+    );
+    assert.ok(
+      coverageSummaryStep,
+      'Expected unit-tests-merge job to run scripts/generate-coverage-summary.js.',
+    );
+    assert.equal(
+      coverageSummaryStep.if,
+      'always()',
+      'Expected coverage summary step in unit-tests-merge to run with if: always().',
+    );
+    const verifyUpstreamStep = unitTestsMergeSteps.find((step) => step.run.includes('UNIT_RESULT'));
+    assert.ok(
+      verifyUpstreamStep,
+      'Expected unit-tests-merge job to verify upstream unit-tests shard result.',
+    );
+    assert.equal(
+      verifyUpstreamStep.if,
+      'always()',
+      'Expected upstream shard verification step in unit-tests-merge to run with if: always().',
     );
 
     const publishNeeds = extractJobProperty(publishJobYaml, 'needs') ?? '';

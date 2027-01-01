@@ -479,6 +479,19 @@ describe('SchematicsDemoComponent', () => {
         'Angular CLI schematic command copied to clipboard',
       );
 
+      // When execCommand also fails, show Copy failed and announce failure
+      execCommandMock.mockReturnValueOnce(false);
+      announceMock.mockClear();
+      copyBtn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(copyBtn.textContent?.trim()).toBe('Copy failed');
+      expect(announceMock).toHaveBeenCalledWith(
+        'Failed to copy Angular CLI schematic command to clipboard',
+      );
+
       const component = fixture.componentInstance as unknown as {
         selectSchematicByIndex: (index: number) => void;
       };

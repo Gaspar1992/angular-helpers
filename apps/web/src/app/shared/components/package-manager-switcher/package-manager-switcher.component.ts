@@ -113,17 +113,22 @@ export interface PackageInstallOption {
           type="button"
           class="btn btn-xs btn-ghost min-h-6 font-bold shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
           [class.text-success]="copied()"
+          [class.text-error]="copyFailed()"
           (click)="copy()"
           [attr.aria-label]="
             copied()
               ? locale.messages().packageManagerSwitcher.copiedAriaLabel
-              : locale.messages().packageManagerSwitcher.copyAriaLabel
+              : copyFailed()
+                ? locale.messages().packageManagerSwitcher.copyFailedAriaLabel
+                : locale.messages().packageManagerSwitcher.copyAriaLabel
           "
         >
           {{
             copied()
               ? locale.messages().packageManagerSwitcher.copiedLabel
-              : locale.messages().packageManagerSwitcher.copyLabel
+              : copyFailed()
+                ? locale.messages().packageManagerSwitcher.copyFailedLabel
+                : locale.messages().packageManagerSwitcher.copyLabel
           }}
         </button>
       </div>
@@ -148,6 +153,7 @@ export class PackageManagerSwitcherComponent {
   private readonly installCopy = injectPackageInstallCopy({
     resetMs: 1800,
     analyticsSource: 'package-manager-switcher',
+    legacy: true,
   });
 
   protected readonly managers: readonly PackageManager[] = PACKAGE_MANAGERS;
@@ -237,6 +243,7 @@ export class PackageManagerSwitcherComponent {
     return null;
   });
   protected readonly copied = this.installCopy.copied;
+  protected readonly copyFailed = this.installCopy.copyFailed;
   protected readonly command = computed(() =>
     this.pmService.getInstallCommand(this.selectedPkg(), this.resolvedReleaseChannel()),
   );
@@ -273,6 +280,8 @@ export class PackageManagerSwitcherComponent {
       releaseChannel: this.resolvedReleaseChannel(),
       successAnnouncement: (pm) =>
         this.locale.messages().packageManagerSwitcher.copiedAnnouncement(pm),
+      failureAnnouncement: (pm) =>
+        this.locale.messages().packageManagerSwitcher.copyFailedAnnouncement(pm),
     });
   }
 }

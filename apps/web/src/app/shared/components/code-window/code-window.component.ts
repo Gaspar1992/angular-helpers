@@ -230,9 +230,16 @@ export interface CodeTab {
           <button
             type="button"
             class="copy-btn a11y-target-min"
+            [class.copy-failed]="copyFailed()"
             (click)="copyCode()"
-            [title]="copied() ? 'Copied!' : 'Copy to clipboard'"
-            [attr.aria-label]="copied() ? 'Copied! Code copied to clipboard' : 'Copy code'"
+            [title]="copied() ? 'Copied!' : copyFailed() ? 'Copy failed' : 'Copy to clipboard'"
+            [attr.aria-label]="
+              copied()
+                ? 'Copied! Code copied to clipboard'
+                : copyFailed()
+                  ? 'Copy failed. Could not copy code to clipboard'
+                  : 'Copy code'
+            "
           >
             @if (copied()) {
               <svg
@@ -249,6 +256,23 @@ export interface CodeTab {
                 stroke-linejoin="round"
               >
                 <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            } @else if (copyFailed()) {
+              <svg
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                class="text-error"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
               </svg>
             } @else {
               <svg
@@ -506,6 +530,12 @@ export interface CodeTab {
         color: var(--ah-text-muted);
         padding: var(--spacing-1-5);
 
+        &.copy-failed {
+          color: var(--ah-error);
+          border-color: color-mix(in oklab, var(--ah-error) 40%, transparent);
+          background-color: color-mix(in oklab, var(--ah-error) 10%, transparent);
+        }
+
         &:active {
           transform: scale(0.95);
         }
@@ -736,8 +766,9 @@ export class CodeWindowComponent {
   protected readonly hiddenCount = signal(0);
   protected readonly overflowMenuOpen = signal(false);
 
-  private readonly clipboardCopy = injectClipboardCopy({ resetMs: 2000 });
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 2000 });
   readonly copied = this.clipboardCopy.copied;
+  readonly copyFailed = this.clipboardCopy.copyFailed;
 
   constructor() {
     effect(() => {
@@ -889,6 +920,7 @@ export class CodeWindowComponent {
     await this.clipboardCopy.copy({
       text: rawCode,
       successAnnouncement: `${active.title} code copied to clipboard`,
+      failureAnnouncement: `Failed to copy ${active.title} code to clipboard`,
     });
   }
 }

@@ -4,6 +4,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -199,6 +200,200 @@ describe('injectClickOutside', () => {
 
     runInInjectionContext(TestBed.inject(EnvironmentInjector), () => {
       expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should match ignored CSS selectors without calling document.querySelectorAll', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const querySelectorAllSpy = vi.spyOn(document, 'querySelectorAll');
+
+    const target = document.createElement('div');
+    const ignoredParent = document.createElement('div');
+    ignoredParent.className = 'ignore-me';
+    const ignoredChild = document.createElement('span');
+    ignoredParent.appendChild(ignoredChild);
+
+    const shadowHost = document.createElement('div');
+    const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
+    const shadowIgnored = document.createElement('button');
+    shadowIgnored.className = 'shadow-ignore';
+    shadowRoot.appendChild(shadowIgnored);
+
+    const outsideEl = document.createElement('button');
+    container.append(target, ignoredParent, shadowHost, outsideEl);
+
+    const handler = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      injectClickOutside(target, handler, {
+        ignore: ['.ignore-me', '.shadow-ignore', ''],
+      });
+
+      ignoredParent.click();
+      ignoredChild.click();
+      shadowIgnored.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      expect(handler).not.toHaveBeenCalled();
+
+      outsideEl.click();
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(querySelectorAllSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should fall back to closest() when composedPath() is empty on synthetic events', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const querySelectorAllSpy = vi.spyOn(document, 'querySelectorAll');
+
+    const target = document.createElement('div');
+    const ignoredParent = document.createElement('div');
+    ignoredParent.className = 'ignore-me';
+    const ignoredChild = document.createElement('span');
+    const textNode = document.createTextNode('label');
+    ignoredChild.appendChild(textNode);
+    ignoredParent.appendChild(ignoredChild);
+    const outsideEl = document.createElement('button');
+    container.append(target, ignoredParent, outsideEl);
+
+    const handler = vi.fn();
+
+    const dispatchWithEmptyPath = (node: EventTarget): void => {
+      const event = new MouseEvent('click', { bubbles: true });
+      vi.spyOn(event, 'composedPath').mockReturnValue([]);
+      node.dispatchEvent(event);
+    };
+
+    TestBed.runInInjectionContext(() => {
+      injectClickOutside(target, handler, {
+        ignore: ['.ignore-me'],
+      });
+
+      dispatchWithEmptyPath(ignoredChild);
+      dispatchWithEmptyPath(textNode);
+      expect(handler).not.toHaveBeenCalled();
+
+      dispatchWithEmptyPath(outsideEl);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(querySelectorAllSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should attach outside NgZone and only re-enter NgZone for true outside clicks', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const ngZone = TestBed.inject(NgZone);
+    let insideRunOutside = false;
+    let attachedOutsideAngular = false;
+    const originalRunOutside = ngZone.runOutsideAngular.bind(ngZone);
+    vi.spyOn(ngZone, 'runOutsideAngular').mockImplementation((fn) => {
+      insideRunOutside = true;
+      try {
+        return originalRunOutside(fn);
+      } finally {
+        insideRunOutside = false;
+      }
+    });
+
+    const originalAdd = document.addEventListener.bind(document);
+    vi.spyOn(document, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === 'click') {
+        attachedOutsideAngular = insideRunOutside;
+      }
+      originalAdd(type, listener, options);
+    }) as typeof document.addEventListener);
+
+    let insideRun = false;
+    const handlerInsideRunStates: boolean[] = [];
+    const originalRun = ngZone.run.bind(ngZone);
+    const runSpy = vi.spyOn(ngZone, 'run').mockImplementation((fn) => {
+      insideRun = true;
+      try {
+        return originalRun(fn);
+      } finally {
+        insideRun = false;
+      }
+    });
+
+    const target = document.createElement('div');
+    const ignoredEl = document.createElement('div');
+    ignoredEl.className = 'ignore-me';
+    const outsideEl = document.createElement('button');
+    container.append(target, ignoredEl, outsideEl);
+
+    const targetSignal = signal<Element | null>(null);
+
+    TestBed.runInInjectionContext(() => {
+      const handler = vi.fn(() => {
+        handlerInsideRunStates.push(insideRun);
+      });
+      const stop = injectClickOutside(targetSignal, handler, {
+        ignore: ['.ignore-me'],
+      });
+
+      expect(attachedOutsideAngular).toBe(true);
+      runSpy.mockClear();
+
+      // Null target -> 0 NgZone.run calls
+      outsideEl.click();
+      expect(handler).not.toHaveBeenCalled();
+      expect(runSpy).not.toHaveBeenCalled();
+
+      targetSignal.set(target);
+
+      // Inside target -> 0 NgZone.run calls
+      target.click();
+      // Ignored selector -> 0 NgZone.run calls
+      ignoredEl.click();
+      expect(handler).not.toHaveBeenCalled();
+      expect(runSpy).not.toHaveBeenCalled();
+
+      // True outside click -> 1 NgZone.run call with handler executing inside NgZone.run
+      outsideEl.click();
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(handlerInsideRunStates).toEqual([true]);
+
+      stop();
+    });
+  });
+
+  it('should work in zoneless environments (NgZone: null) without errors', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const target = document.createElement('div');
+    const ignoredEl = document.createElement('div');
+    ignoredEl.className = 'ignore-me';
+    const outsideEl = document.createElement('button');
+    container.append(target, ignoredEl, outsideEl);
+
+    TestBed.runInInjectionContext(() => {
+      const handler = vi.fn();
+      const stop = injectClickOutside(target, handler, { ignore: ['.ignore-me'] });
+
+      target.click();
+      ignoredEl.click();
+      expect(handler).not.toHaveBeenCalled();
+
+      outsideEl.click();
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      stop();
     });
   });
 });

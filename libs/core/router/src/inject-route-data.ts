@@ -1,16 +1,16 @@
 import type { Signal } from '@angular/core';
-import type { InjectorOptions } from '@angular-helpers/core';
 import type { Data } from '@angular/router';
-import { createRouteRecordSignal, type RouteTransformOptions } from './router-signal.internal';
+import { createRouteRecordSignal } from './router-signal.internal';
+import type { RouteScopeOptions, RouteTransformOptions } from './router-signal.internal';
 
-export type InjectRouteDataOptions = InjectorOptions;
+export type InjectRouteDataOptions = RouteScopeOptions;
 
-export interface InjectRouteDataTransformOptions<T, Input = unknown> extends InjectorOptions {
+export interface InjectRouteDataTransformOptions<T, Input = unknown> extends RouteScopeOptions {
   /** Synchronous transform applied to the route data value when present. */
   readonly transform: (value: Input) => T;
 }
 
-export interface InjectRouteDataDefaultOptions<T> extends InjectorOptions {
+export interface InjectRouteDataDefaultOptions<T> extends InjectRouteDataOptions {
   /** Fallback value returned when the route data key or `ActivatedRoute` is absent. */
   readonly defaultValue: T;
 }

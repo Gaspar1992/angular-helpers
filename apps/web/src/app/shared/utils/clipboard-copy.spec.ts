@@ -166,7 +166,7 @@ describe('injectClipboardCopy', () => {
     expect(announceMock).toHaveBeenCalledWith('Rejected copy');
   });
 
-  it('skips clipboard write, timers, and announcements when clipboard.isSupported() is false', async () => {
+  it('surfaces failure state, announces failure, and resets when clipboard.isSupported() is false in browser', async () => {
     vi.mocked(injectClipboard).mockReturnValue({
       isSupported: signal(false).asReadonly(),
       writeText: writeTextMock,
@@ -174,9 +174,9 @@ describe('injectClipboardCopy', () => {
 
     const fixture = createHostComponent({ resetMs: 2000 });
     const { clipboardCopy } = fixture.componentInstance;
-    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
 
     const ok = await clipboardCopy.copy({
+      key: 'unsupported-key',
       text: 'unsupported',
       successAnnouncement: 'Copied',
       failureAnnouncement: 'Failed',
@@ -185,9 +185,13 @@ describe('injectClipboardCopy', () => {
     expect(ok).toBe(false);
     expect(writeTextMock).not.toHaveBeenCalled();
     expect(clipboardCopy.copied()).toBe(false);
+    expect(clipboardCopy.copyFailed()).toBe(true);
+    expect(clipboardCopy.failedKey()).toBe('unsupported-key');
+    expect(announceMock).toHaveBeenCalledWith('Failed');
+
+    vi.advanceTimersByTime(2000);
     expect(clipboardCopy.copyFailed()).toBe(false);
-    expect(announceMock).not.toHaveBeenCalled();
-    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    expect(clipboardCopy.failedKey()).toBeNull();
   });
 
   it('replaces pending reset timer on rapid re-copy without resetting early', async () => {
