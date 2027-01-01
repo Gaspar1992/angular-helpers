@@ -1,0 +1,55 @@
+{
+  "security": [
+    "ClipboardUnsupportedError",
+    "CspPolicyBuilder",
+    "CspService",
+    "InvalidJwtError",
+    "RateLimitExceededError",
+    "RegexAnalyzerService",
+    "RegexWorkerPoolService",
+    "SafeHtmlDirective",
+    "SecureMessageService",
+    "WebAuthnService",
+    "assessPasswordStrength",
+    "containsScriptInjection",
+    "containsSqlInjectionHints",
+    "defaultSecurityConfig",
+    "injectHibp",
+    "injectJwt",
+    "injectPasswordStrength",
+    "injectRateLimiter",
+    "injectSensitiveClipboard",
+    "injectWebAuthn",
+    "isHtmlSafe",
+    "isUrlSafe",
+    "parseCsp",
+    "serializeCsp"
+  ],
+  "security/auth": [
+    "InvalidJwtError",
+    "WebAuthnService",
+    "injectHibp",
+    "injectJwt",
+    "injectPasswordStrength",
+    "injectWebAuthn"
+  ],
+  "security/crypto": [
+    "ClipboardUnsupportedError",
+    "SecureMessageService",
+    "injectSensitiveClipboard"
+  ],
+  "security/regex": ["RegexAnalyzerService", "RegexWorkerPoolService"],
+  "security/sanitization": [
+    "CspPolicyBuilder",
+    "CspService",
+    "SafeHtmlDirective",
+    "assessPasswordStrength",
+    "containsScriptInjection",
+    "containsSqlInjectionHints",
+    "isHtmlSafe",
+    "isUrlSafe",
+    "parseCsp",
+    "serializeCsp"
+  ],
+  "security/session": ["RateLimitExceededError", "injectRateLimiter"]
+}

@@ -1,0 +1,26 @@
+{
+  "core": ["detectTransferables", "getGlobalWindow", "isPlatformBrowser", "isPlatformServer"],
+  "core/router": ["injectNavigationState", "injectRouteTitle"],
+  "core/state": ["STATE_SOURCE"],
+  "core/utils": [
+    "WebSocketCorrelationManager",
+    "WebSocketHeartbeatScheduler",
+    "WebSocketReconnectController",
+    "WebSocketSendBuffer",
+    "base64ToBytes",
+    "base64UrlToBytes",
+    "bufferToHex",
+    "bytesToBase64",
+    "bytesToBase64Url",
+    "computeBackoffDelay",
+    "detectTransferables",
+    "generateId",
+    "generateWebSocketId",
+    "getGlobalWindow",
+    "hexToBytes",
+    "isPlatformBrowser",
+    "isPlatformServer",
+    "parseWebSocketMessage",
+    "toArrayBuffer"
+  ]
+}

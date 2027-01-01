@@ -1,0 +1,42 @@
+{
+  "worker-http/backend": [
+    "WorkerHttpBackend",
+    "isWorkerHttpBackend",
+    "matchWorkerRoute",
+    "toHttpResponse",
+    "toSerializableRequest",
+    "workerHttpInfiniteResource"
+  ],
+  "worker-http/interceptors": [
+    "InMemoryQueueStore",
+    "IndexedDBQueueStore",
+    "attachPortLoop",
+    "attachRequestLoop",
+    "buildCanonicalRequestUrl",
+    "compileCacheInvalidationFilter",
+    "createConfigurableWorkerPipeline",
+    "createWorkerCacheRegistry",
+    "extractCacheTags",
+    "getWorkerCacheRegistry",
+    "invalidateWorkerCaches",
+    "matchesCacheInvalidationFilter",
+    "registerInterceptor",
+    "resolveSpec",
+    "runWithCacheRegistry",
+    "workerCache",
+    "workerContentIntegrity",
+    "workerCustom",
+    "workerHmacSigning",
+    "workerLogging",
+    "workerRateLimit",
+    "workerRetry"
+  ],
+  "worker-http/serializer": ["createToonSerializer", "isUniformObjectArray"],
+  "worker-http/streams-polyfill": ["deserializePortToStream", "serializeStreamToPort"],
+  "worker-http/transport": [
+    "WorkerHttpAbortError",
+    "WorkerHttpTimeoutError",
+    "detectTransferables",
+    "wrapWorker"
+  ]
+}
