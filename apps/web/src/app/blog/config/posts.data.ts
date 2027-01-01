@@ -126,7 +126,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   {
     slug: 'ai-browser-native-prompt-api-and-webmcp',
     title:
-      'Browser-Native AI, Streaming Chat, Structured Forms, and WebMCP in Angular: @angular-helpers/ai',
+      'Browser-Native AI, Streaming Chat, Agents, Tasks, and WebMCP in Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     alternateSlug: 'ai-browser-native-prompt-api-and-webmcp-es',
     channel: 'experimental',
@@ -138,7 +138,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   {
     slug: 'ai-browser-native-prompt-api-and-webmcp-es',
     title:
-      'IA nativa en el navegador, chat en streaming, formularios tipados y WebMCP en Angular: @angular-helpers/ai',
+      'IA nativa en el navegador, chat en streaming, agentes, tareas y WebMCP en Angular: @angular-helpers/ai',
     publishedAt: '2026-12-29',
     lang: 'es',
     alternateSlug: 'ai-browser-native-prompt-api-and-webmcp',
@@ -357,7 +357,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   },
   {
     slug: 'angular-22-modernization-rxresource-and-cleanup',
-    title: 'Angular 22 Modernization: rxResource, viewChild.required(), and cleaner code',
+    title: 'Angular 22 Modernization: rxResource and Cleanup',
     publishedAt: '2026-06-05',
     readingTimeMinutes: 2,
     tags: ['angular', 'v22', 'rxResource', 'openlayers', 'browser-web-apis', 'storage', 'release'],
@@ -366,7 +366,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   },
   {
     slug: 'angular-v22-upgrade-and-roadmap',
-    title: 'Upgrading to Angular v22 — and what it means for every package',
+    title: 'Angular v22 Upgrade and Roadmap',
     publishedAt: '2026-06-05',
     readingTimeMinutes: 1,
     tags: ['angular', 'v22', 'signals', 'rxResource', 'signal-forms', 'modernization', 'roadmap'],
@@ -452,7 +452,7 @@ export const BLOG_POSTS: readonly BlogPost[] = [
   },
   {
     slug: 'worker-http-cancellation',
-    title: 'worker-http v21.1.0: per-request cancellation with AbortSignal and typed timeouts',
+    title: 'worker-http v21.1: per-request cancellation with AbortSignal and typed timeouts',
     publishedAt: '2026-04-26',
     readingTimeMinutes: 4,
     tags: ['worker-http', 'cancellation', 'abort-signal', 'angular', 'web-workers'],

@@ -14,6 +14,7 @@ export {
   withHibp,
   withCsrf,
   withWebAuthn,
+  withOAuthPkce,
 } from '@angular-helpers/security/auth';
 export { withRateLimiter, withSessionIdle } from '@angular-helpers/security/session';
 
@@ -31,7 +32,8 @@ export type SecurityFeatureKind =
   | 'session-idle'
   | 'secure-message'
   | 'web-authn'
-  | 'csp';
+  | 'csp'
+  | 'oauth-pkce';
 
 export interface SecurityFeature<Kind extends SecurityFeatureKind = SecurityFeatureKind> {
   readonly kind: Kind;

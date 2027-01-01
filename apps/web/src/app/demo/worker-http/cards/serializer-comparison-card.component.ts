@@ -48,22 +48,27 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           class="overflow-x-auto bg-base-100/55 rounded-2xl border border-border-subtle shadow-inner"
         >
           <table class="table w-full border-collapse text-left">
+            <caption class="sr-only">
+              Serializer comparison results
+            </caption>
             <thead>
               <tr
                 class="border-b border-border text-base-content/60 text-xs font-black uppercase tracking-wider bg-base-100/70"
               >
-                <th class="p-4">Serializer</th>
-                <th class="p-4">Format</th>
-                <th class="p-4 text-right">Bytes</th>
-                <th class="p-4 text-right">vs JSON</th>
-                <th class="p-4 text-right">Time (ms)</th>
-                <th class="p-4">Note</th>
+                <th scope="col" class="p-4">Serializer</th>
+                <th scope="col" class="p-4">Format</th>
+                <th scope="col" class="p-4 text-right">Bytes</th>
+                <th scope="col" class="p-4 text-right">vs JSON</th>
+                <th scope="col" class="p-4 text-right">Time (ms)</th>
+                <th scope="col" class="p-4">Note</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border-subtle font-semibold text-sm">
               @for (row of results(); track row.name) {
                 <tr class="hover:bg-base-content/5 transition-colors">
-                  <td class="p-4 font-black text-xs text-base-content">{{ row.name }}</td>
+                  <th scope="row" class="p-4 text-left font-black text-xs text-base-content">
+                    {{ row.name }}
+                  </th>
                   <td class="p-4">
                     <span class="badge badge-xs font-mono font-bold opacity-80">{{
                       row.format

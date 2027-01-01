@@ -41,7 +41,18 @@ export type AiFeatureKind =
   | 'webmcp'
   | 'task-prompt-fallback'
   | 'interceptors'
-  | 'embedding-provider';
+  | 'embedding-provider'
+  | 'ssr-support';
+
+/** Configuration options for `withSsrSupport()`. */
+export interface AiSsrSupportOptions {
+  /**
+   * Default timeout in milliseconds guarding server-side `aiResource()` execution
+   * inside `PendingTasks.run()`. Defaults to `10_000` (10 seconds).
+   * Set to `0` or a negative value to disable the timeout guard.
+   */
+  readonly timeoutMs?: number;
+}
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -552,6 +563,12 @@ export interface LanguageModelOptions {
   readonly provider?: string;
   readonly model?: string;
   readonly routingPolicy?: AiRoutingPolicy;
+  /**
+   * Opts this handle into or out of server-side (SSR) execution for remote providers.
+   * Defaults to the DI-configured `AI_SSR_SUPPORT` token (`false` unless `withSsrSupport()`
+   * is passed to `provideAi()`). Built-in browser providers always remain `'unavailable'` on SSR.
+   */
+  readonly ssr?: boolean;
 }
 
 /** Signal-first handle returned by `injectLanguageModel()`. */
@@ -894,6 +911,18 @@ export interface AiResourceBaseOptions extends LanguageModelOptions {
    *   so prior turns are retained until `clear()` or `destroy()` runs.
    */
   readonly sessionMode?: AiResourceSessionMode;
+  /**
+   * Optional explicit `TransferState` key used to transfer server-rendered results
+   * to the browser during hydration. When omitted, a deterministic key is derived
+   * from the initial request and static resource options.
+   */
+  readonly transferKey?: string;
+  /**
+   * Per-resource timeout in milliseconds guarding server-side execution inside
+   * `PendingTasks.run()`. Overrides the default configured via `withSsrSupport({ timeoutMs })`
+   * (defaults to `10_000` ms). Set to `0` or a negative value to disable the timeout guard.
+   */
+  readonly ssrTimeoutMs?: number;
 }
 
 /** Options for text-mode `aiResource()` (without a structured `schema`). */

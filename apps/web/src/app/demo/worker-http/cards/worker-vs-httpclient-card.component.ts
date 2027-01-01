@@ -49,21 +49,24 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
           class="overflow-x-auto bg-base-100/55 rounded-2xl border border-border-subtle shadow-inner"
         >
           <table class="table w-full border-collapse text-left">
+            <caption class="sr-only">
+              Worker vs HttpClient timing results
+            </caption>
             <thead>
               <tr
                 class="border-b border-border text-base-content/60 text-xs font-black uppercase tracking-wider bg-base-100/70"
               >
-                <th class="p-4">Transport</th>
-                <th class="p-4 text-right">Status</th>
-                <th class="p-4 text-right">Items</th>
-                <th class="p-4 text-right">Wall time (ms)</th>
-                <th class="p-4 text-right">Dropped frames</th>
+                <th scope="col" class="p-4">Transport</th>
+                <th scope="col" class="p-4 text-right">Status</th>
+                <th scope="col" class="p-4 text-right">Items</th>
+                <th scope="col" class="p-4 text-right">Wall time (ms)</th>
+                <th scope="col" class="p-4 text-right">Dropped frames</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border-subtle font-semibold text-sm">
               @for (row of results(); track $index) {
                 <tr class="hover:bg-base-content/5 transition-colors">
-                  <td class="p-4">
+                  <th scope="row" class="p-4 text-left">
                     <span
                       class="badge badge-sm font-black tracking-wide"
                       [class.badge-secondary]="row.transport === 'http-client'"
@@ -71,7 +74,7 @@ import { WORKER_HTTP_SNIPPETS } from '../worker-http.snippets';
                     >
                       {{ row.transport }}
                     </span>
-                  </td>
+                  </th>
                   <td class="p-4 text-right font-mono text-xs text-base-content/80">
                     {{ row.status }}
                   </td>
