@@ -596,6 +596,83 @@ describe('workerHttpMutation (unit)', () => {
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
 
+  it('normalizes invalidateCache batches: collapses all:true, merges pure tag-only filters, deduplicates identical filters, and preserves combined AND filters', async () => {
+    const workerClient = TestBed.inject(WorkerHttpClient);
+    const invalidateSpy = vi
+      .spyOn(workerClient, 'invalidateCache')
+      .mockResolvedValue({ evicted: 1 });
+
+    // 1. Multiple pure tag-only filters merge into one filter with deduplicated tags
+    const tagBatchMutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<void, { ok: boolean }>(() => ({ method: 'POST', url: '/api/tags' }), {
+        invalidateCache: [
+          { tags: ['users'] },
+          { tags: ['sidebar', 'users'] },
+          { tags: ['counts'] },
+        ],
+      }),
+    );
+
+    const p1 = tagBatchMutation.mutateAsync();
+    httpTesting.expectOne('/api/tags').flush({ ok: true });
+    await p1;
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({ tags: ['users', 'sidebar', 'counts'] }, undefined);
+
+    invalidateSpy.mockClear();
+
+    // 2. Any batch containing { all: true } collapses to [{ all: true }]
+    const allBatchMutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<void, { ok: boolean }>(() => ({ method: 'POST', url: '/api/all' }), {
+        invalidateCache: [{ urlPrefix: '/api/users' }, { all: true }, { tags: ['sidebar'] }],
+      }),
+    );
+
+    const p2 = allBatchMutation.mutateAsync();
+    httpTesting.expectOne('/api/all').flush({ ok: true });
+    await p2;
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({ all: true }, undefined);
+
+    invalidateSpy.mockClear();
+
+    // 3. Deduplicates identical filters and does NOT merge combined URL+tag filters with pure tag-only filters
+    const mixedBatchMutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<void, { ok: boolean }>(() => ({ method: 'POST', url: '/api/mixed' }), {
+        invalidateCache: [
+          { urlPrefix: '/api/users', tags: ['users', 'admin'] },
+          { urlPrefix: '/api/users', tags: ['admin', 'users'] },
+          { tags: ['sidebar'] },
+          { url: '/api/profile' },
+          { url: '/api/profile' },
+          { tags: ['counts'] },
+          { urlPattern: '^/api/items/\\d+$', urlPatternFlags: 'i' },
+          { urlPattern: '^/api/items/\\d+$', urlPatternFlags: 'i' },
+        ],
+      }),
+    );
+
+    const p3 = mixedBatchMutation.mutateAsync();
+    httpTesting.expectOne('/api/mixed').flush({ ok: true });
+    await p3;
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(4);
+    expect(invalidateSpy).toHaveBeenNthCalledWith(
+      1,
+      { urlPrefix: '/api/users', tags: ['users', 'admin'] },
+      undefined,
+    );
+    expect(invalidateSpy).toHaveBeenNthCalledWith(2, { tags: ['sidebar', 'counts'] }, undefined);
+    expect(invalidateSpy).toHaveBeenNthCalledWith(3, { url: '/api/profile' }, undefined);
+    expect(invalidateSpy).toHaveBeenNthCalledWith(
+      4,
+      { urlPattern: '^/api/items/\\d+$', urlPatternFlags: 'i' },
+      undefined,
+    );
+  });
+
   it('works without WorkerHttpClient provided (bare HttpClient fallback)', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -866,5 +943,113 @@ describe('workerHttpMutation — WorkerHttpBackend integration (cache invalidati
     } finally {
       sub.unsubscribe();
     }
+  });
+
+  it('coalesces overlapping multi-filter mutation reloads to 1 reload per matching resource and sends 1 worker RPC for tag-only batches', async () => {
+    let usersGetCount = 0;
+    const networkHandler = vi.fn(
+      async (req: SerializableRequest): Promise<SerializableResponse> => {
+        if (req.method === 'GET' && req.url === '/api/users') {
+          usersGetCount += 1;
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: { 'content-type': ['application/json'] },
+            body: { version: usersGetCount },
+            url: req.url,
+            ok: true,
+          };
+        }
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': ['application/json'] },
+          body: { ok: true },
+          url: req.url,
+          ok: true,
+        };
+      },
+    );
+
+    const { WiredWorker } = createWiredWorkerClass(networkHandler);
+    const cacheInvalidateMessages: unknown[] = [];
+    class SpyWiredWorker extends WiredWorker {
+      override postMessage(data: any): void {
+        if (data?.type === 'cache-invalidate') {
+          cacheInvalidateMessages.push(data.payload);
+        }
+        super.postMessage(data);
+      }
+    }
+    (globalThis as Record<string, unknown>)['Worker'] = SpyWiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+          withWorkerRoutes([{ pattern: /^\/api\//, worker: 'api' }]),
+        ),
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+
+    const usersResource = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/users', {
+        workerContext: { cacheTags: ['users', 'sidebar'] },
+      }),
+    );
+
+    const overlappingMutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<void, { ok: boolean }>(() => ({ method: 'POST', url: '/api/users' }), {
+        invalidateCache: [
+          { url: '/api/users' },
+          { urlPrefix: '/api/use' },
+          { urlPattern: '^/api/users$' },
+          { tags: ['users'] },
+        ],
+      }),
+    );
+
+    const tagOnlyMutation = TestBed.runInInjectionContext(() =>
+      workerHttpMutation<void, { ok: boolean }>(() => ({ method: 'POST', url: '/api/users' }), {
+        invalidateCache: [{ tags: ['users'] }, { tags: ['sidebar'] }, { tags: ['counts'] }],
+      }),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    await new Promise((r) => setTimeout(r, 20));
+    await appRef.whenStable();
+    expect(usersResource.value()).toEqual({ version: 1 });
+    expect(usersGetCount).toBe(1);
+
+    const reloadSpy = vi.spyOn(usersResource, 'reload');
+
+    // Overlapping 4-filter mutation must trigger at most 1 reload on usersResource
+    await overlappingMutation.mutateAsync();
+    TestBed.tick();
+    await appRef.whenStable();
+    await new Promise((r) => setTimeout(r, 20));
+    await appRef.whenStable();
+
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(usersGetCount).toBe(2);
+    expect(usersResource.value()).toEqual({ version: 2 });
+
+    // Tag-only 3-filter batch collapses to 1 worker cache-invalidate RPC and 1 reload
+    cacheInvalidateMessages.length = 0;
+    reloadSpy.mockClear();
+
+    await tagOnlyMutation.mutateAsync();
+    TestBed.tick();
+    await appRef.whenStable();
+    await new Promise((r) => setTimeout(r, 20));
+    await appRef.whenStable();
+
+    expect(cacheInvalidateMessages).toEqual([{ tags: ['users', 'sidebar', 'counts'] }]);
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(usersGetCount).toBe(3);
+    expect(usersResource.value()).toEqual({ version: 3 });
   });
 });
