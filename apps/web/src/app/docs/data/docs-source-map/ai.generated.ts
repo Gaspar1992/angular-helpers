@@ -16,8 +16,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/ai-rag': {
     sourcePath: 'libs/ai/rag/src/providers/rag.providers.ts',
-    startLine: 23,
-    endLine: 40,
+    startLine: 93,
+    endLine: 131,
   },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
@@ -66,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 327,
-    endLine: 1806,
+    startLine: 329,
+    endLine: 1831,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
-    startLine: 38,
-    endLine: 530,
+    startLine: 40,
+    endLine: 550,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',

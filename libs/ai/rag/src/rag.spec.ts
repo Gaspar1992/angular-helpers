@@ -1,7 +1,30 @@
-import { Component, PLATFORM_ID, signal } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  PendingTasks,
+  TransferState,
+  makeStateKey,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
-import { injectAiAgent, provideAi, withFallbackProvider } from '@angular-helpers/ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AI_MIDDLEWARE,
+  type AiEmbeddingResult,
+  type AiInterceptorFn,
+  type AiInterceptorRequest,
+  type AiProviderMiddleware,
+  type AiTelemetryErrorEvent,
+  type AiTelemetryFinishEvent,
+  type AiTelemetryStartEvent,
+  createAiTelemetryMiddleware,
+  injectAiAgent,
+  provideAi,
+  withAiInterceptors,
+  withFallbackProvider,
+  withMiddleware,
+  withSsrSupport,
+} from '@angular-helpers/ai';
 import {
   createMockAiProvider,
   createMockAiSession,
@@ -9,6 +32,7 @@ import {
 } from '@angular-helpers/ai/testing';
 import {
   AI_EMBEDDING_PROVIDER,
+  AI_EMBEDDING_PROVIDERS,
   chunkText,
   cosineSimilarity,
   createInMemoryVectorStore,
@@ -20,6 +44,7 @@ import {
   normalizeVector,
   vectorMagnitude,
   withEmbeddingProvider,
+  withEmbeddingProviders,
 } from './index';
 
 interface FakeIndexedDbControl {
@@ -991,6 +1016,581 @@ describe('@angular-helpers/ai/rag', () => {
       expect(
         agent.steps().some((step) => step.toolCalls.some((c) => c.name === 'search_policies')),
       ).toBe(true);
+    });
+  });
+
+  describe('AI interceptors, middleware & telemetry for RAG embeddings', () => {
+    it('invokes DI-registered AI_INTERCEPTORS, withMiddleware(), and standalone AI_MIDDLEWARE in order for embed() and embedBatch()', async () => {
+      const order: string[] = [];
+      const seenRequests: AiInterceptorRequest[] = [];
+      const starts: AiTelemetryStartEvent[] = [];
+      const finishes: AiTelemetryFinishEvent[] = [];
+      const errors: AiTelemetryErrorEvent[] = [];
+
+      const firstInterceptor: AiInterceptorFn = async (req, next) => {
+        order.push(`i1:before:${req.operation}`);
+        seenRequests.push(req);
+        const result = await next(req);
+        order.push(`i1:after:${req.operation}:${req.session.inputTokens ?? 'none'}`);
+        return result;
+      };
+
+      const chatOnlyInterceptor: AiInterceptorFn = (req, next) => {
+        if (req.operation === 'prompt') {
+          return Promise.resolve('blocked-chat');
+        }
+        order.push(`chat-only:passthrough:${req.operation}`);
+        return next(req);
+      };
+
+      const telemetryMiddleware = createAiTelemetryMiddleware({
+        onStart: (event) => {
+          order.push(`telemetry:start:${event.operation}`);
+          starts.push(event);
+        },
+        onFinish: (event) => {
+          order.push(`telemetry:finish:${event.operation}`);
+          finishes.push(event);
+        },
+        onError: (event) => {
+          errors.push(event);
+        },
+      });
+
+      const standaloneMiddleware: AiProviderMiddleware = {
+        name: 'standalone-mw',
+        transformParams: ({ params }) => {
+          order.push(`standalone:transform:${params.operation}`);
+          if (params.operation === 'embed' && typeof params.input === 'string') {
+            return { ...params, input: params.input.trim() };
+          }
+          return params;
+        },
+        wrapGenerate: async ({ doGenerate, params }) => {
+          order.push(`standalone:before:${params.operation}`);
+          const res = await doGenerate();
+          order.push(`standalone:after:${params.operation}`);
+          return res;
+        },
+      };
+
+      const rawProvider = createMockEmbeddingProvider({
+        dimensions: 4,
+        model: 'text-embedding-3-small',
+      });
+      const embedSpy = vi.spyOn(rawProvider, 'embed');
+      const embedBatchSpy = vi.spyOn(rawProvider, 'embedBatch');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withAiInterceptors(firstInterceptor, chatOnlyInterceptor),
+            withMiddleware(telemetryMiddleware),
+            withEmbeddingProvider('openai-embed', () => rawProvider),
+          ),
+          { provide: AI_MIDDLEWARE, multi: true, useValue: standaloneMiddleware },
+        ],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const single = await handle.embed('  hello world  ');
+      expect(single.dimensions).toBe(4);
+      expect(embedSpy).toHaveBeenCalledWith(
+        'hello world',
+        expect.objectContaining({ model: 'text-embedding-3-small' }),
+      );
+
+      expect(order).toEqual([
+        'i1:before:embed',
+        'chat-only:passthrough:embed',
+        'telemetry:start:embed',
+        'standalone:transform:embed',
+        'standalone:before:embed',
+        'standalone:after:embed',
+        'telemetry:finish:embed',
+        'i1:after:embed:2',
+      ]);
+
+      expect(seenRequests[0].providerId).toBe('openai-embed');
+      expect(seenRequests[0].model).toBe('text-embedding-3-small');
+      expect(starts[0].attributes['gen_ai.operation.name']).toBe('embed');
+      expect(starts[0].attributes['gen_ai.provider.name']).toBe('openai-embed');
+      expect(finishes[0].inputTokens).toBe(2);
+      expect(finishes[0].totalTokens).toBe(2);
+      expect(errors).toHaveLength(0);
+
+      order.length = 0;
+      const store = createInMemoryVectorStore();
+      const retriever = TestBed.runInInjectionContext(() => injectRagRetriever({ store }));
+      await retriever.indexText('doc-1', 'Angular signals and RAG', { chunking: false });
+      expect(embedBatchSpy).toHaveBeenCalledTimes(1);
+      expect(order).toEqual([
+        'i1:before:embedBatch',
+        'chat-only:passthrough:embedBatch',
+        'telemetry:start:embedBatch',
+        'standalone:transform:embedBatch',
+        'standalone:before:embedBatch',
+        'standalone:after:embedBatch',
+        'telemetry:finish:embedBatch',
+        'i1:after:embedBatch:4',
+      ]);
+
+      const matches = await retriever.retrieve('Angular signals');
+      expect(matches).toHaveLength(1);
+      expect(finishes).toHaveLength(3);
+      expect(finishes[1].operation).toBe('embedBatch');
+      expect(finishes[2].operation).toBe('embed');
+    });
+
+    it('supports interceptor short-circuiting and applies DI interceptors to explicit provider overrides without double-wrapping', async () => {
+      const calls: string[] = [];
+      const cachedResult: AiEmbeddingResult = {
+        vector: new Float32Array([1, 0, 0, 0]),
+        dimensions: 4,
+        model: 'cached-model',
+        usage: { inputTokens: 0, totalTokens: 0 },
+      };
+
+      const cacheInterceptor: AiInterceptorFn = (req, next) => {
+        calls.push(`${req.operation}:${String(req.input)}`);
+        if (req.operation === 'embed' && req.input === 'cached-query') {
+          return Promise.resolve(cachedResult);
+        }
+        return next(req);
+      };
+
+      const explicitProvider = createMockEmbeddingProvider({ dimensions: 4 });
+      const embedSpy = vi.spyOn(explicitProvider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withAiInterceptors(cacheInterceptor))],
+      });
+
+      const handle = TestBed.runInInjectionContext(() =>
+        injectEmbedding({ provider: explicitProvider }),
+      );
+
+      const hit = await handle.embed('cached-query');
+      expect(hit).toBe(cachedResult);
+      expect(embedSpy).not.toHaveBeenCalled();
+
+      const miss = await handle.embed('fresh-query');
+      expect(miss.dimensions).toBe(4);
+      expect(embedSpy).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['embed:cached-query', 'embed:fresh-query']);
+    });
+  });
+
+  describe('Multi-provider embedding failover & abort cancellation', () => {
+    it('fails over automatically from primary to backup provider on non-abort errors for embed() and embedBatch()', async () => {
+      const telemetryEvents: string[] = [];
+      const primaryProvider = createMockEmbeddingProvider({
+        failWith: new Error('primary 503 unavailable'),
+        model: 'primary-embed',
+      });
+      const backupProvider = createMockEmbeddingProvider({
+        dimensions: 6,
+        model: 'backup-embed',
+      });
+
+      const primaryEmbedSpy = vi.spyOn(primaryProvider, 'embed');
+      const primaryBatchSpy = vi.spyOn(primaryProvider, 'embedBatch');
+      const backupEmbedSpy = vi.spyOn(backupProvider, 'embed');
+      const backupBatchSpy = vi.spyOn(backupProvider, 'embedBatch');
+
+      const telemetry = createAiTelemetryMiddleware({
+        onStart: (e) => telemetryEvents.push(`start:${e.providerId}:${e.operation}`),
+        onFinish: (e) => telemetryEvents.push(`finish:${e.providerId}:${e.operation}`),
+        onError: (e) => telemetryEvents.push(`error:${e.providerId}:${e.operation}`),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withMiddleware(telemetry),
+            withEmbeddingProvider('primary', () => primaryProvider),
+            withEmbeddingProvider('backup', () => backupProvider),
+          ),
+        ],
+      });
+
+      expect(TestBed.inject(AI_EMBEDDING_PROVIDERS)).toHaveLength(2);
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const res = await handle.embed('resilient query');
+      expect(res.dimensions).toBe(6);
+      expect(res.model).toBe('backup-embed');
+      expect(primaryEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(backupEmbedSpy).toHaveBeenCalledTimes(1);
+
+      const batch = await handle.embedBatch(['doc a', 'doc b']);
+      expect(batch.results).toHaveLength(2);
+      expect(primaryBatchSpy).toHaveBeenCalledTimes(1);
+      expect(backupBatchSpy).toHaveBeenCalledTimes(1);
+
+      expect(telemetryEvents).toEqual([
+        'start:primary:embed',
+        'error:primary:embed',
+        'start:backup:embed',
+        'finish:backup:embed',
+        'start:primary:embedBatch',
+        'error:primary:embedBatch',
+        'start:backup:embedBatch',
+        'finish:backup:embedBatch',
+      ]);
+    });
+
+    it('supports withEmbeddingProviders() ordered failover and cancels failover immediately on abort', async () => {
+      const abortController = new AbortController();
+      const primaryProvider = createMockEmbeddingProvider({
+        embedFn: (_input, opts) =>
+          new Promise<number[]>((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => {
+              const err = new Error('User cancelled');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          }),
+      });
+      const backupProvider = createMockEmbeddingProvider({ dimensions: 4 });
+      const backupSpy = vi.spyOn(backupProvider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withEmbeddingProviders(
+              { id: 'primary', provider: () => primaryProvider },
+              { id: 'backup', provider: () => backupProvider },
+            ),
+          ),
+        ],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const pending = handle.embed('cancel me', { signal: abortController.signal });
+      abortController.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(backupSpy).not.toHaveBeenCalled();
+      expect(handle.error()).toBeNull();
+
+      // Pre-aborted signal must not invoke any provider
+      const preAborted = new AbortController();
+      preAborted.abort();
+      await expect(handle.embed('never run', { signal: preAborted.signal })).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      expect(backupSpy).not.toHaveBeenCalled();
+    });
+
+    it('rethrows the last error when all configured embedding providers fail', async () => {
+      const p1 = createMockEmbeddingProvider({ failWith: new Error('first failed') });
+      const p2 = createMockEmbeddingProvider({ failWith: new Error('second failed') });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withEmbeddingProviders(p1, p2))],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      await expect(handle.embed('all fail')).rejects.toThrow('second failed');
+      expect(handle.error()).toBeInstanceOf(Error);
+    });
+  });
+
+  describe('injectRagRetriever SSR gating, PendingTasks & TransferState hydration', () => {
+    it('does not trigger reactive embedding calls on SSR when AI_SSR_SUPPORT is false (default)', async () => {
+      const store = createInMemoryVectorStore();
+      const provider = createMockEmbeddingProvider({ dimensions: 8 });
+      const embedSpy = vi.spyOn(provider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider)),
+        ],
+      });
+
+      const query = signal('Angular signals');
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query, topK: 2 }),
+      );
+
+      TestBed.tick();
+      await Promise.resolve();
+
+      expect(embedSpy).not.toHaveBeenCalled();
+      expect(retriever.results()).toEqual([]);
+      expect(retriever.isLoading()).toBe(false);
+    });
+
+    it('executes reactive retrieval inside PendingTasks.run() on SSR, serializes plain JSON to TransferState, and hydrates on browser with zero duplicate embed() calls', async () => {
+      const serverProvider = createMockEmbeddingProvider({ dimensions: 8 });
+      const serverStore = createInMemoryVectorStore<{ readonly topic: string }>();
+      const batch = await serverProvider.embedBatch([
+        'Angular signals provide fine-grained reactivity.',
+        'TransferState avoids duplicate network calls during hydration.',
+      ]);
+      await serverStore.upsert([
+        {
+          id: 'doc-signals',
+          content: 'Angular signals provide fine-grained reactivity.',
+          vector: batch.vectors[0],
+          metadata: { topic: 'signals' },
+        },
+        {
+          id: 'doc-ssr',
+          content: 'TransferState avoids duplicate network calls during hydration.',
+          vector: batch.vectors[1],
+          metadata: { topic: 'ssr' },
+        },
+      ]);
+
+      const serverEmbedSpy = vi.spyOn(serverProvider, 'embed');
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(serverProvider), withSsrSupport()),
+        ],
+      });
+
+      const pendingTasks = TestBed.inject(PendingTasks);
+      const runSpy = vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      const serverQuery = signal('TransferState hydration');
+      const serverRetriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store: serverStore,
+          query: serverQuery,
+          topK: 1,
+          transferKey: 'rag-docs-search',
+        }),
+      );
+
+      TestBed.tick();
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      await Promise.all(pendingTaskPromises);
+
+      expect(serverEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(serverRetriever.results()).toHaveLength(1);
+      expect(serverRetriever.queryText()).toBe('TransferState hydration');
+      expect(serverRetriever.context()).toContain('TransferState');
+
+      const transferKey = makeStateKey<{
+        readonly query: string;
+        readonly results: readonly {
+          readonly document: {
+            readonly id: string;
+            readonly content: string;
+            readonly vector: number[];
+            readonly metadata?: { readonly topic: string };
+          };
+          readonly score: number;
+        }[];
+      }>('rag-docs-search');
+      expect(serverTransferState.hasKey(transferKey)).toBe(true);
+      const payload = serverTransferState.get(transferKey, null);
+      expect(payload).not.toBeNull();
+      expect(payload?.query).toBe('TransferState hydration');
+      // Float32Array must be serialized as a plain JSON number[] array
+      expect(Array.isArray(payload?.results[0]?.document.vector)).toBe(true);
+      expect(() => JSON.stringify(payload)).not.toThrow();
+
+      // Simulate browser hydration using the serialized TransferState payload
+      const serializedJson = JSON.parse(serverTransferState.toJson()) as Record<string, unknown>;
+      TestBed.resetTestingModule();
+
+      const browserProvider = createMockEmbeddingProvider({ dimensions: 8 });
+      const browserEmbedSpy = vi.spyOn(browserProvider, 'embed');
+      const browserStore = createInMemoryVectorStore<{ readonly topic: string }>();
+      await browserStore.upsert([
+        {
+          id: 'doc-signals',
+          content: 'Angular signals provide fine-grained reactivity.',
+          vector: batch.vectors[0],
+          metadata: { topic: 'signals' },
+        },
+      ]);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withEmbeddingProvider(browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      for (const [k, v] of Object.entries(serializedJson)) {
+        browserTransferState.set(makeStateKey<unknown>(k), v);
+      }
+
+      const browserQuery = signal('TransferState hydration');
+      const browserRetriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store: browserStore,
+          query: browserQuery,
+          topK: 1,
+          transferKey: 'rag-docs-search',
+        }),
+      );
+
+      // Hydrated synchronously before any effect runs — zero loading flash and zero embed() calls
+      expect(browserRetriever.queryText()).toBe('TransferState hydration');
+      expect(browserRetriever.results()).toHaveLength(1);
+      expect(browserRetriever.context()).toContain('TransferState');
+      expect(browserRetriever.isLoading()).toBe(false);
+      expect(browserTransferState.hasKey(transferKey)).toBe(false);
+
+      TestBed.tick();
+      await Promise.resolve();
+      expect(browserEmbedSpy).not.toHaveBeenCalled();
+
+      // Subsequent query change triggers a fresh client retrieval
+      browserQuery.set('Angular signals');
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(browserEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(browserRetriever.queryText()).toBe('Angular signals');
+      expect(browserRetriever.results()[0]?.document.id).toBe('doc-signals');
+    });
+
+    it('derives deterministic TransferState key when transferKey is omitted and supports per-handle ssr overrides', async () => {
+      const provider = createMockEmbeddingProvider({ dimensions: 8 });
+      const embedSpy = vi.spyOn(provider, 'embed');
+      const store = createInMemoryVectorStore();
+      const vec = (await provider.embed('hello world')).vector;
+      await store.upsert([{ id: 'd1', content: 'hello world', vector: vec }]);
+      embedSpy.mockClear();
+
+      // Per-handle ssr: false opts out even when withSsrSupport() is enabled
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider), withSsrSupport()),
+        ],
+      });
+
+      TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query: signal('hello world'), ssr: false }),
+      );
+      TestBed.tick();
+      await Promise.resolve();
+      expect(embedSpy).not.toHaveBeenCalled();
+
+      // Per-handle ssr: true enables SSR even without global withSsrSupport()
+      TestBed.resetTestingModule();
+      const pendingTaskPromises: Promise<unknown>[] = [];
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider)),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query: signal('hello world'), topK: 1, ssr: true }),
+      );
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      const serialized = JSON.parse(transferState.toJson()) as Record<string, unknown>;
+      const keys = Object.keys(serialized);
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toMatch(/^@angular-helpers\/ai:rag:[0-9a-f]{8}$/);
+    });
+
+    it('enforces SSR PendingTasks timeout guard, aborts hung embeddings, and leaves TransferState empty', async () => {
+      vi.useFakeTimers();
+      try {
+        let capturedSignal: AbortSignal | undefined;
+        const hungProvider = createMockEmbeddingProvider({
+          embedFn: (_input, opts) => {
+            capturedSignal = opts?.signal;
+            return new Promise<number[]>(() => {
+              // Intentionally never resolves to simulate a hung embedding backend
+            });
+          },
+        });
+        const store = createInMemoryVectorStore();
+        const pendingTaskPromises: Promise<unknown>[] = [];
+
+        TestBed.configureTestingModule({
+          providers: [
+            { provide: PLATFORM_ID, useValue: 'server' },
+            provideAi(withEmbeddingProvider(hungProvider), withSsrSupport({ timeoutMs: 200 })),
+          ],
+        });
+
+        vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+          pendingTaskPromises.push(fn());
+        });
+        const transferState = TestBed.inject(TransferState);
+
+        const retriever = TestBed.runInInjectionContext(() =>
+          injectRagRetriever({
+            store,
+            query: signal('slow query'),
+            transferKey: 'timed-out-rag',
+          }),
+        );
+
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(200);
+        await Promise.all(pendingTaskPromises);
+
+        expect(capturedSignal?.aborted).toBe(true);
+        expect(retriever.isLoading()).toBe(false);
+        expect(retriever.results()).toEqual([]);
+        expect(transferState.hasKey(makeStateKey('timed-out-rag'))).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('skips TransferState serialization when document metadata is not plain JSON-serializable', async () => {
+      const provider = createMockEmbeddingProvider({ dimensions: 4 });
+      const store = createInMemoryVectorStore<Record<string, unknown>>();
+      const circular: Record<string, unknown> = { label: 'loop' };
+      circular['self'] = circular;
+
+      const vec = (await provider.embed('circular doc')).vector;
+      await store.upsert([{ id: 'c1', content: 'circular doc', vector: vec, metadata: circular }]);
+
+      const pendingTaskPromises: Promise<unknown>[] = [];
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider), withSsrSupport()),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store,
+          query: signal('circular doc'),
+          transferKey: 'circular-rag',
+        }),
+      );
+
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      expect(retriever.results()).toHaveLength(1);
+      expect(transferState.hasKey(makeStateKey('circular-rag'))).toBe(false);
     });
   });
 });
