@@ -80,6 +80,47 @@ function invokeInContext<T>(injector: Injector | null | undefined, fn: () => T):
   return fn();
 }
 
+function emptyAsyncIterable<T>(): AsyncIterable<T> {
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<T> {
+      return {
+        next: () => Promise.resolve({ done: true, value: undefined }),
+      };
+    },
+  };
+}
+
+function guardAsyncIterableWithAbort<T>(
+  iterable: AsyncIterable<T>,
+  signal?: AbortSignal,
+): AsyncIterable<T> {
+  if (!signal) {
+    return iterable;
+  }
+  return {
+    async *[Symbol.asyncIterator]() {
+      if (signal.aborted) {
+        return;
+      }
+      const iterator = iterable[Symbol.asyncIterator]();
+      try {
+        while (true) {
+          if (signal.aborted) {
+            return;
+          }
+          const step = await iterator.next();
+          if (step.done) {
+            return;
+          }
+          yield step.value;
+        }
+      } finally {
+        await iterator.return?.();
+      }
+    },
+  };
+}
+
 function toAsyncIterable<T>(
   source: () => AiInterceptorResult,
   signal?: AbortSignal,
@@ -224,7 +265,10 @@ export function wrapAiSessionWithInterceptors(
       if (index >= interceptors.length) {
         providerInvoked = true;
         shortCircuitUsage = undefined;
-        return toAsyncIterable(() => terminal(currentRequest), currentRequest.signal);
+        if (currentRequest.signal?.aborted) {
+          return emptyAsyncIterable();
+        }
+        return guardAsyncIterableWithAbort(terminal(currentRequest), currentRequest.signal);
       }
 
       const interceptor = interceptors[index];

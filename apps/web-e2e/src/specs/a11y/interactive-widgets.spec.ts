@@ -495,7 +495,12 @@ test.describe('Accessibility Audits — Interactive Widgets & ARIA States (WCAG 
       await expect(textOutput).toHaveAttribute('lang', lang);
     }
 
-    // Stop while generating announces status
+    // Stop while generating announces status — wait for the previous run to finish and use a
+    // longer input so the simulated token stream stays active while Stop is clicked.
+    await expect(runTaskBtn).toBeEnabled();
+    await page
+      .getByTestId('ai-tasks-input')
+      .fill('Hello developers, welcome to Angular signals for on-device AI. '.repeat(18).trim());
     await runTaskBtn.click();
     const stopTaskBtn = page.getByTestId('ai-tasks-stop-btn');
     await expect(stopTaskBtn).toBeEnabled();
