@@ -1,7 +1,7 @@
 {
   "name": "@angular-helpers/ai",
   "version": "22.0.0-next.2",
-  "description": "Unified browser-native AI utilities for Angular: Chrome Prompt API, pluggable fallback providers, and Angular 22 WebMCP tool bridging",
+  "description": "Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), Google ADK SSR (/adk), and AI forms (/forms)",
   "schematics": "./schematics/collection.json",
   "ng-update": {
     "migrations": "./schematics/migrations.json"

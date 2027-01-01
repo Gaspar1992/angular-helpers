@@ -24,6 +24,9 @@
           "provider",
           "routing-policy",
           "task-prompt-fallback",
+          "chat-persistence",
+          "middleware",
+          "interceptors",
           "webmcp"
         ]
       },
@@ -57,6 +60,18 @@
             "label": "withTaskPromptFallback() — Enable prompt fallback for W3C tasks (@angular-helpers/ai/tasks)"
           },
           {
+            "value": "chat-persistence",
+            "label": "withChatPersistence() — Persist injectChat() and injectAiAgent() threads with SSR-safe Web Storage"
+          },
+          {
+            "value": "middleware",
+            "label": "withMiddleware() — Register AiProviderMiddleware hooks for logging, telemetry, or request transforms"
+          },
+          {
+            "value": "interceptors",
+            "label": "withAiInterceptors() — Register functional AI interceptors across all @angular-helpers/ai primitives"
+          },
+          {
             "value": "webmcp",
             "label": "withWebMcpBridge() — Angular 22+ WebMCP tool bridging (@angular-helpers/ai/webmcp)"
           }
@@ -66,7 +81,17 @@
     "providerPreset": {
       "type": "string",
       "description": "Built-in provider preset from @angular-helpers/ai/providers to wire with withProvider() or fallback-provider.",
-      "enum": ["none", "http-proxy", "openai", "gemini", "anthropic", "ollama"],
+      "enum": [
+        "none",
+        "http-proxy",
+        "openai",
+        "openai-responses",
+        "gemini",
+        "anthropic",
+        "ollama",
+        "vercel-ai",
+        "adk-proxy"
+      ],
       "default": "none",
       "x-prompt": {
         "message": "Which built-in provider preset would you like to configure?",
@@ -85,6 +110,10 @@
             "label": "openai — createOpenAiCompatibleProvider() via BFF proxy (/api/ai/openai)"
           },
           {
+            "value": "openai-responses",
+            "label": "openai-responses — createOpenAiResponsesProvider() OpenAI Responses API via BFF proxy (/api/ai/openai-responses)"
+          },
+          {
             "value": "gemini",
             "label": "gemini — createGeminiProvider() via BFF proxy (/api/ai/gemini)"
           },
@@ -95,6 +124,14 @@
           {
             "value": "ollama",
             "label": "ollama — createOllamaProvider() local Ollama instance (http://localhost:11434)"
+          },
+          {
+            "value": "vercel-ai",
+            "label": "vercel-ai — createVercelAiProvider() Vercel AI SDK BFF endpoint (/api/chat)"
+          },
+          {
+            "value": "adk-proxy",
+            "label": "adk-proxy — createAdkProxyProvider() Google ADK BFF SSE endpoint (/api/ai/adk)"
           }
         ]
       }

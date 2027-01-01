@@ -9,7 +9,7 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 - `@angular-helpers/ai`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0`
 - `@angular-helpers/ai/webmcp`: Angular `>=22.0.0` (uses Angular 22's experimental WebMCP APIs)
 
-### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.1`)
+### Preview on `@next` (`@angular-helpers/ai@next` / `22.0.0-next.2`)
 
 - `@angular-helpers/ai/tasks`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (W3C Built-in AI task primitives with opt-in prompt fallback)
 - `@angular-helpers/ai/testing`: Angular `^20.0.0 || ^21.0.0 || ^22.0.0` (runner-agnostic `TestBed` harness with `provideAiTesting()` and `AiTestingController`)
@@ -19,16 +19,16 @@ Unified browser-native AI utilities for Angular 20–22: inbound LLM prompting (
 
 ## Installation
 
-Install with Angular CLI schematics:
+Install the `@next` preview (`22.0.0-next.2`, including all seven entry points and schematic options) with Angular CLI schematics:
 
 ```bash
-ng add @angular-helpers/ai
+ng add @angular-helpers/ai@next
 ```
 
 Select the tree-shakable features, built-in provider preset, and routing policy you need (defaults to `withBuiltInPrompt()` and `withToolRegistry()`):
 
 ```bash
-ng add @angular-helpers/ai \
+ng add @angular-helpers/ai@next \
   --features=built-in-prompt,provider,routing-policy,task-prompt-fallback,tool-registry \
   --provider-preset=http-proxy \
   --routing-policy=ready-first
@@ -48,7 +48,7 @@ Available `--provider-preset` values: `none` (default), `http-proxy`, `openai`, 
 
 ## Code Generators (`@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** The `ai-tool` and `ai-provider` generators are not included in `0.1.0` (`latest`). Install `@angular-helpers/ai@next` first (`npm install @angular-helpers/ai@next`).
 
 Scaffold a typed `defineAiTool(...)` module and unit test:
 
@@ -78,7 +78,7 @@ export const appConfig: ApplicationConfig = {
 
 ### Multi-Provider Routing & Task Fallback (`@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Wire Chrome's on-device Prompt API alongside a BFF streaming provider using `createHttpProxyProvider()`, `withProvider()`, `withRoutingPolicy()`, and `withTaskPromptFallback()`:
 
 ```typescript
 import type { ApplicationConfig } from '@angular/core';
@@ -482,7 +482,7 @@ Full multi-file TypeScript and HTML recipes are available in the interactive doc
 
 ## Providers (`@angular-helpers/ai/providers` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.1`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/providers`.
 
 Zero-dependency, tree-shakable secondary entry point built on an Abstract Factory + Protocol Driver architecture:
 
@@ -623,7 +623,7 @@ export const adkWebHandler = createAdkWebHandler({
 
 ## Angular Forms Primitives (`@angular-helpers/ai/forms` — `@next`)
 
-> **Requires `@angular-helpers/ai@next` (`22.0.0-next.0`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
+> **Requires `@angular-helpers/ai@next` (`22.0.0-next.2`):** Install with `npm install @angular-helpers/ai@next` to use `@angular-helpers/ai/forms`.
 
 Optional secondary entry point for Angular Reactive Forms and Signal Forms (`@angular/forms` is declared as an optional peer dependency so non-form consumers incur zero overhead):
 

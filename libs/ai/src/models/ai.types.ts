@@ -391,13 +391,7 @@ export interface AiProvider {
 }
 
 /** Session operation intercepted by an `AiProviderMiddleware`. */
-export type AiMiddlewareOperation =
-  | 'prompt'
-  | 'promptStreaming'
-  | 'promptStructured'
-  | 'promptStructuredStreaming'
-  | 'promptToolTurn'
-  | 'promptToolTurnStreaming';
+export type AiMiddlewareOperation = AiInterceptorOperation;
 
 /** Non-streaming session operation intercepted by `AiProviderMiddleware.wrapGenerate`. */
 export type AiMiddlewareGenerateOperation = 'prompt' | 'promptStructured' | 'promptToolTurn';

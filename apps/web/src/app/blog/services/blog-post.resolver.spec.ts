@@ -1195,8 +1195,13 @@ const solo = true;
     expect(codeBlocks[0].classList.contains('language-ts')).toBe(true);
     expect(codeBlocks[0].classList.contains('has-line-formatting')).toBe(true);
     expect(firstLines).toHaveLength(3);
+    expect(firstLines[0].tagName).toBe('SPAN');
     expect(firstLines[0].classList.contains('code-line-highlighted')).toBe(false);
+    expect(firstLines[0].querySelector('.sr-only')).toBeNull();
+    expect(firstLines[1].tagName).toBe('MARK');
     expect(firstLines[1].classList.contains('code-line-highlighted')).toBe(true);
+    expect(firstLines[1].querySelector('.sr-only')?.textContent).toBe('Highlighted line: ');
+    expect(firstLines[2].tagName).toBe('MARK');
     expect(firstLines[2].classList.contains('code-line-highlighted')).toBe(true);
     const firstGutter = firstLines[0].querySelector('.code-line-number');
     expect(firstGutter?.textContent).toBe('1');
@@ -1206,8 +1211,43 @@ const solo = true;
     const secondLines = codeBlocks[1].querySelectorAll('.code-line');
     expect(codeBlocks[1].classList.contains('language-typescript')).toBe(true);
     expect(secondLines).toHaveLength(1);
+    expect(secondLines[0].tagName).toBe('MARK');
     expect(secondLines[0].classList.contains('code-line-highlighted')).toBe(true);
+    expect(secondLines[0].querySelector('.sr-only')?.textContent).toBe('Highlighted line: ');
     expect(codeBlocks[1].querySelectorAll('.code-line-number')).toHaveLength(0);
+  });
+
+  it('passes Spanish highlight label to formatCodeLines for lang: es posts and preserves semantic mark', async () => {
+    TestBed.configureTestingModule({});
+    const sanitizer = TestBed.inject(DomSanitizer);
+    const seo = TestBed.inject(SeoService);
+    const md = `---
+title: Código Destacado
+lang: es
+---
+
+\`\`\`ts linenums {2}
+const a = 1;
+const b = 2;
+\`\`\`
+`;
+    const http = {
+      get: vi.fn().mockReturnValueOnce(of(md)),
+    } as unknown as HttpClient;
+
+    const res = await firstValueFrom(fetchBlogPost('codigo-destacado-es', http, sanitizer, seo));
+    expect(res.status).toBe('found');
+    const htmlStr = res.status === 'found' ? String(res.post.html ?? '') : '';
+
+    const container = document.createElement('div');
+    container.innerHTML = htmlStr;
+    const lines = container.querySelectorAll('pre > code .code-line');
+    expect(lines).toHaveLength(2);
+    expect(lines[0].tagName).toBe('SPAN');
+    expect(lines[1].tagName).toBe('MARK');
+    expect(lines[1].classList.contains('code-line-highlighted')).toBe(true);
+    expect(lines[1].querySelector('.sr-only')?.textContent).toBe('Línea destacada: ');
+    expect(lines[1].querySelector('.code-line-content')?.textContent).toBe('const b = 2;');
   });
 
   it('renders h2 and h3 headings with inline code and .heading-anchor as direct inline children without extra wrappers', async () => {

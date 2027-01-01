@@ -19,19 +19,27 @@ import {
   type OutputRef,
 } from '@angular/core';
 import { outputFromObservable } from '@angular/core/rxjs-interop';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, Subject, share, switchMap } from 'rxjs';
 import OLMap from 'ol/Map';
-import View from 'ol/View';
+import View, { type FitOptions as OLFitOptions } from 'ol/View';
 import { unByKey } from 'ol/Observable';
 import type { EventsKey } from 'ol/events';
 import { get as getProjection, transform, transformExtent } from 'ol/proj';
 import type { Coordinate, Extent, Pixel, ViewState } from '../models/types';
+import type { FitOptions } from '../models/map.types';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
 
 export interface MapClickEvent {
   coordinate: Coordinate;
   pixel: Pixel;
+}
+
+export interface MapPointerEvent {
+  coordinate: Coordinate;
+  pixel: Pixel;
+  dragging?: boolean;
+  originalEvent?: Event;
 }
 
 let nextMapHintId = 0;
@@ -105,6 +113,10 @@ export class OlMapComponent {
   minZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
   maxZoom: InputSignal<number | undefined> = input<number | undefined>(undefined);
   extent: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
+  readonly bounds: InputSignal<Extent | undefined> = input<Extent | undefined>(undefined);
+  readonly boundsOptions: InputSignal<FitOptions | undefined> = input<FitOptions | undefined>(
+    undefined,
+  );
   enableRotation: InputSignal<boolean> = input<boolean>(true);
   useRootService: InputSignal<boolean | 'auto'> = input<boolean | 'auto'>('auto');
   /** Accessible label for the map region when `ariaLabelledBy` is not provided. */
@@ -115,6 +127,8 @@ export class OlMapComponent {
     'Use arrow or bracket keys to navigate active map interactions, Enter or Space to activate, and Escape to cancel.',
   );
 
+  private readonly mapInstance$ = new BehaviorSubject<OLMap | null>(null);
+
   private readonly mapReady$ = new Subject<OLMap>();
   readonly mapReady: OutputRef<OLMap> = outputFromObservable(this.mapReady$);
 
@@ -124,11 +138,92 @@ export class OlMapComponent {
   private readonly moveEnd$ = new Subject<ViewState>();
   readonly moveEnd: OutputRef<ViewState> = outputFromObservable(this.moveEnd$);
 
+  private readonly boundsChange$ = new Subject<Extent>();
+  readonly boundsChange: OutputRef<Extent> = outputFromObservable(this.boundsChange$);
+
   private readonly mapClick$ = new Subject<MapClickEvent>();
   readonly mapClick: OutputRef<MapClickEvent> = outputFromObservable(this.mapClick$);
 
   private readonly mapDblClick$ = new Subject<MapClickEvent>();
   readonly mapDblClick: OutputRef<MapClickEvent> = outputFromObservable(this.mapDblClick$);
+
+  private readonly pointerMove$: Observable<MapPointerEvent> = this.mapInstance$.pipe(
+    switchMap((map) => {
+      if (!map) return EMPTY;
+      return new Observable<MapPointerEvent>((subscriber) => {
+        let key: EventsKey | undefined;
+        this.zoneHelper.runOutsideAngular(() => {
+          key = map.on('pointermove', (e) => {
+            const coordinate = this.getExternalCoordinate(e.coordinate) as Coordinate;
+            const pixel = e.pixel as Pixel;
+            const event: MapPointerEvent = {
+              coordinate,
+              pixel,
+              dragging: e.dragging,
+              originalEvent: e.originalEvent,
+            };
+            this.zoneHelper.runInsideAngular(() => {
+              subscriber.next(event);
+            });
+          });
+        });
+
+        return () => {
+          if (key !== undefined) {
+            this.zoneHelper.runOutsideAngular(() => {
+              unByKey(key!);
+            });
+            key = undefined;
+          }
+        };
+      });
+    }),
+    share(),
+  );
+  readonly pointerMove: OutputRef<MapPointerEvent> = outputFromObservable(this.pointerMove$);
+
+  private readonly contextMenu$: Observable<MapPointerEvent> = this.mapInstance$.pipe(
+    switchMap((map) => {
+      if (!map) return EMPTY;
+      return new Observable<MapPointerEvent>((subscriber) => {
+        const viewport =
+          (typeof map.getViewport === 'function' ? map.getViewport() : undefined) ??
+          this.mapContainerRef().nativeElement;
+        const listener = (event: MouseEvent): void => {
+          const rawPixel =
+            typeof map.getEventPixel === 'function'
+              ? map.getEventPixel(event)
+              : [event.offsetX, event.offsetY];
+          const pixel: Pixel = [rawPixel[0], rawPixel[1]];
+          const rawCoord = (typeof map.getCoordinateFromPixel === 'function'
+            ? map.getCoordinateFromPixel(pixel)
+            : null) ??
+            map.getView()?.getCenter() ?? [0, 0];
+          const coordinate = this.getExternalCoordinate(rawCoord) as Coordinate;
+          const payload: MapPointerEvent = {
+            coordinate,
+            pixel,
+            originalEvent: event,
+          };
+          this.zoneHelper.runInsideAngular(() => {
+            subscriber.next(payload);
+          });
+        };
+
+        this.zoneHelper.runOutsideAngular(() => {
+          viewport.addEventListener('contextmenu', listener);
+        });
+
+        return () => {
+          this.zoneHelper.runOutsideAngular(() => {
+            viewport.removeEventListener('contextmenu', listener);
+          });
+        };
+      });
+    }),
+    share(),
+  );
+  readonly contextMenu: OutputRef<MapPointerEvent> = outputFromObservable(this.contextMenu$);
 
   mapContainerRef: Signal<ElementRef<HTMLDivElement>> =
     viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
@@ -140,6 +235,8 @@ export class OlMapComponent {
   private readonly listenerKeys: EventsKey[] = [];
   private readonly recentEmittedViews: ViewState[] = [];
   private prevAppliedInput: { center: Coordinate; zoom: number; rotation: number } | null = null;
+  private prevAppliedBounds: Extent | null = null;
+  private pendingBounds: { bounds: Extent; options?: FitOptions } | null = null;
 
   /** Readonly accessor for this map component's active OlMapService instance. */
   get mapService(): OlMapService {
@@ -187,9 +284,51 @@ export class OlMapComponent {
       const maxZoom = this.maxZoom();
       if (this.map && maxZoom !== undefined) this.updateMaxZoom(maxZoom);
     });
+    effect(() => {
+      const bounds = this.bounds();
+      if (!bounds) {
+        untracked(() => {
+          this.prevAppliedBounds = null;
+          this.pendingBounds = null;
+        });
+        return;
+      }
+      if (!this.map) return;
+
+      untracked(() => {
+        if (this.prevAppliedBounds && this.isSameExtent(this.prevAppliedBounds, bounds)) {
+          return;
+        }
+        this.prevAppliedBounds = [...bounds] as Extent;
+        this.applyBounds(bounds, this.boundsOptions());
+      });
+    });
+    effect(() => {
+      const coordProj = this.coordinateProjection();
+      this.localMapService.setCoordinateProjection(coordProj);
+      if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
+        this.syncParentMapService.setCoordinateProjection(coordProj);
+      }
+    });
 
     // Cleanup when component is destroyed
     this.destroyRef.onDestroy(() => this.destroyMap());
+  }
+
+  /** Fits the map view to the given bounding box in `coordinateProjection`. */
+  fitBounds(bounds: Extent, options?: FitOptions): void {
+    this.prevAppliedBounds = [...bounds] as Extent;
+    this.applyBounds(bounds, options);
+  }
+
+  /** Returns the currently visible viewport extent in `coordinateProjection`, or `null` if unavailable. */
+  getBounds(): Extent | null {
+    if (!this.map || !this.hasValidMapSize(this.map)) return null;
+    const view = this.map.getView();
+    if (!view || typeof view.calculateExtent !== 'function') return null;
+    const rawExtent = view.calculateExtent(this.map.getSize());
+    if (!this.isFiniteExtent(rawExtent)) return null;
+    return this.getExternalExtent(rawExtent);
   }
 
   private getProjectedCoordinate(coord: number[] | Coordinate): Coordinate {
@@ -211,6 +350,70 @@ export class OlMapComponent {
     const mapProj = this.projection();
     if (coordProj === mapProj) return coord as Coordinate;
     return transform(coord, mapProj, coordProj) as Coordinate;
+  }
+
+  private getExternalExtent(extent: Extent): Extent {
+    const coordProj = this.coordinateProjection();
+    const mapProj = this.projection();
+    if (coordProj === mapProj) return extent;
+    return transformExtent(extent, mapProj, coordProj) as Extent;
+  }
+
+  private hasValidMapSize(map: OLMap): boolean {
+    const size = typeof map.getSize === 'function' ? map.getSize() : undefined;
+    return (
+      Array.isArray(size) &&
+      size.length >= 2 &&
+      Number.isFinite(size[0]) &&
+      Number.isFinite(size[1]) &&
+      size[0] > 0 &&
+      size[1] > 0
+    );
+  }
+
+  private isFiniteExtent(extent: unknown): extent is Extent {
+    return (
+      Array.isArray(extent) &&
+      extent.length === 4 &&
+      extent.every((value) => typeof value === 'number' && Number.isFinite(value))
+    );
+  }
+
+  private isSameExtent(a: Extent, b: Extent): boolean {
+    const tolerance = this.getExternalCoordinateTolerance();
+    return (
+      Math.abs(a[0] - b[0]) <= tolerance &&
+      Math.abs(a[1] - b[1]) <= tolerance &&
+      Math.abs(a[2] - b[2]) <= tolerance &&
+      Math.abs(a[3] - b[3]) <= tolerance
+    );
+  }
+
+  private applyBounds(bounds: Extent, options?: FitOptions): void {
+    const map = this.map;
+    if (!map) return;
+
+    this.zoneHelper.runOutsideAngular(() => {
+      if (!this.hasValidMapSize(map) && typeof map.updateSize === 'function') {
+        map.updateSize();
+      }
+      if (!this.hasValidMapSize(map)) {
+        this.pendingBounds = { bounds: [...bounds] as Extent, options };
+        return;
+      }
+      this.pendingBounds = null;
+      const projectedExtent = this.getProjectedExtent(bounds);
+      map.getView().fit(projectedExtent, options as OLFitOptions);
+    });
+  }
+
+  private flushPendingBounds(): void {
+    const pending = this.pendingBounds;
+    const map = this.map;
+    if (!pending || !map || !this.hasValidMapSize(map)) return;
+    this.pendingBounds = null;
+    const projectedExtent = this.getProjectedExtent(pending.bounds);
+    map.getView().fit(projectedExtent, pending.options as OLFitOptions);
   }
 
   private initMap(): void {
@@ -257,8 +460,12 @@ export class OlMapComponent {
         zoom: this.zoom(),
         rotation: this.rotation(),
       };
+      const coordProj = this.coordinateProjection();
+      this.localMapService.setCoordinateProjection(coordProj);
+      this.syncParentMapService?.setCoordinateProjection(coordProj);
       this.localMapService.setMap(this.map);
       this.syncParentMapService?.setMap(this.map);
+      this.mapInstance$.next(this.map);
 
       // Add ResizeObserver to handle container size changes (e.g. sidebars, window resize)
       if (typeof ResizeObserver !== 'undefined') {
@@ -266,7 +473,10 @@ export class OlMapComponent {
           if (this.map && this.resizeRafId === null) {
             this.resizeRafId = requestAnimationFrame(() => {
               this.resizeRafId = null;
-              if (this.map) this.map.updateSize();
+              if (this.map) {
+                this.map.updateSize();
+                this.flushPendingBounds();
+              }
             });
           }
         });
@@ -312,6 +522,12 @@ export class OlMapComponent {
           }
         }),
       );
+
+      const initialBounds = this.bounds();
+      if (initialBounds) {
+        this.prevAppliedBounds = [...initialBounds] as Extent;
+        this.applyBounds(initialBounds, this.boundsOptions());
+      }
     });
 
     const readyMap = this.map;
@@ -340,6 +556,10 @@ export class OlMapComponent {
       unByKey(this.listenerKeys);
       this.listenerKeys.length = 0;
     }
+    this.pendingBounds = null;
+    this.prevAppliedBounds = null;
+    this.mapInstance$.next(null);
+    this.mapInstance$.complete();
     if (this.map) {
       const disposedMap = this.map;
       this.zoneHelper.runOutsideAngular(() => {
@@ -356,6 +576,7 @@ export class OlMapComponent {
     this.mapReady$.complete();
     this.viewChange$.complete();
     this.moveEnd$.complete();
+    this.boundsChange$.complete();
     this.mapClick$.complete();
     this.mapDblClick$.complete();
   }
@@ -470,12 +691,18 @@ export class OlMapComponent {
     const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
     const zoom = view.getZoom() ?? 0;
     const rotation = view.getRotation() ?? 0;
-    const viewState: ViewState = { center: externalCenter, zoom, rotation };
+    const externalExtent = this.getBounds();
+    const viewState: ViewState = {
+      center: externalCenter,
+      zoom,
+      rotation,
+      ...(externalExtent ? { extent: externalExtent } : {}),
+    };
 
     this.recordEmittedView(viewState);
-    this.localMapService.updateViewState(externalCenter, zoom, rotation);
+    this.localMapService.updateViewState(externalCenter, zoom, rotation, externalExtent);
     if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
-      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation);
+      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation, externalExtent);
     }
 
     if (this.viewChange$.observed) {
@@ -493,14 +720,20 @@ export class OlMapComponent {
     const externalCenter = this.getExternalCoordinate(projectedCenter) as Coordinate;
     const zoom = view.getZoom() ?? 0;
     const rotation = view.getRotation() ?? 0;
-    const viewState: ViewState = { center: externalCenter, zoom, rotation };
+    const externalExtent = this.getBounds();
+    const viewState: ViewState = {
+      center: externalCenter,
+      zoom,
+      rotation,
+      ...(externalExtent ? { extent: externalExtent } : {}),
+    };
 
     this.recentEmittedViews.length = 0;
     this.recordEmittedView(viewState);
 
-    this.localMapService.updateViewState(externalCenter, zoom, rotation);
+    this.localMapService.updateViewState(externalCenter, zoom, rotation, externalExtent);
     if (this.syncParentMapService && this.syncParentMapService.getMap() === this.map) {
-      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation);
+      this.syncParentMapService.updateViewState(externalCenter, zoom, rotation, externalExtent);
     }
 
     untracked(() => {
@@ -521,9 +754,16 @@ export class OlMapComponent {
       }
     });
 
-    if (this.moveEnd$.observed) {
+    const emitMoveEnd = this.moveEnd$.observed;
+    const emitBoundsChange = externalExtent !== null && this.boundsChange$.observed;
+    if (emitMoveEnd || emitBoundsChange) {
       this.zoneHelper.runInsideAngular(() => {
-        this.moveEnd$.next(viewState);
+        if (emitMoveEnd) {
+          this.moveEnd$.next(viewState);
+        }
+        if (emitBoundsChange && externalExtent !== null) {
+          this.boundsChange$.next(externalExtent);
+        }
       });
     }
   }

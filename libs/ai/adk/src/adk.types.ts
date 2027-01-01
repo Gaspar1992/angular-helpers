@@ -1,6 +1,17 @@
 import type { Event, RunConfig, Runner } from '@google/adk';
 import type { AiToolCall } from '@angular-helpers/ai';
 
+/** Structural subset of Google ADK's `BaseSessionService` used for automatic session bootstrap. */
+export interface AdkSessionServiceLike {
+  getSession(params: { appName: string; userId: string; sessionId: string }): Promise<unknown>;
+  createSession(params: {
+    appName: string;
+    userId: string;
+    sessionId?: string;
+    state?: Record<string, unknown>;
+  }): Promise<unknown>;
+}
+
 /**
  * Structural subset of Google ADK's `Runner` used by `@angular-helpers/ai/adk`.
  * Accepts any real `Runner` / `InMemoryRunner` instance or a lightweight test double.
@@ -8,12 +19,43 @@ import type { AiToolCall } from '@angular-helpers/ai';
 export interface AdkRunnerLike {
   runAsync: Runner['runAsync'];
   runEphemeral: Runner['runEphemeral'];
+  readonly appName?: string;
+  readonly sessionService?: AdkSessionServiceLike;
+}
+
+/** Text content part accepted in a multimodal `AdkRequestMessage`. */
+export interface AdkRequestTextPart {
+  readonly type: 'text';
+  readonly value: string;
+}
+
+/** Base64-encoded image or audio part accepted in a multimodal `AdkRequestMessage`. */
+export interface AdkRequestMediaPart {
+  readonly type: 'image' | 'audio';
+  readonly mimeType: string;
+  readonly data: string;
+}
+
+/** Validated content part attached to an `AdkRequestMessage`. */
+export type AdkRequestContentPart = AdkRequestTextPart | AdkRequestMediaPart;
+
+/** Validated tool execution or confirmation result forwarded on a `tool` message. */
+export interface AdkRequestToolResult {
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly output?: unknown;
+  readonly error?: string;
+  readonly isError?: boolean;
+  readonly denied?: boolean;
+  readonly denialReason?: string;
 }
 
 /** Normalized message entry accepted in an ADK HTTP proxy request body. */
 export interface AdkRequestMessage {
   readonly role: 'system' | 'user' | 'assistant' | 'tool';
   readonly content: string;
+  readonly parts?: readonly AdkRequestContentPart[];
+  readonly toolResult?: AdkRequestToolResult;
 }
 
 /** Validated and sanitized request payload extracted from an incoming `POST` request. */
@@ -101,6 +143,48 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    * Maximum character length accepted per message. Default: `32000`.
    */
   readonly maxMessageLength?: number;
+  /**
+   * Maximum number of multimodal content parts accepted per message. Default: `16`.
+   */
+  readonly maxPartsPerMessage?: number;
+  /**
+   * Maximum decoded byte size accepted for a single `image` or `audio` media part.
+   * Default: `10485760` (10 MiB).
+   */
+  readonly maxMediaPartBytes?: number;
+  /**
+   * Maximum combined decoded bytes across all media parts in a single request.
+   * Default: `20971520` (20 MiB).
+   */
+  readonly maxTotalMediaBytes?: number;
+  /**
+   * Explicit allowlist of MIME types accepted for `image` parts.
+   * Defaults to `['image/png', 'image/jpeg', 'image/webp', 'image/gif']`.
+   */
+  readonly allowedImageMimeTypes?: readonly string[];
+  /**
+   * Explicit allowlist of MIME types accepted for `audio` parts.
+   * Defaults to `['audio/wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/flac', 'audio/webm', 'audio/aac', 'audio/mp4']`.
+   */
+  readonly allowedAudioMimeTypes?: readonly string[];
+  /**
+   * Automatically initialize missing sessions in `runner.sessionService` before calling
+   * `runner.runAsync()` so auto-generated client `sessionId` values work without pre-creation.
+   *
+   * - `true` (default): checks `getSession()` and calls `createSession()` if missing when
+   *   `runner.sessionService` and `runner.appName` are available.
+   * - `false`: disables automatic session creation.
+   * - Custom callback: invoked before `runner.runAsync()` with `{ runner, userId, sessionId, req, stateDelta }`.
+   */
+  readonly ensureSession?:
+    | boolean
+    | ((context: {
+        readonly runner: AdkRunnerLike;
+        readonly userId: string;
+        readonly sessionId: string;
+        readonly req: Request;
+        readonly stateDelta?: Record<string, unknown>;
+      }) => void | Promise<void>);
   /**
    * Additional ADK `RunConfig` options merged into every invocation (`streamingMode` and `maxLlmCalls` are managed by the handler).
    */

@@ -415,7 +415,7 @@ describe('Extracted demo cards & shared log service', () => {
       fixture.detectChanges();
       expect(promptSpy).not.toHaveBeenCalled();
       expect(component.storageStatus()?.tone).toBe('success');
-      expect(component.storageResult()).toContain('PBKDF2');
+      expect(component.storageStatus()?.message).toContain('PBKDF2');
     } finally {
       promptSpy.mockRestore();
     }
@@ -423,12 +423,12 @@ describe('Extracted demo cards & shared log service', () => {
     await component.storeData();
     fixture.detectChanges();
     expect(component.storageStatus()?.tone).toBe('success');
-    expect(component.storageResult()).toContain('Stored encrypted value');
+    expect(component.storageStatus()?.message).toContain('Stored encrypted value');
 
     await component.retrieveData();
     fixture.detectChanges();
     expect(component.storageStatus()?.tone).toBe('success');
-    expect(component.storageResult()).toContain('Retrieved:');
+    expect(component.storageStatus()?.message).toContain('Retrieved:');
 
     component.storageValue.set('{invalid json');
     await component.storeData();
@@ -441,12 +441,12 @@ describe('Extracted demo cards & shared log service', () => {
     component.clearStorage();
     fixture.detectChanges();
     expect(component.storageStatus()?.tone).toBe('info');
-    expect(component.storageResult()).toContain('Storage cleared');
+    expect(component.storageStatus()?.message).toContain('Storage cleared');
 
     await component.retrieveData();
     fixture.detectChanges();
     expect(component.storageStatus()?.tone).toBe('warning');
-    expect(component.storageResult()).toContain('Key not found');
+    expect(component.storageStatus()?.message).toContain('Key not found');
     fixture.destroy();
   });
 

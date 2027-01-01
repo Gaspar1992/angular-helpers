@@ -23,12 +23,15 @@ import type {
 } from '../providers.types';
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
+import { parseToolArgs, resolveJsonSchemaConstraint } from '../tool-utils';
 import {
   buildWireChunk,
+  buildWireUsage,
+  isPlainRecord,
   mapPlainPromptMessages,
   normalizeCitationList,
   normalizeGenericCitation,
+  serializeProxyTools,
 } from './driver-utils';
 
 async function serializeProxyParts(
@@ -123,15 +126,7 @@ function assembleProxyRequest(
     ...(ctx.responseConstraint
       ? { responseConstraint: resolveJsonSchemaConstraint(ctx.responseConstraint) }
       : {}),
-    ...(ctx.tools && ctx.tools.length > 0
-      ? {
-          tools: ctx.tools.map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            inputSchema: resolveToolInputSchema(tool),
-          })),
-        }
-      : {}),
+    ...(ctx.tools && ctx.tools.length > 0 ? { tools: serializeProxyTools(ctx.tools) } : {}),
   };
 
   return {
@@ -146,30 +141,20 @@ function parseProxyUsage(
   rawUsage: unknown,
   contextWindow: number | undefined,
 ): AiWireUsage | undefined {
-  if (typeof rawUsage !== 'object' || rawUsage === null || Array.isArray(rawUsage)) {
-    return undefined;
-  }
-  const u = rawUsage as Record<string, unknown>;
-  const inputTokens = typeof u['inputTokens'] === 'number' ? u['inputTokens'] : undefined;
-  const outputTokens = typeof u['outputTokens'] === 'number' ? u['outputTokens'] : undefined;
-  const contextUsage = typeof u['contextUsage'] === 'number' ? u['contextUsage'] : undefined;
-  const frameWindow = typeof u['contextWindow'] === 'number' ? u['contextWindow'] : contextWindow;
-
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    contextUsage === undefined &&
-    frameWindow === undefined
-  ) {
+  if (!isPlainRecord(rawUsage)) {
     return undefined;
   }
 
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : {}),
-    ...(outputTokens !== undefined ? { outputTokens } : {}),
-    ...(contextUsage !== undefined ? { contextUsage } : {}),
-    ...(frameWindow !== undefined ? { contextWindow: frameWindow } : {}),
-  };
+  return buildWireUsage({
+    inputTokens: typeof rawUsage['inputTokens'] === 'number' ? rawUsage['inputTokens'] : undefined,
+    outputTokens:
+      typeof rawUsage['outputTokens'] === 'number' ? rawUsage['outputTokens'] : undefined,
+    contextUsage:
+      typeof rawUsage['contextUsage'] === 'number' ? rawUsage['contextUsage'] : undefined,
+    contextWindow:
+      typeof rawUsage['contextWindow'] === 'number' ? rawUsage['contextWindow'] : contextWindow,
+    emitWhenOnlyContextWindow: true,
+  });
 }
 
 function parseProxyToolCalls(rawToolCalls: unknown): AiToolCall[] {

@@ -26,7 +26,12 @@ import {
   resolveJsonSchemaConstraint,
   serializeFunctionTools,
 } from '../tool-utils';
-import { buildWireChunk, mapPlainPromptMessages, normalizeCitationList } from './driver-utils';
+import {
+  buildWireChunk,
+  buildWireUsage,
+  mapPlainPromptMessages,
+  normalizeCitationList,
+} from './driver-utils';
 
 function serializeOllamaWireParts(content: string | readonly AiWireContentPart[]): {
   readonly content: string;
@@ -303,22 +308,15 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
     const toolCalls = parseFunctionToolCalls(message?.['tool_calls']);
     const finishReason = mapOllamaFinishReason(frame['done_reason'], toolCalls.length > 0);
 
-    const inputTokens =
-      typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : undefined;
-    const outputTokens = typeof frame['eval_count'] === 'number' ? frame['eval_count'] : undefined;
-    const hasTokenCounts = inputTokens !== undefined || outputTokens !== undefined;
-    const totalTokens = hasTokenCounts ? (inputTokens ?? 0) + (outputTokens ?? 0) : undefined;
-    const windowSize = config.numCtx ?? config.contextWindow;
-
-    const usage =
-      hasTokenCounts || windowSize !== undefined
-        ? {
-            ...(inputTokens !== undefined ? { inputTokens } : {}),
-            ...(outputTokens !== undefined ? { outputTokens } : {}),
-            ...(totalTokens !== undefined && totalTokens > 0 ? { contextUsage: totalTokens } : {}),
-            ...(windowSize !== undefined ? { contextWindow: windowSize } : {}),
-          }
-        : undefined;
+    const usage = buildWireUsage({
+      inputTokens:
+        typeof frame['prompt_eval_count'] === 'number' ? frame['prompt_eval_count'] : undefined,
+      outputTokens: typeof frame['eval_count'] === 'number' ? frame['eval_count'] : undefined,
+      contextWindow: config.numCtx ?? config.contextWindow,
+      deriveContextUsageFromTotal: true,
+      omitZeroContextUsage: true,
+      emitWhenOnlyContextWindow: true,
+    });
 
     return buildWireChunk(text, toolCalls, usage, finishReason, [], reasoning, citations);
   },

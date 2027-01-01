@@ -2,7 +2,7 @@ import { DestroyRef, Injector, PLATFORM_ID, inject, signal, untracked } from '@a
 import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
-  HttpContext,
+  type HttpContext,
   HttpParams,
   httpResource,
   type HttpResourceOptions,
@@ -18,12 +18,8 @@ import {
 
 import { WorkerHttpBackend } from './worker-http-backend';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
-import {
-  WORKER_HTTP_CONTEXT,
-  WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN,
-  WORKER_HTTP_TIMEOUT,
-  WORKER_TARGET,
-} from './worker-http-tokens';
+import { mergeWorkerHttpContext } from './worker-http-context-utils';
+import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
 
 /**
  * Request configuration accepted by `workerHttpResource` reactive factories.
@@ -117,74 +113,6 @@ function normalizeRequestParams(
   return normalized;
 }
 
-function buildWorkerContext(
-  baseContext: HttpContext | undefined,
-  requestContext: HttpContext | undefined,
-  worker: string | null | undefined,
-  timeout: number | undefined,
-  baseWorkerContext: Record<string, unknown> | undefined,
-  requestWorkerContext: Record<string, unknown> | undefined,
-  cacheBypass: boolean,
-): { context: HttpContext; injectedCacheBypass: boolean } {
-  const ctx = new HttpContext();
-  let mergedWorkerContext: Record<string, unknown> | undefined;
-
-  if (baseContext) {
-    for (const token of baseContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = baseContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
-        }
-      } else {
-        ctx.set(token, baseContext.get(token));
-      }
-    }
-  }
-
-  if (baseWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...baseWorkerContext };
-  }
-
-  if (requestContext) {
-    for (const token of requestContext.keys()) {
-      if (token === WORKER_HTTP_CONTEXT) {
-        const value = requestContext.get(WORKER_HTTP_CONTEXT);
-        if (value && typeof value === 'object') {
-          mergedWorkerContext = { ...mergedWorkerContext, ...value };
-        }
-      } else {
-        ctx.set(token, requestContext.get(token));
-      }
-    }
-  }
-
-  if (requestWorkerContext !== undefined) {
-    mergedWorkerContext = { ...mergedWorkerContext, ...requestWorkerContext };
-  }
-
-  const injectedCacheBypass = cacheBypass && mergedWorkerContext?.['cacheBypass'] !== true;
-  if (injectedCacheBypass) {
-    mergedWorkerContext = { ...mergedWorkerContext, cacheBypass: true };
-  }
-
-  if (mergedWorkerContext !== undefined) {
-    ctx.set(WORKER_HTTP_CONTEXT, mergedWorkerContext);
-  }
-
-  if (worker !== undefined) {
-    ctx.set(WORKER_TARGET, worker);
-  } else if (!ctx.has(WORKER_TARGET)) {
-    ctx.set(WORKER_TARGET, null);
-  }
-
-  if (timeout !== undefined) {
-    ctx.set(WORKER_HTTP_TIMEOUT, timeout);
-  }
-
-  return { context: ctx, injectedCacheBypass };
-}
-
 /**
  * Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`.
  *
@@ -275,24 +203,23 @@ export function workerHttpResource<TResult = unknown>(
     pendingCacheBypass = false;
 
     if (typeof resolved === 'string') {
-      const { context: builtContext, injectedCacheBypass } = buildWorkerContext(
-        context,
-        undefined,
+      const {
+        context: builtContext,
+        workerContext: mergedWorkerCtx,
+        injectedCacheBypass,
+      } = mergeWorkerHttpContext({
+        baseContext: context,
+        baseWorkerContext: workerContext,
         worker,
         timeout,
-        workerContext,
-        undefined,
-        useCacheBypass,
-      );
+        cacheBypass: useCacheBypass,
+      });
       lastRequestHadCacheBypass = injectedCacheBypass;
 
       const explicitWorker = builtContext.get(WORKER_TARGET);
       const effectiveWorker = workerBackend
         ? workerBackend.resolveWorkerTarget(resolved, explicitWorker)
         : explicitWorker;
-      const mergedWorkerCtx = builtContext.has(WORKER_HTTP_CONTEXT)
-        ? builtContext.get(WORKER_HTTP_CONTEXT)
-        : undefined;
 
       latestRequest = {
         rawUrl: resolved,
@@ -317,24 +244,25 @@ export function workerHttpResource<TResult = unknown>(
 
     const effectiveWorkerOpt = reqWorker !== undefined ? reqWorker : worker;
     const effectiveTimeout = reqTimeout !== undefined ? reqTimeout : timeout;
-    const { context: builtContext, injectedCacheBypass } = buildWorkerContext(
-      context,
-      reqContext,
-      effectiveWorkerOpt,
-      effectiveTimeout,
-      workerContext,
-      reqWorkerContext,
-      useCacheBypass,
-    );
+    const {
+      context: builtContext,
+      workerContext: mergedWorkerCtx,
+      injectedCacheBypass,
+    } = mergeWorkerHttpContext({
+      baseContext: context,
+      requestContext: reqContext,
+      baseWorkerContext: workerContext,
+      requestWorkerContext: reqWorkerContext,
+      worker: effectiveWorkerOpt,
+      timeout: effectiveTimeout,
+      cacheBypass: useCacheBypass,
+    });
     lastRequestHadCacheBypass = injectedCacheBypass;
 
     const explicitWorker = builtContext.get(WORKER_TARGET);
     const effectiveWorker = workerBackend
       ? workerBackend.resolveWorkerTarget(restRequest.url, explicitWorker)
       : explicitWorker;
-    const mergedWorkerCtx = builtContext.has(WORKER_HTTP_CONTEXT)
-      ? builtContext.get(WORKER_HTTP_CONTEXT)
-      : undefined;
 
     latestRequest = {
       rawUrl: restRequest.url,

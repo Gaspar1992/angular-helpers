@@ -35,4 +35,5 @@ export interface WorkerStorageResponse {
   dbName?: string;
   storeName?: string;
   cacheName?: string;
+  prefix?: string;
 }

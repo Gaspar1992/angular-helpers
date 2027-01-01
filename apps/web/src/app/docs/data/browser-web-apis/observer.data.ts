@@ -1411,4 +1411,226 @@ export class PasswordHintComponent {
   readonly capsLock = injectKeyModifier('CapsLock');
 }`,
   },
+  {
+    id: 'inject-drop-zone',
+    name: 'injectDropZone',
+    symbolKind: 'function',
+    apiName: 'injectDropZone',
+    description: `Creates a reactive drag-and-drop file zone on a target element (\`Element\`, \`ElementRef\`, or \`viewChild()\` \`Signal\`) with nested-child hover flicker prevention, MIME/\`multiple\` validation, and Safari \`DataTransferItemList\` quirk handling.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-file-dialog', 'inject-event-listener', 'file-system-access'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Composes dragenter, dragover, dragleave, and drop listeners via injectEventListener with an enter/leave depth counter so dragging across nested child elements does not flicker isOverDropZone.',
+      'Supports MIME string/prefix/wildcard dataTypes, custom predicate or checkValidity(items), multiple enforcement, and shorthand onDrop callback.',
+      'SSR-safe: returns default signals and a no-op stop() on the server without touching the DOM.',
+    ],
+    methods: [
+      {
+        name: 'injectDropZone',
+        signature:
+          'injectDropZone(target: ElementInput, options?: DropZoneOptions | ((files: File[] | null, event: DragEvent) => void)): DropZoneRef',
+        description:
+          'Attaches drag-and-drop listeners to the target element and returns reactive files and isOverDropZone signals plus a manual stop() cleanup.',
+        returns: 'DropZoneRef',
+      },
+      {
+        name: 'stop',
+        signature: 'stop(): void',
+        description:
+          'Manually removes all drag-and-drop listeners and resets isOverDropZone to false.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectDropZone',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'DropZoneRef',
+      description:
+        'Reactive drag-and-drop file zone with nested-child flicker prevention and MIME/multiple validation.',
+      fields: [
+        {
+          name: 'files',
+          type: 'Signal<File[] | null>',
+          description: 'Most recently dropped valid files, or null before any drop.',
+        },
+        {
+          name: 'isOverDropZone',
+          type: 'Signal<boolean>',
+          description: 'Whether a valid drag operation is currently hovering over the target.',
+        },
+        {
+          name: 'stop',
+          type: '() => void',
+          description: 'Manually removes listeners and resets hover state.',
+        },
+      ],
+      example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectDropZone } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-drop-zone-fn-demo',
+  template: \`
+    <div #zone [class.active]="dropZone.isOverDropZone()">
+      Drop images here ({{ dropZone.files()?.length ?? 0 }} files)
+    </div>
+  \`,
+})
+export class DropZoneFnDemoComponent {
+  protected readonly zoneRef = viewChild<ElementRef<HTMLElement>>('zone');
+  protected readonly dropZone = injectDropZone(this.zoneRef, {
+    dataTypes: ['image/*'],
+  });
+}`,
+    },
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectDropZone } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-file-drop-zone',
+  template: \`
+    <div #zone [class.over]="dropZone.isOverDropZone()">
+      @if (dropZone.isOverDropZone()) {
+        <p>Release to upload files</p>
+      } @else {
+        <p>Drag and drop files here</p>
+      }
+      @if (dropZone.files(); as dropped) {
+        <ul>
+          @for (file of dropped; track file.name) {
+            <li>{{ file.name }} ({{ file.size }} bytes)</li>
+          }
+        </ul>
+      }
+    </div>
+  \`,
+})
+export class FileDropZoneComponent {
+  readonly zone = viewChild<ElementRef<HTMLDivElement>>('zone');
+  readonly dropZone = injectDropZone(this.zone, {
+    dataTypes: ['image/*', 'application/pdf'],
+    multiple: true,
+  });
+}`,
+  },
+  {
+    id: 'inject-file-dialog',
+    name: 'injectFileDialog',
+    symbolKind: 'function',
+    apiName: 'injectFileDialog',
+    description: `Cross-browser native file picker primitive wrapping a detached \`<input type="file">\` created via \`DOCUMENT\` (or an optional caller-supplied \`HTMLInputElement\`) with reactive \`files\`, per-call \`open()\` overrides, \`reset()\`, \`onChange\`, and \`onCancel\`.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-drop-zone', 'file-system-access', 'inject-event-listener'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Works across Chromium, Firefox, Safari, and mobile browsers without requiring the Chromium-only File System Access API.',
+      'Supports accept, multiple, capture, directory (webkitdirectory), reset, initialFiles, and non-mutating per-call overrides in open(localOptions?).',
+      'SSR-safe: returns safe defaults and no-op controls on the server without touching the DOM.',
+    ],
+    methods: [
+      {
+        name: 'injectFileDialog',
+        signature: 'injectFileDialog(options?: FileDialogOptions): FileDialogRef',
+        description:
+          'Creates a reactive file dialog controller backed by a detached or caller-supplied file input.',
+        returns: 'FileDialogRef',
+      },
+      {
+        name: 'open',
+        signature: 'open(localOptions?: FileDialogOpenOptions): void',
+        description:
+          'Opens the native file picker dialog, optionally overriding accept, multiple, capture, directory, or reset for this call.',
+        returns: 'void',
+      },
+      {
+        name: 'reset',
+        signature: 'reset(): void',
+        description: 'Clears the selected files signal and resets the underlying input value.',
+        returns: 'void',
+      },
+      {
+        name: 'stop',
+        signature: 'stop(): void',
+        description: 'Removes input listeners, clears callbacks, and releases the input reference.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectFileDialog',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'FileDialogRef',
+      description:
+        'Cross-browser reactive file picker primitive wrapping a detached <input type="file">.',
+      fields: [
+        {
+          name: 'files',
+          type: 'Signal<FileList | null>',
+          description: 'Currently selected FileList, or null before selection or after reset().',
+        },
+        {
+          name: 'open',
+          type: '(localOptions?: FileDialogOpenOptions) => void',
+          description: 'Opens the native file picker with optional per-call overrides.',
+        },
+        {
+          name: 'reset',
+          type: '() => void',
+          description: 'Clears the selected files and resets input.value.',
+        },
+        {
+          name: 'onChange / onCancel',
+          type: '(listener) => () => void',
+          description: 'Registers change or cancel callbacks and returns an unsubscribe function.',
+        },
+        {
+          name: 'stop',
+          type: '() => void',
+          description: 'Cleans up listeners and releases the detached input element.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectFileDialog } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-file-dialog-fn-demo',
+  template: \`
+    <button type="button" (click)="dialog.open()">Choose files</button>
+    <button type="button" (click)="dialog.reset()">Reset</button>
+    <p>Selected: {{ dialog.files()?.length ?? 0 }}</p>
+  \`,
+})
+export class FileDialogFnDemoComponent {
+  protected readonly dialog = injectFileDialog({ accept: 'image/*', multiple: true });
+}`,
+    },
+    example: `import { Component, computed } from '@angular/core';
+import { injectFileDialog } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-file-picker',
+  template: \`
+    <button type="button" (click)="dialog.open({ accept: 'image/*' })">Select images</button>
+    <button type="button" (click)="dialog.reset()">Clear</button>
+    <ul>
+      @for (file of fileList(); track file.name) {
+        <li>{{ file.name }}</li>
+      }
+    </ul>
+  \`,
+})
+export class FilePickerComponent {
+  readonly dialog = injectFileDialog({ multiple: true });
+  readonly fileList = computed(() => Array.from(this.dialog.files() ?? []));
+}`,
+  },
 ];

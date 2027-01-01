@@ -687,7 +687,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       .demo-action-link:hover {
         color: var(--ah-text-main);
         background: color-mix(in oklab, var(--ah-text-main), transparent 90%);
-        border-color: var(--ah-border);
       }
 
       .demo-action-install {
@@ -700,7 +699,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         font-weight: 700;
         color: var(--ah-primary);
         background: var(--ah-primary-dim);
-        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 68%);
+        border: 1px solid var(--ah-border-control);
         cursor: pointer;
         transition: all 150ms ease;
         white-space: nowrap;
@@ -708,7 +707,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
 
       .demo-action-install:hover {
         background: color-mix(in oklab, var(--ah-primary), transparent 80%);
-        border-color: color-mix(in oklab, var(--ah-primary), transparent 45%);
+        border-color: var(--ah-primary);
       }
 
       .demo-install-popover {
@@ -739,7 +738,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         border-radius: 99px;
         color: var(--ah-text-muted);
         background: color-mix(in oklab, var(--ah-text-main), transparent 94%);
-        border: 1px solid var(--ah-border-subtle);
+        border: 1px solid var(--ah-border-control);
         cursor: pointer;
         transition: all 150ms ease;
       }
@@ -869,7 +868,6 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
       .mobile-utility__overflow:hover {
         color: var(--ah-text-main);
         background: color-mix(in oklab, var(--ah-text-main), transparent 90%);
-        border-color: var(--ah-border);
       }
 
       .mobile-switcher__pill {
@@ -886,12 +884,12 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         font-weight: 700;
         color: var(--ah-primary);
         background: var(--ah-primary-dim);
-        border: 1px solid color-mix(in oklab, var(--ah-primary), transparent 68%);
+        border: 1px solid var(--ah-border-control);
       }
 
       .mobile-utility__install:hover {
         background: color-mix(in oklab, var(--ah-primary), transparent 80%);
-        border-color: color-mix(in oklab, var(--ah-primary), transparent 45%);
+        border-color: var(--ah-primary);
       }
 
       .mobile-utility__overflow {
@@ -933,7 +931,7 @@ function matchesRoute(url: string, path: string, exact = false): boolean {
         border-radius: var(--ah-radius-xl);
         color: var(--ah-text-muted);
         background: color-mix(in oklab, var(--ah-text-main), transparent 95%);
-        border: 1px solid var(--ah-border-subtle);
+        border: 1px solid var(--ah-border-control);
         transition: all 150ms ease;
       }
 

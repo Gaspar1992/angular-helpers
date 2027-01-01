@@ -52,11 +52,11 @@ function makeMockProvider(
 }
 
 async function flushAsync(): Promise<void> {
-  TestBed.flushEffects();
+  TestBed.tick();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  TestBed.flushEffects();
+  TestBed.tick();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  TestBed.flushEffects();
+  TestBed.tick();
 }
 
 describe('aiResource', () => {

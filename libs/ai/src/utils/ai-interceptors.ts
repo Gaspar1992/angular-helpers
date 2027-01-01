@@ -10,12 +10,20 @@ import type {
   AiInterceptorResult,
   AiPromptInput,
   AiPromptOptions,
+  AiProvider,
+  AiProviderKind,
   AiSession,
+  AiSessionOptions,
   AiToolTurnInput,
   AiTurnUsage,
   AnyAiToolDescriptor,
   DeepPartial,
 } from '../models/ai.types';
+
+export interface AiInterceptorSessionMetadata {
+  readonly providerKind: Exclude<AiProviderKind, 'none'>;
+  readonly sessionOptions: Readonly<AiSessionOptions>;
+}
 
 export interface AiInterceptorSessionContext {
   readonly providerId: string | null;
@@ -23,6 +31,29 @@ export interface AiInterceptorSessionContext {
   readonly tools?: readonly AnyAiToolDescriptor[];
   readonly interceptors: readonly AiInterceptorFn[];
   readonly injector?: Injector | null;
+  readonly providerKind?: Exclude<AiProviderKind, 'none'>;
+  readonly sessionOptions?: Readonly<AiSessionOptions>;
+}
+
+export interface WrapAiProviderWithInterceptorsOptions {
+  readonly providerId?: string;
+  readonly injector?: Injector | null;
+}
+
+const SESSION_INTERCEPTOR_METADATA = new WeakMap<AiSession, AiInterceptorSessionMetadata>();
+
+/**
+ * Tracks `AiProvider` instances that already have DI-registered interceptors
+ * applied so session controllers do not double-wrap them while still wrapping
+ * providers registered outside `provideAi()` (such as `provideAiTesting()`).
+ */
+const DI_WRAPPED_PROVIDERS = new WeakSet<AiProvider>();
+
+/** @internal */
+export function getAiInterceptorSessionMetadata(
+  session: AiSession,
+): AiInterceptorSessionMetadata | undefined {
+  return SESSION_INTERCEPTOR_METADATA.get(session);
 }
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
@@ -56,8 +87,14 @@ function toAsyncIterable<T>(
 ): AsyncIterable<T> {
   return {
     async *[Symbol.asyncIterator]() {
+      if (signal?.aborted) {
+        return;
+      }
       const result = source();
       const resolved = isThenable(result) ? await result : result;
+      if (signal?.aborted) {
+        return;
+      }
 
       if (isAsyncIterable(resolved)) {
         const iterator = resolved[Symbol.asyncIterator]();
@@ -409,5 +446,76 @@ export function wrapAiSessionWithInterceptors(
     },
   };
 
+  SESSION_INTERCEPTOR_METADATA.set(wrappedSession, {
+    providerKind: context.providerKind ?? 'fallback',
+    sessionOptions: context.sessionOptions ?? {},
+  });
+
   return wrappedSession;
+}
+
+/**
+ * Wraps an `AiProvider` so every `createSession()` call (and cloned session)
+ * executes through the provided functional `AiInterceptorFn` chain, resolving
+ * `model` from `sessionOptions.model` with fallback to `provider.model`.
+ */
+export function wrapAiProviderWithInterceptors(
+  provider: AiProvider,
+  interceptors: readonly AiInterceptorFn[],
+  options?: WrapAiProviderWithInterceptorsOptions,
+): AiProvider {
+  if (interceptors.length === 0) {
+    return provider;
+  }
+
+  const frozenInterceptors = interceptors.slice();
+  const providerId = options?.providerId ?? provider.id;
+  const injector = options?.injector;
+
+  return {
+    kind: provider.kind,
+    ...(providerId !== undefined ? { id: providerId } : {}),
+    ...(provider.model !== undefined ? { model: provider.model } : {}),
+    availability: (availabilityOptions) => provider.availability(availabilityOptions),
+    createSession: async (
+      sessionOptions: AiSessionOptions = {},
+      onDownloadProgress?: (percent: number) => void,
+    ): Promise<AiSession> => {
+      const normalizedOptions: AiSessionOptions = { ...sessionOptions };
+      const session = await provider.createSession(normalizedOptions, onDownloadProgress);
+      const model =
+        typeof normalizedOptions.model === 'string' && normalizedOptions.model.trim().length > 0
+          ? normalizedOptions.model
+          : provider.model;
+      const tools = Array.isArray(normalizedOptions.tools) ? normalizedOptions.tools : undefined;
+
+      return wrapAiSessionWithInterceptors(session, {
+        providerId: providerId ?? null,
+        ...(model !== undefined ? { model } : {}),
+        ...(tools !== undefined ? { tools } : {}),
+        interceptors: frozenInterceptors,
+        injector,
+        providerKind: provider.kind,
+        sessionOptions: normalizedOptions,
+      });
+    },
+  };
+}
+
+/** @internal */
+export function applyDiAiInterceptors(
+  provider: AiProvider,
+  interceptors: readonly AiInterceptorFn[] | null | undefined,
+  injector?: Injector | null,
+  providerId?: string,
+): AiProvider {
+  if (!interceptors || interceptors.length === 0 || DI_WRAPPED_PROVIDERS.has(provider)) {
+    return provider;
+  }
+  const wrapped = wrapAiProviderWithInterceptors(provider, interceptors, {
+    ...(providerId !== undefined ? { providerId } : {}),
+    injector,
+  });
+  DI_WRAPPED_PROVIDERS.add(wrapped);
+  return wrapped;
 }

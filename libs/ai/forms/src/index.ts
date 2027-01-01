@@ -4,6 +4,7 @@ export type {
   AiFieldCompletionHandle,
   AiFieldCompletionOptions,
   AiFieldControl,
+  AiFormArrayItemFactory,
   AiFormAutofillApplyOptions,
   AiFormAutofillApplyResult,
   AiFormAutofillHandle,
@@ -12,12 +13,20 @@ export type {
   AiFormSchemaControlError,
   AiFormTarget,
   AiSemanticValidationError,
+  AiSignalFormAsyncValidatorFn,
+  AiSignalFormAsyncValidatorOptions,
   AiSignalFormField,
   AiSignalFormState,
+  AiSignalFormValidationError,
+  AiSignalFormValidatorContext,
+  AiSignalFormValidatorTarget,
 } from './forms.types';
 
 export { applyAiSchemaErrorsToForm, groupAiSchemaIssuesByPath } from './utils/form-target.utils';
 
 export { injectAiFormAutofill } from './fns/inject-ai-form-autofill';
 export { injectAiFieldCompletion } from './fns/inject-ai-field-completion';
-export { createAiAsyncValidator } from './fns/create-ai-async-validator';
+export {
+  createAiAsyncValidator,
+  createAiSignalFormValidator,
+} from './fns/create-ai-async-validator';

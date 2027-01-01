@@ -12,6 +12,7 @@ import {
   type Tree,
 } from '@angular-devkit/schematics';
 import { getProjectSourceRoot } from '../../../../scripts/schematics/ng-add-utils';
+import { PROVIDER_PRESET_SPECS } from '../provider-presets';
 import type { AiProviderPreset, Schema } from './schema';
 
 const VALID_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9-_]*$/;
@@ -42,12 +43,15 @@ export function aiProvider(options: Schema): Rule {
       throw new SchematicsException(`AI provider file "${providerFilePath}" already exists.`);
     }
 
+    const presetSpec = preset === 'custom' ? undefined : PROVIDER_PRESET_SPECS[preset];
+
     const templateSource = apply(url('./files'), [
       options.skipTests ? filter((filePath) => !filePath.endsWith('.spec.ts.template')) : noop(),
       applyTemplates({
         ...strings,
         name: dasherizedName,
         preset,
+        presetSpec,
       }),
       move(targetDir),
     ]);

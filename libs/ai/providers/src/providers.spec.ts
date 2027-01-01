@@ -1,7 +1,13 @@
 import { ReadableStream } from 'node:stream/web';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildWireChunk, mapPlainPromptMessages } from './drivers/driver-utils';
+import {
+  buildWireChunk,
+  buildWireUsage,
+  isPlainRecord,
+  mapPlainPromptMessages,
+  serializeProxyTools,
+} from './drivers/driver-utils';
 import { executeWireFetch } from './http-utils';
 import {
   createToolCallAccumulator,
@@ -2417,5 +2423,217 @@ describe('@angular-helpers/ai/providers', () => {
     expect(turn2).toBe('Second turn without reasoning');
     expect(session.lastTurnReasoning).toBeUndefined();
     expect(session.lastTurnCitations).toBeUndefined();
+  });
+
+  describe('driver-utils shared helpers and SSE event accumulator parity', () => {
+    it('isPlainRecord accepts only non-null non-array objects', () => {
+      expect(isPlainRecord({})).toBe(true);
+      expect(isPlainRecord({ a: 1 })).toBe(true);
+      expect(isPlainRecord(null)).toBe(false);
+      expect(isPlainRecord(undefined)).toBe(false);
+      expect(isPlainRecord([])).toBe(false);
+      expect(isPlainRecord('text')).toBe(false);
+      expect(isPlainRecord(42)).toBe(false);
+    });
+
+    it('serializeProxyTools maps tool descriptors with raw, Standard Schema, and default input schemas', () => {
+      const standardSchema: StandardSchemaV1 = {
+        '~standard': {
+          version: 1,
+          vendor: 'test',
+          validate: (value) => ({ value }),
+          jsonSchema: {
+            output: () => ({
+              type: 'object',
+              properties: { city: { type: 'string' } },
+              required: ['city'],
+            }),
+          },
+        } as StandardSchemaV1['~standard'],
+      };
+
+      const serialized = serializeProxyTools([
+        createWeatherTool(),
+        defineAiTool({
+          name: 'standard_tool',
+          description: 'Uses Standard Schema',
+          inputSchema: standardSchema,
+          execute: () => 'ok',
+        }),
+        defineAiTool({
+          name: 'no_schema_tool',
+          description: 'Has no input schema',
+          execute: () => 'ok',
+        }),
+      ]);
+
+      expect(serialized).toEqual([
+        {
+          name: 'get_weather',
+          description: 'Look up current weather by city.',
+          inputSchema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+        {
+          name: 'standard_tool',
+          description: 'Uses Standard Schema',
+          inputSchema: {
+            type: 'object',
+            properties: { city: { type: 'string' } },
+            required: ['city'],
+          },
+        },
+        {
+          name: 'no_schema_tool',
+          description: 'Has no input schema',
+          inputSchema: {
+            type: 'object',
+            properties: {},
+          },
+        },
+      ]);
+    });
+
+    it('buildWireUsage preserves driver-specific total fallback, zero-context, and contextWindow-only rules', () => {
+      // Empty input returns undefined
+      expect(buildWireUsage({})).toBeUndefined();
+      // contextWindow alone returns undefined unless emitWhenOnlyContextWindow is true
+      expect(buildWireUsage({ contextWindow: 8192 })).toBeUndefined();
+      expect(buildWireUsage({ contextWindow: 8192, emitWhenOnlyContextWindow: true })).toEqual({
+        contextWindow: 8192,
+      });
+
+      // Anthropic-style: omits contextUsage when not explicitly supplied and derivation is off
+      expect(buildWireUsage({ inputTokens: 12, outputTokens: 8, contextWindow: 200_000 })).toEqual({
+        inputTokens: 12,
+        outputTokens: 8,
+        contextWindow: 200_000,
+      });
+
+      // OpenAI / Gemini-style: derives contextUsage from input + output when explicit total is absent
+      expect(
+        buildWireUsage({
+          inputTokens: 10,
+          outputTokens: 5,
+          contextWindow: 128_000,
+          deriveContextUsageFromTotal: true,
+        }),
+      ).toEqual({
+        inputTokens: 10,
+        outputTokens: 5,
+        contextUsage: 15,
+        contextWindow: 128_000,
+      });
+      // Explicit contextUsage takes precedence over derived sum
+      expect(
+        buildWireUsage({
+          inputTokens: 10,
+          outputTokens: 5,
+          contextUsage: 18,
+          deriveContextUsageFromTotal: true,
+        }),
+      ).toEqual({
+        inputTokens: 10,
+        outputTokens: 5,
+        contextUsage: 18,
+      });
+      // Zero total is kept when omitZeroContextUsage is false
+      expect(
+        buildWireUsage({
+          inputTokens: 0,
+          outputTokens: 0,
+          deriveContextUsageFromTotal: true,
+        }),
+      ).toEqual({
+        inputTokens: 0,
+        outputTokens: 0,
+        contextUsage: 0,
+      });
+
+      // Ollama-style: omits zero contextUsage and emits when only contextWindow is set
+      expect(
+        buildWireUsage({
+          inputTokens: 0,
+          outputTokens: 0,
+          contextWindow: 4096,
+          deriveContextUsageFromTotal: true,
+          omitZeroContextUsage: true,
+          emitWhenOnlyContextWindow: true,
+        }),
+      ).toEqual({
+        inputTokens: 0,
+        outputTokens: 0,
+        contextWindow: 4096,
+      });
+      expect(
+        buildWireUsage({
+          inputTokens: 20,
+          outputTokens: 10,
+          contextWindow: 4096,
+          deriveContextUsageFromTotal: true,
+          omitZeroContextUsage: true,
+          emitWhenOnlyContextWindow: true,
+        }),
+      ).toEqual({
+        inputTokens: 20,
+        outputTokens: 10,
+        contextUsage: 30,
+        contextWindow: 4096,
+      });
+    });
+
+    it('parseWireStream emits identical SSE event frames across buffered and streaming responses', async () => {
+      const ssePayload = [
+        ': keepalive comment',
+        'event: response.output_text.delta',
+        'data: {"delta":"Hello"}',
+        '',
+        'event: multi_line',
+        'data: line one',
+        'data: line two',
+        'event: response.completed',
+        'data: {"ok":true}',
+        '',
+        'event: ignored_done',
+        'data: [DONE]',
+        '',
+        'event: trailing_without_newline',
+        'data: {"tail":1}',
+      ].join('\r\n');
+
+      const bufferedResponse = {
+        body: null,
+        text: async () => ssePayload,
+      } as unknown as Response;
+
+      const streamingResponse = makeStreamResponse([
+        ssePayload.slice(0, 40),
+        ssePayload.slice(40, 120),
+        ssePayload.slice(120),
+      ]);
+
+      const bufferedFrames: Array<string | Record<string, unknown>> = [];
+      for await (const frame of parseWireStream(bufferedResponse, 'sse-events')) {
+        bufferedFrames.push(frame);
+      }
+
+      const streamingFrames: Array<string | Record<string, unknown>> = [];
+      for await (const frame of parseWireStream(streamingResponse, 'sse-events')) {
+        streamingFrames.push(frame);
+      }
+
+      const expected = [
+        { event: 'response.output_text.delta', data: { delta: 'Hello' } },
+        { event: 'multi_line', data: 'line one\nline two' },
+        { event: 'response.completed', data: { ok: true } },
+        { event: 'trailing_without_newline', data: { tail: 1 } },
+      ];
+
+      expect(bufferedFrames).toEqual(expected);
+      expect(streamingFrames).toEqual(expected);
+    });
   });
 });

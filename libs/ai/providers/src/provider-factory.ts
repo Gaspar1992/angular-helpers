@@ -27,11 +27,12 @@ import {
   normalizeWireChatParts,
   normalizeWireMessages,
 } from './media-encoding';
-import type {
-  AiBaseHttpProviderConfig,
-  AiWireChunk,
-  AiWireDriver,
-  AiWireRequestContext,
+import {
+  AiProviderStreamError,
+  type AiBaseHttpProviderConfig,
+  type AiWireChunk,
+  type AiWireDriver,
+  type AiWireRequestContext,
 } from './providers.types';
 import { resolveAiSampling } from './sampling';
 import { createAiSessionHistory, type AiSessionHistory } from './session-history';
@@ -188,6 +189,8 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       }
       if (parsed.finishReason !== undefined) {
         currentFinishReason = parsed.finishReason;
+      } else if (parsed.error !== undefined) {
+        currentFinishReason = 'error';
       }
       return parsed;
     };
@@ -263,6 +266,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
+        }
+        if (parsed.error) {
+          throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
         }
         if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
           turnReasoning += parsed.reasoning;
@@ -462,6 +468,9 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
         const parsed = parseAndMergeFrame(frame);
         if (!parsed) {
           continue;
+        }
+        if (parsed.error) {
+          throw new AiProviderStreamError(driver.id, parsed.error.message, parsed.error.code);
         }
         if (typeof parsed.reasoning === 'string' && parsed.reasoning.length > 0) {
           turnReasoning += parsed.reasoning;

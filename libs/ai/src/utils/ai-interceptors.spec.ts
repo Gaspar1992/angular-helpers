@@ -15,6 +15,8 @@ import type {
   AiPromptOptions,
   AiProvider,
   AiSession,
+  AiTelemetryFinishEvent,
+  AiTelemetryStartEvent,
   AiToolTurnInput,
   AiTurnUsage,
   DeepPartial,
@@ -24,8 +26,10 @@ import {
   provideAi,
   withAiInterceptors,
   withFallbackProvider,
+  withMiddleware,
   withProvider,
 } from '../providers/ai.providers';
+import { createAiTelemetryMiddleware } from './ai-telemetry-middleware';
 import { defineAiTool } from './define-ai-tool';
 import { wrapAiSessionWithInterceptors } from './ai-interceptors';
 
@@ -720,5 +724,134 @@ describe('withAiInterceptors and wrapAiSessionWithInterceptors', () => {
     expect(citations).toEqual([citation]);
     expect(wrapped.lastTurnReasoning).toBe('Thinking...');
     expect(wrapped.lastTurnCitations).toEqual([citation]);
+  });
+
+  it('falls back to provider.model when session options omit model and overrides when provided', async () => {
+    const observedModels: Array<string | undefined> = [];
+    const modelObserver: AiInterceptorFn = (req, next) => {
+      observedModels.push(req.model);
+      return next(req);
+    };
+
+    const { provider: baseProvider } = createMockSession();
+    const providerWithModel: AiProvider = {
+      ...baseProvider,
+      id: 'openai',
+      model: 'gpt-4o-mini',
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        provideAi(
+          withProvider('openai', () => providerWithModel),
+          withAiInterceptors(modelObserver),
+        ),
+      ],
+    });
+
+    const defaultModelHandle = TestBed.runInInjectionContext(() =>
+      injectLanguageModel({ provider: 'openai' }),
+    );
+    await expect(defaultModelHandle.prompt('default-model')).resolves.toBe('echo:default-model');
+
+    const overrideModelHandle = TestBed.runInInjectionContext(() =>
+      injectLanguageModel({ provider: 'openai', model: 'gpt-4.1' }),
+    );
+    await expect(overrideModelHandle.prompt('override-model')).resolves.toBe('echo:override-model');
+
+    const cloned = await defaultModelHandle.clone();
+    await expect(cloned.prompt('cloned-call')).resolves.toBe('echo:cloned-call');
+
+    expect(observedModels).toEqual(['gpt-4o-mini', 'gpt-4.1', 'gpt-4o-mini']);
+  });
+
+  it('lets outer withMiddleware(createAiTelemetryMiddleware()) observe inner interceptor short-circuits in registration order', async () => {
+    let now = 1000;
+    const events: string[] = [];
+    const starts: AiTelemetryStartEvent[] = [];
+    const finishes: AiTelemetryFinishEvent[] = [];
+    const providerPrompts: AiPromptInput[] = [];
+    const providerStreams: AiPromptInput[] = [];
+
+    const { provider: baseProvider } = createMockSession({
+      onPrompt: (input) => providerPrompts.push(input),
+      onPromptStreaming: (input) => providerStreams.push(input),
+    });
+    const providerWithModel: AiProvider = {
+      ...baseProvider,
+      id: 'openai',
+      model: 'gpt-4o-mini',
+    };
+
+    const telemetryMw = createAiTelemetryMiddleware({
+      now: () => {
+        now += 10;
+        return now;
+      },
+      onStart: (e) => {
+        events.push(`telemetry:start:${e.operation}`);
+        starts.push(e);
+      },
+      onFinish: (e) => {
+        events.push(`telemetry:finish:${e.operation}`);
+        finishes.push(e);
+      },
+    });
+
+    const shortCircuitCache: AiInterceptorFn = (req, next) => {
+      events.push(`cache:${req.operation}`);
+      if (req.operation === 'prompt' && req.input === 'cached-unary') {
+        return Promise.resolve('from-cache-unary');
+      }
+      if (req.operation === 'promptStreaming' && req.input === 'cached-stream') {
+        return (async function* () {
+          yield 'from-cache-stream';
+        })();
+      }
+      return next(req);
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        provideAi(
+          withProvider('openai', () => providerWithModel),
+          withMiddleware(telemetryMw),
+          withAiInterceptors(shortCircuitCache),
+        ),
+      ],
+    });
+
+    const lm = TestBed.runInInjectionContext(() => injectLanguageModel({ provider: 'openai' }));
+
+    await expect(lm.prompt('cached-unary')).resolves.toBe('from-cache-unary');
+    expect(providerPrompts).toHaveLength(0);
+
+    await expect(lm.promptStreaming('cached-stream')).resolves.toBe('from-cache-stream');
+    expect(providerStreams).toHaveLength(0);
+
+    expect(events).toEqual([
+      'telemetry:start:prompt',
+      'cache:prompt',
+      'telemetry:finish:prompt',
+      'telemetry:start:promptStreaming',
+      'cache:promptStreaming',
+      'telemetry:finish:promptStreaming',
+    ]);
+    expect(starts).toHaveLength(2);
+    expect(starts[0]).toMatchObject({
+      operation: 'prompt',
+      providerId: 'openai',
+      model: 'gpt-4o-mini',
+    });
+    expect(starts[1]).toMatchObject({
+      operation: 'promptStreaming',
+      providerId: 'openai',
+      model: 'gpt-4o-mini',
+    });
+    expect(finishes).toHaveLength(2);
+    expect(finishes[0].durationMs).toBeGreaterThanOrEqual(0);
+    expect(finishes[1].durationMs).toBeGreaterThanOrEqual(0);
   });
 });

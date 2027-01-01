@@ -200,7 +200,7 @@ export const DISCOVERED_PACKAGES: readonly PackageRegistryEntry[] = [
     version: '22.0.0-next.2',
     releaseChannel: 'next',
     description:
-      'Unified browser-native AI utilities for Angular: Chrome Prompt API, pluggable fallback providers, and Angular 22 WebMCP tool bridging',
+      'Unified browser-native AI utilities for Angular 20–22: Prompt API, routing & agents (.), streaming providers (/providers), W3C tasks (/tasks), TestBed harness (/testing), Angular 22 WebMCP (/webmcp), Google ADK SSR (/adk), and AI forms (/forms)',
     homepage: 'https://gaspar1992.github.io/angular-helpers/docs/ai',
     docsRoute: '/docs/ai',
     peerRange: '^20.0.0 || ^21.0.0 || ^22.0.0',

@@ -123,7 +123,7 @@ describe('UnifiedOverviewComponent', () => {
     expect(markdownService.toMarkdown()).toContain('Core utilities.');
 
     fixture.destroy();
-    expect(markdownService.currentPage()).toBeNull();
+    expect(markdownService.toMarkdown()).toBeNull();
   });
 
   it('renders "On this page:" pills as RouterLink fragment links preserving query parameters', async () => {

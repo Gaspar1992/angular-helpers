@@ -26,7 +26,6 @@ describe('DocsMarkdownService', () => {
   });
 
   it('returns null when no page is registered', () => {
-    expect(service.currentPage()).toBeNull();
     expect(service.toMarkdown('https://example.com/docs')).toBeNull();
   });
 
@@ -226,10 +225,10 @@ describe('DocsMarkdownService', () => {
 
     // Clearing the stale first entry must not wipe out the active second entry
     service.clear(first);
-    expect(service.currentPage()).toBe(second);
+    expect(service.toMarkdown()).toContain('# security');
 
     service.clear(second);
-    expect(service.currentPage()).toBeNull();
+    expect(service.toMarkdown()).toBeNull();
   });
 
   it('escapes backslashes before pipes in Markdown table cells', () => {
@@ -312,5 +311,69 @@ describe('DocsMarkdownService', () => {
 
     expect(md).toContain('## Setup\n\n```bash\nng add @angular-helpers/schematics\n```');
     expect(md).not.toContain('```ts\nng add @angular-helpers/schematics');
+  });
+
+  it('appends @next to overview and service-detail install commands for next-channel packages and drops it for latest', () => {
+    service.register({
+      kind: 'overview',
+      config: {
+        packageName: 'ai',
+        npmPackage: '@angular-helpers/ai',
+        lead: 'Browser-native AI utilities.',
+        providerExample: "import { provideAi } from '@angular-helpers/ai';",
+        serviceGroups: [],
+      },
+    });
+    expect(service.toMarkdown()).toContain('```bash\npnpm add @angular-helpers/ai@next\n```');
+
+    service.register({
+      kind: 'overview',
+      config: {
+        packageName: 'ai',
+        npmPackage: '@angular-helpers/ai',
+        releaseChannel: 'latest',
+        lead: 'Browser-native AI utilities.',
+        providerExample: "import { provideAi } from '@angular-helpers/ai';",
+        serviceGroups: [],
+      },
+    });
+    expect(service.toMarkdown()).toContain('```bash\npnpm add @angular-helpers/ai\n```');
+
+    service.register({
+      kind: 'service-detail',
+      config: {
+        section: 'ai',
+        backRoute: '/docs/ai',
+        backLabel: 'ai',
+        service: {
+          id: 'inject-language-model',
+          name: 'injectLanguageModel',
+          description: 'Signal-first Prompt API handle.',
+          scope: 'root',
+          importPath: '@angular-helpers/ai',
+        },
+        interfaces: [],
+      },
+    });
+    expect(service.toMarkdown()).toContain('```bash\npnpm add @angular-helpers/ai@next\n```');
+
+    service.register({
+      kind: 'service-detail',
+      config: {
+        section: 'ai',
+        backRoute: '/docs/ai',
+        backLabel: 'ai',
+        service: {
+          id: 'inject-language-model',
+          name: 'injectLanguageModel',
+          description: 'Signal-first Prompt API handle.',
+          scope: 'root',
+          importPath: '@angular-helpers/ai',
+          releaseChannel: 'latest',
+        },
+        interfaces: [],
+      },
+    });
+    expect(service.toMarkdown()).toContain('```bash\npnpm add @angular-helpers/ai\n```');
   });
 });

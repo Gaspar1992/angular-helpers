@@ -28,7 +28,17 @@
     "preset": {
       "type": "string",
       "description": "Driver preset to scaffold: a custom defineAiProviderDriver() wire driver or a built-in @angular-helpers/ai/providers factory.",
-      "enum": ["custom", "http-proxy", "openai", "gemini", "anthropic", "ollama"],
+      "enum": [
+        "custom",
+        "http-proxy",
+        "openai",
+        "openai-responses",
+        "gemini",
+        "anthropic",
+        "ollama",
+        "vercel-ai",
+        "adk-proxy"
+      ],
       "default": "custom",
       "x-prompt": {
         "message": "Which provider driver preset would you like to scaffold?",
@@ -47,6 +57,10 @@
             "label": "openai — createOpenAiCompatibleProvider() via BFF proxy"
           },
           {
+            "value": "openai-responses",
+            "label": "openai-responses — createOpenAiResponsesProvider() OpenAI Responses API via BFF proxy"
+          },
+          {
             "value": "gemini",
             "label": "gemini — createGeminiProvider() via BFF proxy"
           },
@@ -57,6 +71,14 @@
           {
             "value": "ollama",
             "label": "ollama — createOllamaProvider() local Ollama NDJSON"
+          },
+          {
+            "value": "vercel-ai",
+            "label": "vercel-ai — createVercelAiProvider() Vercel AI SDK BFF endpoint"
+          },
+          {
+            "value": "adk-proxy",
+            "label": "adk-proxy — createAdkProxyProvider() Google ADK BFF SSE endpoint"
           }
         ]
       }

@@ -1,10 +1,10 @@
 import { Component, signal, viewChildren } from '@angular/core';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import type OLMap from 'ol/Map';
-import { transformExtent } from 'ol/proj';
+import OLMap from 'ol/Map';
+import { transform, transformExtent } from 'ol/proj';
 import { render } from '@angular-helpers/testing';
-import { OlMapComponent, type MapClickEvent } from './map.component';
+import { OlMapComponent, type MapClickEvent, type MapPointerEvent } from './map.component';
 import { OlMapService } from '../services/map.service';
 import { OlZoneHelper } from '../services/zone-helper.service';
 import type { Extent, ViewState } from '../models/types';
@@ -956,6 +956,340 @@ describe('OlMapComponent', () => {
       fixture.detectChanges();
 
       expect(setZoomSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('bounds, fitBounds, getBounds, and boundsChange', () => {
+    it('returns null from getBounds() and omits ViewState.extent when container has zero size', async () => {
+      const boundsChanges: Extent[] = [];
+      const moveEnds: ViewState[] = [];
+
+      const { component, fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+        outputs: {
+          boundsChange: (e: Extent) => boundsChanges.push(e),
+          moveEnd: (e: ViewState) => moveEnds.push(e),
+        },
+      });
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const map = mapService.getMap()!;
+      map.setSize([0, 0]);
+
+      expect(component.getBounds()).toBeNull();
+      expect(mapService.getExtent()).toBeNull();
+
+      map.dispatchEvent('moveend');
+      expect(moveEnds).toHaveLength(1);
+      expect(moveEnds[0].extent).toBeUndefined();
+      expect(boundsChanges).toHaveLength(0);
+      expect(mapService.extent()).toBeNull();
+    });
+
+    it('fits bounds on initial render, re-fits on updates, and exposes visible bounds in coordinateProjection', async () => {
+      const boundsChanges: Extent[] = [];
+      const viewChanges: ViewState[] = [];
+      const moveEnds: ViewState[] = [];
+
+      const initialBounds: Extent = [-10, 35, 5, 45];
+      const updatedBounds: Extent = [-5, 38, 2, 43];
+      const options = {
+        padding: [20, 20, 20, 20] as [number, number, number, number],
+        maxZoom: 10,
+      };
+
+      // Give the map container a non-zero size during initMap
+      vi.spyOn(OLMap.prototype, 'getSize').mockReturnValue([800, 600]);
+
+      const { component, fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          bounds: initialBounds,
+          boundsOptions: options,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+        outputs: {
+          boundsChange: (e: Extent) => boundsChanges.push(e),
+          viewChange: (e: ViewState) => viewChanges.push(e),
+          moveEnd: (e: ViewState) => moveEnds.push(e),
+        },
+      });
+
+      const mapService = fixture.debugElement.injector.get(OlMapService);
+      const map = mapService.getMap()!;
+      const view = map.getView();
+
+      const initialVisible = component.getBounds();
+      expect(initialVisible).not.toBeNull();
+      // Fitted center should be near the center of [-10, 35, 5, 45] => [-2.5, 40]
+      const fittedCenter4326 = transform(view.getCenter()!, 'EPSG:3857', 'EPSG:4326');
+      expect(fittedCenter4326[0]).toBeCloseTo(-2.5, 1);
+      expect(fittedCenter4326[1]).toBeCloseTo(40, 0);
+
+      // viewChange emitted during initMap includes extent
+      expect(viewChanges.length).toBeGreaterThan(0);
+      expect(viewChanges[0].extent).toEqual(initialVisible);
+      expect(mapService.extent()).toEqual(initialVisible);
+      expect(mapService.getExtent()).toEqual(initialVisible);
+
+      // Identical bounds value (new array reference) does not re-fit
+      const fitSpy = vi.spyOn(view, 'fit');
+      fixture.componentRef.setInput('bounds', [...initialBounds]);
+      fixture.detectChanges();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // Updating bounds re-fits with boundsOptions and transformed extent
+      fixture.componentRef.setInput('bounds', updatedBounds);
+      fixture.detectChanges();
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+      const expectedProjected = transformExtent(updatedBounds, 'EPSG:4326', 'EPSG:3857');
+      expect(fitSpy).toHaveBeenCalledWith(expectedProjected, options);
+
+      // Dispatching moveend populates moveEnd.extent, emits boundsChange, and updates OlMapService.extent()
+      map.dispatchEvent('moveend');
+      const afterMoveEnd = component.getBounds()!;
+      expect(afterMoveEnd).not.toBeNull();
+      expect(boundsChanges).toHaveLength(1);
+      expect(boundsChanges[0]).toEqual(afterMoveEnd);
+      expect(moveEnds).toHaveLength(1);
+      expect(moveEnds[0].extent).toEqual(afterMoveEnd);
+      expect(mapService.extent()).toEqual(afterMoveEnd);
+
+      // Imperative fitBounds() transforms and delegates to view.fit
+      fitSpy.mockClear();
+      component.fitBounds([-3, 40, 3, 44], { duration: 150 });
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+      expect(fitSpy).toHaveBeenCalledWith(
+        transformExtent([-3, 40, 3, 44], 'EPSG:4326', 'EPSG:3857'),
+        { duration: 150 },
+      );
+    });
+
+    it('defers initial bounds fit until ResizeObserver reports a non-zero container size', async () => {
+      let resizeCallback: ResizeObserverCallback | null = null;
+      class MockResizeObserver {
+        constructor(cb: ResizeObserverCallback) {
+          resizeCallback = cb;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      }
+      vi.stubGlobal('ResizeObserver', MockResizeObserver);
+
+      const rafCallbacks: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+      let currentSize: [number, number] = [0, 0];
+      vi.spyOn(OLMap.prototype, 'getSize').mockImplementation(() => currentSize);
+      vi.spyOn(OLMap.prototype, 'updateSize').mockImplementation(() => {});
+
+      const bounds: Extent = [-10, 35, 5, 45];
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          bounds,
+          boundsOptions: { maxZoom: 9 },
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const view = map.getView();
+      const fitSpy = vi.spyOn(view, 'fit');
+
+      // Initially zero size — fit has not run yet
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // Container resizes to 800x600
+      currentSize = [800, 600];
+      resizeCallback?.([], {} as ResizeObserver);
+      while (rafCallbacks.length > 0) {
+        rafCallbacks.shift()!(16);
+      }
+
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+      expect(fitSpy).toHaveBeenCalledWith(transformExtent(bounds, 'EPSG:4326', 'EPSG:3857'), {
+        maxZoom: 9,
+      });
+    });
+
+    it('avoids feedback loops between [bounds] fitting and two-way [(center)] / [(zoom)] models', async () => {
+      vi.spyOn(OLMap.prototype, 'getSize').mockReturnValue([800, 600]);
+
+      @Component({
+        imports: [OlMapComponent],
+        providers: [OlMapService, OlZoneHelper],
+        template: ` <ol-map [(center)]="center" [(zoom)]="zoom" [bounds]="bounds()" /> `,
+      })
+      class BoundsModelHostComponent {
+        readonly center = signal<[number, number]>([0, 0]);
+        readonly zoom = signal(2);
+        readonly bounds = signal<Extent | undefined>([-10, 35, 5, 45]);
+      }
+
+      const fixture = TestBed.createComponent(BoundsModelHostComponent);
+      fixture.detectChanges();
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const view = map.getView();
+      const setCenterSpy = vi.spyOn(view, 'setCenter');
+      const setZoomSpy = vi.spyOn(view, 'setZoom');
+
+      map.dispatchEvent('moveend');
+      fixture.detectChanges();
+
+      // Models updated to the fitted center/zoom without triggering view.setCenter/setZoom back
+      expect(fixture.componentInstance.center()[0]).toBeCloseTo(-2.5, 1);
+      expect(fixture.componentInstance.zoom()).toBeGreaterThan(2);
+      expect(setCenterSpy).not.toHaveBeenCalled();
+      expect(setZoomSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lazy pointerMove and contextMenu outputs', () => {
+    it('attaches zero pointermove or contextmenu listeners when templates do not subscribe', async () => {
+      const { component, fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, OlZoneHelper],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const viewport = map.getViewport();
+      const addEventSpy = vi.spyOn(viewport, 'addEventListener');
+      const removeEventSpy = vi.spyOn(viewport, 'removeEventListener');
+
+      // Zero pointermove listeners attached before subscribing
+      expect(map.getListeners('pointermove')).toBeUndefined();
+      // Zero additional contextmenu listeners attached before subscribing
+      expect(addEventSpy).not.toHaveBeenCalled();
+
+      // Subscribing lazily attaches exactly one contextmenu listener; unsubscribing detaches it
+      const sub = component.contextMenu.subscribe(() => {});
+      expect(addEventSpy.mock.calls.filter(([type]) => type === 'contextmenu')).toHaveLength(1);
+      sub.unsubscribe();
+      expect(removeEventSpy.mock.calls.filter(([type]) => type === 'contextmenu')).toHaveLength(1);
+    });
+
+    it('lazily attaches pointermove outside Angular, emits in coordinateProjection inside Angular, and detaches on unsubscribe', async () => {
+      const zoneHelper = {
+        runOutsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+        runInsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+      };
+
+      const { component, fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: zoneHelper }],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      expect(map.getListeners('pointermove')).toBeUndefined();
+
+      const events: MapPointerEvent[] = [];
+      zoneHelper.runInsideAngular.mockClear();
+
+      const sub = component.pointerMove.subscribe((e) => events.push(e));
+      expect(map.getListeners('pointermove')).toHaveLength(1);
+
+      const projectedCoord = transform([2.17, 41.38], 'EPSG:4326', 'EPSG:3857');
+      const originalEvent = new MouseEvent('pointermove');
+      map.dispatchEvent({
+        type: 'pointermove',
+        coordinate: projectedCoord,
+        pixel: [120, 80],
+        dragging: false,
+        originalEvent,
+      } as any);
+
+      expect(events).toHaveLength(1);
+      expect(events[0].coordinate[0]).toBeCloseTo(2.17, 4);
+      expect(events[0].coordinate[1]).toBeCloseTo(41.38, 4);
+      expect(events[0].pixel).toEqual([120, 80]);
+      expect(events[0].dragging).toBe(false);
+      expect(events[0].originalEvent).toBe(originalEvent);
+      expect(zoneHelper.runInsideAngular).toHaveBeenCalledTimes(1);
+
+      // Unsubscribing detaches the underlying OpenLayers listener
+      sub.unsubscribe();
+      expect(map.getListeners('pointermove')).toBeUndefined();
+      map.dispatchEvent({
+        type: 'pointermove',
+        coordinate: projectedCoord,
+        pixel: [150, 90],
+        dragging: true,
+        originalEvent,
+      } as any);
+
+      expect(events).toHaveLength(1);
+    });
+
+    it('lazily attaches viewport contextmenu listener, emits in coordinateProjection inside Angular, and detaches on unsubscribe and destroy', async () => {
+      const zoneHelper = {
+        runOutsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+        runInsideAngular: vi.fn(<T>(fn: () => T): T => fn()),
+      };
+      const events: MapPointerEvent[] = [];
+
+      const { fixture } = await render(OlMapComponent, {
+        providers: [OlMapService, { provide: OlZoneHelper, useValue: zoneHelper }],
+        inputs: {
+          center: [0, 0],
+          zoom: 4,
+          projection: 'EPSG:3857',
+          coordinateProjection: 'EPSG:4326',
+        },
+        outputs: {
+          contextMenu: (e: MapPointerEvent) => events.push(e),
+        },
+      });
+
+      const map = fixture.debugElement.injector.get(OlMapService).getMap()!;
+      const viewport = map.getViewport();
+      const removeListenerSpy = vi.spyOn(viewport, 'removeEventListener');
+
+      const projectedCoord = transform([-58.3816, -34.6037], 'EPSG:4326', 'EPSG:3857');
+      vi.spyOn(map, 'getEventPixel').mockReturnValue([240, 180]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockReturnValue(projectedCoord);
+      zoneHelper.runInsideAngular.mockClear();
+
+      const ctxEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      viewport.dispatchEvent(ctxEvent);
+
+      expect(events).toHaveLength(1);
+      expect(events[0].coordinate[0]).toBeCloseTo(-58.3816, 4);
+      expect(events[0].coordinate[1]).toBeCloseTo(-34.6037, 4);
+      expect(events[0].pixel).toEqual([240, 180]);
+      expect(events[0].originalEvent).toBe(ctxEvent);
+      expect(zoneHelper.runInsideAngular).toHaveBeenCalledTimes(1);
+
+      // Destroying the component removes the contextmenu listener cleanly
+      fixture.destroy();
+      expect(
+        removeListenerSpy.mock.calls.filter(([type]) => type === 'contextmenu').length,
+      ).toBeGreaterThanOrEqual(1);
+
+      viewport.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      expect(events).toHaveLength(1);
     });
   });
 });
