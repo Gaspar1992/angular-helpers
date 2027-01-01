@@ -74,7 +74,7 @@ import { SecurityDemoLogService } from '../../security/shared/security-demo-log.
           </div>
           @if (r.leaked) {
             <div class="flex justify-between items-center border-t border-base-content/5 pt-4">
-              <span class="kv-key text-error/60">Incident Count</span>
+              <span class="kv-key text-error">Incident Count</span>
               <span class="text-error font-mono font-black text-lg tracking-tighter">{{
                 r.count | number
               }}</span>
