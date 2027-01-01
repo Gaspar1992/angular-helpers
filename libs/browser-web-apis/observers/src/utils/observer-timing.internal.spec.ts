@@ -1,4 +1,4 @@
-import { type NgZone } from '@angular/core';
+import type { NgZone } from '@angular/core';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

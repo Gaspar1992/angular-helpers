@@ -15,6 +15,7 @@
     "collaboration",
     "realtime",
     "awareness",
+    "broadcast-channel",
     "indexeddb",
     "websocket"
   ],
@@ -33,6 +34,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./awareness": "./awareness/src/index.ts",
+    "./broadcast-channel": "./broadcast-channel/src/index.ts",
     "./indexeddb": "./indexeddb/src/index.ts",
     "./websocket": "./websocket/src/index.ts"
   },

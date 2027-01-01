@@ -1,6 +1,6 @@
 import { map, type Observable } from 'rxjs';
 
-import { type ElementSize, type ResizeObserverOptions } from '../services/resize-observer.service';
+import type { ElementSize, ResizeObserverOptions } from '../services/resize-observer.service';
 import {
   createPooledObserverEntriesStream,
   type PooledObserverEntry,

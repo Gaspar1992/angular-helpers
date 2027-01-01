@@ -17,6 +17,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { formatWithOxfmt } from './lib/format-with-oxfmt.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
@@ -30,6 +31,7 @@ export interface PackageMetadata {
   experimentalServices: string[];
   version: string;
   nextVersion: string | null;
+  documentedApiCounts: Record<string, number>;
 }
 
 export const PACKAGE_METADATA_REL_PATH = 'apps/web/src/app/core/config/packages.generated.ts';
@@ -232,6 +234,9 @@ export function buildPackageMetadata(
   const injectFunctions = [...injectFunctionSet].sort();
 
   const { version, nextVersion } = getWorkspaceReleaseVersions(rootDir);
+  const documentedApiCounts: Record<string, number> = Object.fromEntries(
+    PACKAGE_DOC_DATASETS.map((dataset) => [dataset.packageId, dataset.docs.length]),
+  );
 
   return {
     serviceCount: services.length + experimentalServices.length,
@@ -242,6 +247,7 @@ export function buildPackageMetadata(
     experimentalServices,
     version,
     nextVersion,
+    documentedApiCounts,
   };
 }
 
@@ -260,11 +266,13 @@ export const GENERATED_METADATA = {
     injectFunctions: ${JSON.stringify(metadata.injectFunctions, null, 2)},
     experimentalServices: ${JSON.stringify(metadata.experimentalServices, null, 2)},
   },
+  documentedApiCounts: ${JSON.stringify(metadata.documentedApiCounts, null, 2)},
 } as const;
 
 // Convenience exports
 export const SERVICE_COUNT = GENERATED_METADATA.browserWebApis.serviceCount;
 export const INJECT_FN_COUNT = GENERATED_METADATA.browserWebApis.injectFnCount;
+export const DOCUMENTED_API_COUNTS = GENERATED_METADATA.documentedApiCounts;
 `;
 }
 
