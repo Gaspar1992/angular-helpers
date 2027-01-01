@@ -89,17 +89,32 @@ const item = store.entitySignal('p1'); // O(1) Signal<Product | undefined>
 
 ## Core Primitives & Secondary Entry Points
 
-| Primitive / Entry Point                                          | Category         | Description                                                                                                                                                                                                                                                                                                                                                                            |
-| :--------------------------------------------------------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `provideStorage(...features)`                                    | **DI Setup**     | Composes `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker(factory?, opts?)`, `withCrypto()`, `withToon()`. `withWorker()` routes `'indexeddb'` by default (opt into `'cacheapi'` via `{ storageTypes: ['indexeddb', 'cacheapi'] }`), keeping `withWebStorage()` (`'local'`/`'session'`), `'memory'`, and main-thread `withCacheApi()` isolated on the main thread. |
-| `injectStorageSignal(key, defaultValue, opts?)`                  | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys with lightweight default Web Storage.                                                                                                                                                                                                                                                                        |
-| `injectStorageResource(key, defaultValue, opts?)`                | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.                                                                                                                                                                                                                                                                                                          |
-| `@angular-helpers/storage/entity-store`                          | **Entity State** | `EntityStore` & `injectEntityStore(options)` with freeze-on-write and O(1) `entitySignal(id)`.                                                                                                                                                                                                                                                                                         |
-| `@angular-helpers/storage/offline-sync`                          | **Offline**      | `OfflineSyncService` for queueing mutations offline and replaying when connectivity returns.                                                                                                                                                                                                                                                                                           |
-| `@angular-helpers/storage/transports`                            | **Transports**   | Individual transports (`WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`, `LocalStorageTransport`).                                                                                                                                                                                                                                           |
-| `attachStorageWorker(opts?)` (`@angular-helpers/storage/worker`) | **Web Worker**   | Binds a hardened IndexedDB + BroadcastChannel RPC handler with no hardcoded passphrase.                                                                                                                                                                                                                                                                                                |
+| Primitive / Entry Point                                                | Category         | Description                                                                                                                                                                                                                                                                                                                                                                            |
+| :--------------------------------------------------------------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provideStorage(...features)`                                          | **DI Setup**     | Composes `withWebStorage()`, `withIndexedDB()`, `withCacheApi()`, `withWorker(factory?, opts?)`, `withCrypto()`, `withToon()`. `withWorker()` routes `'indexeddb'` by default (opt into `'cacheapi'` via `{ storageTypes: ['indexeddb', 'cacheapi'] }`), keeping `withWebStorage()` (`'local'`/`'session'`), `'memory'`, and main-thread `withCacheApi()` isolated on the main thread. |
+| `injectStorageSignal(key, defaultValue, opts?)`                        | **Signals**      | L1/L2 signal supporting static `string` or reactive `Signal<string>` keys with lightweight default Web Storage.                                                                                                                                                                                                                                                                        |
+| `injectStorageResource(key, defaultValue, opts?)`                      | **Resources**    | Angular `resource()`-backed storage synced to reactive `Signal<string>` keys.                                                                                                                                                                                                                                                                                                          |
+| `@angular-helpers/storage/entity-store`                                | **Entity State** | `EntityStore` & `injectEntityStore(options)` with freeze-on-write and O(1) `entitySignal(id)`.                                                                                                                                                                                                                                                                                         |
+| `@angular-helpers/storage/offline-sync`                                | **Offline**      | `OfflineSyncService` for queueing mutations offline and replaying when connectivity returns.                                                                                                                                                                                                                                                                                           |
+| `@angular-helpers/storage/transports`                                  | **Transports**   | Individual transports (`WebStorageTransport`, `IndexedDBTransport`, `CacheApiTransport`, `WorkerStorageTransport`, `LocalStorageTransport`).                                                                                                                                                                                                                                           |
+| `attachStorageWorker(...features)` (`@angular-helpers/storage/worker`) | **Web Worker**   | Binds a hardened IndexedDB + BroadcastChannel RPC handler with composable `withWorkerCrypto()`, `withWorkerToon()`, and `withWorkerSerializer(...)` features and no hardcoded passphrase.                                                                                                                                                                                              |
 
 ### 5. Web Worker Entry (`storage.worker.ts`)
+
+Opt into encryption and TOON serialization inside the worker using composable `withWorker*()` features (mirroring `provideStorage(...)` on the main thread):
+
+```typescript
+/// <reference lib="webworker" />
+import {
+  attachStorageWorker,
+  withWorkerCrypto,
+  withWorkerToon,
+} from '@angular-helpers/storage/worker';
+
+attachStorageWorker(withWorkerCrypto(), withWorkerToon());
+```
+
+For a minimal JSON-only worker bundle (tree-shaking out WebCrypto and TOON code), call `attachStorageWorker()` with no features:
 
 ```typescript
 /// <reference lib="webworker" />
@@ -108,7 +123,7 @@ import { attachStorageWorker } from '@angular-helpers/storage/worker';
 attachStorageWorker();
 ```
 
-> When `encrypt: true` is enabled, provide an explicit `passphrase` via `provideStorage({ passphrase })` or `options.passphrase` — the worker never falls back to a hardcoded default key.
+> When `encrypt: true` is enabled, register `withWorkerCrypto()` in `attachStorageWorker(...)` and provide an explicit `passphrase` via `withCrypto(passphrase)`, `provideStorage({ passphrase })`, or `options.passphrase` — the worker never falls back to a hardcoded default key.
 
 ---
 

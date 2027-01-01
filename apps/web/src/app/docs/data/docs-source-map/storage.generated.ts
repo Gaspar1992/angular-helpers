@@ -42,6 +42,6 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/storage/worker-transport': {
     sourcePath: 'libs/storage/transports/src/worker.transport.ts',
     startLine: 21,
-    endLine: 487,
+    endLine: 485,
   },
 };

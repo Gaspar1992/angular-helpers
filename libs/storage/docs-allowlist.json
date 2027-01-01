@@ -39,6 +39,9 @@
     "deserializeData",
     "detectTransferables",
     "encrypt",
-    "serializeData"
+    "serializeData",
+    "withWorkerCrypto",
+    "withWorkerSerializer",
+    "withWorkerToon"
   ]
 }

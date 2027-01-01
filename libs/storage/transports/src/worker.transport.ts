@@ -173,12 +173,10 @@ export class WorkerStorageTransport implements StorageTransport {
   }
 
   private buildWorkerOptions(options?: StorageSignalOptions) {
-    const useToon = options?.serializer === 'toon';
     const passphrase =
       options?.passphrase ?? (options?.encrypt ? this.secretPassphrase : undefined);
     return {
       ...this.sanitizeWorkerOptions(options),
-      useToon,
       ...(passphrase !== undefined ? { passphrase } : {}),
     };
   }
