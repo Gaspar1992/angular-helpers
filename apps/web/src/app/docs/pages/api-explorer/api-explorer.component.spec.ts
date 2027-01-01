@@ -264,20 +264,15 @@ describe('ApiExplorerComponent', () => {
     ).toBe(true);
     expect(el.querySelector('[data-testid="api-toggle-exp"]')).toBeNull();
 
-    // Deselect Stable on v21 so only Experimental is selected -> empty state with Switch to Angular v22 + Reset filters
-    const stableChip = el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement;
-    stableChip.click();
-    fixture.detectChanges();
+    // On v21 with default filters, zero-match Experimental and Deprecated chips stay hidden
+    // and the redundant single-chip status row does not render
+    expect(el.querySelector('[aria-label="Filter APIs by stability status"]')).toBeNull();
+    expect(el.querySelector('[data-testid="api-status-stable"]')).toBeNull();
+    expect(el.querySelector('[data-testid="api-status-experimental"]')).toBeNull();
+    expect(el.querySelector('[data-testid="api-status-deprecated"]')).toBeNull();
 
-    expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
-    expect(fixture.componentInstance.filteredEntries().length).toBe(0);
-    expect(el.querySelector('[data-testid="api-explorer-empty"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="api-explorer-empty"]')?.textContent).toContain(
-      'Experimental Web Platform APIs are only documented in Angular v22',
-    );
-    expect(el.querySelector('[data-testid="api-switch-v22"]')).toBeTruthy();
-
-    // Deep-link /docs/api?exp=1&v=21 keeps experimental-only active and shows empty state with Switch to Angular v22 + Reset filters
+    // Deep-link /docs/api?exp=1&v=21 keeps experimental-only active, renders Experimental (0) chip,
+    // and shows empty state with Switch to Angular v22 + Reset filters
     TestBed.resetTestingModule();
     setup({ exp: '1', v: '21' }, AngularVersion.v21);
     const deepLinkEl = fixture.nativeElement as HTMLElement;
@@ -285,8 +280,19 @@ describe('ApiExplorerComponent', () => {
 
     expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
     expect(fixture.componentInstance.filteredEntries().length).toBe(0);
+    const deepLinkExpChip = deepLinkEl.querySelector(
+      '[data-testid="api-status-experimental"]',
+    ) as HTMLButtonElement | null;
+    expect(deepLinkExpChip).toBeTruthy();
+    expect(deepLinkExpChip?.getAttribute('aria-pressed')).toBe('true');
+    expect(deepLinkExpChip?.textContent).toContain('Experimental');
+    expect(deepLinkExpChip?.textContent).toContain('0');
+    expect(deepLinkEl.querySelector('[data-testid="api-status-deprecated"]')).toBeNull();
     const emptyState = deepLinkEl.querySelector('[data-testid="api-explorer-empty"]');
     expect(emptyState).toBeTruthy();
+    expect(emptyState?.textContent).toContain(
+      'Experimental Web Platform APIs are only documented in Angular v22',
+    );
 
     const switchBtn = emptyState?.querySelector(
       '[data-testid="api-switch-v22"]',
@@ -910,5 +916,188 @@ describe('ApiExplorerComponent', () => {
     } finally {
       el.remove();
     }
+  });
+
+  it('renders Stable and Experimental chips with counts on Angular v22 and hides zero-match Deprecated chip', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    const stableCount = cmp.allEntries().filter((e) => e.status === 'stable').length;
+    const experimentalCount = cmp.allEntries().filter((e) => e.status === 'experimental').length;
+
+    const stableChip = el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement;
+    const expChip = el.querySelector(
+      '[data-testid="api-status-experimental"]',
+    ) as HTMLButtonElement;
+
+    expect(stableChip).toBeTruthy();
+    expect(stableChip.textContent).toContain('Stable');
+    expect(stableChip.textContent).toContain(String(stableCount));
+    expect(expChip).toBeTruthy();
+    expect(expChip.textContent).toContain('Experimental');
+    expect(expChip.textContent).toContain(String(experimentalCount));
+    expect(el.querySelector('[data-testid="api-status-deprecated"]')).toBeNull();
+  });
+
+  it('prevents deselecting the last active status chip instead of snapping back to defaults', () => {
+    setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    const stableChip = el.querySelector('[data-testid="api-status-stable"]') as HTMLButtonElement;
+    const expChip = el.querySelector(
+      '[data-testid="api-status-experimental"]',
+    ) as HTMLButtonElement;
+
+    // Deselect Experimental -> only Stable remains active
+    expChip.click();
+    fixture.detectChanges();
+
+    expect(cmp.selectedStatuses()).toEqual(['stable']);
+    expect(stableChip.getAttribute('aria-pressed')).toBe('true');
+    expect(stableChip.getAttribute('aria-disabled')).toBe('true');
+    expect(stableChip.getAttribute('title')).toContain('only active status filter');
+    expect(expChip.getAttribute('aria-disabled')).toBeNull();
+
+    // Clicking the last remaining active chip (Stable) is a no-op
+    navigateSpy.mockClear();
+    stableChip.click();
+    fixture.detectChanges();
+
+    expect(cmp.selectedStatuses()).toEqual(['stable']);
+    expect(stableChip.getAttribute('aria-pressed')).toBe('true');
+    expect(expChip.getAttribute('aria-pressed')).toBe('false');
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('canonicalizes dropped version-incompatible pkg/type params and normalized URL params with replaceUrl without looping', () => {
+    const realV21Packages = apiExplorerModels.buildPackageOptionsForVersion(AngularVersion.v21);
+    const realV22Packages = apiExplorerModels.buildPackageOptionsForVersion(AngularVersion.v22);
+    const v22OnlyPkg = 'ai';
+    expect(realV22Packages.some((pkg) => pkg.id === v22OnlyPkg)).toBe(true);
+    vi.spyOn(apiExplorerModels, 'buildPackageOptionsForVersion').mockImplementation((version) =>
+      version === AngularVersion.v21
+        ? realV21Packages.filter((pkg) => pkg.id !== v22OnlyPkg)
+        : realV22Packages,
+    );
+
+    setup({ pkg: v22OnlyPkg, v: '22' }, AngularVersion.v22);
+    const cmp = fixture.componentInstance;
+
+    expect(cmp.selectedPackages()).toEqual([v22OnlyPkg]);
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // Switch from Angular v22 to v21 while a v22-only ?pkg= is in the URL
+    versionSignal.set(AngularVersion.v21);
+    versionQueryParamsSignal.set({ v: '21' });
+    queryParamMap$.next(convertToParamMap({ pkg: v22OnlyPkg, v: '21' }));
+    fixture.detectChanges();
+
+    expect(cmp.selectedPackages()).toEqual([]);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          pkg: null,
+          type: null,
+          status: null,
+          exp: null,
+          sort: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Re-emitting the canonicalized query params does not trigger another navigation (no loop)
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ v: '21' }));
+    fixture.detectChanges();
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // Deduplicating and normalizing pkg, type, status, exp, sort canonicalizes once
+    queryParamMap$.next(
+      convertToParamMap({
+        pkg: 'core,core,invalid-pkg',
+        type: 'SERVICE,service,bogus',
+        status: 'deprecated,stable',
+        exp: '1',
+        sort: 'package',
+        v: '21',
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(cmp.selectedPackages()).toEqual(['core']);
+    expect(cmp.selectedSymbolKinds()).toEqual(['service']);
+    expect(cmp.selectedStatuses()).toEqual(['stable', 'deprecated']);
+    expect(cmp.sortBy()).toBe('package');
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          pkg: 'core',
+          type: 'service',
+          status: 'stable,deprecated',
+          exp: null,
+          sort: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Re-emitting the canonical form does not re-navigate
+    navigateSpy.mockClear();
+    queryParamMap$.next(
+      convertToParamMap({
+        pkg: 'core',
+        type: 'service',
+        status: 'stable,deprecated',
+        v: '21',
+      }),
+    );
+    fixture.detectChanges();
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('defers URL canonicalization when a router navigation is in progress and cancels pending sync on destroy', () => {
+    vi.useFakeTimers();
+    setup({}, AngularVersion.v22);
+    const router = TestBed.inject(Router) as Router & {
+      currentNavigation?: () => unknown;
+    };
+    router.currentNavigation = () => ({ id: 1 });
+
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ exp: '1', v: '21' }));
+    fixture.detectChanges();
+
+    // Does not call router.navigate synchronously while currentNavigation() is active
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(0);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          status: 'experimental',
+          exp: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Destroying the component before the deferred sync fires cancels it cleanly
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ exp: '1', v: '22' }));
+    fixture.destroy();
+    vi.advanceTimersByTime(0);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 });

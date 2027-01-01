@@ -29,6 +29,7 @@ export { injectVibration, type VibrationRef } from './fns/inject-vibration';
 export {
   injectWebLocks,
   type WebLocksRef,
+  type WebLockHandle,
   type WebLockOptions,
   type WebLockInfo,
   type WebLockManagerSnapshot,

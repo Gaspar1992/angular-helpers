@@ -5,6 +5,7 @@ import {
   type RouterStateSnapshot,
   type UrlSegment,
 } from '@angular/router';
+import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import { overviewResolver } from './overview.resolver';
 import { AngularVersion, DocsVersionService } from './docs-version.service';
 
@@ -184,6 +185,51 @@ describe('overviewResolver', () => {
     const cfg = await getOverviewConfig('ai', 'v22');
     expect(cfg.releaseChannel).toBe('next');
     expect(cfg.compatibilityChips).toContain('Prerelease (@next)');
+  });
+
+  it('should resolve core overview with seven sidebar-aligned groups and entryPointFilters on v22, and filter empty groups on v21', async () => {
+    const { getOverviewConfig } = await import('./overview.resolver');
+    const coreNav = DOCS_NAV_LIBRARIES.find((lib) => lib.id === 'core');
+    expect(coreNav).toBeDefined();
+
+    const v22 = await getOverviewConfig('core', 'v22');
+    expect(v22.serviceGroups).toHaveLength(7);
+    expect(v22.serviceGroups.length).toBe(coreNav!.sections.length);
+    expect(v22.serviceGroups.map((g) => g.filterId)).toEqual([
+      'platform',
+      'signals',
+      'state',
+      'forms',
+      'router',
+      'rxjs-interop',
+      'workers',
+    ]);
+    expect(v22.serviceGroups.map((g) => g.items.length)).toEqual(
+      coreNav!.sections.map((section) => section.items.length),
+    );
+    expect(v22.entryPointFilters?.map((f) => f.id)).toEqual([
+      'all',
+      'platform',
+      'signals',
+      'state',
+      'forms',
+      'router',
+      'rxjs-interop',
+      'workers',
+    ]);
+    const totalCoreItems = coreNav!.sections.reduce(
+      (sum, section) => sum + section.items.length,
+      0,
+    );
+    expect(v22.entryPointFilters?.[0]?.count).toBe(totalCoreItems);
+    expect(v22.entryPointFilters?.slice(1).map((f) => f.count)).toEqual(
+      v22.serviceGroups.map((g) => g.items.length),
+    );
+
+    const v21 = await getOverviewConfig('core', 'v21');
+    expect(v21.serviceGroups.every((g) => g.items.length > 0)).toBe(true);
+    expect(v21.serviceGroups.map((g) => g.filterId)).toEqual(['platform', 'workers']);
+    expect(v21.entryPointFilters?.map((f) => f.id)).toEqual(['all', 'platform', 'workers']);
   });
 
   it('resolves non-empty service groups for testing and yjs overviews in Angular v21', async () => {

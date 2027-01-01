@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import {
   type AiChatMessage,
-  type AiAgentStep,
+  type AiToolResult,
   defineAiTool,
   injectAiAgent,
 } from '@angular-helpers/ai';
@@ -188,7 +188,7 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                   Trace cleared. Run a preset or ask the agent to call a tool.
                 </p>
               } @else {
-                @for (msg of visibleMessages(); track msg.id) {
+                @for (msg of agent.messages(); track msg.id) {
                   @if (msg.role === 'user') {
                     <div class="flex items-start gap-2.5">
                       <span
@@ -209,96 +209,96 @@ const INITIAL_AGENT_MESSAGES: readonly AiChatMessage[] = [
                         </p>
                       </div>
                     </div>
-                  } @else if (msg.role === 'assistant' && msg.content) {
-                    <div class="flex items-start gap-2.5">
-                      <span
-                        class="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-xs font-bold text-primary shrink-0"
-                        aria-hidden="true"
-                      >
-                        ✦
-                      </span>
-                      <div class="space-y-1 min-w-0 flex-1">
+                  } @else if (msg.role === 'assistant') {
+                    @if (msg.content) {
+                      <div class="flex items-start gap-2.5">
                         <span
-                          class="text-[11px] font-semibold uppercase tracking-wider text-primary"
-                          >Assistant</span
+                          class="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-xs font-bold text-primary shrink-0"
+                          aria-hidden="true"
                         >
-                        <div
-                          class="rounded-lg border border-base-content/10 bg-base-200/60 px-3.5 py-2.5 text-sm text-base-content whitespace-pre-line"
-                          data-testid="ai-agent-assistant-reply"
-                        >
-                          {{ msg.content }}
-                        </div>
-                      </div>
-                    </div>
-                  }
-                }
-
-                <!-- Tool Execution Steps -->
-                @for (step of toolSteps(); track step.index) {
-                  @for (call of step.toolCalls; track call.id) {
-                    @let result = findToolResult(step, call.id);
-                    <div
-                      class="ml-0 sm:ml-9 rounded-xl border border-base-content/15 bg-base-200/50 overflow-hidden"
-                      data-testid="ai-agent-tool-trace"
-                    >
-                      <div
-                        class="px-3.5 py-2 bg-base-200/90 border-b border-base-content/10 flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div class="flex items-center gap-2 text-xs font-mono">
-                          <span
-                            class="w-2 h-2 rounded-full"
-                            [class.bg-success]="result && !result.denied && !result.isError"
-                            [class.bg-warning]="!result || result.denied"
-                            [class.bg-error]="result?.isError"
-                            aria-hidden="true"
-                          ></span>
-                          <span class="text-base-content/75">tool_call:</span>
-                          <span class="font-semibold text-primary">{{ call.name }}</span>
-                        </div>
-                        <span
-                          class="badge badge-xs font-mono"
-                          [class.badge-success]="result && !result.denied && !result.isError"
-                          [class.badge-warning]="!result || result.denied"
-                          [class.badge-error]="result?.isError"
-                        >
-                          {{ toolStatusLabel(result) }}
+                          ✦
                         </span>
-                      </div>
-                      <div class="p-3 space-y-2.5 text-xs font-mono">
-                        <div>
-                          <div class="text-[11px] font-sans text-base-content/60 mb-1">
-                            Arguments
+                        <div class="space-y-1 min-w-0 flex-1">
+                          <span
+                            class="text-[11px] font-semibold uppercase tracking-wider text-primary"
+                            >Assistant</span
+                          >
+                          <div
+                            class="rounded-lg border border-base-content/10 bg-base-200/60 px-3.5 py-2.5 text-sm text-base-content whitespace-pre-line"
+                            data-testid="ai-agent-assistant-reply"
+                          >
+                            {{ msg.content }}
                           </div>
-                          <pre
-                            class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto text-base-content/85"
-                            [appScrollableRegion]="call.name + ' arguments JSON'"
-                            data-testid="ai-agent-tool-args"
-                            >{{ call.args | json }}</pre>
                         </div>
-                        @if (result) {
-                          <div>
-                            <div class="text-[11px] font-sans text-base-content/60 mb-1">
-                              Result
-                            </div>
-                            <pre
-                              class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto"
-                              [appScrollableRegion]="call.name + ' result JSON'"
-                              [class.text-success]="!result.denied && !result.isError"
-                              [class.text-warning]="result.denied"
-                              [class.text-error]="result.isError"
-                              data-testid="ai-agent-tool-result"
-                              >{{
-                                (result.denied
-                                  ? { denied: true, reason: result.denialReason }
-                                  : result.isError
-                                    ? { error: result.error }
-                                    : result.output
-                                ) | json
-                              }}</pre>
-                          </div>
-                        }
                       </div>
-                    </div>
+                    }
+                    @if (msg.toolCalls?.length) {
+                      @for (call of msg.toolCalls; track call.id) {
+                        @let result = toolResultsByCallId().get(call.id);
+                        <div
+                          class="ml-0 sm:ml-9 rounded-xl border border-base-content/15 bg-base-200/50 overflow-hidden"
+                          data-testid="ai-agent-tool-trace"
+                        >
+                          <div
+                            class="px-3.5 py-2 bg-base-200/90 border-b border-base-content/10 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div class="flex items-center gap-2 text-xs font-mono">
+                              <span
+                                class="w-2 h-2 rounded-full"
+                                [class.bg-success]="result && !result.denied && !result.isError"
+                                [class.bg-warning]="!result || result.denied"
+                                [class.bg-error]="result?.isError"
+                                aria-hidden="true"
+                              ></span>
+                              <span class="text-base-content/75">tool_call:</span>
+                              <span class="font-semibold text-primary">{{ call.name }}</span>
+                            </div>
+                            <span
+                              class="badge badge-xs font-mono"
+                              [class.badge-success]="result && !result.denied && !result.isError"
+                              [class.badge-warning]="!result || result.denied"
+                              [class.badge-error]="result?.isError"
+                            >
+                              {{ toolStatusLabel(call.id, result) }}
+                            </span>
+                          </div>
+                          <div class="p-3 space-y-2.5 text-xs font-mono">
+                            <div>
+                              <div class="text-[11px] font-sans text-base-content/60 mb-1">
+                                Arguments
+                              </div>
+                              <pre
+                                class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto text-base-content/85"
+                                [appScrollableRegion]="call.name + ' arguments JSON'"
+                                data-testid="ai-agent-tool-args"
+                                >{{ call.args | json }}</pre>
+                            </div>
+                            @if (result) {
+                              <div>
+                                <div class="text-[11px] font-sans text-base-content/60 mb-1">
+                                  Result
+                                </div>
+                                <pre
+                                  class="m-0 rounded-lg border border-base-content/10 bg-base-100/80 p-2 overflow-x-auto"
+                                  [appScrollableRegion]="call.name + ' result JSON'"
+                                  [class.text-success]="!result.denied && !result.isError"
+                                  [class.text-warning]="result.denied"
+                                  [class.text-error]="result.isError"
+                                  data-testid="ai-agent-tool-result"
+                                  >{{
+                                    (result.denied
+                                      ? { denied: true, reason: result.denialReason }
+                                      : result.isError
+                                        ? { error: result.error }
+                                        : result.output
+                                    ) | json
+                                  }}</pre>
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      }
+                    }
                   }
                 }
               }
@@ -487,27 +487,60 @@ export class AiAgentWidgetComponent {
     );
   });
 
-  protected readonly visibleMessages = computed(() =>
-    this.agent.messages().filter((msg) => msg.role === 'user' || msg.role === 'assistant'),
+  protected readonly toolResultsByCallId = computed(() => {
+    const map = new Map<string, AiToolResult>();
+    for (const msg of this.agent.messages()) {
+      if (msg.role === 'tool' && msg.toolResult) {
+        map.set(msg.toolResult.toolCallId, msg.toolResult);
+      }
+    }
+    return map;
+  });
+
+  protected readonly pendingApprovalIds = computed(
+    () => new Set(this.agent.pendingApprovals().map((req) => req.toolCallId)),
   );
 
-  protected readonly toolSteps = computed(() =>
-    this.agent.steps().filter((step) => step.toolCalls.length > 0),
+  protected readonly activeToolCallIds = computed(
+    () => new Set(this.agent.activeToolCalls().map((call) => call.id)),
   );
 
-  protected readonly lastCalledToolName = computed(() => {
-    const steps = this.toolSteps();
-    const lastStep = steps[steps.length - 1];
-    const lastCall = lastStep?.toolCalls[lastStep.toolCalls.length - 1];
-    return lastCall?.name ?? GET_RELEASE_STATUS_TOOL.name;
+  protected readonly inFlightStepToolCallIds = computed(() => {
+    const ids = new Set<string>();
+    for (const step of this.agent.steps()) {
+      if (step.status === 'running' || step.status === 'awaiting-approval') {
+        for (const call of step.toolCalls) {
+          ids.add(call.id);
+        }
+      }
+    }
+    return ids;
+  });
+
+  protected readonly lastCalledToolName = computed<string | null>(() => {
+    const messages = this.agent.messages();
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const toolCalls = messages[i].toolCalls;
+      if (toolCalls && toolCalls.length > 0) {
+        return toolCalls[toolCalls.length - 1].name;
+      }
+    }
+    return null;
   });
 
   protected readonly providerStatusLabel = computed(() => {
     const kind =
       this.agent.providerKind() === 'built-in' ? 'Built-in Prompt API' : 'Fallback Provider Active';
-    const usage = this.agent.contextUsage() ?? 214;
-    const windowSize = this.agent.contextWindow() ?? 4096;
-    return `${kind} · ${usage} / ${windowSize} tokens`;
+    const usage = this.agent.contextUsage();
+    const windowSize = this.agent.contextWindow();
+    if (usage !== null && windowSize !== null) {
+      return `${kind} · ${usage} / ${windowSize} tokens`;
+    }
+    const messageCount = this.agent.messages().length;
+    if (messageCount > 0) {
+      return `${kind} · ${messageCount} seeded ${messageCount === 1 ? 'message' : 'messages'}`;
+    }
+    return `${kind} · Context: idle`;
   });
 
   protected readonly errorMessage = computed(() => {
@@ -539,17 +572,22 @@ export class AiAgentWidgetComponent {
     });
   }
 
-  protected findToolResult(step: AiAgentStep, toolCallId: string) {
-    return step.toolResults.find((result) => result.toolCallId === toolCallId);
-  }
-
-  protected toolStatusLabel(result: ReturnType<AiAgentWidgetComponent['findToolResult']>): string {
-    if (!result) {
+  protected toolStatusLabel(callId: string, result: AiToolResult | undefined): string {
+    if (result) {
+      if (result.denied) return 'Denied';
+      if (result.isError) return 'Error';
+      return 'Completed';
+    }
+    if (this.pendingApprovalIds().has(callId)) {
+      return 'Awaiting approval';
+    }
+    if (this.activeToolCallIds().has(callId)) {
+      return 'Running';
+    }
+    if (this.isBusy() && this.inFlightStepToolCallIds().has(callId)) {
       return this.agent.status() === 'awaiting-approval' ? 'Awaiting approval' : 'Running';
     }
-    if (result.denied) return 'Denied';
-    if (result.isError) return 'Error';
-    return 'Completed';
+    return 'Aborted';
   }
 
   protected onPromptInput(event: Event): void {

@@ -9,6 +9,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
     startLine: 103,
     endLine: 504,
   },
+  '/docs/yjs/inject-yjs-broadcast-channel': {
+    sourcePath: 'libs/yjs/broadcast-channel/src/index.ts',
+    startLine: 118,
+    endLine: 360,
+  },
   '/docs/yjs/inject-yjs-indexeddb': {
     sourcePath: 'libs/yjs/indexeddb/src/index.ts',
     startLine: 70,

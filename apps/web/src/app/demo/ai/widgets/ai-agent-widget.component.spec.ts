@@ -231,4 +231,144 @@ describe('AiAgentWidgetComponent', () => {
       host.remove();
     }
   });
+
+  it('shows truthful idle/seeded status and Standby tool badges initially and after Clear', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiAgentWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiAgentWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const statusEl = host.querySelector('[data-testid="ai-agent-provider-status"]');
+    const toolsPanel = host.querySelector('[data-testid="ai-agent-tools-panel"]');
+    const toolBadges = () =>
+      Array.from(toolsPanel!.querySelectorAll('.badge-xs')).map((el) => el.textContent?.trim());
+
+    // Initial seeded state: no fabricated 214 / 4096 tokens, all tools Standby
+    expect(statusEl?.textContent).not.toContain('214 / 4096');
+    expect(statusEl?.textContent).toContain('2 seeded messages');
+    expect(toolBadges()).toEqual(['Standby', 'Standby']);
+
+    // Run a tool call -> real token counts appear and called tool becomes Active
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-agent-input"]')!;
+    const runBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-run-btn"]')!;
+    input.value = 'Check release status for v2.4.0';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    runBtn.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(statusEl?.textContent).toContain('tokens');
+      expect(toolBadges()).toEqual(['Active', 'Standby']);
+    });
+
+    // Clear resets to honest idle state and Standby badges
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-clear-btn"]')!;
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(statusEl?.textContent).not.toContain('214 / 4096');
+    expect(statusEl?.textContent).toContain('Context: idle');
+    expect(toolBadges()).toEqual(['Standby', 'Standby']);
+
+    fixture.destroy();
+  });
+
+  it('interleaves tool traces chronologically across multi-turn conversations', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiAgentWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiAgentWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-clear-btn"]')!;
+    clearBtn.click();
+    fixture.detectChanges();
+
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-agent-input"]')!;
+    const runTurn = async (prompt: string, expectedTool: string, expectedCount: number) => {
+      input.value = prompt;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-run-btn"]')!.click();
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        const traces = host.querySelectorAll('[data-testid="ai-agent-tool-trace"]');
+        const replies = host.querySelectorAll('[data-testid="ai-agent-assistant-reply"]');
+        expect(traces.length).toBe(expectedCount);
+        expect(replies.length).toBe(expectedCount);
+        expect(traces[expectedCount - 1].textContent).toContain(expectedTool);
+        expect(traces[expectedCount - 1].textContent).toContain('Completed');
+      });
+    };
+
+    await runTurn('Check release status for v2.4.0', 'getReleaseStatus', 1);
+    await runTurn('Search docs for injectAiAgent', 'searchDocs', 2);
+
+    const feed = host.querySelector('[data-testid="ai-agent-feed"]')!;
+    const children = Array.from(feed.children);
+    expect(children.length).toBe(6);
+
+    // Turn 1: User prompt -> getReleaseStatus trace -> Assistant reply
+    expect(children[0].textContent).toContain('Check release status for v2.4.0');
+    expect(children[1].getAttribute('data-testid')).toBe('ai-agent-tool-trace');
+    expect(children[1].textContent).toContain('getReleaseStatus');
+    expect(children[2].querySelector('[data-testid="ai-agent-assistant-reply"]')).toBeTruthy();
+
+    // Turn 2: User prompt -> searchDocs trace -> Assistant reply
+    expect(children[3].textContent).toContain('Search docs for injectAiAgent');
+    expect(children[4].getAttribute('data-testid')).toBe('ai-agent-tool-trace');
+    expect(children[4].textContent).toContain('searchDocs');
+    expect(children[5].querySelector('[data-testid="ai-agent-assistant-reply"]')).toBeTruthy();
+
+    fixture.destroy();
+  });
+
+  it('marks an unfinished tool call as Aborted when stopped during approval', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiAgentWidgetComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiAgentWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const toggle = host.querySelector<HTMLInputElement>(
+      '[data-testid="ai-agent-approval-toggle"]',
+    )!;
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const input = host.querySelector<HTMLInputElement>('[data-testid="ai-agent-input"]')!;
+    input.value = 'Search docs for injectAiAgent';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-run-btn"]')!.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const trace = host.querySelector('[data-testid="ai-agent-tool-trace"]');
+      expect(trace?.textContent).toContain('Awaiting approval');
+    });
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-agent-stop-btn"]')!.click();
+    fixture.detectChanges();
+
+    const trace = host.querySelector('[data-testid="ai-agent-tool-trace"]');
+    expect(trace?.textContent).toContain('Aborted');
+    expect(trace?.textContent).not.toContain('Running');
+
+    fixture.destroy();
+  });
 });

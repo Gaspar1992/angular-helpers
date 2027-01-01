@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
+import { createServer, type AddressInfo } from 'node:http';
 import { Readable } from 'node:stream';
 import {
   BaseLlm,
@@ -12,7 +13,7 @@ import {
   type LlmRequest,
   type LlmResponse,
 } from '@google/adk';
-import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import express, { type Request as ExpressRequest, type Response as ExpressResponse } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { defineAiTool, type StandardSchemaV1 } from '@angular-helpers/ai';
 import {
@@ -908,6 +909,141 @@ describe('@angular-helpers/ai/adk', () => {
         }),
       );
       expect(badStateDeltaRes.status).toBe(400);
+    });
+
+    it('enforces maxBodyBytes with HTTP 413 for Content-Length, chunked ReadableStream, oversized stateDelta, UTF-8 byte counts, and validates config', async () => {
+      const runAsyncSpy = vi.fn();
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'ok' }] } });
+      });
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      // Invalid maxBodyBytes values throw RangeError
+      for (const invalid of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(() => createAdkWebHandler({ runner, maxBodyBytes: invalid })).toThrow(RangeError);
+        expect(() => createAdkExpressHandler({ runner, maxBodyBytes: invalid })).toThrow(
+          RangeError,
+        );
+        await expect(
+          validateAdkRequest(
+            new Request('http://localhost/api/ai/adk', {
+              method: 'POST',
+              body: JSON.stringify({ prompt: 'hi' }),
+            }),
+            { maxBodyBytes: invalid },
+          ),
+        ).rejects.toThrow(RangeError);
+      }
+
+      const defaultHandler = createAdkWebHandler({ runner });
+
+      // 1) Fast rejection via Content-Length header without reading stream
+      let fastRejectPulled = false;
+      const fastRejectStream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          fastRejectPulled = true;
+          controller.enqueue(new TextEncoder().encode('{"prompt":"hi"}'));
+          controller.close();
+        },
+      });
+      const contentLengthRes = await defaultHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(300_000),
+          },
+          body: fastRejectStream,
+          duplex: 'half',
+        } as RequestInit),
+      );
+      expect(contentLengthRes.status).toBe(413);
+      expect(await contentLengthRes.json()).toEqual({
+        error: 'Request body exceeds maximum size of 262144 bytes.',
+      });
+      expect(fastRejectPulled).toBe(false);
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+      // 2) Streaming rejection of 5 MiB stateDelta via chunked ReadableStream without Content-Length
+      const largeBody = JSON.stringify({
+        messages: [{ role: 'user', content: 'a' }],
+        stateDelta: { pad: 'A'.repeat(5 * 1024 * 1024) },
+        stream: false,
+      });
+      const largeBytes = new TextEncoder().encode(largeBody);
+      const chunkSize = 64 * 1024;
+      let chunksEmitted = 0;
+      let streamCancelled = false;
+      let offset = 0;
+      const chunkedStream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (offset >= largeBytes.byteLength) {
+            controller.close();
+            return;
+          }
+          const slice = largeBytes.subarray(offset, offset + chunkSize);
+          offset += chunkSize;
+          chunksEmitted += 1;
+          controller.enqueue(slice);
+        },
+        cancel() {
+          streamCancelled = true;
+        },
+      });
+
+      const stream413Res = await defaultHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: chunkedStream,
+          duplex: 'half',
+        } as RequestInit),
+      );
+      expect(stream413Res.status).toBe(413);
+      expect(await stream413Res.json()).toEqual({
+        error: 'Request body exceeds maximum size of 262144 bytes.',
+      });
+      expect(streamCancelled).toBe(true);
+      // 5 MiB is ~81 chunks of 64 KiB; reader cancels after exceeding 256 KiB (5 reads + 1 highWaterMark prefetch)
+      expect(chunksEmitted).toBeLessThanOrEqual(6);
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+      // 3) UTF-8 byte count check (multi-byte characters exceed byte cap even when string .length is smaller)
+      const emojiPayload = JSON.stringify({ prompt: '😀'.repeat(20), stream: false });
+      expect(emojiPayload.length).toBeLessThan(80);
+      expect(Buffer.byteLength(emojiPayload, 'utf8')).toBeGreaterThan(80);
+
+      const tightHandler = createAdkWebHandler({ runner, maxBodyBytes: 80 });
+      const utf8Res = await tightHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: emojiPayload,
+        }),
+      );
+      expect(utf8Res.status).toBe(413);
+
+      // 4) Custom maxBodyBytes allows larger payloads within configured limit
+      const customHandler = createAdkWebHandler({ runner, maxBodyBytes: 300_000 });
+      const customRes = await customHandler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: 'hi' }],
+            stateDelta: { pad: 'B'.repeat(270_000) },
+            stream: false,
+          }),
+        }),
+      );
+      expect(customRes.status).toBe(200);
+      expect(await customRes.json()).toEqual({ text: 'ok' });
+      expect(runEphemeralSpy).toHaveBeenCalledTimes(1);
     });
 
     it('handles async runner factory, resolveSessionId, non-streaming toolCalls/usage, and runner errors', async () => {
@@ -2173,6 +2309,166 @@ describe('@angular-helpers/ai/adk', () => {
       await vi.waitFor(() => {
         expect(receivedSignal?.aborted).toBe(true);
       });
+    });
+
+    it('rejects oversized Content-Length, chunked raw streams, and pre-parsed req.body with HTTP 413 without calling next()', async () => {
+      const runAsyncSpy = vi.fn();
+      const runEphemeralSpy = vi.fn();
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const expressHandler = createAdkExpressHandler({ runner, maxBodyBytes: 128 });
+
+      // 1) Oversized Content-Length fast rejection
+      const next1 = vi.fn();
+      const pair1 = createMockExpressPair({
+        rawBody: JSON.stringify({ prompt: 'hi' }),
+        headers: {
+          host: 'localhost:4000',
+          'content-type': 'application/json',
+          'content-length': '256',
+        },
+      });
+      const done1 = new Promise<void>((resolve) => {
+        pair1.resEmitter.once('finish', () => resolve());
+      });
+      expressHandler(pair1.req, pair1.res, next1);
+      await done1;
+      expect(pair1.getStatus()).toBe(413);
+      expect(JSON.parse(pair1.getBody())).toEqual({
+        error: 'Request body exceeds maximum size of 128 bytes.',
+      });
+      expect(next1).not.toHaveBeenCalled();
+
+      // 2) Oversized chunked raw stream without Content-Length
+      const next2 = vi.fn();
+      const oversizedRaw = JSON.stringify({
+        messages: [{ role: 'user', content: 'a' }],
+        stateDelta: { pad: 'X'.repeat(512) },
+      });
+      const pair2 = createMockExpressPair({
+        rawBody: oversizedRaw,
+        headers: { host: 'localhost:4000', 'content-type': 'application/json' },
+      });
+      const done2 = new Promise<void>((resolve) => {
+        pair2.resEmitter.once('finish', () => resolve());
+      });
+      expressHandler(pair2.req, pair2.res, next2);
+      await done2;
+      expect(pair2.getStatus()).toBe(413);
+      expect(JSON.parse(pair2.getBody())).toEqual({
+        error: 'Request body exceeds maximum size of 128 bytes.',
+      });
+      expect(next2).not.toHaveBeenCalled();
+
+      // 3) Oversized pre-parsed req.body from upstream middleware
+      const next3 = vi.fn();
+      const pair3 = createMockExpressPair({
+        body: { messages: [{ role: 'user', content: 'a' }], stateDelta: { pad: 'Y'.repeat(512) } },
+      });
+      const done3 = new Promise<void>((resolve) => {
+        pair3.resEmitter.once('finish', () => resolve());
+      });
+      expressHandler(pair3.req, pair3.res, next3);
+      await done3;
+      expect(pair3.getStatus()).toBe(413);
+      expect(JSON.parse(pair3.getBody())).toEqual({
+        error: 'Request body exceeds maximum size of 128 bytes.',
+      });
+      expect(next3).not.toHaveBeenCalled();
+
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+    });
+
+    it('enforces default 256 KiB limit over real Express HTTP without express.json() while preserving valid requests and express.json() consumers', async () => {
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'hello' }] } });
+      });
+      const runner: AdkRunnerLike = {
+        runAsync: vi.fn() as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const app = express();
+      app.post('/api/raw', createAdkExpressHandler({ runner }));
+      app.post(
+        '/api/parsed',
+        express.json({ limit: '256kb' }),
+        createAdkExpressHandler({ runner }),
+      );
+
+      const server = createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+      const { port } = server.address() as AddressInfo;
+      const baseUrl = `http://127.0.0.1:${port}`;
+
+      try {
+        const largeBody = JSON.stringify({
+          messages: [{ role: 'user', content: 'a' }],
+          stateDelta: { pad: 'A'.repeat(5 * 1024 * 1024) },
+          stream: false,
+        });
+
+        // 5 MiB POST with Content-Length -> HTTP 413
+        const largeRes = await fetch(`${baseUrl}/api/raw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: largeBody,
+        });
+        expect(largeRes.status).toBe(413);
+        expect(await largeRes.json()).toEqual({
+          error: 'Request body exceeds maximum size of 262144 bytes.',
+        });
+
+        // 5 MiB chunked POST without Content-Length -> HTTP 413
+        const largeBytes = new TextEncoder().encode(largeBody);
+        let pos = 0;
+        const chunkedBody = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (pos >= largeBytes.byteLength) {
+              controller.close();
+              return;
+            }
+            controller.enqueue(largeBytes.subarray(pos, pos + 64 * 1024));
+            pos += 64 * 1024;
+          },
+        });
+        const chunkedRes = await fetch(`${baseUrl}/api/raw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: chunkedBody,
+          duplex: 'half',
+        } as RequestInit);
+        expect(chunkedRes.status).toBe(413);
+        expect(await chunkedRes.json()).toEqual({
+          error: 'Request body exceeds maximum size of 262144 bytes.',
+        });
+        expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+        // Valid small POST to raw handler -> HTTP 200
+        const validRawRes = await fetch(`${baseUrl}/api/raw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], stream: false }),
+        });
+        expect(validRawRes.status).toBe(200);
+        expect(await validRawRes.json()).toEqual({ text: 'hello' });
+
+        // Valid small POST through express.json({ limit: '256kb' }) -> HTTP 200
+        const validParsedRes = await fetch(`${baseUrl}/api/parsed`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], stream: false }),
+        });
+        expect(validParsedRes.status).toBe(200);
+        expect(await validParsedRes.json()).toEqual({ text: 'hello' });
+        expect(runEphemeralSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     });
 
     it('inherits HTTP 401 fail-closed behavior for unauthenticated stateful requests', async () => {
