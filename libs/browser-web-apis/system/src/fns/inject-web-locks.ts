@@ -9,6 +9,11 @@ export interface WebLockOptions {
   signal?: AbortSignal;
 }
 
+export interface WebLockHandle {
+  readonly name: string;
+  readonly mode: 'exclusive' | 'shared';
+}
+
 export interface WebLockInfo {
   name: string;
   mode: 'exclusive' | 'shared';
@@ -21,11 +26,11 @@ export interface WebLockManagerSnapshot {
 }
 
 interface LockManagerLike {
-  request<T>(name: string, callback: (lock: unknown) => Promise<T> | T): Promise<T>;
+  request<T>(name: string, callback: (lock: WebLockHandle | null) => Promise<T> | T): Promise<T>;
   request<T>(
     name: string,
     options: WebLockOptions,
-    callback: (lock: unknown) => Promise<T> | T,
+    callback: (lock: WebLockHandle | null) => Promise<T> | T,
   ): Promise<T>;
   query(): Promise<WebLockManagerSnapshot>;
 }
@@ -41,7 +46,21 @@ export interface WebLocksRef {
   readonly activeLocks: Signal<string[]>;
   /** Last error message from a failed lock operation, or `null`. */
   readonly error: Signal<string | null>;
-  acquire<T>(name: string, callback: () => Promise<T> | T, options?: WebLockOptions): Promise<T>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options: WebLockOptions & { ifAvailable: true },
+  ): Promise<T | null>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options?: WebLockOptions & { ifAvailable?: false },
+  ): Promise<T>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options?: WebLockOptions,
+  ): Promise<T | null>;
   query(): Promise<WebLockManagerSnapshot>;
 }
 
@@ -68,11 +87,26 @@ export function injectWebLocks(options?: InjectorOptions): WebLocksRef {
       disposed = true;
     });
 
-    const acquire = async <T>(
+    function acquire<T>(
       name: string,
-      callback: () => Promise<T> | T,
+      callback: (lock: WebLockHandle) => Promise<T> | T,
+      lockOptions: WebLockOptions & { ifAvailable: true },
+    ): Promise<T | null>;
+    function acquire<T>(
+      name: string,
+      callback: (lock: WebLockHandle) => Promise<T> | T,
+      lockOptions?: WebLockOptions & { ifAvailable?: false },
+    ): Promise<T>;
+    function acquire<T>(
+      name: string,
+      callback: (lock: WebLockHandle) => Promise<T> | T,
+      lockOptions?: WebLockOptions,
+    ): Promise<T | null>;
+    async function acquire<T>(
+      name: string,
+      callback: (lock: WebLockHandle) => Promise<T> | T,
       lockOptions: WebLockOptions = {},
-    ): Promise<T> => {
+    ): Promise<T | null> {
       if (!supported || !lockManager) {
         const message = 'Web Locks API not supported in this browser';
         if (!disposed) error.set(message);
@@ -83,12 +117,15 @@ export function injectWebLocks(options?: InjectorOptions): WebLocksRef {
         error.set(null);
       }
 
-      const wrapped = async (): Promise<T> => {
+      const wrapped = async (lock: WebLockHandle | null): Promise<T | null> => {
+        if (lock === null) {
+          return null;
+        }
         if (!disposed) {
           activeLocks.update((locks) => [...locks, name]);
         }
         try {
-          return await callback();
+          return await callback(lock);
         } finally {
           if (!disposed) {
             activeLocks.update((locks) => {
@@ -102,16 +139,16 @@ export function injectWebLocks(options?: InjectorOptions): WebLocksRef {
 
       try {
         if (Object.keys(lockOptions).length === 0) {
-          return await lockManager.request<T>(name, () => wrapped());
+          return await lockManager.request<T | null>(name, (lock) => wrapped(lock));
         }
-        return await lockManager.request<T>(name, lockOptions, () => wrapped());
+        return await lockManager.request<T | null>(name, lockOptions, (lock) => wrapped(lock));
       } catch (err) {
         if (!disposed) {
           error.set(err instanceof Error ? err.message : 'Web Lock acquisition failed');
         }
         throw err;
       }
-    };
+    }
 
     const query = async (): Promise<WebLockManagerSnapshot> => {
       if (!supported || !lockManager) {

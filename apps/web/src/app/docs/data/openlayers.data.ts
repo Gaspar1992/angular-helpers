@@ -1985,4 +1985,57 @@ export class MapComponent {
   }
 }`,
   },
+  {
+    id: 'on-map-ready',
+    name: 'onMapReady',
+    symbolKind: 'function',
+    description:
+      'Tree-shakeable lifecycle helper from `@angular-helpers/openlayers/core` that runs a callback once after the next render when the OpenLayers `Map` instance becomes available, and guarantees cleanup via `DestroyRef`.',
+    scope: 'injection-context',
+    importPath: '@angular-helpers/openlayers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (no-op on server)',
+    category: 'ol-core',
+    ssrSupport: 'ssr-noop',
+    related: ['map', 'geometry'],
+    notes: [
+      'Must be called inside an Angular injection context (e.g., component or directive constructor).',
+      'Uses afterNextRender() so OpenLayers map access is deferred until browser hydration and safely skipped on the server.',
+      'If the calling component or directive is destroyed before the map finishes initializing, pending OlMapService.onReady subscriptions are cancelled and onReady is never invoked.',
+      'Pass an optional onDestroy(map) callback to detach custom OpenLayers layers, controls, or listeners on teardown.',
+    ],
+    methods: [
+      {
+        name: 'onMapReady',
+        signature:
+          'onMapReady(mapService: MapReadyService | null | undefined, onReady: (map: OLMap) => void, onDestroy?: (map: OLMap | null) => void): void',
+        description:
+          'Invokes onReady once the OpenLayers Map instance is ready after the next render, and invokes onDestroy with the attached map (or null) when DestroyRef fires.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component, inject, signal } from '@angular/core';
+import { OlMapService, onMapReady } from '@angular-helpers/openlayers/core';
+
+@Component({
+  selector: 'app-custom-map-plugin',
+  template: \`<p>Map projection: {{ projection() }}</p>\`,
+})
+export class CustomMapPluginComponent {
+  private readonly mapService = inject(OlMapService, { optional: true });
+  protected readonly projection = signal<string>('loading');
+
+  constructor() {
+    onMapReady(
+      this.mapService,
+      (map) => {
+        this.projection.set(map.getView().getProjection().getCode());
+      },
+      () => {
+        this.projection.set('detached');
+      },
+    );
+  }
+}`,
+  },
 ];

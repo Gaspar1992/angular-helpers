@@ -1,6 +1,6 @@
 import { Observable, of } from 'rxjs';
 
-import { type OrientationInfo, type OrientationType } from '../services/screen-orientation.service';
+import type { OrientationInfo, OrientationType } from '../services/screen-orientation.service';
 
 export type { OrientationInfo, OrientationType };
 
