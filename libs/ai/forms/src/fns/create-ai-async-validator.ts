@@ -7,8 +7,20 @@ import {
   runInInjectionContext,
 } from '@angular/core';
 import type { AbstractControl, AsyncValidatorFn, ValidationErrors } from '@angular/forms';
-import { type AiPromptInput, injectStructuredObject } from '@angular-helpers/ai';
-import type { AiAsyncValidatorOptions, AiSemanticValidationError } from '../forms.types';
+import {
+  type AiPromptInput,
+  type LanguageModelOptions,
+  injectStructuredObject,
+} from '@angular-helpers/ai';
+import type {
+  AiAsyncValidatorOptions,
+  AiSemanticValidationError,
+  AiSignalFormAsyncValidatorFn,
+  AiSignalFormAsyncValidatorOptions,
+  AiSignalFormValidationError,
+  AiSignalFormValidatorTarget,
+} from '../forms.types';
+import { isSignalFormField } from '../utils/form-target.utils';
 
 const SEMANTIC_VALIDATION_SCHEMA = {
   type: 'object',
@@ -20,6 +32,8 @@ const SEMANTIC_VALIDATION_SCHEMA = {
 } as const;
 
 const DEFAULT_VALIDATION_MESSAGE = 'Value did not meet semantic validation criteria.';
+const DEFAULT_AVAILABILITY_TIMEOUT_MS = 2000;
+const AVAILABILITY_POLL_INTERVAL_MS = 10;
 
 function isEmptyControlValue(value: unknown): boolean {
   if (value === null || value === undefined) {
@@ -41,56 +55,67 @@ function buildDefaultValidationPrompt(criteria: string, value: unknown): AiPromp
   );
 }
 
-/**
- * Creates a debounced, abortable Angular `AsyncValidatorFn` for semantic AI validation.
- *
- * Returns standard Angular `ValidationErrors` (`{ [errorKey]: { reason, message, value } }`)
- * when a control value violates the prompt criteria, or `null` when valid.
- *
- * Superseding edits cancel pending debounce timers and abort in-flight AI requests.
- * Preserves Chrome's user-gesture requirement by never triggering model downloads when
- * provider `availability()` is `'downloadable'`, and disposes active sessions on destroy.
- */
-export function createAiAsyncValidator<T = unknown>(
-  options: AiAsyncValidatorOptions<T>,
-): AsyncValidatorFn {
-  if (options.injector) {
-    const { injector, ...rest } = options;
-    return runInInjectionContext(injector, () => createAiAsyncValidator(rest));
+function readSignalFormValidatorTargetValue<T>(target: AiSignalFormValidatorTarget<T>): T {
+  if (isSignalFormField<T>(target)) {
+    return target().value();
   }
+  if (typeof target === 'function') {
+    return target();
+  }
+  return target.value();
+}
 
-  assertInInjectionContext(createAiAsyncValidator);
+interface SemanticValidatorEngineOptions<T, TTarget, TError> {
+  readonly criteria?: string;
+  readonly buildPrompt?: (value: T, target: TTarget) => AiPromptInput | undefined;
+  readonly debounceMs?: number;
+  readonly availabilityTimeoutMs?: number;
+  readonly defaultMessage?: string;
+  readonly skipEmpty?: boolean;
+  readonly onError?: (error: unknown, target: TTarget) => TError | null | void;
+  readonly formatInvalid: (reason: string, value: T) => TError;
+  readonly modelOptions: LanguageModelOptions;
+}
 
+function createSemanticValidationRunner<T, TTarget, TError>(
+  options: SemanticValidatorEngineOptions<T, TTarget, TError>,
+  readValue: (target: TTarget) => T,
+): (target: TTarget) => Promise<TError | null> {
   const platformId = inject(PLATFORM_ID);
   const destroyRef = inject(DestroyRef);
   const isBrowser = isPlatformBrowser(platformId);
 
   const debounceMs = Math.max(0, options.debounceMs ?? 400);
-  const errorKey = options.errorKey ?? 'aiSemantic';
+  const availabilityTimeoutMs = Math.max(
+    0,
+    options.availabilityTimeoutMs ?? DEFAULT_AVAILABILITY_TIMEOUT_MS,
+  );
   const defaultMessage = options.defaultMessage ?? DEFAULT_VALIDATION_MESSAGE;
   const skipEmpty = options.skipEmpty ?? true;
 
-  const {
-    criteria,
-    buildPrompt,
-    debounceMs: _debounceMs,
-    errorKey: _errorKey,
-    defaultMessage: _defaultMessage,
-    skipEmpty: _skipEmpty,
-    onError,
-    injector: _injector,
-    ...modelOptions
-  } = options;
-
   const evaluator = injectStructuredObject({
-    ...modelOptions,
+    ...options.modelOptions,
     schema: SEMANTIC_VALIDATION_SCHEMA,
   });
 
   let validationEpoch = 0;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
-  let resolvePending: ((errors: ValidationErrors | null) => void) | null = null;
+  let probeTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolveProbeWait: (() => void) | null = null;
+  let resolvePending: ((errors: TError | null) => void) | null = null;
   let destroyed = false;
+
+  function clearProbeWait(): void {
+    if (probeTimer !== null) {
+      clearTimeout(probeTimer);
+      probeTimer = null;
+    }
+    if (resolveProbeWait) {
+      const wake = resolveProbeWait;
+      resolveProbeWait = null;
+      wake();
+    }
+  }
 
   function cancelPending(): void {
     validationEpoch += 1;
@@ -98,6 +123,7 @@ export function createAiAsyncValidator<T = unknown>(
       clearTimeout(pendingTimer);
       pendingTimer = null;
     }
+    clearProbeWait();
     if (resolvePending) {
       const resolve = resolvePending;
       resolvePending = null;
@@ -112,22 +138,58 @@ export function createAiAsyncValidator<T = unknown>(
     evaluator.destroy();
   });
 
-  return (control: AbstractControl): Promise<ValidationErrors | null> => {
+  async function waitForAvailabilitySettlement(epoch: number): Promise<void> {
+    if (evaluator.availability() !== 'unavailable') {
+      return;
+    }
+
+    // Yield one microtask first so fast local/mock probes settle without timer overhead.
+    await Promise.resolve();
+    if (destroyed || epoch !== validationEpoch || evaluator.availability() !== 'unavailable') {
+      return;
+    }
+
+    if (availabilityTimeoutMs === 0) {
+      return;
+    }
+
+    const deadline = Date.now() + availabilityTimeoutMs;
+    while (!destroyed && epoch === validationEpoch && evaluator.availability() === 'unavailable') {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return;
+      }
+
+      const waitMs = Math.min(AVAILABILITY_POLL_INTERVAL_MS, remaining);
+      await new Promise<void>((resolve) => {
+        resolveProbeWait = resolve;
+        probeTimer = setTimeout(() => {
+          probeTimer = null;
+          if (resolveProbeWait === resolve) {
+            resolveProbeWait = null;
+          }
+          resolve();
+        }, waitMs);
+      });
+    }
+  }
+
+  return (target: TTarget): Promise<TError | null> => {
     cancelPending();
 
     if (destroyed || !isBrowser) {
       return Promise.resolve(null);
     }
 
-    const value = control.value as T;
+    const value = readValue(target);
     if (skipEmpty && isEmptyControlValue(value)) {
       return Promise.resolve(null);
     }
 
-    const prompt = buildPrompt
-      ? buildPrompt(value, control as AbstractControl<T>)
-      : criteria
-        ? buildDefaultValidationPrompt(criteria, value)
+    const prompt = options.buildPrompt
+      ? options.buildPrompt(value, target)
+      : options.criteria
+        ? buildDefaultValidationPrompt(options.criteria, value)
         : undefined;
 
     if (prompt === undefined) {
@@ -136,9 +198,9 @@ export function createAiAsyncValidator<T = unknown>(
 
     const epoch = validationEpoch;
 
-    return new Promise<ValidationErrors | null>((resolve) => {
+    return new Promise<TError | null>((resolve) => {
       let settled = false;
-      const finish = (result: ValidationErrors | null): void => {
+      const finish = (result: TError | null): void => {
         if (settled) {
           return;
         }
@@ -152,10 +214,7 @@ export function createAiAsyncValidator<T = unknown>(
       resolvePending = finish;
 
       const execute = async (): Promise<void> => {
-        // Allow initial provider availability probe microtask to settle when debounceMs is 0.
-        if (evaluator.availability() === 'unavailable') {
-          await Promise.resolve();
-        }
+        await waitForAvailabilitySettlement(epoch);
 
         if (destroyed || epoch !== validationEpoch) {
           finish(null);
@@ -177,12 +236,7 @@ export function createAiAsyncValidator<T = unknown>(
 
           if (!result.valid) {
             const reason = result.reason?.trim() || defaultMessage;
-            const payload: AiSemanticValidationError = {
-              reason,
-              message: reason,
-              value,
-            };
-            finish({ [errorKey]: payload });
+            finish(options.formatInvalid(reason, value));
             return;
           }
 
@@ -192,7 +246,7 @@ export function createAiAsyncValidator<T = unknown>(
             finish(null);
             return;
           }
-          const customError = onError?.(err, control as AbstractControl<T>);
+          const customError = options.onError?.(err, target);
           finish(customError ?? null);
         }
       };
@@ -208,4 +262,125 @@ export function createAiAsyncValidator<T = unknown>(
       }, debounceMs);
     });
   };
+}
+
+/**
+ * Creates a debounced, abortable Angular `AsyncValidatorFn` for semantic AI validation.
+ *
+ * Returns standard Angular `ValidationErrors` (`{ [errorKey]: { reason, message, value } }`)
+ * when a control value violates the prompt criteria, or `null` when valid.
+ *
+ * Waits for initial async provider availability probes within `availabilityTimeoutMs`,
+ * cancels pending debounce timers and aborts in-flight AI requests on superseding edits,
+ * preserves Chrome's user-gesture requirement by never triggering model downloads when
+ * provider `availability()` is `'downloadable'`, and disposes active sessions on destroy.
+ */
+export function createAiAsyncValidator<T = unknown>(
+  options: AiAsyncValidatorOptions<T>,
+): AsyncValidatorFn {
+  if (options.injector) {
+    const { injector, ...rest } = options;
+    return runInInjectionContext(injector, () => createAiAsyncValidator(rest));
+  }
+
+  assertInInjectionContext(createAiAsyncValidator);
+
+  const errorKey = options.errorKey ?? 'aiSemantic';
+  const {
+    criteria,
+    buildPrompt,
+    debounceMs,
+    availabilityTimeoutMs,
+    errorKey: _errorKey,
+    defaultMessage,
+    skipEmpty,
+    onError,
+    injector: _injector,
+    ...modelOptions
+  } = options;
+
+  const runner = createSemanticValidationRunner<T, AbstractControl<T>, ValidationErrors>(
+    {
+      criteria,
+      buildPrompt,
+      debounceMs,
+      availabilityTimeoutMs,
+      defaultMessage,
+      skipEmpty,
+      onError,
+      modelOptions,
+      formatInvalid: (reason, value) => {
+        const payload: AiSemanticValidationError = {
+          reason,
+          message: reason,
+          value,
+        };
+        return { [errorKey]: payload };
+      },
+    },
+    (control) => control.value,
+  );
+
+  return (control: AbstractControl): Promise<ValidationErrors | null> =>
+    runner(control as AbstractControl<T>);
+}
+
+/**
+ * Creates a debounced, abortable semantic AI async validator for Angular Signal Forms
+ * without statically importing `@angular/forms/signals`.
+ *
+ * Accepts an `AiSignalFormField<T>`, a Signal Forms `FieldContext`-compatible object,
+ * or a plain `Signal<T>` and resolves to a structurally typed `AiSignalFormValidationError`
+ * (`{ kind, message, reason, value }`) when invalid, or `null` when valid.
+ *
+ * Shares the same bounded availability probe wait, debounce/abort cancellation, destroy
+ * cleanup, and Chrome `'downloadable'` user-gesture safeguards as `createAiAsyncValidator()`.
+ */
+export function createAiSignalFormValidator<T = unknown>(
+  options: AiSignalFormAsyncValidatorOptions<T>,
+): AiSignalFormAsyncValidatorFn<T> {
+  if (options.injector) {
+    const { injector, ...rest } = options;
+    return runInInjectionContext(injector, () => createAiSignalFormValidator(rest));
+  }
+
+  assertInInjectionContext(createAiSignalFormValidator);
+
+  const errorKey = options.errorKey ?? 'aiSemantic';
+  const {
+    criteria,
+    buildPrompt,
+    debounceMs,
+    availabilityTimeoutMs,
+    errorKey: _errorKey,
+    defaultMessage,
+    skipEmpty,
+    onError,
+    injector: _injector,
+    ...modelOptions
+  } = options;
+
+  return createSemanticValidationRunner<
+    T,
+    AiSignalFormValidatorTarget<T>,
+    AiSignalFormValidationError
+  >(
+    {
+      criteria,
+      buildPrompt,
+      debounceMs,
+      availabilityTimeoutMs,
+      defaultMessage,
+      skipEmpty,
+      onError,
+      modelOptions,
+      formatInvalid: (reason, value) => ({
+        kind: errorKey,
+        message: reason,
+        reason,
+        value,
+      }),
+    },
+    readSignalFormValidatorTargetValue,
+  );
 }

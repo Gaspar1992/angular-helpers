@@ -1119,9 +1119,13 @@ describe('EntityStore Hardening & Ergonomics', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      expect(mockTransport.read).toHaveBeenCalledWith('featureA:users', { storageType: 'local' });
+      expect(mockTransport.read).toHaveBeenCalledWith('featureA:users', {
+        storageType: 'local',
+        prefix: 'featureA',
+      });
       expect(mockTransport.onChange).toHaveBeenCalledWith('featureA:users', expect.any(Function), {
         storageType: 'local',
+        prefix: 'featureA',
         origin: expect.any(String),
       });
       expect(store.get('1')).toEqual({ id: '1', name: 'Prefixed', age: 28 });
@@ -1135,16 +1139,16 @@ describe('EntityStore Hardening & Ergonomics', () => {
           { id: '1', name: 'Prefixed', age: 28 },
           { id: '2', name: 'Second', age: 31 },
         ],
-        { storageType: 'local', origin: expect.any(String) },
+        { storageType: 'local', prefix: 'featureA', origin: expect.any(String) },
       );
 
-      // Verify prefix is stripped from every transport options object
+      // Verify prefix is forwarded in transport options for scoped transport operations
       const readOpts = (mockTransport.read as ReturnType<typeof vi.fn>).mock.calls[0][1];
       const onChangeOpts = (mockTransport.onChange as ReturnType<typeof vi.fn>).mock.calls[0][2];
       const writeOpts = (mockTransport.write as ReturnType<typeof vi.fn>).mock.calls[0][2];
-      expect(readOpts).not.toHaveProperty('prefix');
-      expect(onChangeOpts).not.toHaveProperty('prefix');
-      expect(writeOpts).not.toHaveProperty('prefix');
+      expect(readOpts).toHaveProperty('prefix', 'featureA');
+      expect(onChangeOpts).toHaveProperty('prefix', 'featureA');
+      expect(writeOpts).toHaveProperty('prefix', 'featureA');
     });
 
     it('should isolate two stores sharing the same persistKey under different prefixes', async () => {

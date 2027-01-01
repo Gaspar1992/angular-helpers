@@ -116,15 +116,17 @@ export function applyStorageKeyPrefix(key: string, prefix?: string): string {
 }
 
 /**
- * Strips main-thread-only options (`prefix`, `mergeDefaults`, `removeOnNull`, `ttl`, `version`,
+ * Strips main-thread-only options (`mergeDefaults`, `removeOnNull`, `ttl`, `version`,
  * `migrate`) and replaces inline `StorageSerializer<T>` objects with `'json'` before invoking
  * storage transports (including `WorkerStorageTransport`).
+ *
+ * Preserves `prefix` so transports can scope `clear()`, `keys()`, `values()`, `entries()`,
+ * and clear-event notifications to `${prefix}:`.
  */
 export function toTransportOptions<T>(
   options: WorkerStorageSignalOptions<T>,
 ): WorkerStorageSignalOptions<T> {
   const {
-    prefix: _prefix,
     mergeDefaults: _mergeDefaults,
     removeOnNull: _removeOnNull,
     ttl: _ttl,

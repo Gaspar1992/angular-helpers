@@ -251,6 +251,38 @@ export const myProvider = createAiProvider(myDriver, {
           'Vercel AI SDK BFF wire driver supporting v5 UI Message Stream and v4 Data Stream protocols.',
         returns: 'AiWireDriver<VercelAiProviderConfig>',
       },
+      {
+        name: 'createOpenAiEmbeddingProvider',
+        signature:
+          'createOpenAiEmbeddingProvider(config: OpenAiEmbeddingProviderConfig): AiEmbeddingProvider',
+        description:
+          'Creates an `AiEmbeddingProvider` targeting OpenAI-compatible `/v1/embeddings` endpoints with batching, normalization, `AbortSignal`, and token usage metadata.',
+        returns: 'AiEmbeddingProvider',
+      },
+      {
+        name: 'createGeminiEmbeddingProvider',
+        signature:
+          'createGeminiEmbeddingProvider(config: GeminiEmbeddingProviderConfig): AiEmbeddingProvider',
+        description:
+          'Creates an `AiEmbeddingProvider` targeting Google Gemini `:embedContent` and `:batchEmbedContents` endpoints with optional `taskType` and `dimensions`.',
+        returns: 'AiEmbeddingProvider',
+      },
+      {
+        name: 'createOllamaEmbeddingProvider',
+        signature:
+          'createOllamaEmbeddingProvider(config: OllamaEmbeddingProviderConfig): AiEmbeddingProvider',
+        description:
+          'Creates an `AiEmbeddingProvider` targeting local Ollama `/api/embed` endpoints with batching, `truncate`, `keepAlive`, and token usage metrics.',
+        returns: 'AiEmbeddingProvider',
+      },
+      {
+        name: 'createHttpProxyEmbeddingProvider',
+        signature:
+          'createHttpProxyEmbeddingProvider(config: HttpProxyEmbeddingProviderConfig): AiEmbeddingProvider',
+        description:
+          'Creates an `AiEmbeddingProvider` targeting a backend-for-frontend (BFF) HTTP proxy embedding endpoint with optional `mapRequest` and `parseResponse` hooks.',
+        returns: 'AiEmbeddingProvider',
+      },
     ],
     example: `import { provideAi, withBuiltInPrompt, withProvider } from '@angular-helpers/ai';
 import {

@@ -207,7 +207,7 @@ describe('injectYjsUndoManager', () => {
         expect(undoRef.undoManagerSignal()).toBe(managerA);
 
         // Initial flush with unchanged scope should not recreate manager
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(undoRef.undoManager).toBe(managerA);
 
         // Record edits in room A and pause
@@ -221,7 +221,7 @@ describe('injectYjsUndoManager', () => {
 
         // Switch to room B
         activeDoc.set(docB);
-        TestBed.flushEffects();
+        TestBed.tick();
 
         expect(offSpy).toHaveBeenCalledWith('stack-item-added', expect.any(Function));
         expect(offSpy).toHaveBeenCalledWith('stack-item-popped', expect.any(Function));
@@ -259,7 +259,7 @@ describe('injectYjsUndoManager', () => {
         );
 
         const initialManager = undoRef.undoManager!;
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(undoRef.undoManager).toBe(initialManager);
       } finally {
         docA.destroy();
@@ -294,7 +294,7 @@ describe('injectYjsUndoManager', () => {
 
         // Bind to mapA
         scope.set(mapA);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(undoRef.undoManager).not.toBeNull();
         mapA.set('k', 'v');
         expect(undoRef.canUndo()).toBe(true);
@@ -303,7 +303,7 @@ describe('injectYjsUndoManager', () => {
         const managerA = undoRef.undoManager!;
         const destroySpy = vi.spyOn(managerA, 'destroy');
         scope.set([]);
-        TestBed.flushEffects();
+        TestBed.tick();
         expect(destroySpy).toHaveBeenCalledTimes(1);
         expect(undoRef.undoManager).toBeNull();
         expect(undoRef.undoManagerSignal()).toBeNull();
@@ -322,7 +322,7 @@ describe('injectYjsUndoManager', () => {
       const getter = vi.fn(() => yMap);
 
       const undoRef = TestBed.runInInjectionContext(() => injectYjsUndoManager(getter));
-      TestBed.flushEffects();
+      TestBed.tick();
 
       expect(getter).not.toHaveBeenCalled();
       expect(undoRef.undoManager).toBeNull();

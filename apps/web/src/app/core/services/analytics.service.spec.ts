@@ -74,7 +74,6 @@ describe('AnalyticsService', () => {
 
     const service = TestBed.inject(AnalyticsService);
     expect(service.isEnabled()).toBe(false);
-    expect(service.landingUtm()).toEqual({});
 
     expect(() => service.init()).not.toThrow();
     expect(() => service.trackPageview('/docs')).not.toThrow();
@@ -156,12 +155,6 @@ describe('AnalyticsService', () => {
 
     const service = TestBed.inject(AnalyticsService);
     expect(service.isEnabled()).toBe(true);
-    expect(service.landingUtm()).toEqual({
-      utm_source: 'linkedin',
-      utm_medium: 'social',
-      utm_campaign: 'core-v22.8.0',
-      utm_content: 'es',
-    });
 
     service.init();
     // Calling init() twice is idempotent and does not duplicate router subscriptions
@@ -245,7 +238,8 @@ describe('AnalyticsService', () => {
     });
 
     const service = TestBed.inject(AnalyticsService);
-    expect(service.landingUtm()).toEqual({});
+    service.trackEvent('pre_navigation_event');
+    expect(plausibleMock).toHaveBeenNthCalledWith(1, 'pre_navigation_event');
 
     service.init();
     routerEvents$.next(
@@ -256,11 +250,26 @@ describe('AnalyticsService', () => {
       ),
     );
 
-    expect(service.landingUtm()).toEqual({
-      utm_source: 'linkedin',
-      utm_medium: 'social',
-      utm_campaign: 'blog-launch',
-      utm_content: 'en',
+    expect(plausibleMock).toHaveBeenNthCalledWith(2, 'pageview', {
+      u: expect.stringContaining(
+        '/blog?utm_source=linkedin&utm_medium=social&utm_campaign=blog-launch&utm_content=en',
+      ),
+      props: {
+        utm_source: 'linkedin',
+        utm_medium: 'social',
+        utm_campaign: 'blog-launch',
+        utm_content: 'en',
+      },
+    });
+
+    service.trackEvent('post_navigation_event');
+    expect(plausibleMock).toHaveBeenNthCalledWith(3, 'post_navigation_event', {
+      props: {
+        utm_source: 'linkedin',
+        utm_medium: 'social',
+        utm_campaign: 'blog-launch',
+        utm_content: 'en',
+      },
     });
   });
 

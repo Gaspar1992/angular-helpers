@@ -12,6 +12,7 @@ export {
   type AiWireChunk,
   type AiWireContentPart,
   type AiWireDriver,
+  type AiWireError,
   type AiWireMediaPart,
   type AiWireMessage,
   type AiWireRequest,
@@ -20,6 +21,7 @@ export {
   type AiWireStreamError,
   type AiWireTextPart,
   type AiWireToolCallDelta,
+  type AiWireToolResult,
   type AiWireUsage,
   type AnthropicProviderConfig,
   type GeminiProviderConfig,
@@ -57,3 +59,16 @@ export {
   type AdkProxyProviderConfig,
   type AdkProxyProviderHandle,
 } from './drivers/adk-proxy.driver';
+
+export {
+  createGeminiEmbeddingProvider,
+  createHttpProxyEmbeddingProvider,
+  createOllamaEmbeddingProvider,
+  createOpenAiEmbeddingProvider,
+  type AiBaseEmbeddingProviderConfig,
+  type GeminiEmbeddingProviderConfig,
+  type HttpProxyEmbeddingParsedResponse,
+  type HttpProxyEmbeddingProviderConfig,
+  type OllamaEmbeddingProviderConfig,
+  type OpenAiEmbeddingProviderConfig,
+} from './drivers/embedding-providers';

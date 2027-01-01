@@ -595,6 +595,8 @@ void transport.write('demo_key', { ready: true }, { storageType: 'indexeddb' });
     notes: [
       'Define custom storage logic by implementing this interface.',
       'Core interface for WebStorage, IndexedDB, and CacheAPI specialized transports.',
+      'Passing a non-empty options.prefix scopes clear(), keys(), values(), entries(), and clear-event notifications to `${prefix}:` and strips `${prefix}:` from returned keys.',
+      'Use createStorageNamespace(transport, prefix, defaultOptions?) for a pure, tree-shakable prefix-scoped handle or injectStorageNamespace(prefix, defaultOptions?) in an Angular injection context for bound signal() and resource() helpers.',
     ],
     methods: [
       {
@@ -614,6 +616,22 @@ void transport.write('demo_key', { ready: true }, { storageType: 'indexeddb' });
         signature: 'delete(key: string, options?: StorageSignalOptions): Promise<void>',
         description: 'Removes a value from the storage medium.',
         returns: 'Promise<void>',
+      },
+      {
+        name: 'createStorageNamespace',
+        signature:
+          'createStorageNamespace(transport: StorageTransport, prefix: string, defaultOptions?: StorageNamespaceOptions): StorageNamespace',
+        description:
+          'Pure, tree-shakable factory creating an isolated, prefix-scoped StorageNamespace handle around any StorageTransport with nested scope() support.',
+        returns: 'StorageNamespace',
+      },
+      {
+        name: 'injectStorageNamespace',
+        signature:
+          'injectStorageNamespace(prefix: string, defaultOptions?: StorageNamespaceOptions): InjectedStorageNamespace',
+        description:
+          'Injects an isolated InjectedStorageNamespace bound to the active Angular StorageTransport with scoped signal(), resource(), and nested scope() helpers.',
+        returns: 'InjectedStorageNamespace',
       },
     ],
     example: `import { Component, inject, signal } from '@angular/core';
@@ -1025,6 +1043,64 @@ export const STORAGE_INTERFACES: Record<string, InterfaceDoc[]> = {
           name: 'persistKey?',
           type: 'string',
           description: 'If provided, synchronizes the collection to this L2 storage key.',
+        },
+      ],
+    },
+  ],
+  'storage-transport': [
+    {
+      name: 'StorageNamespace',
+      description:
+        'Isolated, prefix-scoped storage handle returned by createStorageNamespace(). Every CRUD, batch, clear, enumeration, and onChange operation is scoped to `${prefix}:`.',
+      properties: [
+        {
+          name: 'prefix',
+          type: 'string',
+          description: 'Normalized non-empty namespace prefix bound to this handle.',
+        },
+        {
+          name: 'get',
+          type: '<T = unknown>(key: string, options?: StorageNamespaceOptions<T>) => Promise<T | undefined>',
+          description: 'Alias for read() scoped to this namespace.',
+        },
+        {
+          name: 'set',
+          type: '<T = unknown>(key: string, data: T, options?: StorageNamespaceOptions<T>) => Promise<void>',
+          description: 'Alias for write() scoped to this namespace.',
+        },
+        {
+          name: 'remove',
+          type: '(key: string, options?: StorageNamespaceOptions) => Promise<void>',
+          description: 'Alias for delete() scoped to this namespace.',
+        },
+        {
+          name: 'scope',
+          type: '(childPrefix: string, options?: StorageNamespaceOptions) => StorageNamespace',
+          description:
+            'Creates a nested sub-namespace with prefix `${this.prefix}:${childPrefix}`.',
+        },
+      ],
+    },
+    {
+      name: 'InjectedStorageNamespace',
+      description:
+        'Angular DI-bound StorageNamespace returned by injectStorageNamespace(), adding reactive signal() and resource() helpers without double-prefixing.',
+      properties: [
+        {
+          name: 'signal',
+          type: '<T>(key: string | Signal<string>, defaultValue: T, options?: StorageNamespaceOptions<T>) => StorageSignal<T>',
+          description: 'Creates a StorageSignal<T> scoped to this namespace.',
+        },
+        {
+          name: 'resource',
+          type: '<T, R = void>(options: StorageResourceOptions<T, R>) => StorageResourceRef<T>',
+          description: 'Creates a StorageResourceRef<T> scoped to this namespace.',
+        },
+        {
+          name: 'scope',
+          type: '(childPrefix: string, options?: StorageNamespaceOptions) => InjectedStorageNamespace',
+          description:
+            'Creates a nested DI-bound sub-namespace with prefix `${this.prefix}:${childPrefix}`.',
         },
       ],
     },

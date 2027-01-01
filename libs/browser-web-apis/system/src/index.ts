@@ -20,7 +20,11 @@ export { FullscreenFocusDirective } from './directives/fullscreen-focus.directiv
 // Signal inject* functions
 export { injectWebShare, type WebShareRef, type WebShareResult } from './fns/inject-web-share';
 export { injectNotifications, type NotificationsRef } from './fns/inject-notifications';
-export { injectFullscreen, type FullscreenRef } from './fns/inject-fullscreen';
+export {
+  injectFullscreen,
+  type FullscreenOptions,
+  type FullscreenRef,
+} from './fns/inject-fullscreen';
 export { injectVibration, type VibrationRef } from './fns/inject-vibration';
 export {
   injectWebLocks,

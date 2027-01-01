@@ -234,7 +234,7 @@ describe('GettingStartedComponent', () => {
     expect(md).toContain('## Angular v21 to v22 Migration');
 
     fixture.destroy();
-    expect(markdownService.currentPage()).toBeNull();
+    expect(markdownService.toMarkdown()).toBeNull();
   });
 
   it('hosts ScrollableRegionDirective on both inner table scroll containers and enables keyboard focus on overflow', () => {

@@ -1,4 +1,5 @@
 import { SERVICE_COUNT, INJECT_FN_COUNT } from './packages.generated';
+import { formatInstallCommand } from './release-channel';
 
 export interface PackageInfo {
   icon: string;
@@ -164,23 +165,25 @@ export const PACKAGES: readonly PackageInfo[] = [
     name: 'ai',
     title: 'AI Utilities',
     npmPackage: '@angular-helpers/ai',
-    tagline: 'Browser-native Prompt API, pluggable fallbacks, and Angular 22 WebMCP tool bridging.',
+    tagline:
+      'Browser-native Prompt API, streaming providers, W3C tasks, Google ADK SSR, AI forms, testing harness, and Angular 22 WebMCP.',
     description:
-      'Unified browser-native AI utilities for Angular 20–22. Stream inbound LLM prompts via window.LanguageModel with pluggable fallback providers, manage shared DI tool registries, and expose Signals as outbound WebMCP tools on Angular 22.',
+      'Unified browser-native AI utilities for Angular 20–22 across seven entry points: root Prompt API, routing, and agents (.), built-in streaming providers (/providers), W3C task primitives (/tasks), TestBed harness (/testing), Google ADK SSR handlers (/adk), AI form helpers (/forms), and Angular 22 WebMCP tool bridging (/webmcp).',
     highlights: [
-      'injectLanguageModel: signal-first handle for Chrome Prompt API + custom fallbacks',
-      'provideAi(withBuiltInPrompt(), withFallbackProvider(), withToolRegistry())',
-      'AiToolRegistry & defineAiTool: strongly-typed JSON Schema tool definitions',
-      '@angular-helpers/ai/webmcp: exposeSignalAsTool(), registerAiTool(), withWebMcpBridge()',
+      'Root (.): injectLanguageModel(), injectChat(), injectStructuredObject(), injectAiAgent(), aiResource(), and AiToolRegistry',
+      '@angular-helpers/ai/providers: zero-dependency OpenAI, Gemini, Anthropic, Ollama, HTTP proxy, and ADK proxy drivers',
+      '@angular-helpers/ai/tasks & /testing: W3C Built-in AI task primitives with prompt fallback and provideAiTesting() / AiTestingController',
+      '@angular-helpers/ai/adk & /forms: Node/SSR Google ADK handlers plus injectAiFormAutofill(), injectAiFieldCompletion(), and createAiAsyncValidator()',
+      '@angular-helpers/ai/webmcp (Angular 22+): exposeSignalAsTool(), registerAiTool(), and withWebMcpBridge()',
     ],
     highlightsLabel: 'AI capabilities',
-    installCmd: 'ng add @angular-helpers/ai',
+    installCmd: formatInstallCommand('@angular-helpers/ai', 'ng add'),
     docsLink: '/docs/ai',
     demoLink: '/demo/ai',
     badge: 'NEW',
     tags: ['Prompt API', 'WebMCP', 'Signals'],
     promise: 'lightweight',
-    serviceCount: 35,
+    serviceCount: 36,
   },
   {
     icon: '⚡',

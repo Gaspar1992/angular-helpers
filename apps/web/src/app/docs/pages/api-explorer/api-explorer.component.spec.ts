@@ -251,7 +251,9 @@ describe('ApiExplorerComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(fixture.componentInstance.totalCount()).toBeLessThan(totalV22Apis);
-    expect(fixture.componentInstance.experimentalCount()).toBe(0);
+    expect(
+      fixture.componentInstance.allEntries().filter((entry) => entry.experimental).length,
+    ).toBe(0);
     expect(el.querySelector('[data-testid="api-explorer-count"]')?.textContent).toContain(
       'Angular v21',
     );
@@ -299,10 +301,11 @@ describe('ApiExplorerComponent', () => {
 
     expect(versionService.setVersion).toHaveBeenCalledWith(AngularVersion.v22);
     expect(fixture.componentInstance.selectedStatuses()).toEqual(['experimental']);
-    expect(fixture.componentInstance.experimentalCount()).toBeGreaterThan(0);
-    expect(fixture.componentInstance.filteredEntries().length).toBe(
-      fixture.componentInstance.experimentalCount(),
-    );
+    const expectedExperimentalCount = fixture.componentInstance
+      .allEntries()
+      .filter((entry) => entry.experimental).length;
+    expect(expectedExperimentalCount).toBeGreaterThan(0);
+    expect(fixture.componentInstance.filteredEntries().length).toBe(expectedExperimentalCount);
     expect(fixture.componentInstance.filteredEntries().every((e) => e.experimental)).toBe(true);
     expect(deepLinkEl.querySelector('[data-testid="api-explorer-empty"]')).toBeNull();
   });

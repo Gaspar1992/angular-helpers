@@ -39,12 +39,22 @@ export interface AiWireToolCallDelta {
   readonly argumentsDelta?: string;
 }
 
-/** Structured mid-stream error reported by a wire protocol frame. */
-export interface AiWireStreamError {
+/** Structured error payload emitted on a wire protocol frame (e.g. mid-stream SSE error). */
+export interface AiWireError {
   readonly message: string;
   readonly code?: string;
   readonly type?: string;
   readonly raw?: unknown;
+}
+
+/** Structured mid-stream error reported by a wire protocol frame. */
+export type AiWireStreamError = AiWireError;
+
+/** Tool execution result emitted on a wire protocol frame (e.g. server-executed ADK tool result). */
+export interface AiWireToolResult {
+  readonly id?: string;
+  readonly name: string;
+  readonly response: unknown;
 }
 
 /** Normalized delta emitted by `AiWireDriver.parseFrame()`. */
@@ -52,6 +62,7 @@ export interface AiWireChunk {
   readonly text?: string;
   readonly toolCalls?: readonly AiToolCall[];
   readonly toolCallDeltas?: readonly AiWireToolCallDelta[];
+  readonly toolResults?: readonly AiWireToolResult[];
   readonly usage?: AiWireUsage;
   readonly finishReason?: AiFinishReason;
   readonly responseId?: string;
@@ -359,6 +370,34 @@ export class AiProviderTimeoutError extends Error {
   }
 }
 
+/** Typed error thrown when a provider wire frame carries an explicit mid-stream error payload. */
+export class AiProviderStreamError extends Error {
+  readonly driverId: string;
+  readonly code: string | undefined;
+  readonly type: string | undefined;
+  readonly raw: unknown;
+
+  constructor(driverId: string, error: AiWireStreamError);
+  constructor(driverId: string, message: string, code?: string);
+  constructor(driverId: string, errorOrMessage: AiWireStreamError | string, code?: string) {
+    if (typeof errorOrMessage === 'string') {
+      super(errorOrMessage);
+      this.name = 'AiProviderStreamError';
+      this.driverId = driverId;
+      this.code = code;
+      this.type = undefined;
+      this.raw = undefined;
+    } else {
+      super(errorOrMessage.message);
+      this.name = 'AiProviderStreamError';
+      this.driverId = driverId;
+      this.code = errorOrMessage.code;
+      this.type = errorOrMessage.type;
+      this.raw = errorOrMessage.raw;
+    }
+  }
+}
+
 /**
  * Typed error thrown when a provider wire driver or runtime environment
  * does not support a requested input modality (such as `audio` on Anthropic/Ollama
@@ -375,22 +414,5 @@ export class AiProviderUnsupportedModalityError extends Error {
     this.name = 'AiProviderUnsupportedModalityError';
     this.driverId = driverId;
     this.modality = modality;
-  }
-}
-
-/** Typed error thrown when a provider emits a mid-stream error frame. */
-export class AiProviderStreamError extends Error {
-  readonly driverId: string;
-  readonly code: string | undefined;
-  readonly type: string | undefined;
-  readonly raw: unknown;
-
-  constructor(driverId: string, error: AiWireStreamError) {
-    super(error.message);
-    this.name = 'AiProviderStreamError';
-    this.driverId = driverId;
-    this.code = error.code;
-    this.type = error.type;
-    this.raw = error.raw;
   }
 }

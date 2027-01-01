@@ -1,7 +1,23 @@
 export * from './spy-factory';
 export * from './mock-service';
 export * from './pretty-dom';
-export { within, type BoundQueries, type ByRoleOptions, type ByRoleValueOptions } from './queries';
+export {
+  configure,
+  getConfig,
+  getDefaultNormalizer,
+  within,
+  type BoundQueries,
+  type ByRoleOptions,
+  type ByRoleValueOptions,
+  type Matcher,
+  type MatcherFunction,
+  type MatcherOptions,
+  type NormalizerFn,
+  type NormalizerOptions,
+  type SelectorMatcherOptions,
+  type TestingConfig,
+  type TestingConfigUpdate,
+} from './queries';
 export { screen, type Screen } from './screen';
 export * from './user-event';
 export * from './render';

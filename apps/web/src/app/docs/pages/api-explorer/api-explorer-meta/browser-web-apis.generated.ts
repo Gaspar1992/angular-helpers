@@ -412,6 +412,39 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'service',
   },
   {
+    route: '/docs/browser-web-apis/inject-user-media',
+    description:
+      'Signal-driven navigator.mediaDevices.getUserMedia() primitive with reactive MaybeSignal<MediaStreamConstraints> auto-switching, stale async guards, SSR safety, and automatic DestroyRef track cleanup.',
+    fnName: 'injectUserMedia',
+    apiName: 'injectUserMedia',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-display-media',
+    description:
+      'Signal-driven navigator.mediaDevices.getDisplayMedia() primitive for screen, window, and tab capture with per-track ended listeners, SSR safety, and automatic DestroyRef cleanup.',
+    fnName: 'injectDisplayMedia',
+    apiName: 'injectDisplayMedia',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-media-devices-list',
+    description:
+      'Signal-driven reactive media device enumeration primitive exposing filtered camera, microphone, and speaker signals, permission-aware label hydration, devicechange subscription, and DestroyRef cleanup.',
+    fnName: 'injectMediaDevicesList',
+    apiName: 'injectMediaDevicesList',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/browser-web-apis/notification',
     description:
       'Manages browser push notifications — requesting permissions and displaying notifications with typed options.',
@@ -715,6 +748,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     fnName: 'injectKeyModifier',
     apiName: 'injectKeyModifier',
     ssrSupport: null,
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-drop-zone',
+    description:
+      'Creates a reactive drag-and-drop file zone on a target element (Element, ElementRef, or viewChild() Signal) with nested-child hover flicker prevention, MIME/multiple validation, and Safari DataTransferItemList quirk handling.',
+    fnName: 'injectDropZone',
+    apiName: 'injectDropZone',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-file-dialog',
+    description:
+      'Cross-browser native file picker primitive wrapping a detached <input type="file"> created via DOCUMENT (or an optional caller-supplied HTMLInputElement) with reactive files, per-call open() overrides, reset(), onChange, and onCancel.',
+    fnName: 'injectFileDialog',
+    apiName: 'injectFileDialog',
+    ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/browser-web-apis/dom',
     symbolKind: 'function',

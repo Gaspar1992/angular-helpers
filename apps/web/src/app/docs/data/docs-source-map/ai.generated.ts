@@ -6,13 +6,18 @@ import type { DocsSourceEntry } from '../docs-source-map.generated';
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/adk-ssr': {
     sourcePath: 'libs/ai/adk/src/adk-web-handler.ts',
-    startLine: 71,
-    endLine: 251,
+    startLine: 120,
+    endLine: 333,
   },
   '/docs/ai/ai-forms': {
     sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
     startLine: 49,
-    endLine: 278,
+    endLine: 282,
+  },
+  '/docs/ai/ai-rag': {
+    sourcePath: 'libs/ai/rag/src/providers/rag.providers.ts',
+    startLine: 23,
+    endLine: 40,
   },
   '/docs/ai/ai-resource': {
     sourcePath: 'libs/ai/src/fns/ai-resource.ts',
@@ -21,13 +26,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/ai-test-request': {
     sourcePath: 'libs/ai/testing/src/ai-test-request.ts',
-    startLine: 35,
-    endLine: 387,
+    startLine: 40,
+    endLine: 413,
   },
   '/docs/ai/ai-testing-controller': {
     sourcePath: 'libs/ai/testing/src/ai-testing-controller.ts',
-    startLine: 138,
-    endLine: 617,
+    startLine: 150,
+    endLine: 703,
   },
   '/docs/ai/ai-tool-registry': {
     sourcePath: 'libs/ai/src/services/ai-tool-registry.service.ts',
@@ -61,13 +66,13 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/inject-ai-agent': {
     sourcePath: 'libs/ai/src/fns/inject-ai-agent.ts',
-    startLine: 321,
-    endLine: 1460,
+    startLine: 324,
+    endLine: 1637,
   },
   '/docs/ai/inject-chat': {
     sourcePath: 'libs/ai/src/fns/inject-chat.ts',
     startLine: 35,
-    endLine: 462,
+    endLine: 464,
   },
   '/docs/ai/inject-language-detector': {
     sourcePath: 'libs/ai/tasks/src/fns/inject-language-detector.ts',
@@ -111,8 +116,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/ai/mock-ai-helpers': {
     sourcePath: 'libs/ai/testing/src/mock-ai.helpers.ts',
-    startLine: 215,
-    endLine: 269,
+    startLine: 227,
+    endLine: 285,
   },
   '/docs/ai/normalize-ai-availability': {
     sourcePath: 'libs/ai/src/adapters/built-in-prompt.adapter.ts',

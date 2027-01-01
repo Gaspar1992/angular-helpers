@@ -12,7 +12,11 @@ const DEFAULT_INITIAL_RETRY_DELAY_MS = 2000;
 const DEFAULT_RETRY_BACKOFF_FACTOR = 2;
 
 export function trimTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === url.length ? url : url.slice(0, end);
 }
 
 async function mergeWireHeaders(

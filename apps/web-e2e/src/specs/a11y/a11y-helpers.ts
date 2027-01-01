@@ -38,6 +38,10 @@ export async function waitForFiniteAnimations(page: Page, timeoutMs = 2_000): Pr
 export async function expectSingleBannerAndMain(page: Page, routeLabel: string): Promise<void> {
   await expect(page.getByRole('banner'), `Expected 1 banner on ${routeLabel}`).toHaveCount(1);
   await expect(page.getByRole('main'), `Expected 1 main on ${routeLabel}`).toHaveCount(1);
+  await expect(
+    page.getByRole('contentinfo'),
+    `Expected 1 contentinfo on ${routeLabel}`,
+  ).toHaveCount(1);
   const nestedMainCount = await page.locator('main main').count();
   expect(nestedMainCount, `Expected no nested <main> on ${routeLabel}`).toBe(0);
 }

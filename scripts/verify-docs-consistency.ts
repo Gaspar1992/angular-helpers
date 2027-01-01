@@ -27,19 +27,7 @@ import {
 import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
 import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
-import { CORE_SERVICES } from '../apps/web/src/app/docs/data/v22/core.data';
-import { BROWSER_WEB_APIS_SERVICES } from '../apps/web/src/app/docs/data/v22/browser-web-apis.data';
-import { SECURITY_SERVICES } from '../apps/web/src/app/docs/data/v22/security.data';
-import { WORKER_HTTP_ENTRIES } from '../apps/web/src/app/docs/data/v22/worker-http.data';
-import {
-  STORAGE_INTERFACES,
-  STORAGE_SERVICES,
-} from '../apps/web/src/app/docs/data/v22/storage.data';
-import { OPENLAYERS_SERVICES } from '../apps/web/src/app/docs/data/v22/openlayers.data';
-import { YJS_SERVICES } from '../apps/web/src/app/docs/data/v22/yjs.data';
-import { AI_SERVICES } from '../apps/web/src/app/docs/data/v22/ai.data';
-import { TESTING_SERVICES } from '../apps/web/src/app/docs/data/v22/testing.data';
-import { SCHEMATICS_SERVICES } from '../apps/web/src/app/docs/data/v22/schematics.data';
+import { STORAGE_INTERFACES } from '../apps/web/src/app/docs/data/storage.data';
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
 import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
 import {
@@ -47,6 +35,7 @@ import {
   resolveRelatedPackage,
 } from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
+import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
   checkBilingualBlogCoverage,
@@ -98,48 +87,26 @@ function assert(condition: boolean, message: string, file?: string): void {
   }
 }
 
-const DOCS_BY_LIBRARY: Record<string, { file: string; docs: ServiceDoc[] }> = {
-  core: {
-    file: 'apps/web/src/app/docs/data/core.data.ts',
-    docs: CORE_SERVICES,
-  },
-  'browser-web-apis': {
-    file: 'apps/web/src/app/docs/data/browser-web-apis.data.ts',
-    docs: BROWSER_WEB_APIS_SERVICES,
-  },
-  security: {
-    file: 'apps/web/src/app/docs/data/security.data.ts',
-    docs: SECURITY_SERVICES,
-  },
-  'worker-http': {
-    file: 'apps/web/src/app/docs/data/worker-http.data.ts',
-    docs: WORKER_HTTP_ENTRIES,
-  },
-  storage: {
-    file: 'apps/web/src/app/docs/data/storage.data.ts',
-    docs: STORAGE_SERVICES,
-  },
-  openlayers: {
-    file: 'apps/web/src/app/docs/data/openlayers.data.ts',
-    docs: OPENLAYERS_SERVICES,
-  },
-  yjs: {
-    file: 'apps/web/src/app/docs/data/yjs.data.ts',
-    docs: YJS_SERVICES,
-  },
-  ai: {
-    file: 'apps/web/src/app/docs/data/ai.data.ts',
-    docs: AI_SERVICES,
-  },
-  testing: {
-    file: 'apps/web/src/app/docs/data/testing.data.ts',
-    docs: TESTING_SERVICES,
-  },
-  schematics: {
-    file: 'apps/web/src/app/docs/data/schematics.data.ts',
-    docs: SCHEMATICS_SERVICES,
-  },
-};
+const DOCS_BY_LIBRARY: Record<string, { file: string; docs: readonly ServiceDoc[] }> =
+  Object.fromEntries(
+    PACKAGE_DOC_DATASETS.map(({ packageId, dataFilePath, docs }) => [
+      packageId,
+      { file: dataFilePath, docs },
+    ]),
+  );
+
+function getRequiredLibraryDocs(packageId: string): readonly ServiceDoc[] {
+  const dataset = DOCS_BY_LIBRARY[packageId];
+  if (!dataset) {
+    throw new Error(`Missing required package docs dataset for "${packageId}"`);
+  }
+  return dataset.docs;
+}
+
+const CORE_SERVICES = getRequiredLibraryDocs('core');
+const BROWSER_WEB_APIS_SERVICES = getRequiredLibraryDocs('browser-web-apis');
+const STORAGE_SERVICES = getRequiredLibraryDocs('storage');
+const AI_SERVICES = getRequiredLibraryDocs('ai');
 
 /**
  * Optional allowlist of private or intentionally undocumented workspace libraries under `libs/`.
@@ -595,7 +562,7 @@ function isExcludedInternalOrFixture(entryPoint: string, symbolName: string): bo
  * and structured method names/signatures). Intentionally excludes free-form prose (`notes`,
  * `description`, `example`) so casual mentions cannot satisfy public export coverage.
  */
-function collectDocumentedCorpus(docs: ServiceDoc[]): string {
+function collectDocumentedCorpus(docs: readonly ServiceDoc[]): string {
   return docs
     .map((d) =>
       [

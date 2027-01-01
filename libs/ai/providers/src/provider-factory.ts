@@ -185,7 +185,7 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
       }
       if (parsed.finishReason !== undefined) {
         currentFinishReason = parsed.finishReason;
-      } else if (parsed.error) {
+      } else if (parsed.error !== undefined) {
         currentFinishReason = 'error';
       }
       return parsed;

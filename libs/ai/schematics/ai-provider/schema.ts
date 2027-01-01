@@ -1,10 +1,6 @@
-export type AiProviderPreset =
-  | 'custom'
-  | 'http-proxy'
-  | 'openai'
-  | 'gemini'
-  | 'anthropic'
-  | 'ollama';
+import type { BuiltInProviderPreset } from '../provider-presets';
+
+export type AiProviderPreset = 'custom' | BuiltInProviderPreset;
 
 /**
  * Options for the @angular-helpers/ai:ai-provider schematic.

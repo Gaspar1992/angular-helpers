@@ -141,10 +141,10 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           }
 
           .copy-btn {
-            @apply text-[0.7rem] font-bold px-3.5 py-1 bg-base-content/5 border border-border-subtle rounded-full text-base-content/70 cursor-pointer uppercase tracking-wider transition-all duration-150 shrink-0;
+            @apply text-[0.7rem] font-bold px-3.5 py-1 bg-base-content/5 border border-border-control rounded-full text-base-content/70 cursor-pointer uppercase tracking-wider transition-all duration-150 shrink-0;
 
             &:hover {
-              @apply bg-base-content/10 text-base-content border-base-content/35;
+              @apply bg-base-content/10 text-base-content border-primary;
             }
 
             &.copied {
@@ -190,45 +190,10 @@ const LANGUAGE_ALIASES: Record<string, string> = {
           &.has-line-formatting {
             display: block;
             padding-inline: 0;
+            --ah-code-line-padding-inline: var(--spacing-6);
+            --ah-code-line-min-height: 1.7em;
           }
         }
-      }
-
-      :host ::ng-deep .code-line {
-        display: flex;
-        align-items: baseline;
-        padding-inline: var(--spacing-6);
-        min-width: 100%;
-      }
-
-      :host ::ng-deep .code-line-number {
-        display: inline-block;
-        width: 2.5rem;
-        flex-shrink: 0;
-        text-align: right;
-        padding-inline-end: var(--spacing-4);
-        color: var(--ah-text-muted);
-        opacity: 0.65;
-        user-select: none;
-        -webkit-user-select: none;
-        font-variant-numeric: tabular-nums;
-      }
-
-      :host ::ng-deep .code-line-content {
-        flex: 1;
-        min-width: 0;
-        min-height: 1.7em;
-      }
-
-      :host ::ng-deep .code-line-highlighted {
-        background: color-mix(in oklab, var(--ah-primary) 12%, transparent);
-        box-shadow: inset 3px 0 0 var(--ah-primary);
-      }
-
-      :host ::ng-deep .code-line-highlighted .code-line-number {
-        color: var(--ah-primary);
-        opacity: 1;
-        font-weight: 600;
       }
     `,
   ],

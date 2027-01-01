@@ -1,0 +1,62 @@
+<% if (runtime === 'express') { %>import {
+  createAdkExpressHandler,
+  type AdkHandlerConfig,
+} from '@angular-helpers/ai/adk';
+import type { RequestHandler } from 'express';
+
+export const <%= upperSnakeName %>_ADK_ROUTE = '<%= route %>';
+
+export type <%= classify(name) %>AdkHandlerOptions = AdkHandlerConfig;
+
+/**
+ * Creates an Express `RequestHandler` backed by a Google ADK `Runner` via `@angular-helpers/ai/adk`.
+ *
+ * Mount on your Angular SSR / Express server (`server.ts`):
+ * ```ts
+ * app.post(<%= upperSnakeName %>_ADK_ROUTE, create<%= classify(name) %>AdkHandler({ runner }));
+ * ```
+ *
+ * Always resolve `userId` server-side via `resolveUserId` (for example from verified auth
+ * sessions or JWTs) rather than trusting client-supplied user identifiers.
+ */
+export function create<%= classify(name) %>AdkHandler(
+  options: <%= classify(name) %>AdkHandlerOptions,
+): RequestHandler {
+  return createAdkExpressHandler({
+    defaultMode: 'stateful',
+    maxLlmCalls: 10,
+    ...options,
+  });
+}
+<% } else { %>import {
+  createAdkWebHandler,
+  type AdkHandlerConfig,
+  type AdkWebHandler,
+} from '@angular-helpers/ai/adk';
+
+export const <%= upperSnakeName %>_ADK_ROUTE = '<%= route %>';
+
+export type <%= classify(name) %>AdkHandlerOptions = AdkHandlerConfig;
+
+/**
+ * Creates a standards-based Web Fetch handler `(req: Request) => Promise<Response>`
+ * backed by a Google ADK `Runner` via `@angular-helpers/ai/adk`.
+ *
+ * Mount on your Web Fetch / Edge / Angular SSR server at `<%= upperSnakeName %>_ADK_ROUTE` (`<%= route %>`):
+ * ```ts
+ * const handle<%= classify(name) %> = create<%= classify(name) %>AdkHandler({ runner });
+ * ```
+ *
+ * Always resolve `userId` server-side via `resolveUserId` (for example from verified auth
+ * sessions or JWTs) rather than trusting client-supplied user identifiers.
+ */
+export function create<%= classify(name) %>AdkHandler(
+  options: <%= classify(name) %>AdkHandlerOptions,
+): AdkWebHandler {
+  return createAdkWebHandler({
+    defaultMode: 'stateful',
+    maxLlmCalls: 10,
+    ...options,
+  });
+}
+<% } %>
