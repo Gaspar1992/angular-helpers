@@ -16,7 +16,6 @@ import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
   type HttpContext,
-  HttpParams,
   httpResource,
   type HttpResourceOptions,
   type HttpResourceRef,
@@ -32,6 +31,12 @@ import { getCompiledCacheInvalidationFilter } from './worker-http-backend';
 import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
+import {
+  normalizeRequestParams,
+  registerBrowserRefetchTriggers,
+  resolveResourceRefetchOptions,
+  type TrackedResourceRequest,
+} from './worker-http-resource-utils';
 import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
 
 /**
@@ -131,41 +136,6 @@ export interface WorkerHttpResourceOptions<TResult, TRaw = unknown>
    * `undefined` explicitly to opt out of `withWorkerResourceDefaults({ keepPreviousData: true })`.
    */
   placeholderData?: TResult | ((previousData: TResult | undefined) => TResult | undefined);
-}
-
-interface TrackedResourceRequest {
-  readonly rawUrl: string;
-  readonly canonicalUrl: string;
-  readonly worker: string | null;
-  readonly tags: readonly string[];
-}
-
-function normalizeRequestParams(
-  params: HttpResourceRequest['params'],
-): Record<string, readonly string[]> | undefined {
-  if (!params) {
-    return undefined;
-  }
-
-  const normalized: Record<string, string[]> = {};
-  if (params instanceof HttpParams) {
-    for (const key of params.keys()) {
-      const values = params.getAll(key);
-      if (values) {
-        normalized[key] = values;
-      }
-    }
-    return normalized;
-  }
-
-  for (const [key, value] of Object.entries(params)) {
-    if (Array.isArray(value)) {
-      normalized[key] = value.map(String);
-    } else {
-      normalized[key] = [String(value)];
-    }
-  }
-  return normalized;
 }
 
 type HttpResourceDelegate<TRaw> = <TResult = TRaw>(
@@ -300,12 +270,16 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
         ? keepPreviousData<TResult>
         : undefined;
 
-    const refetchOnInvalidate = optRefetchOnInvalidate ?? defaults?.refetchOnInvalidate ?? true;
-    const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
-    const refetchOnReconnect = optRefetchOnReconnect ?? defaults?.refetchOnReconnect ?? false;
-    const refetchInterval = optRefetchInterval ?? defaults?.refetchInterval ?? false;
-    const refetchIntervalInBackground =
-      optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
+    const refetchOptions = resolveResourceRefetchOptions(
+      {
+        refetchOnInvalidate: optRefetchOnInvalidate,
+        refetchOnWindowFocus: optRefetchOnWindowFocus,
+        refetchOnReconnect: optRefetchOnReconnect,
+        refetchInterval: optRefetchInterval,
+        refetchIntervalInBackground: optRefetchIntervalInBackground,
+      },
+      defaults,
+    );
 
     const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
     const isServer = platformId !== null && isPlatformServer(platformId);
@@ -453,7 +427,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     const cleanups: Array<() => void> = [];
     let returnedRef: WorkerHttpResourceRef<TResult | undefined> | undefined;
 
-    if (refetchOnInvalidate && workerBackend) {
+    if (refetchOptions.refetchOnInvalidate && workerBackend) {
       let invalidationReloadScheduled = false;
 
       const scheduleInvalidationReload = (): void => {
@@ -502,77 +476,14 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
       });
     }
 
-    if (!isServer) {
-      const win = typeof window !== 'undefined' ? window : null;
-      const doc = typeof document !== 'undefined' ? document : null;
-
-      if (refetchOnWindowFocus) {
-        let focusRefetchPending = false;
-
-        const triggerFocusReload = (): void => {
-          if (focusRefetchPending) {
-            if (pendingCacheBypass || untracked(() => resourceRef.isLoading())) {
-              return;
-            }
-            focusRefetchPending = false;
-          }
-          if (triggerCacheBypassReload()) {
-            focusRefetchPending = true;
-          }
-        };
-
-        if (win && typeof win.addEventListener === 'function') {
-          const onFocus = (): void => {
-            triggerFocusReload();
-          };
-          const onBlur = (): void => {
-            focusRefetchPending = false;
-          };
-          win.addEventListener('focus', onFocus);
-          win.addEventListener('blur', onBlur);
-          cleanups.push(() => {
-            win.removeEventListener('focus', onFocus);
-            win.removeEventListener('blur', onBlur);
-          });
-        }
-
-        if (doc && typeof doc.addEventListener === 'function') {
-          const onVisibilityChange = (): void => {
-            if (doc.visibilityState === 'hidden') {
-              focusRefetchPending = false;
-              return;
-            }
-            if (doc.visibilityState === 'visible') {
-              triggerFocusReload();
-            }
-          };
-          doc.addEventListener('visibilitychange', onVisibilityChange);
-          cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibilityChange));
-        }
-      }
-
-      if (refetchOnReconnect && win && typeof win.addEventListener === 'function') {
-        const onOnline = (): void => {
-          triggerCacheBypassReload();
-        };
-        win.addEventListener('online', onOnline);
-        cleanups.push(() => win.removeEventListener('online', onOnline));
-      }
-
-      if (
-        typeof refetchInterval === 'number' &&
-        Number.isFinite(refetchInterval) &&
-        refetchInterval > 0
-      ) {
-        const timerId = setInterval(() => {
-          if (!refetchIntervalInBackground && doc?.visibilityState === 'hidden') {
-            return;
-          }
-          triggerCacheBypassReload();
-        }, refetchInterval);
-        cleanups.push(() => clearInterval(timerId));
-      }
-    }
+    cleanups.push(
+      ...registerBrowserRefetchTriggers({
+        isServer,
+        refetchOptions,
+        isBusy: () => pendingCacheBypass || untracked(() => resourceRef.isLoading()),
+        onTrigger: triggerCacheBypassReload,
+      }),
+    );
 
     destroyRef.onDestroy(() => {
       destroyed = true;

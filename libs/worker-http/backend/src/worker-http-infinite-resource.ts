@@ -14,11 +14,10 @@ import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
   HttpClient,
-  HttpParams,
   type HttpContext,
   type HttpResourceRequest,
 } from '@angular/common/http';
-import type { Observable, Subscription } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import {
   buildCanonicalRequestUrl,
@@ -31,6 +30,13 @@ import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.typ
 import { WorkerHttpClient } from './worker-http-client';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
 import type { WorkerHttpResourceRequest } from './worker-http-resource';
+import {
+  normalizeRequestParams,
+  observableFirstToPromise,
+  registerBrowserRefetchTriggers,
+  resolveResourceRefetchOptions,
+  type TrackedResourceRequest,
+} from './worker-http-resource-utils';
 import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
 
 /**
@@ -160,45 +166,10 @@ export interface WorkerHttpInfiniteResourceRef<TPage, TPageParam> {
   reset(): void;
 }
 
-interface TrackedPageRequest {
-  readonly rawUrl: string;
-  readonly canonicalUrl: string;
-  readonly worker: string | null;
-  readonly tags: readonly string[];
-}
-
 interface PageFetchResult<TPage> {
   readonly aborted: boolean;
   readonly page?: TPage;
-  readonly tracked?: TrackedPageRequest;
-}
-
-function normalizeRequestParams(
-  params: HttpResourceRequest['params'],
-): Record<string, readonly string[]> | undefined {
-  if (!params) {
-    return undefined;
-  }
-
-  const normalized: Record<string, string[]> = {};
-  if (params instanceof HttpParams) {
-    for (const key of params.keys()) {
-      const values = params.getAll(key);
-      if (values) {
-        normalized[key] = values;
-      }
-    }
-    return normalized;
-  }
-
-  for (const [key, value] of Object.entries(params)) {
-    if (Array.isArray(value)) {
-      normalized[key] = value.map(String);
-    } else {
-      normalized[key] = [String(value)];
-    }
-  }
-  return normalized;
+  readonly tracked?: TrackedResourceRequest;
 }
 
 function isDefinedPageParam<TPageParam>(param: TPageParam | null | undefined): param is TPageParam {
@@ -210,56 +181,6 @@ function normalizeMaxPages(maxPages: number | undefined): number | undefined {
     return undefined;
   }
   return Math.floor(maxPages);
-}
-
-function observableBodyToPromise<T>(
-  source: Observable<T>,
-  abortSignal: AbortSignal,
-): Promise<{ aborted: true } | { aborted: false; value: T }> {
-  if (abortSignal.aborted) {
-    return Promise.resolve({ aborted: true });
-  }
-
-  return new Promise<{ aborted: true } | { aborted: false; value: T }>((resolve, reject) => {
-    let settled = false;
-    let subscription: Subscription | null = null;
-
-    const finish = (cb: () => void): void => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      abortSignal.removeEventListener('abort', onAbort);
-      const activeSub = subscription;
-      subscription = null;
-      activeSub?.unsubscribe();
-      cb();
-    };
-
-    const onAbort = (): void => {
-      finish(() => resolve({ aborted: true }));
-    };
-
-    abortSignal.addEventListener('abort', onAbort, { once: true });
-
-    const sub = source.subscribe({
-      next: (value) => finish(() => resolve({ aborted: false, value })),
-      error: (err: unknown) => {
-        if (abortSignal.aborted) {
-          finish(() => resolve({ aborted: true }));
-          return;
-        }
-        finish(() => reject(err));
-      },
-      complete: () => finish(() => resolve({ aborted: true })),
-    });
-
-    if (settled) {
-      sub.unsubscribe();
-    } else {
-      subscription = sub;
-    }
-  });
 }
 
 /**
@@ -315,11 +236,6 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     context,
     workerContext,
     injector: optInjector,
-    refetchOnInvalidate: optRefetchOnInvalidate,
-    refetchOnWindowFocus: optRefetchOnWindowFocus,
-    refetchOnReconnect: optRefetchOnReconnect,
-    refetchInterval: optRefetchInterval,
-    refetchIntervalInBackground: optRefetchIntervalInBackground,
   } = options;
 
   const maxPages = normalizeMaxPages(rawMaxPages);
@@ -331,12 +247,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
   const platformId = injector.get(PLATFORM_ID, null, { optional: true });
   const defaults = injector.get(WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, null, { optional: true });
 
-  const refetchOnInvalidate = optRefetchOnInvalidate ?? defaults?.refetchOnInvalidate ?? true;
-  const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
-  const refetchOnReconnect = optRefetchOnReconnect ?? defaults?.refetchOnReconnect ?? false;
-  const refetchInterval = optRefetchInterval ?? defaults?.refetchInterval ?? false;
-  const refetchIntervalInBackground =
-    optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
+  const refetchOptions = resolveResourceRefetchOptions(options, defaults);
 
   const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
   const isServer = platformId !== null && isPlatformServer(platformId);
@@ -386,7 +297,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     return isDefinedPageParam(prevParam);
   });
 
-  let trackedPages: TrackedPageRequest[] = [];
+  let trackedPages: TrackedResourceRequest[] = [];
   let generation = 0;
   let destroyed = false;
   const activeControllers = new Set<AbortController>();
@@ -470,7 +381,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
         ? workerBackend.resolveWorkerTarget(url, explicitWorker)
         : explicitWorker;
 
-      const tracked: TrackedPageRequest = {
+      const tracked: TrackedResourceRequest = {
         rawUrl: url,
         canonicalUrl: buildCanonicalRequestUrl(url, normalizeRequestParams(rawParams)),
         worker: effectiveWorker,
@@ -496,7 +407,9 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
         });
       }
 
-      const outcome = await observableBodyToPromise(body$, controller.signal);
+      const outcome = await observableFirstToPromise(body$, controller.signal, {
+        ignoreErrorWhenAborted: true,
+      });
       if (outcome.aborted) {
         return { aborted: true };
       }
@@ -590,7 +503,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
 
     const nextPages: TPage[] = [];
     const nextParams: TPageParam[] = [];
-    const nextTracked: TrackedPageRequest[] = [];
+    const nextTracked: TrackedResourceRequest[] = [];
 
     try {
       let currentParam: TPageParam = firstParam;
@@ -822,7 +735,7 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
 
   const cleanups: Array<() => void> = [];
 
-  if (refetchOnInvalidate && workerBackend) {
+  if (refetchOptions.refetchOnInvalidate && workerBackend) {
     const sub = workerBackend.cacheInvalidations$.subscribe((event) => {
       if (destroyed || trackedPages.length === 0) {
         return;
@@ -852,77 +765,14 @@ export function workerHttpInfiniteResource<TPage, TPageParam>(
     cleanups.push(() => sub.unsubscribe());
   }
 
-  if (!isServer) {
-    const win = typeof window !== 'undefined' ? window : null;
-    const doc = typeof document !== 'undefined' ? document : null;
-
-    if (refetchOnWindowFocus) {
-      let focusRefetchPending = false;
-
-      const triggerFocusReload = (): void => {
-        if (focusRefetchPending) {
-          if (untracked(isLoadingSig)) {
-            return;
-          }
-          focusRefetchPending = false;
-        }
-        if (triggerCacheBypassRevalidate()) {
-          focusRefetchPending = true;
-        }
-      };
-
-      if (win && typeof win.addEventListener === 'function') {
-        const onFocus = (): void => {
-          triggerFocusReload();
-        };
-        const onBlur = (): void => {
-          focusRefetchPending = false;
-        };
-        win.addEventListener('focus', onFocus);
-        win.addEventListener('blur', onBlur);
-        cleanups.push(() => {
-          win.removeEventListener('focus', onFocus);
-          win.removeEventListener('blur', onBlur);
-        });
-      }
-
-      if (doc && typeof doc.addEventListener === 'function') {
-        const onVisibilityChange = (): void => {
-          if (doc.visibilityState === 'hidden') {
-            focusRefetchPending = false;
-            return;
-          }
-          if (doc.visibilityState === 'visible') {
-            triggerFocusReload();
-          }
-        };
-        doc.addEventListener('visibilitychange', onVisibilityChange);
-        cleanups.push(() => doc.removeEventListener('visibilitychange', onVisibilityChange));
-      }
-    }
-
-    if (refetchOnReconnect && win && typeof win.addEventListener === 'function') {
-      const onOnline = (): void => {
-        triggerCacheBypassRevalidate();
-      };
-      win.addEventListener('online', onOnline);
-      cleanups.push(() => win.removeEventListener('online', onOnline));
-    }
-
-    if (
-      typeof refetchInterval === 'number' &&
-      Number.isFinite(refetchInterval) &&
-      refetchInterval > 0
-    ) {
-      const timerId = setInterval(() => {
-        if (!refetchIntervalInBackground && doc?.visibilityState === 'hidden') {
-          return;
-        }
-        triggerCacheBypassRevalidate();
-      }, refetchInterval);
-      cleanups.push(() => clearInterval(timerId));
-    }
-  }
+  cleanups.push(
+    ...registerBrowserRefetchTriggers({
+      isServer,
+      refetchOptions,
+      isBusy: () => untracked(isLoadingSig),
+      onTrigger: triggerCacheBypassRevalidate,
+    }),
+  );
 
   destroyRef.onDestroy(() => {
     destroyed = true;
