@@ -4,6 +4,7 @@ import {
   ElementRef,
   EnvironmentInjector,
   Injector,
+  NgZone,
   PLATFORM_ID,
   runInInjectionContext,
   signal,
@@ -505,6 +506,205 @@ describe('injectFocusTrap', () => {
     runInInjectionContext(TestBed.inject(EnvironmentInjector), () => {
       const tabEvent = dispatchKey('Tab');
       expect(tabEvent.defaultPrevented).toBe(false);
+    });
+  });
+
+  it('should attach keydown outside NgZone, keep typing and Tab out of zone, and re-enter NgZone only for onEscape', () => {
+    const runOutsideAngular = vi.fn(<T>(fn: () => T): T => fn());
+    const run = vi.fn(<T>(fn: () => T): T => fn());
+    const mockZone = { runOutsideAngular, run } as unknown as NgZone;
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: mockZone },
+      ],
+    });
+
+    const dialog = document.createElement('div');
+    const first = document.createElement('input');
+    const last = document.createElement('button');
+    dialog.append(first, last);
+    root.appendChild(dialog);
+
+    const onEscape = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog, { onEscape });
+      trap.activate();
+
+      expect(runOutsideAngular).toHaveBeenCalledTimes(1);
+      expect(run).not.toHaveBeenCalled();
+
+      // Typing keys and Tab/Shift+Tab trigger 0 NgZone.run calls
+      for (const key of ['a', 'b', 'c', 'Enter', 'ArrowDown']) {
+        dispatchKey(key);
+      }
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(last);
+      dispatchKey('Tab');
+      expect(document.activeElement).toBe(first);
+      expect(run).not.toHaveBeenCalled();
+
+      // Escape with onEscape re-enters NgZone once
+      dispatchKey('Escape');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledTimes(1);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should respect runOutsideAngular: false and work in zoneless mode when NgZone is null', () => {
+    const runOutsideAngular = vi.fn(<T>(fn: () => T): T => fn());
+    const run = vi.fn(<T>(fn: () => T): T => fn());
+    const mockZone = { runOutsideAngular, run } as unknown as NgZone;
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: mockZone },
+      ],
+    });
+
+    const dialog = document.createElement('div');
+    const first = document.createElement('button');
+    const last = document.createElement('button');
+    dialog.append(first, last);
+    root.appendChild(dialog);
+
+    const onEscape = vi.fn();
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog, { runOutsideAngular: false, onEscape });
+      trap.activate();
+
+      expect(runOutsideAngular).not.toHaveBeenCalled();
+
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(last);
+
+      dispatchKey('Escape');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+      expect(run).not.toHaveBeenCalled();
+
+      trap.deactivate();
+    });
+
+    // Zoneless mode: NgZone provided as null
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: NgZone, useValue: null },
+      ],
+    });
+
+    const zonelessEscape = vi.fn();
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog, { onEscape: zonelessEscape });
+      trap.activate();
+      expect(document.activeElement).toBe(first);
+
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(last);
+
+      dispatchKey('Escape');
+      expect(zonelessEscape).toHaveBeenCalledTimes(1);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should call getComputedStyle only on focusable candidates and their unique ancestors at most once per element', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+    const sharedSection = document.createElement('section');
+    const firstBtn = document.createElement('button');
+    const secondBtn = document.createElement('button');
+    sharedSection.append(firstBtn, secondBtn);
+
+    // Add 50 non-focusable sibling elements that should never be passed to getComputedStyle
+    const nonFocusableWrapper = document.createElement('div');
+    for (let i = 0; i < 50; i++) {
+      const p = document.createElement('p');
+      const span = document.createElement('span');
+      span.textContent = `item-${i}`;
+      p.appendChild(span);
+      nonFocusableWrapper.appendChild(p);
+    }
+
+    dialog.append(sharedSection, nonFocusableWrapper);
+    root.appendChild(dialog);
+
+    const styleCounts = new Map<Element, number>();
+    const originalGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      styleCounts.set(el, (styleCounts.get(el) ?? 0) + 1);
+      return originalGetComputedStyle(el);
+    });
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog, { autoFocus: false });
+      trap.activate();
+      firstBtn.focus();
+
+      styleCounts.clear();
+      dispatchKey('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(secondBtn);
+
+      // Only dialog, sharedSection, firstBtn, and secondBtn should have been checked — each once
+      expect(styleCounts.get(dialog)).toBe(1);
+      expect(styleCounts.get(sharedSection)).toBe(1);
+      expect(styleCounts.get(firstBtn)).toBe(1);
+      expect(styleCounts.get(secondBtn)).toBe(1);
+      expect(styleCounts.size).toBe(4);
+      expect(styleCounts.has(nonFocusableWrapper)).toBe(false);
+
+      trap.deactivate();
+    });
+  });
+
+  it('should call querySelector once per root or shadow root scope on an initialFocus miss', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: PLATFORM_ID, useValue: 'browser' }],
+    });
+
+    const dialog = document.createElement('div');
+    const nestedContainer = document.createElement('div');
+    for (let i = 0; i < 20; i++) {
+      const child = document.createElement('div');
+      child.appendChild(document.createElement('span'));
+      nestedContainer.appendChild(child);
+    }
+    const shadowHost = document.createElement('div');
+    const shadow = shadowHost.attachShadow({ mode: 'open' });
+    const shadowChild = document.createElement('div');
+    shadowChild.appendChild(document.createElement('span'));
+    shadow.appendChild(shadowChild);
+
+    const fallbackBtn = document.createElement('button');
+    dialog.append(nestedContainer, shadowHost, fallbackBtn);
+    root.appendChild(dialog);
+
+    const elementQuerySpy = vi.spyOn(Element.prototype, 'querySelector');
+    const shadowQuerySpy = vi.spyOn(shadow, 'querySelector');
+
+    TestBed.runInInjectionContext(() => {
+      const trap = injectFocusTrap(dialog, { initialFocus: '.never-matches' });
+      trap.activate();
+
+      // Called once on dialog light-DOM root and once on the open shadow root
+      expect(elementQuerySpy).toHaveBeenCalledTimes(1);
+      expect(elementQuerySpy).toHaveBeenCalledWith('.never-matches');
+      expect(shadowQuerySpy).toHaveBeenCalledTimes(1);
+      expect(shadowQuerySpy).toHaveBeenCalledWith('.never-matches');
+      expect(document.activeElement).toBe(fallbackBtn);
+
+      trap.deactivate();
     });
   });
 });

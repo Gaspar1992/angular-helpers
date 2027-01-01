@@ -4,6 +4,7 @@ import {
   ElementRef,
   inject,
   isSignal,
+  NgZone,
   PLATFORM_ID,
   signal,
   type Signal,
@@ -51,6 +52,13 @@ export interface FocusTrapOptions extends InjectorOptions {
    * Optional callback invoked when the user presses `Escape` while the trap is active.
    */
   onEscape?: (event: KeyboardEvent) => void;
+  /**
+   * Attach and run the document `keydown` listener outside `NgZone` via
+   * `NgZone.runOutsideAngular()` to avoid triggering change detection on every keystroke.
+   * When `Escape` is pressed and `onEscape` is provided, re-enters `NgZone` to invoke it.
+   * Defaults to `true`.
+   */
+  runOutsideAngular?: boolean;
 }
 
 /**
@@ -109,12 +117,75 @@ function isSubtreeHidden(el: Element, win: Window | null): boolean {
   return false;
 }
 
-function isElementTabbable(el: Element, win: Window | null): el is HTMLElement {
-  if (!isFocusableElement(el)) {
+function isFirstSummaryChild(details: Element, el: Element): boolean {
+  const children = details.children;
+  for (let i = 0; i < children.length; i++) {
+    if (children[i].tagName === 'SUMMARY') {
+      return children[i] === el;
+    }
+  }
+  return false;
+}
+
+function isHiddenByClosedDetails(el: Element): boolean {
+  const parent = el.parentElement;
+  if (!parent || parent.tagName !== 'DETAILS' || parent.hasAttribute('open')) {
     return false;
   }
+  return el.tagName !== 'SUMMARY' || !isFirstSummaryChild(parent, el);
+}
 
-  if (typeof el.matches !== 'function' || !el.matches(FOCUSABLE_SELECTOR)) {
+function isSubtreeHiddenCached(
+  el: Element,
+  root: Element | ShadowRoot,
+  win: Window | null,
+  hiddenCache: Map<Element, boolean>,
+): boolean {
+  const cached = hiddenCache.get(el);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  if (el.hasAttribute('hidden') || el.hasAttribute('inert') || isHiddenByClosedDetails(el)) {
+    hiddenCache.set(el, true);
+    return true;
+  }
+
+  const parent = el.parentElement;
+  if (parent && parent !== root && isSubtreeHiddenCached(parent, root, win, hiddenCache)) {
+    hiddenCache.set(el, true);
+    return true;
+  }
+
+  if (win) {
+    const style = win.getComputedStyle(el);
+    if (style.display === 'none') {
+      hiddenCache.set(el, true);
+      return true;
+    }
+  }
+
+  hiddenCache.set(el, false);
+  return false;
+}
+
+function hasOpaqueBoundaryAncestor(
+  el: Element,
+  root: Element | ShadowRoot,
+  opaqueBoundaries: Set<Element>,
+): boolean {
+  let parent = el.parentElement;
+  while (parent && parent !== root) {
+    if (opaqueBoundaries.has(parent)) {
+      return true;
+    }
+    parent = parent.parentElement;
+  }
+  return false;
+}
+
+function passesTabbableAttributes(el: Element): el is HTMLElement {
+  if (!isFocusableElement(el)) {
     return false;
   }
 
@@ -129,14 +200,117 @@ function isElementTabbable(el: Element, win: Window | null): el is HTMLElement {
     }
   }
 
+  return true;
+}
+
+function isCandidateTabbable(
+  el: Element,
+  root: Element | ShadowRoot,
+  win: Window | null,
+  hiddenCache: Map<Element, boolean>,
+  opaqueBoundaries?: Set<Element>,
+): el is HTMLElement {
+  if (!passesTabbableAttributes(el)) {
+    return false;
+  }
+
+  if (opaqueBoundaries && hasOpaqueBoundaryAncestor(el, root, opaqueBoundaries)) {
+    return false;
+  }
+
+  const cachedHidden = hiddenCache.get(el);
+  if (cachedHidden === true) {
+    return false;
+  }
+
+  if (el.hasAttribute('hidden') || el.hasAttribute('inert') || isHiddenByClosedDetails(el)) {
+    hiddenCache.set(el, true);
+    return false;
+  }
+
+  const parent = el.parentElement;
+  if (parent && parent !== root && isSubtreeHiddenCached(parent, root, win, hiddenCache)) {
+    hiddenCache.set(el, true);
+    return false;
+  }
+
   if (win) {
     const style = win.getComputedStyle(el);
+    if (style.display === 'none') {
+      hiddenCache.set(el, true);
+      return false;
+    }
+    hiddenCache.set(el, false);
     if (style.visibility === 'hidden' || style.visibility === 'collapse') {
       return false;
     }
+  } else {
+    hiddenCache.set(el, false);
   }
 
   return true;
+}
+
+function checkSlottedElement(
+  el: Element,
+  win: Window | null,
+  hiddenCache: Map<Element, boolean>,
+): 'hidden' | 'visible' | 'tabbable' {
+  if (el.hasAttribute('hidden') || el.hasAttribute('inert')) {
+    hiddenCache.set(el, true);
+    return 'hidden';
+  }
+
+  const style = win ? win.getComputedStyle(el) : null;
+  if (style && style.display === 'none') {
+    hiddenCache.set(el, true);
+    return 'hidden';
+  }
+
+  hiddenCache.set(el, false);
+
+  if (
+    passesTabbableAttributes(el) &&
+    typeof el.matches === 'function' &&
+    el.matches(FOCUSABLE_SELECTOR) &&
+    (!style || (style.visibility !== 'hidden' && style.visibility !== 'collapse'))
+  ) {
+    return 'tabbable';
+  }
+
+  return 'visible';
+}
+
+function isSlotWithAssignedElements(el: Element): el is HTMLSlotElement {
+  return el.tagName === 'SLOT' && typeof (el as HTMLSlotElement).assignedElements === 'function';
+}
+
+function findBoundaryNodes(root: Element | ShadowRoot, out: Element[]): void {
+  const children = root.children;
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child.shadowRoot || isSlotWithAssignedElements(child)) {
+      out.push(child);
+      continue;
+    }
+    if (child.children.length > 0) {
+      findBoundaryNodes(child, out);
+    }
+  }
+}
+
+const DOCUMENT_POSITION_FOLLOWING = 4;
+
+function sortInDocumentOrder(elements: Element[]): Element[] {
+  if (elements.length <= 1) {
+    return elements;
+  }
+  return elements.sort((a, b) => {
+    if (a === b) {
+      return 0;
+    }
+    return a.compareDocumentPosition(b) & DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
 }
 
 function collectFocusableElements(
@@ -144,81 +318,97 @@ function collectFocusableElements(
   win: Window | null,
   result: HTMLElement[],
   visited: Set<Element>,
+  hiddenCache: Map<Element, boolean>,
 ): void {
-  const children = root.children;
-  const isClosedDetails =
-    root instanceof Element && root.tagName === 'DETAILS' && !root.hasAttribute('open');
-  let sawSummary = false;
+  const candidates = sortInDocumentOrder(Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)));
+  const boundaryNodes: Element[] = [];
+  findBoundaryNodes(root, boundaryNodes);
 
-  for (let i = 0; i < children.length; i++) {
-    const el = children[i];
-    if (visited.has(el)) {
-      continue;
-    }
-
-    if (isClosedDetails) {
-      if (el.tagName === 'SUMMARY' && !sawSummary) {
-        sawSummary = true;
-      } else {
+  if (boundaryNodes.length === 0) {
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (visited.has(el)) {
         continue;
       }
+      visited.add(el);
+      if (isCandidateTabbable(el, root, win, hiddenCache)) {
+        result.push(el);
+      }
     }
+    return;
+  }
 
-    visited.add(el);
+  const opaqueBoundaries = new Set<Element>(boundaryNodes);
+  let ci = 0;
+  let bi = 0;
 
-    if (isSubtreeHidden(el, win)) {
+  while (ci < candidates.length || bi < boundaryNodes.length) {
+    const cand = ci < candidates.length ? candidates[ci] : null;
+    const bound = bi < boundaryNodes.length ? boundaryNodes[bi] : null;
+
+    const processCandidate =
+      cand !== null &&
+      (bound === null ||
+        cand === bound ||
+        Boolean(cand.compareDocumentPosition(bound) & DOCUMENT_POSITION_FOLLOWING));
+
+    if (processCandidate) {
+      ci++;
+      if (!visited.has(cand)) {
+        visited.add(cand);
+        if (isCandidateTabbable(cand, root, win, hiddenCache, opaqueBoundaries)) {
+          result.push(cand);
+        }
+      }
       continue;
     }
 
-    if (isElementTabbable(el, win)) {
-      result.push(el);
+    bi++;
+    if (!bound) {
+      continue;
+    }
+    visited.add(bound);
+    if (isSubtreeHiddenCached(bound, root, win, hiddenCache)) {
+      continue;
     }
 
-    if (el.tagName === 'SLOT' && typeof (el as HTMLSlotElement).assignedElements === 'function') {
-      const assigned = (el as HTMLSlotElement).assignedElements({ flatten: true });
+    if (isSlotWithAssignedElements(bound)) {
+      const assigned = bound.assignedElements({ flatten: true });
       for (const slotted of assigned) {
-        if (visited.has(slotted) || isSubtreeHidden(slotted, win)) {
+        if (visited.has(slotted)) {
           continue;
         }
         visited.add(slotted);
-        if (isElementTabbable(slotted, win)) {
-          result.push(slotted);
+        const status = checkSlottedElement(slotted, win, hiddenCache);
+        if (status === 'hidden') {
+          continue;
         }
-        if (slotted.shadowRoot) {
-          collectFocusableElements(slotted.shadowRoot, win, result, visited);
-        } else {
-          collectFocusableElements(slotted, win, result, visited);
+        if (status === 'tabbable') {
+          result.push(slotted as HTMLElement);
         }
+        collectFocusableElements(slotted.shadowRoot ?? slotted, win, result, visited, hiddenCache);
       }
-    } else if (el.shadowRoot) {
-      collectFocusableElements(el.shadowRoot, win, result, visited);
-    } else {
-      collectFocusableElements(el, win, result, visited);
+    } else if (bound.shadowRoot) {
+      collectFocusableElements(bound.shadowRoot, win, result, visited, hiddenCache);
     }
   }
 }
 
 function getFocusableElements(container: Element, doc: Document): HTMLElement[] {
   const win = doc.defaultView;
+  const hiddenCache = new Map<Element, boolean>();
   if (isSubtreeHidden(container, win)) {
+    hiddenCache.set(container, true);
     return [];
   }
+  hiddenCache.set(container, false);
   const result: HTMLElement[] = [];
   const visited = new Set<Element>();
-  if (container.shadowRoot) {
-    collectFocusableElements(container.shadowRoot, win, result, visited);
-  } else {
-    collectFocusableElements(container, win, result, visited);
-  }
+  collectFocusableElements(container.shadowRoot ?? container, win, result, visited, hiddenCache);
   return result;
 }
 
-function querySelectorDeep(root: Element | ShadowRoot, selector: string): Element | null {
-  const direct = root.querySelector(selector);
-  if (direct) {
-    return direct;
-  }
-
+function findInShadowRoots(root: Element | ShadowRoot, selector: string): Element | null {
   const children = root.children;
   for (let i = 0; i < children.length; i++) {
     const child = children[i];
@@ -228,13 +418,22 @@ function querySelectorDeep(root: Element | ShadowRoot, selector: string): Elemen
         return found;
       }
     }
-    const nested = querySelectorDeep(child, selector);
-    if (nested) {
-      return nested;
+    if (child.children.length > 0) {
+      const nested = findInShadowRoots(child, selector);
+      if (nested) {
+        return nested;
+      }
     }
   }
-
   return null;
+}
+
+function querySelectorDeep(root: Element | ShadowRoot, selector: string): Element | null {
+  const direct = root.querySelector(selector);
+  if (direct) {
+    return direct;
+  }
+  return findInShadowRoots(root, selector);
 }
 
 /**
@@ -260,8 +459,26 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
 
     const doc = inject(DOCUMENT);
     const destroyRef = inject(DestroyRef);
+    const ngZone = inject(NgZone, { optional: true });
     const autoFocus = options?.autoFocus ?? true;
     const restoreFocus = options?.restoreFocus ?? true;
+    const runOutsideAngular = options?.runOutsideAngular !== false;
+
+    const runOutside = (fn: () => void): void => {
+      if (runOutsideAngular && ngZone) {
+        ngZone.runOutsideAngular(fn);
+      } else {
+        fn();
+      }
+    };
+
+    const runInside = (fn: () => void): void => {
+      if (runOutsideAngular && ngZone) {
+        ngZone.run(fn);
+      } else {
+        fn();
+      }
+    };
 
     let previouslyFocusedElement: HTMLElement | null = null;
     let addedTabindexContainer: Element | null = null;
@@ -334,7 +551,10 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
       }
 
       if (event.key === 'Escape') {
-        options?.onEscape?.(event);
+        const onEscape = options?.onEscape;
+        if (onEscape) {
+          runInside(() => onEscape(event));
+        }
         return;
       }
 
@@ -378,7 +598,9 @@ export function injectFocusTrap(target: ElementInput, options?: FocusTrapOptions
       const activeEl = getDeepActiveElement(doc);
       previouslyFocusedElement = activeEl && isFocusableElement(activeEl) ? activeEl : null;
 
-      doc.addEventListener('keydown', handleKeyDown);
+      runOutside(() => {
+        doc.addEventListener('keydown', handleKeyDown);
+      });
       isActive.set(true);
 
       if (autoFocus) {
