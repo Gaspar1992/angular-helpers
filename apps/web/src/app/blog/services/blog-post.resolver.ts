@@ -4,6 +4,7 @@ import { inject, makeStateKey, PLATFORM_ID, TransferState } from '@angular/core'
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { type ResolveFn, ActivatedRouteSnapshot } from '@angular/router';
 import { catchError, of, switchMap, type Observable } from 'rxjs';
+import { LocaleService } from '../../core/services/locale.service';
 import {
   SeoService,
   type SeoAlternateLink,
@@ -251,6 +252,7 @@ export interface FetchBlogPostOptions {
   cache?: BlogPostCacheService;
   transferState?: TransferState;
   isServer?: boolean;
+  locale?: LocaleService;
   loadParser?: () => Promise<typeof import('./blog-markdown-parser')>;
   prepareInternalUrl?: (path: string) => string;
 }
@@ -363,11 +365,12 @@ export function fetchBlogPost(
     return of({ status: 'not-found', slug });
   }
 
-  const { cache, transferState, isServer = false } = options;
+  const { cache, transferState, isServer = false, locale } = options;
   const loadParser = options.loadParser ?? (() => import('./blog-markdown-parser'));
 
   const cached = cache?.get(slug);
   if (cached) {
+    locale?.registerBlogLocaleMetadata([cached.meta]);
     updateBlogPostSeo(seo, slug, cached.meta);
     return of({ status: 'found', post: cached });
   }
@@ -384,6 +387,7 @@ export function fetchBlogPost(
         toc: transferred.toc,
       };
       cache?.set(slug, data);
+      locale?.registerBlogLocaleMetadata([data.meta]);
       updateBlogPostSeo(seo, slug, data.meta);
       return of({ status: 'found', post: data });
     }
@@ -470,6 +474,7 @@ export function fetchBlogPost(
         }
 
         cache?.set(slug, data);
+        locale?.registerBlogLocaleMetadata([data.meta]);
         updateBlogPostSeo(seo, slug, data.meta);
 
         return { status: 'found', post: data };
@@ -493,10 +498,13 @@ export const blogPostResolver: ResolveFn<BlogPostResolution> = (route: Activated
   const transferState = inject(TransferState);
   const platformId = inject(PLATFORM_ID);
   const location = inject(Location);
+  const locale = inject(LocaleService);
+  locale.registerBlogLocaleMetadata(BLOG_POSTS);
   return fetchBlogPost(slug, http, sanitizer, seo, {
     cache,
     transferState,
     isServer: isPlatformServer(platformId),
+    locale,
     prepareInternalUrl: (path) => location.prepareExternalUrl(path),
   });
 };

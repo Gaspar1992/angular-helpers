@@ -66,9 +66,11 @@ export interface ClonedAiSession {
 
 export interface AiSessionController {
   readonly availability: Signal<AiAvailability>;
+  readonly availabilitySettled: Signal<boolean>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
+  whenAvailabilitySettled(): Promise<void>;
   resolveProvider(): Promise<ResolvedAiProviderCandidate | null>;
   ensureSession(initialPrompts?: readonly AiPromptMessage[]): Promise<AiSession>;
   hasPendingSession(): boolean;
@@ -131,7 +133,12 @@ export function createAiSessionControllerFromDeps(
     onSessionCreated,
   } = deps;
 
+  const isBrowser = isPlatformBrowser(platformId);
+  const ssrEnabled = options.ssr ?? deps.ssrEnabled ?? false;
+  const canExecute = isBrowser || ssrEnabled;
+
   const availability = signal<AiAvailability>(deps.initialAvailability ?? 'unavailable');
+  const availabilitySettled = signal<boolean>(!canExecute || Boolean(deps.initialSession));
   const providerKind = signal<AiProviderKind>(deps.initialProviderKind ?? 'none');
   const activeProviderId = signal<string | null>(
     deps.initialProviderId ?? deps.initialProvider?.id ?? null,
@@ -145,10 +152,34 @@ export function createAiSessionControllerFromDeps(
   let sessionAbortController: AbortController | null = null;
   let sessionEpoch = 0;
   let destroyed = false;
+  const availabilityWaiters = new Set<() => void>();
 
-  const isBrowser = isPlatformBrowser(platformId);
-  const ssrEnabled = options.ssr ?? deps.ssrEnabled ?? false;
-  const canExecute = isBrowser || ssrEnabled;
+  function flushAvailabilityWaiters(): void {
+    if (availabilityWaiters.size === 0) {
+      return;
+    }
+    const waiters = Array.from(availabilityWaiters);
+    availabilityWaiters.clear();
+    for (const wake of waiters) {
+      wake();
+    }
+  }
+
+  function markAvailabilitySettled(): void {
+    if (!availabilitySettled()) {
+      availabilitySettled.set(true);
+    }
+    flushAvailabilityWaiters();
+  }
+
+  function whenAvailabilitySettled(): Promise<void> {
+    if (destroyed || availabilitySettled() || !pendingProvider) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      availabilityWaiters.add(resolve);
+    });
+  }
   const availabilityOpts = buildAvailabilityOptions(options);
   const rawProviders = collectRegisteredAiProviders(
     builtInProvider,
@@ -176,6 +207,7 @@ export function createAiSessionControllerFromDeps(
 
   function resolveProvider(): Promise<ResolvedAiProviderCandidate | null> {
     if (destroyed) {
+      flushAvailabilityWaiters();
       return Promise.resolve(null);
     }
 
@@ -184,6 +216,7 @@ export function createAiSessionControllerFromDeps(
       providerKind.set('none');
       activeProviderId.set(null);
       activeProvider = null;
+      markAvailabilitySettled();
       return Promise.resolve(null);
     }
 
@@ -197,9 +230,11 @@ export function createAiSessionControllerFromDeps(
       providerKind.set('none');
       activeProviderId.set(null);
       activeProvider = null;
+      markAvailabilitySettled();
       return Promise.resolve(null);
     }
 
+    availabilitySettled.set(false);
     const epoch = sessionEpoch;
     const probeSignal = probeManager.getSignal();
     const probe = resolveAiProviderFromCandidates(candidates, probeManager.probeAvailability, {
@@ -220,16 +255,20 @@ export function createAiSessionControllerFromDeps(
           activeProviderId.set(null);
           activeProvider = null;
         }
+        markAvailabilitySettled();
       },
     });
 
     pendingProvider = probe;
-    const clearPendingProvider = (): void => {
+    const onProbeSettled = (): void => {
       if (pendingProvider === probe) {
         pendingProvider = null;
       }
+      if (!destroyed && epoch === sessionEpoch && !probeSignal.aborted) {
+        markAvailabilitySettled();
+      }
     };
-    probe.then(clearPendingProvider, clearPendingProvider);
+    probe.then(onProbeSettled, onProbeSettled);
     return probe;
   }
 
@@ -361,6 +400,7 @@ export function createAiSessionControllerFromDeps(
     pendingSession = null;
     probeManager.abortActiveProbes();
     pendingProvider = null;
+    flushAvailabilityWaiters();
   }
 
   function resetSession(): void {
@@ -374,9 +414,12 @@ export function createAiSessionControllerFromDeps(
     activeSession = null;
     activeProvider = null;
     downloadProgress.set(null);
+    availabilitySettled.set(!canExecute || destroyed);
 
     if (canExecute && !destroyed) {
       void resolveProvider().catch(() => undefined);
+    } else {
+      flushAvailabilityWaiters();
     }
   }
 
@@ -431,6 +474,7 @@ export function createAiSessionControllerFromDeps(
     sessionAbortController = null;
     pendingSession = null;
     pendingProvider = null;
+    flushAvailabilityWaiters();
     onDestroyCallback?.();
     activeSession?.destroy();
     activeSession = null;
@@ -528,9 +572,11 @@ export function createAiSessionControllerFromDeps(
 
   return {
     availability: availability.asReadonly(),
+    availabilitySettled: availabilitySettled.asReadonly(),
     providerKind: providerKind.asReadonly(),
     activeProviderId: activeProviderId.asReadonly(),
     downloadProgress: downloadProgress.asReadonly(),
+    whenAvailabilitySettled,
     resolveProvider,
     ensureSession,
     hasPendingSession: () => pendingSession !== null || sessionAbortController !== null,

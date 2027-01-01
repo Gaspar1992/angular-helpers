@@ -137,6 +137,24 @@ export interface FormatRagContextOptions {
   readonly includeScore?: boolean;
 }
 
+/** Named embedding provider entry registered via `AI_EMBEDDING_PROVIDERS` (`multi: true`). */
+export interface AiRegisteredEmbeddingProvider {
+  readonly id: string;
+  readonly provider: AiEmbeddingProvider;
+}
+
+/** Named embedding provider registration descriptor accepted by `withEmbeddingProviders()`. */
+export interface NamedEmbeddingProviderConfig {
+  readonly id: string;
+  readonly provider: AiEmbeddingProvider | (() => AiEmbeddingProvider);
+}
+
+/** Registration entry accepted by `withEmbeddingProviders()`. */
+export type EmbeddingProviderRegistration =
+  | AiEmbeddingProvider
+  | (() => AiEmbeddingProvider)
+  | NamedEmbeddingProviderConfig;
+
 /** Options for `injectEmbedding()`. */
 export interface InjectEmbeddingOptions {
   /** Optional explicit embedding provider overriding `AI_EMBEDDING_PROVIDER`. */
@@ -189,6 +207,24 @@ export interface InjectRagRetrieverOptions<
   readonly formatContext?: (results: readonly AiVectorSearchResult<TMetadata>[]) => string;
   /** Optional default embedding options forwarded to `provider.embed()`. */
   readonly embeddingOptions?: Omit<AiEmbeddingOptions, 'signal'>;
+  /**
+   * Opts this retriever into or out of server-side (SSR) reactive query execution.
+   * Defaults to the DI-configured `AI_SSR_SUPPORT` token (`false` unless `withSsrSupport()`
+   * is passed to `provideAi()`).
+   */
+  readonly ssr?: boolean;
+  /**
+   * Optional deterministic `TransferState` key used to transfer server-rendered
+   * retrieval results to the browser without triggering a duplicate embedding call.
+   * When omitted, a deterministic hash key is derived from the query and retrieval options.
+   */
+  readonly transferKey?: string;
+  /**
+   * Optional timeout in milliseconds guarding server-side reactive retrieval inside
+   * `PendingTasks.run()`. Defaults to `AI_SSR_TIMEOUT_MS` (or `10_000` ms).
+   * Set to `0` or a negative value to disable the timeout guard.
+   */
+  readonly ssrTimeoutMs?: number;
 }
 
 /** Options for indexing raw text into a vector store via `AiRagRetrieverHandle.indexText()`. */

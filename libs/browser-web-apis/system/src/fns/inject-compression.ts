@@ -2,19 +2,11 @@ import { DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/c
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import type { CompressionFormat } from '../services/compression.service';
-
-interface CompressionStreamCtor {
-  new (format: CompressionFormat): GenericTransformStream;
-}
-
-interface DecompressionStreamCtor {
-  new (format: CompressionFormat): GenericTransformStream;
-}
-
-interface GlobalWithCompression {
-  CompressionStream?: CompressionStreamCtor;
-  DecompressionStream?: DecompressionStreamCtor;
-}
+import {
+  getCompressionGlobals,
+  hasCompressionStreamsApi,
+  runTransformStream,
+} from '../utils/compression-stream.internal';
 
 export interface CompressionRef {
   /** True when `CompressionStream` and `DecompressionStream` are available. */
@@ -29,36 +21,6 @@ export interface CompressionRef {
   decompressString(data: Uint8Array | ArrayBuffer, format?: CompressionFormat): Promise<string>;
 }
 
-async function runTransformStream(
-  data: Uint8Array | ArrayBuffer,
-  stream: GenericTransformStream,
-): Promise<Uint8Array> {
-  const writer = stream.writable.getWriter();
-  const writePromise = writer.write(data instanceof Uint8Array ? data : new Uint8Array(data));
-  const closePromise = writer.close();
-
-  const reader = stream.readable.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const chunk = value as Uint8Array;
-    chunks.push(chunk);
-    total += chunk.byteLength;
-  }
-  await writePromise;
-  await closePromise;
-
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return result;
-}
-
 /**
  * Signal-first injection primitive for the Compression Streams API
  * (`CompressionStream` / `DecompressionStream`).
@@ -70,11 +32,8 @@ export function injectCompression(options?: InjectorOptions): CompressionRef {
     const destroyRef = inject(DestroyRef);
     const isBrowser = isPlatformBrowser(platformId);
 
-    const g = globalThis as unknown as GlobalWithCompression;
-    const supported =
-      isBrowser &&
-      typeof g.CompressionStream === 'function' &&
-      typeof g.DecompressionStream === 'function';
+    const globals = getCompressionGlobals();
+    const supported = isBrowser && hasCompressionStreamsApi(globals);
 
     const isSupported = signal<boolean>(supported);
     const busy = signal<boolean>(false);
@@ -85,11 +44,14 @@ export function injectCompression(options?: InjectorOptions): CompressionRef {
       disposed = true;
     });
 
-    const compress = async (
+    const runOperation = async (
+      ctorKey: 'CompressionStream' | 'DecompressionStream',
+      fallbackError: string,
       data: Uint8Array | ArrayBuffer,
       format: CompressionFormat = 'gzip',
     ): Promise<Uint8Array> => {
-      if (!supported || !g.CompressionStream) {
+      const StreamCtor = globals[ctorKey];
+      if (!supported || !StreamCtor) {
         const message = 'Compression Streams API not supported in this browser';
         if (!disposed) error.set(message);
         throw new Error(message);
@@ -99,11 +61,11 @@ export function injectCompression(options?: InjectorOptions): CompressionRef {
         error.set(null);
       }
       try {
-        const stream = new g.CompressionStream(format);
+        const stream = new StreamCtor(format);
         return await runTransformStream(data, stream);
       } catch (err) {
         if (!disposed) {
-          error.set(err instanceof Error ? err.message : 'Compression failed');
+          error.set(err instanceof Error ? err.message : fallbackError);
         }
         throw err;
       } finally {
@@ -111,31 +73,16 @@ export function injectCompression(options?: InjectorOptions): CompressionRef {
       }
     };
 
-    const decompress = async (
+    const compress = (
       data: Uint8Array | ArrayBuffer,
       format: CompressionFormat = 'gzip',
-    ): Promise<Uint8Array> => {
-      if (!supported || !g.DecompressionStream) {
-        const message = 'Compression Streams API not supported in this browser';
-        if (!disposed) error.set(message);
-        throw new Error(message);
-      }
-      if (!disposed) {
-        busy.set(true);
-        error.set(null);
-      }
-      try {
-        const stream = new g.DecompressionStream(format);
-        return await runTransformStream(data, stream);
-      } catch (err) {
-        if (!disposed) {
-          error.set(err instanceof Error ? err.message : 'Decompression failed');
-        }
-        throw err;
-      } finally {
-        if (!disposed) busy.set(false);
-      }
-    };
+    ): Promise<Uint8Array> => runOperation('CompressionStream', 'Compression failed', data, format);
+
+    const decompress = (
+      data: Uint8Array | ArrayBuffer,
+      format: CompressionFormat = 'gzip',
+    ): Promise<Uint8Array> =>
+      runOperation('DecompressionStream', 'Decompression failed', data, format);
 
     const compressString = async (
       value: string,

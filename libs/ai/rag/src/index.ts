@@ -8,6 +8,7 @@ export type {
   AiEmbeddingUsage,
   AiEmbeddingVector,
   AiRagRetrieverHandle,
+  AiRegisteredEmbeddingProvider,
   AiVectorDocument,
   AiVectorMetadataFilter,
   AiVectorQueryOptions,
@@ -15,6 +16,7 @@ export type {
   AiVectorStore,
   ChunkTextOptions,
   CreateRagRetrievalToolOptions,
+  EmbeddingProviderRegistration,
   FormatRagContextOptions,
   InMemoryVectorStore,
   InMemoryVectorStoreOptions,
@@ -22,11 +24,17 @@ export type {
   IndexTextOptions,
   InjectEmbeddingOptions,
   InjectRagRetrieverOptions,
+  NamedEmbeddingProviderConfig,
   RagRetrievalToolResult,
   TextChunk,
 } from './rag.types';
 
-export { AI_EMBEDDING_PROVIDER, withEmbeddingProvider } from './providers/rag.providers';
+export {
+  AI_EMBEDDING_PROVIDER,
+  AI_EMBEDDING_PROVIDERS,
+  withEmbeddingProvider,
+  withEmbeddingProviders,
+} from './providers/rag.providers';
 export {
   cosineSimilarity,
   dotProduct,

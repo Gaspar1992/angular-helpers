@@ -14,7 +14,7 @@ export interface DocTab {
     <div
       class="tabs-container"
       role="tablist"
-      [attr.aria-label]="ariaLabel()"
+      aria-label="Content tabs"
       appRovingFocus="horizontal"
       (activeIndexChange)="onIndexChange($event)"
     >
@@ -97,7 +97,6 @@ export interface DocTab {
 export class DocsTabsComponent {
   readonly tabs = input.required<DocTab[]>();
   readonly activeTab = input.required<string>();
-  readonly ariaLabel = input('Content tabs');
   readonly tabChange = output<string>();
 
   protected onIndexChange(index: number): void {

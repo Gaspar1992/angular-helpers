@@ -10,7 +10,7 @@ import type {
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
-import { encodeImagePart, hasMediaParts, messagesHaveMediaParts } from '../media-encoding';
+import { encodeImagePart, hasMediaParts } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import {
   AiProviderUnsupportedModalityError,
@@ -27,6 +27,7 @@ import {
   serializeFunctionTools,
 } from '../tool-utils';
 import {
+  buildMultimodalWireRequest,
   buildWireChunk,
   buildWireUsage,
   mapPlainPromptMessages,
@@ -217,78 +218,31 @@ export const ollamaWireDriver = defineAiProviderDriver<OllamaProviderConfig>({
   streamFormat: 'ndjson',
   supportsToolCalling: true,
   supportedModalities: ['text', 'image'],
-  buildRequest({
-    config,
-    messages,
-    normalizedMessages,
-    normalizedChatParts,
-    chatMessages,
-    tools,
-    options,
-    sampling,
-    responseConstraint,
-    stream,
-  }) {
-    if (chatMessages && normalizedChatParts !== undefined) {
-      const serializedMessages = chatMessages.map((msg) =>
-        serializeOllamaChatMessageSync(msg, normalizedChatParts),
-      );
-      return assembleOllamaRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!chatMessages && normalizedMessages) {
-      const serializedMessages = normalizedMessages.map((msg) => ({
-        role: msg.role,
-        ...serializeOllamaWireParts(msg.content),
-      }));
-      return assembleOllamaRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!messagesHaveMediaParts(messages, chatMessages)) {
-      const serializedMessages = chatMessages
-        ? chatMessages.map((msg) => serializeOllamaChatMessageSync(msg))
-        : mapPlainPromptMessages(messages);
-      return assembleOllamaRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    return (async () => {
-      const serializedMessages = chatMessages
-        ? await Promise.all(chatMessages.map(serializeOllamaChatMessageAsync))
-        : await Promise.all(messages.map(serializeOllamaPromptMessageAsync));
-      return assembleOllamaRequest(
-        config,
-        serializedMessages,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    })();
+  buildRequest(ctx) {
+    return buildMultimodalWireRequest(ctx, {
+      serializeChatSync: (chatMessages, normalizedChatParts) =>
+        chatMessages.map((msg) => serializeOllamaChatMessageSync(msg, normalizedChatParts)),
+      serializeNormalized: (normalizedMessages) =>
+        normalizedMessages.map((msg) => ({
+          role: msg.role,
+          ...serializeOllamaWireParts(msg.content),
+        })),
+      serializePlainPrompt: mapPlainPromptMessages,
+      serializeChatAsync: (chatMessages) =>
+        Promise.all(chatMessages.map(serializeOllamaChatMessageAsync)),
+      serializePromptAsync: (messages) =>
+        Promise.all(messages.map(serializeOllamaPromptMessageAsync)),
+      assemble: (serializedMessages) =>
+        assembleOllamaRequest(
+          ctx.config,
+          serializedMessages,
+          ctx.options,
+          ctx.sampling,
+          ctx.tools,
+          ctx.responseConstraint,
+          ctx.stream,
+        ),
+    });
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {

@@ -17,7 +17,6 @@ describe('DocsTabsComponent', () => {
     const fixture = TestBed.createComponent(DocsTabsComponent);
     fixture.componentRef.setInput('tabs', tabs);
     fixture.componentRef.setInput('activeTab', 'example');
-    fixture.componentRef.setInput('ariaLabel', 'Custom tabs');
 
     const emitSpy = vi.fn();
     fixture.componentInstance.tabChange.subscribe(emitSpy);
@@ -25,7 +24,7 @@ describe('DocsTabsComponent', () => {
     fixture.detectChanges();
 
     const tablist = fixture.nativeElement.querySelector('[role="tablist"]');
-    expect(tablist.getAttribute('aria-label')).toBe('Custom tabs');
+    expect(tablist.getAttribute('aria-label')).toBe('Content tabs');
 
     const buttons: NodeListOf<HTMLButtonElement> =
       fixture.nativeElement.querySelectorAll('button[role="tab"]');

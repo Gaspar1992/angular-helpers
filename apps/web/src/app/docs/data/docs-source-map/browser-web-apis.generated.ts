@@ -46,12 +46,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/compression': {
     sourcePath: 'libs/browser-web-apis/system/src/services/compression.service.ts',
-    startLine: 28,
-    endLine: 117,
+    startLine: 20,
+    endLine: 77,
     fnSource: {
       sourcePath: 'libs/browser-web-apis/system/src/fns/inject-compression.ts',
-      startLine: 67,
-      endLine: 163,
+      startLine: 29,
+      endLine: 110,
     },
   },
   '/docs/browser-web-apis/copy-button-directive': {
@@ -141,8 +141,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-display-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-display-media.ts',
-    startLine: 46,
-    endLine: 161,
+    startLine: 39,
+    endLine: 91,
   },
   '/docs/browser-web-apis/inject-document-title': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-document-title.ts',
@@ -151,8 +151,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-drop-zone': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-drop-zone.ts',
-    startLine: 101,
-    endLine: 279,
+    startLine: 141,
+    endLine: 393,
   },
   '/docs/browser-web-apis/inject-element-bounding': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-element-bounding.ts',
@@ -171,8 +171,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-focus-trap': {
     sourcePath: 'libs/browser-web-apis/a11y/src/fns/inject-focus-trap.ts',
-    startLine: 247,
-    endLine: 415,
+    startLine: 446,
+    endLine: 637,
   },
   '/docs/browser-web-apis/inject-infinite-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-infinite-scroll.ts',
@@ -221,8 +221,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-scroll': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll.ts',
-    startLine: 339,
-    endLine: 757,
+    startLine: 365,
+    endLine: 807,
   },
   '/docs/browser-web-apis/inject-scroll-lock': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-scroll-lock.ts',
@@ -231,8 +231,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-user-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-user-media.ts',
-    startLine: 63,
-    endLine: 176,
+    startLine: 46,
+    endLine: 99,
   },
   '/docs/browser-web-apis/inject-view-transition': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-view-transition.ts',

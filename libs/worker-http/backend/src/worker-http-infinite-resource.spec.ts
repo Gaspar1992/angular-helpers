@@ -18,11 +18,13 @@ import {
   provideHttpClient,
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import * as workerInterceptors from '@angular-helpers/worker-http/interceptors';
 
 import { workerHttpInfiniteResource } from './worker-http-infinite-resource';
 import { workerHttpMutation } from './worker-http-mutation';
 import { WorkerHttpBackend } from './worker-http-backend';
+import type { WorkerHttpCacheInvalidationEvent } from './worker-http-backend.types';
 import { WorkerHttpClient } from './worker-http-client';
 import {
   provideWorkerHttpClient,
@@ -876,5 +878,395 @@ describe('workerHttpInfiniteResource — cacheInvalidations$ & WORKER_HTTP_RESOU
     expect(feed.pages()).toEqual([{ items: ['a', 'b'], nextCursor: null }]);
     expect(feed.pageParams()).toEqual([null]);
     expect(feed.hasNextPage()).toBe(false);
+  });
+
+  it('coalesces 10 burst cacheInvalidations$ events in the same tick on a 3-page resource into 3 requests and 0 aborts', async () => {
+    let version = 1;
+    let abortedCount = 0;
+    const requestedUrls: string[] = [];
+
+    const mockFetchBackend: Partial<FetchBackend> = {
+      handle: (req) => {
+        requestedUrls.push(req.urlWithParams);
+        const cursor = req.params.get('cursor');
+        return new Observable((subscriber) => {
+          let completed = false;
+          const timer = setTimeout(() => {
+            completed = true;
+            if (!cursor) {
+              subscriber.next(
+                new HttpResponse({
+                  status: 200,
+                  body: { items: [`p1-v${version}`], nextCursor: `c2-v${version}` },
+                }),
+              );
+            } else if (cursor.startsWith('c2-')) {
+              subscriber.next(
+                new HttpResponse({
+                  status: 200,
+                  body: { items: [`p2-v${version}`], nextCursor: `c3-v${version}` },
+                }),
+              );
+            } else {
+              subscriber.next(
+                new HttpResponse({
+                  status: 200,
+                  body: { items: [`p3-v${version}`], nextCursor: null },
+                }),
+              );
+            }
+            subscriber.complete();
+          }, 0);
+          return () => {
+            clearTimeout(timer);
+            if (!completed) {
+              abortedCount += 1;
+            }
+          };
+        });
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(withWorkerFallback('main-thread')),
+        { provide: FetchBackend, useValue: mockFetchBackend },
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const client = TestBed.inject(WorkerHttpClient);
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        (cursor) => ({
+          url: '/api/burst-feed',
+          params: cursor ? { cursor } : undefined,
+          workerContext: { cacheTags: ['burst'] },
+        }),
+        {
+          initialPageParam: null,
+          getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 15));
+    await appRef.whenStable();
+    await feed.fetchNextPage();
+    await feed.fetchNextPage();
+    expect(feed.pages()).toHaveLength(3);
+
+    version = 2;
+    requestedUrls.length = 0;
+    abortedCount = 0;
+
+    // Emit 10 matching invalidations in the same tick
+    await Promise.all(
+      Array.from({ length: 10 }, () => client.invalidateCache({ tags: ['burst'] })),
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    await appRef.whenStable();
+
+    expect(abortedCount).toBe(0);
+    expect(requestedUrls).toEqual([
+      '/api/burst-feed',
+      '/api/burst-feed?cursor=c2-v2',
+      '/api/burst-feed?cursor=c3-v2',
+    ]);
+    expect(feed.pages()).toEqual([
+      { items: ['p1-v2'], nextCursor: 'c2-v2' },
+      { items: ['p2-v2'], nextCursor: 'c3-v2' },
+      { items: ['p3-v2'], nextCursor: null },
+    ]);
+    expect(feed.status()).toBe('resolved');
+  });
+
+  it('triggers separate revalidation cycles for invalidations separated by macrotasks', async () => {
+    let version = 1;
+    const requestedUrls: string[] = [];
+
+    const mockFetchBackend: Partial<FetchBackend> = {
+      handle: (req) => {
+        requestedUrls.push(req.urlWithParams);
+        return of(
+          new HttpResponse({
+            status: 200,
+            body: { items: [`v${version}`], nextCursor: null },
+          }),
+        );
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(withWorkerFallback('main-thread')),
+        { provide: FetchBackend, useValue: mockFetchBackend },
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const client = TestBed.inject(WorkerHttpClient);
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        () => ({
+          url: '/api/macro-feed',
+          workerContext: { cacheTags: ['macro'] },
+        }),
+        {
+          initialPageParam: null,
+          getNextPageParam: () => undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(feed.pages()).toEqual([{ items: ['v1'], nextCursor: null }]);
+
+    requestedUrls.length = 0;
+    version = 2;
+    await client.invalidateCache({ tags: ['macro'] });
+    await new Promise((r) => setTimeout(r, 0));
+    await appRef.whenStable();
+    expect(feed.pages()).toEqual([{ items: ['v2'], nextCursor: null }]);
+
+    version = 3;
+    await client.invalidateCache({ tags: ['macro'] });
+    await new Promise((r) => setTimeout(r, 0));
+    await appRef.whenStable();
+
+    expect(requestedUrls).toEqual(['/api/macro-feed', '/api/macro-feed']);
+    expect(feed.pages()).toEqual([{ items: ['v3'], nextCursor: null }]);
+  });
+
+  it('reuses precompiled backend filters across mounted resources and falls back to compileCacheInvalidationFilter for synthetic events', async () => {
+    let version = 1;
+
+    const mockFetchBackend: Partial<FetchBackend> = {
+      handle: (req) =>
+        of(
+          new HttpResponse({
+            status: 200,
+            body: { items: [`${req.url}-v${version}`], nextCursor: null },
+          }),
+        ),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(withWorkerFallback('main-thread')),
+        { provide: FetchBackend, useValue: mockFetchBackend },
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const client = TestBed.inject(WorkerHttpClient);
+    const backend = TestBed.inject(HttpBackend) as WorkerHttpBackend;
+
+    const feeds = Array.from({ length: 5 }, (_, idx) =>
+      TestBed.runInInjectionContext(() =>
+        workerHttpInfiniteResource<CursorPage, string | null>(
+          () => ({
+            url: `/api/shared-filter/${idx}`,
+            workerContext: { cacheTags: ['shared-filter'] },
+          }),
+          {
+            initialPageParam: null,
+            getNextPageParam: () => undefined,
+          },
+        ),
+      ),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+
+    const compileSpy = vi.spyOn(workerInterceptors, 'compileCacheInvalidationFilter');
+
+    // Backend invalidateCache compiles the filter once in WorkerHttpBackend and shares it
+    // across all 5 mounted infinite resources (0 fallback compilations per resource instance).
+    version = 2;
+    await client.invalidateCache({ urlPattern: '^/api/shared-filter/\\d+$' });
+    await appRef.whenStable();
+
+    expect(compileSpy).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < feeds.length; i++) {
+      expect(feeds[i].pages()).toEqual([
+        { items: [`/api/shared-filter/${i}-v2`], nextCursor: null },
+      ]);
+    }
+
+    // Synthetic event emitted directly on cacheInvalidationsSubject (absent from WeakMap)
+    // falls back to compileCacheInvalidationFilter and still revalidates.
+    compileSpy.mockClear();
+    version = 3;
+    const subject = (
+      backend as unknown as {
+        cacheInvalidationsSubject: { next(event: WorkerHttpCacheInvalidationEvent): void };
+      }
+    ).cacheInvalidationsSubject;
+
+    subject.next({ filter: { tags: ['shared-filter'] }, evicted: 1 });
+    await Promise.resolve();
+    await appRef.whenStable();
+
+    expect(compileSpy).toHaveBeenCalledTimes(feeds.length);
+    for (let i = 0; i < feeds.length; i++) {
+      expect(feeds[i].pages()).toEqual([
+        { items: [`/api/shared-filter/${i}-v3`], nextCursor: null },
+      ]);
+    }
+
+    compileSpy.mockRestore();
+  });
+
+  it('skips scheduled revalidation when injector is destroyed or resource is reset before microtask flush', async () => {
+    const requestedUrls: string[] = [];
+
+    const mockFetchBackend: Partial<FetchBackend> = {
+      handle: (req) => {
+        requestedUrls.push(req.urlWithParams);
+        return of(
+          new HttpResponse({
+            status: 200,
+            body: { items: [req.url], nextCursor: null },
+          }),
+        );
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(withWorkerFallback('main-thread')),
+        { provide: FetchBackend, useValue: mockFetchBackend },
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const backend = TestBed.inject(HttpBackend) as WorkerHttpBackend;
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+
+    workerHttpInfiniteResource<CursorPage, string | null>(
+      () => ({
+        url: '/api/ephemeral-feed',
+        workerContext: { cacheTags: ['cancel-me'] },
+      }),
+      {
+        injector: childInjector,
+        initialPageParam: null,
+        getNextPageParam: () => undefined,
+      },
+    );
+
+    const resetFeed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        () => ({
+          url: '/api/reset-feed',
+          workerContext: { cacheTags: ['cancel-me'] },
+        }),
+        {
+          initialPageParam: null,
+          getNextPageParam: () => undefined,
+        },
+      ),
+    );
+
+    const survivingFeed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        () => ({
+          url: '/api/surviving-feed',
+          workerContext: { cacheTags: ['cancel-me'] },
+        }),
+        {
+          initialPageParam: null,
+          getNextPageParam: () => undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    requestedUrls.length = 0;
+
+    const subject = (
+      backend as unknown as {
+        cacheInvalidationsSubject: { next(event: WorkerHttpCacheInvalidationEvent): void };
+      }
+    ).cacheInvalidationsSubject;
+
+    // Schedule microtask reload on all 3 feeds, then destroy one and reset another before flush
+    subject.next({ filter: { tags: ['cancel-me'] }, evicted: 1 });
+    childInjector.destroy();
+    resetFeed.reset();
+
+    await Promise.resolve();
+    await appRef.whenStable();
+
+    expect(requestedUrls).toEqual(['/api/surviving-feed']);
+    expect(resetFeed.status()).toBe('idle');
+    expect(survivingFeed.status()).toBe('resolved');
+  });
+
+  it('does not schedule a microtask reload for non-matching worker, tag, or URL invalidations', async () => {
+    const requestedUrls: string[] = [];
+
+    const mockFetchBackend: Partial<FetchBackend> = {
+      handle: (req) => {
+        requestedUrls.push(req.urlWithParams);
+        return of(
+          new HttpResponse({
+            status: 200,
+            body: { items: ['ok'], nextCursor: null },
+          }),
+        );
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(withWorkerFallback('main-thread')),
+        { provide: FetchBackend, useValue: mockFetchBackend },
+      ],
+    });
+
+    const appRef = TestBed.inject(ApplicationRef);
+    const client = TestBed.inject(WorkerHttpClient);
+
+    const feed = TestBed.runInInjectionContext(() =>
+      workerHttpInfiniteResource<CursorPage, string | null>(
+        () => ({
+          url: '/api/scoped-feed',
+          worker: 'api',
+          workerContext: { cacheTags: ['scoped'] },
+        }),
+        {
+          initialPageParam: null,
+          getNextPageParam: () => undefined,
+        },
+      ),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    requestedUrls.length = 0;
+
+    // Non-matching worker, non-matching tag, and non-matching URL must not schedule reload
+    await Promise.all([
+      client.invalidateCache({ tags: ['scoped'] }, { worker: 'other' }),
+      client.invalidateCache({ tags: ['unrelated'] }, { worker: 'api' }),
+      client.invalidateCache({ urlPrefix: '/api/other' }, { worker: 'api' }),
+    ]);
+    await appRef.whenStable();
+    expect(requestedUrls).toEqual([]);
+
+    // Subsequent matching invalidation still schedules and runs cleanly
+    await client.invalidateCache({ tags: ['scoped'] }, { worker: 'api' });
+    await appRef.whenStable();
+    expect(requestedUrls).toEqual(['/api/scoped-feed']);
+    expect(feed.status()).toBe('resolved');
   });
 });

@@ -66,7 +66,7 @@ import { mapFriendlyError } from '../../utils/friendly-error';
           (click)="retry.emit()"
           class="btn btn-sm btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          {{ retryLabel() }}
+          Retry
         </button>
       </div>
     </div>
@@ -74,12 +74,10 @@ import { mapFriendlyError } from '../../utils/friendly-error';
 })
 export class WidgetErrorFallbackComponent {
   readonly error = input<unknown>();
-  readonly title = input<string | undefined>(undefined);
   readonly fallbackTitle = input<string | undefined>(undefined);
   readonly widgetName = input<string | undefined>(undefined);
   readonly homeLink = input<string | null>(null);
   readonly homeLabel = input<string>('Back to Home');
-  readonly retryLabel = input<string>('Retry');
   readonly compact = input<boolean>(false);
 
   readonly retry = output<void>();
@@ -88,10 +86,6 @@ export class WidgetErrorFallbackComponent {
   protected readonly friendly = computed(() => mapFriendlyError(this.error()));
 
   protected readonly resolvedTitle = computed(() => {
-    const explicit = this.title();
-    if (explicit) {
-      return explicit;
-    }
     const mapped = this.friendly();
     if (mapped.kind === 'unknown') {
       const customFallback = this.fallbackTitle();

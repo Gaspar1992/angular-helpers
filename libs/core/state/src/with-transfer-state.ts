@@ -74,6 +74,26 @@ function isBrowserEnvironment(platformId: unknown): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined';
 }
 
+function isShallowEqualRecord(prev: unknown, next: unknown): boolean {
+  if (Object.is(prev, next)) {
+    return true;
+  }
+  if (!isPlainRecord(prev) || !isPlainRecord(next)) {
+    return false;
+  }
+  const prevKeys = Object.keys(prev);
+  const nextKeys = Object.keys(next);
+  if (prevKeys.length !== nextKeys.length) {
+    return false;
+  }
+  for (const key of prevKeys) {
+    if (!Object.prototype.hasOwnProperty.call(next, key) || !Object.is(prev[key], next[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Transfers selected `signalState` slices from SSR to the browser via Angular `TransferState`.
  *
@@ -130,23 +150,45 @@ export function withTransferState<T extends object, TSerialized = Partial<T>>(
 
   const hydratedSignal = signal(false);
   let destroyed = false;
+  let hasSyncedRootState = false;
+  let lastSyncedRootState: T | undefined;
+  let hasLastWrittenSlice = false;
+  let lastWrittenSlice: Partial<T> | undefined;
 
-  const serializeCurrentState = (): boolean => {
+  const writeSnapshot = (current: T, skipIfUnchanged: boolean): boolean => {
     if (destroyed || !isServer || !transferState) {
       return false;
     }
 
     let payload: Partial<T>;
     try {
-      const current = getState(state);
       payload = select ? select(current) : current;
     } catch {
       return false;
     }
 
-    return ɵwriteTransferState<Partial<T>, TSerialized>(transferState, key, payload, {
+    if (skipIfUnchanged && hasLastWrittenSlice && isShallowEqualRecord(lastWrittenSlice, payload)) {
+      return false;
+    }
+
+    const written = ɵwriteTransferState<Partial<T>, TSerialized>(transferState, key, payload, {
       serialize: customSerialize,
     });
+    if (written) {
+      hasLastWrittenSlice = true;
+      lastWrittenSlice = payload;
+    }
+    return written;
+  };
+
+  const serializeCurrentState = (): boolean => {
+    if (destroyed || !isServer || !transferState) {
+      return false;
+    }
+    const current = getState(state);
+    hasSyncedRootState = true;
+    lastSyncedRootState = current;
+    return writeSnapshot(current, false);
   };
 
   const hydrateFromTransferState = (): boolean => {
@@ -202,8 +244,13 @@ export function withTransferState<T extends object, TSerialized = Partial<T>>(
     effectRef = executeInContext(() =>
       effect(() => {
         // Track state updates on the server so TransferState stays in sync after patchState
-        state[STATE_SOURCE]();
-        serializeCurrentState();
+        const current = state[STATE_SOURCE]();
+        if (hasSyncedRootState && Object.is(current, lastSyncedRootState)) {
+          return;
+        }
+        hasSyncedRootState = true;
+        lastSyncedRootState = current;
+        writeSnapshot(current, true);
       }),
     );
   } else if (isBrowser && transferState) {

@@ -14,7 +14,6 @@ import {
   encodeAudioPart,
   encodeImagePart,
   hasMediaParts,
-  messagesHaveMediaParts,
   wirePartsToText,
 } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
@@ -27,7 +26,12 @@ import type {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireChunk, buildWireUsage } from './driver-utils';
+import {
+  buildMultimodalWireRequest,
+  buildWireChunk,
+  buildWireUsage,
+  partitionSystemMessages,
+} from './driver-utils';
 
 interface GeminiContentEntry {
   readonly role: 'user' | 'model';
@@ -468,109 +472,49 @@ export const geminiWireDriver = defineAiProviderDriver<GeminiProviderConfig>({
   streamFormat: 'sse',
   supportsToolCalling: true,
   supportedModalities: ['text', 'image', 'audio'],
-  buildRequest({
-    config,
-    messages,
-    normalizedMessages,
-    normalizedChatParts,
-    chatMessages,
-    tools,
-    options,
-    sampling,
-    responseConstraint,
-    stream,
-  }) {
+  buildRequest(ctx) {
     const systemParts: Array<{ text: string }> = [];
 
-    if (chatMessages && normalizedChatParts !== undefined) {
-      const contents = serializeGeminiChatMessagesSync(
-        chatMessages,
-        systemParts,
-        normalizedChatParts,
-      );
-      return assembleGeminiRequest(
-        config,
-        contents,
-        systemParts,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!chatMessages && normalizedMessages) {
-      const contents: GeminiContentEntry[] = [];
-      for (const msg of normalizedMessages) {
-        if (msg.role === 'system') {
-          systemParts.push({
+    return buildMultimodalWireRequest<GeminiProviderConfig, GeminiContentEntry[]>(ctx, {
+      serializeChatSync: (chatMessages, normalizedChatParts) =>
+        serializeGeminiChatMessagesSync(chatMessages, systemParts, normalizedChatParts),
+      serializeNormalized: (normalizedMessages) =>
+        partitionSystemMessages(
+          normalizedMessages,
+          systemParts,
+          (msg) => ({
             text: typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
-          });
-        } else {
-          contents.push({
+          }),
+          (msg) => ({
             role: msg.role === 'assistant' ? 'model' : 'user',
             parts: serializeGeminiContentParts(msg.content),
-          });
-        }
-      }
-      return assembleGeminiRequest(
-        config,
-        contents,
-        systemParts,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!messagesHaveMediaParts(messages, chatMessages)) {
-      let contents: GeminiContentEntry[];
-      if (chatMessages) {
-        contents = serializeGeminiChatMessagesSync(chatMessages, systemParts);
-      } else {
-        contents = [];
-        for (const msg of messages) {
-          const text = promptInputToText(msg);
-          if (msg.role === 'system') {
-            systemParts.push({ text });
-          } else {
-            contents.push({
-              role: msg.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text }],
-            });
-          }
-        }
-      }
-      return assembleGeminiRequest(
-        config,
-        contents,
-        systemParts,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    return (async () => {
-      const contents = chatMessages
-        ? await serializeGeminiChatMessagesAsync(chatMessages, systemParts)
-        : await serializeGeminiPromptMessagesAsync(messages, systemParts);
-      return assembleGeminiRequest(
-        config,
-        contents,
-        systemParts,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    })();
+          }),
+        ),
+      serializePlainPrompt: (messages) =>
+        partitionSystemMessages(
+          messages,
+          systemParts,
+          (msg) => ({ text: promptInputToText(msg) }),
+          (msg) => ({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: promptInputToText(msg) }],
+          }),
+        ),
+      serializeChatAsync: (chatMessages) =>
+        serializeGeminiChatMessagesAsync(chatMessages, systemParts),
+      serializePromptAsync: (messages) => serializeGeminiPromptMessagesAsync(messages, systemParts),
+      assemble: (contents) =>
+        assembleGeminiRequest(
+          ctx.config,
+          contents,
+          systemParts,
+          ctx.options,
+          ctx.sampling,
+          ctx.tools,
+          ctx.responseConstraint,
+          ctx.stream,
+        ),
+    });
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {

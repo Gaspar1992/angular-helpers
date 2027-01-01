@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -634,6 +634,18 @@ describe('AppNavComponent', () => {
     expect(mobileBlogLink?.getAttribute('href')).toBe('/es/blog');
 
     // On a bilingual Spanish post -> Blog points to /es/blog and remains active, switcher targets English alternateSlug
+    locale.registerBlogLocaleMetadata([
+      {
+        slug: 'core-forms-reactive-signal-bridges-es',
+        lang: 'es',
+        alternateSlug: 'core-forms-reactive-signal-bridges',
+      },
+      {
+        slug: 'core-forms-reactive-signal-bridges',
+        lang: 'en',
+        alternateSlug: 'core-forms-reactive-signal-bridges-es',
+      },
+    ]);
     await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -657,5 +669,118 @@ describe('AppNavComponent', () => {
     expect(getLangLink().getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges-es');
     expect(getLangLink().getAttribute('hreflang')).toBe('es');
     expect(getLangLink().getAttribute('lang')).toBe('es');
+  });
+
+  describe('search shortcut platform detection', () => {
+    function withNavigatorOverrides(
+      overrides: { userAgentData?: { platform?: string } | undefined; userAgent?: string },
+      run: () => void,
+    ): void {
+      const originalUserAgentData = Object.getOwnPropertyDescriptor(navigator, 'userAgentData');
+      const originalUserAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+
+      if ('userAgentData' in overrides) {
+        Object.defineProperty(navigator, 'userAgentData', {
+          configurable: true,
+          value: overrides.userAgentData,
+        });
+      }
+      if ('userAgent' in overrides) {
+        Object.defineProperty(navigator, 'userAgent', {
+          configurable: true,
+          value: overrides.userAgent,
+        });
+      }
+
+      try {
+        run();
+      } finally {
+        if ('userAgentData' in overrides) {
+          if (originalUserAgentData) {
+            Object.defineProperty(navigator, 'userAgentData', originalUserAgentData);
+          } else {
+            delete (navigator as Navigator & { userAgentData?: unknown }).userAgentData;
+          }
+        }
+        if ('userAgent' in overrides) {
+          if (originalUserAgent) {
+            Object.defineProperty(navigator, 'userAgent', originalUserAgent);
+          } else {
+            delete (navigator as Navigator & { userAgent?: unknown }).userAgent;
+          }
+        }
+      }
+    }
+
+    function getShortcutText(): string {
+      const fixture = TestBed.createComponent(AppNavComponent);
+      fixture.detectChanges();
+      const searchKbd = fixture.nativeElement.querySelector(
+        'button[aria-keyshortcuts="Control+K"] kbd',
+      ) as HTMLElement;
+      return searchKbd.textContent?.replace(/\s+/g, '') ?? '';
+    }
+
+    it('renders ⌘K when navigator.userAgentData.platform reports macOS', () => {
+      withNavigatorOverrides(
+        {
+          userAgentData: { platform: 'macOS' },
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        },
+        () => {
+          expect(getShortcutText()).toBe('⌘K');
+        },
+      );
+    });
+
+    it('renders CtrlK when navigator.userAgentData.platform reports Windows', () => {
+      withNavigatorOverrides(
+        {
+          userAgentData: { platform: 'Windows' },
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        },
+        () => {
+          expect(getShortcutText()).toBe('CtrlK');
+        },
+      );
+    });
+
+    it('falls back to navigator.userAgent for macOS when userAgentData is absent', () => {
+      withNavigatorOverrides(
+        {
+          userAgentData: undefined,
+          userAgent:
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+        },
+        () => {
+          expect(getShortcutText()).toBe('⌘K');
+        },
+      );
+    });
+
+    it('falls back to navigator.userAgent for non-macOS when userAgentData is absent', () => {
+      withNavigatorOverrides(
+        {
+          userAgentData: undefined,
+          userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
+        },
+        () => {
+          expect(getShortcutText()).toBe('CtrlK');
+        },
+      );
+    });
+
+    it('defaults to CtrlK on the server regardless of navigator platform', () => {
+      TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' });
+      withNavigatorOverrides(
+        {
+          userAgentData: { platform: 'macOS' },
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        },
+        () => {
+          expect(getShortcutText()).toBe('CtrlK');
+        },
+      );
+    });
   });
 });

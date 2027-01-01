@@ -1,11 +1,22 @@
 import type {
+  AiChatMessage,
   AiCitation,
   AiFinishReason,
   AiPromptMessage,
+  AiPromptRole,
   AiToolCall,
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
-import type { AiWireChunk, AiWireToolCallDelta, AiWireUsage } from '../providers.types';
+import { messagesHaveMediaParts } from '../media-encoding';
+import type {
+  AiWireChunk,
+  AiWireContentPart,
+  AiWireMessage,
+  AiWireRequest,
+  AiWireRequestContext,
+  AiWireToolCallDelta,
+  AiWireUsage,
+} from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { resolveToolInputSchema } from '../tool-utils';
 
@@ -26,6 +37,84 @@ export function mapPlainPromptMessages(
     role: msg.role,
     content: promptInputToText(msg),
   }));
+}
+
+/**
+ * Partitions a message list into `system` entries (appended to `systemOut`) and mapped
+ * non-system wire entries.
+ */
+export function partitionSystemMessages<
+  TMessage extends { readonly role: AiPromptRole },
+  TSystem,
+  TEntry,
+>(
+  messages: readonly TMessage[],
+  systemOut: TSystem[],
+  mapSystem: (msg: TMessage) => TSystem,
+  mapMessage: (msg: TMessage) => TEntry,
+): TEntry[] {
+  const entries: TEntry[] = [];
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      systemOut.push(mapSystem(msg));
+    } else {
+      entries.push(mapMessage(msg));
+    }
+  }
+  return entries;
+}
+
+/**
+ * Serialization and request-assembly callbacks for `buildMultimodalWireRequest()`.
+ */
+export interface MultimodalWireRequestHandlers<TPayload> {
+  readonly serializeChatSync: (
+    chatMessages: readonly AiChatMessage[],
+    normalizedChatParts?: Readonly<Record<string, readonly AiWireContentPart[]>>,
+  ) => TPayload;
+  readonly serializeNormalized: (normalizedMessages: readonly AiWireMessage[]) => TPayload;
+  readonly serializePlainPrompt: (messages: readonly AiPromptMessage[]) => TPayload;
+  readonly serializeChatAsync: (chatMessages: readonly AiChatMessage[]) => Promise<TPayload>;
+  readonly serializePromptAsync: (messages: readonly AiPromptMessage[]) => Promise<TPayload>;
+  readonly assemble: (payload: TPayload) => AiWireRequest;
+}
+
+/**
+ * Dispatches multimodal wire request construction across the four standard routing branches:
+ * 1. Pre-normalized `chatMessages` (`chatMessages` + `normalizedChatParts`) — sync
+ * 2. Pre-normalized `normalizedMessages` without `chatMessages` — sync
+ * 3. Plain text `chatMessages` or `messages` with no unnormalized media parts — sync
+ * 4. Unnormalized media fallback (`chatMessages` or `messages`) — async
+ *
+ * Branches 1 through 3 return `AiWireRequest` synchronously; only branch 4 returns a `Promise`.
+ */
+export function buildMultimodalWireRequest<TConfig, TPayload>(
+  ctx: AiWireRequestContext<TConfig>,
+  handlers: MultimodalWireRequestHandlers<TPayload>,
+): AiWireRequest | Promise<AiWireRequest> {
+  const { messages, normalizedMessages, normalizedChatParts, chatMessages } = ctx;
+
+  if (chatMessages && normalizedChatParts !== undefined) {
+    return handlers.assemble(handlers.serializeChatSync(chatMessages, normalizedChatParts));
+  }
+
+  if (!chatMessages && normalizedMessages) {
+    return handlers.assemble(handlers.serializeNormalized(normalizedMessages));
+  }
+
+  if (!messagesHaveMediaParts(messages, chatMessages)) {
+    const payload = chatMessages
+      ? handlers.serializeChatSync(chatMessages)
+      : handlers.serializePlainPrompt(messages);
+    return handlers.assemble(payload);
+  }
+
+  return (async () => {
+    const payload = chatMessages
+      ? await handlers.serializeChatAsync(chatMessages)
+      : await handlers.serializePromptAsync(messages);
+    return handlers.assemble(payload);
+  })();
 }
 
 /** Returns a stable deduplication key for an `AiCitation`. */

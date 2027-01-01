@@ -1787,4 +1787,119 @@ describe('injectChat', () => {
       expect(chat.messages().map((m) => m.id)).toEqual(['imp-1', 'imp-2']);
     });
   });
+
+  it('coalesces streamingReasoning bursts per animation frame, attaches complete finalized reasoning, and cancels pending frames on stop()', async () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        const id = nextFrameId++;
+        queuedFrames.set(id, cb);
+        return id;
+      });
+    const cancelRafSpy = vi
+      .spyOn(globalThis, 'cancelAnimationFrame')
+      .mockImplementation((id: number) => {
+        queuedFrames.delete(id);
+      });
+
+    const flushAnimationFrames = (): void => {
+      const entries = Array.from(queuedFrames.entries());
+      queuedFrames.clear();
+      for (const [, cb] of entries) {
+        cb(16);
+      }
+    };
+
+    try {
+      let releaseMidBurst!: () => void;
+      const midBurstGate = new Promise<void>((resolve) => {
+        releaseMidBurst = resolve;
+      });
+      let releaseStopTurn!: () => void;
+      const stopTurnGate = new Promise<void>((resolve) => {
+        releaseStopTurn = resolve;
+      });
+
+      let callIndex = 0;
+      const session = createMockAiSession({
+        promptStreaming: vi.fn().mockImplementation(async function* (_input, options) {
+          callIndex += 1;
+          if (callIndex === 1) {
+            options?.onReasoningDelta?.('Step 0');
+            for (let i = 1; i <= 40; i += 1) {
+              options?.onReasoningDelta?.(` ${i}`);
+            }
+            yield 'Answer ';
+            await midBurstGate;
+            // Tail reasoning deltas arrive right before completion without another rAF firing
+            options?.onReasoningDelta?.(' tail-1');
+            options?.onReasoningDelta?.(' tail-2');
+            yield 'done.';
+            return;
+          }
+          options?.onReasoningDelta?.('Abortable start');
+          options?.onReasoningDelta?.(' pending-after-stop');
+          await stopTurnGate;
+        }),
+      });
+      const fallback = createMockAiProvider({ session });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withFallbackProvider(() => fallback))],
+      });
+
+      const chat = TestBed.runInInjectionContext(() => injectChat());
+
+      const pendingTurn = chat.sendMessage('Reason deeply');
+      await new Promise((r) => setTimeout(r, 0));
+
+      // First delta is immediately visible and subsequent 40 deltas are coalesced to one frame
+      expect(chat.status()).toBe('streaming');
+      expect(chat.streamingReasoning()).toBe('Step 0');
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      flushAnimationFrames();
+      const midExpected = `Step 0${Array.from({ length: 40 }, (_, i) => ` ${i + 1}`).join('')}`;
+      expect(chat.streamingReasoning()).toBe(midExpected);
+
+      // Complete turn without flushing the tail reasoning frame
+      releaseMidBurst();
+      const reply = await pendingTurn;
+
+      expect(reply?.content).toBe('Answer done.');
+      expect(reply?.reasoning).toBe(`${midExpected} tail-1 tail-2`);
+      expect(chat.streamingReasoning()).toBe('');
+
+      // Flushing any remaining frames must never overwrite the reset '' value
+      flushAnimationFrames();
+      expect(chat.streamingReasoning()).toBe('');
+
+      // Second turn: stop() while a reasoning frame is scheduled cancels it cleanly
+      const pendingAbort = chat.sendMessage('Abort me');
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(chat.streamingReasoning()).toBe('Abortable start');
+      const queuedBeforeStop = Array.from(queuedFrames.values());
+      expect(queuedBeforeStop.length).toBeGreaterThan(0);
+
+      chat.stop();
+      expect(cancelRafSpy).toHaveBeenCalled();
+      expect(chat.streamingReasoning()).toBe('');
+
+      // Even if a stale frame callback were invoked externally, it must not overwrite ''
+      for (const staleCb of queuedBeforeStop) {
+        staleCb(32);
+      }
+      expect(chat.streamingReasoning()).toBe('');
+
+      releaseStopTurn();
+      await pendingAbort;
+      expect(chat.streamingReasoning()).toBe('');
+    } finally {
+      rafSpy.mockRestore();
+      cancelRafSpy.mockRestore();
+    }
+  });
 });

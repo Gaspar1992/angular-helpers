@@ -95,7 +95,6 @@ describe('DemoHeroComponent', () => {
     const fixture = TestBed.createComponent(DemoHeroComponent);
     fixture.componentRef.setInput('eyebrow', 'Interactive Demos');
     fixture.componentRef.setInput('title', 'Angular Helpers Playground');
-    fixture.componentRef.setInput('badge', '14 routes');
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -104,7 +103,6 @@ describe('DemoHeroComponent', () => {
 
     const eyebrow = el.querySelector<HTMLElement>('[data-testid="demo-hero-eyebrow"]');
     expect(eyebrow?.textContent).toContain('Interactive Demos');
-    expect(eyebrow?.textContent).toContain('14 routes');
     expect(eyebrow?.classList.contains('inline-flex')).toBe(true);
     expect(eyebrow?.classList.contains('hidden')).toBe(false);
   });

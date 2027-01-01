@@ -1,7 +1,30 @@
-import { Component, PLATFORM_ID, signal } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  PendingTasks,
+  TransferState,
+  makeStateKey,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
-import { injectAiAgent, provideAi, withFallbackProvider } from '@angular-helpers/ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AI_MIDDLEWARE,
+  type AiEmbeddingResult,
+  type AiInterceptorFn,
+  type AiInterceptorRequest,
+  type AiProviderMiddleware,
+  type AiTelemetryErrorEvent,
+  type AiTelemetryFinishEvent,
+  type AiTelemetryStartEvent,
+  createAiTelemetryMiddleware,
+  injectAiAgent,
+  provideAi,
+  withAiInterceptors,
+  withFallbackProvider,
+  withMiddleware,
+  withSsrSupport,
+} from '@angular-helpers/ai';
 import {
   createMockAiProvider,
   createMockAiSession,
@@ -9,6 +32,7 @@ import {
 } from '@angular-helpers/ai/testing';
 import {
   AI_EMBEDDING_PROVIDER,
+  AI_EMBEDDING_PROVIDERS,
   chunkText,
   cosineSimilarity,
   createInMemoryVectorStore,
@@ -20,26 +44,67 @@ import {
   normalizeVector,
   vectorMagnitude,
   withEmbeddingProvider,
+  withEmbeddingProviders,
 } from './index';
 
-function createFakeIndexedDbFactory(): {
+interface FakeIndexedDbControl {
+  failOpenOnce?: DOMException | null;
+  blockOpenOnce?: boolean;
+  throwOnOpenOnce?: Error | null;
+}
+
+function createFakeIndexedDbFactory(control: FakeIndexedDbControl = {}): {
   factory: IDBFactory;
   stores: Map<string, Map<string, unknown>>;
+  getOpenCount: () => number;
+  getCloseCount: () => number;
+  triggerVersionChange: () => void;
+  triggerClose: () => void;
 } {
   const stores = new Map<string, Map<string, unknown>>();
+  let openCount = 0;
+  let closeCount = 0;
+  let activeDb: {
+    onversionchange: (() => void) | null;
+    onclose: (() => void) | null;
+    close: () => void;
+  } | null = null;
 
   const factory = {
     open(dbName: string) {
+      openCount += 1;
+
+      if (control.throwOnOpenOnce) {
+        const err = control.throwOnOpenOnce;
+        control.throwOnOpenOnce = null;
+        throw err;
+      }
+
       const request = {
         result: null as unknown,
         error: null as DOMException | null,
         onupgradeneeded: null as (() => void) | null,
         onsuccess: null as (() => void) | null,
         onerror: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
       };
 
       queueMicrotask(() => {
+        if (control.blockOpenOnce) {
+          control.blockOpenOnce = false;
+          request.onblocked?.();
+          return;
+        }
+        if (control.failOpenOnce) {
+          request.error = control.failOpenOnce;
+          control.failOpenOnce = null;
+          request.onerror?.();
+          return;
+        }
+
         const db = {
+          onversionchange: null as (() => void) | null,
+          onclose: null as (() => void) | null,
           objectStoreNames: {
             contains: (name: string) => stores.has(`${dbName}:${name}`),
           },
@@ -86,9 +151,13 @@ function createFakeIndexedDbFactory(): {
             });
             return tx;
           },
-          close: () => {},
+          close: () => {
+            closeCount += 1;
+            db.onclose?.();
+          },
         };
 
+        activeDb = db;
         request.result = db;
         request.onupgradeneeded?.();
         request.onsuccess?.();
@@ -98,7 +167,18 @@ function createFakeIndexedDbFactory(): {
     },
   } as unknown as IDBFactory;
 
-  return { factory, stores };
+  return {
+    factory,
+    stores,
+    getOpenCount: () => openCount,
+    getCloseCount: () => closeCount,
+    triggerVersionChange: () => {
+      activeDb?.onversionchange?.();
+    },
+    triggerClose: () => {
+      activeDb?.onclose?.();
+    },
+  };
 }
 
 describe('@angular-helpers/ai/rag', () => {
@@ -266,6 +346,133 @@ describe('@angular-helpers/ai/rag', () => {
       expect(await store3.count()).toBe(0);
     });
 
+    it('reuses a single IndexedDB handle across sequential hydrate, upsert, delete, and clear calls', async () => {
+      const { factory, getOpenCount, getCloseCount } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-reuse-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store.hydrate();
+      await store.upsert({ id: 'd1', content: 'First', vector: new Float32Array([1, 0]) });
+      await store.upsert({ id: 'd2', content: 'Second', vector: new Float32Array([0, 1]) });
+      await store.delete('d1');
+      await store.clear();
+
+      expect(getOpenCount()).toBe(1);
+      expect(getCloseCount()).toBe(0);
+    });
+
+    it('persists vectors natively as Float32Array and hydrates legacy number[] records', async () => {
+      const { factory, stores } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store1 = createInMemoryVectorStore<{ kind: string }>({
+        persistence: { dbName: 'rag-f32-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store1.upsert([
+        {
+          id: 'from-f32',
+          content: 'Native float32',
+          vector: new Float32Array([0.6, 0.8]),
+          metadata: { kind: 'f32' },
+        },
+        {
+          id: 'from-array',
+          content: 'Converted number array',
+          vector: [1, 0],
+          metadata: { kind: 'arr' },
+        },
+      ]);
+
+      const rawStore = stores.get('rag-f32-db:vecs')!;
+      const persistedF32 = rawStore.get('from-f32') as { vector: unknown };
+      const persistedArr = rawStore.get('from-array') as { vector: unknown };
+      expect(persistedF32.vector).toBeInstanceOf(Float32Array);
+      expect(persistedArr.vector).toBeInstanceOf(Float32Array);
+      expect(Array.from(persistedArr.vector as Float32Array)).toEqual([1, 0]);
+
+      // Inject a legacy number[] record directly into IndexedDB storage
+      rawStore.set('legacy-1', {
+        id: 'legacy-1',
+        content: 'Legacy record',
+        vector: [0, 1],
+        metadata: { kind: 'legacy' },
+      });
+
+      const store2 = createInMemoryVectorStore<{ kind: string }>({
+        persistence: { dbName: 'rag-f32-db', storeName: 'vecs', platformId: 'browser' },
+      });
+      await store2.hydrate();
+
+      const hydratedF32 = await store2.get('from-f32');
+      const hydratedLegacy = await store2.get('legacy-1');
+      expect(hydratedF32?.vector).toBe(persistedF32.vector);
+      expect(hydratedLegacy?.vector).toBeInstanceOf(Float32Array);
+      expect(Array.from(hydratedLegacy!.vector as Float32Array)).toEqual([0, 1]);
+
+      const legacyMatches = await store2.query([0, 1], { topK: 1 });
+      expect(legacyMatches[0].document.id).toBe('legacy-1');
+      expect(legacyMatches[0].score).toBeCloseTo(1, 5);
+    });
+
+    it('recovers and reopens IndexedDB after onversionchange, onclose, onerror, onblocked, and sync open throws', async () => {
+      const control: FakeIndexedDbControl = {};
+      const { factory, getOpenCount, getCloseCount, triggerVersionChange, triggerClose } =
+        createFakeIndexedDbFactory(control);
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-lifecycle-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      // 1. Synchronous open() throw resets dbPromise so next call succeeds
+      control.throwOnOpenOnce = new Error('Sync open error');
+      await expect(store.hydrate()).rejects.toThrow('Sync open error');
+      expect(getOpenCount()).toBe(1);
+
+      // 2. Async onerror resets dbPromise so next call succeeds
+      control.failOpenOnce = new DOMException('Async open error', 'UnknownError');
+      await expect(store.hydrate()).rejects.toThrow('Async open error');
+      expect(getOpenCount()).toBe(2);
+
+      // 3. Async onblocked resets dbPromise so next call succeeds
+      control.blockOpenOnce = true;
+      await expect(store.hydrate()).rejects.toThrow(/blocked/);
+      expect(getOpenCount()).toBe(3);
+
+      // 4. Subsequent open succeeds and caches the handle
+      await store.upsert({ id: 'doc-1', content: 'One', vector: [1, 0] });
+      expect(getOpenCount()).toBe(4);
+      expect(getCloseCount()).toBe(0);
+
+      // 5. onversionchange closes handle and clears cache -> next op reopens
+      triggerVersionChange();
+      expect(getCloseCount()).toBe(1);
+      await store.upsert({ id: 'doc-2', content: 'Two', vector: [0, 1] });
+      expect(getOpenCount()).toBe(5);
+
+      // 6. Unexpected onclose clears cache -> next op reopens
+      triggerClose();
+      await store.delete('doc-1');
+      expect(getOpenCount()).toBe(6);
+      expect(await store.count()).toBe(1);
+    });
+
     it('degrades IndexedDB persistence safely to no-op on SSR (!isPlatformBrowser)', async () => {
       Object.defineProperty(globalThis, 'indexedDB', {
         value: undefined,
@@ -284,6 +491,167 @@ describe('@angular-helpers/ai/rag', () => {
       expect(results[0].document.id).toBe('ssr-1');
       await serverStore.clear();
       expect(await serverStore.count()).toBe(0);
+    });
+
+    it('updates cached norms across upsert overwrites and IndexedDB hydration', async () => {
+      const { factory } = createFakeIndexedDbFactory();
+      Object.defineProperty(globalThis, 'indexedDB', {
+        value: factory,
+        configurable: true,
+        writable: true,
+      });
+
+      const store1 = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-norm-db', storeName: 'vecs', platformId: 'browser' },
+      });
+
+      await store1.upsert({ id: 'doc-1', content: 'v1', vector: [3, 4] });
+      let res = await store1.query([3, 4], { topK: 1 });
+      expect(res[0].score).toBeCloseTo(1, 12);
+
+      // Overwrite existing document with a different non-unit vector and verify cached norm updates
+      await store1.upsert({ id: 'doc-1', content: 'v2', vector: [0, 5] });
+      expect((await store1.get('doc-1'))?.content).toBe('v2');
+      res = await store1.query([3, 4], { topK: 1 });
+      expect(res[0].score).toBeCloseTo(cosineSimilarity([3, 4], [0, 5]), 12);
+
+      // Hydrate into a fresh store and verify cached norm matches cosineSimilarity on non-unit vectors
+      const store2 = createInMemoryVectorStore({
+        persistence: { dbName: 'rag-norm-db', storeName: 'vecs', platformId: 'browser' },
+      });
+      await store2.hydrate();
+      const hydratedRes = await store2.query([6, 8], { topK: 1 });
+      expect(hydratedRes).toHaveLength(1);
+      expect(hydratedRes[0].document.id).toBe('doc-1');
+      expect(hydratedRes[0].score).toBeCloseTo(cosineSimilarity([6, 8], [0, 5]), 12);
+    });
+
+    it('handles zero-magnitude vectors, empty vectors, and dimension mismatch RangeError', async () => {
+      const store = createInMemoryVectorStore<{ group?: string }>();
+      await store.upsert([
+        { id: 'zero-doc', content: 'zero', vector: [0, 0], metadata: { group: 'a' } },
+        { id: 'unit-doc', content: 'unit', vector: [1, 0], metadata: { group: 'a' } },
+      ]);
+
+      const zeroQueryRes = await store.query([0, 0], { topK: 5 });
+      expect(zeroQueryRes.map((r) => [r.document.id, r.score])).toEqual([
+        ['unit-doc', 0],
+        ['zero-doc', 0],
+      ]);
+
+      const unitQueryRes = await store.query([1, 0], { topK: 5 });
+      expect(unitQueryRes.map((r) => [r.document.id, r.score])).toEqual([
+        ['unit-doc', 1],
+        ['zero-doc', 0],
+      ]);
+
+      // Zero-magnitude query against mismatched dimensions must still throw RangeError
+      await expect(store.query([0, 0, 0])).rejects.toThrow(RangeError);
+
+      // Zero-magnitude stored doc with mismatched dimensions must throw when filter-matched
+      await store.upsert({
+        id: 'wrong-dim-zero',
+        content: 'wrong dim',
+        vector: [0, 0, 0],
+        metadata: { group: 'b' },
+      });
+      await expect(store.query([1, 0])).rejects.toThrow(RangeError);
+      // Excluded by filter -> should not throw
+      const filteredRes = await store.query([1, 0], { filter: { group: 'a' } });
+      expect(filteredRes).toHaveLength(2);
+
+      // Empty vectors return score 0
+      const emptyStore = createInMemoryVectorStore();
+      await emptyStore.upsert({ id: 'empty-1', content: 'empty', vector: [] });
+      const emptyRes = await emptyStore.query([], { topK: 1 });
+      expect(emptyRes).toHaveLength(1);
+      expect(emptyRes[0].score).toBe(0);
+    });
+
+    it('preserves object metadata filter edge cases for empty and undefined-valued filters', async () => {
+      const store = createInMemoryVectorStore<{ category?: string; tag?: string }>();
+      await store.upsert([
+        { id: 'no-meta', content: 'none', vector: [1, 0] },
+        { id: 'empty-meta', content: 'empty', vector: [1, 0], metadata: {} },
+        {
+          id: 'docs-meta',
+          content: 'docs',
+          vector: [1, 0],
+          metadata: { category: 'docs', tag: 'v1' },
+        },
+      ]);
+
+      // Empty object filter matches all documents, including those without metadata
+      const emptyFilterRes = await store.query([1, 0], { filter: {}, topK: 5 });
+      expect(emptyFilterRes.map((r) => r.document.id)).toEqual([
+        'docs-meta',
+        'empty-meta',
+        'no-meta',
+      ]);
+
+      // Filter with only undefined-valued keys excludes documents with undefined metadata
+      const undefOnlyFilterRes = await store.query([1, 0], {
+        filter: { category: undefined },
+        topK: 5,
+      });
+      expect(undefOnlyFilterRes.map((r) => r.document.id)).toEqual(['docs-meta', 'empty-meta']);
+
+      // Filter with defined and undefined keys matches defined keys and ignores undefined keys
+      const mixedFilterRes = await store.query([1, 0], {
+        filter: { category: 'docs', tag: undefined },
+        topK: 5,
+      });
+      expect(mixedFilterRes.map((r) => r.document.id)).toEqual(['docs-meta']);
+    });
+
+    it('preserves deterministic localeCompare tie-breaking for small and large bounded topK', async () => {
+      const store = createInMemoryVectorStore();
+      const docs = [];
+      for (let i = 0; i < 120; i += 1) {
+        // Create bands of tied scores and distinct scores in non-sorted insertion order
+        const angle = (i % 15) * 0.1;
+        const id = `doc-${String((i * 37) % 120).padStart(3, '0')}`;
+        docs.push({
+          id,
+          content: `Doc ${id}`,
+          vector: [Math.cos(angle), Math.sin(angle)],
+        });
+      }
+      await store.upsert(docs);
+
+      const queryVec = [1, 0];
+      const reference = docs
+        .map((document) => ({ document, score: cosineSimilarity(queryVec, document.vector) }))
+        .sort((a, b) =>
+          b.score !== a.score ? b.score - a.score : a.document.id.localeCompare(b.document.id),
+        );
+
+      // Small topK (insertion-sorted path)
+      const smallRes = await store.query(queryVec, { topK: 5 });
+      expect(smallRes.map((r) => r.document.id)).toEqual(
+        reference.slice(0, 5).map((r) => r.document.id),
+      );
+      for (let i = 0; i < smallRes.length; i += 1) {
+        expect(smallRes[i].score).toBeCloseTo(reference[i].score, 12);
+      }
+
+      // Large topK > 64 (min-heap path)
+      const largeRes = await store.query(queryVec, { topK: 75 });
+      expect(largeRes.map((r) => r.document.id)).toEqual(
+        reference.slice(0, 75).map((r) => r.document.id),
+      );
+      for (let i = 0; i < largeRes.length; i += 1) {
+        expect(largeRes[i].score).toBeCloseTo(reference[i].score, 12);
+      }
+
+      // Boundary topK values
+      expect(await store.query(queryVec, { topK: 0 })).toEqual([]);
+      expect(await store.query(queryVec, { topK: -5 })).toEqual([]);
+      expect(await store.query(queryVec, { topK: Number.NaN })).toEqual([]);
+      expect(await store.query(queryVec, { topK: Number.NEGATIVE_INFINITY })).toEqual([]);
+      expect(await store.query(queryVec, { topK: 0.5 })).toEqual([]);
+      expect((await store.query(queryVec, { topK: 2.9 })).length).toBe(2);
+      expect((await store.query(queryVec, { topK: Number.POSITIVE_INFINITY })).length).toBe(120);
     });
   });
 
@@ -648,6 +1016,581 @@ describe('@angular-helpers/ai/rag', () => {
       expect(
         agent.steps().some((step) => step.toolCalls.some((c) => c.name === 'search_policies')),
       ).toBe(true);
+    });
+  });
+
+  describe('AI interceptors, middleware & telemetry for RAG embeddings', () => {
+    it('invokes DI-registered AI_INTERCEPTORS, withMiddleware(), and standalone AI_MIDDLEWARE in order for embed() and embedBatch()', async () => {
+      const order: string[] = [];
+      const seenRequests: AiInterceptorRequest[] = [];
+      const starts: AiTelemetryStartEvent[] = [];
+      const finishes: AiTelemetryFinishEvent[] = [];
+      const errors: AiTelemetryErrorEvent[] = [];
+
+      const firstInterceptor: AiInterceptorFn = async (req, next) => {
+        order.push(`i1:before:${req.operation}`);
+        seenRequests.push(req);
+        const result = await next(req);
+        order.push(`i1:after:${req.operation}:${req.session.inputTokens ?? 'none'}`);
+        return result;
+      };
+
+      const chatOnlyInterceptor: AiInterceptorFn = (req, next) => {
+        if (req.operation === 'prompt') {
+          return Promise.resolve('blocked-chat');
+        }
+        order.push(`chat-only:passthrough:${req.operation}`);
+        return next(req);
+      };
+
+      const telemetryMiddleware = createAiTelemetryMiddleware({
+        onStart: (event) => {
+          order.push(`telemetry:start:${event.operation}`);
+          starts.push(event);
+        },
+        onFinish: (event) => {
+          order.push(`telemetry:finish:${event.operation}`);
+          finishes.push(event);
+        },
+        onError: (event) => {
+          errors.push(event);
+        },
+      });
+
+      const standaloneMiddleware: AiProviderMiddleware = {
+        name: 'standalone-mw',
+        transformParams: ({ params }) => {
+          order.push(`standalone:transform:${params.operation}`);
+          if (params.operation === 'embed' && typeof params.input === 'string') {
+            return { ...params, input: params.input.trim() };
+          }
+          return params;
+        },
+        wrapGenerate: async ({ doGenerate, params }) => {
+          order.push(`standalone:before:${params.operation}`);
+          const res = await doGenerate();
+          order.push(`standalone:after:${params.operation}`);
+          return res;
+        },
+      };
+
+      const rawProvider = createMockEmbeddingProvider({
+        dimensions: 4,
+        model: 'text-embedding-3-small',
+      });
+      const embedSpy = vi.spyOn(rawProvider, 'embed');
+      const embedBatchSpy = vi.spyOn(rawProvider, 'embedBatch');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withAiInterceptors(firstInterceptor, chatOnlyInterceptor),
+            withMiddleware(telemetryMiddleware),
+            withEmbeddingProvider('openai-embed', () => rawProvider),
+          ),
+          { provide: AI_MIDDLEWARE, multi: true, useValue: standaloneMiddleware },
+        ],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const single = await handle.embed('  hello world  ');
+      expect(single.dimensions).toBe(4);
+      expect(embedSpy).toHaveBeenCalledWith(
+        'hello world',
+        expect.objectContaining({ model: 'text-embedding-3-small' }),
+      );
+
+      expect(order).toEqual([
+        'i1:before:embed',
+        'chat-only:passthrough:embed',
+        'telemetry:start:embed',
+        'standalone:transform:embed',
+        'standalone:before:embed',
+        'standalone:after:embed',
+        'telemetry:finish:embed',
+        'i1:after:embed:2',
+      ]);
+
+      expect(seenRequests[0].providerId).toBe('openai-embed');
+      expect(seenRequests[0].model).toBe('text-embedding-3-small');
+      expect(starts[0].attributes['gen_ai.operation.name']).toBe('embed');
+      expect(starts[0].attributes['gen_ai.provider.name']).toBe('openai-embed');
+      expect(finishes[0].inputTokens).toBe(2);
+      expect(finishes[0].totalTokens).toBe(2);
+      expect(errors).toHaveLength(0);
+
+      order.length = 0;
+      const store = createInMemoryVectorStore();
+      const retriever = TestBed.runInInjectionContext(() => injectRagRetriever({ store }));
+      await retriever.indexText('doc-1', 'Angular signals and RAG', { chunking: false });
+      expect(embedBatchSpy).toHaveBeenCalledTimes(1);
+      expect(order).toEqual([
+        'i1:before:embedBatch',
+        'chat-only:passthrough:embedBatch',
+        'telemetry:start:embedBatch',
+        'standalone:transform:embedBatch',
+        'standalone:before:embedBatch',
+        'standalone:after:embedBatch',
+        'telemetry:finish:embedBatch',
+        'i1:after:embedBatch:4',
+      ]);
+
+      const matches = await retriever.retrieve('Angular signals');
+      expect(matches).toHaveLength(1);
+      expect(finishes).toHaveLength(3);
+      expect(finishes[1].operation).toBe('embedBatch');
+      expect(finishes[2].operation).toBe('embed');
+    });
+
+    it('supports interceptor short-circuiting and applies DI interceptors to explicit provider overrides without double-wrapping', async () => {
+      const calls: string[] = [];
+      const cachedResult: AiEmbeddingResult = {
+        vector: new Float32Array([1, 0, 0, 0]),
+        dimensions: 4,
+        model: 'cached-model',
+        usage: { inputTokens: 0, totalTokens: 0 },
+      };
+
+      const cacheInterceptor: AiInterceptorFn = (req, next) => {
+        calls.push(`${req.operation}:${String(req.input)}`);
+        if (req.operation === 'embed' && req.input === 'cached-query') {
+          return Promise.resolve(cachedResult);
+        }
+        return next(req);
+      };
+
+      const explicitProvider = createMockEmbeddingProvider({ dimensions: 4 });
+      const embedSpy = vi.spyOn(explicitProvider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withAiInterceptors(cacheInterceptor))],
+      });
+
+      const handle = TestBed.runInInjectionContext(() =>
+        injectEmbedding({ provider: explicitProvider }),
+      );
+
+      const hit = await handle.embed('cached-query');
+      expect(hit).toBe(cachedResult);
+      expect(embedSpy).not.toHaveBeenCalled();
+
+      const miss = await handle.embed('fresh-query');
+      expect(miss.dimensions).toBe(4);
+      expect(embedSpy).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual(['embed:cached-query', 'embed:fresh-query']);
+    });
+  });
+
+  describe('Multi-provider embedding failover & abort cancellation', () => {
+    it('fails over automatically from primary to backup provider on non-abort errors for embed() and embedBatch()', async () => {
+      const telemetryEvents: string[] = [];
+      const primaryProvider = createMockEmbeddingProvider({
+        failWith: new Error('primary 503 unavailable'),
+        model: 'primary-embed',
+      });
+      const backupProvider = createMockEmbeddingProvider({
+        dimensions: 6,
+        model: 'backup-embed',
+      });
+
+      const primaryEmbedSpy = vi.spyOn(primaryProvider, 'embed');
+      const primaryBatchSpy = vi.spyOn(primaryProvider, 'embedBatch');
+      const backupEmbedSpy = vi.spyOn(backupProvider, 'embed');
+      const backupBatchSpy = vi.spyOn(backupProvider, 'embedBatch');
+
+      const telemetry = createAiTelemetryMiddleware({
+        onStart: (e) => telemetryEvents.push(`start:${e.providerId}:${e.operation}`),
+        onFinish: (e) => telemetryEvents.push(`finish:${e.providerId}:${e.operation}`),
+        onError: (e) => telemetryEvents.push(`error:${e.providerId}:${e.operation}`),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withMiddleware(telemetry),
+            withEmbeddingProvider('primary', () => primaryProvider),
+            withEmbeddingProvider('backup', () => backupProvider),
+          ),
+        ],
+      });
+
+      expect(TestBed.inject(AI_EMBEDDING_PROVIDERS)).toHaveLength(2);
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const res = await handle.embed('resilient query');
+      expect(res.dimensions).toBe(6);
+      expect(res.model).toBe('backup-embed');
+      expect(primaryEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(backupEmbedSpy).toHaveBeenCalledTimes(1);
+
+      const batch = await handle.embedBatch(['doc a', 'doc b']);
+      expect(batch.results).toHaveLength(2);
+      expect(primaryBatchSpy).toHaveBeenCalledTimes(1);
+      expect(backupBatchSpy).toHaveBeenCalledTimes(1);
+
+      expect(telemetryEvents).toEqual([
+        'start:primary:embed',
+        'error:primary:embed',
+        'start:backup:embed',
+        'finish:backup:embed',
+        'start:primary:embedBatch',
+        'error:primary:embedBatch',
+        'start:backup:embedBatch',
+        'finish:backup:embedBatch',
+      ]);
+    });
+
+    it('supports withEmbeddingProviders() ordered failover and cancels failover immediately on abort', async () => {
+      const abortController = new AbortController();
+      const primaryProvider = createMockEmbeddingProvider({
+        embedFn: (_input, opts) =>
+          new Promise<number[]>((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => {
+              const err = new Error('User cancelled');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          }),
+      });
+      const backupProvider = createMockEmbeddingProvider({ dimensions: 4 });
+      const backupSpy = vi.spyOn(backupProvider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideAi(
+            withEmbeddingProviders(
+              { id: 'primary', provider: () => primaryProvider },
+              { id: 'backup', provider: () => backupProvider },
+            ),
+          ),
+        ],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      const pending = handle.embed('cancel me', { signal: abortController.signal });
+      abortController.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(backupSpy).not.toHaveBeenCalled();
+      expect(handle.error()).toBeNull();
+
+      // Pre-aborted signal must not invoke any provider
+      const preAborted = new AbortController();
+      preAborted.abort();
+      await expect(handle.embed('never run', { signal: preAborted.signal })).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+      expect(backupSpy).not.toHaveBeenCalled();
+    });
+
+    it('rethrows the last error when all configured embedding providers fail', async () => {
+      const p1 = createMockEmbeddingProvider({ failWith: new Error('first failed') });
+      const p2 = createMockEmbeddingProvider({ failWith: new Error('second failed') });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withEmbeddingProviders(p1, p2))],
+      });
+
+      const handle = TestBed.runInInjectionContext(() => injectEmbedding());
+      await expect(handle.embed('all fail')).rejects.toThrow('second failed');
+      expect(handle.error()).toBeInstanceOf(Error);
+    });
+  });
+
+  describe('injectRagRetriever SSR gating, PendingTasks & TransferState hydration', () => {
+    it('does not trigger reactive embedding calls on SSR when AI_SSR_SUPPORT is false (default)', async () => {
+      const store = createInMemoryVectorStore();
+      const provider = createMockEmbeddingProvider({ dimensions: 8 });
+      const embedSpy = vi.spyOn(provider, 'embed');
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider)),
+        ],
+      });
+
+      const query = signal('Angular signals');
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query, topK: 2 }),
+      );
+
+      TestBed.tick();
+      await Promise.resolve();
+
+      expect(embedSpy).not.toHaveBeenCalled();
+      expect(retriever.results()).toEqual([]);
+      expect(retriever.isLoading()).toBe(false);
+    });
+
+    it('executes reactive retrieval inside PendingTasks.run() on SSR, serializes plain JSON to TransferState, and hydrates on browser with zero duplicate embed() calls', async () => {
+      const serverProvider = createMockEmbeddingProvider({ dimensions: 8 });
+      const serverStore = createInMemoryVectorStore<{ readonly topic: string }>();
+      const batch = await serverProvider.embedBatch([
+        'Angular signals provide fine-grained reactivity.',
+        'TransferState avoids duplicate network calls during hydration.',
+      ]);
+      await serverStore.upsert([
+        {
+          id: 'doc-signals',
+          content: 'Angular signals provide fine-grained reactivity.',
+          vector: batch.vectors[0],
+          metadata: { topic: 'signals' },
+        },
+        {
+          id: 'doc-ssr',
+          content: 'TransferState avoids duplicate network calls during hydration.',
+          vector: batch.vectors[1],
+          metadata: { topic: 'ssr' },
+        },
+      ]);
+
+      const serverEmbedSpy = vi.spyOn(serverProvider, 'embed');
+      const pendingTaskPromises: Promise<unknown>[] = [];
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(serverProvider), withSsrSupport()),
+        ],
+      });
+
+      const pendingTasks = TestBed.inject(PendingTasks);
+      const runSpy = vi.spyOn(pendingTasks, 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const serverTransferState = TestBed.inject(TransferState);
+
+      const serverQuery = signal('TransferState hydration');
+      const serverRetriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store: serverStore,
+          query: serverQuery,
+          topK: 1,
+          transferKey: 'rag-docs-search',
+        }),
+      );
+
+      TestBed.tick();
+      expect(runSpy).toHaveBeenCalledTimes(1);
+      await Promise.all(pendingTaskPromises);
+
+      expect(serverEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(serverRetriever.results()).toHaveLength(1);
+      expect(serverRetriever.queryText()).toBe('TransferState hydration');
+      expect(serverRetriever.context()).toContain('TransferState');
+
+      const transferKey = makeStateKey<{
+        readonly query: string;
+        readonly results: readonly {
+          readonly document: {
+            readonly id: string;
+            readonly content: string;
+            readonly vector: number[];
+            readonly metadata?: { readonly topic: string };
+          };
+          readonly score: number;
+        }[];
+      }>('rag-docs-search');
+      expect(serverTransferState.hasKey(transferKey)).toBe(true);
+      const payload = serverTransferState.get(transferKey, null);
+      expect(payload).not.toBeNull();
+      expect(payload?.query).toBe('TransferState hydration');
+      // Float32Array must be serialized as a plain JSON number[] array
+      expect(Array.isArray(payload?.results[0]?.document.vector)).toBe(true);
+      expect(() => JSON.stringify(payload)).not.toThrow();
+
+      // Simulate browser hydration using the serialized TransferState payload
+      const serializedJson = JSON.parse(serverTransferState.toJson()) as Record<string, unknown>;
+      TestBed.resetTestingModule();
+
+      const browserProvider = createMockEmbeddingProvider({ dimensions: 8 });
+      const browserEmbedSpy = vi.spyOn(browserProvider, 'embed');
+      const browserStore = createInMemoryVectorStore<{ readonly topic: string }>();
+      await browserStore.upsert([
+        {
+          id: 'doc-signals',
+          content: 'Angular signals provide fine-grained reactivity.',
+          vector: batch.vectors[0],
+          metadata: { topic: 'signals' },
+        },
+      ]);
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          provideAi(withEmbeddingProvider(browserProvider)),
+        ],
+      });
+
+      const browserTransferState = TestBed.inject(TransferState);
+      for (const [k, v] of Object.entries(serializedJson)) {
+        browserTransferState.set(makeStateKey<unknown>(k), v);
+      }
+
+      const browserQuery = signal('TransferState hydration');
+      const browserRetriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store: browserStore,
+          query: browserQuery,
+          topK: 1,
+          transferKey: 'rag-docs-search',
+        }),
+      );
+
+      // Hydrated synchronously before any effect runs — zero loading flash and zero embed() calls
+      expect(browserRetriever.queryText()).toBe('TransferState hydration');
+      expect(browserRetriever.results()).toHaveLength(1);
+      expect(browserRetriever.context()).toContain('TransferState');
+      expect(browserRetriever.isLoading()).toBe(false);
+      expect(browserTransferState.hasKey(transferKey)).toBe(false);
+
+      TestBed.tick();
+      await Promise.resolve();
+      expect(browserEmbedSpy).not.toHaveBeenCalled();
+
+      // Subsequent query change triggers a fresh client retrieval
+      browserQuery.set('Angular signals');
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(browserEmbedSpy).toHaveBeenCalledTimes(1);
+      expect(browserRetriever.queryText()).toBe('Angular signals');
+      expect(browserRetriever.results()[0]?.document.id).toBe('doc-signals');
+    });
+
+    it('derives deterministic TransferState key when transferKey is omitted and supports per-handle ssr overrides', async () => {
+      const provider = createMockEmbeddingProvider({ dimensions: 8 });
+      const embedSpy = vi.spyOn(provider, 'embed');
+      const store = createInMemoryVectorStore();
+      const vec = (await provider.embed('hello world')).vector;
+      await store.upsert([{ id: 'd1', content: 'hello world', vector: vec }]);
+      embedSpy.mockClear();
+
+      // Per-handle ssr: false opts out even when withSsrSupport() is enabled
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider), withSsrSupport()),
+        ],
+      });
+
+      TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query: signal('hello world'), ssr: false }),
+      );
+      TestBed.tick();
+      await Promise.resolve();
+      expect(embedSpy).not.toHaveBeenCalled();
+
+      // Per-handle ssr: true enables SSR even without global withSsrSupport()
+      TestBed.resetTestingModule();
+      const pendingTaskPromises: Promise<unknown>[] = [];
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider)),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      TestBed.runInInjectionContext(() =>
+        injectRagRetriever({ store, query: signal('hello world'), topK: 1, ssr: true }),
+      );
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      const serialized = JSON.parse(transferState.toJson()) as Record<string, unknown>;
+      const keys = Object.keys(serialized);
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toMatch(/^@angular-helpers\/ai:rag:[0-9a-f]{8}$/);
+    });
+
+    it('enforces SSR PendingTasks timeout guard, aborts hung embeddings, and leaves TransferState empty', async () => {
+      vi.useFakeTimers();
+      try {
+        let capturedSignal: AbortSignal | undefined;
+        const hungProvider = createMockEmbeddingProvider({
+          embedFn: (_input, opts) => {
+            capturedSignal = opts?.signal;
+            return new Promise<number[]>(() => {
+              // Intentionally never resolves to simulate a hung embedding backend
+            });
+          },
+        });
+        const store = createInMemoryVectorStore();
+        const pendingTaskPromises: Promise<unknown>[] = [];
+
+        TestBed.configureTestingModule({
+          providers: [
+            { provide: PLATFORM_ID, useValue: 'server' },
+            provideAi(withEmbeddingProvider(hungProvider), withSsrSupport({ timeoutMs: 200 })),
+          ],
+        });
+
+        vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+          pendingTaskPromises.push(fn());
+        });
+        const transferState = TestBed.inject(TransferState);
+
+        const retriever = TestBed.runInInjectionContext(() =>
+          injectRagRetriever({
+            store,
+            query: signal('slow query'),
+            transferKey: 'timed-out-rag',
+          }),
+        );
+
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(200);
+        await Promise.all(pendingTaskPromises);
+
+        expect(capturedSignal?.aborted).toBe(true);
+        expect(retriever.isLoading()).toBe(false);
+        expect(retriever.results()).toEqual([]);
+        expect(transferState.hasKey(makeStateKey('timed-out-rag'))).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('skips TransferState serialization when document metadata is not plain JSON-serializable', async () => {
+      const provider = createMockEmbeddingProvider({ dimensions: 4 });
+      const store = createInMemoryVectorStore<Record<string, unknown>>();
+      const circular: Record<string, unknown> = { label: 'loop' };
+      circular['self'] = circular;
+
+      const vec = (await provider.embed('circular doc')).vector;
+      await store.upsert([{ id: 'c1', content: 'circular doc', vector: vec, metadata: circular }]);
+
+      const pendingTaskPromises: Promise<unknown>[] = [];
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideAi(withEmbeddingProvider(provider), withSsrSupport()),
+        ],
+      });
+
+      vi.spyOn(TestBed.inject(PendingTasks), 'run').mockImplementation((fn) => {
+        pendingTaskPromises.push(fn());
+      });
+      const transferState = TestBed.inject(TransferState);
+
+      const retriever = TestBed.runInInjectionContext(() =>
+        injectRagRetriever({
+          store,
+          query: signal('circular doc'),
+          transferKey: 'circular-rag',
+        }),
+      );
+
+      TestBed.tick();
+      await Promise.all(pendingTaskPromises);
+
+      expect(retriever.results()).toHaveLength(1);
+      expect(transferState.hasKey(makeStateKey('circular-rag'))).toBe(false);
     });
   });
 });

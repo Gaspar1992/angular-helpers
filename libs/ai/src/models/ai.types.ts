@@ -303,16 +303,19 @@ export type AiInterceptorOperation =
   | 'promptStructured'
   | 'promptStructuredStreaming'
   | 'promptToolTurn'
-  | 'promptToolTurnStreaming';
+  | 'promptToolTurnStreaming'
+  | 'embed'
+  | 'embedBatch';
 
 /** Normalized request context passed to functional `AiInterceptorFn` handlers. */
 export interface AiInterceptorRequest {
   readonly operation: AiInterceptorOperation;
   readonly providerId: string | null;
   readonly model?: string;
-  readonly input: AiPromptInput | AiToolTurnInput;
+  readonly input: AiPromptInput | AiToolTurnInput | readonly string[];
   readonly responseConstraint?: object;
   readonly tools?: readonly AnyAiToolDescriptor[];
+  readonly embeddingOptions?: AiEmbeddingOptions;
   readonly signal?: AbortSignal;
   readonly session: AiSession;
 }
@@ -458,7 +461,12 @@ export interface AiEmbeddingProvider {
 export type AiMiddlewareOperation = AiInterceptorOperation;
 
 /** Non-streaming session operation intercepted by `AiProviderMiddleware.wrapGenerate`. */
-export type AiMiddlewareGenerateOperation = 'prompt' | 'promptStructured' | 'promptToolTurn';
+export type AiMiddlewareGenerateOperation =
+  | 'prompt'
+  | 'promptStructured'
+  | 'promptToolTurn'
+  | 'embed'
+  | 'embedBatch';
 
 /** Streaming session operation intercepted by `AiProviderMiddleware.wrapStream`. */
 export type AiMiddlewareStreamOperation =
@@ -478,8 +486,9 @@ export interface AiMiddlewareCallContext {
 /** Normalized call parameters passed through `transformParams`, `wrapGenerate`, and `wrapStream`. */
 export interface AiMiddlewareParams {
   readonly operation: AiMiddlewareOperation;
-  readonly input: AiPromptInput | AiToolTurnInput;
+  readonly input: AiPromptInput | AiToolTurnInput | readonly string[];
   readonly responseConstraint?: object;
+  readonly embeddingOptions?: AiEmbeddingOptions;
   readonly options?: AiPromptOptions;
 }
 
@@ -885,11 +894,13 @@ export interface AiStructuredObjectHandle<T> {
   readonly status: Signal<AiStructuredObjectStatus>;
   readonly error: Signal<unknown>;
   readonly availability: Signal<AiAvailability>;
+  readonly availabilitySettled?: Signal<boolean>;
   readonly providerKind: Signal<AiProviderKind>;
   readonly activeProviderId?: Signal<string | null>;
   readonly downloadProgress: Signal<number | null>;
   readonly lastTurnUsage?: Signal<AiTurnUsage | null>;
   readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
+  whenAvailabilitySettled?(): Promise<void>;
   prepare(): Promise<void>;
   submit(input: AiPromptInput): Promise<T | undefined>;
   clearError(): void;

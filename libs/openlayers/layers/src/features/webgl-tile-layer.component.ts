@@ -19,50 +19,14 @@ import OSM, { ATTRIBUTION as OSM_ATTRIBUTION } from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import VectorTileSource from 'ol/source/VectorTile';
 import MVT from 'ol/format/MVT';
-import { expandUrl } from 'ol/uri';
+import {
+  areAttributionsEqual,
+  getCurrentAttributions,
+  hasUrlChanged,
+  normalizeAttributions,
+} from '../utils/tile-source-update.util';
 
 type WebGLTileSourceType = 'osm' | 'xyz' | 'mvt';
-
-function hasUrlChanged(currentUrls: string[] | null, nextUrl: string | undefined): boolean {
-  if (nextUrl === undefined) return false;
-  const expandedNext = expandUrl(nextUrl);
-  if (!currentUrls || currentUrls.length !== expandedNext.length) return true;
-  for (let i = 0; i < expandedNext.length; i++) {
-    if (currentUrls[i] !== expandedNext[i]) return true;
-  }
-  return false;
-}
-
-function normalizeAttributions(
-  value: string | string[] | null | undefined,
-  isOsm: boolean,
-): string[] | null {
-  if (value === undefined) {
-    return isOsm ? [OSM_ATTRIBUTION] : null;
-  }
-  if (!value) {
-    return null;
-  }
-  return Array.isArray(value) ? value : [value];
-}
-
-function getCurrentAttributions(source: OSM | XYZ | VectorTileSource): string[] | null {
-  const attrFn = source.getAttributions();
-  if (!attrFn) return null;
-  const resolved = attrFn({} as never);
-  if (!resolved) return null;
-  return Array.isArray(resolved) ? resolved : [resolved];
-}
-
-function areAttributionsEqual(current: string[] | null, next: string[] | null): boolean {
-  if (current === null && next === null) return true;
-  if (current === null || next === null) return false;
-  if (current.length !== next.length) return false;
-  for (let i = 0; i < current.length; i++) {
-    if (current[i] !== next[i]) return false;
-  }
-  return true;
-}
 
 /**
  * GPU-accelerated tile layer with color/brightness/contrast expressions.
@@ -261,55 +225,41 @@ export class OlWebGLTileLayerComponent {
 
     this.zoneHelper.runOutsideAngular(() => {
       let tileSource: OSM | XYZ | VectorTileSource;
-      switch (sourceType) {
-        case 'mvt':
-          tileSource = new VectorTileSource({
-            format: new MVT(),
-            url,
-            attributions,
-          });
-          this.layer = new WebGLVectorTileLayer({
-            // oxlint-disable-next-line no-explicit-any
-            source: tileSource as any,
-            visible,
-            opacity,
-            zIndex,
-            style: (tileStyle as FlatStyleLike) || {},
-            ...(variables ? { variables } : {}),
-          });
-          break;
-        case 'xyz':
-          tileSource = new XYZ({
-            url,
-            attributions,
-          });
-          this.layer = new WebGLTileLayer({
-            // oxlint-disable-next-line no-explicit-any
-            source: tileSource as any,
-            visible,
-            opacity,
-            zIndex,
-            preload,
-            ...(tileStyle ? { style: tileStyle as WebGLTileStyle } : {}),
-            ...(variables ? { variables } : {}),
-          });
-          break;
-        case 'osm':
-        default:
-          tileSource = new OSM({
-            attributions,
-          });
-          this.layer = new WebGLTileLayer({
-            // oxlint-disable-next-line no-explicit-any
-            source: tileSource as any,
-            visible,
-            opacity,
-            zIndex,
-            preload,
-            ...(tileStyle ? { style: tileStyle as WebGLTileStyle } : {}),
-            ...(variables ? { variables } : {}),
-          });
-          break;
+      if (sourceType === 'mvt') {
+        tileSource = new VectorTileSource({
+          format: new MVT(),
+          url,
+          attributions,
+        });
+        this.layer = new WebGLVectorTileLayer({
+          // oxlint-disable-next-line no-explicit-any
+          source: tileSource as any,
+          visible,
+          opacity,
+          zIndex,
+          style: (tileStyle as FlatStyleLike) || {},
+          ...(variables ? { variables } : {}),
+        });
+      } else {
+        tileSource =
+          sourceType === 'xyz'
+            ? new XYZ({
+                url,
+                attributions,
+              })
+            : new OSM({
+                attributions,
+              });
+        this.layer = new WebGLTileLayer({
+          // oxlint-disable-next-line no-explicit-any
+          source: tileSource as any,
+          visible,
+          opacity,
+          zIndex,
+          preload,
+          ...(tileStyle ? { style: tileStyle as WebGLTileStyle } : {}),
+          ...(variables ? { variables } : {}),
+        });
       }
 
       this.sourceInstance = tileSource;
