@@ -11,6 +11,7 @@ export * from './mutation-signal';
 export * from './history-signal';
 export * from './select-signal';
 export * from './derived-async';
+export * from './derived-async-hydration';
 export * from './component-resource';
 export * from './explicit-effect';
 export * from './transfer-state-signal';
