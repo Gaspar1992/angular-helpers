@@ -555,4 +555,17 @@ describe('SecurityUtilitiesDemoComponent', () => {
     expect(observedSignal?.aborted).toBe(true);
     await pending;
   });
+
+  it('exposes WCAG 2.2 SC 1.3.5 autocomplete tokens on personal-data inputs and omits them on freeform bio', () => {
+    const { el } = setup();
+
+    expect(el.querySelector('#validators-password')?.getAttribute('autocomplete')).toBe(
+      'new-password',
+    );
+    expect(el.querySelector('#validators-homepage')?.getAttribute('autocomplete')).toBe('url');
+    expect(el.querySelector('#hibp-password-input')?.getAttribute('autocomplete')).toBe(
+      'current-password',
+    );
+    expect(el.querySelector('#validators-bio')?.getAttribute('autocomplete')).toBeNull();
+  });
 });

@@ -32,6 +32,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
           <input
             id="validators-password"
             type="password"
+            autocomplete="new-password"
             formControlName="password"
             [attr.aria-invalid]="passwordField.hasError() ? 'true' : null"
             [attr.aria-describedby]="passwordField.describedBy()"
@@ -144,6 +145,7 @@ import { SECURITY_SNIPPETS } from '../../security/security.snippets';
           <input
             id="validators-homepage"
             type="url"
+            autocomplete="url"
             formControlName="homepage"
             [attr.aria-invalid]="homepageField.hasError() ? 'true' : null"
             [attr.aria-describedby]="homepageField.describedBy()"
