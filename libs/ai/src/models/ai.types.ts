@@ -817,6 +817,17 @@ export interface AiStructuredObjectOptions<Schema extends AiSchema> extends Lang
   readonly schema: Schema;
   /** Optional initial value exposed immediately on `object()` before the first `submit()`. */
   readonly initialValue?: DeepPartial<InferAiSchema<Schema>>;
+  /**
+   * Controls whether each `submit()` runs in an isolated session or reuses
+   * one stateful session across submissions.
+   *
+   * - `'stateless'` (default): Keeps the cached base session pristine and clones it per
+   *   submission (or creates a fresh ephemeral session when the provider omits `clone()`),
+   *   destroying each execution session when the submission settles or aborts.
+   * - `'stateful'`: Reuses the active session across `submit()` calls so prior turns are
+   *   retained until `clear()` or `destroy()` runs.
+   */
+  readonly sessionMode?: AiResourceSessionMode;
   /** Optional lifecycle hook invoked when a structured object submission completes normally. */
   readonly onFinish?: (
     event: AiStructuredObjectFinishEvent<InferAiSchema<Schema>>,
@@ -848,7 +859,7 @@ export interface AiStructuredObjectHandle<T> {
 /** Lifecycle status of an `aiResource()` handle. */
 export type AiResourceStatus = 'idle' | 'loading' | 'streaming' | 'resolved' | 'error';
 
-/** Session isolation mode for `aiResource()`. */
+/** Session isolation mode for `aiResource()` and `injectStructuredObject()`. */
 export type AiResourceSessionMode = 'stateless' | 'stateful';
 
 /** Shared base options for `aiResource()`. */

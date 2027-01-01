@@ -8,6 +8,7 @@ import {
   provideAi,
   withFallbackProvider,
 } from '@angular-helpers/ai';
+import { createOpenAiCompatibleProvider } from '@angular-helpers/ai/providers';
 import { createMockAiProvider, createMockAiSession } from '@angular-helpers/ai/testing';
 import type { AiSignalFormField, AiSignalFormValidationError } from '../forms.types';
 import {
@@ -1096,5 +1097,95 @@ describe('injectAiFormAutofill', () => {
     );
     reactiveForm.controls.name.setErrors(null);
     expect(() => reactiveMapped.clear()).not.toThrow();
+  });
+
+  it('runs autofill() statelessly by default and forwards sessionMode: stateful when configured', async () => {
+    const createCaptureFetch = (counts: number[]) =>
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const bodyText = typeof init?.body === 'string' ? init.body : '';
+        const parsed = JSON.parse(bodyText) as { messages: unknown[]; stream?: boolean };
+        counts.push(parsed.messages.length);
+
+        const content = JSON.stringify({
+          name: `User ${counts.length}`,
+          email: `user${counts.length}@example.com`,
+        });
+
+        if (parsed.stream) {
+          const sse =
+            `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n` +
+            `data: [DONE]\n\n`;
+          return new Response(sse, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        }
+
+        return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+    // Default stateless mode: constant 2 messages per autofill() call
+    const statelessCounts: number[] = [];
+    const statelessProvider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: createCaptureFetch(statelessCounts) as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => statelessProvider))],
+    });
+
+    const statelessForm = new FormGroup({
+      name: new FormControl(''),
+      email: new FormControl(''),
+    });
+    const statelessAutofill = TestBed.runInInjectionContext(() =>
+      injectAiFormAutofill({
+        form: statelessForm,
+        schema: PROFILE_SCHEMA,
+        systemPrompt: 'Extract profile fields.',
+      }),
+    );
+
+    await statelessAutofill.autofill('First profile text');
+    await statelessAutofill.autofill('Second profile text');
+    await statelessAutofill.autofill('Third profile text');
+    expect(statelessCounts).toEqual([2, 2, 2]);
+
+    // Explicit stateful opt-in: retains history across autofill() calls
+    TestBed.resetTestingModule();
+    const statefulCounts: number[] = [];
+    const statefulProvider = createOpenAiCompatibleProvider({
+      baseUrl: 'https://api.example.test/v1',
+      apiKey: 'test-key',
+      model: 'gpt-4o-mini',
+      fetch: createCaptureFetch(statefulCounts) as unknown as typeof fetch,
+    });
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withFallbackProvider(() => statefulProvider))],
+    });
+
+    const statefulForm = new FormGroup({
+      name: new FormControl(''),
+      email: new FormControl(''),
+    });
+    const statefulAutofill = TestBed.runInInjectionContext(() =>
+      injectAiFormAutofill({
+        form: statefulForm,
+        schema: PROFILE_SCHEMA,
+        systemPrompt: 'Refine profile fields.',
+        sessionMode: 'stateful',
+      }),
+    );
+
+    await statefulAutofill.autofill('First profile text');
+    await statefulAutofill.autofill('Update email only');
+    expect(statefulCounts).toEqual([2, 4]);
   });
 });
