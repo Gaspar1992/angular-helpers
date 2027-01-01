@@ -381,7 +381,7 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
   {
     route: '/docs/ai/ai-forms',
     description:
-      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator for debounced semantic validation.',
+      'Optional secondary entry point (@angular-helpers/ai/forms) providing signal-first AI primitives for Angular Reactive Forms and Signal Forms: injectAiFormAutofill for streaming dirty-protected autofill with staged preview, FormArray factories, selective apply, revert snapshots, and schema error mapping; injectAiFieldCompletion for debounced abortable inline suggestions; and createAiAsyncValidator / createAiSignalFormValidator for debounced semantic validation.',
     fnName: null,
     apiName: '@angular-helpers/ai/forms',
     ssrSupport: 'ssr-noop',
