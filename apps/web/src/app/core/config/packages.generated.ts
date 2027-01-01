@@ -131,7 +131,7 @@ export const GENERATED_METADATA = {
   documentedApiCounts: {
     core: 38,
     'browser-web-apis': 74,
-    security: 15,
+    security: 16,
     'worker-http': 10,
     storage: 8,
     openlayers: 24,

@@ -20,7 +20,7 @@ import {
 } from '@angular-helpers/core';
 import type { Observable, Subscription } from 'rxjs';
 
-import { WorkerHttpBackend } from './worker-http-backend';
+import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type {
   CacheInvalidationFilter,
   CacheInvalidationOptions,
@@ -373,7 +373,7 @@ export function workerHttpMutation<
   const workerHttpClient = injector.get(WorkerHttpClient, null, { optional: true });
   const httpClient = workerHttpClient ? null : injector.get(HttpClient);
   const httpBackend = injector.get(HttpBackend, null, { optional: true });
-  const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
+  const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
 
   const isQueuedSig = signal(false);
   let currentTracker: InvocationTracker | null = null;

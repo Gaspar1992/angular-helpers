@@ -1,0 +1,140 @@
+# Prune CodeQL Overlay Caches
+# Retains the 2 newest codeql-overlay-base-database-2-* entries on refs/heads/main
+# and deletes older entries so GitHub Actions cache usage stays below the 10 GB cap.
+
+name: Prune CodeQL Caches
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+
+jobs:
+  prune-codeql-caches:
+    name: Prune old CodeQL overlay caches on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Prune CodeQL caches on refs/heads/main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CACHE_REF: refs/heads/main
+          CACHE_KEY_PREFIX: codeql-overlay-base-database-2-
+          KEEP_COUNT: '2'
+        run: |
+          node --input-type=module <<'EOF'
+          const token = process.env.GH_TOKEN;
+          const repository = process.env.GITHUB_REPOSITORY;
+          const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+          const cacheRef = process.env.CACHE_REF || 'refs/heads/main';
+          const keyPrefix = process.env.CACHE_KEY_PREFIX || 'codeql-overlay-base-database-2-';
+          const keepCount = Number.parseInt(process.env.KEEP_COUNT || '2', 10);
+
+          if (!token) {
+            throw new Error('Missing GH_TOKEN');
+          }
+          if (!repository || !repository.includes('/')) {
+            throw new Error(`Invalid GITHUB_REPOSITORY: ${repository}`);
+          }
+          if (!Number.isInteger(keepCount) || keepCount < 0) {
+            throw new Error(`Invalid KEEP_COUNT: ${process.env.KEEP_COUNT}`);
+          }
+
+          const headers = {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${token}`,
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'angular-helpers-cache-prune',
+          };
+
+          const perPage = 100;
+          const allCaches = [];
+          for (let page = 1; page <= 50; page += 1) {
+            const params = new URLSearchParams({
+              ref: cacheRef,
+              key: keyPrefix,
+              sort: 'created_at',
+              direction: 'desc',
+              per_page: String(perPage),
+              page: String(page),
+            });
+            const url = `${apiBase}/repos/${repository}/actions/caches?${params}`;
+            const response = await fetch(url, { headers });
+            if (!response.ok) {
+              const body = await response.text();
+              throw new Error(`Failed to list caches (HTTP ${response.status}): ${body}`);
+            }
+            const data = await response.json();
+            const pageCaches = Array.isArray(data.actions_caches) ? data.actions_caches : [];
+            allCaches.push(...pageCaches);
+            if (pageCaches.length < perPage || allCaches.length >= (data.total_count ?? 0)) {
+              break;
+            }
+          }
+
+          const matching = allCaches
+            .filter(
+              (cache) =>
+                cache &&
+                cache.ref === cacheRef &&
+                typeof cache.key === 'string' &&
+                cache.key.startsWith(keyPrefix),
+            )
+            .sort((a, b) => {
+              const timeDiff = Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0);
+              return timeDiff !== 0 ? timeDiff : (b.id ?? 0) - (a.id ?? 0);
+            });
+
+          console.log(
+            `Found ${matching.length} matching "${keyPrefix}*" cache(s) on ${cacheRef} (retaining newest ${keepCount}).`,
+          );
+
+          const toDelete = matching.slice(keepCount);
+          if (toDelete.length === 0) {
+            console.log('No CodeQL caches need pruning.');
+            process.exit(0);
+          }
+
+          let deletedCount = 0;
+          let reclaimedBytes = 0;
+          let failedCount = 0;
+
+          for (const cache of toDelete) {
+            const deleteUrl = `${apiBase}/repos/${repository}/actions/caches/${cache.id}`;
+            const response = await fetch(deleteUrl, { method: 'DELETE', headers });
+            if (response.status === 404) {
+              console.log(`Skipped already-removed cache #${cache.id} (${cache.key}).`);
+              continue;
+            }
+            if (!response.ok) {
+              const body = await response.text();
+              console.error(
+                `Failed to delete cache #${cache.id} (${cache.key}): HTTP ${response.status} ${body}`,
+              );
+              failedCount += 1;
+              continue;
+            }
+            deletedCount += 1;
+            reclaimedBytes += Number(cache.size_in_bytes || 0);
+            console.log(
+              `Deleted cache #${cache.id} (${cache.key}, created ${cache.created_at}, ${(Number(cache.size_in_bytes || 0) / (1024 * 1024)).toFixed(1)} MB).`,
+            );
+          }
+
+          console.log(
+            `Pruned ${deletedCount} cache(s), reclaimed ${(reclaimedBytes / (1024 * 1024)).toFixed(1)} MB.`,
+          );
+
+          if (failedCount > 0) {
+            throw new Error(`Failed to delete ${failedCount} cache(s).`);
+          }
+          EOF

@@ -884,14 +884,13 @@ describe('ApiExplorerComponent', () => {
   });
 
   it('canonicalizes dropped version-incompatible pkg/type params and normalized URL params with replaceUrl without looping', () => {
-    const realBuildPackageOptions = apiExplorerModels.buildPackageOptionsForVersion;
-    const v22OnlyPkg = 'ai';
-    vi.spyOn(apiExplorerModels, 'buildPackageOptionsForVersion').mockImplementation((version) => {
-      const options = realBuildPackageOptions(version);
-      return version === AngularVersion.v21
-        ? options.filter((pkg) => pkg.id !== v22OnlyPkg)
-        : options;
-    });
+    const v22OnlyPkg = 'yjs';
+    const originalBuildPackageOptions = apiExplorerModels.buildPackageOptionsForVersion;
+    vi.spyOn(apiExplorerModels, 'buildPackageOptionsForVersion').mockImplementation((version) =>
+      version === AngularVersion.v21
+        ? originalBuildPackageOptions(version).filter((pkg) => pkg.id !== v22OnlyPkg)
+        : originalBuildPackageOptions(version),
+    );
 
     setup({ pkg: v22OnlyPkg, v: '22' }, AngularVersion.v22);
     const cmp = fixture.componentInstance;
