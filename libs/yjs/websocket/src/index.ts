@@ -467,6 +467,11 @@ export function injectYjsWebsocket(
     }
 
     if (event.status === 'connecting') {
+      if (lostConnectionSig() === 'failed') {
+        clearLostTimer();
+        statusSig.set('disconnected');
+        return;
+      }
       manualDisconnect = false;
       if (hasConnectedOnce || reconnectAttemptsSig() > 0) {
         statusSig.set('reconnecting');
@@ -511,6 +516,17 @@ export function injectYjsWebsocket(
   };
 
   const handleConnectionClose = (event: CloseEvent | null): void => {
+    if (lostConnectionSig() === 'failed') {
+      if (event !== null) {
+        lastCloseEventSig.set(event);
+      }
+      isSyncedSig.set(false);
+      clearLostTimer();
+      clearReconnectTimer();
+      statusSig.set('disconnected');
+      return;
+    }
+
     lastCloseEventSig.set(event);
     isSyncedSig.set(false);
 
@@ -527,6 +543,10 @@ export function injectYjsWebsocket(
       connectionToken += 1;
       lostConnectionSig.set('failed');
       statusSig.set('disconnected');
+      if (currentProvider) {
+        currentProvider.shouldConnect = false;
+        currentProvider.disconnect();
+      }
       rejectSyncWaiters(
         new Error(`WebSocket connection closed with terminal code ${event?.code ?? 'unknown'}`),
       );
