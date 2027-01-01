@@ -20,16 +20,22 @@ import {
   Router,
   RouterOutlet,
   RoutesRecognized,
+  UrlSegment,
+  UrlTree,
   withRouterConfig,
+  type ActivatedRouteSnapshot,
   type Data,
   type Event as RouterEvent,
+  type IsActiveMatchOptions,
   type Params,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  injectBreadcrumbs,
   injectFragment,
+  injectIsActiveRoute,
   injectNavigationEnd,
   injectNavigationState,
   injectParams,
@@ -2007,6 +2013,466 @@ describe('@angular-helpers/core/router', () => {
       expect(child.orgId()).toBe('beta');
       expect(child.projectId()).toBe(25);
       expect(child.allParams()).toEqual({ orgId: 'beta', projectId: '25' });
+    });
+  });
+
+  describe('injectIsActiveRoute', () => {
+    it('throws when called outside an injection context without an injector option', () => {
+      expect(() => injectIsActiveRoute('/users')).toThrow();
+    });
+
+    it('reads initial active state synchronously and updates on NavigationEnd and reactive target changes', () => {
+      const events$ = new Subject<RouterEvent>();
+      let currentUrl = '/users/42?tab=overview';
+      const urlTree = new UrlTree();
+
+      const createUrlTree = vi.fn((commands: readonly unknown[]) => {
+        const tree = new UrlTree();
+        (tree as unknown as { __path: string }).__path = commands.join('/');
+        return tree;
+      });
+      const isActive = vi.fn((url: string | UrlTree, options: IsActiveMatchOptions) => {
+        if (url === urlTree) {
+          return currentUrl.startsWith('/tree');
+        }
+        const raw =
+          typeof url === 'string' ? url : ((url as unknown as { __path?: string }).__path ?? '');
+        const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+        if (options.paths === 'exact') {
+          const [pathPart] = currentUrl.split('?');
+          return options.queryParams === 'exact'
+            ? currentUrl === normalized
+            : pathPart === normalized;
+        }
+        return currentUrl.startsWith(normalized);
+      });
+
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: Router,
+            useValue: {
+              events: events$.asObservable(),
+              isActive,
+              createUrlTree,
+            },
+          },
+        ],
+      });
+
+      TestBed.runInInjectionContext(() => {
+        const targetSignal = signal<string | null>('/users');
+        const usersSubset = injectIsActiveRoute('/users');
+        const usersExact = injectIsActiveRoute('/users', { exact: true });
+        const usersExactPathIgnoredQuery = injectIsActiveRoute('/users/42', {
+          matchOptions: { paths: 'exact', queryParams: 'ignored' },
+        });
+        const usersTopLevelMatchOpts = injectIsActiveRoute('/users/42', {
+          paths: 'exact',
+          queryParams: 'ignored',
+        });
+        const commandTarget = injectIsActiveRoute(['/users', '42'], {
+          paths: 'exact',
+          queryParams: 'ignored',
+        });
+        const treeTarget = injectIsActiveRoute(urlTree);
+        const reactiveTarget = injectIsActiveRoute(targetSignal);
+
+        expect(isSignal(usersSubset)).toBe(true);
+        expect(usersSubset()).toBe(true);
+        expect(usersExact()).toBe(false);
+        expect(usersExactPathIgnoredQuery()).toBe(true);
+        expect(usersTopLevelMatchOpts()).toBe(true);
+        expect(commandTarget()).toBe(true);
+        expect(treeTarget()).toBe(false);
+        expect(reactiveTarget()).toBe(true);
+
+        // Reactive target signal updates immediately without NavigationEnd
+        targetSignal.set('/settings');
+        expect(reactiveTarget()).toBe(false);
+
+        targetSignal.set(null);
+        expect(reactiveTarget()).toBe(false);
+
+        targetSignal.set('/users/42');
+        expect(reactiveTarget()).toBe(true);
+
+        // Non-NavigationEnd events do not trigger re-evaluation
+        const callCountBefore = isActive.mock.calls.length;
+        events$.next(new NavigationStart(1, '/tree'));
+        expect(treeTarget()).toBe(false);
+        expect(isActive.mock.calls.length).toBe(callCountBefore);
+
+        // NavigationEnd updates all active route signals
+        currentUrl = '/tree';
+        events$.next(new NavigationEnd(1, '/tree', '/tree'));
+        expect(usersSubset()).toBe(false);
+        expect(treeTarget()).toBe(true);
+        expect(reactiveTarget()).toBe(false);
+      });
+    });
+
+    it('supports explicit injector and unsubscribes on DestroyRef teardown', () => {
+      const events$ = new Subject<RouterEvent>();
+      let active = false;
+      const mockRouter = {
+        events: events$.asObservable(),
+        isActive: () => active,
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: Router, useValue: mockRouter }],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+
+      const isActive = injectIsActiveRoute('/dashboard', { injector: child });
+      expect(isActive()).toBe(false);
+      expect(events$.observed).toBe(true);
+
+      active = true;
+      events$.next(new NavigationEnd(1, '/dashboard', '/dashboard'));
+      expect(isActive()).toBe(true);
+
+      child.destroy();
+      expect(events$.observed).toBe(false);
+
+      active = false;
+      events$.next(new NavigationEnd(2, '/home', '/home'));
+      expect(isActive()).toBe(true);
+    });
+
+    it('returns a stable readonly false signal when Router is absent (SSR / standalone)', () => {
+      const serverInjector = Injector.create({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const staticActive = injectIsActiveRoute('/dashboard', { injector: serverInjector });
+      const reactiveActive = injectIsActiveRoute(() => '/dashboard', { injector: serverInjector });
+
+      expect(isSignal(staticActive)).toBe(true);
+      expect(staticActive()).toBe(false);
+      expect(reactiveActive()).toBe(false);
+    });
+
+    it('integrates with real provideRouter for exact, subset, relativeTo, and reactive targets', async () => {
+      @Component({
+        selector: 'test-active-child',
+        template: `<p>child</p>`,
+      })
+      class ActiveChildComponent {}
+
+      @Component({
+        selector: 'test-active-layout',
+        imports: [RouterOutlet],
+        template: `
+          <a [attr.aria-current]="isUsersExact() ? 'page' : null">Users</a>
+          <router-outlet />
+        `,
+      })
+      class ActiveLayoutComponent {
+        readonly selectedId = signal('1');
+        readonly isUsersSubset = injectIsActiveRoute('/users');
+        readonly isUsersExact = injectIsActiveRoute('/users', { exact: true });
+        readonly isRelativeChild = injectIsActiveRoute(['details']);
+        readonly isRootRelative = injectIsActiveRoute(['users', 'details'], { relativeTo: null });
+        readonly isSelectedUser = injectIsActiveRoute(() => ['/users', this.selectedId()]);
+      }
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: 'users',
+              component: ActiveLayoutComponent,
+              children: [
+                { path: 'details', component: ActiveChildComponent },
+                { path: ':id', component: ActiveChildComponent },
+              ],
+            },
+            { path: 'about', component: ActiveChildComponent },
+          ]),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      const layout = await harness.navigateByUrl('/users', ActiveLayoutComponent);
+
+      expect(layout.isUsersSubset()).toBe(true);
+      expect(layout.isUsersExact()).toBe(true);
+      expect(layout.isRelativeChild()).toBe(false);
+      expect(layout.isSelectedUser()).toBe(false);
+
+      await harness.navigateByUrl('/users/details', ActiveLayoutComponent);
+      expect(layout.isUsersSubset()).toBe(true);
+      expect(layout.isUsersExact()).toBe(false);
+      expect(layout.isRelativeChild()).toBe(true);
+      expect(layout.isRootRelative()).toBe(true);
+
+      await harness.navigateByUrl('/users/42', ActiveLayoutComponent);
+      expect(layout.isSelectedUser()).toBe(false);
+
+      layout.selectedId.set('42');
+      expect(layout.isSelectedUser()).toBe(true);
+    });
+  });
+
+  describe('injectBreadcrumbs', () => {
+    it('throws when called outside an injection context without an injector option', () => {
+      expect(() => injectBreadcrumbs()).toThrow();
+    });
+
+    it('traverses Router.routerState.root, skips unlabeled routes, deduplicates URLs, and cleans up via DestroyRef', () => {
+      const events$ = new Subject<RouterEvent>();
+
+      const makeSnapshot = (
+        segments: string[],
+        data: Data,
+        title?: string,
+        outlet = 'primary',
+      ): ActivatedRouteSnapshot =>
+        ({
+          url: segments.map((s) => new UrlSegment(s, {})),
+          data,
+          title,
+          outlet,
+          children: [],
+          firstChild: null,
+        }) as unknown as ActivatedRouteSnapshot;
+
+      const leafRoute = {
+        outlet: 'primary',
+        snapshot: makeSnapshot(['42'], { breadcrumb: 'Ada Lovelace' }, 'User 42'),
+        children: [],
+        firstChild: null,
+      };
+      const duplicateUrlChild = {
+        outlet: 'primary',
+        snapshot: makeSnapshot([], { breadcrumb: 'Directory' }, 'Users Directory'),
+        children: [leafRoute],
+        firstChild: leafRoute,
+      };
+      const auxOutletRoute = {
+        outlet: 'sidebar',
+        snapshot: makeSnapshot(['help'], { breadcrumb: 'Help Sidebar' }, 'Help', 'sidebar'),
+        children: [],
+        firstChild: null,
+      };
+      const sectionRoute = {
+        outlet: 'primary',
+        snapshot: makeSnapshot(['users'], { breadcrumb: 'Users' }, 'Users'),
+        children: [auxOutletRoute, duplicateUrlChild],
+        firstChild: duplicateUrlChild,
+      };
+      const unlabeledWrapper = {
+        outlet: 'primary',
+        snapshot: makeSnapshot(['app'], {}),
+        children: [sectionRoute],
+        firstChild: sectionRoute,
+      };
+      const rootRoute = {
+        outlet: 'primary',
+        snapshot: makeSnapshot([], {}),
+        children: [unlabeledWrapper],
+        firstChild: unlabeledWrapper,
+      };
+
+      const mockRouter = {
+        events: events$.asObservable(),
+        routerState: { root: rootRoute },
+      };
+
+      TestBed.configureTestingModule({
+        providers: [{ provide: Router, useValue: mockRouter }],
+      });
+
+      const parent = TestBed.inject(EnvironmentInjector);
+      const child = createEnvironmentInjector([], parent);
+
+      const defaultTrail = injectBreadcrumbs({ injector: child });
+      const nonDedupedTrail = injectBreadcrumbs({ deduplicate: false, injector: child });
+      const withRootTrail = injectBreadcrumbs({ root: 'Home', injector: child });
+      const customResolverTrail = injectBreadcrumbs({
+        labelResolver: (snap) => {
+          const base = snap.data?.['breadcrumb'];
+          return typeof base === 'string' ? `[${base}]` : null;
+        },
+        injector: child,
+      });
+
+      // Deduplicated by default: 'Directory' collapses over 'Users' at '/app/users', aux outlet ignored
+      expect(
+        defaultTrail().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Directory', url: '/app/users', isCurrent: false },
+        { label: 'Ada Lovelace', url: '/app/users/42', isCurrent: true },
+      ]);
+      expect(defaultTrail()[1].route).toBe(leafRoute.snapshot);
+
+      // With deduplicate: false, consecutive duplicate URLs are preserved
+      expect(
+        nonDedupedTrail().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Users', url: '/app/users', isCurrent: false },
+        { label: 'Directory', url: '/app/users', isCurrent: false },
+        { label: 'Ada Lovelace', url: '/app/users/42', isCurrent: true },
+      ]);
+
+      // With root item prepended
+      expect(
+        withRootTrail().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Home', url: '/', isCurrent: false },
+        { label: 'Directory', url: '/app/users', isCurrent: false },
+        { label: 'Ada Lovelace', url: '/app/users/42', isCurrent: true },
+      ]);
+
+      // Custom labelResolver
+      expect(customResolverTrail().map((b) => b.label)).toEqual(['[Directory]', '[Ada Lovelace]']);
+
+      // Updating snapshot and emitting NavigationEnd refreshes breadcrumbs
+      leafRoute.snapshot = makeSnapshot(['99'], { breadcrumb: 'Grace Hopper' }, 'User 99');
+      events$.next(new NavigationEnd(1, '/app/users/99', '/app/users/99'));
+      expect(
+        defaultTrail().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Directory', url: '/app/users', isCurrent: false },
+        { label: 'Grace Hopper', url: '/app/users/99', isCurrent: true },
+      ]);
+
+      // DestroyRef teardown unsubscribes cleanly
+      expect(events$.observed).toBe(true);
+      child.destroy();
+      expect(events$.observed).toBe(false);
+
+      leafRoute.snapshot = makeSnapshot(['100'], { breadcrumb: 'After Destroy' });
+      events$.next(new NavigationEnd(2, '/app/users/100', '/app/users/100'));
+      expect(defaultTrail()[1].label).toBe('Grace Hopper');
+    });
+
+    it('returns a stable readonly empty array when Router is absent (SSR / standalone)', () => {
+      const serverInjector = Injector.create({
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+
+      const trail = injectBreadcrumbs({
+        root: { label: 'Home', url: '/' },
+        injector: serverInjector,
+      });
+      expect(isSignal(trail)).toBe(true);
+      expect(trail()).toEqual([]);
+    });
+
+    it('builds ordered, deduplicated breadcrumbs across nested and lazy-loaded provideRouter routes', async () => {
+      @Component({
+        selector: 'test-crumb-leaf',
+        template: `<p>leaf</p>`,
+      })
+      class CrumbLeafComponent {}
+
+      @Component({
+        selector: 'test-crumb-shell',
+        imports: [RouterOutlet],
+        template: `
+          <nav aria-label="Breadcrumb">
+            @for (item of crumbs(); track item.url) {
+              <a [attr.aria-current]="item.isCurrent ? 'page' : null">{{ item.label }}</a>
+            }
+          </nav>
+          <router-outlet />
+        `,
+      })
+      class CrumbShellComponent {
+        readonly crumbs = injectBreadcrumbs({ root: { label: 'Home', url: '/' } });
+        readonly titleFallbackCrumbs = injectBreadcrumbs({
+          dataKey: 'crumb',
+          fallbackToTitle: true,
+        });
+      }
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: '',
+              component: CrumbShellComponent,
+              children: [
+                {
+                  path: 'catalog',
+                  data: { breadcrumb: 'Catalog' },
+                  title: 'Catalog Page',
+                  loadChildren: () =>
+                    Promise.resolve([
+                      {
+                        path: '',
+                        component: CrumbLeafComponent,
+                      },
+                      {
+                        path: 'items/:id',
+                        component: CrumbLeafComponent,
+                        data: {
+                          breadcrumb: (route: ActivatedRouteSnapshot) =>
+                            `Item #${route.params['id'] ?? ''}`,
+                        },
+                        title: 'Item Detail',
+                      },
+                      {
+                        path: 'unlabeled/:slug',
+                        component: CrumbLeafComponent,
+                      },
+                    ]),
+                },
+                {
+                  path: 'docs',
+                  title: 'Documentation',
+                  data: { crumb: 'Docs' },
+                  children: [
+                    {
+                      path: 'getting-started',
+                      component: CrumbLeafComponent,
+                      title: 'Getting Started',
+                    },
+                  ],
+                },
+              ],
+            },
+          ]),
+        ],
+      });
+
+      const harness = await RouterTestingHarness.create();
+      const shell = await harness.navigateByUrl('/catalog/items/42', CrumbShellComponent);
+
+      expect(
+        shell.crumbs().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Home', url: '/', isCurrent: false },
+        { label: 'Catalog', url: '/catalog', isCurrent: false },
+        { label: 'Item #42', url: '/catalog/items/42', isCurrent: true },
+      ]);
+
+      // Unlabeled child route does not duplicate parent's inherited data.breadcrumb
+      await harness.navigateByUrl('/catalog/unlabeled/intro', CrumbShellComponent);
+      expect(
+        shell.crumbs().map((b) => ({ label: b.label, url: b.url, isCurrent: b.isCurrent })),
+      ).toEqual([
+        { label: 'Home', url: '/', isCurrent: false },
+        { label: 'Catalog', url: '/catalog', isCurrent: true },
+      ]);
+
+      // Custom dataKey + fallbackToTitle resolves both custom data and route title
+      await harness.navigateByUrl('/docs/getting-started', CrumbShellComponent);
+      expect(
+        shell.titleFallbackCrumbs().map((b) => ({
+          label: b.label,
+          url: b.url,
+          isCurrent: b.isCurrent,
+        })),
+      ).toEqual([
+        { label: 'Docs', url: '/docs', isCurrent: false },
+        { label: 'Getting Started', url: '/docs/getting-started', isCurrent: true },
+      ]);
     });
   });
 });
