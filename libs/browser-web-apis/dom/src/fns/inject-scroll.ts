@@ -22,7 +22,7 @@ import {
   type PausableOptions,
   WINDOW,
 } from '@angular-helpers/core';
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 
 const ARRIVED_STATE_THRESHOLD_PIXELS = 1;
 

@@ -1,16 +1,27 @@
 import '@angular/compiler';
 import { describe, it, expect, expectTypeOf, vi, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
+import { ApplicationRef, PLATFORM_ID } from '@angular/core';
 import {
   HttpClient,
   HttpContext,
   HttpContextToken,
+  HttpErrorResponse,
+  HttpHeaders,
+  HttpParams,
   HttpRequest,
   type HttpEvent,
   type HttpResponse,
 } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
+import { workerCache } from '@angular-helpers/worker-http/interceptors';
 import { WorkerHttpClient } from './worker-http-client';
+import {
+  provideWorkerHttpClient,
+  withWorkerFallback,
+  withWorkerInterceptors,
+} from './worker-http-providers';
+import { workerHttpResource } from './worker-http-resource';
 import {
   WORKER_TARGET,
   WORKER_HTTP_SIGNAL,
@@ -684,5 +695,194 @@ describe('WorkerHttpClient', () => {
     expect(mockHttpClient.options).toHaveBeenCalledTimes(12);
     expect(mockHttpClient.request).toHaveBeenCalledTimes(13);
     expect(mockHttpClient.jsonp).toHaveBeenCalledTimes(1);
+  });
+
+  describe('prefetch()', () => {
+    it('dispatches GET with worker, timeout, signal, params, headers, workerContext, and context without mutating caller context', async () => {
+      const customToken = new HttpContextToken<string>(() => 'default');
+      const callerCtx = new HttpContext().set(customToken, 'prefetch-caller');
+      const controller = new AbortController();
+      const params = new HttpParams().set('page', '2');
+      const headers = new HttpHeaders({ 'X-Prefetch': '1' });
+
+      const result = await client.prefetch('/api/items', {
+        worker: 'http',
+        timeout: 4000,
+        signal: controller.signal,
+        params,
+        headers,
+        workerContext: { cacheTags: ['items'] },
+        context: callerCtx,
+      });
+
+      expect(result).toBeUndefined();
+      expect(mockHttpClient.get).toHaveBeenCalledTimes(1);
+      const [url, options] = mockHttpClient.get.mock.calls[0];
+      expect(url).toBe('/api/items');
+      expect(options.params).toBe(params);
+      expect(options.headers).toBe(headers);
+      expect(options.context).not.toBe(callerCtx);
+      expect(options.context.get(customToken)).toBe('prefetch-caller');
+      expect(options.context.get(WORKER_TARGET)).toBe('http');
+      expect(options.context.get(WORKER_HTTP_TIMEOUT)).toBe(4000);
+      expect(options.context.get(WORKER_HTTP_SIGNAL)).toBe(controller.signal);
+      expect(options.context.get(WORKER_HTTP_CONTEXT)).toEqual({ cacheTags: ['items'] });
+
+      // Caller context must not be mutated
+      expect(callerCtx.has(WORKER_TARGET)).toBe(false);
+      expect(callerCtx.has(WORKER_HTTP_TIMEOUT)).toBe(false);
+      expect(callerCtx.has(WORKER_HTTP_SIGNAL)).toBe(false);
+      expect(callerCtx.has(WORKER_HTTP_CONTEXT)).toBe(false);
+    });
+
+    it('swallows HTTP errors and resolves to undefined without unhandled rejection', async () => {
+      mockHttpClient.get.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' })),
+      );
+
+      await expect(client.prefetch('/api/flaky', { worker: 'http' })).resolves.toBeUndefined();
+    });
+
+    it('swallows synchronous errors thrown by HttpClient.get()', async () => {
+      mockHttpClient.get.mockImplementationOnce(() => {
+        throw new Error('sync failure');
+      });
+
+      await expect(client.prefetch('/api/sync-error')).resolves.toBeUndefined();
+    });
+
+    it('resolves cleanly without dispatching when AbortSignal is already aborted', async () => {
+      const controller = new AbortController();
+      controller.abort();
+
+      await expect(
+        client.prefetch('/api/aborted', { signal: controller.signal }),
+      ).resolves.toBeUndefined();
+      expect(mockHttpClient.get).not.toHaveBeenCalled();
+    });
+
+    it('unsubscribes and resolves to undefined when AbortSignal aborts mid-flight', async () => {
+      let unsubscribed = false;
+      const pending$ = new Observable((subscriber) => {
+        return () => {
+          unsubscribed = true;
+          subscriber.complete();
+        };
+      });
+      mockHttpClient.get.mockReturnValueOnce(pending$);
+
+      const controller = new AbortController();
+      const promise = client.prefetch('/api/slow', { signal: controller.signal });
+      expect(mockHttpClient.get).toHaveBeenCalledTimes(1);
+
+      controller.abort();
+      await expect(promise).resolves.toBeUndefined();
+      expect(unsubscribed).toBe(true);
+    });
+
+    it('skips prefetching on SSR (isPlatformServer) and resolves immediately', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          WorkerHttpClient,
+          { provide: HttpClient, useValue: mockHttpClient },
+          { provide: PLATFORM_ID, useValue: 'server' },
+        ],
+      });
+      const serverClient = TestBed.inject(WorkerHttpClient);
+
+      await expect(serverClient.prefetch('/api/ssr')).resolves.toBeUndefined();
+      expect(mockHttpClient.get).not.toHaveBeenCalled();
+    });
+
+    it('warms cache and deduplicates concurrent in-flight requests with workerHttpResource', async () => {
+      const originalWorker = globalThis.Worker;
+      const originalFetch = globalThis.fetch;
+      let fetchCalls = 0;
+      const pendingFetches: Array<{
+        url: string;
+        resolve: (resp: Response) => void;
+      }> = [];
+
+      // Force main-thread fallback so cacheInterceptor runs in-process deterministically
+      Object.defineProperty(globalThis, 'Worker', { value: undefined, configurable: true });
+      Object.defineProperty(globalThis, 'fetch', {
+        value: vi.fn((input: string | URL | Request) => {
+          fetchCalls++;
+          const url =
+            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+          return new Promise<Response>((resolve) => {
+            pendingFetches.push({ url, resolve });
+          });
+        }),
+        configurable: true,
+      });
+
+      try {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            provideWorkerHttpClient(
+              withWorkerFallback('main-thread'),
+              withWorkerInterceptors([workerCache({ ttl: 60_000, deduplicate: true })]),
+            ),
+          ],
+        });
+
+        const workerClient = TestBed.inject(WorkerHttpClient);
+        const appRef = TestBed.inject(ApplicationRef);
+
+        // 1. Completed prefetch populates cache for subsequent workerHttpResource
+        const prefetch1 = workerClient.prefetch('/api/items', {
+          params: { page: 2, sort: 'asc' },
+        });
+        await Promise.resolve();
+        expect(fetchCalls).toBe(1);
+        pendingFetches.shift()!.resolve(
+          new Response(JSON.stringify({ page: 2 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+        await prefetch1;
+
+        const cachedResource = TestBed.runInInjectionContext(() =>
+          workerHttpResource<{ page: number }>(() => ({
+            url: '/api/items',
+            params: { sort: 'asc', page: 2 },
+          })),
+        );
+        TestBed.tick();
+        await appRef.whenStable();
+        expect(cachedResource.value()).toEqual({ page: 2 });
+        expect(fetchCalls).toBe(1); // Served from cache, no second network fetch
+
+        // 2. Concurrent workerHttpResource joins an in-flight prefetch via deduplication
+        const prefetch2 = workerClient.prefetch('/api/items', { params: { page: 3 } });
+        const joinedResource = TestBed.runInInjectionContext(() =>
+          workerHttpResource<{ page: number }>(() => ({
+            url: '/api/items',
+            params: { page: 3 },
+          })),
+        );
+        TestBed.tick();
+        await Promise.resolve();
+        expect(fetchCalls).toBe(2); // Single network fetch shared by prefetch + resource
+
+        pendingFetches.shift()!.resolve(
+          new Response(JSON.stringify({ page: 3 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+        await prefetch2;
+        await appRef.whenStable();
+        expect(joinedResource.value()).toEqual({ page: 3 });
+        expect(fetchCalls).toBe(2);
+      } finally {
+        Object.defineProperty(globalThis, 'Worker', { value: originalWorker, configurable: true });
+        Object.defineProperty(globalThis, 'fetch', { value: originalFetch, configurable: true });
+      }
+    });
   });
 });

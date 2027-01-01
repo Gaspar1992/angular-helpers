@@ -1,6 +1,6 @@
 import { map, type Observable } from 'rxjs';
 
-import { type IntersectionObserverOptions } from '../services/intersection-observer.service';
+import type { IntersectionObserverOptions } from '../services/intersection-observer.service';
 import {
   createPooledObserverEntriesStream,
   type PooledObserverEntry,

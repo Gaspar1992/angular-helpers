@@ -115,11 +115,24 @@ if (!fs.existsSync(searchWorkerPath)) {
     if (!reply) {
       throw new Error('search.worker.js did not post a search-result response.');
     }
-    if (!Array.isArray(reply.data) || reply.data.length === 0) {
+    const payload = reply.data;
+    if (
+      !payload ||
+      !Array.isArray(payload.results) ||
+      payload.results.length === 0 ||
+      typeof payload.unfilteredCount !== 'number' ||
+      payload.unfilteredCount < payload.results.length
+    ) {
       throw new Error('search.worker.js returned empty or invalid search results for "WorkerPool".');
     }
 
-    console.log(JSON.stringify({ count: reply.data.length, topTitle: reply.data[0]?.title ?? null }));
+    console.log(
+      JSON.stringify({
+        count: payload.results.length,
+        unfilteredCount: payload.unfilteredCount,
+        topTitle: payload.results[0]?.title ?? null,
+      }),
+    );
   `;
 
   try {
