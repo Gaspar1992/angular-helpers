@@ -32,6 +32,7 @@ import {
   type AiBaseHttpProviderConfig,
   type AiWireChunk,
   type AiWireDriver,
+  type AiWireMessage,
   type AiWireRequestContext,
 } from './providers.types';
 import { resolveAiSampling } from './sampling';
@@ -405,10 +406,16 @@ function createDriverSession<TConfig extends AiBaseHttpProviderConfig>(
 
     assertSupportedModalities(driver.id, driver.supportedModalities, messages, chatMessages);
 
-    const [normalizedMessages, normalizedChatParts] = await Promise.all([
-      normalizeWireMessages(messages, driver.id),
-      normalizeWireChatParts(chatMessages, driver.id),
-    ]);
+    const normalizedChatParts = await normalizeWireChatParts(chatMessages, driver.id);
+    const normalizedMessages: AiWireMessage[] = chatMessages.map((msg) => {
+      const role = msg.role === 'tool' ? 'user' : msg.role;
+      const normalizedParts =
+        msg.parts && msg.parts.length > 0 ? normalizedChatParts[msg.id] : undefined;
+      return {
+        role,
+        content: normalizedParts ? [...normalizedParts] : msg.content,
+      };
+    });
     const sampling = resolveAiSampling(sessionOptions.samplingMode);
 
     const ctx: AiWireRequestContext<TConfig> = {

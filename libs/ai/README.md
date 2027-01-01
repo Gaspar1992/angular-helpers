@@ -535,11 +535,15 @@ app.post(
   express.json(),
   createAdkExpressHandler({
     runner,
-    resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+    // Verify a signed session cookie or auth token server-side; never trust raw
+    // client headers (such as `x-user-id`) or fall back to `'anonymous'` for stateful sessions.
+    resolveUserId: async (req) => verifySessionToken(req.headers.get('authorization')),
     maxLlmCalls: 8,
   }),
 );
 ```
+
+> **Security note:** Stateful ADK sessions (`sessionId`) fail closed with HTTP `401` unless `resolveUserId` is configured. Never trust unverified headers like `x-user-id` or fall back to a shared `'anonymous'` user ID for stateful sessions — extract the caller identity from a verified server-side session cookie or signed token, or omit `resolveUserId` (with `resolveSessionId: () => undefined`) for stateless `runEphemeral()` endpoints.
 
 ```typescript
 // app.config.ts (Angular browser app — zero @google/adk imports)
@@ -618,7 +622,8 @@ const registryRunner = new InMemoryRunner({
 
 export const adkWebHandler = createAdkWebHandler({
   runner: registryRunner,
-  resolveUserId: (req) => req.headers.get('x-user-id') ?? 'anonymous',
+  // Resolve from a verified server-side session or signed token for stateful sessions.
+  resolveUserId: async (req) => verifySessionToken(req.headers.get('authorization')),
 });
 ```
 

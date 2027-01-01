@@ -115,6 +115,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /** Safely deep-clones form snapshot values with a recursive fallback for non-cloneable entries. */
 export function cloneFormValue<T>(value: T): T {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
   if (typeof structuredClone === 'function') {
     try {
       return structuredClone(value);
@@ -133,6 +136,93 @@ export function cloneFormValue<T>(value: T): T {
     return result as T;
   }
   return value;
+}
+
+function areFormValuesEqual(
+  a: unknown,
+  b: unknown,
+  seenA?: Set<object>,
+  seenB?: Set<object>,
+): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return false;
+  }
+
+  const aIsArray = Array.isArray(a);
+  const bIsArray = Array.isArray(b);
+  if (aIsArray || bIsArray) {
+    if (!aIsArray || !bIsArray || a.length !== b.length) {
+      return false;
+    }
+    if (seenA?.has(a) || seenB?.has(b)) {
+      return false;
+    }
+    const nextSeenA = seenA ?? new Set<object>();
+    const nextSeenB = seenB ?? new Set<object>();
+    nextSeenA.add(a);
+    nextSeenB.add(b);
+    try {
+      for (let i = 0; i < a.length; i += 1) {
+        if (!areFormValuesEqual(a[i], b[i], nextSeenA, nextSeenB)) {
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      nextSeenA.delete(a);
+      nextSeenB.delete(b);
+    }
+  }
+
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) {
+      return false;
+    }
+    if (seenA?.has(a) || seenB?.has(b)) {
+      return false;
+    }
+    const nextSeenA = seenA ?? new Set<object>();
+    const nextSeenB = seenB ?? new Set<object>();
+    nextSeenA.add(a);
+    nextSeenB.add(b);
+    try {
+      for (const key of keysA) {
+        if (
+          !Object.prototype.hasOwnProperty.call(b, key) ||
+          !areFormValuesEqual(a[key], b[key], nextSeenA, nextSeenB)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      nextSeenA.delete(a);
+      nextSeenB.delete(b);
+    }
+  }
+
+  // Non-plain objects fall back to Object.is (already known to be false here).
+  return false;
+}
+
+function isPlainObjectMergeNoop(
+  current: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): boolean {
+  for (const key of Object.keys(incoming)) {
+    if (
+      !Object.prototype.hasOwnProperty.call(current, key) ||
+      !areFormValuesEqual(current[key], incoming[key])
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function matchesFieldSelection(path: string, selectedFields: ReadonlySet<string> | null): boolean {
@@ -175,12 +265,14 @@ function walkReactiveControl(
   appliedFields: string[],
   skippedFields: string[],
   arrayItemFactories?: Readonly<Record<string, AiFormArrayItemFactory>>,
-): void {
+  affectedAncestors?: AbstractControl[],
+): boolean {
   if (value === undefined) {
-    return;
+    return false;
   }
 
   if (control instanceof FormGroup && isPlainObject(value)) {
+    let mutated = false;
     for (const [key, childValue] of Object.entries(value)) {
       if (childValue === undefined) {
         continue;
@@ -193,22 +285,31 @@ function walkReactiveControl(
       if (!hasSelectedDescendant(childPath, selectedFields)) {
         continue;
       }
-      walkReactiveControl(
-        childControl,
-        childValue,
-        childPath,
-        preserveDirty,
-        selectedFields,
-        applyMutations,
-        appliedFields,
-        skippedFields,
-        arrayItemFactories,
-      );
+      if (
+        walkReactiveControl(
+          childControl,
+          childValue,
+          childPath,
+          preserveDirty,
+          selectedFields,
+          applyMutations,
+          appliedFields,
+          skippedFields,
+          arrayItemFactories,
+          affectedAncestors,
+        )
+      ) {
+        mutated = true;
+      }
     }
-    return;
+    if (mutated && affectedAncestors) {
+      affectedAncestors.push(control);
+    }
+    return mutated;
   }
 
   if (control instanceof FormArray && Array.isArray(value)) {
+    let mutated = false;
     const factory = resolveArrayItemFactory(pathPrefix, arrayItemFactories);
     const existingLength = control.controls.length;
     const limit = factory ? value.length : Math.min(value.length, existingLength);
@@ -233,20 +334,26 @@ function walkReactiveControl(
           continue;
         }
         itemControl = factory(itemValue, i);
-        control.push(itemControl);
+        control.push(itemControl, { emitEvent: false });
+        mutated = true;
       }
 
-      walkReactiveControl(
-        itemControl,
-        itemValue,
-        itemPath,
-        preserveDirty,
-        selectedFields,
-        applyMutations,
-        appliedFields,
-        skippedFields,
-        arrayItemFactories,
-      );
+      if (
+        walkReactiveControl(
+          itemControl,
+          itemValue,
+          itemPath,
+          preserveDirty,
+          selectedFields,
+          applyMutations,
+          appliedFields,
+          skippedFields,
+          arrayItemFactories,
+          affectedAncestors,
+        )
+      ) {
+        mutated = true;
+      }
     }
 
     if (
@@ -273,11 +380,12 @@ function walkReactiveControl(
         skippedFields.push(dirtyPath);
       }
 
-      if (applyMutations) {
+      if (applyMutations && removableIndices.length > 0) {
         for (let idx = removableIndices.length - 1; idx >= 0; idx -= 1) {
           const removeIndex = removableIndices[idx];
-          control.removeAt(removeIndex);
+          control.removeAt(removeIndex, { emitEvent: false });
         }
+        mutated = true;
         for (const removeIndex of removableIndices) {
           const itemPath = pathPrefix ? `${pathPrefix}.${removeIndex}` : String(removeIndex);
           appliedFields.push(itemPath);
@@ -285,26 +393,32 @@ function walkReactiveControl(
       }
     }
 
-    return;
+    if (mutated && affectedAncestors) {
+      affectedAncestors.push(control);
+    }
+    return mutated;
   }
 
   if (pathPrefix && !matchesFieldSelection(pathPrefix, selectedFields)) {
-    return;
+    return false;
   }
 
   if (preserveDirty && control.dirty) {
     if (pathPrefix) {
       skippedFields.push(pathPrefix);
     }
-    return;
+    return false;
   }
 
-  if (applyMutations) {
-    control.patchValue(cloneFormValue(value));
+  let mutated = false;
+  if (applyMutations && !areFormValuesEqual(control.value, value)) {
+    control.patchValue(cloneFormValue(value), { onlySelf: true, emitEvent: true });
+    mutated = true;
   }
   if (pathPrefix) {
     appliedFields.push(pathPrefix);
   }
+  return mutated;
 }
 
 function getSignalChildField(
@@ -481,12 +595,15 @@ function walkSignalFormField(
   }
 
   if (applyMutations) {
-    if (isPlainObject(value) && isPlainObject(state.value())) {
-      state.value.set({
-        ...(state.value() as Record<string, unknown>),
-        ...cloneFormValue(value),
-      });
-    } else {
+    const currentValue = state.value();
+    if (isPlainObject(value) && isPlainObject(currentValue)) {
+      if (!isPlainObjectMergeNoop(currentValue, value)) {
+        state.value.set({
+          ...currentValue,
+          ...cloneFormValue(value),
+        });
+      }
+    } else if (!areFormValuesEqual(currentValue, value)) {
       state.value.set(cloneFormValue(value));
     }
   }
@@ -544,6 +661,7 @@ export function patchFormTarget<T>(
   const skippedFields: string[] = [];
 
   if (isReactiveControl(target)) {
+    const affectedAncestors: AbstractControl[] = [];
     walkReactiveControl(
       target,
       partial,
@@ -554,7 +672,11 @@ export function patchFormTarget<T>(
       appliedFields,
       skippedFields,
       options.arrayItemFactories,
+      affectedAncestors,
     );
+    for (const ancestor of affectedAncestors) {
+      ancestor.updateValueAndValidity({ onlySelf: true, emitEvent: true });
+    }
   } else {
     walkSignalFormField(
       target as AiSignalFormField<unknown>,
