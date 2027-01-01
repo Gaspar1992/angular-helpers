@@ -1,9 +1,9 @@
 import { Observable, of } from 'rxjs';
 
-import {
-  type ConnectionType,
-  type EffectiveConnectionType,
-  type NetworkInformation,
+import type {
+  ConnectionType,
+  EffectiveConnectionType,
+  NetworkInformation,
 } from '../services/network-information.service';
 
 export type { ConnectionType, EffectiveConnectionType, NetworkInformation };

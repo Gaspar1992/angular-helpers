@@ -30,7 +30,7 @@ const ROUTE_CONTROL_CHECKS: ReadonlyArray<{
       '[data-testid="api-toggle-fn"]',
       '[data-testid="api-toggle-ssr"]',
       'label:has([data-testid="api-explorer-sort"])',
-      '[data-testid="api-status-deprecated"]',
+      '[data-testid="api-status-stable"]',
       '[role="group"][aria-label="Filter APIs by package"] button[aria-pressed="false"]',
       '[role="group"][aria-label="Filter APIs by symbol kind"] button[aria-pressed="false"]',
     ],
@@ -343,7 +343,7 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
     test(`/docs/api (${theme}) error badges, active deprecated chip, and hover borders meet contrast`, async ({
       page,
     }) => {
-      await page.goto('/docs/api');
+      await page.goto('/docs/api?status=stable,experimental,deprecated');
       await page.evaluate((nextTheme) => {
         document.documentElement.setAttribute('data-theme', nextTheme);
       }, theme);
@@ -355,9 +355,8 @@ test.describe('Control Border Contrast — WCAG 2.2 SC 1.4.11 (>= 3:1)', () => {
       await waitForFiniteAnimations(page);
       await expectBorderContrast(fnToggle, `api-toggle-fn hover (${theme})`);
 
-      // Activate Deprecated status chip and check SC 1.4.3 (>= 4.5:1) text contrast
+      // Deep-linked Deprecated status chip is active and meets SC 1.4.3 (>= 4.5:1) text contrast
       const deprecatedChip = page.locator('[data-testid="api-status-deprecated"]');
-      await deprecatedChip.click();
       await expect(deprecatedChip).toHaveAttribute('aria-pressed', 'true');
       await waitForFiniteAnimations(page);
 

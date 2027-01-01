@@ -10,6 +10,7 @@ import {
   validatePackageReadmeExports,
   validatePackageReadmeLinks,
   validatePackageReadmeVersion,
+  validatePackumentReadme,
   validatePublishableLibraryDocsParity,
   validateReadmeLocaleParity,
 } from './package-metadata-checks.mjs';
@@ -534,5 +535,40 @@ describe('validatePackageReadmeLinks', () => {
     const result = validatePackageReadmeLinks('missing-pkg', root);
     assert.equal(result.ok, false);
     assert.match(result.errors.join('\n'), /Missing README\.md/);
+  });
+});
+
+describe('validatePackumentReadme', () => {
+  const validReadme = [
+    '# @angular-helpers/core',
+    '',
+    ...REQUIRED_README_DISCOVERY_URLS.map((url, idx) => `- [Link ${idx}](${url})`),
+  ].join('\n');
+
+  it('passes when readme and readmeFilename are populated with all required discovery links', () => {
+    const result = validatePackumentReadme(
+      '@angular-helpers/core@22.11.0',
+      { readme: validReadme, readmeFilename: 'README.md' },
+      { requireReadmeFilename: true },
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+  });
+
+  it('fails when readme or readmeFilename is empty or discovery URLs are missing', () => {
+    const emptyRes = validatePackumentReadme(
+      '@angular-helpers/core@22.11.0',
+      { readme: '', readmeFilename: '' },
+      { requireReadmeFilename: true },
+    );
+    assert.equal(emptyRes.ok, false);
+    assert.match(emptyRes.errors.join('\n'), /empty "readmeFilename"/);
+    assert.match(emptyRes.errors.join('\n'), /empty "readme"/);
+
+    const missingLinkRes = validatePackumentReadme('@angular-helpers/core@22.11.0', {
+      readme: '# @angular-helpers/core\n\nNo links.',
+    });
+    assert.equal(missingLinkRes.ok, false);
+    assert.equal(missingLinkRes.errors.length, REQUIRED_README_DISCOVERY_URLS.length);
   });
 });

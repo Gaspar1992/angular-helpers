@@ -111,9 +111,11 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    */
   readonly runner: AdkRunnerLike | ((req: Request) => AdkRunnerLike | Promise<AdkRunnerLike>);
   /**
-   * Server-side user ID resolver (e.g. from session cookie or verified auth token).
-   * Never read `userId` from untrusted client request bodies.
-   * Defaults to `() => 'anonymous'`.
+   * Server-side user ID resolver (e.g. from a verified session cookie or signed auth token).
+   * Never read `userId` from untrusted client request bodies or raw headers.
+   * Required for stateful `runner.runAsync()` sessions — omitting `resolveUserId` allows
+   * stateless `runner.runEphemeral()` requests only (ignoring `stateDelta`) and fails closed
+   * with HTTP 401 on stateful requests.
    */
   readonly resolveUserId?: (req: Request) => string | Promise<string>;
   /**
@@ -130,6 +132,12 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    * - `'stateless'` (default when no `sessionId` is provided): uses `runner.runEphemeral()`.
    */
   readonly defaultMode?: 'stateful' | 'stateless';
+  /**
+   * Maximum UTF-8 byte size accepted for the raw HTTP request body.
+   * Requests exceeding this limit are rejected with HTTP 413 while streaming.
+   * Must be a positive finite integer. Default: `262144` (256 KiB).
+   */
+  readonly maxBodyBytes?: number;
   /**
    * Guardrail capping the maximum number of LLM calls per agent invocation in ADK `RunConfig`.
    * Must be a positive finite integer. Default: `10`.
@@ -167,6 +175,12 @@ export interface AdkHandlerConfig extends AdkEventTranslationOptions {
    * Defaults to `['audio/wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/flac', 'audio/webm', 'audio/aac', 'audio/mp4']`.
    */
   readonly allowedAudioMimeTypes?: readonly string[];
+  /**
+   * Explicit allowlist of tool names accepted in client-submitted `toolResult` messages.
+   * Defaults to `['adk_request_confirmation']` so human-in-the-loop confirmation flows work
+   * out of the box while rejecting forged results for server-side tools.
+   */
+  readonly allowedClientToolNames?: readonly string[];
   /**
    * Automatically initialize missing sessions in `runner.sessionService` before calling
    * `runner.runAsync()` so auto-generated client `sessionId` values work without pre-creation.

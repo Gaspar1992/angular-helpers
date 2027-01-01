@@ -357,14 +357,16 @@ describe('PackageSwitcherComponent', () => {
     expect(listbox.getAttribute('aria-label')).toBe('Documentation packages');
   });
 
-  it('should display unavailable package identity with v22 badge while listing only v21-compatible packages', async () => {
+  it('should display unavailable package identity with v22 badge while listing only available packages', async () => {
     const { AngularVersion } = await import('../../services/docs-version.service');
     const { getNavLibrariesForVersion } = await import('../../config/docs-nav.data');
-    const v21Libraries = getNavLibrariesForVersion(AngularVersion.v21);
     const yjsLibrary = DOCS_NAV_LIBRARIES.find((lib) => lib.id === 'yjs')!;
+    const availableLibraries = getNavLibrariesForVersion(AngularVersion.v21).filter(
+      (lib) => lib.id !== 'yjs',
+    );
 
     setup(yjsLibrary, { v: '21' });
-    fixture.componentRef.setInput('libraries', v21Libraries);
+    fixture.componentRef.setInput('libraries', availableLibraries);
     fixture.componentRef.setInput('isUnavailableInVersion', true);
     fixture.detectChanges();
 
@@ -380,7 +382,7 @@ describe('PackageSwitcherComponent', () => {
     const badge = trigger.querySelector('[data-testid="package-switcher-version-badge"]');
     expect(badge?.textContent?.trim()).toBe('v22');
 
-    // Open with ArrowDown -> highlights All Packages (index 0) and lists only v21 libraries
+    // Open with ArrowDown -> highlights All Packages (index 0) and lists only available libraries
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
     fixture.detectChanges();
 
@@ -390,7 +392,7 @@ describe('PackageSwitcherComponent', () => {
     const options = Array.from(
       fixture.nativeElement.querySelectorAll('[role="option"]'),
     ) as HTMLLIElement[];
-    expect(options.length).toBe(v21Libraries.length + 3);
+    expect(options.length).toBe(availableLibraries.length + 3);
     expect(options.some((opt) => opt.id === 'package-option-yjs')).toBe(false);
     expect(options.every((opt) => opt.getAttribute('aria-selected') === 'false')).toBe(true);
   });

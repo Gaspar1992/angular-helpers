@@ -1,5 +1,6 @@
-import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { provideAiDemo } from './ai-demo-fallback.provider';
 import { AiDemoComponent } from './ai-demo.component';
@@ -116,6 +117,8 @@ describe('AiDemoComponent', () => {
     expect(agentTab).toBeTruthy();
     agentTab!.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(host.querySelector('app-ai-agent-widget')).toBeTruthy();
     expect(host.querySelector('[data-testid="ai-agent-tools-panel"]')).toBeTruthy();
 
@@ -123,6 +126,8 @@ describe('AiDemoComponent', () => {
     const tasksTab = host.querySelector<HTMLButtonElement>('#ai-tab-tasks');
     expect(tasksTab).toBeTruthy();
     tasksTab!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     expect(host.querySelector('app-ai-tasks-suite-widget')).toBeTruthy();
 
@@ -146,6 +151,8 @@ describe('AiDemoComponent', () => {
     expect(resourcesTab).toBeTruthy();
     resourcesTab!.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(host.querySelector('app-ai-resources-routing-widget')).toBeTruthy();
 
     const fallbackPolicyRadio = host.querySelector<HTMLInputElement>(
@@ -153,6 +160,215 @@ describe('AiDemoComponent', () => {
     );
     expect(fallbackPolicyRadio).toBeTruthy();
     fallbackPolicyRadio!.click();
+    fixture.detectChanges();
+    expect(
+      host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
+    ).toBe('policy: fallback-first');
+
+    fixture.destroy();
+  });
+
+  it('renders accessible placeholder and loading status blocks before deferred tab widgets complete', async () => {
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      imports: [AiDemoComponent],
+      providers: [provideRouter([]), provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 })],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const cases = [
+      {
+        tabId: '#ai-tab-agent',
+        panelTestId: 'ai-tab-panel-agent',
+        widgetSelector: 'app-ai-agent-widget',
+      },
+      {
+        tabId: '#ai-tab-tasks',
+        panelTestId: 'ai-tab-panel-tasks',
+        widgetSelector: 'app-ai-tasks-suite-widget',
+      },
+      {
+        tabId: '#ai-tab-resources',
+        panelTestId: 'ai-tab-panel-resources',
+        widgetSelector: 'app-ai-resources-routing-widget',
+      },
+    ] as const;
+
+    for (const [index, item] of cases.entries()) {
+      host.querySelector<HTMLButtonElement>(item.tabId)!.click();
+      fixture.detectChanges();
+
+      const deferBlocks = await fixture.getDeferBlocks();
+      expect(deferBlocks).toHaveLength(index + 1);
+      const activeDeferBlock = deferBlocks[index]!;
+
+      const panel = host.querySelector(`[data-testid="${item.panelTestId}"]`);
+      expect(panel).toBeTruthy();
+
+      await activeDeferBlock.render(DeferBlockState.Placeholder);
+      const placeholderStatus = panel?.querySelector('[role="status"][aria-live="polite"]');
+      expect(placeholderStatus).toBeTruthy();
+      expect(host.querySelector(item.widgetSelector)).toBeNull();
+
+      await activeDeferBlock.render(DeferBlockState.Loading);
+      const loadingStatus = panel?.querySelector('[role="status"][aria-live="polite"]');
+      expect(loadingStatus).toBeTruthy();
+      expect(host.querySelector(item.widgetSelector)).toBeNull();
+
+      await activeDeferBlock.render(DeferBlockState.Complete);
+      expect(host.querySelector(item.widgetSelector)).toBeTruthy();
+    }
+
+    fixture.destroy();
+  });
+
+  it('selects and renders deferred tab widget from ?tab=tasks deep link', async () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ tab: 'tasks' }));
+
+    TestBed.configureTestingModule({
+      imports: [AiDemoComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({ tokenDelayMs: 0, structuredDelayMs: 0 }),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: queryParamMap$.asObservable(),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#ai-tab-tasks')?.getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('[data-testid="ai-tab-panel-tasks"]')).toBeTruthy();
+    expect(host.querySelector('app-ai-tasks-suite-widget')).toBeTruthy();
+
+    fixture.destroy();
+  });
+
+  it('mounts tabs lazily on visit, hides inactive panels with [hidden], and preserves state across tab switches', async () => {
+    TestBed.configureTestingModule({
+      imports: [AiDemoComponent],
+      providers: [
+        provideRouter([]),
+        provideAiDemo({
+          tokenDelayMs: 0,
+          structuredDelayMs: 0,
+          initialContextUsage: 148,
+          contextWindow: 4096,
+        }),
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AiDemoComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+
+    // Only chat tab is mounted initially (no eager initialization of unvisited tabs)
+    expect(host.querySelector('[data-testid="ai-tab-panel-chat"]')).toBeTruthy();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(
+      false,
+    );
+    expect(host.querySelector('[data-testid="ai-tab-panel-agent"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ai-tab-panel-tasks"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ai-tab-panel-resources"]')).toBeNull();
+
+    // Send a chat message so context usage updates
+    const chatInput = host.querySelector<HTMLInputElement>('[data-testid="ai-chat-input"]')!;
+    const sendBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-chat-send-btn"]')!;
+    chatInput.value = 'Explain provideAi fallback routing';
+    chatInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    sendBtn.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const usageText = host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim();
+      const match = /^(\d+) \/ 4096 tokens$/.exec(usageText ?? '');
+      expect(match).not.toBeNull();
+      expect(Number(match![1])).toBeGreaterThan(148);
+    });
+    const savedContextUsage = host
+      .querySelector('[data-testid="ai-context-usage"]')
+      ?.textContent?.trim();
+
+    // Switch to Tasks Suite tab -> chat panel stays mounted but hidden
+    host.querySelector<HTMLButtonElement>('#ai-tab-tasks')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(true);
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-tasks"]')?.hidden).toBe(
+      false,
+    );
+
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-task-mode-detect"]')!.click();
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('[data-testid="ai-tasks-run-btn"]')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-language-detections"]')?.textContent).toContain(
+        'es',
+      );
+    });
+
+    // Switch to Resources & Routing tab and select fallback-first policy
+    host.querySelector<HTMLButtonElement>('#ai-tab-resources')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-tasks"]')?.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-resources"]')?.hidden).toBe(
+      false,
+    );
+
+    host
+      .querySelector<HTMLInputElement>('[data-testid="ai-routing-policy-fallback-first"]')!
+      .click();
+    fixture.detectChanges();
+    expect(
+      host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),
+    ).toBe('policy: fallback-first');
+
+    // Switch back to Chat tab -> chat transcript and context usage are preserved
+    host.querySelector<HTMLButtonElement>('#ai-tab-chat')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-chat"]')?.hidden).toBe(
+      false,
+    );
+    expect(host.querySelector<HTMLElement>('[data-testid="ai-tab-panel-resources"]')?.hidden).toBe(
+      true,
+    );
+    expect(host.querySelector('[data-testid="ai-context-usage"]')?.textContent?.trim()).toBe(
+      savedContextUsage,
+    );
+    expect(host.querySelector('[data-testid="ai-tab-panel-chat"]')?.textContent).toContain(
+      'Explain provideAi fallback routing',
+    );
+
+    // Switch back to Tasks Suite -> language detection results are still present
+    host.querySelector<HTMLButtonElement>('#ai-tab-tasks')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="ai-language-detections"]')?.textContent).toContain(
+      'es',
+    );
+
+    // Switch back to Resources & Routing -> selected policy is still present
+    host.querySelector<HTMLButtonElement>('#ai-tab-resources')!.click();
     fixture.detectChanges();
     expect(
       host.querySelector('[data-testid="ai-resource-policy-badge"]')?.textContent?.trim(),

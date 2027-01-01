@@ -9,8 +9,10 @@ import {
 } from '../../demo/shared/stackblitz-payload';
 import type { ServiceDoc } from '../models/doc-meta.model';
 import { resolveDocStackBlitzProviders } from '../utils/stackblitz-providers';
-import { PACKAGES } from '../../core/config/packages.data';
+import { PACKAGES, TOTAL_SERVICE_COUNT } from '../../core/config/packages.data';
+import { GENERATED_METADATA } from '../../core/config/packages.generated';
 import { DISCOVERED_PACKAGES } from '../../core/config/packages-registry.generated';
+import { ES_PACKAGES } from '../../es/es-packages.data';
 import { DOCS_ROUTES } from '../docs.routes';
 import { DOCS_NAV_LIBRARIES } from '../config/docs-nav.data';
 import { PACKAGE_COMPATIBILITY_MATRIX } from '../config/getting-started.data';
@@ -527,6 +529,119 @@ describe('Publishable package docs parity', () => {
         true,
       );
     }
+  });
+
+  it('keeps PACKAGES serviceCount and TOTAL_SERVICE_COUNT aligned with v22 docs datasets and GENERATED_METADATA', () => {
+    const v22Counts: Record<string, number> = {
+      core: CORE_SERVICES.length,
+      'browser-web-apis': BROWSER_WEB_APIS_SERVICES.length,
+      security: SECURITY_SERVICES.length,
+      'worker-http': WORKER_HTTP_ENTRIES.length,
+      storage: STORAGE_SERVICES.length,
+      openlayers: OPENLAYERS_SERVICES.length,
+      yjs: YJS_SERVICES.length,
+      ai: AI_SERVICES.length,
+      testing: TESTING_SERVICES.length,
+      schematics: SCHEMATICS_SERVICES.length,
+    };
+
+    expect(PACKAGES.length).toBe(Object.keys(v22Counts).length);
+
+    for (const pkg of PACKAGES) {
+      const expected = v22Counts[pkg.name];
+      expect(expected, `Unexpected package "${pkg.name}" in PACKAGES`).toBeDefined();
+      expect(
+        pkg.serviceCount,
+        `PACKAGES["${pkg.name}"].serviceCount should match v22 docs dataset length`,
+      ).toBe(expected);
+      expect(
+        GENERATED_METADATA.documentedApiCounts[
+          pkg.name as keyof typeof GENERATED_METADATA.documentedApiCounts
+        ],
+        `GENERATED_METADATA.documentedApiCounts["${pkg.name}"] should match v22 docs dataset length`,
+      ).toBe(expected);
+    }
+
+    const expectedTotal = Object.values(v22Counts).reduce((sum, count) => sum + count, 0);
+    expect(TOTAL_SERVICE_COUNT).toBe(expectedTotal);
+  });
+
+  it('describes @angular-helpers/testing accurately in English and Spanish catalogs without worker or RPC claims', () => {
+    const enTesting = PACKAGES.find((pkg) => pkg.name === 'testing');
+    const esTesting = ES_PACKAGES.find((pkg) => pkg.name === 'testing');
+
+    expect(enTesting).toBeDefined();
+    expect(esTesting).toBeDefined();
+
+    const enCopy = [
+      enTesting?.tagline ?? '',
+      enTesting?.description ?? '',
+      ...(enTesting?.highlights ?? []),
+    ].join(' ');
+    const esCopy = [esTesting?.description ?? '', ...(esTesting?.highlights ?? [])].join(' ');
+
+    for (const [locale, copy] of [
+      ['EN', enCopy],
+      ['ES', esCopy],
+    ] as const) {
+      expect(copy, `${locale} testing card must not claim worker or RPC mocks`).not.toMatch(
+        /worker\s*pool|web\s*workers|\brpc\b/i,
+      );
+      expect(copy, `${locale} testing card must highlight render()`).toContain('render()');
+      expect(copy, `${locale} testing card must highlight MockComponent`).toContain(
+        'MockComponent',
+      );
+      expect(copy, `${locale} testing card must highlight provideMockHttp`).toContain(
+        'provideMockHttp',
+      );
+      expect(copy, `${locale} testing card must highlight mockWebCrypto`).toContain(
+        'mockWebCrypto',
+      );
+      expect(copy, `${locale} testing card must highlight createMockStorage`).toContain(
+        'createMockStorage',
+      );
+    }
+  });
+
+  it('matches domain secondary entry point prose counts with table rows in README.md and README.es.md', () => {
+    const checkReadmeSecondaryEntryPoints = (
+      filename: string,
+      heading: string,
+      prosePattern: RegExp,
+    ): void => {
+      const content = fs.readFileSync(path.join(getRepoRoot(), filename), 'utf8');
+      const headingIndex = content.indexOf(heading);
+      expect(headingIndex, `Missing "${heading}" heading in ${filename}`).toBeGreaterThan(-1);
+
+      const sectionSlice = content.slice(headingIndex);
+      const sectionEnd = sectionSlice.indexOf('\n---');
+      const section = sectionEnd === -1 ? sectionSlice : sectionSlice.slice(0, sectionEnd);
+
+      const match = prosePattern.exec(section);
+      expect(match, `Could not find secondary entry point count in ${filename}`).not.toBeNull();
+      const declaredCount = Number(match?.[1]);
+
+      const tableRows = section
+        .split(/\r?\n/)
+        .filter((line) => /^\|\s*\[`@angular-helpers\/[^`]+`\]/.test(line.trim()));
+
+      expect(
+        declaredCount,
+        `${filename} prose claims ${declaredCount} secondary entry points, but table lists ${tableRows.length}`,
+      ).toBe(tableRows.length);
+      expect(tableRows.length).toBeGreaterThanOrEqual(16);
+    };
+
+    checkReadmeSecondaryEntryPoints(
+      'README.md',
+      '### Domain Secondary Entry Points',
+      /expose\s+(\d+)\s+domain-focused secondary entry points/i,
+    );
+    checkReadmeSecondaryEntryPoints(
+      'README.es.md',
+      '### Puntos de entrada secundarios por dominio',
+      /exponen\s+(\d+)\s+puntos de entrada secundarios/i,
+    );
   });
 });
 

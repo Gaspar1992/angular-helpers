@@ -1,12 +1,12 @@
 import { computed, DestroyRef, inject, PLATFORM_ID, signal, type Signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
-import { type Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 
-import {
-  type ConnectionType,
-  type EffectiveConnectionType,
-  type NetworkInformation,
+import type {
+  ConnectionType,
+  EffectiveConnectionType,
+  NetworkInformation,
 } from '../services/network-information.service';
 import { getNetworkSnapshot, networkInformationStream } from '../utils/network-information.utils';
 

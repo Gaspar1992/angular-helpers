@@ -202,6 +202,18 @@ describe('SeoService', () => {
     expect(meta.getTag('name="robots"')).toBeNull();
   });
 
+  it('sets Spanish Not Found metadata and html lang="es" when locale is es', () => {
+    service.setNotFound('/es/ruta-inexistente', 'es');
+
+    expect(title.getTitle()).toBe('Página no encontrada — Angular Helpers');
+    expect(meta.getTag('name="robots"')?.content).toBe('noindex, nofollow');
+    expect(meta.getTag('property="og:locale"')?.content).toBe('es_ES');
+    expect(meta.getTag('property="og:url"')?.content).toBe(
+      'https://gaspar1992.github.io/angular-helpers/es/ruta-inexistente',
+    );
+    expect(doc.documentElement.getAttribute('lang')).toBe('es');
+  });
+
   it('emits og:locale and og:image:alt on all routes with defaults and custom overrides', () => {
     service.updateMetadata({
       title: 'Core',
