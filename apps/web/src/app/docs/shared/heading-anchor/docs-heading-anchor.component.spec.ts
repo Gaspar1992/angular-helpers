@@ -104,4 +104,36 @@ describe('DocsHeadingAnchorComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="heading-permalink-copied"]'),
     ).toBeNull();
   });
+
+  it('enables legacy clipboard fallback and shows transient Copy failed badge and announcement when copy fails', async () => {
+    expect(injectClipboard).toHaveBeenCalledWith({ legacy: true });
+    writeTextMock.mockResolvedValueOnce(false);
+
+    const anchor = fixture.nativeElement.querySelector(
+      'a[data-testid="heading-permalink"]',
+    ) as HTMLAnchorElement;
+
+    anchor.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="heading-permalink-copied"]'),
+    ).toBeNull();
+    const failedBadge = fixture.nativeElement.querySelector(
+      '[data-testid="heading-permalink-copy-failed"]',
+    );
+    expect(failedBadge?.textContent?.trim()).toBe('Copy failed');
+
+    const status = fixture.nativeElement.querySelector('[role="status"]');
+    expect(status?.textContent?.trim()).toBe('Failed to copy link to Methods to clipboard');
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy link to Methods to clipboard');
+
+    vi.advanceTimersByTime(1800);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="heading-permalink-copy-failed"]'),
+    ).toBeNull();
+  });
 });

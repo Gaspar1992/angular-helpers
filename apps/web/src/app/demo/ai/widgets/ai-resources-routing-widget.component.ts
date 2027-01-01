@@ -158,8 +158,8 @@ const PROVIDER_DRIVERS = [
                 <button
                   type="button"
                   class="btn btn-outline btn-sm font-semibold"
-                  [disabled]="!activeResource().isLoading()"
-                  (click)="stop()"
+                  [attr.aria-disabled]="isStopDisabled() ? 'true' : null"
+                  (click)="stop($event)"
                   data-testid="ai-resource-stop-btn"
                 >
                   Stop
@@ -496,6 +496,8 @@ export class AiResourcesRoutingWidgetComponent {
     this.liveAnnouncer.announce(`Routing policy switched to ${policy}.`);
   }
 
+  protected readonly isStopDisabled = computed(() => !this.activeResource().isLoading());
+
   protected async reload(): Promise<void> {
     this.clearDebounceTimer();
     const nextTopic = this.topicInput();
@@ -513,7 +515,11 @@ export class AiResourcesRoutingWidgetComponent {
     }
   }
 
-  protected stop(): void {
+  protected stop(event?: Event): void {
+    if (this.isStopDisabled()) {
+      event?.preventDefault();
+      return;
+    }
     const res = this.activeResource();
     const prevStatus = res.status();
     res.stop();

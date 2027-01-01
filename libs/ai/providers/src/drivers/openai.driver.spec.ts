@@ -366,4 +366,60 @@ describe('openAiWireDriver', () => {
       },
     ]);
   });
+
+  it('parses reasoning_content, reasoning, url_citation annotations, and top-level citations in openAiWireDriver', () => {
+    const config = { model: 'deepseek-r1' };
+
+    expect(
+      openAiWireDriver.parseFrame(
+        {
+          choices: [{ delta: { reasoning_content: 'Evaluating options... ' } }],
+        },
+        config,
+      ),
+    ).toEqual({ reasoning: 'Evaluating options... ' });
+
+    expect(
+      openAiWireDriver.parseFrame(
+        {
+          choices: [
+            {
+              message: {
+                reasoning: 'Step 1 complete.',
+                content: 'Answer with source.',
+                annotations: [
+                  {
+                    type: 'url_citation',
+                    url_citation: {
+                      title: 'MDN',
+                      url: 'https://developer.mozilla.org',
+                      start_index: 0,
+                      end_index: 6,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          citations: ['https://angular.dev/guide/signals'],
+        },
+        config,
+      ),
+    ).toEqual({
+      text: 'Answer with source.',
+      reasoning: 'Step 1 complete.',
+      citations: [
+        {
+          title: 'MDN',
+          url: 'https://developer.mozilla.org',
+          startIndex: 0,
+          endIndex: 6,
+          metadata: { type: 'url_citation' },
+        },
+        {
+          url: 'https://angular.dev/guide/signals',
+        },
+      ],
+    });
+  });
 });

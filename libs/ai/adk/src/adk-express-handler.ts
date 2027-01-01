@@ -146,6 +146,39 @@ async function toWebRequest(
   });
 }
 
+function waitForDrain(res: ExpressResponse, abortController: AbortController): Promise<boolean> {
+  if (abortController.signal.aborted || res.writableEnded || res.destroyed) {
+    return Promise.resolve(false);
+  }
+
+  return new Promise<boolean>((resolve) => {
+    const cleanup = (): void => {
+      res.off('drain', onDrain);
+      res.off('close', onTerminate);
+      res.off('error', onTerminate);
+      abortController.signal.removeEventListener('abort', onTerminate);
+    };
+
+    const onDrain = (): void => {
+      cleanup();
+      resolve(true);
+    };
+
+    const onTerminate = (): void => {
+      cleanup();
+      if (!abortController.signal.aborted) {
+        abortController.abort();
+      }
+      resolve(false);
+    };
+
+    res.on('drain', onDrain);
+    res.on('close', onTerminate);
+    res.on('error', onTerminate);
+    abortController.signal.addEventListener('abort', onTerminate, { once: true });
+  });
+}
+
 /**
  * Creates an Express `RequestHandler` adapter over `createAdkWebHandler()`.
  *
@@ -198,11 +231,17 @@ export function createAdkExpressHandler(config: AdkHandlerConfig): RequestHandle
         try {
           while (!abortController.signal.aborted) {
             const { done, value } = await reader.read();
-            if (done) {
+            if (done || abortController.signal.aborted) {
               break;
             }
             if (value && !res.writableEnded) {
-              res.write(Buffer.from(value));
+              const canContinue = res.write(value);
+              if (!canContinue) {
+                const drained = await waitForDrain(res, abortController);
+                if (!drained) {
+                  break;
+                }
+              }
             }
           }
         } finally {
@@ -212,7 +251,7 @@ export function createAdkExpressHandler(config: AdkHandlerConfig): RequestHandle
           reader.releaseLock();
         }
 
-        if (!res.writableEnded) {
+        if (!abortController.signal.aborted && !res.writableEnded) {
           res.end();
         }
       } catch (error: unknown) {

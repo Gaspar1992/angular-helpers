@@ -1,6 +1,7 @@
 import { type Injector, runInInjectionContext } from '@angular/core';
 import type {
   AiAgentTurnResult,
+  AiCitation,
   AiCumulativeUsage,
   AiFinishReason,
   AiInterceptorFn,
@@ -176,6 +177,23 @@ function resolveToolTurnInput(request: AiInterceptorRequest): AiToolTurnInput {
   return base;
 }
 
+function buildForwardedPromptOptions(
+  signal: AbortSignal | undefined,
+  originalOptions: AiPromptOptions | undefined,
+): AiPromptOptions | undefined {
+  const effectiveSignal = signal ?? originalOptions?.signal;
+  const onReasoningDelta = originalOptions?.onReasoningDelta;
+  const onCitation = originalOptions?.onCitation;
+  if (!effectiveSignal && !onReasoningDelta && !onCitation) {
+    return undefined;
+  }
+  return {
+    ...(effectiveSignal ? { signal: effectiveSignal } : {}),
+    ...(onReasoningDelta ? { onReasoningDelta } : {}),
+    ...(onCitation ? { onCitation } : {}),
+  };
+}
+
 /**
  * Wraps an `AiSession` with a composed functional interceptor chain.
  * Returns `baseSession` unchanged when `context.interceptors` is empty.
@@ -333,13 +351,19 @@ export function wrapAiSessionWithInterceptors(
     get finishReason(): AiFinishReason | undefined {
       return baseSession.finishReason;
     },
+    get lastTurnReasoning(): string | undefined {
+      return baseSession.lastTurnReasoning;
+    },
+    get lastTurnCitations(): readonly AiCitation[] | undefined {
+      return baseSession.lastTurnCitations;
+    },
 
     prompt(input: AiPromptInput, options?: AiPromptOptions): Promise<string> {
       const request = createRequest('prompt', input, options);
       return executeUnary<string>(request, (req) =>
         baseSession.prompt(
           req.input as AiPromptInput,
-          req.signal ? { signal: req.signal } : undefined,
+          buildForwardedPromptOptions(req.signal, options),
         ),
       );
     },
@@ -349,7 +373,7 @@ export function wrapAiSessionWithInterceptors(
       return executeStreaming<string>(request, (req) =>
         baseSession.promptStreaming(
           req.input as AiPromptInput,
-          req.signal ? { signal: req.signal } : undefined,
+          buildForwardedPromptOptions(req.signal, options),
         ),
       );
     },
@@ -364,7 +388,7 @@ export function wrapAiSessionWithInterceptors(
         baseSession.promptStructured<T>(
           req.input as AiPromptInput,
           req.responseConstraint ?? responseConstraint,
-          req.signal ? { signal: req.signal } : undefined,
+          buildForwardedPromptOptions(req.signal, options),
         ),
       );
     },
@@ -383,7 +407,7 @@ export function wrapAiSessionWithInterceptors(
               baseSession.promptStructuredStreaming!<T>(
                 req.input as AiPromptInput,
                 req.responseConstraint ?? responseConstraint,
-                req.signal ? { signal: req.signal } : undefined,
+                buildForwardedPromptOptions(req.signal, options),
               ),
             );
           },
@@ -402,7 +426,7 @@ export function wrapAiSessionWithInterceptors(
             return executeUnary<AiAgentTurnResult>(request, (req) =>
               baseSession.promptToolTurn!(
                 resolveToolTurnInput(req),
-                req.signal ? { signal: req.signal } : undefined,
+                buildForwardedPromptOptions(req.signal, options),
               ),
             );
           },
@@ -421,7 +445,7 @@ export function wrapAiSessionWithInterceptors(
             return executeStreaming<AiAgentTurnResult>(request, (req) =>
               baseSession.promptToolTurnStreaming!(
                 resolveToolTurnInput(req),
-                req.signal ? { signal: req.signal } : undefined,
+                buildForwardedPromptOptions(req.signal, options),
               ),
             );
           },

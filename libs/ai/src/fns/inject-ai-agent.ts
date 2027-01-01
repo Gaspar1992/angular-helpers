@@ -16,9 +16,11 @@ import type {
   AiChatMessage,
   AiChatMessagesUpdater,
   AiChatRegenerateOptions,
+  AiCitation,
   AiPromptContentPart,
   AiPromptInput,
   AiPromptMessage,
+  AiPromptOptions,
   AiSession,
   AiToolApprovalRequest,
   AiToolApprovalResponse,
@@ -33,6 +35,7 @@ import {
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
   invokeLifecycleCallback,
+  mergeUniqueCitations,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
 import { createAiChatPersistenceController } from '../utils/ai-chat-persistence-controller';
@@ -340,6 +343,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
   );
   const steps = signal<readonly AiAgentStep[]>([]);
   const phase = signal<AiAgentPhase>('ready');
+  const streamingReasoning = signal<string>('');
+  const streamingCitations = signal<readonly AiCitation[]>([]);
   const activeToolCalls = signal<readonly AiToolCall[]>([]);
   const activeToolCall = computed<AiToolCall | null>(() => activeToolCalls()[0] ?? null);
   const pendingApprovals = signal<readonly AiToolApprovalRequest[]>([]);
@@ -597,12 +602,18 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     });
   }
 
+  function resetStreamingMetadata(): void {
+    streamingReasoning.set('');
+    streamingCitations.set([]);
+  }
+
   function stop(): void {
     cancelPendingApprovals();
     if (activeStreamUpdater) {
       activeStreamUpdater.flush();
       activeStreamUpdater = null;
     }
+    resetStreamingMetadata();
     if (activeAbortController) {
       activeAbortController.abort();
       activeAbortController = null;
@@ -727,6 +738,10 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     }
 
     const assistantId = generateId();
+    let turnReasoning = '';
+    let turnCitations: readonly AiCitation[] = [];
+    resetStreamingMetadata();
+
     const streamUpdater = createStreamingMessageUpdater({
       messages,
       messageId: assistantId,
@@ -740,10 +755,32 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     });
     activeStreamUpdater = streamUpdater;
 
+    const promptOptions: AiPromptOptions = {
+      signal: abortController.signal,
+      onReasoningDelta: (delta) => {
+        if (abortController.signal.aborted || !isCurrentRun() || delta.length === 0) {
+          return;
+        }
+        if (phase() === 'submitted') {
+          phase.set('streaming');
+        }
+        turnReasoning += delta;
+        streamingReasoning.set(turnReasoning);
+      },
+      onCitation: (citation) => {
+        if (abortController.signal.aborted || !isCurrentRun()) {
+          return;
+        }
+        const nextCitations = mergeUniqueCitations(turnCitations, [citation]);
+        if (nextCitations !== turnCitations) {
+          turnCitations = nextCitations;
+          streamingCitations.set(turnCitations);
+        }
+      },
+    };
+
     try {
-      for await (const chunk of session.promptStreaming(input, {
-        signal: abortController.signal,
-      })) {
+      for await (const chunk of session.promptStreaming(input, promptOptions)) {
         if (abortController.signal.aborted) {
           return streamUpdater.flush();
         }
@@ -754,16 +791,39 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         return streamUpdater.flush();
       }
 
+      const finalReasoning =
+        turnReasoning.length > 0
+          ? turnReasoning
+          : typeof session.lastTurnReasoning === 'string' && session.lastTurnReasoning.length > 0
+            ? session.lastTurnReasoning
+            : undefined;
+      const finalCitations =
+        session.lastTurnCitations && session.lastTurnCitations.length > 0
+          ? mergeUniqueCitations(turnCitations, session.lastTurnCitations)
+          : turnCitations;
+      const turnMetadata = {
+        ...(finalReasoning !== undefined ? { reasoning: finalReasoning } : {}),
+        ...(finalCitations.length > 0 ? { citations: finalCitations } : {}),
+      };
+
       let assistantMessage = streamUpdater.flush();
       if (!assistantMessage) {
         assistantMessage = {
           id: assistantId,
           role: 'assistant',
           content: '',
+          ...turnMetadata,
           createdAt: new Date(),
         };
         messages.update((current) => [...current, assistantMessage as AiChatMessage]);
+      } else if (turnMetadata.reasoning !== undefined || turnMetadata.citations !== undefined) {
+        assistantMessage = streamUpdater.replaceMessage({
+          ...assistantMessage,
+          ...turnMetadata,
+        });
       }
+
+      resetStreamingMetadata();
 
       if (sessionSyncState.session === session) {
         sessionSyncState.syncedMessageCount = messages().length;
@@ -817,20 +877,29 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     session: AiSession,
     turnMessages: readonly AiChatMessage[],
     availableTools: readonly AnyAiToolDescriptor[],
-    signal: AbortSignal,
+    promptOptions: AiPromptOptions,
     onFinalTextUpdate: (text: string) => void,
+    onReasoningSnapshot: (reasoning: string) => void,
+    onCitationsSnapshot: (citations: readonly AiCitation[]) => void,
   ): Promise<ExecutedModelTurn> {
+    const signal = promptOptions.signal!;
     if (typeof session.promptToolTurnStreaming === 'function') {
       let lastResult: AiAgentTurnResult = {};
       let lastStreamedText: string | undefined;
       for await (const partial of session.promptToolTurnStreaming(
         { messages: turnMessages, tools: availableTools },
-        { signal },
+        promptOptions,
       )) {
         if (signal.aborted) {
           break;
         }
         lastResult = partial;
+        if (typeof partial.reasoning === 'string' && partial.reasoning.length > 0) {
+          onReasoningSnapshot(partial.reasoning);
+        }
+        if (partial.citations && partial.citations.length > 0) {
+          onCitationsSnapshot(partial.citations);
+        }
         const hasToolCalls = Array.isArray(partial.toolCalls) && partial.toolCalls.length > 0;
         if (
           !hasToolCalls &&
@@ -847,13 +916,19 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         result: {
           ...(lastResult.text !== undefined ? { text: lastResult.text } : {}),
           ...(normalizedCalls.length > 0 ? { toolCalls: normalizedCalls } : {}),
+          ...(typeof lastResult.reasoning === 'string' && lastResult.reasoning.length > 0
+            ? { reasoning: lastResult.reasoning }
+            : {}),
+          ...(lastResult.citations && lastResult.citations.length > 0
+            ? { citations: lastResult.citations }
+            : {}),
         },
       };
     }
     if (typeof session.promptToolTurn === 'function') {
       const result = await session.promptToolTurn(
         { messages: turnMessages, tools: availableTools },
-        { signal },
+        promptOptions,
       );
       const rawCalls = result.toolCalls ?? [];
       const normalizedCalls = rawCalls.length > 0 ? normalizeToolCalls(rawCalls, generateId) : [];
@@ -861,6 +936,12 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         result: {
           ...(result.text !== undefined ? { text: result.text } : {}),
           ...(normalizedCalls.length > 0 ? { toolCalls: normalizedCalls } : {}),
+          ...(typeof result.reasoning === 'string' && result.reasoning.length > 0
+            ? { reasoning: result.reasoning }
+            : {}),
+          ...(result.citations && result.citations.length > 0
+            ? { citations: result.citations }
+            : {}),
         },
       };
     }
@@ -890,7 +971,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       for await (const partial of session.promptStructuredStreaming<StructuredAgentTurnResponse>(
         structuredPrompt,
         AGENT_TURN_RESPONSE_SCHEMA,
-        { signal },
+        promptOptions,
       )) {
         if (signal.aborted) {
           break;
@@ -915,7 +996,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     const structuredResponse = await session.promptStructured<StructuredAgentTurnResponse>(
       structuredPrompt,
       AGENT_TURN_RESPONSE_SCHEMA,
-      { signal },
+      promptOptions,
     );
     return {
       result: normalizeStructuredTurnResponse(structuredResponse, generateId),
@@ -1244,14 +1325,68 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           streamUpdater.setContent(nextText);
         };
 
+        let stepReasoning = '';
+        let stepCitations: readonly AiCitation[] = [];
+        resetStreamingMetadata();
+
+        const stepPromptOptions: AiPromptOptions = {
+          signal: abortController.signal,
+          onReasoningDelta: (delta) => {
+            if (abortController.signal.aborted || !isCurrentRun() || delta.length === 0) {
+              return;
+            }
+            if (phase() === 'submitted') {
+              phase.set('streaming');
+            }
+            stepReasoning += delta;
+            streamingReasoning.set(stepReasoning);
+          },
+          onCitation: (citation) => {
+            if (abortController.signal.aborted || !isCurrentRun()) {
+              return;
+            }
+            const nextCitations = mergeUniqueCitations(stepCitations, [citation]);
+            if (nextCitations !== stepCitations) {
+              stepCitations = nextCitations;
+              streamingCitations.set(stepCitations);
+            }
+          },
+        };
+
+        const onReasoningSnapshot = (reasoningText: string): void => {
+          if (abortController.signal.aborted || !isCurrentRun() || reasoningText.length === 0) {
+            return;
+          }
+          if (phase() === 'submitted') {
+            phase.set('streaming');
+          }
+          if (reasoningText.length > stepReasoning.length) {
+            stepReasoning = reasoningText;
+            streamingReasoning.set(stepReasoning);
+          }
+        };
+
+        const onCitationsSnapshot = (citations: readonly AiCitation[]): void => {
+          if (abortController.signal.aborted || !isCurrentRun()) {
+            return;
+          }
+          const nextCitations = mergeUniqueCitations(stepCitations, citations);
+          if (nextCitations !== stepCitations) {
+            stepCitations = nextCitations;
+            streamingCitations.set(stepCitations);
+          }
+        };
+
         let executedTurn: ExecutedModelTurn;
         try {
           executedTurn = await executeModelTurn(
             session,
             stepMessages,
             currentTools,
-            abortController.signal,
+            stepPromptOptions,
             onFinalTextUpdate,
+            onReasoningSnapshot,
+            onCitationsSnapshot,
           );
           streamUpdater.flush();
         } catch (turnErr) {
@@ -1266,6 +1401,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         syncContextMetrics(session);
 
         if (abortController.signal.aborted) {
+          resetStreamingMetadata();
           if (isCurrentRun()) {
             updateStep(stepIndex, (step) => ({
               ...step,
@@ -1277,16 +1413,43 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         }
 
         const turnResult = executedTurn.result;
+        const finalReasoning =
+          stepReasoning.length > 0
+            ? stepReasoning
+            : typeof turnResult.reasoning === 'string' && turnResult.reasoning.length > 0
+              ? turnResult.reasoning
+              : typeof session.lastTurnReasoning === 'string' &&
+                  session.lastTurnReasoning.length > 0
+                ? session.lastTurnReasoning
+                : undefined;
+        let finalCitations = stepCitations;
+        if (turnResult.citations && turnResult.citations.length > 0) {
+          finalCitations = mergeUniqueCitations(finalCitations, turnResult.citations);
+        }
+        if (session.lastTurnCitations && session.lastTurnCitations.length > 0) {
+          finalCitations = mergeUniqueCitations(finalCitations, session.lastTurnCitations);
+        }
+        const turnMetadata = {
+          ...(finalReasoning !== undefined ? { reasoning: finalReasoning } : {}),
+          ...(finalCitations.length > 0 ? { citations: finalCitations } : {}),
+        };
+        resetStreamingMetadata();
+
         const toolCalls = turnResult.toolCalls ?? [];
         const streamedAssistantMessage = streamUpdater.getMessage();
         if (toolCalls.length === 0) {
           const finalText = turnResult.text ?? '';
           let assistantMessage: AiChatMessage;
           if (streamedAssistantMessage) {
-            if (streamedAssistantMessage.content !== finalText) {
+            if (
+              streamedAssistantMessage.content !== finalText ||
+              turnMetadata.reasoning !== undefined ||
+              turnMetadata.citations !== undefined
+            ) {
               assistantMessage = streamUpdater.replaceMessage({
                 ...streamedAssistantMessage,
                 content: finalText,
+                ...turnMetadata,
               });
             } else {
               assistantMessage = streamedAssistantMessage;
@@ -1296,6 +1459,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
               id: generateId(),
               role: 'assistant',
               content: finalText,
+              ...turnMetadata,
               createdAt: new Date(),
             };
             messages.update((current) => [...current, assistantMessage]);
@@ -1347,6 +1511,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             ...streamedAssistantMessage,
             content: turnResult.text ?? streamedAssistantMessage.content,
             toolCalls,
+            ...turnMetadata,
           });
         } else {
           const assistantToolCallMessage: AiChatMessage = {
@@ -1354,6 +1519,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
             role: 'assistant',
             content: turnResult.text ?? '',
             toolCalls,
+            ...turnMetadata,
             createdAt: new Date(),
           };
           messages.update((current) => [...current, assistantToolCallMessage]);
@@ -1459,6 +1625,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       throw err;
     } finally {
       if (activeAbortController === abortController) {
+        resetStreamingMetadata();
         activeToolCalls.set([]);
         activeAbortController = null;
       }
@@ -1609,6 +1776,8 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     messages: messages.asReadonly(),
     steps: steps.asReadonly(),
     status,
+    streamingReasoning: streamingReasoning.asReadonly(),
+    streamingCitations: streamingCitations.asReadonly(),
     activeToolCall,
     activeToolCalls: activeToolCalls.asReadonly(),
     pendingApprovals: pendingApprovals.asReadonly(),

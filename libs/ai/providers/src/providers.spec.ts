@@ -2375,6 +2375,57 @@ describe('@angular-helpers/ai/providers', () => {
     });
   });
 
+  it('tracks lastTurnReasoning and deduplicated lastTurnCitations, invokes callbacks, and preserves AsyncIterable<string> from promptStreaming()', async () => {
+    let call = 0;
+    const mockFetch = vi.fn(async () => {
+      call += 1;
+      if (call === 1) {
+        return makeStreamResponse([
+          'data: {"thought":"Step 1. "}\n\n',
+          'data: {"thought":"Step 2.","citations":[{"id":"c1","title":"Doc A","url":"https://example.test/a"}]}\n\n',
+          'data: {"text":"Answer part 1 ","citations":[{"id":"c1","title":"Doc A","url":"https://example.test/a"},{"id":"c2","title":"Doc B","url":"https://example.test/b"}]}\n\n',
+          'data: {"text":"part 2"}\n\n',
+        ]);
+      }
+      return makeStreamResponse(['data: {"text":"Second turn without reasoning"}\n\n']);
+    });
+
+    const provider = createHttpProxyProvider({
+      url: 'https://bff.example.test/ai',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const deltas: string[] = [];
+    const seenCitations: Array<{ id?: string; title?: string; url?: string }> = [];
+    const chunks: string[] = [];
+    for await (const chunk of session.promptStreaming('First question', {
+      onReasoningDelta: (d) => deltas.push(d),
+      onCitation: (c) => seenCitations.push(c),
+    })) {
+      expect(typeof chunk).toBe('string');
+      chunks.push(chunk);
+    }
+
+    expect(chunks).toEqual(['Answer part 1 ', 'part 2']);
+    expect(deltas).toEqual(['Step 1. ', 'Step 2.']);
+    expect(seenCitations).toEqual([
+      { id: 'c1', title: 'Doc A', url: 'https://example.test/a' },
+      { id: 'c2', title: 'Doc B', url: 'https://example.test/b' },
+    ]);
+    expect(session.lastTurnReasoning).toBe('Step 1. Step 2.');
+    expect(session.lastTurnCitations).toEqual(seenCitations);
+
+    // Second turn without reasoning/citations resets lastTurnReasoning and lastTurnCitations
+    let turn2 = '';
+    for await (const chunk of session.promptStreaming('Second question')) {
+      turn2 += chunk;
+    }
+    expect(turn2).toBe('Second turn without reasoning');
+    expect(session.lastTurnReasoning).toBeUndefined();
+    expect(session.lastTurnCitations).toBeUndefined();
+  });
+
   describe('driver-utils shared helpers and SSE event accumulator parity', () => {
     it('isPlainRecord accepts only non-null non-array objects', () => {
       expect(isPlainRecord({})).toBe(true);

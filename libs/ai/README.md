@@ -376,6 +376,58 @@ export class SupportAgentComponent {
 }
 ```
 
+### Reasoning & Citations Channels (`@next`)
+
+Both `injectChat()` and `injectAiAgent()` surface provider-native reasoning traces and grounding citations separately from visible assistant text across all built-in wire drivers (Gemini `thought` parts & `groundingMetadata`/`citationMetadata`, Anthropic `thinking_delta` & `citations_delta`, OpenAI Responses reasoning summaries & `url_citation` annotations, OpenAI-compatible `reasoning_content` & `citations`, Ollama `message.thinking`, Vercel AI SDK v4/v5 reasoning/source events, and HTTP/ADK proxy `{ thought, reasoning, citations }` SSE frames):
+
+- **Live streaming signals**: `streamingReasoning()` (`Signal<string>`) and `streamingCitations()` (`Signal<readonly AiCitation[]>`) update incrementally during an active turn and reset when the turn finishes, aborts, or clears.
+- **Finalized message metadata**: Completed assistant `AiChatMessage` entries include optional `reasoning?: string` and `citations?: readonly AiCitation[]`, both preserved by `serializeChatMessages()` and `deserializeChatMessages()`.
+- **Low-level session hooks**: `AiSession.promptStreaming()` continues to yield `AsyncIterable<string>` for full backward compatibility. Pass `onReasoningDelta` and `onCitation` in `AiPromptOptions`, or read `session.lastTurnReasoning` and `session.lastTurnCitations` after a turn completes.
+
+#### Accessible UI Guidance (WCAG 2.2)
+
+When rendering reasoning panels and citation lists in Angular templates:
+
+1. **Keyboard-accessible disclosure controls**: Use native `<details>` / `<summary>` or a `<button type="button" [attr.aria-expanded]="...">` so keyboard and screen-reader users can expand or collapse reasoning traces without custom focus hacks.
+2. **Safe text interpolation (no raw unescaped HTML)**: Render `msg.reasoning`, `citation.title`, and `citation.snippet` via Angular text interpolation (`{{ ... }}`) rather than `[innerHTML]` so untrusted model output cannot inject scripts or markup.
+3. **Descriptive citation link labels**: Provide meaningful link text (such as `citation.title || citation.url`) instead of bare numeric markers like `[1]`, and use `rel="noopener noreferrer"` when opening external sources in a new tab.
+
+```html
+@if (chat.streamingReasoning()) {
+<details open>
+  <summary>Reasoning (in progress)</summary>
+  <pre>{{ chat.streamingReasoning() }}</pre>
+</details>
+} @for (msg of chat.messages(); track msg.id) {
+<article>
+  @if (msg.reasoning) {
+  <details>
+    <summary>Show reasoning</summary>
+    <pre>{{ msg.reasoning }}</pre>
+  </details>
+  }
+  <p>{{ msg.content }}</p>
+  @if (msg.citations?.length) {
+  <section aria-label="Sources">
+    <ul>
+      @for (citation of msg.citations; track citation.id ?? citation.url ?? $index) {
+      <li>
+        @if (citation.url) {
+        <a [href]="citation.url" target="_blank" rel="noopener noreferrer">
+          {{ citation.title || citation.url }}
+        </a>
+        } @else {
+        <span>{{ citation.title || citation.snippet }}</span>
+        }
+      </li>
+      }
+    </ul>
+  </section>
+  }
+</article>
+}
+```
+
 ## W3C Built-In AI Tasks (`@angular-helpers/ai/tasks` — `@next`)
 
 Signal-first wrappers for the W3C Built-in AI task APIs (`injectSummarizer`, `injectTranslator`, `injectLanguageDetector`, `injectWriter`, `injectRewriter`) with opt-in prompt fallback via `withTaskPromptFallback()` or per-handle `{ fallback: 'prompt' }`:

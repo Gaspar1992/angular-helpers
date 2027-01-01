@@ -289,6 +289,15 @@ function extractJobProperty(jobYaml, propertyName) {
   return extractDirectScalarProperty(lines.slice(1).join('\n'), propertyName);
 }
 
+function extractJobEnvironmentName(jobYaml) {
+  const jobBody = jobYaml.replaceAll('\r\n', '\n').split('\n').slice(1).join('\n');
+  const environmentBlock = extractYamlChildBlock(jobBody, 'environment');
+  if (environmentBlock !== null) {
+    return extractDirectScalarProperty(environmentBlock, 'name');
+  }
+  return extractDirectScalarProperty(jobBody, 'environment');
+}
+
 function extractWorkflowDispatchInputDefault(workflowYaml, inputName) {
   const onBlock = extractYamlChildBlock(workflowYaml, 'on');
   if (!onBlock) {
@@ -385,6 +394,13 @@ function assertReleaseWorkflowHardening(workflowYaml) {
       );
     }
   }
+
+  const publishEnvironmentName = extractJobEnvironmentName(publishJobYaml);
+  assert.equal(
+    publishEnvironmentName,
+    'npm-release',
+    `Release workflow hardening violation: jobs.publish must declare "environment.name: npm-release" (found "${publishEnvironmentName ?? 'missing'}").`,
+  );
 }
 
 function assertPublishJobIsolation(workflowYaml) {
@@ -971,6 +987,133 @@ jobs:
     );
   });
 
+  it('fails when jobs.publish omits environment or targets a different environment name', () => {
+    const missingEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(missingEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "missing"\)/,
+    );
+
+    const missingEnvironmentNameWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      url: https://www.npmjs.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(missingEnvironmentNameWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "missing"\)/,
+    );
+
+    const wrongMappingEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm-staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(wrongMappingEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "npm-staging"\)/,
+    );
+
+    const wrongScalarEnvironmentWorkflow = `
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        default: true
+        type: boolean
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+`;
+    assert.throws(
+      () => assertReleaseWorkflowHardening(wrongScalarEnvironmentWorkflow),
+      /Release workflow hardening violation.*jobs\.publish must declare "environment\.name: npm-release" \(found "npm-staging"\)/,
+    );
+  });
+
   it('shards Vitest unit tests with merge-reports coverage enforcement and gates publish on all validation jobs', () => {
     const workflowYaml = fs.readFileSync(RELEASE_WORKFLOW_PATH, 'utf8');
     const buildJobYaml = extractJobSection(workflowYaml, 'build');
@@ -1001,15 +1144,22 @@ jobs:
         (step) =>
           step.run.includes('vitest run') &&
           step.run.includes('--shard=') &&
+          step.run.includes('--reporter=dot') &&
+          step.run.includes('--reporter=github-actions') &&
           step.run.includes('--reporter=blob') &&
           step.run.includes('--coverage'),
       ),
-      'Expected unit-tests job to run sharded Vitest with blob reporter and V8 coverage.',
+      'Expected unit-tests job to run sharded Vitest with dot, github-actions, and blob reporters and V8 coverage.',
     );
     const shardUploadStep = unitTestsSteps.find((step) =>
       step.uses?.startsWith('actions/upload-artifact@'),
     );
     assert.ok(shardUploadStep, 'Expected unit-tests job to upload Vitest shard blob reports.');
+    assert.equal(
+      shardUploadStep.if,
+      'always()',
+      'Expected unit-tests artifact upload to run with if: always() so failed shards still upload reports.',
+    );
     assert.equal(
       shardUploadStep.withInputs['include-hidden-files'],
       'true',
@@ -1021,14 +1171,44 @@ jobs:
       'unit-tests',
       'Expected unit-tests-merge job to depend on unit-tests.',
     );
+    assert.equal(
+      extractJobProperty(unitTestsMergeJobYaml, 'if'),
+      '${{ !cancelled() }}',
+      'Expected unit-tests-merge job to run with if: ${{ !cancelled() }} so shard failure reports are still merged.',
+    );
     assert.ok(
       unitTestsMergeSteps.some(
         (step) =>
           step.run.includes('vitest run') &&
           step.run.includes('--merge-reports=.vitest-reports') &&
+          step.run.includes('--reporter=dot') &&
+          step.run.includes('--reporter=github-actions') &&
+          step.run.includes('--reporter=junit') &&
           step.run.includes('--coverage'),
       ),
-      'Expected unit-tests-merge job to merge shard reports and enforce coverage thresholds.',
+      'Expected unit-tests-merge job to merge shard reports with dot, github-actions, and junit reporters and enforce coverage thresholds.',
+    );
+    const coverageSummaryStep = unitTestsMergeSteps.find((step) =>
+      step.run.includes('scripts/generate-coverage-summary.js'),
+    );
+    assert.ok(
+      coverageSummaryStep,
+      'Expected unit-tests-merge job to run scripts/generate-coverage-summary.js.',
+    );
+    assert.equal(
+      coverageSummaryStep.if,
+      'always()',
+      'Expected coverage summary step in unit-tests-merge to run with if: always().',
+    );
+    const verifyUpstreamStep = unitTestsMergeSteps.find((step) => step.run.includes('UNIT_RESULT'));
+    assert.ok(
+      verifyUpstreamStep,
+      'Expected unit-tests-merge job to verify upstream unit-tests shard result.',
+    );
+    assert.equal(
+      verifyUpstreamStep.if,
+      'always()',
+      'Expected upstream shard verification step in unit-tests-merge to run with if: always().',
     );
 
     const publishNeeds = extractJobProperty(publishJobYaml, 'needs') ?? '';

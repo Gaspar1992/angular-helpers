@@ -456,4 +456,82 @@ describe('anthropicWireDriver', () => {
       },
     ]);
   });
+
+  it('parses Anthropic streaming thinking_delta, citations_delta, and non-streaming thinking/citations blocks', async () => {
+    const mockFetch = vi.fn(async () =>
+      makeStreamResponse([
+        'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"Initial thought. "}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"More thought."}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Verified answer."}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"citations_delta","citation":{"type":"char_location","document_title":"Release Notes","cited_text":"Signals are stable","start_char_index":10,"end_char_index":28,"url":"https://angular.dev/releases"}}}\n\n',
+      ]),
+    );
+
+    const provider = createAnthropicProvider({
+      model: 'claude-sonnet-4-20250514',
+      apiKey: 'ant-key',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const reasoningDeltas: string[] = [];
+    const citations: unknown[] = [];
+    let text = '';
+    for await (const chunk of session.promptStreaming('Check release notes', {
+      onReasoningDelta: (d) => reasoningDeltas.push(d),
+      onCitation: (c) => citations.push(c),
+    })) {
+      text += chunk;
+    }
+
+    expect(text).toBe('Verified answer.');
+    expect(reasoningDeltas).toEqual(['Initial thought. ', 'More thought.']);
+    expect(session.lastTurnReasoning).toBe('Initial thought. More thought.');
+    expect(citations).toEqual([
+      {
+        title: 'Release Notes',
+        url: 'https://angular.dev/releases',
+        snippet: 'Signals are stable',
+        startIndex: 10,
+        endIndex: 28,
+        metadata: { type: 'char_location' },
+      },
+    ]);
+    expect(session.lastTurnCitations).toEqual(citations);
+
+    // Non-streaming thinking and citations blocks
+    const nonStreamChunk = anthropicWireDriver.parseFrame(
+      {
+        content: [
+          { type: 'thinking', thinking: 'Non-streaming chain.' },
+          {
+            type: 'text',
+            text: 'Final text.',
+            citations: [
+              {
+                type: 'web_search_result_location',
+                title: 'Docs',
+                url: 'https://docs.example.test',
+                cited_text: 'Key fact',
+              },
+            ],
+          },
+        ],
+      },
+      { model: 'claude-sonnet-4-20250514' },
+    );
+
+    expect(nonStreamChunk).toEqual({
+      text: 'Final text.',
+      reasoning: 'Non-streaming chain.',
+      citations: [
+        {
+          title: 'Docs',
+          url: 'https://docs.example.test',
+          snippet: 'Key fact',
+          metadata: { type: 'web_search_result_location' },
+        },
+      ],
+    });
+  });
 });

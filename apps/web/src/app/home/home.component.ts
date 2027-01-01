@@ -167,37 +167,29 @@ import {
 
             <div class="grid grid-cols-1 @2xl:grid-cols-2 gap-4 sm:gap-5 lg:gap-6 text-left">
               @for (p of packages; track p.npmPackage; let i = $index) {
-                <div [class.@2xl:col-span-2]="i === 0" class="h-full min-w-0 @container">
+                <div
+                  [class.@2xl:col-span-2]="i === 0 || p.name === 'schematics'"
+                  class="h-full min-w-0 @container"
+                >
                   @if (i === 0) {
                     <article
-                      class="demo-card demo-card-interactive p-4 sm:p-6 lg:p-7 h-full min-w-0 group overflow-hidden"
+                      class="demo-card demo-card-interactive flex flex-col gap-5 p-4 sm:p-6 lg:p-7 h-full min-w-0 group overflow-hidden"
                       data-testid="featured-package-card"
                     >
                       <div
-                        class="grid grid-cols-1 @2xl:grid-cols-2 gap-5 @2xl:gap-6 lg:gap-8 h-full relative z-10 min-w-0"
+                        class="grid grid-cols-1 @2xl:grid-cols-2 gap-5 @2xl:gap-6 lg:gap-8 relative z-10 min-w-0 items-start"
                       >
-                        <!-- Left column: Header, npm badge, tags, description, actions -->
-                        <div class="flex flex-col justify-between min-w-0">
-                          <div class="min-w-0">
-                            <ng-container
-                              [ngTemplateOutlet]="packageCardHeader"
-                              [ngTemplateOutletContext]="{ $implicit: p }"
-                            />
+                        <!-- Left column: Header, npm badge, tags, description -->
+                        <div class="flex flex-col min-w-0">
+                          <ng-container
+                            [ngTemplateOutlet]="packageCardHeader"
+                            [ngTemplateOutletContext]="{ $implicit: p }"
+                          />
 
-                            <p
-                              class="mt-3 max-w-prose text-sm sm:text-[15px] text-base-content/75 leading-relaxed font-medium m-0"
-                              [innerHTML]="p.description"
-                            ></p>
-                          </div>
-
-                          <div
-                            class="mt-5 pt-4 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <ng-container
-                              [ngTemplateOutlet]="packageCardFooter"
-                              [ngTemplateOutletContext]="{ $implicit: p }"
-                            />
-                          </div>
+                          <p
+                            class="mt-3 max-w-prose text-sm sm:text-[15px] text-base-content/75 leading-relaxed font-medium m-0"
+                            [innerHTML]="p.description"
+                          ></p>
                         </div>
 
                         <!-- Right column: Recessed panel with labeled highlights bullet list -->
@@ -226,6 +218,75 @@ import {
                             }
                           </ul>
                         </div>
+                      </div>
+
+                      <div
+                        class="mt-auto pt-4 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2 relative z-10"
+                        data-testid="featured-card-footer"
+                      >
+                        <ng-container
+                          [ngTemplateOutlet]="packageCardFooter"
+                          [ngTemplateOutletContext]="{ $implicit: p }"
+                        />
+                      </div>
+                    </article>
+                  } @else if (p.name === 'schematics') {
+                    <article
+                      class="demo-card demo-card-interactive flex flex-col gap-5 p-4 sm:p-6 lg:p-7 h-full min-w-0 group overflow-hidden"
+                      data-testid="package-card"
+                    >
+                      <div
+                        class="grid grid-cols-1 @2xl:grid-cols-2 gap-5 @2xl:gap-6 lg:gap-8 relative z-10 min-w-0 items-start"
+                      >
+                        <!-- Left column: Header, install command, tags, description -->
+                        <div class="flex flex-col min-w-0">
+                          <ng-container
+                            [ngTemplateOutlet]="packageCardHeader"
+                            [ngTemplateOutletContext]="{ $implicit: p }"
+                          />
+
+                          <p
+                            class="mt-3 max-w-prose text-sm sm:text-[15px] text-base-content/75 leading-relaxed font-medium m-0"
+                            [innerHTML]="p.description"
+                          ></p>
+                        </div>
+
+                        <!-- Right column: Recessed panel with CLI generator highlights -->
+                        <div
+                          class="flex flex-col justify-center rounded-2xl border border-base-content/10 bg-base-100/60 p-4 sm:p-5 lg:p-6 min-w-0"
+                          data-testid="schematics-highlights-panel"
+                        >
+                          <h4
+                            class="text-xs font-bold uppercase tracking-wider text-base-content/70 m-0 mb-3"
+                          >
+                            {{ p.highlightsLabel }}
+                          </h4>
+                          <ul
+                            [id]="'highlights-' + p.name"
+                            class="list-none m-0 p-0 space-y-2 text-[13px] sm:text-sm leading-snug text-base-content/80 min-w-0"
+                            data-testid="package-highlights"
+                          >
+                            @for (item of visibleHighlights(p, true); track item) {
+                              <li class="flex items-start gap-2.5 min-w-0">
+                                <span
+                                  class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                                  aria-hidden="true"
+                                ></span>
+                                <span class="min-w-0 break-words">{{ item }}</span>
+                              </li>
+                            }
+                          </ul>
+                        </div>
+                      </div>
+
+                      <div
+                        class="mt-auto pt-4 border-t border-base-content/10 flex flex-wrap items-center justify-between gap-2 relative z-10"
+                        data-testid="schematics-card-footer"
+                      >
+                        <ng-container
+                          [ngTemplateOutlet]="packageCardFooter"
+                          [ngTemplateOutletContext]="{ $implicit: p }"
+                        />
                       </div>
                     </article>
                   } @else {

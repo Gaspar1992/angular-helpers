@@ -33,7 +33,7 @@ import {
 } from '../config/docs-nav.data';
 import { GETTING_STARTED_GUIDE_ITEMS, type GuideNavItem } from '../config/getting-started.data';
 import { PACKAGES } from '../../core/config/packages.data';
-import { injectClipboard, LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
+import { LiveAnnouncerService, WINDOW } from '@angular-helpers/browser-web-apis';
 import { DocsVersionService, AngularVersion } from '../services/docs-version.service';
 import type { ServiceDetailResolution } from '../services/service-detail.resolver';
 import { VersionDropdownComponent } from '../shared/version-dropdown.component';
@@ -48,8 +48,10 @@ import { ExternalLinkIconComponent } from '../../shared/components/external-link
 import { PackageIconComponent } from '../../shared/components/package-icon/package-icon.component';
 import { WidgetErrorFallbackComponent } from '../../shared/components/widget-error-fallback/widget-error-fallback.component';
 import { SiteFooterComponent } from '../../shared/components/site-footer/site-footer.component';
+import { injectClipboardCopy } from '../../shared/utils/clipboard-copy';
 import { ResetBoundaryOnNavDirective } from '../../shared/directives/reset-boundary-on-nav.directive';
 import { DialogFocusTrapDirective } from '../../shared/directives/dialog-focus-trap.directive';
+import { FocusHandoffDirective } from '../../shared/directives/focus-handoff.directive';
 
 const BASE_SIDEBAR_STICKY_HEIGHT = 109;
 const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
@@ -73,6 +75,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
     SiteFooterComponent,
     ResetBoundaryOnNavDirective,
     DialogFocusTrapDirective,
+    FocusHandoffDirective,
   ],
   template: `
     <div
@@ -227,6 +230,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 <button
                   type="button"
                   aria-label="Clear sidebar filter"
+                  appFocusHandoff='[data-testid="sidebar-quick-filter"]'
                   (click)="clearSidebarQuery()"
                   class="absolute right-1 top-1/2 -translate-y-1/2 min-h-6 min-w-6 inline-flex items-center justify-center rounded text-text-muted hover:text-base-content hover:bg-base-content/10 bg-transparent border-none cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1"
                 >
@@ -365,6 +369,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                 <button
                   type="button"
                   data-testid="sidebar-clear-filters"
+                  appFocusHandoff='[data-testid="sidebar-quick-filter"]'
                   (click)="clearSidebarFilters()"
                   class="min-h-7 px-3 py-1 rounded-lg text-xs font-bold bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 >
@@ -631,6 +636,9 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   [class.text-success]="copiedMd()"
                   [class.border-success/40]="copiedMd()"
                   [class.bg-success/10]="copiedMd()"
+                  [class.text-error]="copyMdFailed()"
+                  [class.border-error/40]="copyMdFailed()"
+                  [class.bg-error/10]="copyMdFailed()"
                   (click)="copyPageMarkdown()"
                   title="Copy page as Markdown"
                 >
@@ -648,6 +656,13 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                         stroke-width="2"
                         d="M5 13l4 4L19 7"
                       ></path>
+                    } @else if (copyMdFailed()) {
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M6 18L18 6M6 6l12 12"
+                      ></path>
                     } @else {
                       <path
                         stroke-linecap="round"
@@ -658,7 +673,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                     }
                   </svg>
                   <span class="md:sr-only xl:not-sr-only">{{
-                    copiedMd() ? 'Copied' : 'Copy MD'
+                    copiedMd() ? 'Copied' : copyMdFailed() ? 'Copy failed' : 'Copy MD'
                   }}</span>
                 </button>
               }
@@ -823,11 +838,10 @@ export class DocsLayoutComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
-  private readonly clipboard = injectClipboard();
+  private readonly clipboardCopy = injectClipboardCopy({ legacy: true, resetMs: 1800 });
   private readonly liveAnnouncer = inject(LiveAnnouncerService);
   private readonly docsMarkdown = inject(DocsMarkdownService);
   private readonly gettingStartedSection = inject(GettingStartedSectionService);
-  private copyResetTimer?: ReturnType<typeof setTimeout>;
 
   private readonly versionService = inject(DocsVersionService);
   private readonly historyService = inject(DocsHistoryService);
@@ -1008,7 +1022,8 @@ export class DocsLayoutComponent {
   protected readonly isMobileDrawerOpen = computed(
     () => this.isMobileViewport() && this.sidebarOpen(),
   );
-  protected copiedMd = signal(false);
+  protected readonly copiedMd = this.clipboardCopy.copied;
+  protected readonly copyMdFailed = this.clipboardCopy.copyFailed;
 
   private readonly activeDemoEntry = computed(() => {
     if (!this.hasValidDocResolution()) return null;
@@ -1118,15 +1133,11 @@ export class DocsLayoutComponent {
       md = `${lines.join('\n')}\n`;
     }
 
-    const success = await this.clipboard.writeText(md);
-    if (success) {
-      this.copiedMd.set(true);
-      this.liveAnnouncer.announce('Page documentation copied as Markdown');
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
-      this.copyResetTimer = setTimeout(() => this.copiedMd.set(false), 1800);
-    }
+    await this.clipboardCopy.copy({
+      text: md,
+      successAnnouncement: 'Page documentation copied as Markdown',
+      failureAnnouncement: 'Failed to copy page documentation as Markdown',
+    });
   }
 
   constructor() {
@@ -1144,9 +1155,6 @@ export class DocsLayoutComponent {
     }
 
     this.destroyRef.onDestroy(() => {
-      if (this.copyResetTimer) {
-        clearTimeout(this.copyResetTimer);
-      }
       this.sidebarStickyObserver?.disconnect();
       this.sidebarStickyObserver = undefined;
     });

@@ -285,4 +285,34 @@ describe('httpProxyWireDriver', () => {
       },
     ]);
   });
+
+  it('parses thought, reasoning, and citations frames in httpProxyWireDriver', async () => {
+    expect(
+      httpProxyWireDriver.parseFrame(
+        {
+          thought: 'Checking docs...',
+          citations: [{ title: 'Guide', url: 'https://angular.dev' }],
+        },
+        { url: 'https://bff.test/ai' },
+      ),
+    ).toEqual({
+      reasoning: 'Checking docs...',
+      citations: [{ title: 'Guide', url: 'https://angular.dev' }],
+    });
+
+    expect(
+      httpProxyWireDriver.parseFrame(
+        {
+          reasoning: 'Step 2',
+          text: 'Answer',
+          citation: { id: 'c1', uri: 'https://example.test/doc', snippet: 'Excerpt' },
+        },
+        { url: 'https://bff.test/ai' },
+      ),
+    ).toEqual({
+      text: 'Answer',
+      reasoning: 'Step 2',
+      citations: [{ id: 'c1', url: 'https://example.test/doc', snippet: 'Excerpt' }],
+    });
+  });
 });
