@@ -104,6 +104,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'service',
   },
   {
+    route: '/docs/security/oauth-pkce',
+    description:
+      'Modular RFC 7636 OAuth 2.0 PKCE helper for browser SPAs. Generates high-entropy code_verifier and state tokens via WebCryptoService, derives S256 code_challenge digests, stores single-use state in sessionStorage, and pairs with injectOAuthPkce() and the origin-scoped withBearerToken() HTTP interceptor.',
+    fnName: 'injectOAuthPkce',
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/security',
+    symbolKind: 'service',
+  },
+  {
     route: '/docs/security/rate-limiter',
     description:
       'Client-side rate limiter with per-key policies. Supports token-bucket (smooth limiting with burst capacity) and sliding-window (strict max operations per time window). Signal-based state for reactive UIs.',

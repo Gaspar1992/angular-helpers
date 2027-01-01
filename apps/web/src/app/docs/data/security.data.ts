@@ -911,6 +911,173 @@ export class CsrfDemoComponent {
 }`,
   },
   {
+    id: 'oauth-pkce',
+    name: 'OAuthPkceService',
+    symbolKind: 'service',
+    description:
+      'Modular RFC 7636 OAuth 2.0 PKCE helper for browser SPAs. Generates high-entropy code_verifier and state tokens via WebCryptoService, derives S256 code_challenge digests, stores single-use state in sessionStorage, and pairs with injectOAuthPkce() and the origin-scoped withBearerToken() HTTP interceptor.',
+    scope: 'provided',
+    importPath: '@angular-helpers/security',
+    requiresSecureContext: true,
+    browserSupport: 'All modern browsers with Web Crypto API and sessionStorage',
+    ssrSupport: 'ssr-safe',
+    related: ['csrf', 'jwt', 'web-crypto'],
+    notes: [
+      'Register via provideSecurity(withOAuthPkce()) or provideOAuthPkce() — or use injectOAuthPkce() for a signal-first handle.',
+      'Pair with withBearerToken(getToken, { allowedOrigins }) in provideHttpClient(withInterceptors([...])) to attach Authorization headers only to same-origin or explicitly allowlisted HTTP(S) origins.',
+      'consumeCallback() enforces single-use consumption by removing the stored sessionStorage entry on lookup to prevent replay attacks.',
+    ],
+    methods: [
+      {
+        name: 'isSupported',
+        signature: 'isSupported(): boolean',
+        description:
+          'Returns true when running in a browser environment with sessionStorage and Web Crypto support.',
+        returns: 'boolean',
+      },
+      {
+        name: 'generateCodeVerifier',
+        signature: 'generateCodeVerifier(byteLength?: number): string',
+        description:
+          'Generates an RFC 7636 compliant base64url code_verifier (32–96 bytes, default 32 bytes -> 43 chars). Returns empty string in SSR.',
+        returns: 'string',
+      },
+      {
+        name: 'generateCodeChallenge',
+        signature: 'generateCodeChallenge(codeVerifier: string): Promise<string>',
+        description:
+          'Derives an RFC 7636 S256 code_challenge from codeVerifier using Web Crypto SHA-256. Returns empty string in SSR.',
+        returns: 'Promise<string>',
+      },
+      {
+        name: 'generateState',
+        signature: 'generateState(byteLength?: number): string',
+        description:
+          'Generates a high-entropy base64url OAuth state parameter (>= 16 bytes, default 32). Returns empty string in SSR.',
+        returns: 'string',
+      },
+      {
+        name: 'createAuthorizationUrl',
+        signature:
+          'createAuthorizationUrl(params: OAuthPkceAuthorizationParams): Promise<OAuthPkceAuthorizationResult | null>',
+        description:
+          'Builds an OAuth 2.0 PKCE (S256) authorization URL and stores the ephemeral verifier and state in sessionStorage. Returns null in SSR.',
+        returns: 'Promise<OAuthPkceAuthorizationResult | null>',
+      },
+      {
+        name: 'consumeCallback',
+        signature: 'consumeCallback(input: OAuthPkceCallbackInput): OAuthPkceCallbackResult',
+        description:
+          'Validates an OAuth 2.0 callback against sessionStorage, deletes the stored entry (single-use), and returns the code and codeVerifier.',
+        returns: 'OAuthPkceCallbackResult',
+      },
+      {
+        name: 'clearPendingState',
+        signature: 'clearPendingState(state: string): void',
+        description:
+          'Removes a pending PKCE state entry from sessionStorage without consuming a callback.',
+        returns: 'void',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { injectOAuthPkce } from '@angular-helpers/security/auth';
+
+@Component({
+  selector: 'app-oauth-pkce-demo',
+  template: \`
+    <button (click)="startLogin()" [disabled]="pkce.busy()">Sign in with OAuth PKCE</button>
+    @if (pkce.authorizationUrl(); as url) {
+      <p>Ready to redirect: {{ url }}</p>
+    }
+  \`,
+})
+export class OAuthPkceDemoComponent {
+  protected readonly pkce = injectOAuthPkce();
+
+  async startLogin(): Promise<void> {
+    await this.pkce.createAuthorizationUrl({
+      authorizationEndpoint: 'https://idp.example.com/oauth2/authorize',
+      clientId: 'demo-spa-client',
+      redirectUri: 'https://app.example.com/auth/callback',
+      scope: ['openid', 'profile'],
+    });
+  }
+}`,
+    fnVersion: {
+      name: 'injectOAuthPkce',
+      importPath: '@angular-helpers/security',
+      returnType: 'OAuthPkceRef',
+      description:
+        'Signal-first injection primitive wrapping OAuthPkceService. Exposes reactive isSupported, busy, authorizationUrl, callbackResult, and error signals along with createAuthorizationUrl(), consumeCallback(), and reset().',
+      fields: [
+        {
+          name: 'isSupported',
+          type: 'Signal<boolean>',
+          description: 'True when running in a browser with sessionStorage and Web Crypto support.',
+        },
+        {
+          name: 'busy',
+          type: 'Signal<boolean>',
+          description: 'True while an authorization URL and PKCE challenge are being generated.',
+        },
+        {
+          name: 'authorizationUrl',
+          type: 'Signal<string | null>',
+          description: 'Most recently created authorization URL, or null.',
+        },
+        {
+          name: 'callbackResult',
+          type: 'Signal<OAuthPkceCallbackResult | null>',
+          description: 'Result of the most recent consumeCallback() call, or null.',
+        },
+        {
+          name: 'error',
+          type: 'Signal<string | null>',
+          description: 'Last error message from a failed PKCE operation, or null.',
+        },
+        {
+          name: 'createAuthorizationUrl',
+          type: '(params: OAuthPkceAuthorizationParams) => Promise<OAuthPkceAuthorizationResult | null>',
+          description:
+            'Builds an OAuth 2.0 PKCE authorization URL and persists ephemeral state in sessionStorage.',
+        },
+        {
+          name: 'consumeCallback',
+          type: '(input: OAuthPkceCallbackInput) => OAuthPkceCallbackResult',
+          description: 'Validates and consumes a single-use OAuth callback.',
+        },
+        {
+          name: 'reset',
+          type: '() => void',
+          description: 'Resets reactive authorizationUrl, callbackResult, and error signals.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectOAuthPkce } from '@angular-helpers/security';
+
+@Component({
+  selector: 'app-oauth-pkce-fn-demo',
+  template: \`
+    <button (click)="startLogin()" [disabled]="pkce.busy()">Sign in</button>
+    @if (pkce.error(); as err) {
+      <p>{{ err }}</p>
+    }
+  \`,
+})
+export class OAuthPkceFnDemoComponent {
+  protected readonly pkce = injectOAuthPkce();
+
+  async startLogin(): Promise<void> {
+    await this.pkce.createAuthorizationUrl({
+      authorizationEndpoint: 'https://idp.example.com/oauth2/authorize',
+      clientId: 'demo-spa-client',
+      redirectUri: 'https://app.example.com/auth/callback',
+    });
+  }
+}`,
+    },
+  },
+  {
     id: 'rate-limiter',
     name: 'RateLimiterService',
     symbolKind: 'service',
