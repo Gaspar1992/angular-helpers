@@ -112,7 +112,6 @@ import type { DeprecationInfo, RelatedApiLink, SsrSupport } from '../../models/d
           @if (showShareActions()) {
             <app-share-actions
               [title]="title()"
-              [url]="shareUrl() ?? ''"
               subject="documentation page"
               [compact]="true"
               utmCampaign="docs-share"
@@ -278,7 +277,6 @@ export class DocsPageHeaderComponent {
   readonly title = input.required<string>();
   readonly titleMono = input(false);
   readonly badge = input<string>();
-  readonly badgeVariant = input<'npm' | 'import'>('npm');
   readonly badgeHref = input<string>();
   readonly badgeAriaLabel = input<string>();
   readonly lead = input.required<string>();
@@ -291,7 +289,6 @@ export class DocsPageHeaderComponent {
   readonly relatedLinks = input<readonly RelatedApiLink[]>([]);
   readonly versionQueryParams = input<Record<string, string> | null>(null);
   readonly showShareActions = input(false);
-  readonly shareUrl = input<string>();
   readonly sourceUrl = input<string>();
 
   private readonly router = inject(Router);

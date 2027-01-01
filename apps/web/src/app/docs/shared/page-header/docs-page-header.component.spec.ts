@@ -111,7 +111,6 @@ describe('DocsPageHeaderComponent', () => {
 
   it('renders share actions with utm_campaign=docs-share when showShareActions is enabled', () => {
     fixture.componentRef.setInput('showShareActions', true);
-    fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');
     fixture.detectChanges();
 
     const linkedInLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
@@ -128,7 +127,6 @@ describe('DocsPageHeaderComponent', () => {
 
   it('should place header-actions in header-meta-bar below the lead paragraph and decoupled from header-top', () => {
     fixture.componentRef.setInput('showShareActions', true);
-    fixture.componentRef.setInput('shareUrl', '/docs/core/worker-pool');
     fixture.detectChanges();
 
     const headerTop = fixture.nativeElement.querySelector('.header-top') as HTMLElement;
