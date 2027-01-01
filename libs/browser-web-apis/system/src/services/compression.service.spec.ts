@@ -87,4 +87,32 @@ describe('CompressionService', () => {
     expect(serverService.isSupported()).toBe(false);
     await expect(serverService.compressString('test')).rejects.toThrow(/server environment/);
   });
+
+  it('should assemble multi-chunk streams and accept ArrayBuffer input', async () => {
+    class MultiChunkTransformStream {
+      readable: unknown;
+      writable: unknown;
+      constructor() {
+        const ts = new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            controller.enqueue(chunk.slice(0, 2));
+            controller.enqueue(chunk.slice(2, 4));
+            controller.enqueue(chunk.slice(4));
+          },
+        });
+        this.readable = ts.readable;
+        this.writable = ts.writable;
+      }
+    }
+
+    vi.stubGlobal('CompressionStream', MultiChunkTransformStream);
+    vi.stubGlobal('DecompressionStream', MultiChunkTransformStream);
+
+    const input = new Uint8Array([10, 20, 30, 40, 50, 60]);
+    const compressed = await service.compress(input.buffer, 'gzip');
+    expect(Array.from(compressed)).toEqual([10, 20, 30, 40, 50, 60]);
+
+    const decompressed = await service.decompress(compressed.buffer, 'gzip');
+    expect(Array.from(decompressed)).toEqual([10, 20, 30, 40, 50, 60]);
+  });
 });
