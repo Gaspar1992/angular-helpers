@@ -574,7 +574,8 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   [routerLink]="lib.overviewRoute"
                   [queryParams]="versionQueryParams()"
                   [attr.aria-current]="!activeItem() ? 'page' : null"
-                  class="text-base-content/60 hover:text-base-content transition-colors truncate shrink-0 max-w-[150px] sm:max-w-[180px] no-underline"
+                  [title]="lib.label"
+                  class="text-base-content/60 hover:text-base-content transition-colors truncate min-w-0 shrink max-w-[150px] sm:max-w-[180px] no-underline"
                   [class.text-base-content]="!activeItem()"
                   >{{ lib.label }}</a
                 >
@@ -590,7 +591,8 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                   <span class="text-text-muted shrink-0">/</span>
                   <span
                     aria-current="page"
-                    class="text-base-content truncate min-w-[60px] flex-1 lg:flex-initial lg:max-w-[160px] drop-shadow-sm"
+                    [title]="item.label"
+                    class="text-base-content truncate min-w-0 flex-1 drop-shadow-sm"
                     >{{ item.label }}</span
                   >
                 }
@@ -625,7 +627,7 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
               @if (hasValidDocResolution()) {
                 <button
                   type="button"
-                  class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-control hover:border-primary transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  class="inline-flex items-center justify-center gap-1.5 min-h-9 md:min-w-9 lg:min-h-0 lg:min-w-0 px-3 sm:px-3.5 md:px-2.5 xl:px-3.5 py-1.5 rounded-full text-xs font-semibold bg-base-200/70 text-base-content/85 hover:text-base-content hover:bg-base-content/10 border border-border-control hover:border-primary transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                   [class.text-success]="copiedMd()"
                   [class.border-success/40]="copiedMd()"
                   [class.bg-success/10]="copiedMd()"
@@ -655,13 +657,13 @@ const LIBRARY_SIDEBAR_STICKY_HEIGHT = 195;
                       ></path>
                     }
                   </svg>
-                  <span class="md:sr-only lg:not-sr-only">{{
+                  <span class="md:sr-only xl:not-sr-only">{{
                     copiedMd() ? 'Copied' : 'Copy MD'
                   }}</span>
                 </button>
               }
               @if (!isMobileViewport()) {
-                <app-vitals-panel variant="popover" />
+                <app-vitals-panel variant="popover" [compactBelowXl]="true" />
               }
               <a
                 href="llms.txt"

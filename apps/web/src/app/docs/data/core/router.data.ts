@@ -11,7 +11,7 @@ export const CORE_ROUTER_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['inject-query-params', 'inject-route-data', 'linked-query-param'],
     notes: [
@@ -51,7 +51,7 @@ export class ProductDetailComponent {
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['linked-query-param', 'inject-params', 'inject-fragment'],
     notes: [
@@ -91,7 +91,7 @@ export class CatalogComponent {
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['inject-params', 'inject-query-params', 'inject-navigation-end'],
     notes: [
@@ -130,7 +130,7 @@ export class PageHeaderComponent {
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['inject-query-params', 'inject-params', 'inject-navigation-end'],
     notes: [
@@ -169,7 +169,7 @@ export class TocComponent {
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['inject-params', 'inject-query-params', 'inject-route-data'],
     notes: [
@@ -209,7 +209,7 @@ export class BreadcrumbComponent {
     importPath: '@angular-helpers/core/router',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'router',
     ssrSupport: 'ssr-safe',
     related: ['inject-query-params', 'inject-params', 'debounced-signal'],
     notes: [

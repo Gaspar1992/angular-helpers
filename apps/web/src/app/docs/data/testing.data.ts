@@ -20,7 +20,7 @@ export const TESTING_SERVICES: ServiceDoc[] = [
       'Supports global query configuration via configure() and getConfig() (testIdAttribute, defaultIgnore, getElementError) and customizable text normalization via getDefaultNormalizer().',
       'Exposes debug(element?, maxLength?) and prettyDOM() for formatted DOM inspection, and appends container snapshots to failing getBy*/getAllBy* errors.',
       'Includes a pre-bound user helper (and standalone createUserEvent()) for realistic click, dblClick, tripleClick, pointer, type, clear, selectOptions, deselectOptions, keyboard, tab, hover, unhover, and upload interactions.',
-      'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 22+).',
+      'Pairs with exported waitFor() and waitForElementToBeRemoved() helpers for async signal and DOM assertions in Zoneless Angular (Angular 20–22).',
     ],
     methods: [
       {
