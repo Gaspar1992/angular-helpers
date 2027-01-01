@@ -177,6 +177,9 @@ jobs:
       - name: Check formatting
         run: pnpm run format:check
 
+      - name: Generate build-time web metadata and docs source map
+        run: pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web
+
       - name: Run linter
         run: pnpm run lint
 
@@ -241,6 +244,9 @@ jobs:
         uses: ./.github/actions/setup
         with:
           node-modules-cache: 'true'
+
+      - name: Generate build-time web metadata and docs source map
+        run: pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web
 
       - name: Run Vitest unit test shard with V8 coverage
         run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=dot --reporter=github-actions --reporter=blob --coverage
@@ -361,6 +367,9 @@ jobs:
         uses: ./.github/actions/setup
         with:
           node-modules-cache: 'true'
+
+      - name: Generate build-time web metadata and docs source map
+        run: pnpm nx run-many -t generate-package-metadata generate-docs-source-map -p web
 
       - name: Verify docs consistency
         run: pnpm exec tsx scripts/verify-docs-consistency.ts

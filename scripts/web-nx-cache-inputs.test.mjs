@@ -225,6 +225,12 @@ describe('apps/web/project.json Nx cache inputs', () => {
   });
 
   it('covers imported scripts and config dependencies for generator targets and build', () => {
+    const navFragmentFiles = expandRepoPatternToFiles('apps/web/src/app/docs/config/nav/*.nav.ts');
+    assert.ok(
+      navFragmentFiles.length >= 10,
+      'Expected per-package nav fragment files under apps/web/src/app/docs/config/nav/*.nav.ts.',
+    );
+
     const requiredDependenciesByTarget = {
       'generate-llms': [
         'scripts/generate-llms-txt.mjs',
@@ -232,11 +238,13 @@ describe('apps/web/project.json Nx cache inputs', () => {
         'scripts/lib/published-packages.mjs',
         'scripts/lib/workspace-packages.mjs',
         'apps/web/src/app/docs/config/docs-nav.data.ts',
+        ...navFragmentFiles,
       ],
       'generate-feeds': [
         'scripts/generate-feeds.mjs',
         'apps/web/src/app/app.routes.server.ts',
         'apps/web/src/app/docs/config/docs-nav.data.ts',
+        ...navFragmentFiles,
         'apps/web/src/app/blog/config/posts.data.ts',
         'apps/web/src/app/demo/config/demo.config.ts',
         'apps/web/src/app/core/config/spotlight-slugs.ts',
@@ -254,6 +262,16 @@ describe('apps/web/project.json Nx cache inputs', () => {
         'scripts/lib/format-with-oxfmt.ts',
         'scripts/lib/ts-package-helpers.ts',
         'scripts/lib/workspace-packages.mjs',
+      ],
+      'generate-package-metadata': [
+        'scripts/generate-package-metadata.ts',
+        'scripts/lib/docs-datasets.ts',
+        'scripts/lib/format-with-oxfmt.ts',
+        'scripts/lib/ts-package-helpers.ts',
+        'scripts/lib/workspace-packages.mjs',
+        'libs/browser-web-apis/package.json',
+        'libs/browser-web-apis/ng-package.json',
+        'apps/web/src/app/docs/data/core.data.ts',
       ],
       build: [
         'vite.config.ts',
@@ -273,6 +291,36 @@ describe('apps/web/project.json Nx cache inputs', () => {
         assert.ok(
           coveredFiles.has(filePath),
           `Expected apps/web/project.json target "${targetName}" inputs to include "${filePath}".`,
+        );
+      }
+    }
+  });
+
+  it('wires build-time doc generators into build, serve, test, and lint and excludes gitignored outputs from build/lint inputs', () => {
+    for (const targetName of ['build', 'serve', 'test', 'lint']) {
+      const dependsOn = targets[targetName]?.dependsOn ?? [];
+      assert.ok(
+        dependsOn.includes('generate-docs-source-map'),
+        `Expected target "${targetName}" to depend on "generate-docs-source-map".`,
+      );
+      assert.ok(
+        dependsOn.includes('generate-package-metadata'),
+        `Expected target "${targetName}" to depend on "generate-package-metadata".`,
+      );
+    }
+
+    const expectedExclusions = [
+      '!{projectRoot}/src/app/docs/data/docs-source-map.generated.ts',
+      '!{projectRoot}/src/app/docs/data/docs-source-map/**/*',
+      '!{projectRoot}/src/app/core/config/packages.generated.ts',
+    ];
+
+    for (const targetName of ['build', 'lint']) {
+      const inputs = targets[targetName]?.inputs ?? [];
+      for (const exclusion of expectedExclusions) {
+        assert.ok(
+          inputs.includes(exclusion),
+          `Expected target "${targetName}" inputs to exclude "${exclusion}".`,
         );
       }
     }

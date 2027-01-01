@@ -9,7 +9,20 @@ import {
   generateSpanishJsonFeed,
   isStableBlogPost,
   parseBlogPosts,
+  parseDocsRoutes,
 } from './generate-feeds.mjs';
+
+const DOCS_NAV_DATA_PATH = path.resolve(
+  import.meta.dirname,
+  '..',
+  'apps',
+  'web',
+  'src',
+  'app',
+  'docs',
+  'config',
+  'docs-nav.data.ts',
+);
 
 const POSTS_DATA_PATH = path.resolve(
   import.meta.dirname,
@@ -142,5 +155,20 @@ describe('generate-feeds channel gating', () => {
     for (const post of SAMPLE_POSTS) {
       assert.match(sitemap, new RegExp(`/blog/${post.slug}<`));
     }
+  });
+
+  it('parses overview and detail routes from sharded per-package nav fragments', () => {
+    const source = fs.readFileSync(DOCS_NAV_DATA_PATH, 'utf8');
+    const { overviewRoutes, detailRoutes } = parseDocsRoutes(source, {
+      baseDir: path.dirname(DOCS_NAV_DATA_PATH),
+    });
+
+    assert.equal(overviewRoutes.length, 10);
+    assert.ok(overviewRoutes.includes('/docs/core'));
+    assert.ok(overviewRoutes.includes('/docs/storage'));
+    assert.ok(overviewRoutes.includes('/docs/schematics'));
+    assert.ok(detailRoutes.length > 100);
+    assert.ok(detailRoutes.includes('/docs/core/debounced-signal'));
+    assert.ok(detailRoutes.includes('/docs/storage/inject-storage-signal'));
   });
 });
