@@ -5,9 +5,13 @@
 ## Site & Discovery Links
 
 - Documentation Home: https://gaspar1992.github.io/angular-helpers
+- Spanish Hub: https://gaspar1992.github.io/angular-helpers/es
 - Interactive Demos: https://gaspar1992.github.io/angular-helpers/demo
 - Engineering Blog: https://gaspar1992.github.io/angular-helpers/blog
-- RSS Feed: https://gaspar1992.github.io/angular-helpers/rss.xml
+- RSS Feed (English): https://gaspar1992.github.io/angular-helpers/rss.xml
+- RSS Feed (Español): https://gaspar1992.github.io/angular-helpers/rss-es.xml
+- JSON Feed (English): https://gaspar1992.github.io/angular-helpers/feed.json
+- JSON Feed (Español): https://gaspar1992.github.io/angular-helpers/feed-es.json
 - Compact Index: https://gaspar1992.github.io/angular-helpers/llms.txt
 
 ---

@@ -39,6 +39,7 @@ import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { findNgPackages, isRuntimeSymbol, resolveAliasedSymbol } from './lib/ts-package-helpers.ts';
 import {
   checkBilingualBlogCoverage,
+  checkBlogFrontmatterParity,
   checkLibraryExportCoverage,
   type LibraryDocsRegistration,
 } from './lib/docs-consistency-coverage.ts';
@@ -905,19 +906,15 @@ for (const fileName of blogFiles) {
     'apps/web/src/app/blog/config/posts.data.ts',
   );
   if (postMeta) {
-    const expectedChannel = postMeta.channel ?? 'stable';
-    assert(
-      fm.channel === expectedChannel,
-      `Blog post "${fileName}" frontmatter channel "${fm.channel}" does not match BLOG_POSTS channel "${expectedChannel}"`,
+    const parityIssues = checkBlogFrontmatterParity({
+      fileName,
       relPath,
-    );
-    const fmLang = fm.lang ?? 'en';
-    const metaLang = postMeta.lang ?? 'en';
-    assert(
-      fmLang === metaLang,
-      `Blog post "${fileName}" frontmatter lang "${fmLang}" does not match BLOG_POSTS lang "${metaLang}"`,
-      relPath,
-    );
+      frontmatter: fm,
+      postMeta,
+    });
+    for (const issue of parityIssues) {
+      assert(false, issue.message, issue.file);
+    }
   }
 
   if (fm.package && !isPackageOptOut(fm.package)) {
