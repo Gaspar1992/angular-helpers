@@ -18,6 +18,7 @@ import {
   API_SYMBOL_KIND_LABELS,
   DEFAULT_API_STATUSES,
   buildApiCatalogForVersion,
+  buildStatusOptionsForVersion,
   buildSymbolKindOptionsForVersion,
   isDefaultStatusSelection,
   parseStatusParam,
@@ -173,5 +174,39 @@ describe('api-explorer.models metadata index', () => {
     expect(isDefaultStatusSelection(['experimental', 'stable'])).toBe(true);
     expect(isDefaultStatusSelection(['stable', 'experimental', 'deprecated'])).toBe(false);
     expect(isDefaultStatusSelection(['experimental'])).toBe(false);
+  });
+
+  it('builds per-version status options with accurate counts for v22 and v21', () => {
+    const v22Catalog = buildApiCatalogForVersion(AngularVersion.v22);
+    const v22Statuses = buildStatusOptionsForVersion(AngularVersion.v22);
+    expect(v22Statuses.map((opt) => ({ id: opt.id, label: opt.label, count: opt.count }))).toEqual([
+      {
+        id: 'stable',
+        label: 'Stable',
+        count: v22Catalog.filter((entry) => entry.status === 'stable').length,
+      },
+      {
+        id: 'experimental',
+        label: 'Experimental',
+        count: v22Catalog.filter((entry) => entry.status === 'experimental').length,
+      },
+      {
+        id: 'deprecated',
+        label: 'Deprecated',
+        count: v22Catalog.filter((entry) => entry.status === 'deprecated').length,
+      },
+    ]);
+    expect(v22Statuses.reduce((sum, opt) => sum + opt.count, 0)).toBe(v22Catalog.length);
+    expect(v22Statuses.find((opt) => opt.id === 'stable')?.count).toBeGreaterThan(0);
+    expect(v22Statuses.find((opt) => opt.id === 'experimental')?.count).toBeGreaterThan(0);
+
+    const v21Catalog = buildApiCatalogForVersion(AngularVersion.v21);
+    const v21Statuses = buildStatusOptionsForVersion(AngularVersion.v21);
+    expect(v21Statuses.map((opt) => ({ id: opt.id, count: opt.count }))).toEqual([
+      { id: 'stable', count: v21Catalog.length },
+      { id: 'experimental', count: 0 },
+      { id: 'deprecated', count: 0 },
+    ]);
+    expect(v21Statuses.reduce((sum, opt) => sum + opt.count, 0)).toBe(v21Catalog.length);
   });
 });

@@ -16,15 +16,18 @@ import type { ApiColumn, ApiRow, DeprecationInfo } from '../../models/doc-meta.m
 import { ScrollableRegionDirective } from '../../../shared/directives/scrollable-region.directive';
 import { DocsHeadingAnchorComponent } from '../heading-anchor/docs-heading-anchor.component';
 import {
-  type ApiCodeToken,
   type ApiSymbolMap,
+  type ApiWrappedCodeToken,
   LINKABLE_API_CELL_KEYS,
   buildRowAnchorId,
-  tokenizeApiCode,
+  formatDescriptionWithWbr,
+  splitCodeWrapSegments,
+  tokenizeApiCodeWithWrap,
 } from './docs-api-symbol.utils';
 
 interface DeprecationSegment {
   readonly text: string;
+  readonly segments: readonly string[];
   readonly isCode: boolean;
 }
 
@@ -32,9 +35,11 @@ interface ApiRowViewModel {
   readonly id: string;
   readonly label: string;
   readonly cells: Record<string, string>;
-  readonly tokensByKey: Record<string, readonly ApiCodeToken[]>;
+  readonly descriptionHtmlByKey: Record<string, string>;
+  readonly tokensByKey: Record<string, readonly ApiWrappedCodeToken[]>;
   readonly deprecated: DeprecationInfo | null;
   readonly deprecationSegments: readonly DeprecationSegment[];
+  readonly deprecationReplacementSegments: readonly string[];
 }
 
 function parseInlineCodeSegments(text: string): DeprecationSegment[] {
@@ -45,14 +50,20 @@ function parseInlineCodeSegments(text: string): DeprecationSegment[] {
 
   while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      segments.push({ text: text.slice(lastIndex, match.index), isCode: false });
+      const plain = text.slice(lastIndex, match.index);
+      segments.push({ text: plain, segments: [plain], isCode: false });
     }
-    segments.push({ text: match[1], isCode: true });
+    segments.push({
+      text: match[1],
+      segments: splitCodeWrapSegments(match[1]),
+      isCode: true,
+    });
     lastIndex = regex.lastIndex;
   }
 
   if (lastIndex < text.length) {
-    segments.push({ text: text.slice(lastIndex), isCode: false });
+    const tail = text.slice(lastIndex);
+    segments.push({ text: tail, segments: [tail], isCode: false });
   }
 
   return segments;
@@ -108,6 +119,9 @@ function getRowCellText(row: ApiRow, key: string): string {
                               [class.api-symbol-deprecated]="rowVm.deprecated !== null"
                             >
                               @for (token of tokens; track $index) {
+                                @if (token.breakBefore) {
+                                  <wbr />
+                                }
                                 @if (token.target; as target) {
                                   <a
                                     class="api-symbol-link"
@@ -119,10 +133,21 @@ function getRowCellText(row: ApiRow, key: string): string {
                                     [queryParamsHandling]="
                                       target.route.length === 0 ? 'preserve' : null
                                     "
-                                    [textContent]="token.text"
-                                  ></a>
+                                  >
+                                    @for (seg of token.segments; track $index) {
+                                      @if ($index > 0) {
+                                        <wbr />
+                                      }
+                                      <span [textContent]="seg"></span>
+                                    }
+                                  </a>
                                 } @else {
-                                  <span [textContent]="token.text"></span>
+                                  @for (seg of token.segments; track $index) {
+                                    @if ($index > 0) {
+                                      <wbr />
+                                    }
+                                    <span [textContent]="seg"></span>
+                                  }
                                 }
                               }
                             </code>
@@ -147,6 +172,9 @@ function getRowCellText(row: ApiRow, key: string): string {
                       } @else if (rowVm.tokensByKey[col.key]; as tokens) {
                         <code [class]="col.cellClass">
                           @for (token of tokens; track $index) {
+                            @if (token.breakBefore) {
+                              <wbr />
+                            }
                             @if (token.target; as target) {
                               <a
                                 class="api-symbol-link"
@@ -156,10 +184,21 @@ function getRowCellText(row: ApiRow, key: string): string {
                                 [queryParamsHandling]="
                                   target.route.length === 0 ? 'preserve' : null
                                 "
-                                [textContent]="token.text"
-                              ></a>
+                              >
+                                @for (seg of token.segments; track $index) {
+                                  @if ($index > 0) {
+                                    <wbr />
+                                  }
+                                  <span [textContent]="seg"></span>
+                                }
+                              </a>
                             } @else {
-                              <span [textContent]="token.text"></span>
+                              @for (seg of token.segments; track $index) {
+                                @if ($index > 0) {
+                                  <wbr />
+                                }
+                                <span [textContent]="seg"></span>
+                              }
                             }
                           }
                         </code>
@@ -167,7 +206,10 @@ function getRowCellText(row: ApiRow, key: string): string {
                         <code [class]="col.cellClass">{{ rowVm.cells[col.key] }}</code>
                       }
                     } @else {
-                      <span class="docs-cell-desc" [innerHTML]="rowVm.cells[col.key]"></span>
+                      <span
+                        class="docs-cell-desc"
+                        [innerHTML]="rowVm.descriptionHtmlByKey[col.key]"
+                      ></span>
                       @if (rowVm.deprecated; as dep) {
                         <p
                           class="api-row-deprecated-note"
@@ -179,13 +221,29 @@ function getRowCellText(row: ApiRow, key: string): string {
                           }}</strong>
                           @for (seg of rowVm.deprecationSegments; track $index) {
                             @if (seg.isCode) {
-                              <code class="docs-inline-code">{{ seg.text }}</code>
+                              <code class="docs-inline-code">
+                                @for (part of seg.segments; track $index) {
+                                  @if ($index > 0) {
+                                    <wbr />
+                                  }
+                                  <span [textContent]="part"></span>
+                                }
+                              </code>
                             } @else {
                               {{ seg.text }}
                             }
                           }
                           @if (dep.replacement && !dep.message.includes(dep.replacement)) {
-                            Use <code class="docs-inline-code">{{ dep.replacement }}</code> instead.
+                            Use
+                            <code class="docs-inline-code">
+                              @for (part of rowVm.deprecationReplacementSegments; track $index) {
+                                @if ($index > 0) {
+                                  <wbr />
+                                }
+                                <span [textContent]="part"></span>
+                              }
+                            </code>
+                            instead.
                           }
                         </p>
                       }
@@ -243,7 +301,7 @@ function getRowCellText(row: ApiRow, key: string): string {
           font-size: var(--ah-fs-base);
 
           &.api-table-wide {
-            min-inline-size: 38rem;
+            min-inline-size: 54rem;
           }
 
           thead {
@@ -302,7 +360,7 @@ function getRowCellText(row: ApiRow, key: string): string {
               letter-spacing: normal;
               line-height: 1.5;
               white-space: normal;
-              overflow-wrap: anywhere;
+              overflow-wrap: break-word;
               word-break: normal;
             }
 
@@ -451,20 +509,35 @@ export class DocsApiTableComponent {
       counts.set(baseId, seen + 1);
       const id = seen === 0 ? baseId : `${baseId}-${seen + 1}`;
 
-      const tokensByKey: Record<string, readonly ApiCodeToken[]> = {};
-      if (symbols && symbols.size > 0) {
-        for (const col of cols) {
-          if (col.cellClass !== 'docs-cell-desc' && LINKABLE_API_CELL_KEYS.has(col.key)) {
-            const value = cells[col.key] ?? '';
-            tokensByKey[col.key] = tokenizeApiCode(value, symbols);
-          }
+      const tokensByKey: Record<string, readonly ApiWrappedCodeToken[]> = {};
+      const descriptionHtmlByKey: Record<string, string> = {};
+      for (const col of cols) {
+        const value = cells[col.key] ?? '';
+        if (col.cellClass === 'docs-cell-desc') {
+          descriptionHtmlByKey[col.key] = formatDescriptionWithWbr(value);
+        } else {
+          const activeSymbols =
+            symbols && symbols.size > 0 && LINKABLE_API_CELL_KEYS.has(col.key) ? symbols : null;
+          tokensByKey[col.key] = tokenizeApiCodeWithWrap(value, activeSymbols);
         }
       }
 
       const deprecated = row.deprecated ?? null;
       const deprecationSegments = deprecated ? parseInlineCodeSegments(deprecated.message) : [];
+      const deprecationReplacementSegments = deprecated?.replacement
+        ? splitCodeWrapSegments(deprecated.replacement)
+        : [];
 
-      return { id, label, cells, tokensByKey, deprecated, deprecationSegments };
+      return {
+        id,
+        label,
+        cells,
+        descriptionHtmlByKey,
+        tokensByKey,
+        deprecated,
+        deprecationSegments,
+        deprecationReplacementSegments,
+      };
     });
   });
 
