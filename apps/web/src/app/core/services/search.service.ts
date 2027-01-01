@@ -24,7 +24,7 @@ import type {
   SearchResultKind,
 } from '../search/search-index';
 
-export type { SearchFilterCategory, SearchResponse, SearchResult, SearchResultKind };
+export type { SearchFilterCategory, SearchResult, SearchResultKind };
 
 interface LoadedSearchEngine {
   index: SearchIndexEntry[];

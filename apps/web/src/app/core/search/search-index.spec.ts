@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  buildSearchIndex,
-  DEFAULT_SEARCH_LIMIT,
-  searchIndex,
-  searchIndexWithMeta,
-  splitHighlightSegments,
-  SUGGESTED_SEARCH_QUERIES,
-} from './search-index';
+import { buildSearchIndex, DEFAULT_SEARCH_LIMIT, searchIndexWithMeta } from './search-index';
+import { splitHighlightSegments, SUGGESTED_SEARCH_QUERIES } from './search-utils';
 import { AngularVersion } from '../../docs/models/angular-version.model';
 import { getExcludedNavRoutesForVersion } from '../../docs/config/docs-nav.data';
 
@@ -48,37 +42,37 @@ describe('search-index', () => {
   });
 
   it('returns the owning doc page at rank 1 for inject* function names', () => {
-    const workerPoolResults = searchIndex(index, 'injectWorkerPool');
+    const workerPoolResults = searchIndexWithMeta(index, 'injectWorkerPool').results;
     expect(workerPoolResults.length).toBeGreaterThan(0);
     expect(workerPoolResults[0].url).toBe('/docs/core/worker-pool');
     expect(workerPoolResults[0].kind).toBe('function');
 
-    const batteryResults = searchIndex(index, 'injectBattery');
+    const batteryResults = searchIndexWithMeta(index, 'injectBattery').results;
     expect(batteryResults.length).toBeGreaterThan(0);
     expect(batteryResults[0].url).toBe('/docs/browser-web-apis/battery');
     expect(batteryResults[0].kind).toBe('function');
     expect(batteryResults[0].queryParams).toEqual({ variant: 'fn' });
 
-    const clipboardResults = searchIndex(index, 'injectClipboard');
+    const clipboardResults = searchIndexWithMeta(index, 'injectClipboard').results;
     expect(clipboardResults.length).toBeGreaterThan(0);
     expect(clipboardResults[0].url).toBe('/docs/browser-web-apis/clipboard');
     expect(clipboardResults[0].kind).toBe('function');
     expect(clipboardResults[0].queryParams).toEqual({ variant: 'fn' });
 
     // Trailing parentheses should also match at rank 1
-    const withParens = searchIndex(index, 'injectBattery()');
+    const withParens = searchIndexWithMeta(index, 'injectBattery()').results;
     expect(withParens[0].url).toBe('/docs/browser-web-apis/battery');
     expect(withParens[0].queryParams).toEqual({ variant: 'fn' });
   });
 
   it('returns the owning doc page with a snippet for service methods, component inputs, and outputs', () => {
-    const methodResults = searchIndex(index, 'watchBatteryInfo');
+    const methodResults = searchIndexWithMeta(index, 'watchBatteryInfo').results;
     expect(methodResults.length).toBeGreaterThan(0);
     expect(methodResults[0].url).toBe('/docs/browser-web-apis/battery');
     expect(methodResults[0].kind).toBe('method');
     expect(methodResults[0].snippet).toContain('BatteryInfo');
 
-    const inputResults = searchIndex(index, 'center');
+    const inputResults = searchIndexWithMeta(index, 'center').results;
     const mapInput = inputResults.find(
       (r) => r.url === '/docs/openlayers/map' && r.kind === 'input',
     );
@@ -86,7 +80,7 @@ describe('search-index', () => {
     expect(mapInput?.title).toBe('[center]');
     expect(mapInput?.snippet).toBeTruthy();
 
-    const outputResults = searchIndex(index, 'mapClick');
+    const outputResults = searchIndexWithMeta(index, 'mapClick').results;
     expect(outputResults.length).toBeGreaterThan(0);
     expect(outputResults[0].url).toBe('/docs/openlayers/map');
     expect(outputResults[0].kind).toBe('output');
@@ -94,7 +88,7 @@ describe('search-index', () => {
   });
 
   it('ranks exact symbol matches above prefix, substring, and description matches', () => {
-    const batteryResults = searchIndex(index, 'battery');
+    const batteryResults = searchIndexWithMeta(index, 'battery').results;
     expect(batteryResults.length).toBeGreaterThan(3);
 
     // Top results should include BatteryService and injectBattery() ahead of description-only matches
@@ -102,18 +96,18 @@ describe('search-index', () => {
     expect(topUrls).toContain('/docs/browser-web-apis/battery');
 
     // Exact match for a method ranks above description-only mentions
-    const exactResults = searchIndex(index, 'injectClipboard');
+    const exactResults = searchIndexWithMeta(index, 'injectClipboard').results;
     expect(exactResults[0].symbolName).toBe('injectClipboard');
     expect(exactResults[0].url).toBe('/docs/browser-web-apis/clipboard');
   });
 
   it('supports typo-tolerant fuzzy matching for minor symbol misspellings', () => {
-    const typoClipboard = searchIndex(index, 'injectClipbord');
+    const typoClipboard = searchIndexWithMeta(index, 'injectClipbord').results;
     expect(typoClipboard.length).toBeGreaterThan(0);
     expect(typoClipboard[0].url).toBe('/docs/browser-web-apis/clipboard');
     expect(typoClipboard[0].symbolName).toBe('injectClipboard');
 
-    const typoBattery = searchIndex(index, 'injectBatery');
+    const typoBattery = searchIndexWithMeta(index, 'injectBatery').results;
     expect(typoBattery.length).toBeGreaterThan(0);
     expect(typoBattery.some((r) => r.symbolName === 'injectBattery')).toBe(true);
   });
@@ -121,40 +115,40 @@ describe('search-index', () => {
   it('raises the default result cap to 20 and supports category filtering', () => {
     expect(DEFAULT_SEARCH_LIMIT).toBe(20);
 
-    const broadResults = searchIndex(index, 'storage');
+    const broadResults = searchIndexWithMeta(index, 'storage').results;
     expect(broadResults.length).toBeGreaterThan(8);
     expect(broadResults.length).toBeLessThanOrEqual(20);
 
-    const fnOnly = searchIndex(index, 'battery', { category: 'functions' });
+    const fnOnly = searchIndexWithMeta(index, 'battery', { category: 'functions' }).results;
     expect(fnOnly.length).toBeGreaterThan(0);
     expect(fnOnly.every((r) => r.category === 'functions')).toBe(true);
 
-    const methodsOnly = searchIndex(index, 'battery', { category: 'methods' });
+    const methodsOnly = searchIndexWithMeta(index, 'battery', { category: 'methods' }).results;
     expect(methodsOnly.length).toBeGreaterThan(0);
     expect(methodsOnly.every((r) => r.category === 'methods')).toBe(true);
 
-    const demosOnly = searchIndex(index, 'battery', { category: 'demos' });
+    const demosOnly = searchIndexWithMeta(index, 'battery', { category: 'demos' }).results;
     expect(demosOnly.length).toBeGreaterThan(0);
     expect(demosOnly.every((r) => r.category === 'demos')).toBe(true);
   });
 
   it('handles empty queries, multi-token queries, notes matches, and stays under 50ms', () => {
-    expect(searchIndex(index, '')).toEqual([]);
-    expect(searchIndex(index, '   ')).toEqual([]);
-    expect(searchIndex(index, '()')).toEqual([]);
+    expect(searchIndexWithMeta(index, '').results).toEqual([]);
+    expect(searchIndexWithMeta(index, '   ').results).toEqual([]);
+    expect(searchIndexWithMeta(index, '()').results).toEqual([]);
 
-    const multiToken = searchIndex(index, 'battery level');
+    const multiToken = searchIndexWithMeta(index, 'battery level').results;
     expect(multiToken.length).toBeGreaterThan(0);
     expect(multiToken.some((r) => r.url === '/docs/browser-web-apis/battery')).toBe(true);
 
     // Matches notes field (Battery API is not available in Safari)
-    const noteMatch = searchIndex(index, 'Safari');
+    const noteMatch = searchIndexWithMeta(index, 'Safari').results;
     expect(noteMatch.length).toBeGreaterThan(0);
 
     // Performance budget: < 50 ms per keystroke
     const start = performance.now();
-    searchIndex(index, 'battery');
-    searchIndex(index, 'injectClipbord');
+    searchIndexWithMeta(index, 'battery');
+    searchIndexWithMeta(index, 'injectClipbord');
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(50);
   });
@@ -206,13 +200,13 @@ describe('search-index', () => {
     ];
 
     for (const { query, expectedUrl } of expectedApis) {
-      const results = searchIndex(index, query);
+      const results = searchIndexWithMeta(index, query).results;
       expect(results.length, `Expected search results for ${query}`).toBeGreaterThan(0);
       expect(results[0].url, `Expected rank-1 URL for ${query}`).toBe(expectedUrl);
       expect(results[0].kind, `Expected function kind for ${query}`).toBe('function');
     }
 
-    const transferStateResults = searchIndex(index, 'transferState');
+    const transferStateResults = searchIndexWithMeta(index, 'transferState').results;
     expect(
       transferStateResults.some((r) => r.url === '/docs/storage/storage-resource'),
       'Expected transferState query to match storageResource docs',
@@ -267,32 +261,36 @@ describe('search-index', () => {
   });
 
   it('indexes /docs/getting-started, its four guide anchors, and /docs/api under guides', () => {
-    const gettingStarted = searchIndex(index, 'getting started', { category: 'guides' });
+    const gettingStarted = searchIndexWithMeta(index, 'getting started', {
+      category: 'guides',
+    }).results;
     expect(gettingStarted.length).toBeGreaterThan(0);
     expect(gettingStarted[0].url).toBe('/docs/getting-started');
     expect(gettingStarted[0].category).toBe('guides');
 
-    const peerDeps = searchIndex(index, 'peer dependencies', { category: 'guides' });
+    const peerDeps = searchIndexWithMeta(index, 'peer dependencies', {
+      category: 'guides',
+    }).results;
     expect(
       peerDeps.some((r) => r.url === '/docs/getting-started' && r.fragment === 'compatibility'),
     ).toBe(true);
 
-    const zoneless = searchIndex(index, 'zoneless', { category: 'guides' });
+    const zoneless = searchIndexWithMeta(index, 'zoneless', { category: 'guides' }).results;
     expect(
       zoneless.some((r) => r.url === '/docs/getting-started' && r.fragment === 'ssr-zoneless'),
     ).toBe(true);
 
-    const migration = searchIndex(index, 'migration', { category: 'guides' });
+    const migration = searchIndexWithMeta(index, 'migration', { category: 'guides' }).results;
     expect(
       migration.some((r) => r.url === '/docs/getting-started' && r.fragment === 'migration'),
     ).toBe(true);
 
-    const install = searchIndex(index, 'installation', { category: 'guides' });
+    const install = searchIndexWithMeta(index, 'installation', { category: 'guides' }).results;
     expect(
       install.some((r) => r.url === '/docs/getting-started' && r.fragment === 'installation'),
     ).toBe(true);
 
-    const apiExplorer = searchIndex(index, 'api explorer', { category: 'guides' });
+    const apiExplorer = searchIndexWithMeta(index, 'api explorer', { category: 'guides' }).results;
     expect(apiExplorer.length).toBeGreaterThan(0);
     expect(apiExplorer[0].url).toBe('/docs/api');
     expect(apiExplorer[0].category).toBe('guides');
@@ -315,14 +313,14 @@ describe('search-index', () => {
     ];
 
     for (const { name, expectedUrl } of standaloneFunctions) {
-      const results = searchIndex(index, name);
+      const results = searchIndexWithMeta(index, name).results;
       expect(results.length, `Expected results for ${name}`).toBeGreaterThan(0);
       expect(results[0].url, `Expected rank-1 URL for ${name}`).toBe(expectedUrl);
       expect(results[0].kind, `Expected function kind for ${name}`).toBe('function');
       expect(results[0].category, `Expected functions category for ${name}`).toBe('functions');
       expect(results[0].title, `Expected function title for ${name}`).toBe(`${name}()`);
 
-      const fnFiltered = searchIndex(index, name, { category: 'functions' });
+      const fnFiltered = searchIndexWithMeta(index, name, { category: 'functions' }).results;
       expect(
         fnFiltered.some((r) => r.url === expectedUrl && r.kind === 'function'),
         `Expected ${name} to appear under functions filter`,
@@ -339,7 +337,7 @@ describe('search-index', () => {
   });
 
   it('excludes CLI schematics such as signal-store from function classification', () => {
-    const results = searchIndex(index, 'signal-store');
+    const results = searchIndexWithMeta(index, 'signal-store').results;
     expect(results.length).toBeGreaterThan(0);
 
     const schematicEntry = results.find((r) => r.url === '/docs/schematics/signal-store');
@@ -349,12 +347,14 @@ describe('search-index', () => {
     expect(schematicEntry?.title).toBe('signal-store');
     expect(schematicEntry?.title).not.toBe('signal-store()');
 
-    const fnFiltered = searchIndex(index, 'signal-store', { category: 'functions' });
+    const fnFiltered = searchIndexWithMeta(index, 'signal-store', {
+      category: 'functions',
+    }).results;
     expect(fnFiltered.some((r) => r.url === '/docs/schematics/signal-store')).toBe(false);
   });
 
   it('deduplicates createPausable on Pausable & createPausable while preserving signature discoverability and real methods', () => {
-    const createPausableResults = searchIndex(index, 'createPausable');
+    const createPausableResults = searchIndexWithMeta(index, 'createPausable').results;
     expect(createPausableResults.length).toBeGreaterThan(0);
     expect(createPausableResults[0].url).toBe('/docs/core/pausable');
     expect(createPausableResults[0].kind).toBe('function');
@@ -438,25 +438,25 @@ describe('search-index', () => {
   });
 
   it('filters by category and package before slicing for broad queries (signal, inject, ai, map)', () => {
-    const signalDemos = searchIndex(index, 'signal', { category: 'demos' });
+    const signalDemos = searchIndexWithMeta(index, 'signal', { category: 'demos' }).results;
     expect(signalDemos.length).toBeGreaterThan(0);
     expect(signalDemos.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
     expect(signalDemos.every((r) => r.category === 'demos')).toBe(true);
 
-    const signalGuides = searchIndex(index, 'signal', { category: 'guides' });
+    const signalGuides = searchIndexWithMeta(index, 'signal', { category: 'guides' }).results;
     expect(signalGuides.length).toBeGreaterThan(0);
     expect(signalGuides.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
     expect(signalGuides.every((r) => r.category === 'guides')).toBe(true);
 
-    const injectGuides = searchIndex(index, 'inject', { category: 'guides' });
+    const injectGuides = searchIndexWithMeta(index, 'inject', { category: 'guides' }).results;
     expect(injectGuides.length).toBeGreaterThan(0);
     expect(injectGuides.every((r) => r.category === 'guides')).toBe(true);
 
-    const aiDemos = searchIndex(index, 'ai', { category: 'demos' });
+    const aiDemos = searchIndexWithMeta(index, 'ai', { category: 'demos' }).results;
     expect(aiDemos.length).toBeGreaterThan(0);
     expect(aiDemos.every((r) => r.category === 'demos')).toBe(true);
 
-    const mapOpenlayers = searchIndex(index, 'map', { packageId: 'openlayers' });
+    const mapOpenlayers = searchIndexWithMeta(index, 'map', { packageId: 'openlayers' }).results;
     expect(mapOpenlayers.length).toBeGreaterThan(0);
     expect(mapOpenlayers.length).toBeLessThanOrEqual(DEFAULT_SEARCH_LIMIT);
     expect(
@@ -469,10 +469,10 @@ describe('search-index', () => {
     ).toBe(true);
 
     // Package filtering resolves /demo/browser-apis to browser-web-apis
-    const browserApiDemos = searchIndex(index, 'battery', {
+    const browserApiDemos = searchIndexWithMeta(index, 'battery', {
       category: 'demos',
       packageId: 'browser-web-apis',
-    });
+    }).results;
     expect(browserApiDemos.length).toBeGreaterThan(0);
     expect(browserApiDemos.some((r) => r.url === '/demo/browser-apis')).toBe(true);
   });
@@ -480,14 +480,16 @@ describe('search-index', () => {
   it('applies Angular v21 exclusion before slicing to modal limit (20) and suggestion limit (4)', () => {
     const excludedV21 = getExcludedNavRoutesForVersion(AngularVersion.v21);
 
-    const v21SignalModal = searchIndex(index, 'signal', { version: AngularVersion.v21 });
+    const v21SignalModal = searchIndexWithMeta(index, 'signal', {
+      version: AngularVersion.v21,
+    }).results;
     expect(v21SignalModal.length).toBe(DEFAULT_SEARCH_LIMIT);
     expect(v21SignalModal.every((r) => !excludedV21.has(r.url))).toBe(true);
 
-    const v21SignalSuggestions = searchIndex(index, 'signal', {
+    const v21SignalSuggestions = searchIndexWithMeta(index, 'signal', {
       version: AngularVersion.v21,
       limit: 4,
-    });
+    }).results;
     expect(v21SignalSuggestions.length).toBe(4);
     expect(v21SignalSuggestions.every((r) => !excludedV21.has(r.url))).toBe(true);
   });
