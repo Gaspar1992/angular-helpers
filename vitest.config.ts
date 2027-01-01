@@ -234,6 +234,7 @@ export default defineConfig({
       '@angular-helpers/worker-http/esbuild-plugin': here(
         './libs/worker-http/esbuild-plugin/src/index.ts',
       ),
+      '@angular-helpers/worker-http/testing': here('./libs/worker-http/testing/src/index.ts'),
       '@angular-helpers/worker-http': here('./libs/worker-http/src/index.ts'),
       '@angular-helpers/security/crypto': here('./libs/security/crypto/src/index.ts'),
       '@angular-helpers/security/auth': here('./libs/security/auth/src/index.ts'),

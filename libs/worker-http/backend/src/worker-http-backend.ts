@@ -44,6 +44,7 @@ import {
   type WorkerInterceptorSpec,
 } from '@angular-helpers/worker-http/interceptors';
 import type { WorkerSerializer } from '@angular-helpers/worker-http/serializer';
+import type { WorkerHttpBackendCapabilities } from './worker-http-backend-capabilities';
 import type {
   CacheInvalidationOptions,
   SerializableProgressEvent,
@@ -702,7 +703,10 @@ function sanitizeCacheInvalidationFilter(filter: CacheInvalidationFilter): Cache
  * 5. Deserialize `SerializableResponse` → `HttpResponse`
  */
 @Injectable()
-export class WorkerHttpBackend extends HttpBackend implements OnDestroy {
+export class WorkerHttpBackend
+  extends HttpBackend
+  implements OnDestroy, WorkerHttpBackendCapabilities
+{
   private readonly configs = inject(WORKER_HTTP_CONFIGS_TOKEN);
   private readonly routes = inject(WORKER_HTTP_ROUTES_TOKEN);
   private readonly compiledRoutes = compileWorkerRoutes(this.routes);
