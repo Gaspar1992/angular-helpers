@@ -136,8 +136,8 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/inject-click-outside': {
     sourcePath: 'libs/browser-web-apis/dom/src/fns/inject-click-outside.ts',
-    startLine: 57,
-    endLine: 129,
+    startLine: 86,
+    endLine: 154,
   },
   '/docs/browser-web-apis/inject-display-media': {
     sourcePath: 'libs/browser-web-apis/media/src/fns/inject-display-media.ts',

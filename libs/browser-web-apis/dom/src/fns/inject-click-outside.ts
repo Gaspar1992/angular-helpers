@@ -1,4 +1,4 @@
-import { DOCUMENT, ElementRef, inject, isSignal, PLATFORM_ID } from '@angular/core';
+import { DOCUMENT, ElementRef, inject, isSignal, NgZone, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
@@ -47,6 +47,35 @@ function isInsideElement(
   return eventTarget instanceof Node && el.contains(eventTarget);
 }
 
+function matchesSelector(
+  selector: string,
+  eventTarget: EventTarget | null,
+  path: EventTarget[],
+): boolean {
+  if (path.length > 0) {
+    for (const pathTarget of path) {
+      if (
+        pathTarget instanceof Element &&
+        typeof pathTarget.matches === 'function' &&
+        pathTarget.matches(selector)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const targetElement =
+    eventTarget instanceof Element
+      ? eventTarget
+      : eventTarget instanceof Node
+        ? eventTarget.parentElement
+        : null;
+  return Boolean(
+    targetElement && typeof targetElement.closest === 'function' && targetElement.closest(selector),
+  );
+}
+
 /**
  * Detects clicks outside a target element (supports static elements, `ElementRef`, `Signal`s,
  * ignored elements/selectors, and Shadow DOM via `composedPath()`).
@@ -66,6 +95,7 @@ export function injectClickOutside(
     }
 
     const doc = inject(DOCUMENT);
+    const ngZone = inject(NgZone, { optional: true });
     const eventName = options?.event ?? 'click';
     const capture = options?.capture ?? true;
     const ignore = options?.ignore;
@@ -80,20 +110,8 @@ export function injectClickOutside(
           if (!item) {
             continue;
           }
-          const matchedElements = doc.querySelectorAll(item);
-          for (let i = 0; i < matchedElements.length; i++) {
-            if (isInsideElement(matchedElements[i], eventTarget, path)) {
-              return true;
-            }
-          }
-          for (const pathTarget of path) {
-            if (
-              pathTarget instanceof Element &&
-              typeof pathTarget.matches === 'function' &&
-              pathTarget.matches(item)
-            ) {
-              return true;
-            }
+          if (matchesSelector(item, eventTarget, path)) {
+            return true;
           }
         } else {
           const ignoredEl = resolveElement(item);
@@ -121,9 +139,16 @@ export function injectClickOutside(
         return;
       }
 
-      handler(event);
+      if (ngZone) {
+        ngZone.run(() => handler(event));
+      } else {
+        handler(event);
+      }
     };
 
-    return injectEventListener(doc, eventName, listener, { capture });
+    return injectEventListener(doc, eventName, listener, {
+      capture,
+      runOutsideAngular: true,
+    });
   });
 }
