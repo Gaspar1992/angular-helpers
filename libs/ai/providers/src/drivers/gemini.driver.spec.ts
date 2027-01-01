@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { injectAiAgent, provideAi, withFallbackProvider } from '@angular-helpers/ai';
 import { createGeminiProvider, geminiWireDriver } from '../index';
+import { getCitationDedupKey } from './driver-utils';
 import {
   createWeatherTool,
   makeJsonResponse,
@@ -438,6 +439,88 @@ describe('geminiWireDriver', () => {
         startIndex: 0,
         endIndex: 15,
         metadata: { license: 'MIT' },
+      },
+    ]);
+  });
+
+  it('preserves multiple groundingSupports spans for the same chunk through getCitationDedupKey and provider sessions', async () => {
+    const groundingResponse = {
+      candidates: [
+        {
+          content: {
+            parts: [{ text: 'Signals track state. Computed signals derive values.' }],
+          },
+          groundingMetadata: {
+            groundingChunks: [
+              { web: { uri: 'https://angular.dev/guide/signals', title: 'Angular Signals' } },
+            ],
+            groundingSupports: [
+              {
+                segment: { startIndex: 0, endIndex: 20, text: 'Signals track state.' },
+                groundingChunkIndices: [0],
+              },
+              {
+                segment: {
+                  startIndex: 21,
+                  endIndex: 52,
+                  text: 'Computed signals derive values.',
+                },
+                groundingChunkIndices: [0],
+              },
+              {
+                // Duplicate of the first span — must be deduplicated
+                segment: { startIndex: 0, endIndex: 20, text: 'Signals track state.' },
+                groundingChunkIndices: [0],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const parsed = geminiWireDriver.parseFrame(groundingResponse, { model: 'gemini-2.5-flash' });
+    expect(parsed?.citations).toHaveLength(3);
+    expect(parsed?.citations?.[0]?.id).toBe('grounding-0');
+    expect(parsed?.citations?.[1]?.id).toBe('grounding-0');
+    expect(getCitationDedupKey(parsed!.citations![0])).toBe('id:grounding-0|0|20');
+    expect(getCitationDedupKey(parsed!.citations![1])).toBe('id:grounding-0|21|52');
+    expect(getCitationDedupKey(parsed!.citations![2])).toBe('id:grounding-0|0|20');
+    expect(getCitationDedupKey({ id: 'grounding-0', url: 'https://angular.dev' })).toBe(
+      'id:grounding-0',
+    );
+
+    const mockFetch = vi.fn(async () => makeJsonResponse(groundingResponse));
+    const provider = createGeminiProvider({
+      model: 'gemini-2.5-flash',
+      apiKey: 'gem-key',
+      fetch: mockFetch as typeof fetch,
+    });
+    const session = await provider.createSession();
+
+    const receivedCitations: unknown[] = [];
+    await session.prompt('Explain signals', {
+      onCitation: (citation) => receivedCitations.push(citation),
+    });
+
+    expect(receivedCitations).toHaveLength(2);
+    expect(session.lastTurnCitations).toEqual([
+      {
+        id: 'grounding-0',
+        title: 'Angular Signals',
+        url: 'https://angular.dev/guide/signals',
+        snippet: 'Signals track state.',
+        startIndex: 0,
+        endIndex: 20,
+        metadata: { chunkIndex: 0, source: 'web' },
+      },
+      {
+        id: 'grounding-0',
+        title: 'Angular Signals',
+        url: 'https://angular.dev/guide/signals',
+        snippet: 'Computed signals derive values.',
+        startIndex: 21,
+        endIndex: 52,
+        metadata: { chunkIndex: 0, source: 'web' },
       },
     ]);
   });
