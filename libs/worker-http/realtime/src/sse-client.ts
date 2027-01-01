@@ -1,13 +1,39 @@
 import { DestroyRef, signal, type Signal, type WritableSignal } from '@angular/core';
 import { generateId } from '@angular-helpers/core/utils';
 import { Observable, Subject } from 'rxjs';
+import {
+  isRealtimeWorkerResponse,
+  type CloseSseCommand,
+  type ConnectSseCommand,
+  type SseRequestBody,
+  type SseState,
+  type SseTransport,
+} from './realtime-protocol';
 import { startMessagePort } from './start-message-port';
+
+export type { SseRequestBody, SseState, SseTransport };
 
 export interface SseClientConfig {
   url: string;
   withCredentials?: boolean;
   /** List of custom event names to listen to. */
   events?: string[];
+  /** HTTP method for fetch-based SSE streams (defaults to `'GET'`). */
+  method?: string;
+  /** Custom HTTP headers (e.g. `Authorization`); selects the `fetch` transport automatically. */
+  headers?: Record<string, string>;
+  /** Optional request body (plain objects are JSON-serialized); selects the `fetch` transport automatically. */
+  body?: SseRequestBody;
+  /** Transport strategy: `'auto'` (default), `'event-source'`, or `'fetch'`. */
+  transport?: SseTransport;
+  /** Whether to parse JSON event data in the worker (defaults to `true`). */
+  parseJson?: boolean;
+  /** Initial reconnect delay in milliseconds for `fetch` SSE streams. */
+  reconnectInterval?: number;
+  /** Maximum reconnect attempts for `fetch` SSE streams. */
+  maxReconnectAttempts?: number;
+  /** Maximum exponential backoff delay in milliseconds for `fetch` SSE streams. */
+  maxReconnectDelay?: number;
 }
 
 export interface SseMessage<T = unknown> {
@@ -16,8 +42,6 @@ export interface SseMessage<T = unknown> {
   data: T;
   lastEventId: string | null;
 }
-
-export type SseState = 'idle' | 'connecting' | 'open' | 'closed';
 
 export interface SseStatus {
   readonly state: SseState;
@@ -48,20 +72,23 @@ export class WorkerSseClient {
 
     this.listener = (event: MessageEvent) => {
       const msg = event.data;
-      if (msg && msg.connectionId === this.connectionId) {
-        if (msg.type === 'sse-status') {
-          this.updateStatus({
-            state: msg.state,
-            error: msg.error,
-          });
-        } else if (msg.type === 'sse-message') {
-          this._events$.next({
-            id: msg.id ?? null,
-            event: msg.event ?? 'message',
-            data: this.parseData(msg.data),
-            lastEventId: msg.lastEventId ?? null,
-          });
-        }
+      if (!isRealtimeWorkerResponse(msg) || msg.connectionId !== this.connectionId) {
+        return;
+      }
+
+      if (msg.type === 'sse-status') {
+        this.updateStatus({
+          state: msg.state,
+          error: msg.error,
+        });
+      } else if (msg.type === 'sse-message') {
+        const shouldSkipParse = msg.parsed === true || this.config.parseJson === false;
+        this._events$.next({
+          id: msg.id ?? null,
+          event: msg.event ?? 'message',
+          data: shouldSkipParse ? msg.data : this.parseData(msg.data),
+          lastEventId: msg.lastEventId ?? null,
+        });
       }
     };
 
@@ -87,10 +114,11 @@ export class WorkerSseClient {
     if (this.disposed) return;
     this.disposed = true;
 
-    this.worker.postMessage({
+    const command: CloseSseCommand = {
       type: 'close-sse',
       connectionId: this.connectionId,
-    });
+    };
+    this.worker.postMessage(command);
 
     this.worker.removeEventListener('message', this.listener as EventListener);
     this._status.set({ state: 'closed', error: null });
@@ -98,13 +126,28 @@ export class WorkerSseClient {
   }
 
   private connect(): void {
-    this.worker.postMessage({
+    const command: ConnectSseCommand = {
       type: 'connect-sse',
       connectionId: this.connectionId,
       url: this.config.url,
       withCredentials: this.config.withCredentials,
       events: this.config.events,
-    });
+      ...(this.config.method !== undefined ? { method: this.config.method } : {}),
+      ...(this.config.headers !== undefined ? { headers: this.config.headers } : {}),
+      ...(this.config.body !== undefined ? { body: this.config.body } : {}),
+      ...(this.config.transport !== undefined ? { transport: this.config.transport } : {}),
+      ...(this.config.parseJson !== undefined ? { parseJson: this.config.parseJson } : {}),
+      ...(this.config.reconnectInterval !== undefined
+        ? { reconnectInterval: this.config.reconnectInterval }
+        : {}),
+      ...(this.config.maxReconnectAttempts !== undefined
+        ? { maxReconnectAttempts: this.config.maxReconnectAttempts }
+        : {}),
+      ...(this.config.maxReconnectDelay !== undefined
+        ? { maxReconnectDelay: this.config.maxReconnectDelay }
+        : {}),
+    };
+    this.worker.postMessage(command);
   }
 
   private parseData(raw: unknown): unknown {

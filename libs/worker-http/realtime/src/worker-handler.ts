@@ -2,50 +2,52 @@ import {
   WebSocketHeartbeatScheduler,
   WebSocketReconnectController,
 } from '@angular-helpers/core/utils';
+import {
+  isRealtimeWorkerCommand,
+  parseSsePayload,
+  type ConnectSseCommand,
+  type ConnectWebSocketCommand,
+  type RealtimeMessageTarget,
+  type RealtimeSharedWorkerGlobalScope,
+  type RealtimeWorkerGlobalScope,
+  type RealtimeWorkerResponse,
+} from './realtime-protocol';
+import { connectFetchSse, type FetchSseConnectionHandle } from './sse-fetch-transport';
 
-/**
- * Worker-side message handler that attaches listeners to manage WebSocket and SSE connections.
- * Call this inside your web worker file.
- *
- * @param globalScope The worker global scope (defaults to `self`).
- */
-export function attachRealtimeWorker(
-  globalScope: any = typeof self !== 'undefined' ? self : {},
-): void {
+interface SseConnectionHandle {
+  close(): void;
+}
+
+function isSharedWorkerScope(
+  scope: RealtimeWorkerGlobalScope,
+): scope is RealtimeSharedWorkerGlobalScope {
+  return 'onconnect' in scope;
+}
+
+function shouldUseFetchTransport(config: ConnectSseCommand): boolean {
+  if (config.transport === 'fetch') return true;
+  if (config.transport === 'event-source') return false;
+
+  const method = config.method?.toUpperCase();
+  const hasNonGetMethod = Boolean(method && method !== 'GET');
+  const hasHeaders = Boolean(config.headers && Object.keys(config.headers).length > 0);
+  const hasBody = config.body !== undefined && config.body !== null;
+
+  return hasNonGetMethod || hasHeaders || hasBody;
+}
+
+function attachRealtimeChannel(target: RealtimeMessageTarget): void {
   const wsConnections = new Map<string, WebSocket>();
-  const sseConnections = new Map<string, EventSource>();
-
+  const sseConnections = new Map<string, SseConnectionHandle>();
   const wsCleanups = new Map<string, () => void>();
 
-  globalScope.addEventListener('message', (event: MessageEvent) => {
-    const msg = event.data;
-    if (!msg || !msg.type || !msg.connectionId) return;
-
-    const { type, connectionId } = msg;
-
-    if (type === 'connect-ws') {
-      connectWebSocket(msg);
-    } else if (type === 'send-ws') {
-      const socket = wsConnections.get(connectionId);
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(msg.data);
-      }
-    } else if (type === 'close-ws') {
-      closeWebSocket(connectionId);
-    } else if (type === 'connect-sse') {
-      connectSse(msg);
-    } else if (type === 'close-sse') {
-      closeSse(connectionId);
-    }
-  });
-
-  function postToMain(payload: any) {
-    if (typeof globalScope.postMessage === 'function') {
-      globalScope.postMessage(payload);
+  function postToMain(payload: RealtimeWorkerResponse): void {
+    if (typeof target.postMessage === 'function') {
+      target.postMessage(payload);
     }
   }
 
-  function connectWebSocket(config: any) {
+  function connectWebSocket(config: ConnectWebSocketCommand): void {
     const {
       connectionId,
       url,
@@ -97,7 +99,7 @@ export function attachRealtimeWorker(
       },
     });
 
-    function openSocket() {
+    function openSocket(): void {
       if (disposed) return;
       postToMain({ type: 'ws-status', connectionId, state: 'connecting', error: null });
 
@@ -138,12 +140,13 @@ export function attachRealtimeWorker(
         socket.onmessage = (e) => {
           postToMain({ type: 'ws-message', connectionId, data: e.data });
         };
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'WebSocket open failed';
         postToMain({
           type: 'ws-status',
           connectionId,
           state: 'closed',
-          error: error.message || 'WebSocket open failed',
+          error: message || 'WebSocket open failed',
         });
         reconnectController.schedule();
       }
@@ -158,7 +161,7 @@ export function attachRealtimeWorker(
     });
   }
 
-  function closeWebSocket(connectionId: string) {
+  function closeWebSocket(connectionId: string): void {
     const cleanup = wsCleanups.get(connectionId);
     if (typeof cleanup === 'function') {
       cleanup();
@@ -176,13 +179,17 @@ export function attachRealtimeWorker(
     }
   }
 
-  function connectSse(config: any) {
-    const { connectionId, url, withCredentials, events } = config;
-    postToMain({ type: 'sse-status', connectionId, state: 'connecting', error: null });
+  function connectNativeEventSource(config: ConnectSseCommand): void {
+    const { connectionId, url, withCredentials, events, parseJson = true } = config;
 
     try {
       const sse = new EventSource(url, { withCredentials });
-      sseConnections.set(connectionId, sse);
+      const handle: SseConnectionHandle = {
+        close: () => {
+          sse.close();
+        },
+      };
+      sseConnections.set(connectionId, handle);
 
       sse.onopen = () => {
         postToMain({ type: 'sse-status', connectionId, state: 'open', error: null });
@@ -195,7 +202,7 @@ export function attachRealtimeWorker(
             : 2;
 
         if (sse.readyState === closedState) {
-          if (sseConnections.get(connectionId) === sse) {
+          if (sseConnections.get(connectionId) === handle) {
             sseConnections.delete(connectionId);
           }
           postToMain({
@@ -221,36 +228,62 @@ export function attachRealtimeWorker(
           connectionId,
           id: e.lastEventId || null,
           event: e.type || 'message',
-          data: e.data,
+          data: parseSsePayload(e.data, parseJson),
           lastEventId: e.lastEventId || null,
+          parsed: true,
         });
       };
 
       if (events && Array.isArray(events)) {
         for (const eventName of events) {
-          sse.addEventListener(eventName, (e: any) => {
+          sse.addEventListener(eventName, (event) => {
+            const msgEvent = event as MessageEvent;
             postToMain({
               type: 'sse-message',
               connectionId,
-              id: e.lastEventId || null,
+              id: msgEvent.lastEventId || null,
               event: eventName,
-              data: e.data,
-              lastEventId: e.lastEventId || null,
+              data: parseSsePayload(msgEvent.data, parseJson),
+              lastEventId: msgEvent.lastEventId || null,
+              parsed: true,
             });
           });
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'EventSource open failed';
       postToMain({
         type: 'sse-status',
         connectionId,
         state: 'closed',
-        error: error.message || 'EventSource open failed',
+        error: message || 'EventSource open failed',
       });
     }
   }
 
-  function closeSse(connectionId: string) {
+  function connectSse(config: ConnectSseCommand): void {
+    const { connectionId } = config;
+    postToMain({ type: 'sse-status', connectionId, state: 'connecting', error: null });
+
+    if (shouldUseFetchTransport(config)) {
+      let handle: FetchSseConnectionHandle | null = null;
+      handle = connectFetchSse(config, {
+        onStatus: (status) => postToMain(status),
+        onMessage: (message) => postToMain(message),
+        onTerminalClose: () => {
+          if (handle && sseConnections.get(connectionId) === handle) {
+            sseConnections.delete(connectionId);
+          }
+        },
+      });
+      sseConnections.set(connectionId, handle);
+      return;
+    }
+
+    connectNativeEventSource(config);
+  }
+
+  function closeSse(connectionId: string): void {
     const sse = sseConnections.get(connectionId);
     if (sse) {
       try {
@@ -262,4 +295,62 @@ export function attachRealtimeWorker(
     }
     postToMain({ type: 'sse-status', connectionId, state: 'closed', error: null });
   }
+
+  target.addEventListener?.('message', ((event: MessageEvent) => {
+    const msg = event.data;
+    if (!isRealtimeWorkerCommand(msg)) return;
+
+    switch (msg.type) {
+      case 'connect-ws':
+        connectWebSocket(msg);
+        break;
+      case 'send-ws': {
+        const socket = wsConnections.get(msg.connectionId);
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(msg.data);
+        }
+        break;
+      }
+      case 'close-ws':
+        closeWebSocket(msg.connectionId);
+        break;
+      case 'connect-sse':
+        connectSse(msg);
+        break;
+      case 'close-sse':
+        closeSse(msg.connectionId);
+        break;
+    }
+  }) as EventListener);
 }
+
+/**
+ * Worker-side message handler that attaches listeners to manage WebSocket and SSE connections.
+ * Supports both Dedicated Workers (`self.onmessage`) and Shared Workers (`'onconnect' in globalScope`)
+ * with isolated per-port connection state.
+ * Call this inside your web worker file.
+ *
+ * @param globalScope The worker global scope (defaults to `self`).
+ */
+export function attachRealtimeWorker(
+  globalScope: RealtimeWorkerGlobalScope = typeof self !== 'undefined'
+    ? (self as unknown as RealtimeWorkerGlobalScope)
+    : {},
+): void {
+  if (isSharedWorkerScope(globalScope)) {
+    globalScope.addEventListener('connect', ((event: MessageEvent) => {
+      const port = event.ports?.[0];
+      if (!port) return;
+
+      attachRealtimeChannel(port);
+      if (typeof port.start === 'function') {
+        port.start();
+      }
+    }) as EventListener);
+    return;
+  }
+
+  attachRealtimeChannel(globalScope);
+}
+
+export type { RealtimeWorkerGlobalScope };
