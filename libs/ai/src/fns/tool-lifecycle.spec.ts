@@ -5,6 +5,7 @@ import {
   createEnvironmentInjector,
   inject,
   provideZonelessChangeDetection,
+  runInInjectionContext,
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -194,10 +195,10 @@ describe('Core AI tool lifecycle helpers', () => {
       const injectorA = createEnvironmentInjector([], parentInjector);
       const injectorB = createEnvironmentInjector([], parentInjector);
 
-      injectorA.runInContext(() => {
+      runInInjectionContext(injectorA, () => {
         registerAiTool(toolA);
       });
-      injectorB.runInContext(() => {
+      runInInjectionContext(injectorB, () => {
         registerAiTool(toolB);
       });
 
@@ -265,14 +266,14 @@ describe('Core AI tool lifecycle helpers', () => {
       const injectorA = createEnvironmentInjector([], parentInjector);
       const injectorB = createEnvironmentInjector([], parentInjector);
 
-      injectorA.runInContext(() => {
+      runInInjectionContext(injectorA, () => {
         exposeSignalAsTool({
           name: 'active_state',
           description: 'Component A state',
           source: stateA,
         });
       });
-      injectorB.runInContext(() => {
+      runInInjectionContext(injectorB, () => {
         exposeSignalAsTool({
           name: 'active_state',
           description: 'Component B state',

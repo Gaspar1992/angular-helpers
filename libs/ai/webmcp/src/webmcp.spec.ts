@@ -1,4 +1,10 @@
-import { EnvironmentInjector, PLATFORM_ID, createEnvironmentInjector, signal } from '@angular/core';
+import {
+  EnvironmentInjector,
+  PLATFORM_ID,
+  createEnvironmentInjector,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   AiSchemaValidationError,
@@ -632,10 +638,10 @@ describe('@angular-helpers/ai/webmcp', () => {
     const injectorA = createEnvironmentInjector([], parentInjector);
     const injectorB = createEnvironmentInjector([], parentInjector);
 
-    injectorA.runInContext(() => {
+    runInInjectionContext(injectorA, () => {
       registerAiTool(componentATool);
     });
-    injectorB.runInContext(() => {
+    runInInjectionContext(injectorB, () => {
       registerAiTool(componentBTool);
     });
     TestBed.tick();
