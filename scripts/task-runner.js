@@ -98,7 +98,7 @@ const tasks = {
         envVars.BROWSER_TEST_PORT = '4300';
       }
       envVars.BROWSER_TEST_SERVER_CMD = `node ${ssrServerPath}`;
-      cmd += ` --project=chromium${forwardedArgs}`;
+      cmd += ` --project=chromium-smoke${forwardedArgs}`;
     } else if (mode === 'ci') {
       assertSsrBundleExists();
       envVars.CI = '1';
