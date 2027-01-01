@@ -571,6 +571,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'permissionGuard',
+            route: '/docs/browser-web-apis/permission-guard',
+            since: AngularVersion.v22,
+          },
           { label: 'Browser Capability', route: '/docs/browser-web-apis/browser-capability' },
         ],
       },
@@ -604,6 +609,18 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'HibpService', route: '/docs/security/hibp' },
           { label: 'CsrfService', route: '/docs/security/csrf' },
           { label: 'RateLimiterService', route: '/docs/security/rate-limiter' },
+          {
+            label: 'SessionIdleService',
+            route: '/docs/security/session-idle',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectSessionIdle',
+            route: '/docs/security/inject-session-idle',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -718,6 +735,11 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'Map', route: '/docs/openlayers/map' },
           { label: 'Geometry Service', route: '/docs/openlayers/geometry' },
           { label: 'Time Service', route: '/docs/openlayers/time-service' },
+          {
+            label: 'onMapReady',
+            route: '/docs/openlayers/on-map-ready',
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
