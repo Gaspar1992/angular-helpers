@@ -315,4 +315,44 @@ describe('httpProxyWireDriver', () => {
       citations: [{ id: 'c1', url: 'https://example.test/doc', snippet: 'Excerpt' }],
     });
   });
+
+  it('ignores malformed non-record toolCalls entries and preserves the http-proxy driver label on media errors', async () => {
+    expect(
+      httpProxyWireDriver.parseFrame(
+        {
+          message: ['not-a-record'],
+          toolCalls: [
+            'not-an-object',
+            null,
+            42,
+            ['nested-array'],
+            { id: 'missing-name' },
+            { id: 'ok', name: 'ping', args: { x: 1 } },
+          ],
+          usage: {},
+        },
+        { url: 'https://bff.test/ai' },
+      ),
+    ).toEqual({
+      toolCalls: [{ id: 'ok', name: 'ping', args: { x: 1 } }],
+    });
+
+    await expect(
+      httpProxyWireDriver.buildRequest({
+        config: { url: 'https://bff.test/ai' },
+        messages: [
+          {
+            role: 'user',
+            content: [{ type: 'audio', value: {} as unknown as Blob }],
+          },
+        ],
+        options: {},
+        stream: false,
+      }),
+    ).rejects.toMatchObject({
+      name: 'AiProviderUnsupportedModalityError',
+      driverId: 'http-proxy',
+      modality: 'audio',
+    });
+  });
 });

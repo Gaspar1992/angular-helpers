@@ -1,39 +1,16 @@
-import type {
-  AiChatMessage,
-  AiCitation,
-  AiPromptContentPart,
-  AiPromptMessage,
-  AiProvider,
-  AiToolCall,
-} from '@angular-helpers/ai';
-import {
-  encodeAudioPart,
-  encodeImagePart,
-  hasMediaParts,
-  messagesHaveMediaParts,
-  wirePartsToText,
-} from '../media-encoding';
+import type { AiProvider } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type {
   AiWireChunk,
-  AiWireContentPart,
   AiWireError,
   AiWireRequest,
   AiWireRequestContext,
   AiWireToolResult,
-  AiWireUsage,
   HttpProxyProviderConfig,
 } from '../providers.types';
-import { promptInputToText } from '../session-history';
-import { parseToolArgs, resolveJsonSchemaConstraint } from '../tool-utils';
-import {
-  buildWireUsage,
-  isPlainRecord,
-  mapPlainPromptMessages,
-  normalizeCitationList,
-  normalizeGenericCitation,
-  serializeProxyTools,
-} from './driver-utils';
+import { resolveJsonSchemaConstraint } from '../tool-utils';
+import { isPlainRecord, serializeProxyTools } from './driver-utils';
+import { buildProxyRequest, parseProxyFrameBase } from './proxy-driver-utils';
 
 /** Configuration for `createAdkProxyProvider()`. */
 export interface AdkProxyProviderConfig extends Omit<
@@ -92,82 +69,6 @@ function generateSessionId(): string {
   return `adk-session-${Date.now().toString(36)}-${fallbackCounter}`;
 }
 
-function serializeAdkWireParts(parts: readonly AiWireContentPart[]): Record<string, unknown>[] {
-  return parts.map((part) => {
-    if (part.type === 'text') {
-      return { type: 'text', value: part.text };
-    }
-    return {
-      type: part.type,
-      mimeType: part.mimeType,
-      data: part.data,
-    };
-  });
-}
-
-async function serializeAdkPromptPartsAsync(
-  parts: readonly AiPromptContentPart[],
-): Promise<Record<string, unknown>[]> {
-  const encodedParts: Record<string, unknown>[] = [];
-  for (const part of parts) {
-    if (part.type === 'text') {
-      encodedParts.push({ type: 'text', value: part.value });
-    } else if (part.type === 'image') {
-      const encoded = await encodeImagePart(part, 'adk-proxy');
-      encodedParts.push({
-        type: 'image',
-        mimeType: encoded.mimeType,
-        data: encoded.base64,
-      });
-    } else {
-      const encoded = await encodeAudioPart(part, 'adk-proxy');
-      encodedParts.push({
-        type: 'audio',
-        mimeType: encoded.mimeType,
-        data: encoded.base64,
-      });
-    }
-  }
-  return encodedParts;
-}
-
-function serializeAdkChatMessageSync(msg: AiChatMessage): Record<string, unknown> {
-  return {
-    id: msg.id,
-    role: msg.role,
-    content: msg.content,
-    ...(msg.toolCalls && msg.toolCalls.length > 0 ? { toolCalls: msg.toolCalls } : {}),
-    ...(msg.toolResult ? { toolResult: msg.toolResult } : {}),
-  };
-}
-
-async function serializeAdkChatMessageAsync(msg: AiChatMessage): Promise<Record<string, unknown>> {
-  const base = serializeAdkChatMessageSync(msg);
-  if (hasMediaParts(msg.parts)) {
-    return {
-      ...base,
-      parts: await serializeAdkPromptPartsAsync(msg.parts!),
-    };
-  }
-  return base;
-}
-
-async function serializeAdkPromptMessageAsync(
-  msg: AiPromptMessage,
-): Promise<Record<string, unknown>> {
-  if (Array.isArray(msg.content) && hasMediaParts(msg.content)) {
-    return {
-      role: msg.role,
-      content: promptInputToText(msg),
-      parts: await serializeAdkPromptPartsAsync(msg.content),
-    };
-  }
-  return {
-    role: msg.role,
-    content: promptInputToText(msg),
-  };
-}
-
 function assembleAdkRequest(
   ctx: AiWireRequestContext<AdkProxyProviderConfig>,
   serializedMessages: Record<string, unknown>[],
@@ -200,48 +101,6 @@ function assembleAdkRequest(
     headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
     body,
   };
-}
-
-function parseAdkUsage(
-  rawUsage: unknown,
-  contextWindow: number | undefined,
-): AiWireUsage | undefined {
-  if (!isPlainRecord(rawUsage)) {
-    return undefined;
-  }
-
-  return buildWireUsage({
-    inputTokens: typeof rawUsage['inputTokens'] === 'number' ? rawUsage['inputTokens'] : undefined,
-    outputTokens:
-      typeof rawUsage['outputTokens'] === 'number' ? rawUsage['outputTokens'] : undefined,
-    contextUsage:
-      typeof rawUsage['contextUsage'] === 'number' ? rawUsage['contextUsage'] : undefined,
-    contextWindow:
-      typeof rawUsage['contextWindow'] === 'number' ? rawUsage['contextWindow'] : contextWindow,
-    emitWhenOnlyContextWindow: true,
-  });
-}
-
-function parseAdkToolCalls(rawToolCalls: unknown): AiToolCall[] {
-  if (!Array.isArray(rawToolCalls)) {
-    return [];
-  }
-  const calls: AiToolCall[] = [];
-  for (const entry of rawToolCalls) {
-    if (!isPlainRecord(entry)) {
-      continue;
-    }
-    const name = typeof entry['name'] === 'string' ? entry['name'] : undefined;
-    if (!name) {
-      continue;
-    }
-    calls.push({
-      id: typeof entry['id'] === 'string' ? entry['id'] : '',
-      name,
-      args: parseToolArgs(entry['args'] ?? entry['arguments']),
-    });
-  }
-  return calls;
 }
 
 function parseAdkSingleToolResult(raw: unknown): AiWireToolResult | null {
@@ -318,102 +177,10 @@ export const adkProxyWireDriver = defineAiProviderDriver<AdkProxyProviderConfig>
   supportsToolCalling: true,
   supportedModalities: ['text', 'image', 'audio'],
   buildRequest(ctx) {
-    if (ctx.config.mapRequest) {
-      return {
-        url: ctx.config.url,
-        method: 'POST',
-        headers: ctx.config.apiKey ? { Authorization: `Bearer ${ctx.config.apiKey}` } : undefined,
-        body: ctx.config.mapRequest(ctx),
-      };
-    }
-
-    if (ctx.chatMessages && ctx.normalizedChatParts !== undefined) {
-      const serializedMessages = ctx.chatMessages.map((msg) => {
-        const base = serializeAdkChatMessageSync(msg);
-        const normalizedParts = ctx.normalizedChatParts?.[msg.id];
-        if (normalizedParts && normalizedParts.some((part) => part.type !== 'text')) {
-          return {
-            ...base,
-            parts: serializeAdkWireParts(normalizedParts),
-          };
-        }
-        return base;
-      });
-      return assembleAdkRequest(ctx, serializedMessages);
-    }
-
-    if (!ctx.chatMessages && ctx.normalizedMessages) {
-      const serializedMessages = ctx.normalizedMessages.map((msg) => {
-        if (typeof msg.content === 'string') {
-          return { role: msg.role, content: msg.content };
-        }
-        if (msg.content.some((part) => part.type !== 'text')) {
-          return {
-            role: msg.role,
-            content: wirePartsToText(msg.content),
-            parts: serializeAdkWireParts(msg.content),
-          };
-        }
-        return {
-          role: msg.role,
-          content: wirePartsToText(msg.content),
-        };
-      });
-      return assembleAdkRequest(ctx, serializedMessages);
-    }
-
-    if (!messagesHaveMediaParts(ctx.messages, ctx.chatMessages)) {
-      const serializedMessages = ctx.chatMessages
-        ? ctx.chatMessages.map(serializeAdkChatMessageSync)
-        : mapPlainPromptMessages(ctx.messages);
-      return assembleAdkRequest(ctx, serializedMessages);
-    }
-
-    return (async () => {
-      const serializedMessages = ctx.chatMessages
-        ? await Promise.all(ctx.chatMessages.map(serializeAdkChatMessageAsync))
-        : await Promise.all(ctx.messages.map(serializeAdkPromptMessageAsync));
-      return assembleAdkRequest(ctx, serializedMessages);
-    })();
+    return buildProxyRequest(ctx, 'adk-proxy', assembleAdkRequest);
   },
   parseFrame(frame, config): AiWireChunk | null {
-    let text: string | undefined;
-    if (config.extractText) {
-      const extracted = config.extractText(frame);
-      if (extracted !== null && extracted.length > 0) {
-        text = extracted;
-      }
-    } else if (typeof frame === 'string') {
-      if (frame.length > 0) {
-        text = frame;
-      }
-    } else {
-      const messageField = isPlainRecord(frame['message']) ? frame['message'] : undefined;
-      const candidates = [
-        frame['text'],
-        frame['content'],
-        frame['delta'],
-        frame['token'],
-        messageField?.['content'],
-      ];
-
-      for (const candidate of candidates) {
-        if (typeof candidate === 'string' && candidate.length > 0) {
-          text = candidate;
-          break;
-        }
-      }
-    }
-
-    let toolCalls: readonly AiToolCall[] = [];
-    if (config.extractToolCalls) {
-      const extracted = config.extractToolCalls(frame);
-      if (extracted && extracted.length > 0) {
-        toolCalls = extracted;
-      }
-    } else if (isPlainRecord(frame)) {
-      toolCalls = parseAdkToolCalls(frame['toolCalls']);
-    }
+    const { text, toolCalls, usage, reasoning, citations } = parseProxyFrameBase(frame, config);
 
     const toolResults = isPlainRecord(frame) ? parseAdkToolResults(frame) : [];
     if (toolResults.length > 0 && config.onToolResult) {
@@ -422,30 +189,7 @@ export const adkProxyWireDriver = defineAiProviderDriver<AdkProxyProviderConfig>
       }
     }
 
-    const usage = isPlainRecord(frame)
-      ? parseAdkUsage(frame['usage'], config.contextWindow)
-      : undefined;
-
     const error = isPlainRecord(frame) ? parseAdkError(frame['error']) : undefined;
-
-    let reasoning: string | undefined;
-    let citations: AiCitation[] = [];
-    if (isPlainRecord(frame)) {
-      const rawThought = frame['thought'];
-      const rawReasoning = frame['reasoning'];
-      if (typeof rawThought === 'string' && rawThought.length > 0) {
-        reasoning = rawThought;
-      } else if (typeof rawReasoning === 'string' && rawReasoning.length > 0) {
-        reasoning = rawReasoning;
-      }
-      citations = normalizeCitationList(frame['citations']);
-      if (citations.length === 0 && 'citation' in frame) {
-        const single = normalizeGenericCitation(frame['citation']);
-        if (single) {
-          citations = [single];
-        }
-      }
-    }
 
     if (
       text === undefined &&

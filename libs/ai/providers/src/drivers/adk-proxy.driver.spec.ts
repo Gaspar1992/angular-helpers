@@ -542,4 +542,24 @@ describe('adkProxyWireDriver', () => {
       vi.stubGlobal('crypto', originalCrypto);
     }
   });
+
+  it('preserves the adk-proxy driver label on media encoding errors', async () => {
+    await expect(
+      adkProxyWireDriver.buildRequest({
+        config: { url: '/api/ai/adk' },
+        messages: [
+          {
+            role: 'user',
+            content: [{ type: 'audio', value: {} as unknown as Blob }],
+          },
+        ],
+        options: {},
+        stream: false,
+      }),
+    ).rejects.toMatchObject({
+      name: 'AiProviderUnsupportedModalityError',
+      driverId: 'adk-proxy',
+      modality: 'audio',
+    });
+  });
 });
