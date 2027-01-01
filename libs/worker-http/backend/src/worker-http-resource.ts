@@ -28,8 +28,8 @@ import {
   compileCacheInvalidationFilter,
   extractCacheTags,
 } from '@angular-helpers/worker-http/interceptors';
-
-import { getCompiledCacheInvalidationFilter, WorkerHttpBackend } from './worker-http-backend';
+import { getCompiledCacheInvalidationFilter } from './worker-http-backend';
+import { isWorkerHttpBackend } from './worker-http-backend-capabilities';
 import type { WorkerHttpResourceRefetchOptions } from './worker-http-backend.types';
 import { mergeWorkerHttpContext } from './worker-http-context-utils';
 import { WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, WORKER_TARGET } from './worker-http-tokens';
@@ -307,7 +307,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     const refetchIntervalInBackground =
       optRefetchIntervalInBackground ?? defaults?.refetchIntervalInBackground ?? false;
 
-    const workerBackend = httpBackend instanceof WorkerHttpBackend ? httpBackend : null;
+    const workerBackend = isWorkerHttpBackend(httpBackend) ? httpBackend : null;
     const isServer = platformId !== null && isPlatformServer(platformId);
 
     const reloadTick = signal(0);

@@ -11,6 +11,9 @@ const startCommand = process.env['BROWSER_TEST_SERVER_CMD']
   ? `PORT=${port} HOST=${host} NG_ALLOWED_HOSTS=${host} ${process.env['BROWSER_TEST_SERVER_CMD']}`
   : defaultStartCommand;
 
+const chromiumLaunchArgs = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+const smokeTestMatch = ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'];
+
 export default defineConfig({
   testDir: './src',
   outputDir: './test-results',
@@ -34,13 +37,25 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
-          args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+          args: chromiumLaunchArgs,
         },
       },
     },
     {
+      name: 'chromium-smoke',
+      testMatch: smokeTestMatch,
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: chromiumLaunchArgs,
+        },
+        video: 'off',
+        trace: 'off',
+      },
+    },
+    {
       name: 'firefox-smoke',
-      testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
+      testMatch: smokeTestMatch,
       use: {
         ...devices['Desktop Firefox'],
         video: 'off',
@@ -49,7 +64,7 @@ export default defineConfig({
     },
     {
       name: 'webkit-smoke',
-      testMatch: ['specs/home/**/*.spec.ts', 'specs/docs/**/*.spec.ts'],
+      testMatch: smokeTestMatch,
       use: {
         ...devices['Desktop Safari'],
         video: 'off',

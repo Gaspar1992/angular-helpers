@@ -130,6 +130,7 @@ describe('publish-packages prerelease helpers', () => {
     });
 
     it('publishes from the verified dist directory without appending a tarball path', () => {
+      const tarball = '/workspace/dist/release-tarballs/core/angular-helpers-core-22.13.0.tgz';
       assert.deepEqual(buildNpmPublishArgs('22.13.0', false), [
         'publish',
         '--provenance',

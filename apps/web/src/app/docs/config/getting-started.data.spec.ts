@@ -116,7 +116,8 @@ describe('getting-started.data', () => {
       .flatMap((section) => section.items)
       .filter((item) => item.since === AngularVersion.v22).length;
     expect(groups.length).toBeGreaterThan(0);
-    expect(groupIds).not.toContain('yjs');
+    const yjsGroup = groups.find((group) => group.libraryId === 'yjs');
+    expect(yjsGroup?.items.map((item) => item.label)).toEqual(['injectYjsBroadcastChannel']);
     expect(groupIds).not.toContain('testing');
     expect(groupIds).toContain('ai');
     expect(total).toBe(expectedTotal);
