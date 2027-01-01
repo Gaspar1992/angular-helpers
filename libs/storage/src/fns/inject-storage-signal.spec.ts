@@ -655,22 +655,26 @@ describe('injectStorageSignal', () => {
         expect(mockTransport.read).toHaveBeenCalledWith('myapp:prefs', {
           storageType: 'local',
           serializer: 'json',
+          prefix: 'myapp',
         });
         expect(mockTransport.onChange).toHaveBeenCalledWith('myapp:prefs', expect.any(Function), {
           storageType: 'local',
           serializer: 'json',
+          prefix: 'myapp',
         });
 
         sig.set('dark');
         expect(mockTransport.write).toHaveBeenCalledWith('myapp:prefs', 'dark', {
           storageType: 'local',
           serializer: 'json',
+          prefix: 'myapp',
         });
 
         await sig.remove();
         expect(mockTransport.delete).toHaveBeenCalledWith('myapp:prefs', {
           storageType: 'local',
           serializer: 'json',
+          prefix: 'myapp',
         });
       });
     });
