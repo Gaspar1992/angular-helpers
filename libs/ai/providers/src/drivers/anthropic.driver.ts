@@ -10,12 +10,7 @@ import type {
   AnyAiToolDescriptor,
 } from '@angular-helpers/ai';
 import { trimTrailingSlash } from '../http-utils';
-import {
-  encodeImagePart,
-  hasMediaParts,
-  messagesHaveMediaParts,
-  wirePartsToText,
-} from '../media-encoding';
+import { encodeImagePart, hasMediaParts, wirePartsToText } from '../media-encoding';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import {
   AiProviderUnsupportedModalityError,
@@ -28,7 +23,12 @@ import {
 import { resolveAiSampling } from '../sampling';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs, resolveJsonSchemaConstraint, resolveToolInputSchema } from '../tool-utils';
-import { buildWireChunk, buildWireUsage } from './driver-utils';
+import {
+  buildMultimodalWireRequest,
+  buildWireChunk,
+  buildWireUsage,
+  partitionSystemMessages,
+} from './driver-utils';
 
 const STRUCTURED_OUTPUT_TOOL_NAME = 'json_response';
 
@@ -389,109 +389,43 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
   streamFormat: 'sse',
   supportsToolCalling: true,
   supportedModalities: ['text', 'image'],
-  buildRequest({
-    config,
-    messages,
-    normalizedMessages,
-    normalizedChatParts,
-    chatMessages,
-    tools,
-    options,
-    sampling,
-    responseConstraint,
-    stream,
-  }) {
+  buildRequest(ctx) {
     const systemChunks: string[] = [];
 
-    if (chatMessages && normalizedChatParts !== undefined) {
-      const serializedMessages = serializeAnthropicChatMessagesSync(
-        chatMessages,
-        systemChunks,
-        normalizedChatParts,
-      );
-      return assembleAnthropicRequest(
-        config,
-        serializedMessages,
-        systemChunks,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!chatMessages && normalizedMessages) {
-      const serializedMessages: AnthropicWireMessage[] = [];
-      for (const msg of normalizedMessages) {
-        if (msg.role === 'system') {
-          systemChunks.push(
-            typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content),
-          );
-        } else {
-          serializedMessages.push({
+    return buildMultimodalWireRequest<AnthropicProviderConfig, AnthropicWireMessage[]>(ctx, {
+      serializeChatSync: (chatMessages, normalizedChatParts) =>
+        serializeAnthropicChatMessagesSync(chatMessages, systemChunks, normalizedChatParts),
+      serializeNormalized: (normalizedMessages) =>
+        partitionSystemMessages(
+          normalizedMessages,
+          systemChunks,
+          (msg) => (typeof msg.content === 'string' ? msg.content : wirePartsToText(msg.content)),
+          (msg) => ({
             role: msg.role === 'assistant' ? 'assistant' : 'user',
             content: serializeAnthropicWireContent(msg.content),
-          });
-        }
-      }
-      return assembleAnthropicRequest(
-        config,
-        serializedMessages,
-        systemChunks,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    if (!messagesHaveMediaParts(messages, chatMessages)) {
-      let serializedMessages: AnthropicWireMessage[];
-      if (chatMessages) {
-        serializedMessages = serializeAnthropicChatMessagesSync(chatMessages, systemChunks);
-      } else {
-        serializedMessages = [];
-        for (const msg of messages) {
-          const text = promptInputToText(msg);
-          if (msg.role === 'system') {
-            systemChunks.push(text);
-          } else {
-            serializedMessages.push({
-              role: msg.role === 'assistant' ? 'assistant' : 'user',
-              content: text,
-            });
-          }
-        }
-      }
-      return assembleAnthropicRequest(
-        config,
-        serializedMessages,
-        systemChunks,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    }
-
-    return (async () => {
-      const serializedMessages = chatMessages
-        ? await serializeAnthropicChatMessagesAsync(chatMessages, systemChunks)
-        : await serializeAnthropicPromptMessagesAsync(messages, systemChunks);
-      return assembleAnthropicRequest(
-        config,
-        serializedMessages,
-        systemChunks,
-        options,
-        sampling,
-        tools,
-        responseConstraint,
-        stream,
-      );
-    })();
+          }),
+        ),
+      serializePlainPrompt: (messages) =>
+        partitionSystemMessages(messages, systemChunks, promptInputToText, (msg) => ({
+          role: msg.role === 'assistant' ? 'assistant' : 'user',
+          content: promptInputToText(msg),
+        })),
+      serializeChatAsync: (chatMessages) =>
+        serializeAnthropicChatMessagesAsync(chatMessages, systemChunks),
+      serializePromptAsync: (messages) =>
+        serializeAnthropicPromptMessagesAsync(messages, systemChunks),
+      assemble: (serializedMessages) =>
+        assembleAnthropicRequest(
+          ctx.config,
+          serializedMessages,
+          systemChunks,
+          ctx.options,
+          ctx.sampling,
+          ctx.tools,
+          ctx.responseConstraint,
+          ctx.stream,
+        ),
+    });
   },
   parseFrame(frame, config) {
     if (typeof frame === 'string') {
