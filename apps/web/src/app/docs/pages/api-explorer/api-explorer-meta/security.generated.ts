@@ -115,6 +115,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'service',
   },
   {
+    route: '/docs/security/session-idle',
+    description:
+      'Tracks user inactivity with signal-based state (isIdle, isWarning, timeRemaining) and onTimeout notifications. Supports optional SessionIdleConfig.crossTab synchronization across browser tabs via BroadcastChannel with an automatic localStorage / storage event fallback, plus optional auto-clearing of SecureStorageService and SensitiveClipboardService.',
+    fnName: 'injectSessionIdle',
+    apiName: null,
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/security/session',
+    symbolKind: 'service',
+  },
+  {
+    route: '/docs/security/inject-session-idle',
+    description:
+      'Signal-first injection primitive for SessionIdleService. Uses reference-counted owner leases so observer components do not stop the shared singleton when destroyed, and supports SessionIdleConfig.crossTab BroadcastChannel sync with localStorage fallback.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-noop',
+    deprecated: false,
+    importPath: '@angular-helpers/security/session',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/security/sensitive-clipboard',
     description:
       'Copies sensitive strings to the clipboard with verified automatic clearing. Mirrors password-manager behaviour: reads the clipboard before clearing and skips when the content no longer matches what was written, preventing clobbering of unrelated user copies.',
