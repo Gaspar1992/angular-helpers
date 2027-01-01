@@ -1,4 +1,12 @@
-import { DestroyRef, inject, Injector, PLATFORM_ID, signal, type Signal } from '@angular/core';
+import {
+  DestroyRef,
+  inject,
+  Injector,
+  NgZone,
+  PLATFORM_ID,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
@@ -64,14 +72,46 @@ export interface DropZoneRef {
   readonly stop: () => void;
 }
 
-function matchesDataType(type: string, allowed: string): boolean {
-  if (allowed === '*' || allowed === '*/*') {
-    return true;
+interface NormalizedDataTypes {
+  readonly acceptAll: boolean;
+  readonly prefixes: readonly string[];
+  readonly substrings: readonly string[];
+}
+
+const EMPTY_TYPES: readonly string[] = [];
+
+function normalizeDataTypes(dataTypes: readonly string[]): NormalizedDataTypes {
+  const prefixes: string[] = [];
+  const substrings: string[] = [];
+
+  for (let i = 0; i < dataTypes.length; i++) {
+    const allowed = dataTypes[i];
+    if (allowed === '*' || allowed === '*/*') {
+      return { acceptAll: true, prefixes: EMPTY_TYPES, substrings: EMPTY_TYPES };
+    }
+    if (allowed.endsWith('/*')) {
+      prefixes.push(allowed.slice(0, -1));
+    } else {
+      substrings.push(allowed);
+    }
   }
-  if (allowed.endsWith('/*')) {
-    return type.startsWith(allowed.slice(0, -1));
+
+  return { acceptAll: false, prefixes, substrings };
+}
+
+function matchesNormalizedType(type: string, normalized: NormalizedDataTypes): boolean {
+  const { prefixes, substrings } = normalized;
+  for (let i = 0; i < prefixes.length; i++) {
+    if (type.startsWith(prefixes[i])) {
+      return true;
+    }
   }
-  return type.includes(allowed);
+  for (let i = 0; i < substrings.length; i++) {
+    if (type.includes(substrings[i])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function setDropEffect(
@@ -120,6 +160,7 @@ export function injectDropZone(
 
     const destroyRef = inject(DestroyRef);
     const injector = inject(Injector);
+    const ngZone = inject(NgZone, { optional: true });
 
     const {
       dataTypes,
@@ -132,21 +173,48 @@ export function injectDropZone(
       onOver,
     } = resolvedOptions;
 
+    const dataTypesPredicate = typeof dataTypes === 'function' ? dataTypes : null;
+    const normalizedDataTypes =
+      typeof dataTypes !== 'function' && dataTypes && dataTypes.length > 0
+        ? normalizeDataTypes(dataTypes)
+        : null;
+
     let counter = 0;
     let isDataTypeIncluded = true;
     let stopped = false;
 
-    const checkDataTypes = (types: readonly string[]): boolean => {
-      if (typeof dataTypes === 'function') {
-        return dataTypes(types);
+    const runInZone = (fn: () => void): void => {
+      if (ngZone) {
+        ngZone.run(fn);
+      } else {
+        fn();
       }
-      if (!dataTypes || dataTypes.length === 0) {
-        return true;
+    };
+
+    const checkTypedList = (list: ArrayLike<{ readonly type: string }>): boolean => {
+      const len = list.length;
+      if (dataTypesPredicate) {
+        const types: string[] = [];
+        for (let i = 0; i < len; i++) {
+          types.push(list[i].type);
+        }
+        return dataTypesPredicate(types) && (multiple || len <= 1);
       }
-      if (types.length === 0) {
+
+      if (!multiple && len > 1) {
         return false;
       }
-      return types.every((type) => dataTypes.some((allowed) => matchesDataType(type, allowed)));
+
+      if (!normalizedDataTypes || normalizedDataTypes.acceptAll) {
+        return true;
+      }
+
+      for (let i = 0; i < len; i++) {
+        if (!matchesNormalizedType(list[i].type, normalizedDataTypes)) {
+          return false;
+        }
+      }
+      return true;
     };
 
     const checkValidity = (event: DragEvent): boolean => {
@@ -158,15 +226,11 @@ export function injectDropZone(
         if (customCheckValidity) {
           return customCheckValidity(items);
         }
-        const types = Array.from(items).map((item) => item.type);
-        const multipleValid = multiple || items.length <= 1;
-        return checkDataTypes(types) && multipleValid;
+        return checkTypedList(items);
       }
 
       if (files && files.length > 0) {
-        const types = Array.from(files).map((file) => file.type);
-        const multipleValid = multiple || files.length <= 1;
-        return checkDataTypes(types) && multipleValid;
+        return checkTypedList(files);
       }
 
       // Safari may expose an empty DataTransferItemList and empty FileList during dragover
@@ -175,15 +239,25 @@ export function injectDropZone(
         return isDataTypeIncluded;
       }
 
-      return checkDataTypes([]);
+      if (dataTypesPredicate) {
+        return dataTypesPredicate(EMPTY_TYPES);
+      }
+      return normalizedDataTypes === null;
     };
 
     const getFiles = (event: DragEvent): File[] | null => {
-      const list = Array.from(event.dataTransfer?.files ?? []);
-      if (list.length === 0) {
+      const fileList = event.dataTransfer?.files;
+      if (!fileList || fileList.length === 0) {
         return null;
       }
-      return multiple ? list : [list[0]];
+      if (!multiple) {
+        return [fileList[0]];
+      }
+      const list: File[] = [];
+      for (let i = 0; i < fileList.length; i++) {
+        list.push(fileList[i]);
+      }
+      return list;
     };
 
     const handleDragEnter = (event: DragEvent): void => {
@@ -196,8 +270,15 @@ export function injectDropZone(
       }
       event.preventDefault();
       counter += 1;
-      isOverDropZoneSig.set(true);
-      onEnter?.(getFiles(event), event);
+      const shouldSetOver = !isOverDropZoneSig();
+      if (shouldSetOver || onEnter) {
+        runInZone(() => {
+          if (shouldSetOver) {
+            isOverDropZoneSig.set(true);
+          }
+          onEnter?.(getFiles(event), event);
+        });
+      }
     };
 
     const handleDragOver = (event: DragEvent): void => {
@@ -212,7 +293,11 @@ export function injectDropZone(
       }
       event.preventDefault();
       setDropEffect(event.dataTransfer, 'copy');
-      onOver?.(getFiles(event), event);
+      if (onOver) {
+        runInZone(() => {
+          onOver(getFiles(event), event);
+        });
+      }
     };
 
     const handleDragLeave = (event: DragEvent): void => {
@@ -224,15 +309,20 @@ export function injectDropZone(
       }
       event.preventDefault();
       counter = Math.max(0, counter - 1);
-      if (counter === 0) {
-        isOverDropZoneSig.set(false);
+      const shouldClearOver = counter === 0 && isOverDropZoneSig();
+      if (shouldClearOver || onLeave) {
+        runInZone(() => {
+          if (shouldClearOver) {
+            isOverDropZoneSig.set(false);
+          }
+          onLeave?.(getFiles(event), event);
+        });
       }
-      onLeave?.(getFiles(event), event);
     };
 
     const handleDrop = (event: DragEvent): void => {
       counter = 0;
-      isOverDropZoneSig.set(false);
+      const shouldClearOver = isOverDropZoneSig();
 
       const valid = checkValidity(event);
       isDataTypeIncluded = valid;
@@ -240,20 +330,42 @@ export function injectDropZone(
         if (preventDefaultForUnhandled) {
           event.preventDefault();
         }
+        if (shouldClearOver) {
+          runInZone(() => {
+            isOverDropZoneSig.set(false);
+          });
+        }
         return;
       }
 
       event.preventDefault();
       const droppedFiles = getFiles(event);
-      filesSig.set(droppedFiles);
-      onDrop?.(droppedFiles, event);
+      runInZone(() => {
+        if (shouldClearOver) {
+          isOverDropZoneSig.set(false);
+        }
+        filesSig.set(droppedFiles);
+        onDrop?.(droppedFiles, event);
+      });
     };
 
     const cleanups = [
-      injectEventListener(target, 'dragenter', handleDragEnter, { injector }),
-      injectEventListener(target, 'dragover', handleDragOver, { injector }),
-      injectEventListener(target, 'dragleave', handleDragLeave, { injector }),
-      injectEventListener(target, 'drop', handleDrop, { injector }),
+      injectEventListener(target, 'dragenter', handleDragEnter, {
+        injector,
+        runOutsideAngular: true,
+      }),
+      injectEventListener(target, 'dragover', handleDragOver, {
+        injector,
+        runOutsideAngular: true,
+      }),
+      injectEventListener(target, 'dragleave', handleDragLeave, {
+        injector,
+        runOutsideAngular: true,
+      }),
+      injectEventListener(target, 'drop', handleDrop, {
+        injector,
+        runOutsideAngular: true,
+      }),
     ];
 
     const stop = (): void => {
@@ -265,7 +377,9 @@ export function injectDropZone(
         cleanup();
       }
       counter = 0;
-      isOverDropZoneSig.set(false);
+      if (isOverDropZoneSig()) {
+        isOverDropZoneSig.set(false);
+      }
     };
 
     destroyRef.onDestroy(stop);
