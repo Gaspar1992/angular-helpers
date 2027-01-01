@@ -449,4 +449,75 @@ export class PreferencesStore {
   }
 }`,
   },
+  {
+    id: 'with-transfer-state',
+    name: 'withTransferState',
+    symbolKind: 'function',
+    description:
+      'Transfers selected `signalState` slices from SSR to the browser via Angular `TransferState`, hydrating synchronously on the client before `withStorageSync` reconciles client storage.',
+    scope: 'provided',
+    importPath: '@angular-helpers/core/state',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'state',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-state', 'with-storage-sync', 'transfer-state-signal'],
+    notes: [
+      'Imported from the tree-shakable @angular-helpers/core/state secondary entry point.',
+      'On the server, serializes the current state (or select(state) slice) into TransferState immediately and keeps it synchronized whenever patchState updates the store.',
+      'In the browser, hydrates the store synchronously during initialization and removes the consumed TransferState key by default (removeOnRead: true).',
+      'Supports custom merge (e.g. deepMergeState), serialize, and deserialize hooks, and falls back safely without throwing when TransferState is absent.',
+    ],
+    methods: [
+      {
+        name: 'withTransferState',
+        signature:
+          'withTransferState<T extends object, TSerialized = Partial<T>>(state: WritableStateSource<T>, keyOrOptions: string | TransferStateSyncOptions<T, TSerialized>): TransferStateRef',
+        description:
+          'Connects a SignalState to Angular TransferState for SSR serialization and synchronous browser hydration.',
+        returns: 'TransferStateRef',
+      },
+      {
+        name: 'serialize',
+        signature: 'serialize(): boolean',
+        description:
+          'Manually serializes and writes the current state (or selected slice) to TransferState on the server.',
+        returns: 'boolean',
+      },
+      {
+        name: 'hydrate',
+        signature: 'hydrate(): boolean',
+        description: 'Manually hydrates state from TransferState in the browser.',
+        returns: 'boolean',
+      },
+      {
+        name: 'destroy',
+        signature: 'destroy(): void',
+        description: 'Stops automatic server-side synchronization (effect()).',
+        returns: 'void',
+      },
+    ],
+    example: `import { Injectable } from '@angular/core';
+import { signalState, withStorageSync, withTransferState } from '@angular-helpers/core/state';
+
+interface AppState {
+  user: string | null;
+  theme: 'light' | 'dark';
+}
+
+@Injectable({ providedIn: 'root' })
+export class AppStore {
+  readonly state = signalState<AppState>({ user: null, theme: 'light' });
+
+  readonly transfer = withTransferState(this.state, {
+    key: 'app:state',
+    select: (s) => ({ user: s.user }),
+  });
+
+  readonly storage = withStorageSync(this.state, {
+    key: 'app:prefs',
+    select: (s) => ({ theme: s.theme }),
+  });
+}`,
+  },
 ];

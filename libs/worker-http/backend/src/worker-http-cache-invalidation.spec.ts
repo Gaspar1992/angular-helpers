@@ -689,4 +689,169 @@ describe('WorkerHttpClient & WorkerHttpBackend — cache invalidation integratio
     expect(focusRes.value()?.version).toBe(3);
     expect(networkSpy).toHaveBeenCalledTimes(3);
   });
+
+  it('shares compiled filter matchers across M active resources (K compilations instead of K*M) and coalesces overlapping reloads within a microtask', async () => {
+    const versionByUrl = new Map<string, number>();
+    const networkSpy = vi.fn(async (req: SerializableRequest): Promise<SerializableResponse> => {
+      const nextVersion = (versionByUrl.get(req.url) ?? 0) + 1;
+      versionByUrl.set(req.url, nextVersion);
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': ['application/json'] },
+        body: { version: nextVersion, url: req.url },
+        url: req.url,
+        ok: true,
+      };
+    });
+
+    const { WiredWorker } = createWiredWorkerClass(networkSpy);
+    (globalThis as Record<string, unknown>)['Worker'] = WiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+          withWorkerRoutes([{ pattern: /^\/api\//, worker: 'api' }]),
+        ),
+      ],
+    });
+
+    const http = TestBed.inject(WorkerHttpClient);
+    const appRef = TestBed.inject(ApplicationRef);
+
+    // Mount M = 10 active workerHttpResource subscribers
+    const resources = Array.from({ length: 10 }, (_, idx) =>
+      TestBed.runInInjectionContext(() =>
+        workerHttpResource<{ version: number }>(`/api/shared-compile/${idx}`, {
+          workerContext: { cacheTags: ['shared-compile'] },
+        }),
+      ),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    for (const res of resources) {
+      expect(res.value()?.version).toBe(1);
+    }
+
+    const reloadSpies = resources.map((res) => vi.spyOn(res, 'reload'));
+
+    // Track RegExp compilations matching our unique urlPattern tokens on the main thread.
+    // Note: WiredWorker runs in-process on the same JS thread, so each filter compiles once in
+    // WorkerHttpBackend.sanitizeCacheInvalidationFilter and once in WorkerCacheRegistry.invalidate
+    // (total 2 per filter, independent of M=10 subscribers).
+    const OriginalRegExp = globalThis.RegExp;
+    const compiledPatterns: string[] = [];
+    globalThis.RegExp = new Proxy(OriginalRegExp, {
+      construct(target, args, newTarget) {
+        const pattern = args[0];
+        if (typeof pattern === 'string' && pattern.startsWith('^/api/shared-compile/')) {
+          compiledPatterns.push(pattern);
+        }
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+
+    try {
+      // Dispatch K = 3 overlapping urlPattern invalidations concurrently
+      await Promise.all([
+        http.invalidateCache({ urlPattern: '^/api/shared-compile/\\d+$' }),
+        http.invalidateCache({ urlPattern: '^/api/shared-compile/[0-9]+$' }),
+        http.invalidateCache({ urlPattern: '^/api/shared-compile/.*$' }),
+      ]);
+    } finally {
+      globalThis.RegExp = OriginalRegExp;
+    }
+
+    TestBed.tick();
+    await appRef.whenStable();
+
+    // Without shared compilation across M=10 subscribers, main thread alone would compile 3 * 10 = 30
+    // extra times (36 total). With WeakMap sharing, each of the 3 filters compiles once on main thread
+    // and once in the in-process worker registry = 6 total (K=3 on main thread).
+    expect(compiledPatterns).toHaveLength(6);
+
+    // Every matching resource must have coalesced the 3 overlapping invalidations into 1 reload
+    for (let i = 0; i < resources.length; i++) {
+      expect(reloadSpies[i]).toHaveBeenCalledTimes(1);
+      expect(resources[i].value()?.version).toBe(2);
+    }
+  });
+
+  it('cancels microtask-scheduled reload cleanly when DestroyRef destroys the resource before flush and falls back to compiling synthetic events', async () => {
+    const versionByUrl = new Map<string, number>();
+    const networkSpy = vi.fn(async (req: SerializableRequest): Promise<SerializableResponse> => {
+      const nextVersion = (versionByUrl.get(req.url) ?? 0) + 1;
+      versionByUrl.set(req.url, nextVersion);
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': ['application/json'] },
+        body: { version: nextVersion, url: req.url },
+        url: req.url,
+        ok: true,
+      };
+    });
+
+    const { WiredWorker } = createWiredWorkerClass(networkSpy);
+    (globalThis as Record<string, unknown>)['Worker'] = WiredWorker;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideWorkerHttpClient(
+          withWorkerConfigs([{ id: 'api', workerUrl: WORKER_URL }]),
+          withWorkerRoutes([{ pattern: /^\/api\//, worker: 'api' }]),
+        ),
+      ],
+    });
+
+    const backend = TestBed.inject(HttpBackend) as WorkerHttpBackend;
+    const appRef = TestBed.inject(ApplicationRef);
+    const parentInjector = TestBed.inject(EnvironmentInjector);
+    const childInjector = createEnvironmentInjector([], parentInjector);
+
+    const ephemeralRes = workerHttpResource<{ version: number }>('/api/ephemeral', {
+      injector: childInjector,
+      workerContext: { cacheTags: ['ephemeral'], cacheBypass: true },
+    });
+    const survivingRes = TestBed.runInInjectionContext(() =>
+      workerHttpResource<{ version: number }>('/api/surviving', {
+        workerContext: { cacheTags: ['ephemeral'], cacheBypass: true },
+      }),
+    );
+
+    TestBed.tick();
+    await appRef.whenStable();
+    expect(ephemeralRes.value()?.version).toBe(1);
+    expect(survivingRes.value()?.version).toBe(1);
+
+    const ephemeralReloadSpy = vi.spyOn(ephemeralRes, 'reload');
+    const survivingReloadSpy = vi.spyOn(survivingRes, 'reload');
+
+    // Emit a synthetic event directly on cacheInvalidationsSubject (not via invalidateCache, so
+    // it is absent from the WeakMap and exercises the compileCacheInvalidationFilter fallback),
+    // then immediately destroy childInjector BEFORE the queued microtask flushes.
+    const subject = (
+      backend as unknown as {
+        cacheInvalidationsSubject: { next(event: WorkerHttpCacheInvalidationEvent): void };
+      }
+    ).cacheInvalidationsSubject;
+
+    subject.next({ filter: { tags: ['ephemeral'] }, evicted: 1 });
+    subject.next({ filter: { urlPrefix: '/api/' }, evicted: 1 });
+    childInjector.destroy();
+
+    await Promise.resolve();
+    TestBed.tick();
+    await appRef.whenStable();
+
+    // Destroyed resource must NOT reload when microtask flushes
+    expect(ephemeralReloadSpy).not.toHaveBeenCalled();
+    expect(versionByUrl.get('/api/ephemeral')).toBe(1);
+
+    // Surviving resource coalesced both synthetic events into 1 reload
+    expect(survivingReloadSpy).toHaveBeenCalledTimes(1);
+    expect(survivingRes.value()?.version).toBe(2);
+  });
 });

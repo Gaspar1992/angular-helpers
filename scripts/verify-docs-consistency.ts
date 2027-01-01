@@ -423,6 +423,7 @@ const ALLOWLISTED_EXPORTS: Record<string, ReadonlySet<string>> = {
   // Worker-HTTP internal backend adapters, worker-side interceptor builders, and error classes
   'worker-http/backend': new Set([
     'WorkerHttpBackend',
+    'workerHttpInfiniteResource',
     'toSerializableRequest',
     'toHttpResponse',
     'matchWorkerRoute',

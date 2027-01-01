@@ -813,4 +813,116 @@ describe('DemoLayoutComponent menu keyboard navigation', () => {
       expect(compactFooter?.textContent).toContain('Blog');
     }
   });
+
+  it('makes desktop subnav horizontally scrollable with compact icon-only share actions and labeled Docs/Install', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/demo/ai');
+
+    const fixture = TestBed.createComponent(DemoLayoutComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const demoHeader = host.querySelector('.demo-header') as HTMLElement;
+    const nav = demoHeader.querySelector('nav[aria-label="Demo sections"]') as HTMLElement;
+    expect(nav).toBeTruthy();
+    expect(nav.classList.contains('flex-1')).toBe(true);
+    expect(nav.classList.contains('min-w-0')).toBe(true);
+    expect(nav.classList.contains('overflow-x-auto')).toBe(true);
+    expect(nav.classList.contains('no-scrollbar')).toBe(true);
+
+    const shareLink = demoHeader.querySelector<HTMLAnchorElement>('[data-testid="share-linkedin"]');
+    const copyBtn = demoHeader.querySelector<HTMLButtonElement>('[data-testid="share-copy-link"]');
+    const docsLink = demoHeader.querySelector<HTMLAnchorElement>(
+      '[data-testid="demo-contextual-docs"]',
+    );
+    const installBtn = demoHeader.querySelector<HTMLButtonElement>(
+      '[data-testid="demo-contextual-install"]',
+    );
+
+    expect(shareLink?.textContent?.trim()).toBe('');
+    expect(shareLink?.getAttribute('aria-label')).toContain('Share on LinkedIn:');
+    expect(shareLink?.getAttribute('title')).toBe('Share');
+
+    expect(copyBtn?.textContent?.trim()).toBe('');
+    expect(copyBtn?.getAttribute('aria-label')).toBe('Copy link to this demo');
+    expect(copyBtn?.getAttribute('title')).toBe('Copy link');
+
+    expect(docsLink?.textContent?.trim()).toBe('Docs');
+    expect(installBtn?.textContent?.trim()).toBe('Install');
+  });
+
+  it('renders desktop dropdown menus outside the scrolling nav, closes on nav scroll, and shows right-edge fade when overflowing', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+    const flushRaf = (): void => {
+      while (rafCallbacks.length > 0) {
+        const cb = rafCallbacks.shift();
+        cb?.(0);
+      }
+    };
+    try {
+      const fixture = TestBed.createComponent(DemoLayoutComponent);
+      fixture.detectChanges();
+      flushRaf();
+      const host = fixture.nativeElement as HTMLElement;
+
+      const demoHeader = host.querySelector('.demo-header') as HTMLElement;
+      const nav = demoHeader.querySelector('nav[aria-label="Demo sections"]') as HTMLElement;
+      const trigger = nav.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+
+      // Simulate horizontal overflow on desktop nav to verify right-edge fade cue
+      Object.defineProperty(nav, 'scrollWidth', { value: 920, configurable: true });
+      Object.defineProperty(nav, 'clientWidth', { value: 720, configurable: true });
+      Object.defineProperty(nav, 'scrollLeft', { value: 0, writable: true, configurable: true });
+      nav.dispatchEvent(new Event('scroll'));
+      flushRaf();
+      fixture.detectChanges();
+      expect(nav.classList.contains('demo-nav-scroll--fade-right')).toBe(true);
+
+      // Also verify focusin scrolls focused nav item into view
+      const scrollIntoViewSpy = vi.fn();
+      trigger.scrollIntoView = scrollIntoViewSpy;
+      trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      flushRaf();
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      // Open dropdown and confirm panel is rendered outside the scrolling <nav> clip context
+      trigger.click();
+      fixture.detectChanges();
+
+      const menu = demoHeader.querySelector('[role="menu"]') as HTMLElement;
+      expect(menu).toBeTruthy();
+      expect(nav.contains(menu)).toBe(false);
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+      // Escape inside detached dropdown closes it and restores focus to trigger
+      const firstMenuItem = menu.querySelector('[role="menuitem"]') as HTMLAnchorElement;
+      firstMenuItem.focus();
+      firstMenuItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(demoHeader.querySelector('[role="menu"]')).toBeNull();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger);
+
+      // Reopen dropdown, then scroll <nav> -> dropdown closes and fade updates
+      trigger.click();
+      fixture.detectChanges();
+      expect(demoHeader.querySelector('[role="menu"]')).toBeTruthy();
+
+      nav.scrollLeft = 40;
+      nav.dispatchEvent(new Event('scroll'));
+      flushRaf();
+      fixture.detectChanges();
+      expect(demoHeader.querySelector('[role="menu"]')).toBeNull();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(nav.classList.contains('demo-nav-scroll--fade-both')).toBe(true);
+    } finally {
+      rafSpy.mockRestore();
+    }
+  });
 });
