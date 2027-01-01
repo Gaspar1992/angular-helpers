@@ -125,6 +125,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             hasFn: true,
             since: AngularVersion.v22,
           },
+          {
+            label: 'transferStateSignal',
+            route: '/docs/core/transfer-state-signal',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
         ],
       },
       {
@@ -151,6 +157,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'withAsyncStorageSync',
             route: '/docs/core/with-async-storage-sync',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'withTransferState',
+            route: '/docs/core/with-transfer-state',
             hasFn: true,
             since: AngularVersion.v22,
           },

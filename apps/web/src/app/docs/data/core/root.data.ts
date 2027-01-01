@@ -1060,4 +1060,46 @@ export class WidgetHostComponent {
   });
 }`,
   },
+  {
+    id: 'transfer-state-signal',
+    name: 'transferStateSignal',
+    symbolKind: 'function',
+    description: `Creates a \`WritableSignal<T>\` that serializes its value into Angular \`TransferState\` during SSR and hydrates it synchronously in the browser without re-running the initial factory.`,
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['with-transfer-state', 'derived-async', 'inject-platform'],
+    notes: [
+      'On the server, evaluates initialValue (or invokes the factory), writes the JSON-safe payload into TransferState, and keeps TransferState synchronized on subsequent .set() / .update() calls.',
+      'In the browser, reads the transferred payload synchronously, removes the consumed key by default (removeOnRead: true) to free memory, and skips invoking the factory when a transferred value is present.',
+      'Supports custom serialize and deserialize hooks for non-JSON types such as Date, Map, or Set.',
+      'Falls back safely to initialValue when TransferState is absent, the key is missing, or deserialization throws.',
+    ],
+    methods: [
+      {
+        name: 'transferStateSignal',
+        signature:
+          'transferStateSignal<T, TSerialized = T>(key: string, initialValue: T | (() => T), options?: TransferStateSignalOptions<T, TSerialized>): WritableSignal<T>',
+        description:
+          'Creates a WritableSignal backed by Angular TransferState for zero-flicker SSR-to-browser hydration.',
+        returns: 'WritableSignal<T>',
+      },
+    ],
+    example: `import { Component } from '@angular/core';
+import { transferStateSignal } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-feature-banner',
+  template: '<p>Environment: {{ config().env }}</p>',
+})
+export class FeatureBannerComponent {
+  readonly config = transferStateSignal('app:config', () => ({
+    env: 'production',
+    region: 'us-east',
+  }));
+}`,
+  },
 ];

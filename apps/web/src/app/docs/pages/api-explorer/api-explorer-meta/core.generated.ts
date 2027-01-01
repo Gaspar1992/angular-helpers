@@ -203,6 +203,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/core/transfer-state-signal',
+    description:
+      'Creates a WritableSignal<T> that serializes its value into Angular TransferState during SSR and hydrates it synchronously in the browser without re-running the initial factory.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/core',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/core/signal-state',
     description:
       'Creates a lightweight, deeply reactive readonly state container (SignalState<T>) exposing nested DeepSignal properties for plain object trees. Updates are applied immutably and atomically via patchState.',
@@ -242,6 +253,17 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     fnName: null,
     apiName: null,
     ssrSupport: null,
+    deprecated: false,
+    importPath: '@angular-helpers/core/state',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/core/with-transfer-state',
+    description:
+      'Transfers selected signalState slices from SSR to the browser via Angular TransferState, hydrating synchronously on the client before withStorageSync reconciles client storage.',
+    fnName: null,
+    apiName: null,
+    ssrSupport: 'ssr-safe',
     deprecated: false,
     importPath: '@angular-helpers/core/state',
     symbolKind: 'function',
