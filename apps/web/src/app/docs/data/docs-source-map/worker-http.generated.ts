@@ -51,7 +51,7 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
-    startLine: 561,
-    endLine: 568,
+    startLine: 761,
+    endLine: 768,
   },
 };

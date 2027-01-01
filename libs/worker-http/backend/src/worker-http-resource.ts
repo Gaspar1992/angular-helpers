@@ -1,4 +1,17 @@
-import { DestroyRef, Injector, PLATFORM_ID, inject, signal, untracked } from '@angular/core';
+import {
+  DestroyRef,
+  Injector,
+  PLATFORM_ID,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  type EffectRef,
+  type Resource,
+  type Signal,
+  type WritableSignal,
+} from '@angular/core';
 import { isPlatformServer } from '@angular/common';
 import {
   HttpBackend,
@@ -52,9 +65,44 @@ export type WorkerHttpResourceRequestInput =
   | (() => string | WorkerHttpResourceRequest | undefined);
 
 /**
+ * Identity helper for `WorkerHttpResourceOptions.placeholderData` that retains
+ * the previously resolved value while the next request is loading or reloading.
+ *
+ * Mirrors TanStack Query's `keepPreviousData` helper for paginated and filtered views.
+ *
+ * @example
+ * ```typescript
+ * readonly items = workerHttpResource<Item[]>(
+ *   () => `/api/items?page=${this.page()}`,
+ *   { placeholderData: keepPreviousData },
+ * );
+ * ```
+ */
+export function keepPreviousData<T>(previousData: T | undefined): T | undefined {
+  return previousData;
+}
+
+/**
+ * Extended `HttpResourceRef` returned by `workerHttpResource`.
+ * Preserves all Angular `HttpResourceRef` signals and methods while exposing
+ * `isPlaceholderData` to indicate when `value()` is serving placeholder data.
+ */
+export interface WorkerHttpResourceRef<TResult> extends HttpResourceRef<TResult> {
+  /**
+   * Whether `value()` is currently serving placeholder data (from `placeholderData`
+   * or `keepPreviousData`) while a request is loading or reloading.
+   */
+  readonly isPlaceholderData: Signal<boolean>;
+  hasValue(
+    this: TResult extends undefined ? this : never,
+  ): this is WorkerHttpResourceRef<Exclude<TResult, undefined>>;
+  hasValue(): boolean;
+}
+
+/**
  * Options accepted by `workerHttpResource`.
  * Extends Angular's `HttpResourceOptions` with typed worker routing, timeout,
- * context, `workerContext`, and declarative refetch options.
+ * context, `workerContext`, placeholder data, and declarative refetch options.
  */
 export interface WorkerHttpResourceOptions<TResult, TRaw = unknown>
   extends HttpResourceOptions<TResult, TRaw>, WorkerHttpResourceRefetchOptions {
@@ -76,6 +124,13 @@ export interface WorkerHttpResourceOptions<TResult, TRaw = unknown>
    * for worker and fallback interceptors (merged into `WORKER_HTTP_CONTEXT`).
    */
   workerContext?: Record<string, unknown>;
+  /**
+   * Placeholder value or selector function shown while the resource is in
+   * `'loading'` or `'reloading'` state. Pass `keepPreviousData` to retain
+   * the previous response during pagination or filter changes, or pass
+   * `undefined` explicitly to opt out of `withWorkerResourceDefaults({ keepPreviousData: true })`.
+   */
+  placeholderData?: TResult | ((previousData: TResult | undefined) => TResult | undefined);
 }
 
 interface TrackedResourceRequest {
@@ -133,7 +188,7 @@ export interface WorkerHttpResourceFn {
     options: WorkerHttpResourceOptions<TResult, unknown> & {
       defaultValue: NoInfer<TResult>;
     },
-  ): HttpResourceRef<TResult>;
+  ): WorkerHttpResourceRef<TResult>;
   /**
    * Creates an Angular `httpResource` pre-configured for `@angular-helpers/worker-http`
    * that parses responses as JSON.
@@ -141,7 +196,7 @@ export interface WorkerHttpResourceFn {
   <TResult = unknown>(
     request: WorkerHttpResourceRequestInput,
     options?: WorkerHttpResourceOptions<TResult, unknown>,
-  ): HttpResourceRef<TResult | undefined>;
+  ): WorkerHttpResourceRef<TResult | undefined>;
 
   /**
    * Creates a `workerHttpResource` that parses the response as plain text (`string`).
@@ -152,11 +207,11 @@ export interface WorkerHttpResourceFn {
       options: WorkerHttpResourceOptions<TResult, string> & {
         defaultValue: NoInfer<TResult>;
       },
-    ): HttpResourceRef<TResult>;
+    ): WorkerHttpResourceRef<TResult>;
     <TResult = string>(
       request: WorkerHttpResourceRequestInput,
       options?: WorkerHttpResourceOptions<TResult, string>,
-    ): HttpResourceRef<TResult | undefined>;
+    ): WorkerHttpResourceRef<TResult | undefined>;
   };
 
   /**
@@ -168,11 +223,11 @@ export interface WorkerHttpResourceFn {
       options: WorkerHttpResourceOptions<TResult, Blob> & {
         defaultValue: NoInfer<TResult>;
       },
-    ): HttpResourceRef<TResult>;
+    ): WorkerHttpResourceRef<TResult>;
     <TResult = Blob>(
       request: WorkerHttpResourceRequestInput,
       options?: WorkerHttpResourceOptions<TResult, Blob>,
-    ): HttpResourceRef<TResult | undefined>;
+    ): WorkerHttpResourceRef<TResult | undefined>;
   };
 
   /**
@@ -184,11 +239,11 @@ export interface WorkerHttpResourceFn {
       options: WorkerHttpResourceOptions<TResult, ArrayBuffer> & {
         defaultValue: NoInfer<TResult>;
       },
-    ): HttpResourceRef<TResult>;
+    ): WorkerHttpResourceRef<TResult>;
     <TResult = ArrayBuffer>(
       request: WorkerHttpResourceRequestInput,
       options?: WorkerHttpResourceOptions<TResult, ArrayBuffer>,
-    ): HttpResourceRef<TResult | undefined>;
+    ): WorkerHttpResourceRef<TResult | undefined>;
   };
 }
 
@@ -198,31 +253,33 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     options: WorkerHttpResourceOptions<TResult, TRaw> & {
       defaultValue: NoInfer<TResult>;
     },
-  ): HttpResourceRef<TResult>;
+  ): WorkerHttpResourceRef<TResult>;
   <TResult = TRaw>(
     request: WorkerHttpResourceRequestInput,
     options?: WorkerHttpResourceOptions<TResult, TRaw>,
-  ): HttpResourceRef<TResult | undefined>;
+  ): WorkerHttpResourceRef<TResult | undefined>;
 } {
   function workerResource<TResult = TRaw>(
     request: WorkerHttpResourceRequestInput,
     options: WorkerHttpResourceOptions<TResult, TRaw> & {
       defaultValue: NoInfer<TResult>;
     },
-  ): HttpResourceRef<TResult>;
+  ): WorkerHttpResourceRef<TResult>;
   function workerResource<TResult = TRaw>(
     request: WorkerHttpResourceRequestInput,
     options?: WorkerHttpResourceOptions<TResult, TRaw>,
-  ): HttpResourceRef<TResult | undefined>;
+  ): WorkerHttpResourceRef<TResult | undefined>;
   function workerResource<TResult = TRaw>(
     request: WorkerHttpResourceRequestInput,
     options?: WorkerHttpResourceOptions<TResult, TRaw>,
-  ): HttpResourceRef<TResult | undefined> {
+  ): WorkerHttpResourceRef<TResult | undefined> {
+    const hasExplicitPlaceholderData = options !== undefined && 'placeholderData' in options;
     const {
       worker,
       timeout,
       context,
       workerContext,
+      placeholderData: optPlaceholderData,
       refetchOnInvalidate: optRefetchOnInvalidate,
       refetchOnWindowFocus: optRefetchOnWindowFocus,
       refetchOnReconnect: optRefetchOnReconnect,
@@ -236,6 +293,12 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     const httpBackend = injector.get(HttpBackend, null, { optional: true });
     const platformId = injector.get(PLATFORM_ID, null, { optional: true });
     const defaults = injector.get(WORKER_HTTP_RESOURCE_DEFAULTS_TOKEN, null, { optional: true });
+
+    const effectivePlaceholderData = hasExplicitPlaceholderData
+      ? optPlaceholderData
+      : defaults?.keepPreviousData
+        ? keepPreviousData<TResult>
+        : undefined;
 
     const refetchOnInvalidate = optRefetchOnInvalidate ?? defaults?.refetchOnInvalidate ?? true;
     const refetchOnWindowFocus = optRefetchOnWindowFocus ?? defaults?.refetchOnWindowFocus ?? false;
@@ -388,6 +451,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
     };
 
     const cleanups: Array<() => void> = [];
+    let returnedRef: WorkerHttpResourceRef<TResult | undefined> | undefined;
 
     if (refetchOnInvalidate && workerBackend) {
       let invalidationReloadScheduled = false;
@@ -402,7 +466,7 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
           if (!isResourceActive()) {
             return;
           }
-          resourceRef.reload();
+          (returnedRef ?? resourceRef).reload();
         });
       };
 
@@ -518,7 +582,143 @@ function makeWorkerHttpResource<TRaw>(delegate: HttpResourceDelegate<TRaw>): {
       cleanups.length = 0;
     });
 
-    return resourceRef;
+    if (effectivePlaceholderData === undefined) {
+      const isPlaceholderData = computed(() => false);
+      const wrappedNoPlaceholder = Object.assign(
+        {
+          value: resourceRef.value,
+          status: resourceRef.status,
+          error: resourceRef.error,
+          isLoading: resourceRef.isLoading,
+          headers: resourceRef.headers,
+          statusCode: resourceRef.statusCode,
+          progress: resourceRef.progress,
+          isPlaceholderData,
+          hasValue: resourceRef.hasValue.bind(resourceRef) as WorkerHttpResourceRef<
+            TResult | undefined
+          >['hasValue'],
+          reload: resourceRef.reload.bind(resourceRef),
+          set: resourceRef.set.bind(resourceRef),
+          update: resourceRef.update.bind(resourceRef),
+          asReadonly: resourceRef.asReadonly.bind(resourceRef),
+          destroy: resourceRef.destroy.bind(resourceRef),
+        },
+        'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
+      ) as WorkerHttpResourceRef<TResult | undefined>;
+      returnedRef = wrappedNoPlaceholder;
+      return wrappedNoPlaceholder;
+    }
+
+    let lastResolvedValue: TResult | undefined;
+
+    const placeholderState = computed<{ active: true; value: TResult } | { active: false }>(() => {
+      const status = resourceRef.status();
+      if (status === 'resolved' || status === 'local') {
+        lastResolvedValue = resourceRef.value();
+        return { active: false };
+      }
+      if (status === 'idle' || status === 'error') {
+        lastResolvedValue = undefined;
+        return { active: false };
+      }
+      // status === 'loading' || status === 'reloading'
+      const candidate =
+        typeof effectivePlaceholderData === 'function'
+          ? (
+              effectivePlaceholderData as (previousData: TResult | undefined) => TResult | undefined
+            )(lastResolvedValue)
+          : effectivePlaceholderData;
+      if (candidate !== undefined) {
+        return { active: true, value: candidate };
+      }
+      return { active: false };
+    });
+
+    const trackerEffect: EffectRef = effect(
+      () => {
+        placeholderState();
+      },
+      { injector },
+    );
+    const cleanupPlaceholder = (): void => {
+      trackerEffect.destroy();
+      lastResolvedValue = undefined;
+    };
+    cleanups.push(cleanupPlaceholder);
+
+    const isPlaceholderData = computed(() => placeholderState().active);
+
+    const readonlyValue = computed<TResult | undefined>(() => {
+      const state = placeholderState();
+      if (state.active) {
+        return state.value;
+      }
+      return resourceRef.value();
+    });
+
+    const writableValue = Object.assign(
+      computed<TResult | undefined>(() => readonlyValue()),
+      {
+        set: (value: TResult | undefined): void => {
+          resourceRef.set(value as TResult);
+        },
+        update: (updater: (value: TResult | undefined) => TResult | undefined): void => {
+          const next = updater(untracked(readonlyValue));
+          resourceRef.set(next as TResult);
+        },
+        asReadonly: (): Signal<TResult | undefined> => readonlyValue,
+      },
+    ) as WritableSignal<TResult | undefined>;
+
+    const hasValue = ((): boolean => {
+      if (placeholderState().active) {
+        return true;
+      }
+      return resourceRef.hasValue();
+    }) as WorkerHttpResourceRef<TResult | undefined>['hasValue'];
+
+    const wrappedRef = Object.assign(
+      {
+        value: writableValue,
+        status: resourceRef.status,
+        error: resourceRef.error,
+        isLoading: resourceRef.isLoading,
+        headers: resourceRef.headers,
+        statusCode: resourceRef.statusCode,
+        progress: resourceRef.progress,
+        isPlaceholderData,
+        hasValue,
+        reload: resourceRef.reload.bind(resourceRef),
+        set: (value: TResult | undefined): void => {
+          resourceRef.set(value as TResult);
+        },
+        update: (updater: (value: TResult | undefined) => TResult | undefined): void => {
+          const next = updater(untracked(readonlyValue));
+          resourceRef.set(next as TResult);
+        },
+        asReadonly: (): Resource<TResult | undefined> => {
+          const baseReadonly = resourceRef.asReadonly();
+          return Object.assign(
+            {
+              value: readonlyValue,
+              status: resourceRef.status,
+              error: resourceRef.error,
+              isLoading: resourceRef.isLoading,
+              hasValue,
+            },
+            'snapshot' in baseReadonly ? { snapshot: baseReadonly.snapshot } : {},
+          ) as Resource<TResult | undefined>;
+        },
+        destroy: (): void => {
+          cleanupPlaceholder();
+          resourceRef.destroy();
+        },
+      },
+      'snapshot' in resourceRef ? { snapshot: resourceRef.snapshot } : {},
+    ) as WorkerHttpResourceRef<TResult | undefined>;
+
+    returnedRef = wrappedRef;
+    return wrappedRef;
   }
 
   return workerResource;
