@@ -16,6 +16,7 @@
         "{workspaceRoot}/scripts/lib/published-packages.mjs",
         "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
         "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
+        "{projectRoot}/src/app/docs/config/nav/*.nav.ts",
         "{workspaceRoot}/libs/*/package.json",
         "{workspaceRoot}/libs/*/*/ng-package.json",
         "{workspaceRoot}/libs/*/README.md"
@@ -33,6 +34,7 @@
         "{projectRoot}/src/app/core/config/spotlight-slugs.ts",
         "{projectRoot}/src/app/blog/config/posts.data.ts",
         "{projectRoot}/src/app/docs/config/docs-nav.data.ts",
+        "{projectRoot}/src/app/docs/config/nav/*.nav.ts",
         "{projectRoot}/src/app/demo/config/demo.config.ts",
         "{projectRoot}/src/app/app.routes.server.ts",
         "{projectRoot}/public/assets/social/spotlights/*.png",
@@ -100,6 +102,28 @@
         "command": "pnpm exec tsx scripts/generate-docs-source-map.ts"
       }
     },
+    "generate-package-metadata": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/generate-package-metadata.ts",
+        "{workspaceRoot}/scripts/lib/docs-datasets.ts",
+        "{workspaceRoot}/scripts/lib/format-with-oxfmt.ts",
+        "{workspaceRoot}/scripts/lib/ts-package-helpers.ts",
+        "{workspaceRoot}/scripts/lib/workspace-packages.mjs",
+        "{workspaceRoot}/libs/*/package.json",
+        "{workspaceRoot}/libs/browser-web-apis/**/ng-package.json",
+        "{workspaceRoot}/libs/browser-web-apis/**/src/**/*.ts",
+        "!{workspaceRoot}/libs/browser-web-apis/**/*.spec.ts",
+        "!{workspaceRoot}/libs/browser-web-apis/**/*.bench.ts",
+        "{projectRoot}/src/app/docs/data/**/*.data.ts",
+        "!{projectRoot}/src/app/docs/data/v21/**/*.data.ts"
+      ],
+      "outputs": ["{projectRoot}/src/app/core/config/packages.generated.ts"],
+      "options": {
+        "command": "pnpm exec tsx scripts/generate-package-metadata.ts"
+      }
+    },
     "generate-stackblitz-ai-fallback": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -116,16 +140,20 @@
     "build-workers": {
       "executor": "nx:run-commands",
       "cache": true,
+      "dependsOn": ["generate-package-metadata"],
       "inputs": [
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/verify-workers.mjs",
         "{projectRoot}/src/workers/**/*",
         "{projectRoot}/src/app/core/search/**/*",
         "{projectRoot}/src/app/core/config/**/*",
+        "!{projectRoot}/src/app/core/config/packages.generated.ts",
         "{projectRoot}/src/app/demo/config/**/*",
         "{projectRoot}/src/app/blog/config/**/*",
         "{projectRoot}/src/app/docs/config/**/*",
         "{projectRoot}/src/app/docs/data/**/*",
+        "!{projectRoot}/src/app/docs/data/docs-source-map.generated.ts",
+        "!{projectRoot}/src/app/docs/data/docs-source-map/**/*",
         "{projectRoot}/src/app/demo/worker-http-benchmark/services/benchmark-workload.ts",
         "{workspaceRoot}/libs/security/regex/src/workers/**/*",
         "^production",
@@ -152,6 +180,7 @@
         "generate-feeds",
         "generate-api-explorer-meta",
         "generate-docs-source-map",
+        "generate-package-metadata",
         "generate-stackblitz-ai-fallback"
       ],
       "inputs": [
@@ -165,6 +194,9 @@
         "!{projectRoot}/public/feed.json",
         "!{projectRoot}/public/feed-es.json",
         "!{projectRoot}/public/assets/workers/**/*",
+        "!{projectRoot}/src/app/docs/data/docs-source-map.generated.ts",
+        "!{projectRoot}/src/app/docs/data/docs-source-map/**/*",
+        "!{projectRoot}/src/app/core/config/packages.generated.ts",
         "{workspaceRoot}/vite.config.ts",
         "{workspaceRoot}/scripts/generate-llms-txt.mjs",
         "{workspaceRoot}/scripts/lib/published-packages.mjs",
@@ -237,6 +269,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
+      "dependsOn": ["generate-docs-source-map", "generate-package-metadata"],
       "options": {
         "command": "vitest run apps/web/src/app"
       },
@@ -251,6 +284,15 @@
     },
     "lint": {
       "executor": "@angular-eslint/builder:lint",
+      "dependsOn": ["generate-docs-source-map", "generate-package-metadata"],
+      "inputs": [
+        "default",
+        "{workspaceRoot}/eslint.config.js",
+        "{workspaceRoot}/.oxlintrc.json",
+        "!{projectRoot}/src/app/docs/data/docs-source-map.generated.ts",
+        "!{projectRoot}/src/app/docs/data/docs-source-map/**/*",
+        "!{projectRoot}/src/app/core/config/packages.generated.ts"
+      ],
       "options": {
         "lintFilePatterns": ["apps/web/src/**/*.ts", "apps/web/src/**/*.html"],
         "maxWarnings": 0
@@ -270,6 +312,7 @@
         "build-workers",
         "generate-api-explorer-meta",
         "generate-docs-source-map",
+        "generate-package-metadata",
         "generate-stackblitz-ai-fallback"
       ],
       "options": {

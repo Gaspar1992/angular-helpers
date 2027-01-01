@@ -19,6 +19,11 @@ dist/
 # Generated workers (built by Vite and copied to public)
 apps/web/public/assets/workers/
 
+# Build-time generated docs indexes (produced by Nx targets)
+apps/web/src/app/docs/data/docs-source-map.generated.ts
+apps/web/src/app/docs/data/docs-source-map/
+apps/web/src/app/core/config/packages.generated.ts
+
 # Node
 node_modules/
 **/node_modules/

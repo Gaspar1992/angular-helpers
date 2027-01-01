@@ -18,23 +18,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import {
-  PACKAGES,
-  TOTAL_SERVICE_COUNT,
-  SERVICE_COUNT,
-  INJECT_FN_COUNT,
-} from '../apps/web/src/app/core/config/packages.data';
-import { HOME_STATS } from '../apps/web/src/app/home/config/home.config';
 import { DOCS_NAV_LIBRARIES } from '../apps/web/src/app/docs/config/docs-nav.data';
 import type { ServiceDoc } from '../apps/web/src/app/docs/models/doc-meta.model';
 import { STORAGE_INTERFACES } from '../apps/web/src/app/docs/data/storage.data';
 import { SECURITY_INTERFACES } from '../apps/web/src/app/docs/data/security.data';
 import { BLOG_POSTS } from '../apps/web/src/app/blog/config/posts.data';
 import { BLOG_POST_PACKAGE_OPT_OUT } from '../apps/web/src/app/blog/models/blog-post.model';
-import {
-  isPackageOptOut,
-  resolveRelatedPackage,
-} from '../apps/web/src/app/blog/utils/resolve-related-package';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { PACKAGE_DOC_DATASETS } from './lib/docs-datasets.ts';
 import { loadDocsExportAllowlists } from './lib/docs-export-allowlists.ts';
@@ -65,8 +54,7 @@ import {
   DOCS_SOURCE_MAP_REL_PATH,
   DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR,
   DOCS_SOURCE_MAP_SHARDS_REL_DIR,
-  buildDocsSourceMap,
-  buildDocsSourceMapByPackage,
+  generateDocsSourceMap,
   getDocsSourceMapShardOutputPath,
   getDocsSourceMapShardRelPath,
   type DocsSourceEntry,
@@ -75,8 +63,19 @@ import {
   PACKAGE_METADATA_OUTPUT_PATH,
   PACKAGE_METADATA_REL_PATH,
   buildPackageMetadata,
+  generatePackageMetadata,
   type PackageMetadata,
 } from './generate-package-metadata.ts';
+
+// Ensure build-time generated package metadata exists before importing web config modules
+// that depend on packages.generated.ts (keeps fresh checkouts working with zero manual steps).
+const { metadata: freshPackageMetadata } = generatePackageMetadata();
+
+const { PACKAGES, TOTAL_SERVICE_COUNT, SERVICE_COUNT, INJECT_FN_COUNT } =
+  await import('../apps/web/src/app/core/config/packages.data');
+const { HOME_STATS } = await import('../apps/web/src/app/home/config/home.config');
+const { isPackageOptOut, resolveRelatedPackage } =
+  await import('../apps/web/src/app/blog/utils/resolve-related-package');
 
 interface ConsistencyError {
   type: 'error' | 'warning';
@@ -864,11 +863,10 @@ console.log('🧭 Checking API Explorer generated metadata index...');
 
 console.log('✅ API Explorer metadata index checked\n');
 
-// 9b. Check generated docs source map index parity (per-package shards + barrel)
-console.log('🔗 Checking docs source map generated index...');
+// 9b. Check build-time docs source map AST resolution & freshly generated shards/barrel
+console.log('🔗 Checking docs source map AST resolution and generated index...');
 {
-  const expectedByPackage = buildDocsSourceMapByPackage();
-  const expectedMap = buildDocsSourceMap();
+  const { byPackage: expectedByPackage, merged: expectedMap } = generateDocsSourceMap();
   const expectedShardFiles = new Set(
     DOCS_SOURCE_MAP_PACKAGE_IDS.map((packageId) => `${packageId}.generated.ts`),
   );
@@ -876,7 +874,7 @@ console.log('🔗 Checking docs source map generated index...');
   if (!fs.existsSync(DOCS_SOURCE_MAP_SHARDS_OUTPUT_DIR)) {
     assert(
       false,
-      `Missing generated docs source map shard directory (${DOCS_SOURCE_MAP_SHARDS_REL_DIR}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      `Missing generated docs source map shard directory (${DOCS_SOURCE_MAP_SHARDS_REL_DIR}).`,
       DOCS_SOURCE_MAP_SHARDS_REL_DIR,
     );
   } else {
@@ -902,7 +900,7 @@ console.log('🔗 Checking docs source map generated index...');
       allSourceMapShardsPresent = false;
       assert(
         false,
-        `Missing generated docs source map shard for package "${packageId}" (${shardRelPath}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        `Missing generated docs source map shard for package "${packageId}" (${shardRelPath}).`,
         shardRelPath,
       );
       continue;
@@ -916,7 +914,7 @@ console.log('🔗 Checking docs source map generated index...');
     if (!actualPackageMap || typeof actualPackageMap !== 'object') {
       assert(
         false,
-        `Docs source map shard for package "${packageId}" (${shardRelPath}) must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        `Docs source map shard for package "${packageId}" (${shardRelPath}) must export DOCS_SOURCE_MAP object.`,
         shardRelPath,
       );
       continue;
@@ -928,13 +926,13 @@ console.log('🔗 Checking docs source map generated index...');
 
     assert(
       actualKeys.every((key, idx) => key === sortedActualKeys[idx]),
-      `Docs source map shard for package "${packageId}" keys are not sorted alphabetically. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      `Docs source map shard for package "${packageId}" keys are not sorted alphabetically.`,
       shardRelPath,
     );
 
     assert(
       actualKeys.length === expectedKeys.length,
-      `Docs source map shard for package "${packageId}" has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      `Docs source map shard for package "${packageId}" has ${actualKeys.length} entries, expected ${expectedKeys.length}.`,
       shardRelPath,
     );
 
@@ -944,7 +942,7 @@ console.log('🔗 Checking docs source map generated index...');
       if (!actual) {
         assert(
           false,
-          `Docs source map shard for package "${packageId}" is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          `Docs source map shard for package "${packageId}" is missing route "${route}".`,
           shardRelPath,
         );
         continue;
@@ -952,7 +950,7 @@ console.log('🔗 Checking docs source map generated index...');
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         assert(
           false,
-          `Docs source map shard for package "${packageId}" is out of sync for "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          `Docs source map shard for package "${packageId}" mismatch for "${route}".`,
           shardRelPath,
         );
       }
@@ -962,7 +960,7 @@ console.log('🔗 Checking docs source map generated index...');
       if (!(route in expectedPackageMap)) {
         assert(
           false,
-          `Docs source map shard for package "${packageId}" contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+          `Docs source map shard for package "${packageId}" contains stale route "${route}".`,
           shardRelPath,
         );
       }
@@ -972,7 +970,7 @@ console.log('🔗 Checking docs source map generated index...');
   if (!fs.existsSync(DOCS_SOURCE_MAP_OUTPUT_PATH)) {
     assert(
       false,
-      `Missing generated docs source map (${DOCS_SOURCE_MAP_REL_PATH}). Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+      `Missing generated docs source map (${DOCS_SOURCE_MAP_REL_PATH}).`,
       DOCS_SOURCE_MAP_REL_PATH,
     );
   } else if (allSourceMapShardsPresent) {
@@ -984,7 +982,7 @@ console.log('🔗 Checking docs source map generated index...');
     if (!actualMap || typeof actualMap !== 'object') {
       assert(
         false,
-        `${DOCS_SOURCE_MAP_REL_PATH} must export DOCS_SOURCE_MAP object. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        `${DOCS_SOURCE_MAP_REL_PATH} must export DOCS_SOURCE_MAP object.`,
         DOCS_SOURCE_MAP_REL_PATH,
       );
     } else {
@@ -992,7 +990,7 @@ console.log('🔗 Checking docs source map generated index...');
       const expectedKeys = Object.keys(expectedMap);
       assert(
         actualKeys.length === expectedKeys.length,
-        `Docs source map barrel has ${actualKeys.length} entries, expected ${expectedKeys.length}. Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+        `Docs source map barrel has ${actualKeys.length} entries, expected ${expectedKeys.length}.`,
         DOCS_SOURCE_MAP_REL_PATH,
       );
 
@@ -1000,7 +998,7 @@ console.log('🔗 Checking docs source map generated index...');
         if (!(route in actualMap)) {
           assert(
             false,
-            `Docs source map barrel is missing route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+            `Docs source map barrel is missing route "${route}".`,
             DOCS_SOURCE_MAP_REL_PATH,
           );
         }
@@ -1010,7 +1008,7 @@ console.log('🔗 Checking docs source map generated index...');
         if (!(route in expectedMap)) {
           assert(
             false,
-            `Docs source map barrel contains stale route "${route}". Run "pnpm exec tsx scripts/generate-docs-source-map.ts".`,
+            `Docs source map barrel contains stale route "${route}".`,
             DOCS_SOURCE_MAP_REL_PATH,
           );
         }
@@ -1021,12 +1019,12 @@ console.log('🔗 Checking docs source map generated index...');
 
 console.log('✅ Docs source map index checked\n');
 
-// 10. Check generated package metadata parity against TypeScript exports & libs/*/package.json
-console.log('📦 Checking generated package metadata freshness...');
+// 10. Check build-time generated package metadata integrity against TypeScript exports & libs/*/package.json
+console.log('📦 Checking generated package metadata integrity...');
 if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
   assert(
     false,
-    `Missing generated package metadata (${PACKAGE_METADATA_REL_PATH}). Run "pnpm run generate:metadata".`,
+    `Missing generated package metadata (${PACKAGE_METADATA_REL_PATH}).`,
     PACKAGE_METADATA_REL_PATH,
   );
 } else {
@@ -1047,7 +1045,7 @@ if (!fs.existsSync(PACKAGE_METADATA_OUTPUT_PATH)) {
     GENERATED_METADATA?: GeneratedMetadataShape;
   };
   const actualMetadata = generatedPkgMod.GENERATED_METADATA;
-  const expectedMetadata: PackageMetadata = buildPackageMetadata();
+  const expectedMetadata: PackageMetadata = freshPackageMetadata ?? buildPackageMetadata();
 
   if (!actualMetadata?.browserWebApis) {
     assert(
