@@ -78,41 +78,63 @@ describe('AiResourcesRoutingWidgetComponent', () => {
     fixture.destroy();
   });
 
-  it('announces resource errors assertively via LiveAnnouncerService', async () => {
-    const failingProvider: AiProvider = {
+  it('renders a role="alert" error banner with Retry button and announces resource errors assertively', async () => {
+    let attempts = 0;
+    const createSession = async () => ({
+      contextUsage: 0,
+      contextWindow: 4096,
+      prompt: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error('Provider rate limit exceeded');
+        }
+        return 'Recovered bullet summary';
+      },
+      promptStreaming: () => ({
+        [Symbol.asyncIterator]: () => {
+          attempts += 1;
+          const currentAttempt = attempts;
+          let done = false;
+          return {
+            next: () => {
+              if (currentAttempt === 1) {
+                return Promise.reject(new Error('Provider rate limit exceeded'));
+              }
+              if (done) {
+                return Promise.resolve({ done: true as const, value: undefined });
+              }
+              done = true;
+              return Promise.resolve({
+                done: false as const,
+                value: 'Recovered bullet summary',
+              });
+            },
+          };
+        },
+      }),
+      promptStructured: async () => {
+        throw new Error('Provider rate limit exceeded');
+      },
+      promptStructuredStreaming: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new Error('Provider rate limit exceeded')),
+        }),
+      }),
+      clone: () => createSession(),
+      measureContextUsage: async () => 0,
+      onContextOverflow: () => () => undefined,
+      destroy: () => undefined,
+    });
+
+    const flakyProvider: AiProvider = {
       kind: 'fallback',
       availability: async () => 'available',
-      createSession: async () => ({
-        contextUsage: 0,
-        contextWindow: 4096,
-        prompt: async () => {
-          throw new Error('Provider rate limit exceeded');
-        },
-        promptStreaming: () => ({
-          [Symbol.asyncIterator]: () => ({
-            next: () => Promise.reject(new Error('Provider rate limit exceeded')),
-          }),
-        }),
-        promptStructured: async () => {
-          throw new Error('Provider rate limit exceeded');
-        },
-        promptStructuredStreaming: () => ({
-          [Symbol.asyncIterator]: () => ({
-            next: () => Promise.reject(new Error('Provider rate limit exceeded')),
-          }),
-        }),
-        clone: async () => {
-          throw new Error('Provider rate limit exceeded');
-        },
-        measureContextUsage: async () => 0,
-        onContextOverflow: () => () => undefined,
-        destroy: () => undefined,
-      }),
+      createSession,
     };
 
     TestBed.configureTestingModule({
       imports: [AiResourcesRoutingWidgetComponent],
-      providers: [provideRouter([]), provideAi(withFallbackProvider(() => failingProvider))],
+      providers: [provideRouter([]), provideAi(withFallbackProvider(() => flakyProvider))],
     });
 
     const liveAnnouncer = TestBed.inject(LiveAnnouncerService);
@@ -127,12 +149,230 @@ describe('AiResourcesRoutingWidgetComponent', () => {
       expect(host.querySelector('[data-testid="ai-resource-status"]')?.textContent).toContain(
         'error',
       );
+      const alertBanner = host.querySelector('[data-testid="ai-resource-error"]');
+      expect(alertBanner).toBeTruthy();
+      expect(alertBanner?.getAttribute('role')).toBe('alert');
+      expect(alertBanner?.textContent).toContain('Provider rate limit exceeded');
       expect(announceSpy).toHaveBeenCalledWith(
         'AI resource error: Provider rate limit exceeded',
         'assertive',
       );
     });
 
+    const retryBtn = host.querySelector<HTMLButtonElement>('[data-testid="ai-resource-retry-btn"]');
+    expect(retryBtn).toBeTruthy();
+    expect(retryBtn?.disabled).toBe(false);
+    retryBtn!.click();
+    fixture.detectChanges();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-resource-status"]')?.textContent).toContain(
+        'resolved',
+      );
+      expect(host.querySelector('[data-testid="ai-resource-error"]')).toBeNull();
+      expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
+        'Recovered bullet summary',
+      );
+    });
+
     fixture.destroy();
+  });
+
+  it('shows a loading indicator while loading with empty output and guards Reload and Clear buttons', async () => {
+    let resolveFirstChunk: ((value: IteratorResult<string, undefined>) => void) | null = null;
+    const createSession = async () => ({
+      contextUsage: 0,
+      contextWindow: 4096,
+      prompt: async () => 'Deferred result',
+      promptStreaming: () => ({
+        [Symbol.asyncIterator]: () => {
+          let emitted = false;
+          return {
+            next: () => {
+              if (emitted) {
+                return Promise.resolve({ done: true as const, value: undefined });
+              }
+              emitted = true;
+              return new Promise<IteratorResult<string, undefined>>((resolve) => {
+                resolveFirstChunk = resolve;
+              });
+            },
+          };
+        },
+      }),
+      promptStructured: async () => ({}) as never,
+      promptStructuredStreaming: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.resolve({ done: true as const, value: undefined }),
+        }),
+      }),
+      clone: () => createSession(),
+      measureContextUsage: async () => 0,
+      onContextOverflow: () => () => undefined,
+      destroy: () => undefined,
+    });
+
+    const deferredProvider: AiProvider = {
+      kind: 'fallback',
+      availability: async () => 'available',
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      imports: [AiResourcesRoutingWidgetComponent],
+      providers: [provideRouter([]), provideAi(withFallbackProvider(() => deferredProvider))],
+    });
+
+    const fixture = TestBed.createComponent(AiResourcesRoutingWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const reloadBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-resource-reload-btn"]',
+    )!;
+    const clearBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-resource-clear-btn"]',
+    )!;
+    const topicInput = host.querySelector<HTMLInputElement>(
+      '[data-testid="ai-resource-topic-input"]',
+    )!;
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeTruthy();
+      expect(reloadBtn.disabled).toBe(true);
+      expect(clearBtn.disabled).toBe(true);
+    });
+
+    resolveFirstChunk!({ done: false, value: 'Deferred result' });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelector('[data-testid="ai-resource-loading"]')).toBeNull();
+      expect(host.querySelector('[data-testid="ai-resource-output"]')?.textContent).toContain(
+        'Deferred result',
+      );
+      expect(reloadBtn.disabled).toBe(false);
+      expect(clearBtn.disabled).toBe(false);
+    });
+
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(reloadBtn.disabled).toBe(true);
+    expect(clearBtn.disabled).toBe(true);
+
+    // Whitespace-only input keeps Reload disabled while allowing Clear
+    topicInput.value = '   ';
+    topicInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(reloadBtn.disabled).toBe(true);
+    expect(clearBtn.disabled).toBe(false);
+
+    fixture.destroy();
+  });
+
+  it('debounces topic input, cancels pending timers on selectTopic/clear, and cleans up on destroy', async () => {
+    const requestedPrompts: string[] = [];
+    const createSession = async () => ({
+      contextUsage: 0,
+      contextWindow: 4096,
+      prompt: async (input: unknown) => {
+        const text = String(input);
+        requestedPrompts.push(text);
+        return `Result: ${text}`;
+      },
+      promptStreaming: (input: unknown) => ({
+        [Symbol.asyncIterator]: () => {
+          const text = String(input);
+          requestedPrompts.push(text);
+          let done = false;
+          return {
+            next: () => {
+              if (done) {
+                return Promise.resolve({ done: true as const, value: undefined });
+              }
+              done = true;
+              return Promise.resolve({ done: false as const, value: `Result: ${text}` });
+            },
+          };
+        },
+      }),
+      promptStructured: async () => ({}) as never,
+      promptStructuredStreaming: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.resolve({ done: true as const, value: undefined }),
+        }),
+      }),
+      clone: () => createSession(),
+      measureContextUsage: async () => 0,
+      onContextOverflow: () => () => undefined,
+      destroy: () => undefined,
+    });
+
+    const trackingProvider: AiProvider = {
+      kind: 'fallback',
+      availability: async () => 'available',
+      createSession,
+    };
+
+    TestBed.configureTestingModule({
+      imports: [AiResourcesRoutingWidgetComponent],
+      providers: [provideRouter([]), provideAi(withFallbackProvider(() => trackingProvider))],
+    });
+
+    const fixture = TestBed.createComponent(AiResourcesRoutingWidgetComponent);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(requestedPrompts.length).toBe(1);
+    });
+    requestedPrompts.length = 0;
+
+    const topicInput = host.querySelector<HTMLInputElement>(
+      '[data-testid="ai-resource-topic-input"]',
+    )!;
+
+    // Rapid keystrokes should coalesce into a single debounced request
+    for (const value of ['S', 'Si', 'Sig', 'Signals']) {
+      topicInput.value = value;
+      topicInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    expect(requestedPrompts).toEqual([]);
+
+    await vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(requestedPrompts).toEqual(['Explain Signals in 2 bullets']);
+      },
+      { timeout: 1500 },
+    );
+    requestedPrompts.length = 0;
+
+    // Typing then clicking Clear cancels the pending debounce timer
+    topicInput.value = 'Should be cancelled';
+    topicInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const clearBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="ai-resource-clear-btn"]',
+    )!;
+    clearBtn.click();
+    fixture.detectChanges();
+
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    fixture.detectChanges();
+    expect(requestedPrompts).toEqual([]);
+
+    // Typing then destroying clears the pending timer without late requests
+    topicInput.value = 'Destroyed before debounce';
+    topicInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.destroy();
+
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(requestedPrompts).toEqual([]);
   });
 });
