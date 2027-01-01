@@ -1,7 +1,7 @@
 import { Component, ElementRef, PLATFORM_ID, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FocusHandoffDirective, type FocusHandoffTiming } from './focus-handoff.directive';
+import { FocusHandoffDirective } from './focus-handoff.directive';
 
 @Component({
   imports: [FocusHandoffDirective],
@@ -16,8 +16,6 @@ import { FocusHandoffDirective, type FocusHandoffTiming } from './focus-handoff.
         type="button"
         data-testid="unmount-btn"
         [appFocusHandoff]="'#handoff-search'"
-        [appFocusHandoffWhen]="enabled()"
-        [appFocusHandoffTiming]="timing()"
         (click)="showUnmountBtn.set(false)"
       >
         Clear
@@ -29,7 +27,6 @@ import { FocusHandoffDirective, type FocusHandoffTiming } from './focus-handoff.
       data-testid="disable-btn"
       [disabled]="isDisabled()"
       [appFocusHandoff]="searchInputRef()"
-      [appFocusHandoffTiming]="timing()"
       (click)="isDisabled.set(true)"
     >
       Disable Self
@@ -63,8 +60,6 @@ class FocusHandoffHostComponent {
   readonly isDisabled = signal(false);
   readonly isAriaDisabled = signal(false);
   readonly showFallbackBtn = signal(true);
-  readonly enabled = signal(true);
-  readonly timing = signal<FocusHandoffTiming>('afterNextRender');
 }
 
 describe('FocusHandoffDirective', () => {
@@ -165,28 +160,6 @@ describe('FocusHandoffDirective', () => {
     }
   });
 
-  it('does not move focus when appFocusHandoffWhen is false', () => {
-    const fixture = TestBed.createComponent(FocusHandoffHostComponent);
-    const el = fixture.nativeElement as HTMLElement;
-    document.body.appendChild(el);
-    try {
-      fixture.componentInstance.enabled.set(false);
-      fixture.detectChanges();
-
-      const btn = el.querySelector<HTMLButtonElement>('[data-testid="unmount-btn"]')!;
-      const input = el.querySelector<HTMLInputElement>('#handoff-search')!;
-
-      btn.focus();
-      btn.click();
-      fixture.detectChanges();
-
-      expect(document.activeElement).not.toBe(input);
-    } finally {
-      fixture.destroy();
-      el.remove();
-    }
-  });
-
   it('resolves prioritized fallback targets skipping missing and disabled elements', () => {
     const fixture = TestBed.createComponent(FocusHandoffHostComponent);
     const el = fixture.nativeElement as HTMLElement;
@@ -202,29 +175,6 @@ describe('FocusHandoffDirective', () => {
       fixture.detectChanges();
 
       expect(document.activeElement).toBe(fallback);
-    } finally {
-      fixture.destroy();
-      el.remove();
-    }
-  });
-
-  it('supports microtask timing mode', async () => {
-    const fixture = TestBed.createComponent(FocusHandoffHostComponent);
-    const el = fixture.nativeElement as HTMLElement;
-    document.body.appendChild(el);
-    try {
-      fixture.componentInstance.timing.set('microtask');
-      fixture.detectChanges();
-
-      const btn = el.querySelector<HTMLButtonElement>('[data-testid="unmount-btn"]')!;
-      const input = el.querySelector<HTMLInputElement>('#handoff-search')!;
-
-      btn.focus();
-      btn.click();
-      fixture.detectChanges();
-      await Promise.resolve();
-
-      expect(document.activeElement).toBe(input);
     } finally {
       fixture.destroy();
       el.remove();

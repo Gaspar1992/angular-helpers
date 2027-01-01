@@ -21,8 +21,6 @@ export type FocusHandoffTarget =
   | FocusHandoffTargetCandidate
   | readonly FocusHandoffTargetCandidate[];
 
-export type FocusHandoffTiming = 'afterNextRender' | 'microtask';
-
 /**
  * Transfers keyboard focus to a fallback target when an activated control
  * unmounts or becomes natively disabled during click handling (WCAG 2.2 SC 2.4.3
@@ -47,16 +45,8 @@ export class FocusHandoffDirective {
   /** Target selector, element, ElementRef, or prioritized fallback list. */
   readonly target = input.required<FocusHandoffTarget>({ alias: 'appFocusHandoff' });
 
-  /** Optional condition to enable or disable focus handoff. */
-  readonly when = input<boolean>(true, { alias: 'appFocusHandoffWhen' });
-
-  /** Scheduling strategy used to resolve and focus the target after state updates. */
-  readonly timing = input<FocusHandoffTiming>('afterNextRender', {
-    alias: 'appFocusHandoffTiming',
-  });
-
   protected onClick(): void {
-    if (!isPlatformBrowser(this.platformId) || !this.when()) {
+    if (!isPlatformBrowser(this.platformId)) {
       return;
     }
 
@@ -66,14 +56,9 @@ export class FocusHandoffDirective {
     }
 
     const targetSnapshot = this.target();
-    const runHandoff = () => this.performHandoff(hostEl, targetSnapshot);
-
-    if (this.timing() === 'microtask') {
-      queueMicrotask(runHandoff);
-      return;
-    }
-
-    afterNextRender(runHandoff, { injector: this.environmentInjector });
+    afterNextRender(() => this.performHandoff(hostEl, targetSnapshot), {
+      injector: this.environmentInjector,
+    });
   }
 
   private ownsFocus(hostEl: HTMLElement): boolean {
