@@ -1,4 +1,10 @@
-import { StreamingMode, type Event, type RunConfig } from '@google/adk';
+import {
+  getFunctionCalls,
+  getFunctionResponses,
+  StreamingMode,
+  type Event,
+  type RunConfig,
+} from '@google/adk';
 import type { AiToolCall } from '@angular-helpers/ai';
 import {
   AdkRequestValidationError,
@@ -61,6 +67,107 @@ function linkAbortController(source: AbortSignal | undefined): {
       source.removeEventListener('abort', onAbort);
     },
   };
+}
+
+function extractSubmittedFunctionResponses(
+  newMessage: ReturnType<typeof buildAdkUserContent>,
+): Array<{ readonly id: string; readonly name: string }> {
+  const parts = newMessage?.parts;
+  if (!Array.isArray(parts)) {
+    return [];
+  }
+  const responses: Array<{ readonly id: string; readonly name: string }> = [];
+  for (const part of parts) {
+    if ('functionResponse' in part && part.functionResponse) {
+      responses.push({
+        id: typeof part.functionResponse.id === 'string' ? part.functionResponse.id : '',
+        name: typeof part.functionResponse.name === 'string' ? part.functionResponse.name : '',
+      });
+    }
+  }
+  return responses;
+}
+
+function collectPendingFunctionCalls(session: unknown): Map<string, string> {
+  const pending = new Map<string, string>();
+  if (typeof session !== 'object' || session === null) {
+    return pending;
+  }
+  const events = (session as { events?: unknown }).events;
+  if (!Array.isArray(events)) {
+    return pending;
+  }
+
+  for (const rawEvent of events) {
+    if (typeof rawEvent !== 'object' || rawEvent === null) {
+      continue;
+    }
+    const event = rawEvent as Event;
+    if (event.author !== 'user') {
+      for (const call of getFunctionCalls(event)) {
+        if (
+          typeof call.id === 'string' &&
+          call.id.length > 0 &&
+          typeof call.name === 'string' &&
+          call.name.length > 0
+        ) {
+          pending.set(call.id, call.name);
+        }
+      }
+    }
+    for (const response of getFunctionResponses(event)) {
+      if (typeof response.id === 'string' && response.id.length > 0) {
+        pending.delete(response.id);
+      }
+    }
+  }
+
+  return pending;
+}
+
+async function verifyPendingFunctionCalls(
+  runner: AdkRunnerLike,
+  userId: string,
+  sessionId: string,
+  submittedResponses: readonly { readonly id: string; readonly name: string }[],
+): Promise<Response | undefined> {
+  const sessionService = runner.sessionService;
+  const appName = runner.appName;
+  if (
+    !sessionService ||
+    typeof sessionService.getSession !== 'function' ||
+    typeof appName !== 'string' ||
+    appName.length === 0
+  ) {
+    return jsonErrorResponse(
+      409,
+      'Cannot verify pending tool calls without a runner sessionService and appName.',
+    );
+  }
+
+  const session = await sessionService.getSession({ appName, userId, sessionId });
+  if (!session) {
+    return jsonErrorResponse(409, 'No active ADK session found for pending tool result.');
+  }
+
+  const pendingCalls = collectPendingFunctionCalls(session);
+  const seenIds = new Set<string>();
+  for (const submitted of submittedResponses) {
+    if (
+      submitted.id.length === 0 ||
+      submitted.name.length === 0 ||
+      seenIds.has(submitted.id) ||
+      pendingCalls.get(submitted.id) !== submitted.name
+    ) {
+      return jsonErrorResponse(
+        409,
+        `Tool result "${submitted.name}" (${submitted.id}) does not match an unanswered pending tool call in this session.`,
+      );
+    }
+    seenIds.add(submitted.id);
+  }
+
+  return undefined;
 }
 
 async function ensureAdkSession(
@@ -134,6 +241,7 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
         maxTotalMediaBytes: config.maxTotalMediaBytes,
         allowedImageMimeTypes: config.allowedImageMimeTypes,
         allowedAudioMimeTypes: config.allowedAudioMimeTypes,
+        allowedClientToolNames: config.allowedClientToolNames,
       });
     } catch (error: unknown) {
       if (error instanceof AdkRequestValidationError) {
@@ -165,6 +273,13 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
       (config.defaultMode === 'stateless' && resolvedSessionId === undefined) ||
       resolvedSessionId === undefined;
 
+    if (
+      useStateless &&
+      payload.messages.some((msg) => msg.role === 'tool' || msg.toolResult !== undefined)
+    ) {
+      return jsonErrorResponse(400, 'Tool results are not supported in stateless mode.');
+    }
+
     if (!useStateless && resolvedSessionId !== undefined && !hasResolveUserId) {
       return jsonErrorResponse(
         401,
@@ -185,11 +300,36 @@ export function createAdkWebHandler(config: AdkHandlerConfig): AdkWebHandler {
     const newMessage = buildAdkUserContent(payload.messages, useStateless);
 
     if (!useStateless && resolvedSessionId !== undefined) {
-      try {
-        await ensureAdkSession(config, runner, userId, resolvedSessionId, req, effectiveStateDelta);
-      } catch (error: unknown) {
-        config.onError?.(error, req);
-        return jsonErrorResponse(500, 'ADK session initialization failed.');
+      const submittedResponses = extractSubmittedFunctionResponses(newMessage);
+      if (submittedResponses.length > 0) {
+        try {
+          const verificationError = await verifyPendingFunctionCalls(
+            runner,
+            userId,
+            resolvedSessionId,
+            submittedResponses,
+          );
+          if (verificationError) {
+            return verificationError;
+          }
+        } catch (error: unknown) {
+          config.onError?.(error, req);
+          return jsonErrorResponse(500, 'ADK session verification failed.');
+        }
+      } else {
+        try {
+          await ensureAdkSession(
+            config,
+            runner,
+            userId,
+            resolvedSessionId,
+            req,
+            effectiveStateDelta,
+          );
+        } catch (error: unknown) {
+          config.onError?.(error, req);
+          return jsonErrorResponse(500, 'ADK session initialization failed.');
+        }
       }
     }
 

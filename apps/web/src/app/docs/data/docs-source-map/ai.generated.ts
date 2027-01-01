@@ -6,8 +6,8 @@ import type { DocsSourceEntry } from '../docs-source-map.generated';
 export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   '/docs/ai/adk-ssr': {
     sourcePath: 'libs/ai/adk/src/adk-web-handler.ts',
-    startLine: 122,
-    endLine: 389,
+    startLine: 229,
+    endLine: 529,
   },
   '/docs/ai/ai-forms': {
     sourcePath: 'libs/ai/forms/src/fns/inject-ai-form-autofill.ts',
