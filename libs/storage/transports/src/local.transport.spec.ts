@@ -952,4 +952,73 @@ describe('LocalStorageTransport', () => {
     unsubD2();
     unsubs.forEach((u) => u());
   });
+
+  it('should run fallback readMany, writeMany, and deleteMany concurrently while serializing duplicate-key writes', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const transport = TestBed.inject(LocalStorageTransport);
+
+    const store = new Map<string, unknown>();
+    let readInFlight = 0;
+    let maxReadInFlight = 0;
+    let writeInFlight = 0;
+    let maxWriteInFlight = 0;
+    let deleteInFlight = 0;
+    let maxDeleteInFlight = 0;
+    const dupWriteOrder: unknown[] = [];
+
+    const minimalTransport = {
+      read: vi.fn(async <T>(key: string) => {
+        readInFlight++;
+        maxReadInFlight = Math.max(maxReadInFlight, readInFlight);
+        const delayMs = key === 'a' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        readInFlight--;
+        return store.get(key) as T | undefined;
+      }),
+      write: vi.fn(async <T>(key: string, data: T) => {
+        writeInFlight++;
+        maxWriteInFlight = Math.max(maxWriteInFlight, writeInFlight);
+        const delayMs = key === 'dup' && data === 'first' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        writeInFlight--;
+        if (key === 'dup') {
+          dupWriteOrder.push(data);
+        }
+        store.set(key, data);
+      }),
+      delete: vi.fn(async (key: string) => {
+        deleteInFlight++;
+        maxDeleteInFlight = Math.max(maxDeleteInFlight, deleteInFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        deleteInFlight--;
+        store.delete(key);
+      }),
+    };
+
+    vi.spyOn(transport as any, 'resolveTransport').mockReturnValue(minimalTransport);
+
+    await transport.writeMany(
+      [
+        ['dup', 'first'],
+        ['a', 1],
+        ['b', 2],
+        ['dup', 'second'],
+      ],
+      { storageType: 'memory' },
+    );
+    expect(maxWriteInFlight).toBe(3);
+    expect(dupWriteOrder).toEqual(['first', 'second']);
+    expect(store.get('dup')).toBe('second');
+
+    const values = await transport.readMany(['a', 'b', 'dup', 'missing'], {
+      storageType: 'memory',
+    });
+    expect(values).toEqual([1, 2, 'second', undefined]);
+    expect(maxReadInFlight).toBe(4);
+
+    await transport.deleteMany(['a', 'b', 'dup'], { storageType: 'memory' });
+    expect(maxDeleteInFlight).toBe(3);
+    expect(store.size).toBe(0);
+  });
 });

@@ -726,4 +726,98 @@ describe('WebStorageTransport', () => {
       unsubSession();
     });
   });
+
+  it('should read entries() concurrently while preserving order and skipping corrupted items', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const asyncCrypto = {
+      encrypt: vi.fn(async (plain: string) => `enc:${plain}`),
+      decrypt: vi.fn(async (raw: string) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const delayMs = raw.includes('"id":1') ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight--;
+        if (!raw.startsWith('enc:')) {
+          throw new Error('corrupt');
+        }
+        return raw.slice(4);
+      }),
+    };
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport('secret', undefined, { crypto: asyncCrypto });
+      localStore['ns:k1'] = 'enc:{"id":1}';
+      localStore['ns:bad'] = 'corrupt';
+      localStore['ns:k2'] = 'enc:{"id":2}';
+      localStore['ns:k3'] = 'enc:{"id":3}';
+
+      const entries = await transport.entries<{ id: number }>({ encrypt: true, prefix: 'ns' });
+      expect(entries).toEqual([
+        ['k1', { id: 1 }],
+        ['k2', { id: 2 }],
+        ['k3', { id: 3 }],
+      ]);
+      expect(maxInFlight).toBe(4);
+    });
+  });
+
+  it('should run writeMany() local notifications concurrently across distinct keys while serializing duplicate keys', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const asyncSerializer = {
+      name: 'async-ser',
+      serialize: vi.fn((data: unknown) => JSON.stringify(data)),
+      deserialize: vi.fn(async (text: string) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const parsed = JSON.parse(text) as { step: string };
+        // Give the first duplicate write a longer delay than the second
+        const delayMs = parsed.step === 'dup-1' ? 20 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight--;
+        return parsed;
+      }),
+    };
+
+    await TestBed.runInInjectionContext(async () => {
+      const transport = new WebStorageTransport(undefined, undefined, {
+        serializers: [asyncSerializer],
+      });
+      const dupEvents: Array<{ step: string }> = [];
+      const otherEvents: Array<{ step: string }> = [];
+
+      const unsubDup = transport.onChange<{ step: string }>(
+        'dup',
+        (val) => {
+          if (val) dupEvents.push(val);
+        },
+        { serializer: 'async-ser' },
+      );
+      const unsubOther = transport.onChange<{ step: string }>(
+        'other',
+        (val) => {
+          if (val) otherEvents.push(val);
+        },
+        { serializer: 'async-ser' },
+      );
+
+      await transport.writeMany(
+        [
+          ['dup', { step: 'dup-1' }],
+          ['other', { step: 'other-1' }],
+          ['dup', { step: 'dup-2' }],
+        ],
+        { serializer: 'async-ser' },
+      );
+
+      expect(maxInFlight).toBe(2);
+      expect(dupEvents).toEqual([{ step: 'dup-1' }, { step: 'dup-2' }]);
+      expect(otherEvents).toEqual([{ step: 'other-1' }]);
+      expect(await transport.read('dup', { serializer: 'async-ser' })).toEqual({ step: 'dup-2' });
+
+      unsubDup();
+      unsubOther();
+    });
+  });
 });

@@ -23,6 +23,7 @@ import { CacheApiTransport } from './cache-api.transport';
 import { WorkerStorageTransport } from './worker.transport';
 import { InMemoryStorageTransport } from './in-memory.transport';
 import { cloneStorageValue } from './clone-storage-value';
+import { runKeyedBatch } from './run-keyed-batch';
 
 const WORKER_TOON_SERIALIZER: StorageSerializerStrategy = {
   name: 'toon',
@@ -627,11 +628,7 @@ export class LocalStorageTransport implements StorageTransport {
     if (transport.readMany) {
       return transport.readMany<T>(keys, mergedOptions);
     }
-    const results: Array<T | undefined> = [];
-    for (const key of keys) {
-      results.push(await transport.read<T>(key, mergedOptions));
-    }
-    return results;
+    return Promise.all(keys.map((key) => transport.read<T>(key, mergedOptions)));
   }
 
   async writeMany<T = unknown>(
@@ -649,9 +646,11 @@ export class LocalStorageTransport implements StorageTransport {
     if (transport.writeMany) {
       await transport.writeMany<T>(entries, mergedOptions);
     } else {
-      for (const [key, data] of entries) {
-        await transport.write<T>(key, data, mergedOptions);
-      }
+      await runKeyedBatch(
+        entries,
+        ([key]) => key,
+        ([key, data]) => transport.write<T>(key, data, mergedOptions),
+      );
     }
     if (this.shouldUseAsyncChangeSync(mergedOptions.storageType) && entries.length > 0) {
       const uniqueKeys = new Set<string>();
@@ -676,9 +675,7 @@ export class LocalStorageTransport implements StorageTransport {
     if (transport.deleteMany) {
       await transport.deleteMany(keys, mergedOptions);
     } else {
-      for (const key of keys) {
-        await transport.delete(key, mergedOptions);
-      }
+      await Promise.all(keys.map((key) => transport.delete(key, mergedOptions)));
     }
     if (this.shouldUseAsyncChangeSync(mergedOptions.storageType) && keys.length > 0) {
       const uniqueKeys = new Set<string>();
