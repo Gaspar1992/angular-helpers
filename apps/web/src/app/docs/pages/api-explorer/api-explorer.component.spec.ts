@@ -974,4 +974,41 @@ describe('ApiExplorerComponent', () => {
     fixture.detectChanges();
     expect(navigateSpy).not.toHaveBeenCalled();
   });
+
+  it('defers URL canonicalization when a router navigation is in progress and cancels pending sync on destroy', () => {
+    vi.useFakeTimers();
+    setup({}, AngularVersion.v22);
+    const router = TestBed.inject(Router) as Router & {
+      currentNavigation?: () => unknown;
+    };
+    router.currentNavigation = () => ({ id: 1 });
+
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ exp: '1', v: '21' }));
+    fixture.detectChanges();
+
+    // Does not call router.navigate synchronously while currentNavigation() is active
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(0);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          status: 'experimental',
+          exp: null,
+        }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+
+    // Destroying the component before the deferred sync fires cancels it cleanly
+    navigateSpy.mockClear();
+    queryParamMap$.next(convertToParamMap({ exp: '1', v: '22' }));
+    fixture.destroy();
+    vi.advanceTimersByTime(0);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
 });

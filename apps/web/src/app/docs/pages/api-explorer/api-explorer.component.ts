@@ -875,7 +875,11 @@ export class ApiExplorerComponent {
       !this.matchesCanonicalParam(rawSortParams, canonicalSort);
 
     if (needsUrlCanonicalization) {
-      this.syncFiltersToUrl();
+      if (this.router.currentNavigation?.()) {
+        this.scheduleUrlSync(0);
+      } else {
+        this.syncFiltersToUrl();
+      }
     }
   }
 
@@ -886,12 +890,12 @@ export class ApiExplorerComponent {
     }
   }
 
-  private scheduleUrlSync(): void {
+  private scheduleUrlSync(delayMs = SEARCH_URL_SYNC_DEBOUNCE_MS): void {
     this.clearPendingUrlSync();
     this.urlSyncTimer = setTimeout(() => {
       this.urlSyncTimer = null;
       this.syncFiltersToUrl();
-    }, SEARCH_URL_SYNC_DEBOUNCE_MS);
+    }, delayMs);
   }
 
   private syncFiltersToUrl(): void {
