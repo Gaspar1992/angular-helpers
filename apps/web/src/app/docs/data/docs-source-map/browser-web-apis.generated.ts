@@ -401,12 +401,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/browser-web-apis/web-locks': {
     sourcePath: 'libs/browser-web-apis/system/src/services/web-locks.service.ts',
-    startLine: 47,
-    endLine: 95,
+    startLine: 48,
+    endLine: 113,
     fnSource: {
       sourcePath: 'libs/browser-web-apis/system/src/fns/inject-web-locks.ts',
-      startLine: 52,
-      endLine: 141,
+      startLine: 71,
+      endLine: 178,
     },
   },
   '/docs/browser-web-apis/web-nfc': {

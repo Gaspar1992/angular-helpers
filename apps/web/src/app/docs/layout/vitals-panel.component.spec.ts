@@ -312,6 +312,31 @@ describe('VitalsPanelComponent', () => {
       const content = fixture.nativeElement.querySelector('#vitals-panel-content') as HTMLElement;
       expect(content.classList.contains('vitals-content-inline')).toBe(true);
     });
+
+    it('should expose tooltip and toggle compact below-xl label class based on compactBelowXl input', () => {
+      mockInject.mockReturnValue(createMockRef());
+      setup();
+
+      const toggleBtn = fixture.nativeElement.querySelector(
+        'button.vitals-toggle',
+      ) as HTMLButtonElement;
+      const label = toggleBtn.querySelector('.vitals-toggle-label') as HTMLSpanElement;
+
+      expect(toggleBtn.getAttribute('title')).toBe('Core Web Vitals');
+      expect(label.textContent?.trim()).toBe('Vitals');
+      expect(label.classList.contains('vitals-toggle-label-xl')).toBe(false);
+
+      fixture.componentRef.setInput('compactBelowXl', true);
+      fixture.detectChanges();
+
+      expect(label.classList.contains('vitals-toggle-label-xl')).toBe(true);
+      expect(toggleBtn.textContent?.trim()).toBe('Vitals');
+
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.nativeElement.querySelector('#vitals-panel-content')).toBeTruthy();
+    });
   });
 
   // ---------- Scenario 6: Text Rating Labels (WCAG 1.4.1 Use of Color) ----------

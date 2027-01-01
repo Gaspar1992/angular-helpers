@@ -42,6 +42,25 @@ export const ALL_API_STATUSES: readonly ApiStabilityStatus[] = [
 
 export const DEFAULT_API_STATUSES: readonly ApiStabilityStatus[] = ['stable', 'experimental'];
 
+const API_STATUS_LABELS: Readonly<Record<ApiStabilityStatus, string>> = {
+  stable: 'Stable',
+  experimental: 'Experimental',
+  deprecated: 'Deprecated',
+};
+
+const API_STATUS_TITLES: Readonly<Record<ApiStabilityStatus, string>> = {
+  stable: 'Include stable, production-ready APIs',
+  experimental: 'Include experimental Web Platform APIs',
+  deprecated: 'Include deprecated APIs (hidden by default)',
+};
+
+export interface ApiStatusOption {
+  readonly id: ApiStabilityStatus;
+  readonly label: string;
+  readonly title: string;
+  readonly count: number;
+}
+
 const VALID_API_STATUS_SET = new Set<string>(ALL_API_STATUSES);
 
 export interface ApiCatalogEntry {
@@ -187,6 +206,28 @@ export function buildSymbolKindOptionsForVersion(
     const count = counts.get(id) ?? 0;
     return count > 0 ? [{ id, label: API_SYMBOL_KIND_LABELS[id], count }] : [];
   });
+}
+
+export function buildStatusOptionsForVersion(
+  version: AngularVersion,
+  entries: readonly ApiCatalogEntry[] = buildApiCatalogForVersion(version),
+): readonly ApiStatusOption[] {
+  const counts: Record<ApiStabilityStatus, number> = {
+    stable: 0,
+    experimental: 0,
+    deprecated: 0,
+  };
+
+  for (const entry of entries) {
+    counts[entry.status] += 1;
+  }
+
+  return ALL_API_STATUSES.map((id) => ({
+    id,
+    label: API_STATUS_LABELS[id],
+    title: API_STATUS_TITLES[id],
+    count: counts[id],
+  }));
 }
 
 export function parseStatusParam(

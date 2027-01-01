@@ -10,6 +10,16 @@ import {
   sortSemverTagsDesc,
 } from './lib/release-notes.mjs';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
+import { validatePackumentReadme } from './package-metadata-checks.mjs';
+
+const DEFAULT_NPM_REGISTRY_URL = 'https://registry.npmjs.org';
+const DEFAULT_PACKUMENT_RETRIES = 5;
+const DEFAULT_PACKUMENT_RETRY_DELAY_MS = 2000;
+const DEFAULT_PACKUMENT_TIMEOUT_MS = 10_000;
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /**
  * Discovers all non-private `@angular-helpers/*` packages and orders them topologically
@@ -177,15 +187,10 @@ export function resolveReleaseAssetPaths(pkg, name, version, distRoot = 'dist') 
   return { stagingDir, tarballPath, checksumsPath };
 }
 
-export function buildNpmPublishArgs(version, isDryRunOrTarball = false, tarballPath = undefined) {
-  const isTarballOnly = typeof isDryRunOrTarball === 'string';
-  const dryRun = isTarballOnly ? false : Boolean(isDryRunOrTarball);
-  const tarball = isTarballOnly ? isDryRunOrTarball : tarballPath;
+export function buildNpmPublishArgs(version, isDryRun = false) {
+  const dryRun = Boolean(isDryRun);
 
   const args = ['publish'];
-  if (tarball) {
-    args.push(tarball);
-  }
   if (!dryRun) {
     args.push('--provenance');
   }
@@ -197,6 +202,103 @@ export function buildNpmPublishArgs(version, isDryRunOrTarball = false, tarballP
     args.push('--dry-run');
   }
   return args;
+}
+
+/**
+ * Fetches the published npm packument after `npm publish` and asserts that the
+ * new version is visible, `readme` and `readmeFilename` are non-empty, and all
+ * `REQUIRED_README_DISCOVERY_URLS` are present. Retries briefly to tolerate npm
+ * registry CDN propagation delays.
+ *
+ * @param {string} name
+ * @param {string} version
+ * @param {{
+ *   fetchImpl?: typeof fetch;
+ *   registryUrl?: string;
+ *   retries?: number;
+ *   retryDelayMs?: number;
+ *   timeoutMs?: number;
+ *   sleep?: (ms: number) => Promise<void>;
+ *   logger?: Pick<Console, 'log' | 'warn' | 'error'>;
+ * }} [options]
+ */
+export async function verifyPublishedPackument(name, version, options = {}) {
+  const {
+    fetchImpl = globalThis.fetch,
+    registryUrl = DEFAULT_NPM_REGISTRY_URL,
+    retries = DEFAULT_PACKUMENT_RETRIES,
+    retryDelayMs = DEFAULT_PACKUMENT_RETRY_DELAY_MS,
+    timeoutMs = DEFAULT_PACKUMENT_TIMEOUT_MS,
+    sleep = defaultSleep,
+    logger = console,
+  } = options;
+
+  const tag = `${name}@${version}`;
+  const packumentUrl = `${registryUrl.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
+  let lastErrors = [];
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetchImpl(packumentUrl, {
+        headers: {
+          accept: 'application/json',
+          'cache-control': 'no-cache',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      if (!res.ok) {
+        lastErrors = [`Registry responded with HTTP ${res.status} for ${packumentUrl}.`];
+      } else {
+        const packument = await res.json();
+        const versionDoc = packument?.versions?.[version];
+        if (!versionDoc) {
+          lastErrors = [`Published version ${tag} is not yet visible in npm packument.`];
+        } else {
+          const readme =
+            typeof packument?.readme === 'string' && packument.readme.trim().length > 0
+              ? packument.readme
+              : typeof versionDoc?.readme === 'string'
+                ? versionDoc.readme
+                : '';
+          const readmeFilename =
+            typeof packument?.readmeFilename === 'string' &&
+            packument.readmeFilename.trim().length > 0
+              ? packument.readmeFilename
+              : typeof versionDoc?.readmeFilename === 'string'
+                ? versionDoc.readmeFilename
+                : '';
+
+          const validation = validatePackumentReadme(
+            tag,
+            { readme, readmeFilename },
+            { requireReadmeFilename: true },
+          );
+          if (validation.ok) {
+            logger.log(`✅ Verified npm packument README and discovery links for ${tag}`);
+            return { ok: true, readmeFilename: readmeFilename.trim() };
+          }
+          lastErrors = validation.errors;
+        }
+      }
+    } catch (err) {
+      lastErrors = [
+        `Failed to fetch npm packument for ${tag}: ${err instanceof Error ? err.message : String(err)}`,
+      ];
+    }
+
+    if (attempt < retries) {
+      const delayMs = retryDelayMs * 2 ** attempt;
+      logger.log(
+        `⏳ Waiting for npm packument propagation for ${tag} (attempt ${attempt + 1}/${retries + 1}): ${lastErrors.join('; ')}`,
+      );
+      if (delayMs > 0) {
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  throw new Error(`Post-publish packument verification failed for ${tag}: ${lastErrors.join(' ')}`);
 }
 
 export function buildGhReleaseArgs({ tag, releaseNotes, isPrerelease, assetPaths = [] }) {
@@ -230,6 +332,12 @@ export async function main(options = {}) {
     fsImpl = fs,
     logger = console,
     writeOutput = writeGithubOutput,
+    fetchImpl = globalThis.fetch,
+    registryUrl = DEFAULT_NPM_REGISTRY_URL,
+    packumentRetries = DEFAULT_PACKUMENT_RETRIES,
+    packumentRetryDelayMs = DEFAULT_PACKUMENT_RETRY_DELAY_MS,
+    packumentTimeoutMs = DEFAULT_PACKUMENT_TIMEOUT_MS,
+    sleep = defaultSleep,
   } = options;
 
   const packages = providedPackages ?? getPublishPackages(rootDir);
@@ -310,9 +418,9 @@ export async function main(options = {}) {
             );
           }
           logger.log(
-            `📤 Publishing ${tag} tarball (${relativeTarballPath}) with Provenance (dist-tag: ${distTag})...`,
+            `📤 Publishing ${tag} from ${distPath} with Provenance (dist-tag: ${distTag})...`,
           );
-          const pubRes = await runCmd('npm', buildNpmPublishArgs(version, false, tarballPath), {
+          const pubRes = await runCmd('npm', buildNpmPublishArgs(version, false), {
             cwd: distPath,
             echoStdout: true,
             echoStderr: true,
@@ -323,6 +431,15 @@ export async function main(options = {}) {
             isPublished = true;
             publishedPackages.push(pkg);
             publishedTarballs.add(relativeTarballPath);
+            await verifyPublishedPackument(name, version, {
+              fetchImpl,
+              registryUrl,
+              retries: packumentRetries,
+              retryDelayMs: packumentRetryDelayMs,
+              timeoutMs: packumentTimeoutMs,
+              sleep,
+              logger,
+            });
           } else {
             throw new Error(
               `Failed to publish ${tag} (exit ${pubRes.code}): ${pubRes.stderr}. Aborting remaining packages.`,
