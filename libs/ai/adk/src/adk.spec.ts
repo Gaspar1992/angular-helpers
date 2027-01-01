@@ -568,7 +568,7 @@ describe('@angular-helpers/ai/adk', () => {
         parts: [{ text: 'System: Return JSON\n\nUser: Check status' }],
       });
 
-      // Stateless forced via stateless: true even if sessionId is sent
+      // Stateless forced via stateless: true even if sessionId is sent; unauthenticated stateDelta is ignored
       const res2 = await handler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -576,6 +576,7 @@ describe('@angular-helpers/ai/adk', () => {
           body: JSON.stringify({
             prompt: 'Single turn',
             sessionId: 'ignored-session',
+            stateDelta: { injected: true },
             stateless: true,
           }),
         }),
@@ -584,7 +585,143 @@ describe('@angular-helpers/ai/adk', () => {
       expect(res2.status).toBe(200);
       expect(await readSseFrames(res2)).toEqual([{ text: '{"ok":true}' }, '[DONE]']);
       expect(runEphemeralSpy).toHaveBeenCalledTimes(2);
+      expect(runEphemeralSpy.mock.calls[1][0].stateDelta).toBeUndefined();
       expect(runAsyncSpy).not.toHaveBeenCalled();
+    });
+
+    it('fails closed with HTTP 401 on stateful requests when resolveUserId is omitted', async () => {
+      const runAsyncSpy = vi.fn();
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'ephemeral ok' }] } });
+      });
+
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const handler = createAdkWebHandler({ runner });
+
+      // Stateful via body sessionId fails closed with HTTP 401
+      const bodySessionRes = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'shared-session',
+            prompt: 'Hello',
+            stream: false,
+          }),
+        }),
+      );
+      expect(bodySessionRes.status).toBe(401);
+      expect(await bodySessionRes.json()).toEqual({
+        error: 'Unauthorized: stateful ADK sessions require a configured resolveUserId.',
+      });
+
+      // Stateful via x-adk-session-id header also fails closed with HTTP 401
+      const headerSessionRes = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-adk-session-id': 'header-session',
+          },
+          body: JSON.stringify({ prompt: 'Hello', stream: false }),
+        }),
+      );
+      expect(headerSessionRes.status).toBe(401);
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+      expect(runEphemeralSpy).not.toHaveBeenCalled();
+
+      // Stateless request without sessionId still succeeds with HTTP 200
+      const statelessRes = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: 'Hello', stream: false }),
+        }),
+      );
+      expect(statelessRes.status).toBe(200);
+      expect(await statelessRes.json()).toEqual({ text: 'ephemeral ok' });
+      expect(runEphemeralSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('prevents cross-user session disclosure and stateDelta poisoning with InMemoryRunner when resolveUserId is omitted', async () => {
+      class EchoHistoryLlm extends BaseLlm {
+        static override readonly supportedModels = ['echo-history'];
+
+        override async *generateContentAsync(
+          llmRequest: LlmRequest,
+        ): AsyncGenerator<LlmResponse, void> {
+          const allText = (llmRequest.contents ?? [])
+            .flatMap((c) => c.parts ?? [])
+            .map((p) => ('text' in p && typeof p.text === 'string' ? p.text : ''))
+            .join(' | ');
+          yield {
+            content: { role: 'model', parts: [{ text: allText }] },
+            turnComplete: true,
+          };
+        }
+
+        override async connect(): Promise<never> {
+          throw new Error('Not supported');
+        }
+      }
+
+      const runner = new InMemoryRunner({
+        appName: 'adk-idor-verify',
+        agent: new LlmAgent({
+          name: 'probe_agent',
+          model: new EchoHistoryLlm({ model: 'echo-history' }),
+        }),
+      });
+
+      await runner.sessionService.createSession({
+        appName: 'adk-idor-verify',
+        userId: 'anonymous',
+        sessionId: 'shared-session-probe',
+      });
+
+      const handler = createAdkWebHandler({ runner, maxLlmCalls: 3 });
+
+      const res1 = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'shared-session-probe',
+            messages: [{ role: 'user', content: 'Client A note: ADK-SESSION-PROBE-MARKER-1' }],
+            stream: false,
+          }),
+        }),
+      );
+      const res2 = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'shared-session-probe',
+            messages: [{ role: 'user', content: 'Client B follow-up probe' }],
+            stateDelta: { probeStateKey: 'CLIENT-B-MUTATED-STATE' },
+            stream: false,
+          }),
+        }),
+      );
+
+      expect(res1.status).toBe(401);
+      expect(res2.status).toBe(401);
+
+      const res2Text = await res2.text();
+      expect(res2Text).not.toContain('ADK-SESSION-PROBE-MARKER-1');
+
+      const session = await runner.sessionService.getSession({
+        appName: 'adk-idor-verify',
+        userId: 'anonymous',
+        sessionId: 'shared-session-probe',
+      });
+      expect(session?.state['probeStateKey']).toBeUndefined();
+      expect(session?.events).toHaveLength(0);
     });
 
     it('propagates AbortSignal to runner.runAsync and cancels generator on client disconnect', async () => {
@@ -613,7 +750,7 @@ describe('@angular-helpers/ai/adk', () => {
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
 
-      const handler = createAdkWebHandler({ runner });
+      const handler = createAdkWebHandler({ runner, resolveUserId: () => 'test-user' });
       const clientAbort = new AbortController();
 
       const response = await handler(
@@ -928,6 +1065,7 @@ describe('@angular-helpers/ai/adk', () => {
 
       const handler = createAdkWebHandler({
         runner: async () => nonStreamRunner,
+        resolveUserId: () => 'test-user',
         resolveSessionId: (_req, payload) => payload.sessionId ?? 'resolved-sess',
         onError,
       });
@@ -1031,7 +1169,7 @@ describe('@angular-helpers/ai/adk', () => {
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
 
-      const webHandler = createAdkWebHandler({ runner });
+      const webHandler = createAdkWebHandler({ runner, resolveUserId: () => 'test-user' });
       const provider = createAdkProxyProvider({
         url: 'http://localhost/api/ai/adk',
         fetch: (input, init) => webHandler(new Request(input, init)),
@@ -1064,7 +1202,10 @@ describe('@angular-helpers/ai/adk', () => {
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
 
-      const webHandler = createAdkWebHandler({ runner: errorEventRunner });
+      const webHandler = createAdkWebHandler({
+        runner: errorEventRunner,
+        resolveUserId: () => 'test-user',
+      });
 
       // Direct non-streaming HTTP check returns HTTP 502 JSON error
       const directRes = await webHandler(
@@ -1113,7 +1254,10 @@ describe('@angular-helpers/ai/adk', () => {
         } as AdkRunnerLike['runAsync'],
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
-      const throwingHandler = createAdkWebHandler({ runner: throwingRunner });
+      const throwingHandler = createAdkWebHandler({
+        runner: throwingRunner,
+        resolveUserId: () => 'test-user',
+      });
       const throwingProvider = createAdkProxyProvider({
         url: 'http://localhost/api/ai/adk',
         maxRetries: 0,
@@ -1218,7 +1362,7 @@ describe('@angular-helpers/ai/adk', () => {
       });
 
       const runner = new InMemoryRunner({ agent, appName: 'hitl-test-app' });
-      const webHandler = createAdkWebHandler({ runner });
+      const webHandler = createAdkWebHandler({ runner, resolveUserId: () => 'test-user' });
 
       const observedToolResults: AiWireToolResult[] = [];
       const provider = createAdkProxyProvider({
@@ -1366,7 +1510,7 @@ describe('@angular-helpers/ai/adk', () => {
       };
 
       // Default ensureSession creates missing session once and reuses it on turn 2
-      const handler = createAdkWebHandler({ runner });
+      const handler = createAdkWebHandler({ runner, resolveUserId: () => 'test-user' });
       await handler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -1382,14 +1526,18 @@ describe('@angular-helpers/ai/adk', () => {
       expect(createSession).toHaveBeenCalledTimes(1);
       expect(createSession).toHaveBeenCalledWith({
         appName: 'bootstrap-app',
-        userId: 'anonymous',
+        userId: 'test-user',
         sessionId: 'auto-1',
       });
 
       // ensureSession: false skips sessionService calls
       createSession.mockClear();
       getSession.mockClear();
-      const optOutHandler = createAdkWebHandler({ runner, ensureSession: false });
+      const optOutHandler = createAdkWebHandler({
+        runner,
+        resolveUserId: () => 'test-user',
+        ensureSession: false,
+      });
       await optOutHandler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -1401,7 +1549,11 @@ describe('@angular-helpers/ai/adk', () => {
 
       // Custom ensureSession callback receives full context
       const customEnsure = vi.fn();
-      const customHandler = createAdkWebHandler({ runner, ensureSession: customEnsure });
+      const customHandler = createAdkWebHandler({
+        runner,
+        resolveUserId: () => 'test-user',
+        ensureSession: customEnsure,
+      });
       await customHandler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -1416,7 +1568,7 @@ describe('@angular-helpers/ai/adk', () => {
       expect(customEnsure).toHaveBeenCalledWith(
         expect.objectContaining({
           runner,
-          userId: 'anonymous',
+          userId: 'test-user',
           sessionId: 'auto-3',
           stateDelta: { role: 'editor' },
         }),
@@ -1440,7 +1592,10 @@ describe('@angular-helpers/ai/adk', () => {
         } as AdkRunnerLike['runAsync'],
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
-      const raceHandler = createAdkWebHandler({ runner: racingRunner });
+      const raceHandler = createAdkWebHandler({
+        runner: racingRunner,
+        resolveUserId: () => 'test-user',
+      });
       const raceRes = await raceHandler(
         new Request('http://localhost/api/ai/adk', {
           method: 'POST',
@@ -1463,6 +1618,7 @@ describe('@angular-helpers/ai/adk', () => {
 
       const webHandler = createAdkWebHandler({
         runner,
+        resolveUserId: () => 'test-user',
         maxMediaPartBytes: 16,
         maxTotalMediaBytes: 24,
         maxPartsPerMessage: 4,
@@ -1717,7 +1873,10 @@ describe('@angular-helpers/ai/adk', () => {
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
 
-      const expressHandler = createAdkExpressHandler({ runner });
+      const expressHandler = createAdkExpressHandler({
+        runner,
+        resolveUserId: () => 'test-user',
+      });
       const { req, res, resEmitter, getStatus, getHeaders, getBody } = createMockExpressPair({
         body: { sessionId: 'exp-1', prompt: 'Hi' },
       });
@@ -1750,7 +1909,10 @@ describe('@angular-helpers/ai/adk', () => {
         runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
       };
 
-      const expressHandler = createAdkExpressHandler({ runner });
+      const expressHandler = createAdkExpressHandler({
+        runner,
+        resolveUserId: () => 'test-user',
+      });
       const { req, res, resEmitter } = createMockExpressPair({
         rawBody: JSON.stringify({ sessionId: 'exp-abort', prompt: 'Keep streaming' }),
       });
@@ -1927,6 +2089,50 @@ describe('@angular-helpers/ai/adk', () => {
       } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }
+    });
+
+    it('inherits HTTP 401 fail-closed behavior for unauthenticated stateful requests', async () => {
+      const runAsyncSpy = vi.fn();
+      const runEphemeralSpy = vi.fn(async function* () {
+        yield makeEvent({ content: { role: 'model', parts: [{ text: 'Stateless Express' }] } });
+      });
+
+      const runner: AdkRunnerLike = {
+        runAsync: runAsyncSpy as unknown as AdkRunnerLike['runAsync'],
+        runEphemeral: runEphemeralSpy as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const expressHandler = createAdkExpressHandler({ runner });
+      const statefulPair = createMockExpressPair({
+        body: { sessionId: 'exp-unauth', prompt: 'Hi', stream: false },
+      });
+      const statefulDone = new Promise<void>((resolve) => {
+        statefulPair.resEmitter.once('finish', () => resolve());
+      });
+
+      expressHandler(statefulPair.req, statefulPair.res, vi.fn());
+      await statefulDone;
+
+      expect(statefulPair.getStatus()).toBe(401);
+      expect(JSON.parse(statefulPair.getBody())).toEqual({
+        error: 'Unauthorized: stateful ADK sessions require a configured resolveUserId.',
+      });
+      expect(runAsyncSpy).not.toHaveBeenCalled();
+
+      // Stateless request without sessionId succeeds
+      const statelessPair = createMockExpressPair({
+        body: { prompt: 'Hi stateless', stream: false },
+      });
+      const statelessDone = new Promise<void>((resolve) => {
+        statelessPair.resEmitter.once('finish', () => resolve());
+      });
+
+      expressHandler(statelessPair.req, statelessPair.res, vi.fn());
+      await statelessDone;
+
+      expect(statelessPair.getStatus()).toBe(200);
+      expect(JSON.parse(statelessPair.getBody())).toEqual({ text: 'Stateless Express' });
+      expect(runEphemeralSpy).toHaveBeenCalledTimes(1);
     });
   });
 
