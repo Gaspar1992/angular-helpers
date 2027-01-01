@@ -4,6 +4,7 @@ import {
   checkBilingualBlogCoverage,
   checkBlogFrontmatterParity,
   checkLibraryExportCoverage,
+  checkTypeMemberCoverage,
 } from './lib/docs-consistency-coverage.ts';
 
 describe('checkLibraryExportCoverage', () => {
@@ -307,5 +308,150 @@ describe('checkBlogFrontmatterParity', () => {
     assert.match(mismatchIssues[0].message, /BLOG_POSTS title "Posts Data Title"/);
     assert.match(mismatchIssues[1].message, /frontmatter channel "experimental"/);
     assert.match(mismatchIssues[2].message, /frontmatter lang "es"/);
+  });
+});
+
+describe('checkTypeMemberCoverage', () => {
+  const docsByLibrary = {
+    storage: {
+      file: 'apps/web/src/app/docs/data/storage.data.ts',
+      corpus:
+        'read\nwrite\ndelete\nreadMany\nwriteMany\ndeleteMany\nclear\nkeys\nvalues\nentries\nonChange',
+    },
+    yjs: {
+      file: 'apps/web/src/app/docs/data/yjs.data.ts',
+      corpus:
+        'canUndo\ncanRedo\nisPaused\nundoManagerSignal\nundoManager\nundo\nredo\nclear\nstopCapturing\npause\nresume',
+    },
+    security: {
+      file: 'apps/web/src/app/docs/data/security.data.ts',
+      corpus:
+        'timeoutMs\nwarningThresholdMs?\nautoClearStorage?\nautoClearClipboard?\nevents?\ncrossTab?',
+    },
+  };
+
+  it('passes when all public members on StorageTransport, YjsUndoRef, and SessionIdleConfig are documented', () => {
+    const result = checkTypeMemberCoverage({
+      trackedTypes: [
+        { pkg: 'storage', typeName: 'StorageTransport', docId: 'storage-transport' },
+        { pkg: 'yjs', typeName: 'YjsUndoRef', docId: 'inject-yjs-undo-manager' },
+        { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'session-idle' },
+      ],
+      docsByLibrary,
+      getTypeMembers: (spec) => {
+        if (spec.typeName === 'StorageTransport') {
+          return [
+            'read',
+            'write',
+            'delete',
+            'readMany',
+            'writeMany',
+            'deleteMany',
+            'clear',
+            'keys',
+            'values',
+            'entries',
+            'onChange',
+          ];
+        }
+        if (spec.typeName === 'YjsUndoRef') {
+          return [
+            'canUndo',
+            'canRedo',
+            'isPaused',
+            'undoManagerSignal',
+            'undoManager',
+            'undo',
+            'redo',
+            'clear',
+            'stopCapturing',
+            'pause',
+            'resume',
+          ];
+        }
+        return [
+          'timeoutMs',
+          'warningThresholdMs',
+          'autoClearStorage',
+          'autoClearClipboard',
+          'events',
+          'crossTab',
+        ];
+      },
+    });
+
+    assert.equal(result.issues.length, 0);
+    assert.equal(result.checkedTypes, 3);
+    assert.equal(result.checkedMembers, 28);
+  });
+
+  it('fails when omitting a tracked member on StorageTransport, YjsUndoRef, or SessionIdleConfig', () => {
+    const result = checkTypeMemberCoverage({
+      trackedTypes: [
+        { pkg: 'storage', typeName: 'StorageTransport', docId: 'storage-transport' },
+        { pkg: 'yjs', typeName: 'YjsUndoRef', docId: 'inject-yjs-undo-manager' },
+        { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'session-idle' },
+      ],
+      docsByLibrary,
+      getTypeMembers: (spec) => {
+        if (spec.typeName === 'StorageTransport') {
+          return ['read', 'write', 'delete', 'readMany', 'writeMany'];
+        }
+        if (spec.typeName === 'YjsUndoRef') {
+          return ['canUndo', 'isPaused', 'pause', 'resume'];
+        }
+        return ['timeoutMs', 'crossTab'];
+      },
+      getDocCorpus: (spec) => {
+        if (spec.typeName === 'StorageTransport') {
+          return 'read\nwrite\ndelete\nreadMany';
+        }
+        if (spec.typeName === 'YjsUndoRef') {
+          return 'canUndo\npause\nresume';
+        }
+        return 'timeoutMs';
+      },
+    });
+
+    assert.equal(result.checkedTypes, 3);
+    assert.equal(result.issues.length, 3);
+    assert.match(result.issues[0].message, /StorageTransport\.writeMany/);
+    assert.equal(result.issues[0].file, 'apps/web/src/app/docs/data/storage.data.ts');
+    assert.match(result.issues[1].message, /YjsUndoRef\.isPaused/);
+    assert.equal(result.issues[1].file, 'apps/web/src/app/docs/data/yjs.data.ts');
+    assert.match(result.issues[2].message, /SessionIdleConfig\.crossTab/);
+    assert.equal(result.issues[2].file, 'apps/web/src/app/docs/data/security.data.ts');
+  });
+
+  it('respects excludedMembers and reports unresolved types or missing doc entries', () => {
+    const result = checkTypeMemberCoverage({
+      trackedTypes: [
+        {
+          pkg: 'storage',
+          typeName: 'StorageTransport',
+          excludedMembers: new Set(['internalOnly']),
+        },
+        { pkg: 'yjs', typeName: 'MissingType' },
+        { pkg: 'security', typeName: 'SessionIdleConfig', docId: 'missing-doc' },
+      ],
+      docsByLibrary,
+      getTypeMembers: (spec) => {
+        if (spec.typeName === 'StorageTransport') {
+          return ['read', 'internalOnly'];
+        }
+        if (spec.typeName === 'MissingType') {
+          return null;
+        }
+        return ['timeoutMs'];
+      },
+      getDocCorpus: (spec) =>
+        spec.docId === 'missing-doc' ? null : docsByLibrary[spec.pkg].corpus,
+    });
+
+    assert.equal(result.checkedTypes, 1);
+    assert.equal(result.checkedMembers, 1);
+    assert.equal(result.issues.length, 2);
+    assert.match(result.issues[0].message, /Could not resolve tracked type "MissingType"/);
+    assert.match(result.issues[1].message, /Could not find documentation entry "missing-doc"/);
   });
 });
