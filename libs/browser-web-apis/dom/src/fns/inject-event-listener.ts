@@ -12,7 +12,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 
-import { type ElementInput } from '@angular-helpers/browser-web-apis/common';
+import type { ElementInput } from '@angular-helpers/browser-web-apis/common';
 
 /**
  * Options for `injectEventListener`, combining native `AddEventListenerOptions`

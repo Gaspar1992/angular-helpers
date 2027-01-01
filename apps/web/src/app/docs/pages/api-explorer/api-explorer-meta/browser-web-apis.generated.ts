@@ -786,6 +786,28 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     symbolKind: 'function',
   },
   {
+    route: '/docs/browser-web-apis/inject-focus-trap',
+    description:
+      'WCAG 2.2-compliant keyboard focus trap primitive for modals, dialogs, and drawers. Traps Tab and Shift+Tab navigation inside a target ElementInput across light DOM, open shadow roots, and slotted elements, with autoFocus, initialFocus, restoreFocus, and onEscape support.',
+    fnName: 'injectFocusTrap',
+    apiName: 'injectFocusTrap',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    symbolKind: 'function',
+  },
+  {
+    route: '/docs/browser-web-apis/inject-scroll-lock',
+    description:
+      'Reference-counted scroll lock primitive for modals, drawers, and nested overlays. Locks scrolling on document.documentElement (or a custom ElementInput) with automatic scrollbar-width padding-right compensation and DestroyRef cleanup.',
+    fnName: 'injectScrollLock',
+    apiName: 'injectScrollLock',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    symbolKind: 'function',
+  },
+  {
     route: '/docs/browser-web-apis/inject-view-transition',
     description:
       'SSR-safe, motion-accessible signal primitive wrapping document.startViewTransition() with Angular ApplicationRef.tick() render coordination, automatic prefers-reduced-motion: reduce bypass (WCAG 2.2 SC 2.3.3), CSS View Transitions Level 2 types support with safe Level 1 fallback, and automatic DestroyRef cleanup.',

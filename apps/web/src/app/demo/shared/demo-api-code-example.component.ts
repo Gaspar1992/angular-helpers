@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CodeBlockComponent } from '../../docs/shared/code-block/code-block.component';
-import { type DemoApiMode } from './api-mode-toggle.component';
+import type { DemoApiMode } from './api-mode-toggle.component';
 
 const DEFAULT_CONTAINER_CLASS = 'mt-8 animate-in fade-in slide-in-from-bottom-2 duration-500';
 

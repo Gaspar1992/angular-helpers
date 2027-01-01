@@ -374,9 +374,13 @@ export function generateLlmsTxt(rootDir = ROOT_DIR) {
   content += `
 ## Interactive Demos, Blog & Feeds
 
-- [Interactive Demos](${BASE_URL}/demo): Live interactive playgrounds for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, Core, Testing, and Schematics.
+- [Spanish Hub (\`/es\`)](${BASE_URL}/es): Spanish-language overview of all ${packages.length} packages, Angular 20–22 compatibility, and \`ng add\` onboarding.
+- [Interactive Demos](${BASE_URL}/demo): Live interactive playgrounds for Browser Web APIs, Security, Storage, Worker HTTP, OpenLayers, Yjs, AI, Core, Testing, and Schematics.
 - [Engineering Blog](${BASE_URL}/blog): Release notes, architecture deep-dives, migration guides, and Angular 20-22 LTS spotlights.
-- [RSS Feed](${BASE_URL}/rss.xml): Subscribe to new @angular-helpers articles and release announcements.
+- [RSS Feed (English)](${BASE_URL}/rss.xml): Subscribe to new @angular-helpers articles and release announcements in English.
+- [RSS Feed (Español)](${BASE_URL}/rss-es.xml): Subscribe to new @angular-helpers articles and release announcements in Spanish.
+- [JSON Feed (English)](${BASE_URL}/feed.json): JSON Feed 1.1 stream of English @angular-helpers articles.
+- [JSON Feed (Español)](${BASE_URL}/feed-es.json): JSON Feed 1.1 stream of Spanish @angular-helpers articles.
 
 ## Technical Specifications & Documentation
 
@@ -399,9 +403,13 @@ export function generateLlmsFullTxt(rootDir = ROOT_DIR) {
 ## Site & Discovery Links
 
 - Documentation Home: ${BASE_URL}
+- Spanish Hub: ${BASE_URL}/es
 - Interactive Demos: ${BASE_URL}/demo
 - Engineering Blog: ${BASE_URL}/blog
-- RSS Feed: ${BASE_URL}/rss.xml
+- RSS Feed (English): ${BASE_URL}/rss.xml
+- RSS Feed (Español): ${BASE_URL}/rss-es.xml
+- JSON Feed (English): ${BASE_URL}/feed.json
+- JSON Feed (Español): ${BASE_URL}/feed-es.json
 - Compact Index: ${BASE_URL}/llms.txt
 
 ---

@@ -123,9 +123,15 @@ function formatReleaseTag(version: string): string {
               <li>
                 <a
                   [routerLink]="item.path"
+                  [queryParams]="item.queryParams"
                   routerLinkActive="bg-primary/10 text-base-content"
                   ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: false }"
+                  [routerLinkActiveOptions]="{
+                    paths: 'subset',
+                    queryParams: 'ignored',
+                    matrixParams: 'ignored',
+                    fragment: 'ignored',
+                  }"
                   class="inline-block px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-base-content/75 no-underline rounded-md transition-colors hover:text-base-content hover:bg-base-content/[0.04] focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {{ item.label }}
@@ -141,6 +147,7 @@ function formatReleaseTag(version: string): string {
         <!-- Language Switcher Link (ES <-> EN) -->
         <a
           [routerLink]="languageSwitch().path"
+          [queryParams]="languageSwitch().queryParams"
           [attr.aria-label]="languageSwitch().ariaLabel"
           [attr.hreflang]="languageSwitch().hreflang"
           [attr.lang]="languageSwitch().hreflang"
@@ -261,9 +268,15 @@ function formatReleaseTag(version: string): string {
               <li>
                 <a
                   [routerLink]="item.path"
+                  [queryParams]="item.queryParams"
                   routerLinkActive="bg-primary/10 text-base-content"
                   ariaCurrentWhenActive="page"
-                  [routerLinkActiveOptions]="{ exact: false }"
+                  [routerLinkActiveOptions]="{
+                    paths: 'subset',
+                    queryParams: 'ignored',
+                    matrixParams: 'ignored',
+                    fragment: 'ignored',
+                  }"
                   class="flex items-center justify-between min-h-[48px] px-5 py-3.5 text-base font-medium text-base-content no-underline hover:bg-base-content/[0.05] active:bg-base-content/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                   (click)="closeMobileMenu()"
                 >
@@ -375,29 +388,45 @@ export class AppNavComponent {
   protected readonly githubUrl = GITHUB_REPO_URL;
   protected readonly releasesUrl = GITHUB_RELEASES_URL;
   protected readonly releaseLabel = formatReleaseTag(GENERATED_METADATA.version);
-  protected readonly navItems = computed(
-    () =>
-      [
-        { label: this.locale.messages().nav.docs, path: '/docs' },
-        { label: this.locale.messages().nav.demo, path: '/demo' },
-        { label: this.locale.messages().nav.blog, path: '/blog' },
-      ] as const,
-  );
+  protected readonly navItems = computed(() => [
+    { label: this.locale.messages().nav.docs, path: '/docs', queryParams: null },
+    { label: this.locale.messages().nav.demo, path: '/demo', queryParams: null },
+    {
+      label: this.locale.messages().nav.blog,
+      path: '/blog',
+      queryParams: this.locale.blogIndexQueryParams(),
+    },
+  ]);
 
   protected readonly languageSwitch = computed(() => {
-    if (this.locale.isSpanish()) {
+    const target = this.locale.languageSwitchTarget();
+    if (target.hreflang === 'en') {
+      const ariaLabel =
+        target.path === '/'
+          ? 'EN — Switch to English home'
+          : target.path === '/blog'
+            ? 'EN — Switch to English blog'
+            : 'EN — Read article in English';
       return {
         label: 'EN',
-        path: '/',
-        hreflang: 'en',
-        ariaLabel: 'EN — Switch to English home',
+        path: target.path,
+        queryParams: target.queryParams,
+        hreflang: target.hreflang,
+        ariaLabel,
       };
     }
+    const ariaLabel =
+      target.path === '/es'
+        ? 'ES — Ver resumen en español'
+        : target.path === '/blog'
+          ? 'ES — Ver blog en español'
+          : 'ES — Leer artículo en español';
     return {
       label: 'ES',
-      path: '/es',
-      hreflang: 'es',
-      ariaLabel: 'ES — Ver resumen en español',
+      path: target.path,
+      queryParams: target.queryParams,
+      hreflang: target.hreflang,
+      ariaLabel,
     };
   });
 

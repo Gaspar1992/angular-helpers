@@ -1634,6 +1634,230 @@ export class FilePickerComponent {
 }`,
   },
   {
+    id: 'inject-focus-trap',
+    name: 'injectFocusTrap',
+    symbolKind: 'function',
+    apiName: 'injectFocusTrap',
+    description: `WCAG 2.2-compliant keyboard focus trap primitive for modals, dialogs, and drawers. Traps \`Tab\` and \`Shift+Tab\` navigation inside a target \`ElementInput\` across light DOM, open shadow roots, and slotted elements, with \`autoFocus\`, \`initialFocus\`, \`restoreFocus\`, and \`onEscape\` support.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/a11y',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-scroll-lock', 'inject-active-element', 'inject-click-outside'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/a11y and also re-exported from @angular-helpers/browser-web-apis.',
+      'Discovers visible focusable elements in DOM order across light DOM, open shadow roots, and slotted nodes while skipping hidden, inert, disabled, and negative-tabindex elements.',
+      'Safely handles empty containers by applying a temporary tabindex="-1" and removing it on deactivate() or DestroyRef cleanup.',
+      'SSR-safe: returns a no-op FocusTrapRef with isActive() === false on the server without attaching listeners.',
+    ],
+    methods: [
+      {
+        name: 'injectFocusTrap',
+        signature:
+          'injectFocusTrap(target: ElementInput, options?: FocusTrapOptions): FocusTrapRef',
+        description:
+          'Creates a reactive keyboard focus trap handle bound to a target Element, ElementRef, or Signal.',
+        returns: 'FocusTrapRef',
+      },
+      {
+        name: 'activate',
+        signature: 'activate(): void',
+        description:
+          'Activates the focus trap, records the previously focused element, attaches keyboard listeners, and optionally moves focus inside.',
+        returns: 'void',
+      },
+      {
+        name: 'deactivate',
+        signature: 'deactivate(): void',
+        description:
+          'Deactivates the focus trap, detaches listeners, cleans up any temporary tabindex, and optionally restores prior focus.',
+        returns: 'void',
+      },
+      {
+        name: 'focusFirst',
+        signature: 'focusFirst(): void',
+        description:
+          'Moves focus to the first visible focusable element inside the trap container, or the container itself when empty.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectFocusTrap',
+      importPath: '@angular-helpers/browser-web-apis/a11y',
+      returnType: 'FocusTrapRef',
+      description:
+        'Signal-driven keyboard focus trap primitive with Shadow DOM traversal, Escape handling, and automatic focus restoration.',
+      fields: [
+        {
+          name: 'isActive',
+          type: 'Signal<boolean>',
+          description: 'Readonly signal indicating whether the focus trap is currently active.',
+        },
+        {
+          name: 'activate',
+          type: '() => void',
+          description: 'Activates the trap and moves focus inside when autoFocus is enabled.',
+        },
+        {
+          name: 'deactivate',
+          type: '() => void',
+          description:
+            'Deactivates the trap and restores prior focus when restoreFocus is enabled.',
+        },
+        {
+          name: 'focusFirst',
+          type: '() => void',
+          description: 'Focuses the first focusable descendant or falls back to the container.',
+        },
+      ],
+      example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectFocusTrap } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-modal-focus-trap',
+  template: \`
+    <div #dialog role="dialog" aria-modal="true">
+      <button type="button" (click)="trap.deactivate()">Close</button>
+    </div>
+  \`,
+})
+export class ModalFocusTrapComponent {
+  readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
+  readonly trap = injectFocusTrap(this.dialog, {
+    onEscape: () => this.trap.deactivate(),
+  });
+}`,
+    },
+    example: `import { Component, ElementRef, viewChild } from '@angular/core';
+import { injectFocusTrap } from '@angular-helpers/browser-web-apis/a11y';
+
+@Component({
+  selector: 'app-accessible-dialog',
+  template: \`
+    <button type="button" (click)="trap.activate()">Open Dialog</button>
+    <div #panel role="dialog" aria-modal="true">
+      <input data-initial placeholder="Your name" />
+      <button type="button" (click)="trap.deactivate()">Done</button>
+    </div>
+  \`,
+})
+export class AccessibleDialogComponent {
+  readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  readonly trap = injectFocusTrap(this.panel, {
+    initialFocus: '[data-initial]',
+    onEscape: () => this.trap.deactivate(),
+  });
+}`,
+  },
+  {
+    id: 'inject-scroll-lock',
+    name: 'injectScrollLock',
+    symbolKind: 'function',
+    apiName: 'injectScrollLock',
+    description: `Reference-counted scroll lock primitive for modals, drawers, and nested overlays. Locks scrolling on \`document.documentElement\` (or a custom \`ElementInput\`) with automatic scrollbar-width \`padding-right\` compensation and \`DestroyRef\` cleanup.`,
+    scope: 'injection-context',
+    importPath: '@angular-helpers/browser-web-apis/dom',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'observer',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-focus-trap', 'inject-window-scroll', 'inject-scroll'],
+    notes: [
+      'Exported from @angular-helpers/browser-web-apis/dom and also re-exported from @angular-helpers/browser-web-apis.',
+      'Uses a WeakMap reference count per element so nested overlays keep scrolling locked without double-compensating padding-right until the final lock releases.',
+      'Compensates vertical scrollbar width on document.documentElement and document.body by default (compensateScrollbar: true) to avoid horizontal layout shift.',
+      'SSR-safe: returns a no-op ScrollLockRef with isLocked() === false on the server without touching document styles.',
+    ],
+    methods: [
+      {
+        name: 'injectScrollLock',
+        signature:
+          'injectScrollLock(target?: ElementInput | null, options?: ScrollLockOptions): ScrollLockRef',
+        description:
+          'Creates a reference-counted scroll lock handle for document.documentElement or a custom target element.',
+        returns: 'ScrollLockRef',
+      },
+      {
+        name: 'lock',
+        signature: 'lock(): void',
+        description: 'Acquires a scroll lock on the target element (idempotent per instance).',
+        returns: 'void',
+      },
+      {
+        name: 'unlock',
+        signature: 'unlock(): void',
+        description:
+          'Releases this instance lock and restores original inline styles when the last active lock on the element releases.',
+        returns: 'void',
+      },
+      {
+        name: 'toggle',
+        signature: 'toggle(): void',
+        description: 'Toggles the scroll lock between locked and unlocked states.',
+        returns: 'void',
+      },
+    ],
+    fnVersion: {
+      name: 'injectScrollLock',
+      importPath: '@angular-helpers/browser-web-apis/dom',
+      returnType: 'ScrollLockRef',
+      description:
+        'Reference-counted scroll lock primitive with scrollbar width compensation for nested overlays.',
+      fields: [
+        {
+          name: 'isLocked',
+          type: 'Signal<boolean>',
+          description: 'Readonly signal indicating whether this instance currently holds a lock.',
+        },
+        {
+          name: 'lock',
+          type: '() => void',
+          description: 'Acquires a scroll lock on the target element.',
+        },
+        {
+          name: 'unlock',
+          type: '() => void',
+          description: 'Releases this instance scroll lock.',
+        },
+        {
+          name: 'toggle',
+          type: '() => void',
+          description: 'Toggles between locked and unlocked states.',
+        },
+      ],
+      example: `import { Component } from '@angular/core';
+import { injectScrollLock } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-scroll-lock-fn-demo',
+  template: \`
+    <button type="button" (click)="scrollLock.toggle()">
+      {{ scrollLock.isLocked() ? 'Unlock scroll' : 'Lock scroll' }}
+    </button>
+  \`,
+})
+export class ScrollLockFnDemoComponent {
+  protected readonly scrollLock = injectScrollLock();
+}`,
+    },
+    example: `import { Component } from '@angular/core';
+import { injectScrollLock } from '@angular-helpers/browser-web-apis/dom';
+
+@Component({
+  selector: 'app-drawer-scroll-lock',
+  template: \`
+    <button type="button" (click)="scrollLock.lock()">Open Drawer</button>
+    <button type="button" (click)="scrollLock.unlock()">Close Drawer</button>
+    <p>Locked: {{ scrollLock.isLocked() }}</p>
+  \`,
+})
+export class DrawerScrollLockComponent {
+  readonly scrollLock = injectScrollLock(undefined, { compensateScrollbar: true });
+}`,
+  },
+  {
     id: 'inject-view-transition',
     name: 'injectViewTransition',
     symbolKind: 'function',

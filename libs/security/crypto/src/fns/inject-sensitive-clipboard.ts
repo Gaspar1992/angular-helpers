@@ -1,5 +1,5 @@
 import { DestroyRef, inject, signal, type Signal } from '@angular/core';
-import { type Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import {
   SensitiveClipboardService,

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { BrowserApiBaseService } from '@angular-helpers/browser-web-apis/common';
+import type { WebLockHandle } from '../fns/inject-web-locks';
 
 interface LockOptionsLike {
   mode?: 'exclusive' | 'shared';
@@ -20,11 +21,11 @@ interface LockManagerSnapshot {
 }
 
 interface LockManagerLike {
-  request<T>(name: string, callback: (lock: unknown) => Promise<T> | T): Promise<T>;
+  request<T>(name: string, callback: (lock: WebLockHandle | null) => Promise<T> | T): Promise<T>;
   request<T>(
     name: string,
     options: LockOptionsLike,
-    callback: (lock: unknown) => Promise<T> | T,
+    callback: (lock: WebLockHandle | null) => Promise<T> | T,
   ): Promise<T>;
   query(): Promise<LockManagerSnapshot>;
 }
@@ -62,15 +63,32 @@ export class WebLocksService extends BrowserApiBaseService {
    */
   acquire<T>(
     name: string,
-    callback: () => Promise<T> | T,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options: LockOptionsLike & { ifAvailable: true },
+  ): Promise<T | null>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options?: LockOptionsLike & { ifAvailable?: false },
+  ): Promise<T>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
+    options?: LockOptionsLike,
+  ): Promise<T | null>;
+  acquire<T>(
+    name: string,
+    callback: (lock: WebLockHandle) => Promise<T> | T,
     options: LockOptionsLike = {},
-  ): Promise<T> {
+  ): Promise<T | null> {
     this.ensureSupported();
     const nav = this.navigator as unknown as NavigatorWithLocks;
     if (Object.keys(options).length === 0) {
-      return nav.locks!.request<T>(name, () => callback());
+      return nav.locks!.request<T | null>(name, (lock) => (lock === null ? null : callback(lock)));
     }
-    return nav.locks!.request<T>(name, options, () => callback());
+    return nav.locks!.request<T | null>(name, options, (lock) =>
+      lock === null ? null : callback(lock),
+    );
   }
 
   /**

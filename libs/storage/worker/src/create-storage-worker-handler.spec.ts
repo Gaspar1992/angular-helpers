@@ -461,16 +461,13 @@ describe('createStorageWorkerHandler', () => {
       ],
       opts,
     );
-    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
-      key: 'a',
-      payload: 1,
-      storageType: 'indexeddb',
-      dbName: 'tenant-1',
-      storeName: 'items',
-    });
-    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
-      key: 'b',
-      payload: 2,
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledTimes(1);
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      type: 'changeMany',
+      changes: [
+        { key: 'a', payload: 1 },
+        { key: 'b', payload: 2 },
+      ],
       storageType: 'indexeddb',
       dbName: 'tenant-1',
       storeName: 'items',
@@ -480,9 +477,13 @@ describe('createStorageWorkerHandler', () => {
       data: { type: 'deleteMany', requestId: 'r-dm', keys: ['a', 'b'], options: opts },
     } as MessageEvent<WorkerStorageRequest>);
     expect(transport.deleteMany).toHaveBeenCalledWith(['a', 'b'], opts);
-    expect(channelInstances[0]?.postMessage).toHaveBeenCalledWith({
-      key: 'a',
-      payload: undefined,
+    expect(channelInstances[0]?.postMessage).toHaveBeenCalledTimes(2);
+    expect(channelInstances[0]?.postMessage).toHaveBeenLastCalledWith({
+      type: 'changeMany',
+      changes: [
+        { key: 'a', payload: undefined },
+        { key: 'b', payload: undefined },
+      ],
       storageType: 'indexeddb',
       dbName: 'tenant-1',
       storeName: 'items',
@@ -589,6 +590,94 @@ describe('createStorageWorkerHandler', () => {
         error: `[StorageWorker] Configured transport does not support ${action}().`,
       });
     }
+
+    handler.dispose();
+  });
+
+  it('forwards incoming changeMany in 1 postMessage with transferables, skips empty batches, and warns on BroadcastChannel postMessage failure', async () => {
+    const channelInstances: Array<{
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    class MockBroadcastChannel {
+      onmessage: ((e: MessageEvent<Record<string, unknown>>) => void) | null = null;
+      postMessage = vi.fn();
+      close = vi.fn();
+      constructor(public name: string) {
+        channelInstances.push(this);
+      }
+    }
+
+    vi.stubGlobal('BroadcastChannel', MockBroadcastChannel);
+
+    const onWarn = vi.fn();
+    const transport: StorageWorkerTransportLike = {
+      read: vi.fn(),
+      write: vi.fn(),
+      delete: vi.fn(),
+      writeMany: vi.fn().mockResolvedValue(undefined),
+      deleteMany: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const handler = createStorageWorkerHandler({ transport, scope, onWarn });
+
+    // Empty writeMany / deleteMany skip BroadcastChannel.postMessage
+    await handler.handleMessage({
+      data: { type: 'writeMany', requestId: 'r-empty-wm', payload: [] },
+    } as MessageEvent<WorkerStorageRequest>);
+    await handler.handleMessage({
+      data: { type: 'deleteMany', requestId: 'r-empty-dm', keys: [] },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(channelInstances[0]?.postMessage).not.toHaveBeenCalled();
+
+    // Incoming changeMany forwards in 1 scope.postMessage with all transferables
+    const buf1 = new ArrayBuffer(4);
+    const buf2 = new ArrayBuffer(8);
+    const beforeCount = posted.length;
+    channelInstances[0]?.onmessage?.({
+      data: {
+        type: 'changeMany',
+        changes: [
+          { key: 'k1', payload: { data: buf1 } },
+          { key: 'k2', payload: { data: buf2 } },
+        ],
+        storageType: 'indexeddb',
+        dbName: 'db-x',
+        storeName: 's-x',
+      },
+    } as MessageEvent<Record<string, unknown>>);
+
+    expect(posted.length).toBe(beforeCount + 1);
+    expect(posted[posted.length - 1]?.message).toEqual({
+      type: 'changeMany',
+      changes: [
+        { key: 'k1', payload: { data: buf1 } },
+        { key: 'k2', payload: { data: buf2 } },
+      ],
+      storageType: 'indexeddb',
+      dbName: 'db-x',
+      storeName: 's-x',
+    });
+    expect(posted[posted.length - 1]?.transfer).toEqual([buf1, buf2]);
+
+    // BroadcastChannel.postMessage failure on large batch logs via onWarn without failing RPC
+    const postErr = new Error('DataCloneError');
+    channelInstances[0]?.postMessage.mockImplementationOnce(() => {
+      throw postErr;
+    });
+    await handler.handleMessage({
+      data: {
+        type: 'writeMany',
+        requestId: 'r-warn-wm',
+        payload: [['big', { size: 100 }]],
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+    expect(onWarn).toHaveBeenCalledWith(
+      '[StorageWorker] Multi-tab BroadcastChannel failed to send message:',
+      postErr,
+    );
 
     handler.dispose();
   });

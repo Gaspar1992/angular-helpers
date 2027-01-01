@@ -1,4 +1,4 @@
-import { type Signal } from '@angular/core';
+import type { Signal } from '@angular/core';
 import { assertInjector, type InjectorOptions } from '@angular-helpers/core';
 import { injectMediaQuery } from './inject-media-query';
 

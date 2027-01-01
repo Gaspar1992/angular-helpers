@@ -46,12 +46,12 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
   },
   '/docs/worker-http/worker-http-mutation': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-mutation.ts',
-    startLine: 256,
-    endLine: 468,
+    startLine: 358,
+    endLine: 570,
   },
   '/docs/worker-http/worker-http-resource': {
     sourcePath: 'libs/worker-http/backend/src/worker-http-resource.ts',
-    startLine: 738,
-    endLine: 745,
+    startLine: 761,
+    endLine: 768,
   },
 };
