@@ -190,7 +190,7 @@ export class LocalStorageTransport implements StorageTransport {
     this.isBrowser = isBrowser;
 
     this.webStorage = new WebStorageTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
-    this.indexedDB = new IndexedDBTransport(this.secretPassphrase);
+    this.indexedDB = new IndexedDBTransport(this.secretPassphrase, ALL_STRATEGIES);
     this.cacheApi = new CacheApiTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
     this.inMemory = new InMemoryStorageTransport(this.secretPassphrase, logger, ALL_STRATEGIES);
 

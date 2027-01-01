@@ -6,6 +6,7 @@ import {
   type StorageWorkerTransportLike,
 } from './create-storage-worker-handler';
 import type { WorkerStorageRequest } from './interfaces/worker-storage.types';
+import { decrypt, encrypt } from './utils/crypto.utils';
 
 describe('createStorageWorkerHandler', () => {
   let posted: Array<{ message: unknown; transfer?: Transferable[] }>;
@@ -224,7 +225,10 @@ describe('createStorageWorkerHandler', () => {
       }),
     });
 
-    const handler = createStorageWorkerHandler({ scope });
+    const handler = createStorageWorkerHandler({
+      scope,
+      crypto: { encrypt, decrypt },
+    });
 
     await handler.handleMessage({
       data: {
@@ -256,6 +260,97 @@ describe('createStorageWorkerHandler', () => {
       requestId: 'r-enc-read',
       payload: undefined,
     });
+  });
+
+  it('forwards custom crypto and serializer strategies to the default IndexedDBTransport', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+
+    const store = new Map<string, string>();
+    const mockDB = {
+      objectStoreNames: { contains: vi.fn().mockReturnValue(true) },
+      transaction: vi.fn().mockReturnValue({
+        objectStore: vi.fn().mockReturnValue({
+          put: vi.fn((val: string, key: string) => {
+            const req: { onsuccess: (() => void) | null } = { onsuccess: null };
+            setTimeout(() => {
+              store.set(key, val);
+              req.onsuccess?.();
+            }, 0);
+            return req;
+          }),
+          get: vi.fn((key: string) => {
+            const req: { result: string | undefined; onsuccess: (() => void) | null } = {
+              result: store.get(key),
+              onsuccess: null,
+            };
+            setTimeout(() => req.onsuccess?.(), 0);
+            return req;
+          }),
+        }),
+      }),
+      close: vi.fn(),
+    };
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn(() => {
+        const req: { result: typeof mockDB; onsuccess: (() => void) | null } = {
+          result: mockDB,
+          onsuccess: null,
+        };
+        setTimeout(() => req.onsuccess?.(), 0);
+        return req;
+      }),
+    });
+
+    const customCrypto = {
+      encrypt: vi.fn(async (text: string, passphrase: string) => `w(${passphrase}):${text}`),
+      decrypt: vi.fn(async (encoded: string, passphrase: string) =>
+        encoded.replace(`w(${passphrase}):`, ''),
+      ),
+    };
+    const customSerializer = {
+      name: 'custom-worker-ser',
+      serialize: vi.fn(<T>(data: T) => `ser:${JSON.stringify(data)}`),
+      deserialize: vi.fn(<T>(text: string) => JSON.parse(text.replace(/^ser:/, '')) as T),
+    };
+
+    const handler = createStorageWorkerHandler({
+      scope,
+      crypto: customCrypto,
+      serializers: [customSerializer],
+    });
+
+    await handler.handleMessage({
+      data: {
+        type: 'write',
+        requestId: 'r-custom-w',
+        key: 'k1',
+        payload: { count: 99 },
+        options: { encrypt: true, passphrase: 'pw', serializer: 'custom-worker-ser' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(posted[0]?.message).toEqual({ type: 'response', requestId: 'r-custom-w' });
+    expect(store.get('k1')).toBe('w(pw):ser:{"count":99}');
+
+    await handler.handleMessage({
+      data: {
+        type: 'read',
+        requestId: 'r-custom-r',
+        key: 'k1',
+        options: { encrypt: true, passphrase: 'pw', serializer: 'custom-worker-ser' },
+      },
+    } as MessageEvent<WorkerStorageRequest>);
+
+    expect(posted[1]?.message).toEqual({
+      type: 'response',
+      requestId: 'r-custom-r',
+      payload: { count: 99 },
+    });
+    expect(customCrypto.encrypt).toHaveBeenCalledTimes(1);
+    expect(customCrypto.decrypt).toHaveBeenCalledTimes(1);
+    expect(customSerializer.serialize).toHaveBeenCalledTimes(1);
+    expect(customSerializer.deserialize).toHaveBeenCalledTimes(1);
   });
 
   it('normalizes and forwards IndexedDB and Cache API namespace metadata across BroadcastChannel', async () => {
