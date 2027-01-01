@@ -32,14 +32,14 @@ class AsyncStatusComponent {
   template: `
     <div data-testid="scope">
       @if (ready()) {
-        <p data-testid="item">Async Item</p>
-        <p data-testid="item">Async Item</p>
-        <button type="button">Save Item</button>
-        <button type="button">Save Item</button>
-        <label for="email-1">Email</label>
-        <input id="email-1" type="email" placeholder="Enter email" />
-        <label for="email-2">Email</label>
-        <input id="email-2" type="email" placeholder="Enter email" />
+        <p data-testid="item-1">Async Item 1</p>
+        <p data-testid="item-2">Async Item 2</p>
+        <button type="button">Save Item 1</button>
+        <button type="button">Save Item 2</button>
+        <label for="email-1">Email 1</label>
+        <input id="email-1" type="email" placeholder="Enter email 1" />
+        <label for="email-2">Email 2</label>
+        <input id="email-2" type="email" placeholder="Enter email 2" />
       }
     </div>
   `,
@@ -355,16 +355,16 @@ describe('waitFor and waitForElementToBeRemoved', () => {
       result.component.revealAfter(150);
 
       // RenderResult findBy* / findAllBy* (all 10)
-      expect((await result.findByText('Async Item')).textContent).toContain('Async Item');
-      expect(await result.findAllByText('Async Item')).toHaveLength(2);
-      expect(await result.findByRole('button', { name: 'Save Item' })).toBeTruthy();
-      expect(await result.findAllByRole('button', { name: 'Save Item' })).toHaveLength(2);
-      expect(await result.findByLabelText('Email')).toBeTruthy();
-      expect(await result.findAllByLabelText('Email')).toHaveLength(2);
-      expect(await result.findByTestId('item')).toBeTruthy();
-      expect(await result.findAllByTestId('item')).toHaveLength(2);
-      expect(await result.findByPlaceholderText('Enter email')).toBeTruthy();
-      expect(await result.findAllByPlaceholderText('Enter email')).toHaveLength(2);
+      expect((await result.findByText('Async Item 1')).textContent).toContain('Async Item 1');
+      expect(await result.findAllByText(/^Async Item/)).toHaveLength(2);
+      expect(await result.findByRole('button', { name: 'Save Item 1' })).toBeTruthy();
+      expect(await result.findAllByRole('button', { name: /^Save Item/ })).toHaveLength(2);
+      expect(await result.findByLabelText('Email 1')).toBeTruthy();
+      expect(await result.findAllByLabelText(/^Email/)).toHaveLength(2);
+      expect(await result.findByTestId('item-1')).toBeTruthy();
+      expect(await result.findAllByTestId(/^item-/)).toHaveLength(2);
+      expect(await result.findByPlaceholderText('Enter email 1')).toBeTruthy();
+      expect(await result.findAllByPlaceholderText(/^Enter email/)).toHaveLength(2);
 
       // within() findBy* / findAllBy* (all 10) on a fresh delayed component
       TestBed.resetTestingModule();
@@ -372,16 +372,16 @@ describe('waitFor and waitForElementToBeRemoved', () => {
       const secondScoped = within(second.getByTestId('scope'));
       second.component.revealAfter(150);
 
-      expect((await secondScoped.findByText('Async Item')).textContent).toContain('Async Item');
-      expect(await secondScoped.findAllByText('Async Item')).toHaveLength(2);
-      expect(await secondScoped.findByRole('button', { name: 'Save Item' })).toBeTruthy();
-      expect(await secondScoped.findAllByRole('button', { name: 'Save Item' })).toHaveLength(2);
-      expect(await secondScoped.findByLabelText('Email')).toBeTruthy();
-      expect(await secondScoped.findAllByLabelText('Email')).toHaveLength(2);
-      expect(await secondScoped.findByTestId('item')).toBeTruthy();
-      expect(await secondScoped.findAllByTestId('item')).toHaveLength(2);
-      expect(await secondScoped.findByPlaceholderText('Enter email')).toBeTruthy();
-      expect(await secondScoped.findAllByPlaceholderText('Enter email')).toHaveLength(2);
+      expect((await secondScoped.findByText('Async Item 1')).textContent).toContain('Async Item 1');
+      expect(await secondScoped.findAllByText(/^Async Item/)).toHaveLength(2);
+      expect(await secondScoped.findByRole('button', { name: 'Save Item 1' })).toBeTruthy();
+      expect(await secondScoped.findAllByRole('button', { name: /^Save Item/ })).toHaveLength(2);
+      expect(await secondScoped.findByLabelText('Email 1')).toBeTruthy();
+      expect(await secondScoped.findAllByLabelText(/^Email/)).toHaveLength(2);
+      expect(await secondScoped.findByTestId('item-1')).toBeTruthy();
+      expect(await secondScoped.findAllByTestId(/^item-/)).toHaveLength(2);
+      expect(await secondScoped.findByPlaceholderText('Enter email 1')).toBeTruthy();
+      expect(await secondScoped.findAllByPlaceholderText(/^Enter email/)).toHaveLength(2);
       expect(scoped).toBeTruthy();
     });
 

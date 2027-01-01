@@ -389,4 +389,15 @@ export const API_EXPLORER_DOC_META: readonly ApiExplorerDocMeta[] = [
     importPath: '@angular-helpers/ai/forms',
     symbolKind: 'utility',
   },
+  {
+    route: '/docs/ai/ai-rag',
+    description:
+      'Tree-shakeable secondary entry point (@angular-helpers/ai/rag) providing semantic search, vector math, text chunking, an SSR-safe in-memory vector store with optional IndexedDB persistence, DI configuration (withEmbeddingProvider), signal-based retrieval primitives (injectEmbedding, injectRagRetriever), and agent tool integration (createRagRetrievalTool).',
+    fnName: null,
+    apiName: '@angular-helpers/ai/rag',
+    ssrSupport: 'ssr-safe',
+    deprecated: false,
+    importPath: '@angular-helpers/ai/rag',
+    symbolKind: 'utility',
+  },
 ];

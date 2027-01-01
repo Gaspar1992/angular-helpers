@@ -37,6 +37,17 @@ export {
   type SpeechRecognitionRef,
 } from './fns/inject-speech-recognition';
 export * from './fns/inject-speech-synthesis';
+export { injectUserMedia, type UserMediaOptions, type UserMediaRef } from './fns/inject-user-media';
+export {
+  injectDisplayMedia,
+  type DisplayMediaOptions,
+  type DisplayMediaRef,
+} from './fns/inject-display-media';
+export {
+  injectMediaDevicesList,
+  type MediaDevicesListOptions,
+  type MediaDevicesListRef,
+} from './fns/inject-media-devices-list';
 
 // Providers
 export { provideCamera } from './providers/camera';

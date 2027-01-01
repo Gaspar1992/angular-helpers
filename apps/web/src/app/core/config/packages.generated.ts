@@ -6,7 +6,7 @@ export const GENERATED_METADATA = {
   nextVersion: '22.14.0-next.2',
   browserWebApis: {
     serviceCount: 47,
-    injectFnCount: 60,
+    injectFnCount: 63,
     experimentalServiceCount: 8,
     services: [
       'BatteryService',
@@ -62,6 +62,7 @@ export const GENERATED_METADATA = {
       'injectCompression',
       'injectDeviceMotion',
       'injectDeviceOrientation',
+      'injectDisplayMedia',
       'injectDocumentTitle',
       'injectDropZone',
       'injectElementBounding',
@@ -81,6 +82,7 @@ export const GENERATED_METADATA = {
       'injectKeyModifier',
       'injectKeyStroke',
       'injectMagicKeys',
+      'injectMediaDevicesList',
       'injectMediaQuery',
       'injectMousePosition',
       'injectMutationObserver',
@@ -100,6 +102,7 @@ export const GENERATED_METADATA = {
       'injectSpeechRecognition',
       'injectSpeechSynthesis',
       'injectStorageManager',
+      'injectUserMedia',
       'injectVibration',
       'injectWakeLock',
       'injectWebLocks',

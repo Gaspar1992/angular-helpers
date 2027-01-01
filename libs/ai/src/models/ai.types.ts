@@ -40,7 +40,8 @@ export type AiFeatureKind =
   | 'middleware'
   | 'webmcp'
   | 'task-prompt-fallback'
-  | 'interceptors';
+  | 'interceptors'
+  | 'embedding-provider';
 
 /** Feature configuration returned by `with*()` helpers passed to `provideAi()`. */
 export interface AiFeature {
@@ -390,6 +391,58 @@ export interface AiProvider {
   ): Promise<AiSession>;
 }
 
+/** Numeric vector representation accepted by embedding and vector store APIs. */
+export type AiEmbeddingVector = Float32Array | readonly number[];
+
+/** Output container format for embedding vectors returned by an `AiEmbeddingProvider`. */
+export type AiEmbeddingOutputFormat = 'float32' | 'number-array';
+
+/** Token usage metadata reported by an embedding backend. */
+export interface AiEmbeddingUsage {
+  readonly inputTokens?: number;
+  readonly totalTokens?: number;
+}
+
+/** Per-call options passed to `AiEmbeddingProvider.embed()` and `embedBatch()`. */
+export interface AiEmbeddingOptions {
+  readonly signal?: AbortSignal;
+  readonly model?: string;
+  readonly dimensions?: number;
+  /** When `true`, L2-normalizes returned vectors to unit length. */
+  readonly normalize?: boolean;
+  /** Optional provider-specific task hint (e.g. Gemini `'RETRIEVAL_QUERY'` or `'RETRIEVAL_DOCUMENT'`). */
+  readonly taskType?: string;
+  /** Vector container format for returned embeddings. Defaults to `'float32'`. */
+  readonly outputFormat?: AiEmbeddingOutputFormat;
+}
+
+/** Single embedding result returned by `AiEmbeddingProvider.embed()`. */
+export interface AiEmbeddingResult {
+  readonly vector: Float32Array | number[];
+  readonly dimensions: number;
+  readonly model?: string;
+  readonly usage?: AiEmbeddingUsage;
+}
+
+/** Batch embedding result returned by `AiEmbeddingProvider.embedBatch()`. */
+export interface AiEmbeddingBatchResult {
+  readonly vectors: readonly (Float32Array | number[])[];
+  readonly results: readonly AiEmbeddingResult[];
+  readonly model?: string;
+  readonly usage?: AiEmbeddingUsage;
+}
+
+/** Provider contract implemented by embedding backends (OpenAI-compatible, Gemini, Ollama, HTTP proxy, or mocks). */
+export interface AiEmbeddingProvider {
+  readonly id?: string;
+  readonly model?: string;
+  embed(input: string, options?: AiEmbeddingOptions): Promise<AiEmbeddingResult>;
+  embedBatch(
+    inputs: readonly string[],
+    options?: AiEmbeddingOptions,
+  ): Promise<AiEmbeddingBatchResult>;
+}
+
 /** Session operation intercepted by an `AiProviderMiddleware`. */
 export type AiMiddlewareOperation = AiInterceptorOperation;
 
@@ -659,6 +712,44 @@ export interface WebStorageChatPersistenceOptions extends AiChatCodecOptions {
   readonly keyPrefix?: string;
   /** Angular `PLATFORM_ID` value used for SSR detection. Automatically injected by `withChatPersistence()`. */
   readonly platformId?: object;
+}
+
+/** Options for `createIndexedDbChatPersistenceAdapter()`. */
+export interface IndexedDbChatPersistenceOptions extends AiChatCodecOptions {
+  /** IndexedDB database name. Defaults to `'@angular-helpers/ai'`. */
+  readonly dbName?: string;
+  /** Object store name inside the database. Defaults to `'chat-threads'`. */
+  readonly storeName?: string;
+  /** Database schema version. Defaults to `1`. */
+  readonly version?: number;
+  /** Angular `PLATFORM_ID` value used for SSR detection. */
+  readonly platformId?: object;
+  /** Optional `IDBFactory` override (defaults to `globalThis.indexedDB`). */
+  readonly indexedDB?: IDBFactory;
+}
+
+/** Options for `injectChatThreads()`. */
+export interface AiChatThreadsOptions {
+  /** Optional persistence adapter override. Defaults to the DI-provided `AI_CHAT_PERSISTENCE` adapter. */
+  readonly adapter?: AiChatPersistenceAdapter;
+  /** Non-fatal error hook invoked when listing or deleting persisted threads fails. */
+  readonly onError?: (error: unknown) => void;
+}
+
+/** Signal-first reactive handle returned by `injectChatThreads()`. */
+export interface AiChatThreadsHandle {
+  /** Reactive list of persisted thread IDs reported by the persistence adapter. */
+  readonly threads: Signal<readonly string[]>;
+  /** Whether a thread list refresh or delete operation is currently in flight. */
+  readonly isLoading: Signal<boolean>;
+  /** Most recent non-fatal persistence error encountered while listing or deleting threads. */
+  readonly error: Signal<unknown>;
+  /** Reloads the persisted thread IDs from the configured adapter. */
+  refresh(): Promise<readonly string[]>;
+  /** Deletes a persisted thread by ID and refreshes the reactive thread list. */
+  deleteThread(threadId: string): Promise<void>;
+  /** Clears the current `error` signal without modifying persisted threads. */
+  clearError(): void;
 }
 
 /** Lifecycle event emitted by `AiChatOptions.onFinish` when a chat turn completes. */
@@ -1000,6 +1091,10 @@ export interface AiAgentOptions extends LanguageModelOptions {
   readonly threadId?: AiChatThreadId;
   /** Optional persistence adapter or options, or `false` to disable DI-configured persistence. */
   readonly persistence?: AiChatPersistenceAdapter | AiChatPersistenceOptions | false;
+  /** Optional lifecycle hook invoked when an agent run completes normally with a final assistant message. */
+  readonly onFinish?: (event: AiChatFinishEvent) => void | Promise<void>;
+  /** Optional lifecycle hook invoked when an agent operation fails with a non-abort error. */
+  readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
 /** Signal-first handle returned by `injectAiAgent()`. */
@@ -1025,8 +1120,11 @@ export interface AiAgentHandle {
   readonly cumulativeUsage?: Signal<AiCumulativeUsage | null>;
   prepare(): Promise<void>;
   run(input: AiPromptInput): Promise<AiChatMessage | null>;
+  regenerate(options?: AiChatRegenerateOptions): Promise<AiChatMessage | null>;
   respondToToolApproval(response: AiToolApprovalResponse): void;
-  setMessages(messages: readonly AiChatMessage[]): void;
+  setMessages(messages: AiChatMessagesUpdater): void;
+  editMessage(messageId: string, input: AiPromptInput): Promise<AiChatMessage | null>;
+  clearError(): void;
   stop(): void;
   clear(): void;
   destroy(): void;

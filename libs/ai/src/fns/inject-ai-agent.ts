@@ -14,6 +14,8 @@ import type {
   AiAgentStepStatus,
   AiAgentTurnResult,
   AiChatMessage,
+  AiChatMessagesUpdater,
+  AiChatRegenerateOptions,
   AiCitation,
   AiPromptContentPart,
   AiPromptInput,
@@ -32,6 +34,7 @@ import {
   createContextMetrics,
   createFallbackIdGenerator,
   createStreamingMessageUpdater,
+  invokeLifecycleCallback,
   mergeUniqueCitations,
   resolveInitialPrompts,
 } from '../utils/ai-chat-helpers';
@@ -658,10 +661,13 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     isDestroyed: () => controller.isDestroyed(),
   });
 
-  function setMessages(nextMessages: readonly AiChatMessage[]): void {
-    persistence.invalidatePendingLoads();
+  function setMessages(next: AiChatMessagesUpdater): void {
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
     persistence.clearError();
-    hydrateMessages(nextMessages);
+    const resolved = typeof next === 'function' ? next(messages()) : next;
+    hydrateMessages(resolved);
+    void persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
   }
 
   function destroy(): void {
@@ -670,6 +676,13 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     resetSessionSyncState();
     syncContextMetrics(null);
     controller.destroy();
+  }
+
+  function clearError(): void {
+    error.set(null);
+    if (phase() === 'error') {
+      phase.set('ready');
+    }
   }
 
   function clear(): void {
@@ -691,6 +704,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
       if (!isAbortError(err)) {
         error.set(err);
         phase.set('error');
+        await invokeLifecycleCallback(options.onError, err);
       }
       throw err;
     }
@@ -1156,27 +1170,33 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     return true;
   }
 
-  async function run(input: AiPromptInput): Promise<AiChatMessage | null> {
-    if (controller.isDestroyed()) {
-      const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
-      error.set(destroyedError);
-      phase.set('error');
-      throw destroyedError;
+  function resetForBranch(): void {
+    activeRunId += 1;
+    cancelPendingApprovals();
+    if (activeStreamUpdater) {
+      activeStreamUpdater.cancel();
+      activeStreamUpdater = null;
     }
+    if (activeAbortController) {
+      activeAbortController.abort();
+      activeAbortController = null;
+    }
+    if (controller.hasPendingSession()) {
+      controller.abortPendingSession();
+    }
+    activeToolCalls.set([]);
+    steps.set([]);
+    resetSessionSyncState();
+    syncContextMetrics(null);
+    controller.resetSession();
+  }
 
-    const turnThreadId = persistence.getActiveThreadId();
-    const turnLoadToken = persistence.invalidatePendingLoads();
-    const priorMessages = messages();
-    const parts = extractPromptContentParts(input);
-    const userMessage: AiChatMessage = {
-      id: generateId(),
-      role: 'user',
-      content: promptInputToText(input),
-      ...(parts ? { parts } : {}),
-      createdAt: new Date(),
-    };
-    messages.update((current) => [...current, userMessage]);
-
+  async function executeAgentTurn(
+    input: AiPromptInput,
+    priorMessages: readonly AiChatMessage[],
+    turnThreadId: string | null,
+    turnLoadToken: number,
+  ): Promise<AiChatMessage | null> {
     error.set(null);
     cancelPendingApprovals();
     if (activeStreamUpdater) {
@@ -1221,6 +1241,13 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         const directResult = await runStreamingDirect(session, input, 0, abortController, runId);
         if (!abortController.signal.aborted && isCurrentRun()) {
           await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
+          if (directResult !== null) {
+            await invokeLifecycleCallback(options.onFinish, {
+              message: directResult,
+              messages: messages(),
+              isAbort: false,
+            });
+          }
         }
         return directResult;
       }
@@ -1471,6 +1498,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
 
           phase.set('ready');
           await persistence.saveIfCurrent(turnThreadId, turnLoadToken, messages());
+          await invokeLifecycleCallback(options.onFinish, {
+            message: assistantMessage,
+            messages: messages(),
+            isAbort: false,
+          });
           return assistantMessage;
         }
 
@@ -1562,6 +1594,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
           );
           error.set(limitError);
           phase.set('error');
+          await invokeLifecycleCallback(options.onError, limitError);
           return null;
         }
       }
@@ -1587,6 +1620,7 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         markActiveStep('error');
         error.set(err);
         phase.set('error');
+        await invokeLifecycleCallback(options.onError, err);
       }
       throw err;
     } finally {
@@ -1596,6 +1630,146 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
         activeAbortController = null;
       }
     }
+  }
+
+  async function run(input: AiPromptInput): Promise<AiChatMessage | null> {
+    if (controller.isDestroyed()) {
+      const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
+      error.set(destroyedError);
+      phase.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
+      throw destroyedError;
+    }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
+    const priorMessages = messages();
+    const parts = extractPromptContentParts(input);
+    const userMessage: AiChatMessage = {
+      id: generateId(),
+      role: 'user',
+      content: promptInputToText(input),
+      ...(parts ? { parts } : {}),
+      createdAt: new Date(),
+    };
+    messages.update((current) => [...current, userMessage]);
+
+    return executeAgentTurn(input, priorMessages, turnThreadId, turnLoadToken);
+  }
+
+  async function editMessage(
+    messageId: string,
+    input: AiPromptInput,
+  ): Promise<AiChatMessage | null> {
+    if (controller.isDestroyed()) {
+      const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
+      error.set(destroyedError);
+      phase.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
+      throw destroyedError;
+    }
+
+    const current = messages();
+    const targetIndex = current.findIndex((m) => m.id === messageId);
+    if (targetIndex === -1) {
+      throw new Error(`injectAiAgent: message "${messageId}" was not found.`);
+    }
+
+    const target = current[targetIndex];
+    if (target.role !== 'user') {
+      throw new Error(
+        `injectAiAgent: only user messages can be edited (message "${messageId}" has role "${target.role}").`,
+      );
+    }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
+    resetForBranch();
+
+    const parts = extractPromptContentParts(input);
+    const updatedUserMessage: AiChatMessage = {
+      id: target.id,
+      role: 'user',
+      content: promptInputToText(input),
+      ...(parts ? { parts } : {}),
+      createdAt: new Date(),
+    };
+    const priorMessages = current.slice(0, targetIndex);
+    messages.set([...priorMessages, updatedUserMessage]);
+
+    return executeAgentTurn(input, priorMessages, turnThreadId, turnLoadToken);
+  }
+
+  async function regenerate(
+    regenerateOptions?: AiChatRegenerateOptions,
+  ): Promise<AiChatMessage | null> {
+    if (controller.isDestroyed()) {
+      const destroyedError = new Error('injectAiAgent: handle has been destroyed.');
+      error.set(destroyedError);
+      phase.set('error');
+      await invokeLifecycleCallback(options.onError, destroyedError);
+      throw destroyedError;
+    }
+
+    const current = messages();
+    if (current.length === 0) {
+      return null;
+    }
+
+    let targetUserIndex = -1;
+
+    if (regenerateOptions?.messageId !== undefined) {
+      const targetIndex = current.findIndex((m) => m.id === regenerateOptions.messageId);
+      if (targetIndex === -1) {
+        throw new Error(`injectAiAgent: message "${regenerateOptions.messageId}" was not found.`);
+      }
+
+      const target = current[targetIndex];
+      if (target.role === 'user') {
+        targetUserIndex = targetIndex;
+      } else if (target.role === 'assistant' || target.role === 'tool') {
+        for (let i = targetIndex - 1; i >= 0; i -= 1) {
+          if (current[i].role === 'user') {
+            targetUserIndex = i;
+            break;
+          }
+        }
+      } else {
+        return null;
+      }
+    } else {
+      let trimmedEnd = current.length;
+      if (current[trimmedEnd - 1]?.role === 'assistant') {
+        trimmedEnd -= 1;
+      }
+      for (let i = trimmedEnd - 1; i >= 0; i -= 1) {
+        if (current[i].role === 'user') {
+          targetUserIndex = i;
+          break;
+        }
+      }
+    }
+
+    if (targetUserIndex === -1) {
+      return null;
+    }
+
+    const turnThreadId = persistence.getActiveThreadId();
+    const turnLoadToken = persistence.invalidatePendingLoads();
+    resetForBranch();
+
+    const nextMessages = current.slice(0, targetUserIndex + 1);
+    messages.set(nextMessages);
+
+    const targetUserMessage = nextMessages[targetUserIndex];
+    const priorMessages = nextMessages.slice(0, targetUserIndex);
+
+    const replayInput: AiPromptInput =
+      targetUserMessage.parts && targetUserMessage.parts.length > 0
+        ? [{ role: 'user', content: targetUserMessage.parts }]
+        : targetUserMessage.content;
+
+    return executeAgentTurn(replayInput, priorMessages, turnThreadId, turnLoadToken);
   }
 
   return {
@@ -1620,8 +1794,11 @@ export function injectAiAgent(options: AiAgentOptions = {}): AiAgentHandle {
     cumulativeUsage,
     prepare,
     run,
+    regenerate,
     respondToToolApproval,
     setMessages,
+    editMessage,
+    clearError,
     stop,
     clear,
     destroy,

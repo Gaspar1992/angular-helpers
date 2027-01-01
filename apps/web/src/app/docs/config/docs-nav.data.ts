@@ -84,6 +84,12 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
             since: AngularVersion.v22,
           },
           {
+            label: 'explicitEffect',
+            route: '/docs/core/explicit-effect',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
             label: 'mutationSignal',
             route: '/docs/core/mutation-signal',
             hasFn: true,
@@ -269,6 +275,24 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           { label: 'Camera', route: '/docs/browser-web-apis/camera' },
           { label: 'Geolocation', route: '/docs/browser-web-apis/geolocation', hasFn: true },
           { label: 'Media Devices', route: '/docs/browser-web-apis/media-devices' },
+          {
+            label: 'injectUserMedia',
+            route: '/docs/browser-web-apis/inject-user-media',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectDisplayMedia',
+            route: '/docs/browser-web-apis/inject-display-media',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
+          {
+            label: 'injectMediaDevicesList',
+            route: '/docs/browser-web-apis/inject-media-devices-list',
+            hasFn: true,
+            since: AngularVersion.v22,
+          },
           { label: 'Media Recorder', route: '/docs/browser-web-apis/media-recorder' },
           { label: 'Web Audio', route: '/docs/browser-web-apis/web-audio' },
           { label: 'Gamepad', route: '/docs/browser-web-apis/gamepad', hasFn: true },
@@ -933,6 +957,10 @@ export const DOCS_NAV_LIBRARIES: readonly LibraryNav[] = [
           {
             label: 'Angular Forms',
             route: '/docs/ai/ai-forms',
+          },
+          {
+            label: 'RAG & Embeddings',
+            route: '/docs/ai/ai-rag',
           },
         ],
       },

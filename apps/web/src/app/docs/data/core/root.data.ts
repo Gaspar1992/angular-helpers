@@ -566,6 +566,59 @@ export class AnalyticsTrackerComponent {
 }`,
   },
   {
+    id: 'explicit-effect',
+    name: 'explicitEffect',
+    symbolKind: 'function',
+    description: `Creates an Angular \`effect()\` that explicitly tracks a typed tuple of signals or getter functions and executes the callback inside \`untracked()\` with \`onCleanup\`, \`defer\`, and \`browserOnly\` support.`,
+    scope: 'provided',
+    importPath: '@angular-helpers/core',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers + SSR (Node)',
+    category: 'signals',
+    ssrSupport: 'ssr-safe',
+    related: ['signal-method', 'select-signal', 'watch-state'],
+    notes: [
+      'Only dependencies listed in the tuple are tracked; signal reads inside the callback run inside untracked() and never re-trigger the effect.',
+      'Pass { defer: true } to skip the initial callback invocation while still registering reactive tracking for all dependencies.',
+      'Pass { browserOnly: true } to skip effect creation and return a no-op EffectRef on non-browser (SSR) platforms.',
+      'Forwards Angular CreateEffectOptions (injector, manualCleanup, etc.) and provides onCleanup for teardown before re-runs or destroy.',
+    ],
+    methods: [
+      {
+        name: 'explicitEffect',
+        signature:
+          'explicitEffect<const Deps extends readonly (() => unknown)[]>(deps: Deps, fn: (values: ExplicitEffectValues<Deps>, onCleanup: EffectCleanupRegisterFn) => void, options?: ExplicitEffectOptions): EffectRef',
+        description:
+          'Tracks an explicit tuple of signals or getter functions and runs fn inside untracked() with cleanup and option forwarding.',
+        returns: 'EffectRef',
+      },
+    ],
+    example: `import { Component, signal } from '@angular/core';
+import { explicitEffect } from '@angular-helpers/core';
+
+@Component({
+  selector: 'app-search-logger',
+  template: '<button (click)="page.set(page() + 1)">Next Page</button>',
+})
+export class SearchLoggerComponent {
+  readonly query = signal('angular');
+  readonly page = signal(1);
+  readonly debugLabel = signal('v1');
+
+  constructor() {
+    explicitEffect(
+      [this.query, this.page],
+      ([q, p], onCleanup) => {
+        // debugLabel() is read inside untracked() and will not re-trigger this effect
+        console.log(\`[\${this.debugLabel()}] Search "\${q}" page \${p}\`);
+        onCleanup(() => console.log('Cleaning up previous search'));
+      },
+      { defer: true },
+    );
+  }
+}`,
+  },
+  {
     id: 'mutation-signal',
     name: 'mutationSignal',
     symbolKind: 'function',

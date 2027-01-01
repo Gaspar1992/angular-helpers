@@ -1703,4 +1703,88 @@ describe('injectChat', () => {
     expect(lastMsg?.reasoning).toBe('Checking docs... Done.');
     expect(lastMsg?.citations).toEqual([citationA, citationB]);
   });
+
+  it('persists setMessages() array and functional updater updates and respects load-token staleness guards', async () => {
+    const savedByThread = new Map<string, readonly AiChatMessage[]>();
+    const pendingSaveResolvers: (() => void)[] = [];
+    const pendingSaveRejectors: ((err: unknown) => void)[] = [];
+    let holdNextSave = false;
+
+    const adapter: AiChatPersistenceAdapter = {
+      load: vi.fn(async (id: string) => savedByThread.get(id) ?? null),
+      save: vi.fn((id: string, msgs: readonly AiChatMessage[]) => {
+        if (holdNextSave) {
+          holdNextSave = false;
+          return new Promise<void>((resolve, reject) => {
+            pendingSaveResolvers.push(() => {
+              savedByThread.set(id, [...msgs]);
+              resolve();
+            });
+            pendingSaveRejectors.push(reject);
+          });
+        }
+        savedByThread.set(id, [...msgs]);
+        return Promise.resolve();
+      }),
+      delete: vi.fn(async (id: string) => {
+        savedByThread.delete(id);
+      }),
+    };
+
+    const threadId = signal<string | null>('thread-a');
+    const onPersistenceError = vi.fn();
+
+    TestBed.configureTestingModule({
+      providers: [provideAi(withChatPersistence(adapter))],
+    });
+
+    const chat = TestBed.runInInjectionContext(() =>
+      injectChat({
+        threadId,
+        persistence: { onError: onPersistenceError },
+      }),
+    );
+    TestBed.flushEffects();
+    await Promise.resolve();
+
+    const imported: readonly AiChatMessage[] = [
+      { id: 'imp-1', role: 'user', content: 'Imported question', createdAt: new Date() },
+    ];
+    chat.setMessages(imported);
+    await vi.waitFor(() => {
+      expect(savedByThread.get('thread-a')).toEqual(imported);
+    });
+
+    // Functional updater also persists updated history
+    chat.setMessages((prev) => [
+      ...prev,
+      { id: 'imp-2', role: 'assistant', content: 'Imported answer', createdAt: new Date() },
+    ]);
+    await vi.waitFor(() => {
+      expect(savedByThread.get('thread-a')).toHaveLength(2);
+    });
+
+    // Staleness guard: if thread switches while a setMessages() save is in flight and rejects,
+    // the stale save error must not pollute the new thread's persistenceError signal
+    holdNextSave = true;
+    chat.setMessages([
+      { id: 'stale-1', role: 'user', content: 'Stale write', createdAt: new Date() },
+    ]);
+    threadId.set('thread-b');
+    TestBed.flushEffects();
+
+    pendingSaveRejectors[0]?.(new Error('Stale save failed'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(chat.persistenceError()).toBeNull();
+    expect(onPersistenceError).not.toHaveBeenCalled();
+
+    // Switching back to thread-a restores the persisted history
+    threadId.set('thread-a');
+    TestBed.flushEffects();
+    await vi.waitFor(() => {
+      expect(chat.messages().map((m) => m.id)).toEqual(['imp-1', 'imp-2']);
+    });
+  });
 });

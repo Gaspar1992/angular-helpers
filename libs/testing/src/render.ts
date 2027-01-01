@@ -19,7 +19,14 @@ import {
 import { TestBed, type ComponentFixture, type MetadataOverride } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { prettyDOM } from './pretty-dom';
-import { createQueries, type BoundQueries, type ByRoleOptions } from './queries';
+import {
+  createQueries,
+  type BoundQueries,
+  type ByRoleOptions,
+  type Matcher,
+  type MatcherOptions,
+  type SelectorMatcherOptions,
+} from './queries';
 import { createUserEvent, type UserEvent, type UserEventOptions } from './user-event';
 import { type WaitForOptions } from './wait-for';
 
@@ -372,28 +379,36 @@ export class RenderResult<T> implements BoundQueries {
 
   // --- Text queries ---
 
-  queryAllByText(text: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByText(text);
+  queryAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByText(text, options);
   }
 
-  queryByText(text: string | RegExp): HTMLElement | null {
-    return this.queries.queryByText(text);
+  queryByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null {
+    return this.queries.queryByText(text, options);
   }
 
-  getByText(text: string | RegExp): HTMLElement {
-    return this.queries.getByText(text);
+  getByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement {
+    return this.queries.getByText(text, options);
   }
 
-  getAllByText(text: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByText(text);
+  getAllByText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return this.queries.getAllByText(text, options);
   }
 
-  findByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByText(text, options);
+  findByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByText(text, options, waitForOptions);
   }
 
-  findAllByText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByText(text, options);
+  findAllByText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByText(text, options, waitForOptions);
   }
 
   // --- Role queries ---
@@ -432,161 +447,206 @@ export class RenderResult<T> implements BoundQueries {
 
   // --- LabelText queries ---
 
-  queryAllByLabelText(text: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByLabelText(text);
+  queryAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByLabelText(text, options);
   }
 
-  queryByLabelText(text: string | RegExp): HTMLElement | null {
-    return this.queries.queryByLabelText(text);
+  queryByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement | null {
+    return this.queries.queryByLabelText(text, options);
   }
 
-  getByLabelText(text: string | RegExp): HTMLElement {
-    return this.queries.getByLabelText(text);
+  getByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement {
+    return this.queries.getByLabelText(text, options);
   }
 
-  getAllByLabelText(text: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByLabelText(text);
+  getAllByLabelText(text: Matcher, options?: SelectorMatcherOptions): HTMLElement[] {
+    return this.queries.getAllByLabelText(text, options);
   }
 
-  findByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByLabelText(text, options);
+  findByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByLabelText(text, options, waitForOptions);
   }
 
-  findAllByLabelText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByLabelText(text, options);
+  findAllByLabelText(
+    text: Matcher,
+    options?: SelectorMatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByLabelText(text, options, waitForOptions);
   }
 
   // --- TestId queries ---
 
-  queryAllByTestId(testId: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByTestId(testId);
+  queryAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByTestId(testId, options);
   }
 
-  queryByTestId(testId: string | RegExp): HTMLElement | null {
-    return this.queries.queryByTestId(testId);
+  queryByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return this.queries.queryByTestId(testId, options);
   }
 
-  getByTestId(testId: string | RegExp): HTMLElement {
-    return this.queries.getByTestId(testId);
+  getByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement {
+    return this.queries.getByTestId(testId, options);
   }
 
-  getAllByTestId(testId: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByTestId(testId);
+  getAllByTestId(testId: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.getAllByTestId(testId, options);
   }
 
-  findByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByTestId(testId, options);
+  findByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByTestId(testId, options, waitForOptions);
   }
 
-  findAllByTestId(testId: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByTestId(testId, options);
+  findAllByTestId(
+    testId: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByTestId(testId, options, waitForOptions);
   }
 
   // --- PlaceholderText queries ---
 
-  queryAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByPlaceholderText(text);
+  queryAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByPlaceholderText(text, options);
   }
 
-  queryByPlaceholderText(text: string | RegExp): HTMLElement | null {
-    return this.queries.queryByPlaceholderText(text);
+  queryByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return this.queries.queryByPlaceholderText(text, options);
   }
 
-  getByPlaceholderText(text: string | RegExp): HTMLElement {
-    return this.queries.getByPlaceholderText(text);
+  getByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return this.queries.getByPlaceholderText(text, options);
   }
 
-  getAllByPlaceholderText(text: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByPlaceholderText(text);
+  getAllByPlaceholderText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.getAllByPlaceholderText(text, options);
   }
 
-  findByPlaceholderText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByPlaceholderText(text, options);
+  findByPlaceholderText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByPlaceholderText(text, options, waitForOptions);
   }
 
   findAllByPlaceholderText(
-    text: string | RegExp,
-    options?: WaitForOptions,
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
   ): Promise<HTMLElement[]> {
-    return this.queries.findAllByPlaceholderText(text, options);
+    return this.queries.findAllByPlaceholderText(text, options, waitForOptions);
   }
 
   // --- DisplayValue queries ---
 
-  queryAllByDisplayValue(value: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByDisplayValue(value);
+  queryAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByDisplayValue(value, options);
   }
 
-  queryByDisplayValue(value: string | RegExp): HTMLElement | null {
-    return this.queries.queryByDisplayValue(value);
+  queryByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return this.queries.queryByDisplayValue(value, options);
   }
 
-  getByDisplayValue(value: string | RegExp): HTMLElement {
-    return this.queries.getByDisplayValue(value);
+  getByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement {
+    return this.queries.getByDisplayValue(value, options);
   }
 
-  getAllByDisplayValue(value: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByDisplayValue(value);
+  getAllByDisplayValue(value: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.getAllByDisplayValue(value, options);
   }
 
-  findByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByDisplayValue(value, options);
+  findByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByDisplayValue(value, options, waitForOptions);
   }
 
-  findAllByDisplayValue(value: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByDisplayValue(value, options);
+  findAllByDisplayValue(
+    value: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByDisplayValue(value, options, waitForOptions);
   }
 
   // --- AltText queries ---
 
-  queryAllByAltText(text: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByAltText(text);
+  queryAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByAltText(text, options);
   }
 
-  queryByAltText(text: string | RegExp): HTMLElement | null {
-    return this.queries.queryByAltText(text);
+  queryByAltText(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return this.queries.queryByAltText(text, options);
   }
 
-  getByAltText(text: string | RegExp): HTMLElement {
-    return this.queries.getByAltText(text);
+  getByAltText(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return this.queries.getByAltText(text, options);
   }
 
-  getAllByAltText(text: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByAltText(text);
+  getAllByAltText(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.getAllByAltText(text, options);
   }
 
-  findByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByAltText(text, options);
+  findByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByAltText(text, options, waitForOptions);
   }
 
-  findAllByAltText(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByAltText(text, options);
+  findAllByAltText(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByAltText(text, options, waitForOptions);
   }
 
   // --- Title queries ---
 
-  queryAllByTitle(text: string | RegExp): HTMLElement[] {
-    return this.queries.queryAllByTitle(text);
+  queryAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.queryAllByTitle(text, options);
   }
 
-  queryByTitle(text: string | RegExp): HTMLElement | null {
-    return this.queries.queryByTitle(text);
+  queryByTitle(text: Matcher, options?: MatcherOptions): HTMLElement | null {
+    return this.queries.queryByTitle(text, options);
   }
 
-  getByTitle(text: string | RegExp): HTMLElement {
-    return this.queries.getByTitle(text);
+  getByTitle(text: Matcher, options?: MatcherOptions): HTMLElement {
+    return this.queries.getByTitle(text, options);
   }
 
-  getAllByTitle(text: string | RegExp): HTMLElement[] {
-    return this.queries.getAllByTitle(text);
+  getAllByTitle(text: Matcher, options?: MatcherOptions): HTMLElement[] {
+    return this.queries.getAllByTitle(text, options);
   }
 
-  findByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement> {
-    return this.queries.findByTitle(text, options);
+  findByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement> {
+    return this.queries.findByTitle(text, options, waitForOptions);
   }
 
-  findAllByTitle(text: string | RegExp, options?: WaitForOptions): Promise<HTMLElement[]> {
-    return this.queries.findAllByTitle(text, options);
+  findAllByTitle(
+    text: Matcher,
+    options?: MatcherOptions | WaitForOptions,
+    waitForOptions?: WaitForOptions,
+  ): Promise<HTMLElement[]> {
+    return this.queries.findAllByTitle(text, options, waitForOptions);
   }
 
   async rerender(inputs: ComponentInputs<T>): Promise<void> {
