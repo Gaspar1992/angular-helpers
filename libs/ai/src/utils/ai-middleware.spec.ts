@@ -829,4 +829,62 @@ describe('provideAi(withMiddleware(...)) DI integration', () => {
       'cloud:promptToolTurnStreaming',
     ]);
   });
+
+  it('forwards onReasoningDelta, onCitation, lastTurnReasoning, and lastTurnCitations through wrapped providers', async () => {
+    const citation = { id: 'c-mw', title: 'MW Doc', url: 'https://example.test/mw' };
+    let lastReasoning: string | undefined;
+    let lastCitations: readonly (typeof citation)[] | undefined;
+
+    const baseSession: AiSession = {
+      get lastTurnReasoning() {
+        return lastReasoning;
+      },
+      get lastTurnCitations() {
+        return lastCitations;
+      },
+      async prompt() {
+        return 'ok';
+      },
+      promptStreaming(_input, options) {
+        return (async function* () {
+          options?.onReasoningDelta?.('MW thought');
+          options?.onCitation?.(citation);
+          lastReasoning = 'MW thought';
+          lastCitations = [citation];
+          yield 'MW reply';
+        })();
+      },
+      async promptStructured<T>() {
+        return {} as T;
+      },
+      destroy: vi.fn(),
+    };
+
+    const baseProvider: AiProvider = {
+      kind: 'fallback',
+      availability: async () => 'available',
+      createSession: async () => baseSession,
+    };
+
+    const wrapped = wrapAiProvider(baseProvider, {
+      transformParams: ({ params }) => params,
+    });
+    const session = await wrapped.createSession({});
+
+    const deltas: string[] = [];
+    const citations: unknown[] = [];
+    let output = '';
+    for await (const chunk of session.promptStreaming('hi', {
+      onReasoningDelta: (d) => deltas.push(d),
+      onCitation: (c) => citations.push(c),
+    })) {
+      output += chunk;
+    }
+
+    expect(output).toBe('MW reply');
+    expect(deltas).toEqual(['MW thought']);
+    expect(citations).toEqual([citation]);
+    expect(session.lastTurnReasoning).toBe('MW thought');
+    expect(session.lastTurnCitations).toEqual([citation]);
+  });
 });

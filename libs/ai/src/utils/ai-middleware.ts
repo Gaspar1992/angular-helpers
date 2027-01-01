@@ -138,7 +138,7 @@ export function adaptAiMiddlewareToInterceptor(middleware: AiProviderMiddleware)
         return middleware.wrapStream({
           params: nextParams,
           context,
-          doStream: invokeDownstream,
+          doStream: () => invokeDownstream(),
         });
       }
 

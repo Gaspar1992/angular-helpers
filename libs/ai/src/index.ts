@@ -31,6 +31,7 @@ export type {
   AiChatThreadId,
   AiChatThreadsHandle,
   AiChatThreadsOptions,
+  AiCitation,
   AiCumulativeUsage,
   AiEmbeddingBatchResult,
   AiEmbeddingOptions,

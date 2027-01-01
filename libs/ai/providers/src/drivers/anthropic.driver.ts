@@ -1,5 +1,6 @@
 import type {
   AiChatMessage,
+  AiCitation,
   AiFinishReason,
   AiPromptContentPart,
   AiPromptMessage,
@@ -320,6 +321,66 @@ function mapAnthropicFinishReason(raw: unknown): AiFinishReason | undefined {
   }
 }
 
+function parseAnthropicCitation(raw: unknown): AiCitation | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const c = raw as Record<string, unknown>;
+  const title =
+    typeof c['document_title'] === 'string' && c['document_title'].length > 0
+      ? c['document_title']
+      : typeof c['title'] === 'string' && c['title'].length > 0
+        ? c['title']
+        : undefined;
+  const url = typeof c['url'] === 'string' && c['url'].length > 0 ? c['url'] : undefined;
+  const snippet =
+    typeof c['cited_text'] === 'string' && c['cited_text'].length > 0 ? c['cited_text'] : undefined;
+  const startIndex =
+    typeof c['start_char_index'] === 'number'
+      ? c['start_char_index']
+      : typeof c['start_page_number'] === 'number'
+        ? c['start_page_number']
+        : typeof c['start_block_index'] === 'number'
+          ? c['start_block_index']
+          : undefined;
+  const endIndex =
+    typeof c['end_char_index'] === 'number'
+      ? c['end_char_index']
+      : typeof c['end_page_number'] === 'number'
+        ? c['end_page_number']
+        : typeof c['end_block_index'] === 'number'
+          ? c['end_block_index']
+          : undefined;
+
+  const metaEntries: Record<string, unknown> = {};
+  if (typeof c['type'] === 'string' && c['type'].length > 0) {
+    metaEntries['type'] = c['type'];
+  }
+  if (typeof c['document_index'] === 'number') {
+    metaEntries['documentIndex'] = c['document_index'];
+  }
+  const hasMetadata = Object.keys(metaEntries).length > 0;
+
+  if (
+    title === undefined &&
+    url === undefined &&
+    snippet === undefined &&
+    startIndex === undefined &&
+    endIndex === undefined
+  ) {
+    return null;
+  }
+
+  return {
+    ...(title !== undefined ? { title } : {}),
+    ...(url !== undefined ? { url } : {}),
+    ...(snippet !== undefined ? { snippet } : {}),
+    ...(startIndex !== undefined ? { startIndex } : {}),
+    ...(endIndex !== undefined ? { endIndex } : {}),
+    ...(hasMetadata ? { metadata: metaEntries } : {}),
+  };
+}
+
 /**
  * Protocol driver for Anthropic Messages native SSE API (`/v1/messages`).
  */
@@ -438,6 +499,8 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
     }
 
     let text: string | undefined;
+    let reasoning: string | undefined;
+    const citations: AiCitation[] = [];
     const toolCalls: AiToolCall[] = [];
     const toolCallDeltas: AiWireToolCallDelta[] = [];
     const type = frame['type'];
@@ -459,11 +522,28 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           ...(id !== undefined ? { id } : {}),
           name: contentBlock['name'],
         });
+      } else if (
+        contentBlock?.['type'] === 'thinking' &&
+        typeof contentBlock['thinking'] === 'string' &&
+        contentBlock['thinking'].length > 0
+      ) {
+        reasoning = contentBlock['thinking'];
       }
     } else if (type === 'content_block_delta') {
       const delta = frame['delta'] as Record<string, unknown> | undefined;
       if (typeof delta?.['text'] === 'string') {
         text = delta['text'];
+      } else if (
+        (delta?.['type'] === 'thinking_delta' || typeof delta?.['thinking'] === 'string') &&
+        typeof delta?.['thinking'] === 'string' &&
+        delta['thinking'].length > 0
+      ) {
+        reasoning = delta['thinking'];
+      } else if (delta?.['type'] === 'citations_delta') {
+        const citation = parseAnthropicCitation(delta['citation']);
+        if (citation) {
+          citations.push(citation);
+        }
       } else if (typeof delta?.['partial_json'] === 'string' && delta['partial_json'].length > 0) {
         const index = typeof frame['index'] === 'number' ? frame['index'] : 0;
         toolCallDeltas.push({
@@ -473,12 +553,17 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       }
     } else if (Array.isArray(frame['content'])) {
       const textParts: string[] = [];
+      const reasoningParts: string[] = [];
       for (const block of frame['content']) {
         const b = block as Record<string, unknown> | undefined;
         if (!b) {
           continue;
         }
-        if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
+        if (b['type'] === 'thinking' && typeof b['thinking'] === 'string') {
+          if (b['thinking'].length > 0) {
+            reasoningParts.push(b['thinking']);
+          }
+        } else if (b['type'] === 'tool_use' && typeof b['name'] === 'string') {
           if (b['name'] === STRUCTURED_OUTPUT_TOOL_NAME) {
             textParts.push(JSON.stringify(b['input'] ?? {}));
           } else {
@@ -490,11 +575,23 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
           }
         } else if (typeof b['text'] === 'string') {
           textParts.push(b['text']);
+          if (Array.isArray(b['citations'])) {
+            for (const rawCitation of b['citations']) {
+              const parsedCitation = parseAnthropicCitation(rawCitation);
+              if (parsedCitation) {
+                citations.push(parsedCitation);
+              }
+            }
+          }
         }
       }
       const combined = textParts.join('');
       if (combined.length > 0) {
         text = combined;
+      }
+      const combinedReasoning = reasoningParts.join('');
+      if (combinedReasoning.length > 0) {
+        reasoning = combinedReasoning;
       }
     }
 
@@ -514,7 +611,15 @@ export const anthropicWireDriver = defineAiProviderDriver<AnthropicProviderConfi
       contextWindow: config.contextWindow,
     });
 
-    return buildWireChunk(text, toolCalls, usage, finishReason, toolCallDeltas);
+    return buildWireChunk(
+      text,
+      toolCalls,
+      usage,
+      finishReason,
+      toolCallDeltas,
+      reasoning,
+      citations,
+    );
   },
 });
 

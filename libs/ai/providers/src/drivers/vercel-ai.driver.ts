@@ -1,9 +1,16 @@
-import type { AiProvider, AiToolCall } from '@angular-helpers/ai';
+import type { AiCitation, AiProvider, AiToolCall } from '@angular-helpers/ai';
 import { createAiProvider, defineAiProviderDriver } from '../provider-factory';
 import type { AiStreamFormat, AiWireUsage, VercelAiProviderConfig } from '../providers.types';
 import { promptInputToText } from '../session-history';
 import { parseToolArgs } from '../tool-utils';
-import { buildWireUsage, isPlainRecord, serializeProxyTools } from './driver-utils';
+import {
+  buildWireChunk,
+  buildWireUsage,
+  isPlainRecord,
+  normalizeCitationList,
+  normalizeGenericCitation,
+  serializeProxyTools,
+} from './driver-utils';
 
 function hasEnabledHeader(response: Response, headerName: string): boolean {
   const value = response.headers?.get(headerName);
@@ -85,6 +92,37 @@ function parseVercelToolCall(raw: unknown): AiToolCall | null {
   };
 }
 
+function parseVercelCitation(raw: unknown): AiCitation | null {
+  if (!isPlainRecord(raw)) {
+    return normalizeGenericCitation(raw);
+  }
+  const base = normalizeGenericCitation(raw);
+  const mediaType =
+    typeof raw['mediaType'] === 'string' && raw['mediaType'].length > 0
+      ? raw['mediaType']
+      : undefined;
+  const sourceType =
+    typeof raw['sourceType'] === 'string' && raw['sourceType'].length > 0
+      ? raw['sourceType']
+      : typeof raw['type'] === 'string' && raw['type'].length > 0
+        ? raw['type']
+        : undefined;
+  if (!base) {
+    return null;
+  }
+  if (mediaType === undefined && sourceType === undefined) {
+    return base;
+  }
+  return {
+    ...base,
+    metadata: {
+      ...base.metadata,
+      ...(sourceType !== undefined ? { sourceType } : {}),
+      ...(mediaType !== undefined ? { mediaType } : {}),
+    },
+  };
+}
+
 function parseVercelDataStreamFrame(
   prefix: string,
   value: unknown,
@@ -92,6 +130,15 @@ function parseVercelDataStreamFrame(
 ) {
   if (prefix === '0') {
     return typeof value === 'string' && value.length > 0 ? { text: value } : null;
+  }
+
+  if (prefix === 'g') {
+    return typeof value === 'string' && value.length > 0 ? { reasoning: value } : null;
+  }
+
+  if (prefix === 'h') {
+    const citation = parseVercelCitation(value);
+    return citation ? { citations: [citation] } : null;
   }
 
   if (prefix === '9') {
@@ -118,6 +165,23 @@ function parseVercelUiMessageFrame(frame: Record<string, unknown>, config: Verce
           ? frame['textDelta']
           : undefined;
     return delta !== undefined && delta.length > 0 ? { text: delta } : null;
+  }
+
+  if (type === 'reasoning-delta' || type === 'reasoning') {
+    const delta =
+      typeof frame['delta'] === 'string'
+        ? frame['delta']
+        : typeof frame['textDelta'] === 'string'
+          ? frame['textDelta']
+          : typeof frame['text'] === 'string'
+            ? frame['text']
+            : undefined;
+    return delta !== undefined && delta.length > 0 ? { reasoning: delta } : null;
+  }
+
+  if (type === 'source-url' || type === 'source-document' || type === 'source') {
+    const citation = parseVercelCitation(frame);
+    return citation ? { citations: [citation] } : null;
   }
 
   if (type === 'tool-input-available' || type === 'tool-call') {
@@ -214,6 +278,14 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
 
     const text =
       typeof frame['text'] === 'string' && frame['text'].length > 0 ? frame['text'] : undefined;
+    const reasoning =
+      typeof frame['reasoning'] === 'string' && frame['reasoning'].length > 0
+        ? frame['reasoning']
+        : undefined;
+    const citations: AiCitation[] = [
+      ...normalizeCitationList(frame['citations']),
+      ...normalizeCitationList(frame['sources']),
+    ];
     const rawToolCalls = Array.isArray(frame['toolCalls']) ? frame['toolCalls'] : [];
     const toolCalls: AiToolCall[] = [];
     for (const entry of rawToolCalls) {
@@ -224,15 +296,7 @@ export const vercelAiWireDriver = defineAiProviderDriver<VercelAiProviderConfig>
     }
     const usage = parseVercelUsage(frame['usage'], config.contextWindow);
 
-    if (text === undefined && toolCalls.length === 0 && usage === undefined) {
-      return null;
-    }
-
-    return {
-      ...(text !== undefined ? { text } : {}),
-      ...(toolCalls.length > 0 ? { toolCalls } : {}),
-      ...(usage !== undefined ? { usage } : {}),
-    };
+    return buildWireChunk(text, toolCalls, usage, undefined, [], reasoning, citations);
   },
 });
 
