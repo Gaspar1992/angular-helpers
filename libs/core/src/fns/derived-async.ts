@@ -1,17 +1,13 @@
 import {
-  computed,
   DestroyRef,
   effect,
   inject,
   type Signal,
-  signal,
-  TransferState,
   untracked,
   type ValueEqualityFn,
 } from '@angular/core';
-import { injectPlatform } from '../utils/platform';
 import { assertInjector, type InjectorOptions } from './assert-injector';
-import { ɵreadTransferState, ɵwriteTransferState } from './transfer-state-signal';
+import { ɵisPromiseLike, ɵsetupDerivedAsyncHydration } from './derived-async-hydration';
 
 export type DerivedAsyncStatus = 'idle' | 'loading' | 'resolved' | 'error';
 
@@ -95,42 +91,6 @@ export interface DerivedAsyncSignal<T, TError = unknown> {
   readonly error: Signal<TError | undefined>;
 }
 
-interface NormalizedTransferStateConfig<T> {
-  readonly keyFn: () => string;
-  readonly removeOnRead: boolean;
-  readonly serialize?: (value: T) => unknown;
-  readonly deserialize?: (raw: unknown) => T;
-}
-
-function normalizeTransferStateConfig<T>(
-  config: DerivedAsyncTransferStateConfig<T> | undefined,
-): NormalizedTransferStateConfig<T> | null {
-  if (config === undefined) {
-    return null;
-  }
-  if (typeof config === 'string') {
-    return { keyFn: () => config, removeOnRead: true };
-  }
-  if (typeof config === 'function') {
-    return { keyFn: config, removeOnRead: true };
-  }
-  const { key, removeOnRead = true, serialize, deserialize } = config;
-  return {
-    keyFn: typeof key === 'function' ? key : () => key,
-    removeOnRead,
-    serialize,
-    deserialize,
-  };
-}
-
-function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
-  return (
-    value !== null &&
-    (typeof value === 'object' || typeof value === 'function') &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
-}
-
 /**
  * Derives reactive signal state from a synchronous or `Promise`-returning computation.
  *
@@ -170,61 +130,19 @@ export function derivedAsync<T, TError = unknown>(
   },
 ): DerivedAsyncSignal<T | undefined, TError> {
   return assertInjector(derivedAsync, options?.injector, () => {
-    const platform = injectPlatform();
-    const initialValue = options?.initialValue;
-    const transferConfig = normalizeTransferStateConfig(options?.transferState);
-    const signalOptions = options?.equal
-      ? { equal: options.equal as ValueEqualityFn<T | undefined> }
-      : undefined;
-
-    const valueSig = signal<T | undefined>(initialValue, signalOptions);
-    const statusSig = signal<DerivedAsyncStatus>('idle');
-    const errorSig = signal<TError | undefined>(undefined);
-    const isLoading = computed(() => statusSig() === 'loading');
-
-    if (!platform.isBrowser && !transferConfig) {
-      return {
-        value: valueSig.asReadonly(),
-        status: statusSig.asReadonly(),
-        isLoading,
-        error: errorSig.asReadonly(),
-      };
+    const hydration = ɵsetupDerivedAsyncHydration<T, TError>(options);
+    if (!hydration.shouldRun) {
+      return hydration.state;
     }
 
-    const transferState = transferConfig ? inject(TransferState, { optional: true }) : null;
+    const { valueSig, statusSig, errorSig, initialValue } = hydration;
     const destroyRef = inject(DestroyRef);
     const keepPreviousValue = options?.keepPreviousValue ?? true;
 
     let currentRunId = 0;
     let isDestroyed = false;
     let activeController: AbortController | null = null;
-    let lastResolvedValue: T | undefined = initialValue;
-    let skipHydratedRun = false;
-    let hydratedKey: string | undefined;
-
-    if (platform.isBrowser && transferConfig && transferState) {
-      const initialTransferKey = untracked(() => transferConfig.keyFn());
-      const hydrated = ɵreadTransferState<T, unknown>(transferState, initialTransferKey, {
-        removeOnRead: transferConfig.removeOnRead,
-        deserialize: transferConfig.deserialize,
-      });
-      if (hydrated.hit) {
-        lastResolvedValue = hydrated.value;
-        valueSig.set(hydrated.value);
-        statusSig.set('resolved');
-        skipHydratedRun = true;
-        hydratedKey = initialTransferKey;
-      }
-    }
-
-    const writeServerTransferState = (transferKey: string | undefined, value: T): void => {
-      if (!platform.isServer || !transferConfig || transferKey === undefined) {
-        return;
-      }
-      ɵwriteTransferState<T, unknown>(transferState, transferKey, value, {
-        serialize: transferConfig.serialize,
-      });
-    };
+    let lastResolvedValue = hydration.initialResolvedValue;
 
     const abortActive = (): void => {
       if (activeController) {
@@ -245,12 +163,9 @@ export function derivedAsync<T, TError = unknown>(
         return;
       }
 
-      const currentTransferKey = transferConfig ? transferConfig.keyFn() : undefined;
-      if (skipHydratedRun) {
-        skipHydratedRun = false;
-        if (currentTransferKey === hydratedKey) {
-          return;
-        }
+      const { skip, transferKey: currentTransferKey } = hydration.resolveEffectRun();
+      if (skip) {
+        return;
       }
 
       const runId = ++currentRunId;
@@ -289,7 +204,7 @@ export function derivedAsync<T, TError = unknown>(
           return;
         }
 
-        if (isPromiseLike<T>(result)) {
+        if (ɵisPromiseLike<T>(result)) {
           if (!keepPreviousValue) {
             valueSig.set(initialValue);
           }
@@ -308,7 +223,7 @@ export function derivedAsync<T, TError = unknown>(
               valueSig.set(resolved);
               errorSig.set(undefined);
               statusSig.set('resolved');
-              writeServerTransferState(currentTransferKey, resolved);
+              hydration.writeServerTransferState(currentTransferKey, resolved);
             },
             (err: unknown) => {
               if (activeController === controller) {
@@ -329,16 +244,11 @@ export function derivedAsync<T, TError = unknown>(
           valueSig.set(result);
           errorSig.set(undefined);
           statusSig.set('resolved');
-          writeServerTransferState(currentTransferKey, result);
+          hydration.writeServerTransferState(currentTransferKey, result);
         }
       });
     });
 
-    return {
-      value: valueSig.asReadonly(),
-      status: statusSig.asReadonly(),
-      isLoading,
-      error: errorSig.asReadonly(),
-    };
+    return hydration.state;
   });
 }
