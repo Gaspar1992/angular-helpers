@@ -16,9 +16,9 @@ import { OFFLINE_CACHE_DEFAULTS } from './offline-cache.constants';
 import type { OfflineCacheConfig } from './offline-cache.types';
 import { NOOP_WORKER_HTTP_LOGGER } from './worker-http-logger';
 import {
-  compileCacheInvalidationFilter,
   extractCacheTags,
   getWorkerCacheRegistry,
+  resolveCompiledCacheInvalidationFilter,
 } from './worker-cache-registry';
 
 interface OfflineEntryMeta {
@@ -142,7 +142,7 @@ export function offlineCacheInterceptor(config?: OfflineCacheConfig): WorkerInte
   };
 
   getWorkerCacheRegistry().register(async (filter) => {
-    const compiled = compileCacheInvalidationFilter(filter);
+    const compiled = resolveCompiledCacheInvalidationFilter(filter);
 
     tracker.invalidate(compiled, (flight) => {
       if (
