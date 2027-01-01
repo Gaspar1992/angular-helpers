@@ -104,19 +104,37 @@ describe('CodeWindowComponent', () => {
     fixture.destroy();
     expect(clearTimeoutSpy).toHaveBeenCalled();
 
-    // Unsupported clipboard skips writeText and timers
+    // Unsupported clipboard surfaces copyFailed UI and failure announcement
+    expect(injectClipboard).toHaveBeenCalledWith({ legacy: true });
     vi.mocked(injectClipboard).mockReturnValue({
       isSupported: () => false,
       writeText: writeTextMock,
     } as any);
     writeTextMock.mockClear();
+    announceMock.mockClear();
     const unsupportedFixture = TestBed.createComponent(CodeWindowComponent);
     unsupportedFixture.componentRef.setInput('tabs', tabs);
     unsupportedFixture.detectChanges();
 
     await unsupportedFixture.componentInstance.copyCode();
+    unsupportedFixture.detectChanges();
+    const unsupportedCopyBtn = unsupportedFixture.nativeElement.querySelector(
+      '.copy-btn',
+    ) as HTMLButtonElement;
     expect(writeTextMock).not.toHaveBeenCalled();
     expect(unsupportedFixture.componentInstance.copied()).toBe(false);
+    expect(unsupportedFixture.componentInstance.copyFailed()).toBe(true);
+    expect(unsupportedCopyBtn.classList.contains('copy-failed')).toBe(true);
+    expect(unsupportedCopyBtn.getAttribute('aria-label')).toBe(
+      'Copy failed. Could not copy code to clipboard',
+    );
+    expect(announceMock).toHaveBeenCalledWith('Failed to copy app.ts code to clipboard');
+
+    vi.advanceTimersByTime(2000);
+    unsupportedFixture.detectChanges();
+    expect(unsupportedFixture.componentInstance.copyFailed()).toBe(false);
+    expect(unsupportedCopyBtn.classList.contains('copy-failed')).toBe(false);
+    expect(unsupportedCopyBtn.getAttribute('aria-label')).toBe('Copy code');
 
     // Destroy during pending async write suppresses state updates and announcements
     let resolveWrite!: (value: boolean) => void;

@@ -221,6 +221,35 @@ describe('DocsLayoutComponent', () => {
     expect(announceMock).toHaveBeenCalledWith('Page documentation copied as Markdown');
   });
 
+  it('should show Copy failed state and announce failure when Copy MD writeText fails', async () => {
+    vi.useFakeTimers();
+    try {
+      writeTextMock.mockResolvedValueOnce(false);
+      fixture.detectChanges();
+
+      const copyBtn = fixture.nativeElement.querySelector(
+        'button[title="Copy page as Markdown"]',
+      ) as HTMLButtonElement | null;
+      expect(copyBtn).toBeTruthy();
+
+      copyBtn?.click();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(copyBtn?.textContent?.trim()).toBe('Copy failed');
+      expect(copyBtn?.classList.contains('text-error')).toBe(true);
+      expect(announceMock).toHaveBeenCalledWith('Failed to copy page documentation as Markdown');
+
+      vi.advanceTimersByTime(1800);
+      fixture.detectChanges();
+
+      expect(copyBtn?.textContent?.trim()).toBe('Copy MD');
+      expect(copyBtn?.classList.contains('text-error')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should not call setVersion from route.queryParams changes (DocsVersionService owns URL sync)', () => {
     const queryParams$ = new Subject<Record<string, string>>();
     mockActivatedRoute.queryParams = queryParams$;

@@ -201,6 +201,25 @@ describe('generate-feeds.mjs', () => {
     );
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/docs/api</loc>');
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/blog</loc>');
+    expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/es/blog</loc>');
+    const blogBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://gaspar1992.github.io/angular-helpers/blog</loc>'),
+    );
+    const esBlogBlock = urlBlocks.find((block) =>
+      block.includes('<loc>https://gaspar1992.github.io/angular-helpers/es/blog</loc>'),
+    );
+    for (const block of [blogBlock, esBlogBlock]) {
+      expect(block).toBeDefined();
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="en" href="https://gaspar1992.github.io/angular-helpers/blog" />',
+      );
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="es" href="https://gaspar1992.github.io/angular-helpers/es/blog" />',
+      );
+      expect(block).toContain(
+        '<xhtml:link rel="alternate" hreflang="x-default" href="https://gaspar1992.github.io/angular-helpers/blog" />',
+      );
+    }
     expect(xml).toContain('<loc>https://gaspar1992.github.io/angular-helpers/demo</loc>');
 
     for (const post of BLOG_POSTS) {
@@ -573,9 +592,7 @@ describe('generate-feeds.mjs', () => {
 
     const esRss = feeds.generateSpanishRssXml(mixedPosts);
     expect(esRss).toContain('<title>Angular Helpers Blog (Español)</title>');
-    expect(esRss).toContain(
-      '<link>https://gaspar1992.github.io/angular-helpers/blog?lang=es</link>',
-    );
+    expect(esRss).toContain('<link>https://gaspar1992.github.io/angular-helpers/es/blog</link>');
     expect(esRss).toContain('<language>es</language>');
     expect(esRss).toContain(
       '<atom:link href="https://gaspar1992.github.io/angular-helpers/rss-es.xml" rel="self" type="application/rss+xml" />',
@@ -600,7 +617,7 @@ describe('generate-feeds.mjs', () => {
     const esJson = JSON.parse(feeds.generateSpanishJsonFeed(mixedPosts)) as JsonFeedDocument;
     expect(esJson.title).toBe('Angular Helpers Blog (Español)');
     expect(esJson.language).toBe('es');
-    expect(esJson.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/blog?lang=es');
+    expect(esJson.home_page_url).toBe('https://gaspar1992.github.io/angular-helpers/es/blog');
     expect(esJson.feed_url).toBe('https://gaspar1992.github.io/angular-helpers/feed-es.json');
     expect(esJson.description).toBe(
       'Artículos técnicos, guías de Angular 20–22 con Signals y arquitectura para las librerías @angular-helpers.',

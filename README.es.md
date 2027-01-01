@@ -152,7 +152,7 @@ angular-helpers/
 - 🇪🇸 **[Hub en español (`/es`)](https://gaspar1992.github.io/angular-helpers/es)** — Resumen interactivo en español de los 10 paquetes, compatibilidad Angular 20–22 y comandos `ng add`.
 - 📚 **[Índice de documentación interna](docs/README.md)** — Arquitectura SSR/SSG, despliegue de workers y guías.
 - 📝 **[Changelog](CHANGELOG.md)** — Historial de lanzamientos `22.x` y modernización DX/UX.
-- 📰 **[Blog en español](https://gaspar1992.github.io/angular-helpers/blog?lang=es)**, **[Feed RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml)** y **[Feed JSON (ES)](https://gaspar1992.github.io/angular-helpers/feed-es.json)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22.
+- 📰 **[Blog en español](https://gaspar1992.github.io/angular-helpers/es/blog)**, **[Feed RSS (ES)](https://gaspar1992.github.io/angular-helpers/rss-es.xml)** y **[Feed JSON (ES)](https://gaspar1992.github.io/angular-helpers/feed-es.json)** — Artículos técnicos de lanzamientos y notas de arquitectura Angular 22.
 - 🤖 **[`llms.txt`](https://gaspar1992.github.io/angular-helpers/llms.txt)** — Índice completo de documentación optimizado para LLMs.
 
 ## Licencia

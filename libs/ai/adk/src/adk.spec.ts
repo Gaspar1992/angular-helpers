@@ -2585,6 +2585,83 @@ describe('@angular-helpers/ai/adk', () => {
       expect(observedInstructions[0]).not.toContain('adk-state-marker');
       expect(observedInstructions[0]).not.toContain('user-a-marker');
     });
+
+    it('paces activeIterator.next() with pull() backpressure and handles zero-frame and multi-frame events', async () => {
+      let nextCalls = 0;
+      const events: Event[] = [
+        // Zero-frame event (empty content) followed by a normal partial frame
+        makeEvent({ partial: true, content: { role: 'model', parts: [{ text: '' }] } }),
+        makeEvent({ partial: true, content: { role: 'model', parts: [{ text: 'Chunk 1' }] } }),
+        // Multi-frame event (text + usageMetadata produces 2 SSE frames)
+        makeEvent({
+          partial: true,
+          content: { role: 'model', parts: [{ text: 'Chunk 2' }] },
+          usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 },
+        }),
+        makeEvent({ partial: true, content: { role: 'model', parts: [{ text: 'Chunk 3' }] } }),
+        makeEvent({ partial: true, content: { role: 'model', parts: [{ text: 'Chunk 4' }] } }),
+      ];
+
+      const runner: AdkRunnerLike = {
+        runAsync: async function* () {
+          for (const event of events) {
+            nextCalls += 1;
+            yield event;
+          }
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const handler = createAdkWebHandler({ runner, resolveUserId: () => 'test-user' });
+      const response = await handler(
+        new Request('http://localhost/api/ai/adk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: 'pull-sess', prompt: 'Pace me' }),
+        }),
+      );
+
+      // Flush microtasks without reading from response.body.
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Only the initial queue fill (skipping 1 zero-frame event + enqueuing Chunk 1) should run.
+      expect(nextCalls).toBe(2);
+
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      const received: string[] = [];
+
+      // Read first frame (Chunk 1) -> triggers pull for the multi-frame event (event #3).
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      received.push(decoder.decode(first.value));
+      expect(received[0]).toBe('data: {"text":"Chunk 1"}\n\n');
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(nextCalls).toBe(3);
+
+      // Consume remaining frames in order until [DONE].
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        received.push(decoder.decode(value));
+      }
+
+      expect(nextCalls).toBe(events.length);
+      expect(received).toEqual([
+        'data: {"text":"Chunk 1"}\n\n',
+        'data: {"text":"Chunk 2"}\n\n',
+        'data: {"usage":{"inputTokens":2,"outputTokens":3,"contextUsage":5}}\n\n',
+        'data: {"text":"Chunk 3"}\n\n',
+        'data: {"text":"Chunk 4"}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    });
   });
 
   describe('createAdkExpressHandler()', () => {
@@ -2592,6 +2669,7 @@ describe('@angular-helpers/ai/adk', () => {
       body?: unknown;
       rawBody?: string;
       headers?: Record<string, string>;
+      onWrite?: (chunk: Uint8Array | Buffer | string, writeIndex: number) => boolean;
     }) {
       const reqStream = Readable.from(options.rawBody ? [Buffer.from(options.rawBody)] : []);
       const req = Object.assign(reqStream, {
@@ -2608,7 +2686,9 @@ describe('@angular-helpers/ai/adk', () => {
 
       const resEmitter = new EventEmitter();
       const writtenChunks: string[] = [];
+      const rawChunks: Array<Uint8Array | Buffer | string> = [];
       const responseHeaders = new Map<string, string>();
+      const decoder = new TextDecoder();
       let statusCode = 200;
       let writableEnded = false;
       let headersSent = false;
@@ -2630,10 +2710,18 @@ describe('@angular-helpers/ai/adk', () => {
         flushHeaders() {
           headersSent = true;
         },
-        write(chunk: Buffer | string) {
+        write(chunk: Uint8Array | Buffer | string) {
           headersSent = true;
-          writtenChunks.push(typeof chunk === 'string' ? chunk : chunk.toString('utf8'));
-          return true;
+          const writeIndex = rawChunks.length;
+          rawChunks.push(chunk);
+          writtenChunks.push(
+            typeof chunk === 'string'
+              ? chunk
+              : Buffer.isBuffer(chunk)
+                ? chunk.toString('utf8')
+                : decoder.decode(chunk),
+          );
+          return options.onWrite ? options.onWrite(chunk, writeIndex) : true;
         },
         end() {
           writableEnded = true;
@@ -2651,6 +2739,7 @@ describe('@angular-helpers/ai/adk', () => {
         getStatus: () => statusCode,
         getHeaders: () => responseHeaders,
         getBody: () => writtenChunks.join(''),
+        getRawChunks: () => rawChunks,
       };
     }
 
@@ -2776,6 +2865,141 @@ describe('@angular-helpers/ai/adk', () => {
           stateDelta: { theme: 'dark' },
         }),
       );
+    });
+
+    it('writes Uint8Array chunks directly without Buffer.from, pauses on backpressure until drain, and cleans up listeners', async () => {
+      const totalEvents = 15;
+      let yieldedCount = 0;
+
+      const runner: AdkRunnerLike = {
+        runAsync: async function* () {
+          for (let i = 0; i < totalEvents; i += 1) {
+            yieldedCount += 1;
+            yield makeEvent({
+              partial: true,
+              content: { role: 'model', parts: [{ text: `frame-${i}` }] },
+            });
+          }
+        } as AdkRunnerLike['runAsync'],
+        runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+      };
+
+      const expressHandler = createAdkExpressHandler({
+        runner,
+        resolveUserId: () => 'test-user',
+      });
+      let maxDrainListeners = 0;
+      const { req, res, resEmitter, getBody, getRawChunks } = createMockExpressPair({
+        body: { sessionId: 'exp-drain', prompt: 'Backpressure test' },
+        onWrite: () => false,
+      });
+
+      const finished = new Promise<void>((resolve) => {
+        resEmitter.once('finish', () => resolve());
+      });
+
+      expressHandler(req, res, vi.fn());
+
+      // Wait for first write to occur and pause on 'drain'.
+      await vi.waitFor(() => {
+        expect(getRawChunks()).toHaveLength(1);
+      });
+
+      // Flush microtasks to prove reader is paused and runner is paced while awaiting drain.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(getRawChunks()).toHaveLength(1);
+      expect(yieldedCount).toBeLessThanOrEqual(2);
+      expect(resEmitter.listenerCount('drain')).toBe(1);
+
+      // Drain each write one by one until completion (15 frames + [DONE] = 16 writes).
+      for (let step = 1; step <= totalEvents + 1; step += 1) {
+        maxDrainListeners = Math.max(maxDrainListeners, resEmitter.listenerCount('drain'));
+        resEmitter.emit('drain');
+        if (step <= totalEvents) {
+          await vi.waitFor(() => {
+            expect(getRawChunks()).toHaveLength(step + 1);
+          });
+        }
+      }
+
+      await finished;
+
+      // Verify zero-copy Uint8Array chunks (not Buffer copies).
+      const rawChunks = getRawChunks();
+      expect(rawChunks).toHaveLength(totalEvents + 1);
+      for (const chunk of rawChunks) {
+        expect(chunk).toBeInstanceOf(Uint8Array);
+        expect(Buffer.isBuffer(chunk)).toBe(false);
+      }
+
+      // Verify ordered SSE delivery and no listener accumulation.
+      const expectedBody =
+        Array.from({ length: totalEvents }, (_, i) => `data: {"text":"frame-${i}"}\n\n`).join('') +
+        'data: [DONE]\n\n';
+      expect(getBody()).toBe(expectedBody);
+      expect(maxDrainListeners).toBe(1);
+      expect(resEmitter.listenerCount('drain')).toBe(0);
+      expect(resEmitter.listenerCount('error')).toBe(0);
+      expect(resEmitter.listenerCount('close')).toBe(0);
+    });
+
+    it('aborts runner, cancels reader, and removes listeners when res closes or errors while awaiting drain', async () => {
+      for (const disconnectEvent of ['close', 'error'] as const) {
+        let receivedSignal: AbortSignal | undefined;
+        let generatorClosed = false;
+
+        const runner: AdkRunnerLike = {
+          runAsync: async function* (params) {
+            receivedSignal = params.abortSignal;
+            try {
+              for (let i = 0; i < 100; i += 1) {
+                yield makeEvent({
+                  partial: true,
+                  content: { role: 'model', parts: [{ text: `chunk-${i}` }] },
+                });
+              }
+            } finally {
+              generatorClosed = true;
+            }
+          } as AdkRunnerLike['runAsync'],
+          runEphemeral: vi.fn() as unknown as AdkRunnerLike['runEphemeral'],
+        };
+
+        const expressHandler = createAdkExpressHandler({
+          runner,
+          resolveUserId: () => 'test-user',
+        });
+        const { req, res, resEmitter, getRawChunks } = createMockExpressPair({
+          body: { sessionId: `exp-drain-${disconnectEvent}`, prompt: 'Disconnect while paused' },
+          onWrite: () => false,
+        });
+
+        expressHandler(req, res, vi.fn());
+
+        // Wait until the handler is blocked on waitForDrain.
+        await vi.waitFor(() => {
+          expect(getRawChunks()).toHaveLength(1);
+          expect(resEmitter.listenerCount('drain')).toBe(1);
+        });
+
+        expect(receivedSignal?.aborted).toBe(false);
+
+        if (disconnectEvent === 'error') {
+          resEmitter.emit('error', new Error('ECONNRESET'));
+        } else {
+          resEmitter.emit('close');
+        }
+
+        await vi.waitFor(() => {
+          expect(receivedSignal?.aborted).toBe(true);
+          expect(generatorClosed).toBe(true);
+        });
+
+        expect(resEmitter.listenerCount('drain')).toBe(0);
+        expect(resEmitter.listenerCount('error')).toBe(0);
+        expect(resEmitter.listenerCount('close')).toBe(0);
+      }
     });
 
     it('rejects oversized Content-Length, chunked raw streams, and pre-parsed req.body with HTTP 413 without calling next()', async () => {

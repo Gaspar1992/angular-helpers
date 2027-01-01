@@ -421,7 +421,7 @@ function buildUrlEntry({ loc, lastmod, changefreq, priority, alternates = [] }) 
 
 function readDefaultStaticPrerenderRoutes() {
   if (!fs.existsSync(SERVER_ROUTES_PATH)) {
-    return ['/', '/es', '/docs', '/docs/getting-started', '/docs/api', '/blog'];
+    return ['/', '/es', '/es/blog', '/docs', '/docs/getting-started', '/docs/api', '/blog'];
   }
   return parseServerPrerenderRoutes(fs.readFileSync(SERVER_ROUTES_PATH, 'utf8'));
 }
@@ -447,7 +447,7 @@ export function collectExpectedSitemapRoutes({
 
   // Static top-level & docs hub prerendered routes before /blog
   for (const route of staticRoutes) {
-    if (route === '/blog') continue;
+    if (route === '/blog' || route === '/es/blog') continue;
     add(route);
   }
 
@@ -460,6 +460,9 @@ export function collectExpectedSitemapRoutes({
 
   if (staticRoutes.includes('/blog')) {
     add('/blog');
+  }
+  if (staticRoutes.includes('/es/blog')) {
+    add('/es/blog');
   }
   for (const post of sortedPosts) {
     add(`/blog/${post.slug}`);
@@ -485,7 +488,7 @@ function getStaticRouteMeta(route, latestDate) {
   ) {
     return { lastmod: latestDate, changefreq: 'weekly', priority: '0.9' };
   }
-  if (route === '/blog') {
+  if (route === '/blog' || route === '/es/blog') {
     return { lastmod: latestDate, changefreq: 'daily', priority: '0.8' };
   }
   if (route === '/demo') {
@@ -511,6 +514,11 @@ export function generateSitemapXml(
     { hreflang: 'en', href: `${baseUrl}/` },
     { hreflang: 'es', href: `${baseUrl}/es` },
     { hreflang: 'x-default', href: `${baseUrl}/` },
+  ];
+  const blogAlternates = [
+    { hreflang: 'en', href: `${baseUrl}/blog` },
+    { hreflang: 'es', href: `${baseUrl}/es/blog` },
+    { hreflang: 'x-default', href: `${baseUrl}/blog` },
   ];
 
   const overviewSet = new Set(docsRoutes.overviewRoutes);
@@ -562,10 +570,16 @@ export function generateSitemapXml(
         priority: '0.7',
       });
     }
+    const alternates =
+      route === '/' || route === '/es'
+        ? homeAlternates
+        : route === '/blog' || route === '/es/blog'
+          ? blogAlternates
+          : undefined;
     return buildUrlEntry({
       loc,
       ...getStaticRouteMeta(route, latestDate),
-      ...(route === '/' || route === '/es' ? { alternates: homeAlternates } : {}),
+      ...(alternates ? { alternates } : {}),
     });
   });
 
@@ -606,7 +620,7 @@ export function generateRssXml(posts, baseUrl = SITE_BASE_URL, optionsOrPublicDi
     options.title ??
     (targetLang === 'es' ? 'Angular Helpers Blog (Español)' : 'Angular Helpers Blog');
   const channelLink =
-    options.link ?? (targetLang === 'es' ? `${baseUrl}/blog?lang=es` : `${baseUrl}/blog`);
+    options.link ?? (targetLang === 'es' ? `${baseUrl}/es/blog` : `${baseUrl}/blog`);
   const channelDescription =
     options.description ??
     (targetLang === 'es'
@@ -692,7 +706,7 @@ export function generateJsonFeed(posts, baseUrl = SITE_BASE_URL, optionsOrPublic
       options.title ??
       (targetLang === 'es' ? 'Angular Helpers Blog (Español)' : 'Angular Helpers Blog'),
     home_page_url:
-      options.homePageUrl ?? (targetLang === 'es' ? `${baseUrl}/blog?lang=es` : `${baseUrl}/blog`),
+      options.homePageUrl ?? (targetLang === 'es' ? `${baseUrl}/es/blog` : `${baseUrl}/blog`),
     feed_url:
       options.feedUrl ?? (targetLang === 'es' ? `${baseUrl}/feed-es.json` : `${baseUrl}/feed.json`),
     description:

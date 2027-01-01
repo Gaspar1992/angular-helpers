@@ -103,6 +103,10 @@ describe('generate-feeds channel gating', () => {
     assert.doesNotMatch(enRss, /stable-es-post/);
 
     const esRss = generateRssXml(SAMPLE_POSTS, undefined, { lang: 'es' });
+    assert.match(
+      esRss,
+      /<link>https:\/\/gaspar1992\.github\.io\/angular-helpers\/es\/blog<\/link>/,
+    );
     assert.match(esRss, /stable-es-post/);
     assert.doesNotMatch(esRss, /experimental-es-post/);
     assert.doesNotMatch(esRss, /stable-en-post/);
@@ -121,6 +125,7 @@ describe('generate-feeds channel gating', () => {
     const esFeed = JSON.parse(generateSpanishJsonFeed(SAMPLE_POSTS));
     const esIds = esFeed.items.map((item) => item.id);
 
+    assert.equal(esFeed.home_page_url, 'https://gaspar1992.github.io/angular-helpers/es/blog');
     assert.equal(esIds.length, 1);
     assert.ok(esIds.some((id) => id.endsWith('/blog/stable-es-post')));
     assert.ok(!esIds.some((id) => id.includes('experimental-es-post')));
@@ -130,6 +135,10 @@ describe('generate-feeds channel gating', () => {
   it('retains all posts (including next and experimental) in sitemap.xml', () => {
     const sitemap = generateSitemapXml(SAMPLE_POSTS, { overviewRoutes: [], detailRoutes: [] }, []);
 
+    assert.match(
+      sitemap,
+      /<loc>https:\/\/gaspar1992\.github\.io\/angular-helpers\/es\/blog<\/loc>/,
+    );
     for (const post of SAMPLE_POSTS) {
       assert.match(sitemap, new RegExp(`/blog/${post.slug}<`));
     }

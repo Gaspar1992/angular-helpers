@@ -174,7 +174,7 @@ describe('SiteFooterComponent', () => {
     ]);
 
     const blogLink = links.find((a) => a.textContent?.trim() === 'Blog');
-    expect(blogLink?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(blogLink?.getAttribute('href')).toBe('/es/blog');
 
     const enLink = links.find((a) => a.textContent?.trim() === 'English');
     expect(enLink?.getAttribute('href')).toBe('/');
@@ -229,6 +229,7 @@ describe('SiteFooterComponent', () => {
         provideRouter([
           { path: '', component: DummyRouteComponent },
           { path: 'es', component: DummyRouteComponent },
+          { path: 'es/blog', component: DummyRouteComponent },
           { path: 'blog', component: DummyRouteComponent },
           { path: 'blog/:slug', component: DummyRouteComponent },
         ]),
@@ -244,25 +245,33 @@ describe('SiteFooterComponent', () => {
         (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('nav a'),
       ).find((a) => a.textContent?.trim() === label);
 
-    // English blog index -> Blog stays /blog, language switcher targets /blog?lang=es
+    // English blog index -> Blog stays /blog, language switcher targets /es/blog
     await router.navigateByUrl('/blog');
     fixture.detectChanges();
     expect(getNavLink('Blog')?.getAttribute('href')).toBe('/blog');
-    expect(getNavLink('Español')?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(getNavLink('Español')?.getAttribute('href')).toBe('/es/blog');
     expect(getNavLink('Español')?.getAttribute('hreflang')).toBe('es');
 
-    // Spanish blog index -> Blog preserves /blog?lang=es, language switcher targets /blog
-    await router.navigateByUrl('/blog?lang=es');
+    // Spanish blog index -> Blog stays /es/blog, language switcher targets /blog
+    await router.navigateByUrl('/es/blog');
     fixture.detectChanges();
-    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
     expect(getNavLink('English')?.getAttribute('href')).toBe('/blog');
     expect(getNavLink('English')?.getAttribute('hreflang')).toBe('en');
     expect(getNavLink('English')?.getAttribute('lang')).toBe('en');
 
-    // Bilingual Spanish post -> Blog preserves /blog?lang=es, language switcher targets English alternateSlug
+    // Legacy Spanish blog query route -> Blog points to /es/blog, language switcher targets /blog
+    await router.navigateByUrl('/blog?lang=es');
+    fixture.detectChanges();
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
+    expect(getNavLink('English')?.getAttribute('href')).toBe('/blog');
+    expect(getNavLink('English')?.getAttribute('hreflang')).toBe('en');
+    expect(getNavLink('English')?.getAttribute('lang')).toBe('en');
+
+    // Bilingual Spanish post -> Blog points to /es/blog, language switcher targets English alternateSlug
     await router.navigateByUrl('/blog/core-forms-reactive-signal-bridges-es');
     fixture.detectChanges();
-    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/blog?lang=es');
+    expect(getNavLink('Blog')?.getAttribute('href')).toBe('/es/blog');
     const enPostLink = getNavLink('English');
     expect(enPostLink?.getAttribute('href')).toBe('/blog/core-forms-reactive-signal-bridges');
     expect(enPostLink?.getAttribute('hreflang')).toBe('en');
