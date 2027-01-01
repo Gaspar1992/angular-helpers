@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { parseBlogFrontmatter } from './lib/blog-frontmatter.mjs';
 import { discoverWorkspacePackages } from './lib/workspace-packages.mjs';
+import { validatePackumentReadme } from './package-metadata-checks.mjs';
 
 const DEFAULT_ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DEFAULT_REGISTRY_URL = 'https://registry.npmjs.org';
@@ -628,7 +629,11 @@ export async function fetchPublishedLatestPackages(packages, options = {}) {
         }
       }
 
-      results.set(pkg.name, inspectExtractedPackage(extractedPkgDir));
+      results.set(pkg.name, {
+        ...inspectExtractedPackage(extractedPkgDir),
+        readme: typeof metadata?.readme === 'string' ? metadata.readme : '',
+        readmeFilename: typeof metadata?.readmeFilename === 'string' ? metadata.readmeFilename : '',
+      });
     }),
   );
 
@@ -750,6 +755,7 @@ export async function verifyNpmParity(options = {}) {
           skippedNonStableBlogPosts: 0,
           checkedReadmes: 0,
           issues: [],
+          warnings: [],
         };
       }
       throw err;
@@ -757,6 +763,7 @@ export async function verifyNpmParity(options = {}) {
   }
 
   const issues = [];
+  const warnings = [];
   let checkedBlogPosts = 0;
   let skippedNonStableBlogPosts = 0;
   let checkedReadmes = 0;
@@ -811,12 +818,47 @@ export async function verifyNpmParity(options = {}) {
     );
   }
 
+  // 3. Validate published npm `latest` packument README and required discovery links.
+  //    Enforce as a hard error when the published `latest` version matches the workspace
+  //    package version. When the workspace version differs (for example, a PR bumping
+  //    versions to fix an immutable older release or a package still on the `next` channel),
+  //    record a non-blocking warning so release-fix PRs are not deadlocked.
+  for (const pkg of workspace.all) {
+    const published = publishedPackages.get(pkg.name);
+    if (!published) {
+      continue;
+    }
+
+    const packumentValidation = validatePackumentReadme(
+      `${published.name}@${published.version}`,
+      published,
+      { requireReadmeFilename: false },
+    );
+    const isCurrentWorkspaceVersion = pkg.version === published.version;
+    for (const message of packumentValidation.errors) {
+      const entry = {
+        file: `npm:${published.name}@${published.version}`,
+        line: 1,
+        message,
+      };
+      if (isCurrentWorkspaceVersion) {
+        issues.push(entry);
+      } else {
+        warnings.push({
+          ...entry,
+          message: `${message} (pending release: workspace version is ${pkg.version ?? 'unknown'})`,
+        });
+      }
+    }
+  }
+
   return {
     status: issues.length === 0 ? 'passed' : 'failed',
     checkedBlogPosts,
     skippedNonStableBlogPosts,
     checkedReadmes,
     issues,
+    warnings,
   };
 }
 
@@ -839,6 +881,15 @@ async function main() {
   console.log(
     `   Checked ${result.checkedBlogPosts} stable blog posts (skipped ${result.skippedNonStableBlogPosts} next/experimental) and ${result.checkedReadmes} package READMEs.`,
   );
+
+  if (result.warnings.length > 0) {
+    console.warn(
+      `\n⚠️  Found ${result.warnings.length} non-blocking npm latest packument warning(s):\n`,
+    );
+    for (const warning of result.warnings) {
+      console.warn(`⚠️  ${warning.file}:${warning.line} — ${warning.message}`);
+    }
+  }
 
   if (result.issues.length > 0) {
     console.error(`\n❌ Found ${result.issues.length} npm latest parity error(s):\n`);

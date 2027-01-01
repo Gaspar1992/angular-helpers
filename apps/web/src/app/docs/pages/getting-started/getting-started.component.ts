@@ -87,9 +87,14 @@ import {
             data-testid="version-context-note"
           >
             <strong class="font-bold text-warning">Viewing Angular v21 LTS docs:</strong>
-            {{ v21PackageCount }} of {{ compatibilityMatrix.length }} packages include Angular v21
-            API docs. Upgrade to Angular v22 to unlock {{ totalV22Apis }} additional signal, WebMCP,
-            and platform APIs — see the
+            @if (v21PackageCount === compatibilityMatrix.length) {
+              All {{ compatibilityMatrix.length }} packages include Angular v21 API docs.
+            } @else {
+              {{ v21PackageCount }} of {{ compatibilityMatrix.length }} packages include Angular v21
+              API docs.
+            }
+            Upgrade to Angular v22 to unlock {{ totalV22Apis }} additional signal, WebMCP, and
+            platform APIs — see the
             <a
               [routerLink]="[]"
               fragment="migration"

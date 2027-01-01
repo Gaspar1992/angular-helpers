@@ -1,5 +1,9 @@
 import { PACKAGES } from '../config/packages.data';
-import { DOCS_NAV_LIBRARIES } from '../../docs/config/docs-nav.data';
+import {
+  DOCS_NAV_LIBRARIES,
+  getExcludedNavRoutesForVersion,
+} from '../../docs/config/docs-nav.data';
+import type { AngularVersion } from '../../docs/models/angular-version.model';
 import {
   GETTING_STARTED_GUIDE_ITEMS,
   type GuideNavItem,
@@ -20,9 +24,12 @@ import { resolveDemoRouteMeta } from '../../docs/services/docs-demo-route-meta';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
 import {
   SUGGESTED_SEARCH_QUERIES,
+  resolveSearchCategory,
+  resolveSearchPackageId,
   splitHighlightSegments,
   type HighlightSegment,
   type SearchFilterCategory,
+  type SearchResponse,
   type SearchResult,
   type SearchResultKind,
   type SearchResultType,
@@ -30,9 +37,12 @@ import {
 
 export {
   SUGGESTED_SEARCH_QUERIES,
+  resolveSearchCategory,
+  resolveSearchPackageId,
   splitHighlightSegments,
   type HighlightSegment,
   type SearchFilterCategory,
+  type SearchResponse,
   type SearchResult,
   type SearchResultKind,
   type SearchResultType,
@@ -52,9 +62,25 @@ export interface SearchIndexEntry {
 export interface SearchOptions {
   limit?: number;
   category?: SearchFilterCategory;
+  packageId?: string;
+  version?: AngularVersion;
 }
 
 export const DEFAULT_SEARCH_LIMIT = 20;
+
+const EXCLUDED_ROUTES_BY_VERSION = new Map<AngularVersion, ReadonlySet<string>>();
+
+function getExcludedRoutesForVersion(version?: AngularVersion): ReadonlySet<string> | null {
+  if (!version) {
+    return null;
+  }
+  let excluded = EXCLUDED_ROUTES_BY_VERSION.get(version);
+  if (!excluded) {
+    excluded = getExcludedNavRoutesForVersion(version);
+    EXCLUDED_ROUTES_BY_VERSION.set(version, excluded);
+  }
+  return excluded.size > 0 ? excluded : null;
+}
 
 interface PackageDocSource {
   packageId: string;
@@ -989,29 +1015,32 @@ function excerptAround(text: string, queryLower: string, maxLen: number): string
   return `${prefix}${text.slice(start, end).trim()}${suffix}`;
 }
 
-export function searchIndex(
+export function searchIndexWithMeta(
   entries: readonly SearchIndexEntry[],
   rawQuery: string,
   options: SearchOptions = {},
-): SearchResult[] {
+): SearchResponse {
   const trimmed = (rawQuery ?? '').trim();
   if (!trimmed) {
-    return [];
+    return { results: [], unfilteredCount: 0 };
   }
 
   const limit = options.limit ?? DEFAULT_SEARCH_LIMIT;
   const category = options.category ?? 'all';
+  const packageId = options.packageId && options.packageId !== 'all' ? options.packageId : 'all';
+  const excludedRoutes = getExcludedRoutesForVersion(options.version);
   const normalizedQuery = trimmed.toLowerCase().replace(/\(\)$/, '');
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
 
   if (tokens.length === 0) {
-    return [];
+    return { results: [], unfilteredCount: 0 };
   }
 
   const scored: Array<{ entry: SearchIndexEntry; score: number }> = [];
+  let unfilteredCount = 0;
 
   for (const entry of entries) {
-    if (category !== 'all' && entry.result.category !== category) {
+    if (excludedRoutes && excludedRoutes.has(entry.result.url)) {
       continue;
     }
 
@@ -1104,6 +1133,19 @@ export function searchIndex(
       continue;
     }
 
+    unfilteredCount += 1;
+
+    if (category !== 'all' && resolveSearchCategory(entry.result) !== category) {
+      continue;
+    }
+
+    if (
+      packageId !== 'all' &&
+      resolveSearchPackageId(entry.result, KNOWN_PACKAGE_IDS) !== packageId
+    ) {
+      continue;
+    }
+
     const kindBonus = entry.result.kind ? KIND_TIE_BREAK_BONUS[entry.result.kind] : 0;
     scored.push({ entry, score: score + kindBonus });
   }
@@ -1112,7 +1154,7 @@ export function searchIndex(
     (a, b) => b.score - a.score || a.entry.result.title.localeCompare(b.entry.result.title),
   );
 
-  return scored.slice(0, limit).map(({ entry }) => ({
+  const results = scored.slice(0, limit).map(({ entry }) => ({
     ...entry.result,
     snippet: buildSnippet(
       entry.result.description,
@@ -1121,4 +1163,14 @@ export function searchIndex(
       normalizedQuery,
     ),
   }));
+
+  return { results, unfilteredCount };
+}
+
+export function searchIndex(
+  entries: readonly SearchIndexEntry[],
+  rawQuery: string,
+  options: SearchOptions = {},
+): SearchResult[] {
+  return searchIndexWithMeta(entries, rawQuery, options).results;
 }

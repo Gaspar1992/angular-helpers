@@ -11,7 +11,7 @@ export const CORE_FORMS_SERVICES: ServiceDoc[] = [
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'forms',
     ssrSupport: 'ssr-safe',
     related: [
       'linked-control-value',
@@ -58,7 +58,7 @@ export class SearchInputComponent {
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'forms',
     ssrSupport: 'ssr-safe',
     related: [
       'control-value-signal',
@@ -108,7 +108,7 @@ export class LinkedSearchComponent {
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'forms',
     ssrSupport: 'ssr-safe',
     related: ['control-value-signal', 'control-state-signal', 'control-events-signal'],
     notes: [
@@ -148,7 +148,7 @@ export class EmailStatusComponent {
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'forms',
     ssrSupport: 'ssr-safe',
     related: ['control-value-signal', 'control-status-signal', 'control-events-signal'],
     notes: [
@@ -191,7 +191,7 @@ export class SignupSummaryComponent {
     importPath: '@angular-helpers/core/forms',
     requiresSecureContext: false,
     browserSupport: 'All modern browsers + SSR (Node)',
-    category: 'signals',
+    category: 'forms',
     ssrSupport: 'ssr-safe',
     related: ['control-value-signal', 'control-status-signal', 'control-state-signal'],
     notes: [

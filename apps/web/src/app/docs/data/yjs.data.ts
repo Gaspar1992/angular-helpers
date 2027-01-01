@@ -121,7 +121,7 @@ export class YjsDemoComponent {
     name: 'injectYjsUndoManager',
     symbolKind: 'function',
     description:
-      'Creates a reactive Angular adapter for Yjs UndoManager. Exposes canUndo and canRedo read-only Signals to easily bind undo/redo UI buttons in collaborative editors. Automatically tracks local signal and directive edits by default.',
+      'Creates a reactive Angular adapter for Yjs UndoManager. Accepts static Yjs types or reactive `YjsUndoReactiveInput` (`Signal<T> | (() => T)`) scopes for seamless room switching, exposes `canUndo`, `canRedo`, `isPaused`, and `undoManagerSignal` read-only Signals, and provides `pause()` / `resume()` batching to merge multi-step mutations into a single undo entry.',
     scope: 'provided',
     importPath: '@angular-helpers/yjs',
     requiresSecureContext: false,
@@ -130,66 +130,166 @@ export class YjsDemoComponent {
     ssrSupport: 'ssr-safe',
     related: ['yjs-signal', 'core/history-signal'],
     notes: [
-      'Exposes reactive canUndo() and canRedo() read-only Signals.',
-      'Supports undo(), redo(), clear(), and stopCapturing() methods.',
+      'Accepts static YjsUndoScope or reactive YjsUndoReactiveInput<YjsUndoScope | null | undefined> (Signal or getter) to automatically tear down and recreate the UndoManager when switching rooms or documents.',
+      'Exposes reactive canUndo(), canRedo(), isPaused(), and undoManagerSignal() read-only Signals alongside the current undoManager getter.',
+      'Use pause() and resume() to coalesce multiple mutations across async ticks or drag gestures into a single undo stack entry.',
       'By default tracks transactions originating from null, undefined, "yjs-signal", and "yjs-text-directive".',
-      'Tracks stack additions, pops, and resets automatically.',
-      'Cleans up listeners and destroys UndoManager on DestroyRef.',
+      'SSR-safe: returns an inert YjsUndoRef with no-op methods and null undoManager when running on the server or when scope is nullish.',
     ],
-    methods: [],
+    methods: [
+      {
+        name: 'canUndo',
+        signature: 'readonly canUndo: Signal<boolean>',
+        description: 'Read-only signal indicating whether an undo operation is available.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'canRedo',
+        signature: 'readonly canRedo: Signal<boolean>',
+        description: 'Read-only signal indicating whether a redo operation is available.',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'isPaused',
+        signature: 'readonly isPaused: Signal<boolean>',
+        description:
+          'Read-only signal indicating whether undo history stack splitting is currently paused via pause().',
+        returns: 'Signal<boolean>',
+      },
+      {
+        name: 'undoManagerSignal',
+        signature: 'readonly undoManagerSignal: Signal<Y.UndoManager | null>',
+        description:
+          'Reactive signal holding the currently active Y.UndoManager instance, or null when scope is nullish or on SSR.',
+        returns: 'Signal<Y.UndoManager | null>',
+      },
+      {
+        name: 'undoManager',
+        signature: 'readonly undoManager: Y.UndoManager | null',
+        description:
+          'Getter returning the underlying Y.UndoManager instance (or null when scope is nullish or during SSR).',
+        returns: 'Y.UndoManager | null',
+      },
+      {
+        name: 'undo',
+        signature: 'undo(): void',
+        description: 'Reverts the latest tracked stack item and synchronizes canUndo / canRedo.',
+        returns: 'void',
+      },
+      {
+        name: 'redo',
+        signature: 'redo(): void',
+        description: 'Re-applies the latest undone stack item and synchronizes canUndo / canRedo.',
+        returns: 'void',
+      },
+      {
+        name: 'clear',
+        signature: 'clear(): void',
+        description: 'Clears both undo and redo stacks on the active Y.UndoManager.',
+        returns: 'void',
+      },
+      {
+        name: 'stopCapturing',
+        signature: 'stopCapturing(): void',
+        description: 'Finalizes the current undo capture item so the next edit starts a new entry.',
+        returns: 'void',
+      },
+      {
+        name: 'pause',
+        signature: 'pause(): void',
+        description:
+          'Pauses undo stack splitting so subsequent mutations merge into a single undo entry until resume() is called.',
+        returns: 'void',
+      },
+      {
+        name: 'resume',
+        signature: 'resume(): void',
+        description:
+          'Restores the configured captureTimeout, finalizes the paused batch, and sets isPaused() back to false.',
+        returns: 'void',
+      },
+    ],
     fnVersion: {
       name: 'injectYjsUndoManager',
       importPath: '@angular-helpers/yjs',
-      returnType: 'YjsUndoRef',
-      description: 'Creates an Angular reactive adapter wrapping Yjs UndoManager.',
+      returnType: 'YjsUndoRef<Y.UndoManager | null>',
+      description:
+        'Creates an Angular reactive adapter wrapping Yjs UndoManager with reactive YjsUndoReactiveInput scopes and pause()/resume() batching.',
       fields: [
         {
           name: 'typeScope',
-          type: 'Y.AbstractType<any> | Y.AbstractType<any>[]',
-          description: 'The Yjs shared type(s) to track for undo/redo operations.',
+          type: 'YjsUndoReactiveInput<YjsUndoScope | null | undefined>',
+          description:
+            'A static Yjs shared type (or array of types) or a reactive Signal / getter resolving to the current scope for room switching.',
         },
         {
           name: 'options?',
           type: 'YjsUndoOptions',
           description:
-            'Optional configuration for trackedOrigins, ignoredOrigins, or captureTimeout.',
+            'Optional configuration for trackedOrigins, ignoredOrigins, or captureTimeout (default: 500 ms).',
         },
       ],
-      example: `import { Component, inject } from '@angular/core';
+      example: `import { Component, computed, inject, signal } from '@angular/core';
 import { injectYjsUndoManager, YjsDocService } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-collab-editor',
   template: \`
     <div class="toolbar flex gap-2">
-      <button class="btn" [disabled]="!undoRef.canUndo()" (click)="undoRef.undo()">
+      <button type="button" class="btn" [disabled]="!undoRef.canUndo()" (click)="undoRef.undo()">
         ↺ Undo
       </button>
-      <button class="btn" [disabled]="!undoRef.canRedo()" (click)="undoRef.redo()">
+      <button type="button" class="btn" [disabled]="!undoRef.canRedo()" (click)="undoRef.redo()">
         ↻ Redo
       </button>
+      <button type="button" class="btn" (click)="toggleBatch()">
+        {{ undoRef.isPaused() ? 'Resume Batch' : 'Pause Batch' }}
+      </button>
+      <span>Active manager: {{ undoRef.undoManagerSignal() ? 'ready' : 'idle' }}</span>
     </div>
-  \`
+  \`,
 })
 export class CollabEditorComponent {
-  private yjs = inject(YjsDocService);
-  private yText = this.yjs.doc.getText('document_content');
+  private readonly yjs = inject(YjsDocService);
+  protected readonly activeKey = signal('document_content');
+  private readonly activeText = computed(() => this.yjs.doc.getText(this.activeKey()));
 
-  protected undoRef = injectYjsUndoManager(this.yText);
+  // Reactive YjsUndoReactiveInput automatically re-binds when activeKey() changes
+  protected readonly undoRef = injectYjsUndoManager(this.activeText);
+
+  toggleBatch(): void {
+    if (this.undoRef.isPaused()) {
+      this.undoRef.resume();
+    } else {
+      this.undoRef.pause();
+    }
+  }
 }`,
     },
-    example: `import { Component, inject } from '@angular/core';
+    example: `import { Component, computed, inject, signal } from '@angular/core';
 import { injectYjsUndoManager, YjsDocService } from '@angular-helpers/yjs';
 
 @Component({
   selector: 'app-undo-demo',
   template: \`
-    <button [disabled]="!undoRef.canUndo()" (click)="undoRef.undo()">Undo</button>
-  \`
+    <button type="button" [disabled]="!undoRef.canUndo()" (click)="undoRef.undo()">Undo</button>
+    <button type="button" [disabled]="!undoRef.canRedo()" (click)="undoRef.redo()">Redo</button>
+    <button type="button" (click)="batchEdits()">Batch Edits</button>
+    <span>Paused: {{ undoRef.isPaused() }} | Manager: {{ !!undoRef.undoManagerSignal() }}</span>
+  \`,
 })
 export class UndoDemoComponent {
-  private yjs = inject(YjsDocService);
-  protected undoRef = injectYjsUndoManager(this.yjs.doc.getMap('state'));
+  private readonly yjs = inject(YjsDocService);
+  protected readonly room = signal('state');
+  private readonly scope = computed(() => this.yjs.doc.getMap(this.room()));
+  protected readonly undoRef = injectYjsUndoManager(this.scope);
+
+  batchEdits(): void {
+    this.undoRef.pause();
+    this.scope().set('step1', true);
+    this.scope().set('step2', true);
+    this.undoRef.resume();
+  }
 }`,
   },
   {
@@ -478,6 +578,84 @@ import { YjsDocService } from '@angular-helpers/yjs';
 export class DbDemoComponent {
   private yjs = inject(YjsDocService);
   protected db = injectYjsIndexeddb('doc_db', this.yjs.doc);
+}`,
+  },
+  {
+    id: 'inject-yjs-broadcast-channel',
+    name: 'injectYjsBroadcastChannel',
+    symbolKind: 'function',
+    description:
+      'Synchronizes a Y.Doc across same-origin browser tabs over the native BroadcastChannel API with zero external runtime dependencies. Supports static or reactive Signal inputs, bidirectional state-vector handshake on connect, echo-loop prevention, and SSR-safe fallback.',
+    scope: 'provided',
+    importPath: '@angular-helpers/yjs/broadcast-channel',
+    requiresSecureContext: false,
+    browserSupport: 'All modern browsers with BroadcastChannel support',
+    category: 'realtime-crdt',
+    ssrSupport: 'ssr-safe',
+    related: ['inject-yjs-indexeddb', 'inject-yjs-websocket', 'yjs-provider'],
+    notes: [
+      'Zero external runtime dependencies: relies solely on yjs and the native browser BroadcastChannel API.',
+      'Accepts static values or reactive Signals/getters for channelName and doc, cleanly tearing down and reopening channels on change.',
+      'Tags remote Y.applyUpdate calls with YJS_BROADCAST_CHANNEL_ORIGIN (or a custom options.origin) to prevent echo loops.',
+      'Performs a lightweight state-vector handshake (sync-request / sync-response) on connect and via requestSync() so newly opened tabs converge immediately.',
+      'Exposes isConnected(), lastSyncTime(), error() readonly Signals, isSupported, and connect() / disconnect() / requestSync() lifecycle methods.',
+      'SSR-safe: returns an inert ref with isSupported: false when running on the server or when BroadcastChannel is unavailable.',
+    ],
+    methods: [],
+    fnVersion: {
+      name: 'injectYjsBroadcastChannel',
+      importPath: '@angular-helpers/yjs/broadcast-channel',
+      returnType: 'YjsBroadcastChannelRef',
+      description:
+        'Synchronizes a Y.Doc across same-origin tabs via BroadcastChannel and returns reactive connection, sync timestamp, and error signals.',
+      fields: [
+        {
+          name: 'channelName',
+          type: 'YjsBroadcastChannelReactiveInput<string | null | undefined>',
+          description: 'BroadcastChannel name, or a reactive Signal/getter.',
+        },
+        {
+          name: 'doc?',
+          type: 'YjsBroadcastChannelReactiveInput<Y.Doc | null | undefined>',
+          description:
+            'Optional target Y.Doc instance or reactive Signal/getter. Defaults to YJS_DOC or YjsDocService.doc.',
+        },
+        {
+          name: 'options?',
+          type: 'YjsBroadcastChannelOptions',
+          description:
+            'Optional configuration for connect (default true), syncOnConnect (default true), and origin.',
+        },
+      ],
+      example: `import { Component, inject, signal } from '@angular/core';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { YjsDocService } from '@angular-helpers/yjs';
+
+@Component({
+  selector: 'app-cross-tab-sync',
+  template: \`
+    <div>Connected: {{ sync.isConnected() }}</div>
+    <div>Last sync: {{ sync.lastSyncTime() }}</div>
+    <button (click)="sync.requestSync()">Sync now</button>
+  \`
+})
+export class CrossTabSyncComponent {
+  private yjs = inject(YjsDocService);
+  protected readonly channel = signal('my-app-doc');
+  protected readonly sync = injectYjsBroadcastChannel(this.channel, this.yjs.doc);
+}`,
+    },
+    example: `import { Component, inject } from '@angular/core';
+import { injectYjsBroadcastChannel } from '@angular-helpers/yjs/broadcast-channel';
+import { YjsDocService } from '@angular-helpers/yjs';
+
+@Component({
+  selector: 'app-broadcast-demo',
+  template: \`<div>Cross-tab sync: {{ sync.isConnected() }}</div>\`
+})
+export class BroadcastDemoComponent {
+  private yjs = inject(YjsDocService);
+  protected readonly sync = injectYjsBroadcastChannel('doc-channel', this.yjs.doc);
 }`,
   },
   {

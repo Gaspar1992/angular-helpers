@@ -319,4 +319,22 @@ describe('serviceDetailResolver', () => {
       expect(webMcpV21.backRoute).toBe('/docs/ai');
     }
   });
+
+  it('resolves @angular-helpers/testing and @angular-helpers/yjs service details in Angular v21', async () => {
+    const { resolveServiceDetailData } = await import('./service-detail.resolver');
+
+    const testingV21 = await resolveServiceDetailData('testing', 'render', 'v21', seoSpy);
+    expect(testingV21.status).toBe('found');
+    if (testingV21.status === 'found') {
+      expect(testingV21.config.service.name).toBe('render');
+      expect(testingV21.config.backRoute).toBe('/docs/testing');
+    }
+
+    const yjsV21 = await resolveServiceDetailData('yjs', 'yjs-signal', 'v21', seoSpy);
+    expect(yjsV21.status).toBe('found');
+    if (yjsV21.status === 'found') {
+      expect(yjsV21.config.service.name).toBe('yjsSignal');
+      expect(yjsV21.config.backRoute).toBe('/docs/yjs');
+    }
+  });
 });

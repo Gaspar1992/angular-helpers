@@ -1,4 +1,4 @@
-import { type Signal } from '@angular/core';
+import type { Signal } from '@angular/core';
 import { assertInjector } from '@angular-helpers/core';
 import {
   createSharedWindowSignal,
