@@ -309,6 +309,11 @@ export const DOCS_SOURCE_MAP: Readonly<Record<string, DocsSourceEntry>> = {
       endLine: 110,
     },
   },
+  '/docs/browser-web-apis/permission-guard': {
+    sourcePath: 'libs/browser-web-apis/router/src/guards/permission.guard.ts',
+    startLine: 233,
+    endLine: 295,
+  },
   '/docs/browser-web-apis/permissions': {
     sourcePath: 'libs/browser-web-apis/common/src/services/permissions.service.ts',
     startLine: 6,

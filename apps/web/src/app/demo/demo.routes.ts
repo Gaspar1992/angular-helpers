@@ -1,5 +1,4 @@
 import type { Routes } from '@angular/router';
-import { provideAiDemo } from './ai/ai-demo-fallback.provider';
 import { formatDemoDocumentTitle } from './config/demo.config';
 import { demoSeoResolver } from './services/demo-seo.resolver';
 
@@ -93,8 +92,7 @@ export const DEMO_ROUTES: Routes = [
       },
       {
         path: 'ai',
-        providers: [provideAiDemo()],
-        loadComponent: () => import('./ai/ai-demo.component').then((m) => m.AiDemoComponent),
+        loadChildren: () => import('./ai/ai.routes').then((m) => m.AI_DEMO_ROUTES),
         resolve: { seo: demoSeoResolver },
         title: formatDemoDocumentTitle('/demo/ai'),
       },

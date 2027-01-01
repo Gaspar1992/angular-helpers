@@ -213,10 +213,13 @@ describe('GettingStartedComponent', () => {
     expect(noteEl()).toBeTruthy();
     expect(noteEl()?.classList.contains('bg-warning/10')).toBe(true);
     expect(noteEl()?.textContent).toContain('Viewing Angular v21 LTS docs:');
-    expect(noteEl()?.textContent).toContain(`8 of ${PACKAGE_COMPATIBILITY_MATRIX.length} packages`);
-    expect(noteEl()?.textContent).not.toContain(
-      `All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages support`,
+    expect(noteEl()?.textContent).toContain(
+      `All ${PACKAGE_COMPATIBILITY_MATRIX.length} packages include Angular v21 API docs.`,
     );
+
+    const v22ApisGrid = el.querySelector<HTMLElement>('[data-testid="v22-apis-grid"]');
+    expect(v22ApisGrid?.textContent).not.toContain('Yjs CRDT');
+    expect(v22ApisGrid?.textContent).not.toContain('Testing');
 
     const migrationLink = noteEl()?.querySelector<HTMLAnchorElement>('a');
     expect(migrationLink?.getAttribute('href')).toContain('#migration');
