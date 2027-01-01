@@ -531,6 +531,44 @@ describe('@angular-helpers/ai/rag', () => {
       await expect(retriever.retrieve('hello')).rejects.toThrow(
         /no AiEmbeddingProvider configured/i,
       );
+      await expect(retriever.retrieve('   ')).rejects.toThrow(/no AiEmbeddingProvider configured/i);
+    });
+
+    it('aborts prior request and resets state on empty/whitespace query without setting isLoading', async () => {
+      const store = createInMemoryVectorStore();
+      let aborted = false;
+
+      const slowProvider = createMockEmbeddingProvider({
+        embedFn: (_input, opts) =>
+          new Promise<number[]>((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => {
+              aborted = true;
+              const err = new Error('Aborted');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          }),
+      });
+
+      TestBed.configureTestingModule({
+        providers: [provideAi(withEmbeddingProvider(slowProvider))],
+      });
+
+      const retriever = TestBed.runInInjectionContext(() => injectRagRetriever({ store }));
+      const inFlight = retriever.retrieve('angular signals');
+      expect(retriever.isLoading()).toBe(true);
+
+      const emptyResult = await retriever.retrieve('   ');
+      expect(emptyResult).toEqual([]);
+      expect(aborted).toBe(true);
+      expect(retriever.queryText()).toBe('   ');
+      expect(retriever.results()).toEqual([]);
+      expect(retriever.error()).toBeNull();
+      expect(retriever.isLoading()).toBe(false);
+
+      await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
+      expect(retriever.error()).toBeNull();
+      expect(retriever.isLoading()).toBe(false);
     });
   });
 

@@ -18,9 +18,10 @@ import type {
   IndexTextOptions,
   InjectRagRetrieverOptions,
 } from '../rag.types';
-import { createAbortError, isAbortError, linkAbortSignal } from '../utils/abort-utils';
+import { createAbortError } from '../utils/abort-utils';
 import { chunkText } from '../utils/chunk-text';
 import { formatRagContext } from '../utils/format-rag-context';
+import { createRagRequestRunner, requireEmbeddingProvider } from '../utils/request-lifecycle';
 
 /**
  * Signal-based RAG retrieval primitive that embeds queries, searches an `AiVectorStore`
@@ -39,38 +40,19 @@ export function injectRagRetriever<
     options.formatContext ??
     ((items: readonly AiVectorSearchResult<TMetadata>[]) => formatRagContext(items));
 
-  const isLoading = signal(false);
-  const error = signal<unknown>(null);
+  let effectRef: EffectRef | null = null;
+  const runner = createRagRequestRunner(destroyRef, () => {
+    effectRef?.destroy();
+    effectRef = null;
+  });
+
   const results = signal<readonly AiVectorSearchResult<TMetadata>[]>([]);
   const queryText = signal('');
   const context = computed(() => formatContextFn(results()));
 
-  let activeAbortController: AbortController | null = null;
-  let activeRequestId = 0;
-  let destroyed = false;
-  let effectRef: EffectRef | null = null;
-
-  function requireProvider(): AiEmbeddingProvider {
-    if (!provider) {
-      throw new Error(
-        'injectRagRetriever: no AiEmbeddingProvider configured. Register one with provideAi(withEmbeddingProvider(...)) or pass { provider }.',
-      );
-    }
-    return provider;
-  }
-
-  function abort(): void {
-    activeRequestId += 1;
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-    isLoading.set(false);
-  }
-
   function clear(): void {
-    abort();
-    error.set(null);
+    runner.abort();
+    runner.clearError();
     results.set([]);
     queryText.set('');
   }
@@ -79,69 +61,41 @@ export function injectRagRetriever<
     query: string,
     callOptions: AiVectorQueryOptions<TMetadata> = {},
   ): Promise<readonly AiVectorSearchResult<TMetadata>[]> {
-    const resolvedProvider = requireProvider();
-
-    if (activeAbortController) {
-      activeAbortController.abort();
-    }
-
-    const requestId = ++activeRequestId;
-    const controller = new AbortController();
-    activeAbortController = controller;
-    const unlinkSignal = linkAbortSignal(controller, callOptions.signal);
-
-    queryText.set(query);
+    const resolvedProvider = requireEmbeddingProvider(provider, 'injectRagRetriever');
 
     if (query.trim().length === 0) {
-      unlinkSignal();
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
+      runner.abort();
+      queryText.set(query);
       results.set([]);
-      error.set(null);
-      isLoading.set(false);
+      runner.clearError();
       return [];
     }
 
-    isLoading.set(true);
-    error.set(null);
+    queryText.set(query);
 
-    try {
-      const embedOptions: AiEmbeddingOptions = {
-        ...options.embeddingOptions,
-        signal: controller.signal,
-      };
-      const embedded = await resolvedProvider.embed(query, embedOptions);
-      if (controller.signal.aborted) {
-        throw createAbortError(controller.signal.reason);
-      }
-
-      const matches = await options.store.query(embedded.vector, {
-        topK: callOptions.topK ?? options.topK,
-        minScore: callOptions.minScore ?? options.minScore,
-        filter: callOptions.filter ?? options.filter,
-        signal: controller.signal,
-      });
-
-      if (!destroyed && activeRequestId === requestId) {
-        results.set(matches);
-        isLoading.set(false);
-      }
-      return matches;
-    } catch (err: unknown) {
-      if (!destroyed && activeRequestId === requestId) {
-        if (!isAbortError(err)) {
-          error.set(err);
+    return runner.run(
+      callOptions.signal,
+      async (signal) => {
+        const embedOptions: AiEmbeddingOptions = {
+          ...options.embeddingOptions,
+          signal,
+        };
+        const embedded = await resolvedProvider.embed(query, embedOptions);
+        if (signal.aborted) {
+          throw createAbortError(signal.reason);
         }
-        isLoading.set(false);
-      }
-      throw err;
-    } finally {
-      unlinkSignal();
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-    }
+
+        return options.store.query(embedded.vector, {
+          topK: callOptions.topK ?? options.topK,
+          minScore: callOptions.minScore ?? options.minScore,
+          filter: callOptions.filter ?? options.filter,
+          signal,
+        });
+      },
+      (matches) => {
+        results.set(matches);
+      },
+    );
   }
 
   async function indexText(
@@ -149,7 +103,7 @@ export function injectRagRetriever<
     text: string,
     indexOptions: IndexTextOptions<TMetadata> = {},
   ): Promise<readonly AiVectorDocument<TMetadata>[]> {
-    const resolvedProvider = requireProvider();
+    const resolvedProvider = requireEmbeddingProvider(provider, 'injectRagRetriever');
     const chunks =
       indexOptions.chunking === false
         ? text.trim().length > 0
@@ -198,10 +152,10 @@ export function injectRagRetriever<
       const nextQuery = querySource();
       untracked(() => {
         if (nextQuery === undefined || nextQuery.trim().length === 0) {
-          abort();
+          runner.abort();
           queryText.set(nextQuery ?? '');
           results.set([]);
-          error.set(null);
+          runner.clearError();
           return;
         }
         void retrieve(nextQuery).catch(() => {
@@ -211,26 +165,16 @@ export function injectRagRetriever<
     });
   }
 
-  destroyRef.onDestroy(() => {
-    destroyed = true;
-    effectRef?.destroy();
-    effectRef = null;
-    if (activeAbortController) {
-      activeAbortController.abort();
-      activeAbortController = null;
-    }
-  });
-
   return {
-    isLoading: isLoading.asReadonly(),
-    error: error.asReadonly(),
+    isLoading: runner.isLoading,
+    error: runner.error,
     results: results.asReadonly(),
     context,
     queryText: queryText.asReadonly(),
     retrieve,
     indexText,
     buildGroundedPrompt,
-    abort,
+    abort: runner.abort,
     clear,
   };
 }
