@@ -23,30 +23,15 @@ import { SCHEMATICS_SERVICES } from '../../docs/data/schematics.data';
 import { resolveDemoRouteMeta } from '../../docs/services/docs-demo-route-meta';
 import type { ServiceDoc } from '../../docs/models/doc-meta.model';
 import {
-  SUGGESTED_SEARCH_QUERIES,
   resolveSearchCategory,
   resolveSearchPackageId,
-  splitHighlightSegments,
-  type HighlightSegment,
   type SearchFilterCategory,
   type SearchResponse,
   type SearchResult,
   type SearchResultKind,
-  type SearchResultType,
 } from './search-utils';
 
-export {
-  SUGGESTED_SEARCH_QUERIES,
-  resolveSearchCategory,
-  resolveSearchPackageId,
-  splitHighlightSegments,
-  type HighlightSegment,
-  type SearchFilterCategory,
-  type SearchResponse,
-  type SearchResult,
-  type SearchResultKind,
-  type SearchResultType,
-};
+export { type SearchFilterCategory, type SearchResponse, type SearchResult, type SearchResultKind };
 
 export interface SearchIndexEntry {
   result: SearchResult;
@@ -1165,12 +1150,4 @@ export function searchIndexWithMeta(
   }));
 
   return { results, unfilteredCount };
-}
-
-export function searchIndex(
-  entries: readonly SearchIndexEntry[],
-  rawQuery: string,
-  options: SearchOptions = {},
-): SearchResult[] {
-  return searchIndexWithMeta(entries, rawQuery, options).results;
 }
