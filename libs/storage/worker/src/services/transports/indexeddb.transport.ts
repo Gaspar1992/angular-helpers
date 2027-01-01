@@ -1,7 +1,11 @@
 import type { StorageTransport } from '../storage-transport';
-import type { StorageSignalOptions } from '../../interfaces/storage-options.types';
-import { encrypt, decrypt } from '../../utils/crypto.utils';
-import { serializeData, deserializeData } from '../../utils/serialization.utils';
+import type {
+  StorageCryptoStrategy,
+  StorageSerializer,
+  StorageSerializerStrategy,
+  StorageSignalOptions,
+  TransportStrategyOptions,
+} from '../../interfaces/storage-options.types';
 
 interface DatabaseLockState {
   activeTransactions: number;
@@ -17,7 +21,16 @@ interface AcquiredDatabase {
 }
 
 export class IndexedDBTransport implements StorageTransport {
-  constructor(private secretPassphrase?: string) {}
+  private readonly crypto?: StorageCryptoStrategy;
+  private readonly serializers?: readonly StorageSerializerStrategy[];
+
+  constructor(
+    private secretPassphrase?: string,
+    strategies?: TransportStrategyOptions,
+  ) {
+    this.crypto = strategies?.crypto;
+    this.serializers = strategies?.serializers;
+  }
 
   setPassphrase(passphrase: string): void {
     this.secretPassphrase = passphrase;
@@ -274,6 +287,86 @@ export class IndexedDBTransport implements StorageTransport {
   private openDB(dbName: string, storeName: string): Promise<IDBDatabase> {
     return this.runExclusive(dbName, () => this.openDBInternal(dbName, storeName));
   }
+  private findSerializer(name: string): StorageSerializerStrategy | undefined {
+    return this.serializers?.find((s) => s.name === name);
+  }
+
+  private missingCryptoError(): Error {
+    return new Error(
+      '[IndexedDBTransport] Encryption requested (encrypt: true), but withCrypto() was not provided in provideStorage(...).',
+    );
+  }
+
+  private missingSerializerError(serializerName: string): Error {
+    if (serializerName === 'toon') {
+      return new Error(
+        '[IndexedDBTransport] TOON serializer requested (serializer: "toon"), but withToon() was not provided in provideStorage(...).',
+      );
+    }
+    return new Error(
+      `[IndexedDBTransport] Serializer "${serializerName}" is not registered in STORAGE_SERIALIZERS.`,
+    );
+  }
+
+  private isInlineSerializer<T>(
+    serializer: StorageSignalOptions<T>['serializer'],
+  ): serializer is StorageSerializer<T> {
+    return (
+      typeof serializer === 'object' &&
+      serializer !== null &&
+      typeof serializer.read === 'function' &&
+      typeof serializer.write === 'function'
+    );
+  }
+
+  private assertCapabilities(options?: StorageSignalOptions): void {
+    const encryptData = options?.encrypt ?? false;
+    if (encryptData && !this.crypto) {
+      throw this.missingCryptoError();
+    }
+
+    const serializerName = typeof options?.serializer === 'string' ? options.serializer : undefined;
+    if (serializerName && serializerName !== 'json' && !this.findSerializer(serializerName)) {
+      throw this.missingSerializerError(serializerName);
+    }
+  }
+
+  private async serializePayload<T>(data: T, options?: StorageSignalOptions): Promise<string> {
+    const serializer = options?.serializer;
+    if (this.isInlineSerializer<T>(serializer)) {
+      return serializer.write(data);
+    }
+
+    const serializerName = typeof serializer === 'string' ? serializer : undefined;
+    if (!serializerName || serializerName === 'json') {
+      return JSON.stringify(data);
+    }
+
+    const strategy = this.findSerializer(serializerName);
+    if (!strategy) {
+      throw this.missingSerializerError(serializerName);
+    }
+    return await strategy.serialize(data);
+  }
+
+  private async deserializePayload<T>(text: string, options?: StorageSignalOptions): Promise<T> {
+    const serializer = options?.serializer;
+    if (this.isInlineSerializer<T>(serializer)) {
+      return serializer.read(text);
+    }
+
+    const serializerName = typeof serializer === 'string' ? serializer : undefined;
+    if (!serializerName || serializerName === 'json') {
+      return JSON.parse(text) as T;
+    }
+
+    const strategy = this.findSerializer(serializerName);
+    if (!strategy) {
+      throw this.missingSerializerError(serializerName);
+    }
+    return await strategy.deserialize<T>(text);
+  }
+
   private async decodeRawValue<T>(
     raw: string | undefined,
     options?: StorageSignalOptions,
@@ -283,31 +376,35 @@ export class IndexedDBTransport implements StorageTransport {
     }
 
     if (options?.encrypt) {
+      if (!this.crypto) {
+        throw this.missingCryptoError();
+      }
       const passphrase = options.passphrase ?? this.secretPassphrase;
       if (!passphrase) throw new Error('Encryption passphrase not provided');
-      const decrypted = await decrypt(raw, passphrase);
-      return deserializeData<T>(decrypted, options?.serializer === 'toon');
+      const decrypted = await this.crypto.decrypt(raw, passphrase);
+      return await this.deserializePayload<T>(decrypted, options);
     }
 
-    return deserializeData<T>(raw, options?.serializer === 'toon');
+    return await this.deserializePayload<T>(raw, options);
   }
 
   private async prepareWritePayload<T>(data: T, options?: StorageSignalOptions): Promise<string> {
+    this.assertCapabilities(options);
     const encryptData = options?.encrypt ?? false;
-    const useToon = options?.serializer === 'toon';
 
-    let payload = await serializeData(data, useToon);
+    let payload = await this.serializePayload(data, options);
 
     if (encryptData) {
       const passphrase = options?.passphrase ?? this.secretPassphrase;
       if (!passphrase) throw new Error('Encryption passphrase not provided');
-      payload = await encrypt(payload, passphrase);
+      payload = await this.crypto!.encrypt(payload, passphrase);
     }
 
     return payload;
   }
 
   async read<T>(key: string, options?: StorageSignalOptions): Promise<T | undefined> {
+    this.assertCapabilities(options);
     if (typeof indexedDB === 'undefined') return undefined;
 
     const dbName = options?.dbName ?? 'ah_db';
@@ -335,6 +432,7 @@ export class IndexedDBTransport implements StorageTransport {
     keys: readonly string[],
     options?: StorageSignalOptions,
   ): Promise<Array<T | undefined>> {
+    this.assertCapabilities(options);
     if (keys.length === 0) return [];
     if (typeof indexedDB === 'undefined') return keys.map(() => undefined);
 
@@ -392,6 +490,7 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   async write<T>(key: string, data: T, options?: StorageSignalOptions): Promise<void> {
+    this.assertCapabilities(options);
     if (typeof indexedDB === 'undefined') return;
 
     const dbName = options?.dbName ?? 'ah_db';
@@ -414,6 +513,7 @@ export class IndexedDBTransport implements StorageTransport {
     entries: ReadonlyArray<readonly [string, T]>,
     options?: StorageSignalOptions,
   ): Promise<void> {
+    this.assertCapabilities(options);
     if (typeof indexedDB === 'undefined' || entries.length === 0) return;
 
     const dbName = options?.dbName ?? 'ah_db';
@@ -664,6 +764,7 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   async values<T = unknown>(options?: StorageSignalOptions): Promise<T[]> {
+    this.assertCapabilities(options);
     if (typeof indexedDB === 'undefined') return [];
 
     const dbName = options?.dbName ?? 'ah_db';
@@ -716,6 +817,7 @@ export class IndexedDBTransport implements StorageTransport {
   }
 
   async entries<T = unknown>(options?: StorageSignalOptions): Promise<Array<[string, T]>> {
+    this.assertCapabilities(options);
     if (typeof indexedDB === 'undefined') return [];
 
     const dbName = options?.dbName ?? 'ah_db';

@@ -29,7 +29,12 @@ vi.mock('../../../core/src/utils/feature-utils', async (importOriginal) => {
 import { featureToOlFeature, OlMapService, OlZoneHelper } from '@angular-helpers/openlayers/core';
 import { OlLayerService } from './layer.service';
 import { provideTopoJsonFormat } from '../registries/optional-formats';
-import type { ImageLayerConfig, TileLayerConfig, VectorLayerConfig } from '../models/layer.types';
+import type {
+  HeatmapLayerConfig,
+  ImageLayerConfig,
+  TileLayerConfig,
+  VectorLayerConfig,
+} from '../models/layer.types';
 
 const createMap = () => {
   const layers: BaseLayer[] = [];
@@ -1420,6 +1425,201 @@ describe('OlLayerService', () => {
           url: 'https://wms.example.com',
         });
       }).not.toThrow();
+    });
+  });
+
+  describe('HeatmapLayer parity and mutable weight delegate', () => {
+    const waitForLayerMount = async (service: OlLayerService, id: string): Promise<void> => {
+      await vi.waitFor(() => {
+        expect(service.hasLayer(id)).toBe(true);
+      });
+    };
+
+    it('updates and clears heatmap features both while pending (before map ready and during async load) and after mount', async () => {
+      const lateMap = createMap();
+      const { svc: lateSvc, mapService } = makeService(null);
+
+      lateSvc.addLayer({
+        id: 'heat-pending',
+        type: 'heatmap',
+        features: [{ id: 'f0', geometry: { type: 'Point', coordinates: [0, 0] } }],
+      } as HeatmapLayerConfig);
+
+      // Update while map is not ready yet
+      lateSvc.updateFeatures('heat-pending', [
+        {
+          id: 'f1',
+          geometry: { type: 'Point', coordinates: [1, 2] },
+          properties: { intensity: 0.7 },
+        },
+      ]);
+      // Clear while map is not ready
+      lateSvc.clearFeatures('heat-pending');
+      // Re-populate before map ready
+      lateSvc.updateFeatures('heat-pending', [
+        {
+          id: 'f2',
+          geometry: { type: 'Point', coordinates: [3, 4] },
+          properties: { intensity: 0.9 },
+        },
+      ]);
+
+      mapService.flushReady(lateMap);
+
+      // Also update while async heatmap chunk import is in flight
+      lateSvc.updateFeatures('heat-pending', [
+        {
+          id: 'f3',
+          geometry: { type: 'Point', coordinates: [5, 6] },
+          properties: { intensity: 0.5 },
+        },
+      ]);
+
+      await waitForLayerMount(lateSvc, 'heat-pending');
+      expect(lateSvc.hasLayer('heat-pending')).toBe(true);
+
+      const layer = lateSvc.getLayer('heat-pending') as unknown as {
+        getSource(): VectorSource;
+      };
+      const source = layer.getSource();
+      expect(source.getFeatures()).toHaveLength(1);
+      expect(source.getFeatureById('f3')).not.toBeNull();
+      expect(source.getFeatureById('f0')).toBeNull();
+
+      // Update after mount
+      lateSvc.updateFeatures('heat-pending', [
+        {
+          id: 'f3',
+          geometry: { type: 'Point', coordinates: [5, 6] },
+          properties: { intensity: 0.5 },
+        },
+        {
+          id: 'f4',
+          geometry: { type: 'Point', coordinates: [7, 8] },
+          properties: { intensity: 0.3 },
+        },
+      ]);
+      expect(source.getFeatures()).toHaveLength(2);
+      expect(source.getFeatureById('f4')).not.toBeNull();
+
+      // Clear after mount
+      lateSvc.clearFeatures('heat-pending');
+      expect(source.getFeatures()).toHaveLength(0);
+    });
+
+    it('updates blur, radius, and weight dynamically via mutable delegate without calling setWeight or recreating the layer', async () => {
+      svc.addLayer({
+        id: 'heat-weight',
+        type: 'heatmap',
+        visible: true,
+        opacity: 0.75,
+        zIndex: 4,
+        blur: 12,
+        radius: 8,
+        weight: 'intensity',
+        features: [
+          {
+            id: 'p1',
+            geometry: { type: 'Point', coordinates: [-3.7, 40.4] },
+            properties: { intensity: 0.8, weight: 0.2 },
+          },
+        ],
+      } as HeatmapLayerConfig);
+
+      await waitForLayerMount(svc, 'heat-weight');
+      const layer = svc.getLayer('heat-weight') as unknown as {
+        getBlur(): number;
+        getRadius(): number;
+        getOpacity(): number;
+        getVisible(): boolean;
+        getZIndex(): number;
+        getSource(): VectorSource;
+        changed(): void;
+        setWeight?: (w: unknown) => void;
+        weight_: (f: OLFeature) => number;
+      };
+      const source = layer.getSource();
+      const olFeature = source.getFeatureById('p1')!;
+
+      const setWeightSpy = layer.setWeight ? vi.spyOn(layer, 'setWeight') : null;
+      const layerChangedSpy = vi.spyOn(layer, 'changed');
+      const sourceChangedSpy = vi.spyOn(source, 'changed');
+
+      expect(layer.weight_(olFeature)).toBeCloseTo(0.8);
+
+      // Update blur, radius, and switch weight to typed callback
+      svc.setHeatmapProperties('heat-weight', {
+        blur: 20,
+        radius: 14,
+        weight: (f) => Number(f.properties?.['intensity'] ?? 0) * 0.5,
+      });
+
+      expect(svc.getLayer('heat-weight')).toBe(layer);
+      expect(layer.getBlur()).toBe(20);
+      expect(layer.getRadius()).toBe(14);
+      expect(layer.getOpacity()).toBe(0.75);
+      expect(layer.getVisible()).toBe(true);
+      expect(layer.getZIndex()).toBe(4);
+      expect(layer.weight_(olFeature)).toBeCloseTo(0.4);
+      expect(sourceChangedSpy).toHaveBeenCalledTimes(1);
+      expect(layerChangedSpy).toHaveBeenCalled();
+      if (setWeightSpy) {
+        expect(setWeightSpy).not.toHaveBeenCalled();
+      }
+
+      // Reset weight to undefined -> falls back to 'weight' feature property
+      svc.setHeatmapProperties('heat-weight', { weight: undefined });
+      expect(layer.weight_(olFeature)).toBeCloseTo(0.2);
+      expect(sourceChangedSpy).toHaveBeenCalledTimes(2);
+      if (setWeightSpy) {
+        expect(setWeightSpy).not.toHaveBeenCalled();
+      }
+    });
+
+    it('projects initial and updated heatmap features using the active map view projection', async () => {
+      const epsg4326Map = createMap();
+      (epsg4326Map as unknown as { getView: () => unknown }).getView = vi.fn(() => ({
+        getProjection: () => ({ getCode: () => 'EPSG:4326' }),
+      }));
+      const { svc: customProjSvc } = makeService(epsg4326Map);
+
+      customProjSvc.addLayer({
+        id: 'heat-4326',
+        type: 'heatmap',
+        features: [
+          {
+            id: 'init-1',
+            geometry: { type: 'Point', coordinates: [-3.7038, 40.4168] },
+            properties: { intensity: 0.9 },
+          },
+        ],
+        weight: (f) => {
+          const coords = f.geometry.coordinates as [number, number];
+          return coords[0] < 0 ? Number(f.properties?.['intensity'] ?? 1) : 0.1;
+        },
+      } as HeatmapLayerConfig);
+
+      await waitForLayerMount(customProjSvc, 'heat-4326');
+      const layer = customProjSvc.getLayer('heat-4326') as unknown as {
+        getSource(): VectorSource;
+        weight_: (f: OLFeature) => number;
+      };
+      const source = layer.getSource();
+      const initialFeature = source.getFeatureById('init-1')!;
+      expect((initialFeature.getGeometry() as Point).getCoordinates()).toEqual([-3.7038, 40.4168]);
+      expect(layer.weight_(initialFeature)).toBeCloseTo(0.9);
+
+      // Updated features also use EPSG:4326 without converting to EPSG:3857
+      customProjSvc.updateFeatures('heat-4326', [
+        {
+          id: 'upd-1',
+          geometry: { type: 'Point', coordinates: [2.3522, 48.8566] },
+          properties: { intensity: 0.9 },
+        },
+      ]);
+      const updatedFeature = source.getFeatureById('upd-1')!;
+      expect((updatedFeature.getGeometry() as Point).getCoordinates()).toEqual([2.3522, 48.8566]);
+      expect(layer.weight_(updatedFeature)).toBeCloseTo(0.1);
     });
   });
 });

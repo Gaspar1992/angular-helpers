@@ -720,7 +720,7 @@ function buildBlogLanguageOptions(allLanguagesLabel: string): readonly BlogLangu
           >
             <h2 class="text-xl font-bold text-base-content m-0">{{ copy().emptyHeading }}</h2>
             <p class="text-sm text-text-muted m-0 max-w-md">
-              {{ copy().emptyBody(posts.length) }}
+              {{ copy().emptyBody(activeLanguagePostCount()) }}
             </p>
             <button type="button" (click)="clearFilters()" class="btn btn-primary btn-sm font-bold">
               {{ copy().clearFilters }}
@@ -774,6 +774,12 @@ export class BlogComponent {
     normalizeLanguage(this.route.snapshot.queryParamMap.get('lang')),
   );
   protected readonly isSpanish = computed(() => this.selectedLanguage() === 'es');
+  protected readonly activeLanguagePostCount = computed(() => {
+    const lang = this.selectedLanguage();
+    return lang === 'all'
+      ? this.posts.length
+      : this.posts.filter((post) => (post.lang ?? 'en') === lang).length;
+  });
   protected readonly copy = computed<BlogCopy>(() => BLOG_COPY[this.isSpanish() ? 'es' : 'en']);
   protected readonly languages = computed<readonly BlogLanguageOption[]>(() =>
     buildBlogLanguageOptions(this.copy().allLanguagesLabel),
@@ -949,10 +955,9 @@ export class BlogComponent {
   protected clearFilters(): void {
     this.searchQuery.set('');
     this.selectedTopic.set('all');
-    this.selectedLanguage.set('all');
     this.syncQueryParams();
     this.scrollTopicIntoView('all');
-    this.liveAnnouncer.announce(this.copy().announceClearFilters(this.posts.length));
+    this.liveAnnouncer.announce(this.copy().announceClearFilters(this.filteredPosts().length));
   }
 
   protected onChipFocusIn(event: FocusEvent): void {

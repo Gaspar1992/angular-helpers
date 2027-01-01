@@ -86,3 +86,8 @@ export {
   type FileDialogOpenOptions,
   type FileDialogRef,
 } from './fns/inject-file-dialog';
+export {
+  injectScrollLock,
+  type ScrollLockOptions,
+  type ScrollLockRef,
+} from './fns/inject-scroll-lock';

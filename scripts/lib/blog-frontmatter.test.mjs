@@ -8,12 +8,14 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(result, {
       hasFrontmatter: false,
+      title: undefined,
       tags: [],
       package: undefined,
       spotlightImage: undefined,
       lang: undefined,
       channel: 'stable',
     });
+    assert.equal(Object.hasOwn(result, 'title'), true);
     assert.equal(Object.hasOwn(result, 'package'), true);
     assert.equal(Object.hasOwn(result, 'spotlightImage'), true);
   });
@@ -35,6 +37,7 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(parseBlogFrontmatter(raw), {
       hasFrontmatter: true,
+      title: 'Multiline bracket tags',
       tags: ['angular', 'signals', 'core'],
       package: undefined,
       spotlightImage: undefined,
@@ -58,6 +61,7 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(parseBlogFrontmatter(raw), {
       hasFrontmatter: true,
+      title: 'YAML list tags',
       tags: ['angular', 'browser-web-apis', 'zoneless'],
       package: undefined,
       spotlightImage: undefined,
@@ -78,6 +82,7 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(parseBlogFrontmatter(raw), {
       hasFrontmatter: true,
+      title: 'Inline tags',
       tags: ['angular', 'worker-http', 'performance'],
       package: undefined,
       spotlightImage: undefined,
@@ -91,6 +96,7 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(parseBlogFrontmatter(raw), {
       hasFrontmatter: true,
+      title: undefined,
       tags: ['angular', 'storage', 'indexeddb'],
       package: undefined,
       spotlightImage: undefined,
@@ -178,6 +184,7 @@ describe('parseBlogFrontmatter', () => {
 
     assert.deepEqual(parseBlogFrontmatter(raw), {
       hasFrontmatter: true,
+      title: undefined,
       tags: ['yjs', 'signals'],
       package: 'yjs',
       spotlightImage: 'core-rxjs-interop',
