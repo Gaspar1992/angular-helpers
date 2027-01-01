@@ -404,6 +404,49 @@ describe('validatePublishableLibraryDocsParity', () => {
     assert.match(result.errors.join('\n'), /docs-nav\.data\.ts/);
     assert.match(result.errors.join('\n'), /README\.md/);
   });
+
+  it('passes when navigation entries live in imported per-package nav fragments and fails if unimported', () => {
+    const root = createTempRepo();
+    writeFile(
+      root,
+      'libs/storage/package.json',
+      JSON.stringify({ name: '@angular-helpers/storage', version: '22.0.0' }),
+    );
+    writeFile(
+      root,
+      'apps/web/src/app/docs/docs.routes.ts',
+      `export const DOCS_ROUTES = [{ path: 'storage' }];`,
+    );
+    writeFile(
+      root,
+      'apps/web/src/app/docs/config/nav/storage.nav.ts',
+      `export const STORAGE_NAV = { id: 'storage', overviewRoute: '/docs/storage', sections: [] };`,
+    );
+    writeFile(
+      root,
+      'apps/web/src/app/docs/config/docs-nav.data.ts',
+      `import { STORAGE_NAV } from './nav/storage.nav';\nexport const DOCS_NAV_LIBRARIES = [STORAGE_NAV];`,
+    );
+    writeFile(
+      root,
+      'README.md',
+      '| Package | Purpose |\n| :-- | :-- |\n| [`@angular-helpers/storage`](libs/storage/README.md) | Storage |\n',
+    );
+
+    const passResult = validatePublishableLibraryDocsParity(root);
+    assert.equal(passResult.ok, true);
+    assert.deepEqual(passResult.errors, []);
+
+    writeFile(
+      root,
+      'apps/web/src/app/docs/config/docs-nav.data.ts',
+      `export const DOCS_NAV_LIBRARIES = [];`,
+    );
+
+    const failResult = validatePublishableLibraryDocsParity(root);
+    assert.equal(failResult.ok, false);
+    assert.match(failResult.errors.join('\n'), /nav\/storage\.nav\.ts/);
+  });
 });
 
 describe('validatePackageReadmeLinks', () => {

@@ -71,7 +71,7 @@ function getDocumentedOverviewRoutes(rootDir) {
     return new Set();
   }
   const source = fs.readFileSync(docsNavPath, 'utf8');
-  const { overviewRoutes } = parseDocsRoutes(source);
+  const { overviewRoutes } = parseDocsRoutes(source, { baseDir: path.dirname(docsNavPath) });
   return new Set(overviewRoutes);
 }
 
