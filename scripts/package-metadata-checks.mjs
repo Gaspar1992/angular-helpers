@@ -532,23 +532,17 @@ export function validateReadmeLocaleParity(repoRoot = process.cwd()) {
  * Discovers all publishable libraries under `libs/*\/package.json` and verifies that each
  * library has:
  * - a docs route in `apps/web/src/app/docs/docs.routes.ts`
- * - a navigation entry in `apps/web/src/app/docs/config/docs-nav.data.ts`
+ * - a navigation entry in `apps/web/src/app/docs/config/docs-nav.data.ts` or
+ *   `apps/web/src/app/docs/config/nav/<packageId>.nav.ts` (imported by `docs-nav.data.ts`)
  * - a packages table row in `README.md`
  */
 export function validatePublishableLibraryDocsParity(repoRoot = process.cwd()) {
   const errors = [];
   const libsDir = path.join(repoRoot, 'libs');
   const docsRoutesPath = path.join(repoRoot, 'apps', 'web', 'src', 'app', 'docs', 'docs.routes.ts');
-  const docsNavPath = path.join(
-    repoRoot,
-    'apps',
-    'web',
-    'src',
-    'app',
-    'docs',
-    'config',
-    'docs-nav.data.ts',
-  );
+  const docsConfigDir = path.join(repoRoot, 'apps', 'web', 'src', 'app', 'docs', 'config');
+  const docsNavPath = path.join(docsConfigDir, 'docs-nav.data.ts');
+  const docsNavFragmentsDir = path.join(docsConfigDir, 'nav');
   const readmePath = path.join(repoRoot, 'README.md');
 
   if (!fs.existsSync(libsDir)) {
@@ -587,9 +581,17 @@ export function validatePublishableLibraryDocsParity(repoRoot = process.cwd()) {
     }
 
     const navPattern = new RegExp(`overviewRoute:\\s*['"]/docs/${escapedId}['"]`);
-    if (!navPattern.test(docsNavContent)) {
+    const fragmentPath = path.join(docsNavFragmentsDir, `${id}.nav.ts`);
+    const fragmentImportPattern = new RegExp(`from\\s+['"]\\./nav/${escapedId}\\.nav['"]`);
+    const hasInlineNav = navPattern.test(docsNavContent);
+    const hasFragmentNav =
+      fs.existsSync(fragmentPath) &&
+      navPattern.test(fs.readFileSync(fragmentPath, 'utf8')) &&
+      fragmentImportPattern.test(docsNavContent);
+
+    if (!hasInlineNav && !hasFragmentNav) {
       errors.push(
-        `Publishable library "${npmName}" (libs/${id}) is missing a navigation entry "overviewRoute: '/docs/${id}'" in apps/web/src/app/docs/config/docs-nav.data.ts.`,
+        `Publishable library "${npmName}" (libs/${id}) is missing a navigation entry "overviewRoute: '/docs/${id}'" in apps/web/src/app/docs/config/docs-nav.data.ts or apps/web/src/app/docs/config/nav/${id}.nav.ts.`,
       );
     }
 
